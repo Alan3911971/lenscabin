@@ -1,125 +1,139 @@
 {
-    "project":  "LensCabin 眼镜商城（lenscabin.com 前端 + sj.lenscabin.com 商户后台 + mod-site-api 后端）",
-    "updated":  "2026-09-08",
-    "deploy":  {
-                   "frontend":  "https://lenscabin.com/（静态 HTML：index/products/product/tryon/checkout/member/discover 等）",
-                   "merchant":  "https://sj.lenscabin.com/merchant（mod-merchant.jar）",
-                   "backend":  "mod-site-api.jar 端口 8081，systemd 服务 lenscabin-api，WorkingDirectory=/opt/lenscabin",
-                   "backend_jar":  "/opt/lenscabin/mod-site-api.jar（9-7 新版，含 /api/v1/tryon/studio/generate 路由）",
-                   "jar_source":  "/www/wwwroot/lenscabin.com/mod-site-api.jar（新 jar 源，66MB）",
-                   "backend_config":  "/opt/lenscabin/config/application-prod.yml（已含 app.storage.upload-dir=/www/wwwroot/lenscabin.com/uploads）",
-                   "frontend_static":  "/www/wwwroot/lenscabin.com/*.html",
-                   "api_log":  "/opt/lenscabin/logs/api.log",
-                   "ssh":  "root@121.229.160.2:5366，密钥 $env:USERPROFILE\\.ssh\\prod_deploy_key（-i -P 5366 -o StrictHostKeyChecking=no）",
-                   "db":  "mysql localhost:3306 lenscabin_com / lenscabin_com / 3jDKD2z5Y8j6yEcS"
-               },
-    "key_configs_db":  {
-                           "huoshan.ark_api_key":  "f9044644-95c6-40a1-b21a-121bba49421a",
-                           "huoshan.ark_model":  "doubao-seedream-4-0-250828",
-                           "ark_api":  "https://ark.cn-beijing.volces.com/api/v3/images/generations（image 数组支持双图，第2元素商品图，image_weight=0.95，size=1024x1024，watermark=false）",
-                           "payment.wechat":  "商户 1440071102 / APPID wx05a588674344ed25 / APIV3 NanJingweitingwangluokejigaabbxx / V2 NanJingweitingwangluokejigaabbxy / 公钥ID PUB_KEY_ID_0114400711022026080100112384004004",
-                           "payment.alipay":  "appid 2021006180608782 + 应用公钥/私钥/支付宝公钥（已录入）",
-                           "baidu_ai_face":  "AppID 7967719 / API Key a9a3dSQRMmDRKV6cjQWwADHG / Secret O3PKgZ8cYEDlDwetgwg5R3NdPHsQU2rK"
-                       },
-    "tryon_pipeline":  {
-                           "page":  "lenscabin.com/tryon.html（face-api 自托管版，勿回退 jsdelivr CDN）",
-                           "face_assets":  "/js/face-api.min.js + /models/{tiny_face_detector_model-weights_manifest.json, tiny_face_detector_model.bin, face_landmark_68_model-weights_manifest.json, face_landmark_68_model.bin}",
-                           "detect":  "detectOnce(320,0.4)-\u003e(416,0.35)-\u003e(512,0.3)；cx=box._x+_width/2；ny=p[30].y；h=(p[8].y-(p[27].y-35))*1.15；ch=box.h/0.55；cw=ch*0.95；sy=ny-ch*0.5；边界钳制；fallback zoom 1.6/1.5/1.4；输出\u003c=900px jpeg0.85；加载超时12s",
-                           "api":  "POST /api/v1/tryon/studio/generate {photoBase64, productId} -\u003e {success, resultImage, requestId}",
-                           "backend":  "TryonStudioController.generate：product.getMainImage() -\u003e /uploads/ 开头读文件 base64（失败走 https://lenscabin.com/uploads/ URL）；HuoshanTryonService.tryOn(photo, imgUrl, imgBase64, null, name, color, material)；ARK 双图 [人脸,商品]；prompt 已含\"逐像素复制图2镜框\"规则",
-                           "bug_fixed":  [
-                                             "字面\\n破坏script",
-                                             "双重res.json",
-                                             "actBar/stageZoomCtrl未定义",
-                                             "analyze失败覆盖状态",
-                                             "upload-dir缺失导致商品图丢失",
-                                             "currentFaceShape未定义导致recordTryon静默失败(改window.currentFaceShape||\u0027\u0027)",
-                                             "照片不居中(cx改鼻翼中心p[31]/p[35]中线)",
-                                             "网络异常残留(loadPhoto清statusBox)",
-                                             "nginx /api/ 代理超时(加proxy_read_timeout 120s)"
-                                         ],
-                           "tryon_record":  {
-                                                "table":  "lc_tryon_record（customer_id=前端登录userId、store_id 多为NULL=web试戴、source=PC/MOBILE/ONLINE/DEVICE）",
-                                                "api":  "POST /api/v1/tryon/studio/record（写记录，storeId 缺省取 TenantFilter.getCurrentSiteId()）；GET /api/v1/tryon/studio/records?customerId\u0026page\u0026size（返回 records+data 双字段，兼容 member.html）",
-                                                "backend_file":  "D:\\workspace-java\\lenscabin-platform\\mod-site-api\\src\\main\\java\\com\\lenscabin\\api\\controller\\TryonStudioController.java（已编译部署 /opt/lenscabin/mod-site-api.jar，备份 .bak-20260908-2）",
-                                                "frontend_record":  "tryon.html recordTryon()：试戴成功后 setTimeout 2s 调 POST /record（避开 ARK 响应繁忙窗口）；faceData 用 window.currentFaceShape||\u0027\u0027；已部署验证（id=36 时尚猫眼太阳镜 customer_id=9 落库）",
-                                                "verified":  "2026-09-08 bu端到端真实试戴落库；member.html 显示；后台 tryon-sessions 显示 web 记录（store_id NULL 补充修复）"
-                                            },
-                           "merchant_additions":  {
-                                                      "customer_profile":  "GET /merchant/stores/{id}/customers/{memberId} -\u003e customer-profile.html（会员信息+AI试戴记录表）；customers.html 操作列加\"档案\"按钮（源码 mod-merchant MerchantStoreController/MerchantTryonSessionController，已部署 mod-merchant.jar 备份 .bak-20260908）",
-                                                      "tryon_sessions_fix":  "MerchantTryonSessionController：记录列表=findByStoreIdOrderByCreatedAtDesc + 追加 store_id IS NULL 记录（兼容 web 试戴）；会员映射 findByUserId（cid 是登录 userId 非 memberId）"
-                                                  }
-                       },
-    "auth":  {
-                 "login":  "POST /api/v1/auth/login {username,password} -\u003e {role,success,userId,username}（无 token，前端 localStorage.lenscabin_user 判定）",
-                 "member_test":  "aaa/123456（userId 9）、13851918986/123456",
-                 "merchant_admin":  "sjdz/admin321"
-             },
-    "products":  {
-                     "table":  "lc_merchant_product（单表，已合并）",
-                     "pilot":  "id=7 飞行员款墨镜 ¥429 ACTIVE，main_image=/uploads/pilot_rayban.jpg（纯白底雷朋飞行员墨镜）",
-                     "main_image_rule":  "试戴参考建议用纯白底镜框图（用户已提供8张：半框商务/飞行员款/复古圆镜框/儿童趣萌圆框/金典金属方框/猫眼时尚/轻盈钛架等，存于 D:\\共享\\6-9桌面\\）"
-                 },
-    "fission_297":  "297 裂变模式：2人各介绍2人=279；知遇会员（支付297入会）；入会礼包2个；会员中心含我的团队/奖励明细/提现申请/推广海报；后台 fission 页面；开发未完成（被试戴任务打断）",
-    "customer_service":  "客服窗口已实现（网页版+手机版、发图/10秒小视频、Agent无法解决转人工、后台 customer-service 左右结构）",
-    "member_page":  "会员中心：AI试戴记录（来源手机/pc/ipad/试戴机）+ 咨询客服入口 + 商品详情页客服入口",
-    "rules_pending":  [
-                          "【正式上线规则】同一款眼镜试戴过（lc_tryon_record 有记录）后不能重复试戴——前端按试戴记录禁用该款\"试戴这款\"按钮或后端校验拦截；当前调试阶段允许重复（用户2026-09-08确认）"
-                      ],
-    "docs":  {
-                 "base":  "D:\\workspace-java\\lenscabin-platform\\（NAS损坏后重建）",
-                 "pit_log":  "采坑日志.txt（P01-P23，P23=currentFaceShape静默失败+recordTryon落库修复）",
-                 "rules":  "规矩文档.txt",
-                 "knowledge_graph":  "docs\\知识图谱.md",
-                 "github":  "github.com/Alan3911971/lenscabin-platform.git（需新 token，classic token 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 已失效）"
-             },
-    "workflow_rules":  [
-                           "每处理完问题：先测试确认给用户看 → 再记录采坑日志（含代码位置）→ 更新共享记忆",
-                           "每开发完一个模块、测试通过无问题，必须备份到 GitHub",
-                           "新需求先理解确认再动手",
-                           "手机端问题必须在手机环境复测（微信内置浏览器）"
-                       ],
-    "tryon_gender_recommend":  {
-                                   "status":  "done",
-                                   "date":  "2026-09-08",
-                                   "desc":  "AI试戴按性别+年龄段推荐：男用户不再推女款（猫眼等FEMALE款被过滤）",
-                                   "how":  "百度人脸检测解析gender/age（face_field加age）；lc_product加gender/age_group字段；analyze接口返回gender/age/ageGroup且支持gender纠正；前端genderRow显示识别性别年龄+男/女切换按钮(switchGender重新拉取)",
-                                   "products_tagged":  "id4猫眼=FEMALE, id5儿童=KID, id2商务钛金=MALE, 其余UNISEX/ALL",
-                                   "age_groups":  "KID\u003c14/YOUTH\u003c30/MIDDLE\u003c=55/ELDER；用户分档青年14-30(边界30岁待确认)",
-                                   "backend_files":  [
-                                                         "mod-saas-core/src/main/java/com/lenscabin/saas/service/FaceAnalyzerService.java",
-                                                         "mod-site-api/src/main/java/com/lenscabin/api/controller/TryonStudioController.java",
-                                                         "mod-common/src/main/java/com/lenscabin/common/entity/Product.java"
-                                                     ],
-                                   "frontend_file":  "tryon.html (本地D:\\workspace-java\\tryon_server.html)",
-                                   "verified":  "bu端到端：男识别30岁→推荐无猫眼；切女→猫眼出现；切回男→消失；试戴黑金圆框记录id=40落库",
-                                   "pending":  [
-                                                   "后台商品(试戴表lc_product)设置页未做,当前SQL打标",
-                                                   "ARK兜底性别年龄默认male/30",
-                                                   "30岁边界1岁待确认"
-                                               ]
-                               },
-    "tryon_leg_fix":  {
-                          "status":  "done",
-                          "date":  "2026-09-08",
-                          "desc":  "AI试戴镜腿生成异常处理：prompt强化(直腿+黑色+铰链)+前端\u0027换一张\u0027重新生成按钮；确认seedream 4.0镜腿为模型瓶颈",
-                          "root_cause":  "seedream 4.0图像模型对镜腿细节生成不稳定(prompt到极限仍弯折)；5.0账号未开通(7个候选模型名全NotFound)",
-                          "how":  "1)HuoshanTryonService.java L221-232 prompt强化镜腿约束 2)tryon.html加\u0027换一张\u0027金色按钮(试戴成功后出现,点击重新generate换新效果并重新落库) 3)record接口500为测试引号问题,接口本身正常",
-                          "files":  [
-                                        "mod-saas-core/src/main/java/com/lenscabin/saas/service/HuoshanTryonService.java",
-                                        "tryon.html(本地D:\\workspace-java\\tryon_server.html,部署.bak-20260908-6)",
-                                        "jar部署.bak-20260908-5"
-                                    ],
-                          "verified":  "bu端到端:试戴成功→换一张按钮出现→点击→重新生成成功\u0027已生成新效果\u0027→按钮恢复;记录id=45/46落库;console无JS错误",
-                          "pit_notes":  [
-                                            "PowerShell函数Print混入返回值致if误判OK,必须Grep/Read复核",
-                                            "html混合换行CRLF/LF致多行匹配失败,用单行锚点",
-                                            "ARK key无models列表权限,5.0需用户控制台开通"
-                                        ],
-                          "pending":  [
-                                          "seedream 5.0待开通后从huoshan.ark_model切换",
-                                          "30岁边界待确认",
-                                          "后台商品打标设置页未做"
-                                      ]
-                      }
+  "project": "LensCabin 眼镜商城（lenscabin.com 前端 + sj.lenscabin.com 商户后台 + mod-site-api 后端）",
+  "updated": "2026-09-08",
+  "deploy": {
+    "frontend": "https://lenscabin.com/（静态 HTML：index/products/product/tryon/checkout/member/discover 等）",
+    "merchant": "https://sj.lenscabin.com/merchant（mod-merchant.jar）",
+    "backend": "mod-site-api.jar 端口 8081，systemd 服务 lenscabin-api，WorkingDirectory=/opt/lenscabin",
+    "backend_jar": "/opt/lenscabin/mod-site-api.jar（9-7 新版，含 /api/v1/tryon/studio/generate 路由）",
+    "jar_source": "/www/wwwroot/lenscabin.com/mod-site-api.jar（新 jar 源，66MB）",
+    "backend_config": "/opt/lenscabin/config/application-prod.yml（已含 app.storage.upload-dir=/www/wwwroot/lenscabin.com/uploads）",
+    "frontend_static": "/www/wwwroot/lenscabin.com/*.html",
+    "api_log": "/opt/lenscabin/logs/api.log",
+    "ssh": "root@121.229.160.2:5366，密钥 $env:USERPROFILE\\.ssh\\prod_deploy_key（-i -P 5366 -o StrictHostKeyChecking=no）",
+    "db": "mysql localhost:3306 lenscabin_com / lenscabin_com / 3jDKD2z5Y8j6yEcS"
+  },
+  "key_configs_db": {
+    "huoshan.ark_api_key": "f9044644-95c6-40a1-b21a-121bba49421a",
+    "huoshan.ark_model": "doubao-seedream-4-0-250828",
+    "ark_api": "https://ark.cn-beijing.volces.com/api/v3/images/generations（image 数组支持双图，第2元素商品图，image_weight=0.95，size=1024x1024，watermark=false）",
+    "payment.wechat": "商户 1440071102 / APPID wx05a588674344ed25 / APIV3 NanJingweitingwangluokejigaabbxx / V2 NanJingweitingwangluokejigaabbxy / 公钥ID PUB_KEY_ID_0114400711022026080100112384004004",
+    "payment.alipay": "appid 2021006180608782 + 应用公钥/私钥/支付宝公钥（已录入）",
+    "baidu_ai_face": "AppID 7967719 / API Key a9a3dSQRMmDRKV6cjQWwADHG / Secret O3PKgZ8cYEDlDwetgwg5R3NdPHsQU2rK"
+  },
+  "tryon_pipeline": {
+    "page": "lenscabin.com/tryon.html（face-api 自托管版，勿回退 jsdelivr CDN）",
+    "face_assets": "/js/face-api.min.js + /models/{tiny_face_detector_model-weights_manifest.json, tiny_face_detector_model.bin, face_landmark_68_model-weights_manifest.json, face_landmark_68_model.bin}",
+    "detect": "detectOnce(320,0.4)->(416,0.35)->(512,0.3)；cx=box._x+_width/2；ny=p[30].y；h=(p[8].y-(p[27].y-35))*1.15；ch=box.h/0.55；cw=ch*0.95；sy=ny-ch*0.5；边界钳制；fallback zoom 1.6/1.5/1.4；输出<=900px jpeg0.85；加载超时12s",
+    "api": "POST /api/v1/tryon/studio/generate {photoBase64, productId} -> {success, resultImage, requestId}",
+    "backend": "TryonStudioController.generate：product.getMainImage() -> /uploads/ 开头读文件 base64（失败走 https://lenscabin.com/uploads/ URL）；HuoshanTryonService.tryOn(photo, imgUrl, imgBase64, null, name, color, material)；ARK 双图 [人脸,商品]；prompt 已含\"逐像素复制图2镜框\"规则",
+    "bug_fixed": [
+      "字面\\n破坏script",
+      "双重res.json",
+      "actBar/stageZoomCtrl未定义",
+      "analyze失败覆盖状态",
+      "upload-dir缺失导致商品图丢失",
+      "currentFaceShape未定义导致recordTryon静默失败(改window.currentFaceShape||'')",
+      "照片不居中(cx改鼻翼中心p[31]/p[35]中线)",
+      "网络异常残留(loadPhoto清statusBox)",
+      "nginx /api/ 代理超时(加proxy_read_timeout 120s)"
+    ],
+    "tryon_record": {
+      "table": "lc_tryon_record（customer_id=前端登录userId、store_id 多为NULL=web试戴、source=PC/MOBILE/ONLINE/DEVICE）",
+      "api": "POST /api/v1/tryon/studio/record（写记录，storeId 缺省取 TenantFilter.getCurrentSiteId()）；GET /api/v1/tryon/studio/records?customerId&page&size（返回 records+data 双字段，兼容 member.html）",
+      "backend_file": "D:\\workspace-java\\lenscabin-platform\\mod-site-api\\src\\main\\java\\com\\lenscabin\\api\\controller\\TryonStudioController.java（已编译部署 /opt/lenscabin/mod-site-api.jar，备份 .bak-20260908-2）",
+      "frontend_record": "tryon.html recordTryon()：试戴成功后 setTimeout 2s 调 POST /record（避开 ARK 响应繁忙窗口）；faceData 用 window.currentFaceShape||''；已部署验证（id=36 时尚猫眼太阳镜 customer_id=9 落库）",
+      "verified": "2026-09-08 bu端到端真实试戴落库；member.html 显示；后台 tryon-sessions 显示 web 记录（store_id NULL 补充修复）"
+    },
+    "merchant_additions": {
+      "customer_profile": "GET /merchant/stores/{id}/customers/{memberId} -> customer-profile.html（会员信息+AI试戴记录表）；customers.html 操作列加\"档案\"按钮（源码 mod-merchant MerchantStoreController/MerchantTryonSessionController，已部署 mod-merchant.jar 备份 .bak-20260908）",
+      "tryon_sessions_fix": "MerchantTryonSessionController：记录列表=findByStoreIdOrderByCreatedAtDesc + 追加 store_id IS NULL 记录（兼容 web 试戴）；会员映射 findByUserId（cid 是登录 userId 非 memberId）"
+    }
+  },
+  "auth": {
+    "login": "POST /api/v1/auth/login {username,password} -> {role,success,userId,username}（无 token，前端 localStorage.lenscabin_user 判定）",
+    "member_test": "aaa/123456（userId 9）、13851918986/123456",
+    "merchant_admin": "sjdz/admin321"
+  },
+  "products": {
+    "table": "lc_merchant_product（单表，已合并）",
+    "pilot": "id=7 飞行员款墨镜 ¥429 ACTIVE，main_image=/uploads/pilot_rayban.jpg（纯白底雷朋飞行员墨镜）",
+    "main_image_rule": "试戴参考建议用纯白底镜框图（用户已提供8张：半框商务/飞行员款/复古圆镜框/儿童趣萌圆框/金典金属方框/猫眼时尚/轻盈钛架等，存于 D:\\共享\\6-9桌面\\）"
+  },
+  "fission_297": "297 裂变模式：2人各介绍2人=279；知遇会员（支付297入会）；入会礼包2个；会员中心含我的团队/奖励明细/提现申请/推广海报；后台 fission 页面；开发未完成（被试戴任务打断）",
+  "customer_service": "客服窗口已实现（网页版+手机版、发图/10秒小视频、Agent无法解决转人工、后台 customer-service 左右结构）",
+  "member_page": "会员中心：AI试戴记录（来源手机/pc/ipad/试戴机）+ 咨询客服入口 + 商品详情页客服入口",
+  "rules_pending": [
+    "【正式上线规则】同一款眼镜试戴过（lc_tryon_record 有记录）后不能重复试戴——前端按试戴记录禁用该款\"试戴这款\"按钮或后端校验拦截；当前调试阶段允许重复（用户2026-09-08确认）"
+  ],
+  "docs": {
+    "base": "D:\\workspace-java\\lenscabin-platform\\（NAS损坏后重建）",
+    "pit_log": "采坑日志.txt（P01-P23，P23=currentFaceShape静默失败+recordTryon落库修复）",
+    "rules": "规矩文档.txt",
+    "knowledge_graph": "docs\\知识图谱.md",
+    "github": "github.com/Alan3911971/lenscabin-platform.git（需新 token，classic token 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 已失效）"
+  },
+  "workflow_rules": [
+    "每处理完问题：先测试确认给用户看 → 再记录采坑日志（含代码位置）→ 更新共享记忆",
+    "每开发完一个模块、测试通过无问题，必须备份到 GitHub",
+    "新需求先理解确认再动手",
+    "手机端问题必须在手机环境复测（微信内置浏览器）"
+  ],
+  "tryon_gender_recommend": {
+    "status": "done",
+    "date": "2026-09-08",
+    "desc": "AI试戴按性别+年龄段推荐：男用户不再推女款（猫眼等FEMALE款被过滤）",
+    "how": "百度人脸检测解析gender/age（face_field加age）；lc_product加gender/age_group字段；analyze接口返回gender/age/ageGroup且支持gender纠正；前端genderRow显示识别性别年龄+男/女切换按钮(switchGender重新拉取)",
+    "products_tagged": "id4猫眼=FEMALE, id5儿童=KID, id2商务钛金=MALE, 其余UNISEX/ALL",
+    "age_groups": "KID<14/YOUTH<30/MIDDLE<=55/ELDER；用户分档青年14-30(边界30岁待确认)",
+    "backend_files": [
+      "mod-saas-core/src/main/java/com/lenscabin/saas/service/FaceAnalyzerService.java",
+      "mod-site-api/src/main/java/com/lenscabin/api/controller/TryonStudioController.java",
+      "mod-common/src/main/java/com/lenscabin/common/entity/Product.java"
+    ],
+    "frontend_file": "tryon.html (本地D:\\workspace-java\\tryon_server.html)",
+    "verified": "bu端到端：男识别30岁→推荐无猫眼；切女→猫眼出现；切回男→消失；试戴黑金圆框记录id=40落库",
+    "pending": [
+      "后台商品(试戴表lc_product)设置页未做,当前SQL打标",
+      "ARK兜底性别年龄默认male/30",
+      "30岁边界1岁待确认"
+    ]
+  },
+  "tryon_leg_fix": {
+    "status": "done",
+    "date": "2026-09-08",
+    "desc": "AI试戴镜腿生成异常处理：prompt强化(直腿+黑色+铰链)+前端'换一张'重新生成按钮；确认seedream 4.0镜腿为模型瓶颈",
+    "root_cause": "seedream 4.0图像模型对镜腿细节生成不稳定(prompt到极限仍弯折)；5.0账号未开通(7个候选模型名全NotFound)",
+    "how": "1)HuoshanTryonService.java L221-232 prompt强化镜腿约束 2)tryon.html加'换一张'金色按钮(试戴成功后出现,点击重新generate换新效果并重新落库) 3)record接口500为测试引号问题,接口本身正常",
+    "files": [
+      "mod-saas-core/src/main/java/com/lenscabin/saas/service/HuoshanTryonService.java",
+      "tryon.html(本地D:\\workspace-java\\tryon_server.html,部署.bak-20260908-6)",
+      "jar部署.bak-20260908-5"
+    ],
+    "verified": "bu端到端:试戴成功→换一张按钮出现→点击→重新生成成功'已生成新效果'→按钮恢复;记录id=45/46落库;console无JS错误",
+    "pit_notes": [
+      "PowerShell函数Print混入返回值致if误判OK,必须Grep/Read复核",
+      "html混合换行CRLF/LF致多行匹配失败,用单行锚点",
+      "ARK key无models列表权限,5.0需用户控制台开通"
+    ],
+    "pending": [
+      "seedream 5.0待开通后从huoshan.ark_model切换",
+      "30岁边界待确认",
+      "后台商品打标设置页未做"
+    ]
+  },
+  "git_backup": {
+    "status": "done",
+    "date": "2026-09-08",
+    "local_repo": "D:\\workspace-java\\lenscabin-platform",
+    "local_head": "ed554459b287c3825f8a4f8ada2a7d5c91f0f653",
+    "remotes": {
+      "origin": "https://github.com/Alan3911971/lenscabin-platform.git (token 一次性 URL 推送，config 不存 token)",
+      "nas": "ssh://Alan@192.168.31.228/volume1/homes/alan/lenscabin-platform.git (SSH 免密，authorized_keys 已有本机 ed25519)"
+    },
+    "backup_cmds": "git push origin main; git push nas main",
+    "nas_creds": "Alan / Su001912 (DSM 5001 登录；SSH 端口 22 已启用)",
+    "repo_setup": "git init --bare /volume1/homes/alan/lenscabin-platform.git (Synology Git Server 套件无 Web UI，SSH 手动建裸仓库)",
+    "pits": "详见采坑日志 P27（DSM HTTPS 自签/两步登录/桌面图标不在 DOM/SSH 需点应用/id_rsa libcrypto 警告无害等 9 条）"
+  }
 }

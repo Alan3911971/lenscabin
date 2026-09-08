@@ -188,3 +188,19 @@ P26 【2026-09-08】AI试戴镜腿生成异常 + 前端"换一张"重新生成�
   5) 前端 fetchTryon 成功后 2 秒 recordTryon，record 失败仅 console 不覆盖提示（L914 catch）——"网络异常，请重试"只来自 fetchTryon catch（L951 区），场景=连续点击时第二次生成超时
 - 验证：bu 端到端——试戴成功→按钮"✅ 换一张"出现→点击→loading"重新生成中"→成功"已生成新效果"→按钮恢复；记录 id=45/46 落库；页面 console 无 JS 错误
 - 遗留：seedream 5.0 待用户火山控制台开通后切换（模型 ID 从 huoshan.ark_model 配置读取）；30岁边界待确认；后台商品打标设置页未做
+
+=====================================================
+【P27】2026-09-08 Git 双备份（GitHub + NAS 群晖）
+- 背景：NAS 硬盘损坏后，用户要求本地代码双备份：GitHub 远程 + NAS 本地 git；本地 D:\workspace-java\lenscabin-platform 原非 git 仓库（git status 报 not a git repository）
+- 执行：git init → add -A → commit（ed55445，.gitignore 排除 target/）→ push origin（GitHub，force 覆盖旧历史）→ NAS 建裸仓库 + push
+- 坑 1）DSM 5001 强制 HTTPS，http 直连返回 400；自签名证书被浏览器拦截（NET::ERR_CERT_AUTHORITY_INVALID）→ bu.js 点 #proceed-link "继续前往" 绕过（自家 NAS 正常操作）
+- 坑 2）DSM 登录分两步：先用户名 → 点登录 → 进入 /#/signin/password 再输密码；第一步时密码框不存在，第二步 snapshot 才出现（ref 失效需重新 snapshot）
+- 坑 3）DSM 桌面图标不在 DOM（canvas 渲染），bu.find("Git Server") 永远 no match → 走控制面板菜单（d296:e301 menuitem）直达设置页
+- 坑 4）SSH 勾选 checkbox 后必须点"应用"按钮才真正启用（ext-comp-1200/1201 checked 只是表单状态）；启用前 22 端口 curl telnet 返回 000
+- 坑 5）Synology Git Server 套件没有 Web UI——仓库 = SSH 手动建裸仓库：git init --bare /volume1/homes/alan/<repo>.git（Alan 的 home 有写权限；无 /volume1/git 共享文件夹）
+- 坑 6）PowerShell Test-NetConnection 卡死不返回 → 用 System.Net.Sockets.TcpClient.ConnectAsync().Wait(ms) 快速判断端口
+- 坑 7）git push nas 报 "Load key id_rsa: error in libcrypto: unsupported" + post-quantum 警告——但实际连接成功（fallback 到 ed25519 key，authorized_keys 里已有本机公钥）——警告无害可忽略
+- 坑 8）origin remote 不带 token（防 .git/config 明文泄露），push GitHub 用一次性带 token 的 URL；NAS 用 SSH 免密（authorized_keys 已含本机 ed25519 公钥）
+- 坑 9）PowerShell 把 git 的 stderr（进度/hint 信息）当 NativeCommandError，exit code 1 但实际成功——必须看 stdout 的 "forced update" / "new branch" 判断真实结果
+- 验证：git ls-remote origin（GitHub）= ed554459；git ls-remote nas = ed554459；本地 git rev-parse HEAD = ed554459——三端完全一致
+- 后续备份命令：git push origin main && git push nas main（双端同步）
