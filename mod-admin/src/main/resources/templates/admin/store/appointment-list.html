@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">预约管理</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div class="btn-group flex-wrap">
+                    <a class="btn btn-sm" th:classappend="${type==null} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/appointment}">全部</a>
+                    <a class="btn btn-sm" th:classappend="${type=='PENDING'} ? 'btn-warning' : 'btn-outline-secondary'" th:href="@{/admin/store/appointment?type=PENDING}">待确认</a>
+                    <a class="btn btn-sm" th:classappend="${type=='CONFIRMED'} ? 'btn-info' : 'btn-outline-secondary'" th:href="@{/admin/store/appointment?type=CONFIRMED}">已确认</a>
+                    <a class="btn btn-sm" th:classappend="${type=='COMPLETED'} ? 'btn-success' : 'btn-outline-secondary'" th:href="@{/admin/store/appointment?type=COMPLETED}">已完成</a>
+                </div>
+                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addModal"><i class="fas fa-plus me-1"></i>新建预约</button>
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>ID</th><th>类型</th><th>客户</th><th>电话</th><th>预约时间</th><th>备注</th><th>状态</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="a : ${appointments}">
+                            <td th:text="${a.id}">1</td>
+                            <td><span class="badge" th:classappend="${a.appointmentType=='TRYON'} ? 'bg-primary' : (${a.appointmentType=='OPTOMETRY'} ? 'bg-info' : 'bg-success')"
+                                      th:text="${a.appointmentType}">TRYON</span></td>
+                            <td th:text="${a.memberName}">客户</td>
+                            <td th:text="${a.memberPhone}">138xxxx</td>
+                            <td th:text="${a.appointmentTime}">2026-07-20 14:00</td>
+                            <td class="small text-muted" th:text="${a.remark}">-</td>
+                            <td><span class="badge" th:classappend="${a.status=='COMPLETED'} ? 'bg-success' : (${a.status=='CANCELLED'} ? 'bg-danger' : 'bg-warning')"
+                                      th:text="${a.status}">PENDING</span></td>
+                            <td>
+                                <form method="post" th:action="@{/admin/store/appointment/status/{id}(id=${a.id})}" class="d-inline" th:if="${a.status=='PENDING'}">
+                                    <input type="hidden" name="status" value="CONFIRMED">
+                                    <button class="btn btn-sm btn-outline-success"><i class="fas fa-check"></i></button>
+                                </form>
+                                <form method="post" th:action="@{/admin/store/appointment/status/{id}(id=${a.id})}" class="d-inline" th:if="${a.status=='PENDING' or a.status=='CONFIRMED'}">
+                                    <input type="hidden" name="status" value="CANCELLED">
+                                    <button class="btn btn-sm btn-outline-danger"><i class="fas fa-times"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- 新建Modal -->
+<div class="modal-overlay" id="addModal"><div class="modal-content">
+    <form th:action="@{/admin/store/appointment/create}" method="post">
+        <div class="modal-header"><h5 >新建预约</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+        <div class="modal-body">
+            <div class="mb-3"><label class="form-label">类型</label><select name="appointmentType" class="form-select"><option value="TRYON">试戴</option><option value="OPTOMETRY">验光</option><option value="PICKUP">取镜</option></select></div>
+            <div class="mb-3"><label class="form-label">客户姓名</label><input type="text" name="memberName" class="form-control" required></div>
+            <div class="mb-3"><label class="form-label">电话</label><input type="text" name="memberPhone" class="form-control" required></div>
+            <div class="mb-3"><label class="form-label">预约时间</label><input type="datetime-local" name="appointmentTime" class="form-control" required></div>
+            <div class="mb-3"><label class="form-label">备注</label><input type="text" name="remark" class="form-control"></div>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>创建</button></div>
+    </form>
+</div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

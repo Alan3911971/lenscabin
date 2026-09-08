@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>拼团管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('拼团管理')}"></div>
+        <div class="admin-content">
+            <h5 class="fw-bold mb-3"><i class="fas fa-users me-2"></i>拼团活动</h5>
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>ID</th><th>商品</th><th>原价</th><th>拼团价</th><th>成团人数</th><th>已成团</th><th>状态</th><th>活动时间</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="g : ${groups}">
+                                <td th:text="${g.id}">-</td>
+                                <td class="fw-bold" th:text="${g.productName}">-</td>
+                                <td th:text="'¥' + ${g.originalPrice}">-</td>
+                                <td class="text-danger fw-bold" th:text="'¥' + ${g.groupPrice}">-</td>
+                                <td th:text="${g.groupSize}">-</td>
+                                <td th:text="${g.formedGroups}">-</td>
+                                <td>
+                                    <span th:if="${g.status == 'ACTIVE'}" class="badge bg-success">进行中</span>
+                                    <span th:if="${g.status == 'DRAFT'}" class="badge bg-secondary">草稿</span>
+                                    <span th:if="${g.status == 'ENDED'}" class="badge bg-dark">已结束</span>
+                                    <span th:unless="${g.status == 'ACTIVE' or g.status == 'DRAFT' or g.status == 'ENDED'}" class="badge bg-secondary" th:text="${g.status}">-</span>
+                                </td>
+                                <td>
+                                    <span th:text="${g.startTime != null ? #temporals.format(g.startTime, 'MM-dd HH:mm') : '-'}">-</span>
+                                    ~
+                                    <span th:text="${g.endTime != null ? #temporals.format(g.endTime, 'MM-dd HH:mm') : '-'}">-</span>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(groups)}"><td colspan="8" class="text-center text-muted py-4">暂无拼团活动</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <h5 class="fw-bold mb-3"><i class="fas fa-shopping-bag me-2"></i>拼团订单</h5>
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>订单ID</th><th>团ID</th><th>成员ID</th><th>是否团长</th><th>状态</th><th>参与时间</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="o : ${groupOrders}">
+                                <td th:text="${o.orderId}">-</td>
+                                <td th:text="${o.groupId}">-</td>
+                                <td th:text="${o.memberId}">-</td>
+                                <td>
+                                    <span th:if="${o.leader}" class="badge bg-warning text-dark">团长</span>
+                                    <span th:unless="${o.leader}" class="badge bg-light text-muted">团员</span>
+                                </td>
+                                <td>
+                                    <span th:if="${o.status == 'PENDING'}" class="badge bg-warning text-dark">拼团中</span>
+                                    <span th:if="${o.status == 'FULL'}" class="badge bg-success">已成团</span>
+                                    <span th:if="${o.status == 'EXPIRED'}" class="badge bg-secondary">已过期</span>
+                                    <span th:unless="${o.status == 'PENDING' or o.status == 'FULL' or o.status == 'EXPIRED'}" class="badge bg-secondary" th:text="${o.status}">-</span>
+                                </td>
+                                <td th:text="${#temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(groupOrders)}"><td colspan="6" class="text-center text-muted py-4">暂无拼团订单</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body></html>

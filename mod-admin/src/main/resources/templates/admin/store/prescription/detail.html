@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>处方详情 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('处方详情')}"></div>
+        <div class="admin-content">
+            <div class="mb-3"><a class="btn btn-sm btn-outline-secondary" th:href="@{/admin/store/prescription/list}"><i class="fas fa-arrow-left me-1"></i>返回</a></div>
+
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0"><i class="fas fa-file-prescription me-2 text-primary"></i>处方 #<span th:text="${prescription.id}">1</span></h6>
+                    <span class="badge" th:classappend="${prescription.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}" th:text="${prescription.status == 'ACTIVE' ? '有效' : '已过期'}">有效</span>
+                </div>
+                <div class="card-body">
+                    <div class="row mb-3">
+                        <div class="col-md-3"><strong>患者：</strong><span th:text="${prescription.memberName ?: '-'}">-</span></div>
+                        <div class="col-md-3"><strong>电话：</strong><span th:text="${prescription.memberPhone ?: '-'}">-</span></div>
+                        <div class="col-md-3"><strong>验光师：</strong><span th:text="${prescription.staffName ?: '-'}">-</span></div>
+                        <div class="col-md-3"><strong>日期：</strong><span th:text="${#temporals.format(prescription.createdAt, 'yyyy-MM-dd')}">-</span></div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm text-center">
+                            <thead class="table-light">
+                                <tr><th style="width:16%">参数</th><th style="width:22%">右眼 (R)</th><th style="width:22%">左眼 (L)</th><th style="width:40%">说明</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr><td class="fw-bold">SPH（球镜）</td>
+                                    <td th:text="${prescription.sphRight ?: '-'}">-2.00</td>
+                                    <td th:text="${prescription.sphLeft ?: '-'}">-1.50</td>
+                                    <td class="text-muted small">近视负值 / 远视正值</td></tr>
+                                <tr><td class="fw-bold">CYL（柱镜）</td>
+                                    <td th:text="${prescription.cylRight ?: '-'}">-0.50</td>
+                                    <td th:text="${prescription.cylLeft ?: '-'}">-0.75</td>
+                                    <td class="text-muted small">散光度数</td></tr>
+                                <tr><td class="fw-bold">AXIS（轴位）</td>
+                                    <td th:text="${prescription.axisRight != null ? prescription.axisRight : '-'}">180</td>
+                                    <td th:text="${prescription.axisLeft != null ? prescription.axisLeft : '-'}">175</td>
+                                    <td class="text-muted small">0-180°</td></tr>
+                                <tr><td class="fw-bold">PD（瞳距）</td>
+                                    <td th:text="${prescription.pdRight != null ? prescription.pdRight : '-'}">32</td>
+                                    <td th:text="${prescription.pdLeft != null ? prescription.pdLeft : '-'}">31</td>
+                                    <td class="text-muted small">双眼: <strong th:text="${prescription.pdTotal ?: '-'}">63</strong> mm</td></tr>
+                                <tr><td class="fw-bold">PH（瞳高）</td>
+                                    <td th:text="${prescription.phRight != null ? prescription.phRight : '-'}">20</td>
+                                    <td th:text="${prescription.phLeft != null ? prescription.phLeft : '-'}">20</td>
+                                    <td class="text-muted small">渐进片必填</td></tr>
+                                <tr><td class="fw-bold">ADD（下加光）</td>
+                                    <td th:text="${prescription.addRight ?: '-'}">+2.00</td>
+                                    <td th:text="${prescription.addLeft ?: '-'}">+2.00</td>
+                                    <td class="text-muted small">渐进片必填</td></tr>
+                                <tr><td class="fw-bold">VA（矫正视力）</td>
+                                    <td th:text="${prescription.vaRight ?: '-'}">1.0</td>
+                                    <td th:text="${prescription.vaLeft ?: '-'}">1.0</td>
+                                    <td class="text-muted small">小数记录法</td></tr>
+                                <tr><td class="fw-bold">棱镜</td>
+                                    <td th:if="${prescription.prismRight != null and prescription.prismRight.compareTo(BigDecimal.ZERO) != 0}">
+                                        <span th:text="${prescription.prismRight}">0</span>
+                                        <span class="small text-muted" th:text="${prescription.prismBaseRight == 1 ? 'BU' : prescription.prismBaseRight == 2 ? 'BD' : prescription.prismBaseRight == 3 ? 'BI' : prescription.prismBaseRight == 4 ? 'BO' : ''}">-</span>
+                                    </td>
+                                    <td th:unless="${prescription.prismRight != null and prescription.prismRight.compareTo(BigDecimal.ZERO) != 0}">-</td>
+                                    <td th:if="${prescription.prismLeft != null and prescription.prismLeft.compareTo(BigDecimal.ZERO) != 0}">
+                                        <span th:text="${prescription.prismLeft}">0</span>
+                                        <span class="small text-muted" th:text="${prescription.prismBaseLeft == 1 ? 'BU' : prescription.prismBaseLeft == 2 ? 'BD' : prescription.prismBaseLeft == 3 ? 'BI' : prescription.prismBaseLeft == 4 ? 'BO' : ''}">-</span>
+                                    </td>
+                                    <td th:unless="${prescription.prismLeft != null and prescription.prismLeft.compareTo(BigDecimal.ZERO) != 0}">-</td>
+                                    <td class="text-muted small">斜视矫正用</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="row mt-3">
+                        <div class="col-md-4">
+                            <span class="text-muted small">处方类型：</span>
+                            <span class="badge bg-info"
+                                  th:text="${prescription.prescType == 'SINGLE' ? '单光' :
+                                           prescription.prescType == 'PROGRESSIVE' ? '渐进多焦点' :
+                                           prescription.prescType == 'ANTI_FATIGUE' ? '抗疲劳' :
+                                           prescription.prescType == 'DML' ? '离焦防控' : prescription.prescType}">单光</span>
+                        </div>
+                        <div class="col-md-8" th:if="${prescription.notes}">
+                            <span class="text-muted small">备注：</span>
+                            <span th:text="${prescription.notes}">-</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content">
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>店铺配置</h4><div class="page-desc">门店通用配置，支持动态添加、编辑、删除</div></div></div>
+
+<!-- 快捷配置卡片 -->
+<div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-header bg-white py-3 d-flex justify-content-between align-items-center"><h6 class="mb-0"><i class="fas fa-bolt me-2 text-warning"></i>快捷配置</h6><button class="btn btn-outline-secondary btn-sm" onclick="toggleQuickConfig()">展开/收起</button></div><div class="card-body" id="quickConfigBody">
+
+<!-- 微信支付配置 -->
+<div class="mb-3"><h6 class="text-success"><i class="fab fa-weixin me-1"></i>微信支付</h6>
+<div class="row g-2">
+<div class="col-md-3"><label class="form-label small">APPID</label><input type="text" id="wx_app_id" class="form-control form-control-sm" placeholder="微信APPID"></div>
+<div class="col-md-3"><label class="form-label small">商户号</label><input type="text" id="wx_mch_id" class="form-control form-control-sm" placeholder="微信商户号"></div>
+<div class="col-md-3"><label class="form-label small">V2密钥</label><input type="text" id="wx_api_key_v2" class="form-control form-control-sm" placeholder="V2 API密钥"></div>
+<div class="col-md-3"><label class="form-label small">V3密钥</label><input type="text" id="wx_api_key_v3" class="form-control form-control-sm" placeholder="V3 API密钥"></div>
+<div class="col-md-3"><label class="form-label small">公钥ID</label><input type="text" id="wx_public_key_id" class="form-control form-control-sm" placeholder="公钥ID"></div>
+<div class="col-md-3 align-self-end"><button type="button" class="btn btn-success btn-sm" onclick="saveGroup('wx')"><i class="fas fa-save me-1"></i>保存</button></div>
+</div></div>
+
+<!-- 支付宝配置 -->
+<div class="mb-3"><h6 class="text-primary"><i class="fab fa-alipay me-1"></i>支付宝</h6>
+<div class="row g-2">
+<div class="col-md-3"><label class="form-label small">APPID</label><input type="text" id="alipay_app_id" class="form-control form-control-sm" placeholder="支付宝APPID"></div>
+<div class="col-md-6"><label class="form-label small">应用私钥</label><textarea id="alipay_private_key" class="form-control form-control-sm" rows="1" placeholder="应用私钥"></textarea></div>
+<div class="col-md-6"><label class="form-label small">支付宝公钥</label><textarea id="alipay_public_key" class="form-control form-control-sm" rows="1" placeholder="支付宝公钥"></textarea></div>
+<div class="col-md-3 align-self-end"><button type="button" class="btn btn-primary btn-sm" onclick="saveGroup('alipay')"><i class="fas fa-save me-1"></i>保存</button></div>
+</div></div>
+
+<!-- 百度API配置 -->
+<div class="mb-3"><h6 class="text-info"><i class="fas fa-robot me-1"></i>百度API</h6>
+<div class="row g-2">
+<div class="col-md-3"><label class="form-label small">APP_ID</label><input type="text" id="baidu_app_id" class="form-control form-control-sm" placeholder="百度AI APP_ID"></div>
+<div class="col-md-3"><label class="form-label small">API_KEY</label><input type="text" id="baidu_api_key" class="form-control form-control-sm" placeholder="百度AI API_KEY"></div>
+<div class="col-md-3"><label class="form-label small">SECRET_KEY</label><input type="text" id="baidu_secret_key" class="form-control form-control-sm" placeholder="百度AI SECRET_KEY"></div>
+<div class="col-md-3"><label class="form-label small">启用人脸检测</label><select id="baidu_face_detect_enabled" class="form-select form-select-sm"><option value="true">启用</option><option value="false">禁用</option></select></div>
+<div class="col-md-3 align-self-end"><button type="button" class="btn btn-info btn-sm" onclick="saveGroup('baidu')"><i class="fas fa-save me-1"></i>保存</button></div>
+</div></div>
+
+</div></div>
+
+<!-- 动态配置管理 -->
+<div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>新增配置</h6></div><div class="card-body">
+<form method="post" th:action="@{/merchant/store-config/save}" class="row g-3 align-items-end">
+<div class="col-md-3"><label class="form-label small">Key</label><input type="text" name="configKey" class="form-control form-control-sm" required placeholder="配置键名"></div>
+<div class="col-md-4"><label class="form-label small">Value</label><input type="text" name="configValue" class="form-control form-control-sm" placeholder="配置值"></div>
+<div class="col-md-4"><label class="form-label small">说明</label><input type="text" name="description" class="form-control form-control-sm" placeholder="配置说明"></div>
+<div class="col-md-1"><button class="btn btn-primary btn-sm"><i class="fas fa-save"></i></button></div>
+</form></div></div>
+
+<!-- 配置列表（支持编辑删除） -->
+<div class="card border-0 shadow-sm"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-list me-2"></i>全部配置 <span class="badge bg-secondary" th:text="${configs.size()}">0</span></h6></div><div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th style="width:25%">Key</th><th style="width:35%">Value</th><th style="width:25%">说明</th><th style="width:15%">操作</th></tr></thead>
+<tbody>
+<tr th:each="c : ${configs}">
+<td class="fw-bold" th:text="${c.configKey}">-</td>
+<td th:text="${c.configValue ?: '-'}">-</td>
+<td class="small text-muted" th:text="${c.description ?: '-'}">-</td>
+<td>
+<button class="btn btn-outline-primary btn-sm me-1 config-edit-btn" th:data-id="${c.id}" th:data-key="${c.configKey}"><i class="fas fa-edit"></i></button>
+<button class="btn btn-outline-danger btn-sm config-delete-btn" th:data-id="${c.id}" th:data-key="${c.configKey}"><i class="fas fa-trash"></i></button>
+</td>
+</tr>
+<tr th:if="${#lists.isEmpty(configs)}"><td colspan="4" class="text-center text-muted py-4">暂无配置，可在上方新增</td></tr>
+</tbody>
+</table></div></div>
+
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+<script th:inline="javascript">
+var configs = /*[[${configs}]]*/ [];
+var configMap = {};
+configs.forEach(function(c) { configMap[c.configKey] = c; });
+
+var groups = {
+    wx: {keys:["wx_app_id","wx_mch_id","wx_api_key_v2","wx_api_key_v3","wx_public_key_id"], name:"微信支付配置"},
+    alipay: {keys:["alipay_app_id","alipay_private_key","alipay_public_key"], name:"支付宝配置"},
+    baidu: {keys:["baidu_app_id","baidu_api_key","baidu_secret_key","baidu_face_detect_enabled"], name:"百度API配置"}
+};
+
+Object.keys(groups).forEach(function(g) {
+    groups[g].keys.forEach(function(key) {
+        var el = document.getElementById(key);
+        if (el && configMap[key]) el.value = configMap[key].configValue || "";
+    });
+});
+
+function toggleQuickConfig() {
+    document.getElementById("quickConfigBody").classList.toggle("d-none");
+}
+
+function saveGroup(groupName) {
+    var g = groups[groupName];
+    var saved = 0;
+    g.keys.forEach(function(key) {
+        var val = document.getElementById(key).value;
+        var fd = new FormData();
+        fd.append("configKey", key);
+        fd.append("configValue", val);
+        fd.append("description", key);
+        fetch("/merchant/store-config/save", {method:"POST", body:fd}).then(function() {
+            saved++;
+            if (saved === g.keys.length) { alert(g.name + "已保存"); location.reload(); }
+        }).catch(function() { alert("保存失败：" + key); });
+    });
+}
+
+// 事件委托：编辑和删除按钮
+document.addEventListener("click", function(e) {
+    var editBtn = e.target.closest(".config-edit-btn");
+    if (editBtn) {
+        var id = editBtn.getAttribute("data-id");
+        var key = editBtn.getAttribute("data-key");
+        var newValue = prompt("编辑配置 [" + key + "] 的值：", configMap[key] ? configMap[key].configValue : "");
+        if (newValue === null) return;
+        var fd = new FormData();
+        fd.append("configKey", key);
+        fd.append("configValue", newValue);
+        fd.append("description", configMap[key] ? configMap[key].description : key);
+        fetch("/merchant/store-config/save", {method:"POST", body:fd}).then(function() {
+            alert("配置已更新"); location.reload();
+        });
+        return;
+    }
+    var delBtn = e.target.closest(".config-delete-btn");
+    if (delBtn) {
+        var did = delBtn.getAttribute("data-id");
+        var dkey = delBtn.getAttribute("data-key");
+        if (!confirm("确定删除配置 [" + dkey + "] 吗？")) return;
+        fetch("/merchant/store-config/delete/" + did, {method:"POST"}).then(function() {
+            alert("配置已删除"); location.reload();
+        }).catch(function() { alert("删除失败"); });
+    }
+});
+</script>
+</body></html>

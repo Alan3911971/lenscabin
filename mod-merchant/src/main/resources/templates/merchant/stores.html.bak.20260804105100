@@ -1,0 +1,42 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">门店管理</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content">
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+<div class="card border-0 shadow-sm"><div class="card-header bg-white py-3 d-flex justify-content-between align-items-center"><h6 class="mb-0"><i class="fas fa-store me-2"></i>门店列表</h6><button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal"><i class="fas fa-plus me-1"></i>新增门店</button></div><div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>ID</th><th>门店</th><th>地址</th><th>电话</th><th>类型</th><th>状态</th><th>消费者入口</th><th>操作</th></tr></thead>
+<tbody><tr th:each="s : ${stores}"><td th:text="${s.id}">1</td><td class="fw-bold" th:text="${s.storeName}">门店</td><td th:text="${s.address}">地址</td><td th:text="${s.phone}">电话</td><td th:text="${s.storeType}">SELF</td><td><span class="badge" th:classappend="${s.status == 'ACTIVE' ? 'bg-success' : 'bg-danger'}" th:text="${s.status == 'ACTIVE' ? '营业中' : '停用'}">状态</span></td>
+<td><div th:if="${siteMap[s.id] != null}"><a th:href="|http://${siteMap[s.id].domain}|" target="_blank" class="small" th:text="${siteMap[s.id].domain}">域名</a><button class="btn btn-sm btn-outline-secondary ms-1" th:onclick="|showQr('${siteMap[s.id].domain}','${s.storeName}')|"><i class="fas fa-qrcode"></i></button></div><span th:if="${siteMap[s.id] == null}" class="text-muted small">未开通</span></td>
+<td><a class="btn btn-sm btn-outline-primary" th:href="@{/merchant/stores/{id}(id=${s.id})}"><i class="fas fa-eye"></i> 管理</a></td></tr>
+<tr th:if="${#lists.isEmpty(stores)}"><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-store fa-2x d-block mb-2"></i>暂无门店，点击右上角「新增门店」开店</td></tr></tbody>
+</table></div></div></div></div>
+<div class="modal-overlay" id="createModal"><div class="modal-content">
+<form method="post" th:action="@{/merchant/stores/create}">
+<div class="modal-header"><h5>新增门店</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+<div class="modal-body">
+<div class="alert alert-info small"><i class="fas fa-info-circle me-1"></i>开店后系统自动分配独立消费者域名，顾客扫码/访问该域名只进入本店商城。</div>
+<div class="mb-2"><label class="form-label small">门店名称</label><input type="text" name="storeName" class="form-control" required placeholder="如：LensCabin·万达广场店"></div>
+<div class="mb-2"><label class="form-label small">消费者域名前缀</label><div class="input-group"><input type="text" name="slug" class="form-control" required pattern="[a-z0-9][a-z0-9-]{1,29}" placeholder="如：wanda"><span class="input-group-text">.lenscabin.com</span></div><small class="text-muted">小写字母/数字/中划线，2~30位，全平台唯一</small></div>
+<div class="mb-2"><label class="form-label small">门店地址</label><input type="text" name="address" class="form-control" placeholder="选填"></div>
+<div class="mb-2"><label class="form-label small">联系电话</label><input type="text" name="phone" class="form-control" placeholder="选填"></div>
+</div>
+<div class="modal-footer"><button type="submit" class="btn btn-primary">确认开店</button></div>
+</form></div></div>
+<div class="modal-overlay" id="qrModal"><div class="modal-content" style="max-width:340px;text-align:center">
+<div class="modal-header"><h5 id="qrTitle">门店入口二维码</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+<div class="modal-body"><div id="qrBox" class="d-flex justify-content-center my-3"></div><div class="small text-muted" id="qrDomain"></div><div class="small text-muted mt-2">顾客微信/相机扫码直达本店商城</div></div>
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script>
+function showQr(domain, name){
+    document.getElementById('qrTitle').textContent = name + ' · 入口二维码';
+    document.getElementById('qrDomain').textContent = 'http://' + domain;
+    var box = document.getElementById('qrBox');
+    box.innerHTML = '';
+    new QRCode(box, { text: 'http://' + domain, width: 220, height: 220 });
+    var modal = document.getElementById('qrModal');
+    modal.style.display = 'flex'; modal.classList.add('show'); modal.style.opacity = '1'; modal.style.pointerEvents = 'auto';
+}
+</script>
+</body></html>

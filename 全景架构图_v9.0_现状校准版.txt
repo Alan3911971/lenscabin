@@ -1,0 +1,351 @@
+═══════════════════════════════════════════════════════════════════════════════
+LensCabin 系统 全景架构图 v9.0（现状校准版）
+═══════════════════════════════════════════════════════════════════════════════
+ LensCabin 整体项目
+ ├── AI 试戴机全栈研发（机器系统功能）
+ └── 更多功能模块
+
+系统: SaaS(我们) -> 商家(原"工厂",唯一客户) -> 门店(终端) -> 消费者
+编制: 2026-07-28 (v9.0 更新)
+版本说明: v8.0 基础上新增 MCP 工具链、AI 网关运维、开发环境拓扑
+基准: Z:\workspace-java\lenscabin-platform（唯一权威）+ NAS 192.168.31.228 + 121.229.160.2 生产环境
+
+图例: ✅ 已实现并在线上运行  🟡 部分实现/简化实现  🔲 规划中
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第一卷：商业模式与收入（同 v6.0，未变）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+收入全部来自商家（原工厂，唯一客户）：
+  ① 系统销售 — 年费/按门店数收费
+  ② API额度批发 — 火山图生图按次 + 模型API按token
+  ③ 增值服务 — 数据分析Pro/装修模板/高级打印
+
+额度流转：我们采购 -> 加价批发给商家 -> 商家加价分销给门店 -> 门店消耗
+实现状态: ✅ 批发/分销/消耗扣减链路已落地（lc_wholesale_* / lc_store_quota_* 表）
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第二卷：账号体系（实现版）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✅ SaaS超管（SAAS_ADMIN）— 开通商家、额度批发、系统配置
+✅ 商家管理员 — ERP+MES 生产管理/数据收集/门店额度分配
+✅ 门店店长/店员/验光师 — 配镜开单/验光/库存/会员/营销/马维斯
+   新增: 店长可在后台配置店员/验光师的模块权限（StoreRolePermission）
+✅ 消费者 — 注册登录/下单/试戴/评价/种草广场
+
+认证实现（与 v6.0 设想不同，注意）:
+  🟡 无 Spring Security。Session + UserSession(AuthService) 三端各自拦截器:
+     AdminAuthInterceptor / FactoryAuthInterceptor / MerchantAuthInterceptor
+     密码用 spring-security-crypto BCrypt 哈希
+  🟡 门店后台与 SaaS 后台同一个 mod-admin.jar:8089，靠角色(SAAS_ADMIN vs 门店)区分菜单
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第三卷：部署形态（2026-07-28 v9.0 更新） — 含生产 / AI 网关 / 开发环境
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+一、生产环境（121.229.160.2 宝塔面板）
+  服务目录 /opt/lenscabin
+  全部服务绑定 127.0.0.1（规矩#26），nginx 反代 + HTTPS 对外
+  SSH: 端口 5366
+  启动: bash /opt/lenscabin/start-services.sh [frontend|api|admin|merchant|all]
+
+  域名路由:
+    lenscabin.com (HTTPS ✅)
+      ├── /           → :8080  mod-site-frontend  消费者商城
+      ├── /api/       → :8081  mod-site-api       REST API
+      ├── /admin/     → :8089  mod-admin          门店店长后台
+      └── /merchant/  → :8090  mod-merchant       商家后台(ERP+MES)
+    saas.lenscabin.com (HTTPS ✅)
+      └── /admin/     → :8089  mod-admin          SaaS平台后台
+
+  四服务状态: ✅ store / ✅ api / ✅ saas / ✅ merchant
+  部署链路: NAS release/ JAR → gzip|gunzip 管道 → /opt/lenscabin
+  铁律: mvn clean install -DskipTests -Pprod（规矩#27）
+
+二、AI 网关 & 飞书接入（NAS 192.168.31.228 Docker）
+  ┌──────────────────────────────────────────────────────────────┐
+  │ 飞书 App（6 项目）                                            │
+  │  codex-feishu / kimicode / claude-feishu                     │
+  │  dell-claude-feishu / dell-codex-feishu / dell-kimicode      │
+  │       │ WebSocket                                            │
+  │  cc-connect（Docker）                                        │
+  │  路径: /volume1/docker/cc-connect-full/                      │
+  │  MCP 工具（13）: Firecrawl + CodeGraph + Superpowers +       │
+  │                  OmniRoute Bridge                             │
+  │  容器工作区: /workspace-java/（NAS 挂载）                     │
+  │       │ HTTP POST                                            │
+  │  OmniRoute v3.8.46（Docker）                                 │
+  │  地址: http://192.168.31.228:20128/v1                         │
+  │  Dashboard: :20128/dashboard /mcp /memory /omni-skills       │
+  │  日志中心: :20131 / 飞书通道: :20130                          │
+  │       │ priority-fallback 阶梯降级                            │
+  │  AI 提供商（42 模型）                                        │
+  └──────────────────────────────────────────────────────────────┘
+
+三、开发环境（本机 192.168.31.207 Windows 11 Git Bash）
+  Claude Code + Codex CLI v0.145.0 + Kimi CLI
+  直连 OmniRoute 网关
+  MCP 工具（93）: OmniRoute 25 + Firecrawl 26 + CodeGraph 42 + Superpowers 2 + Codex 2
+  NAS 连接: SSH（Python paramiko）+ SMB（Z: 盘）
+  Node.js v26.3.0
+
+四、AI 工具配置路径
+  Claude Code:     C:\Users\Administrator\.claude\settings.json
+  Codex:           C:\Users\Administrator\.codex\config.toml
+  MCP 配置（本地）: C:\Users\Administrator\.claude\.mcp.json
+  MCP 配置（容器）: /data/.claude/.mcp.json
+  cc-connect:      /volume1/docker/cc-connect-full/config/config.toml
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第四卷：代码模块实况（源码盘点 2026-07-24）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Maven reactor 7 模块（根 pom <modules>）:
+  mod-common / mod-saas-core / mod-site-api / mod-site-frontend
+  mod-admin / mod-data-init / mod-merchant（mod-factory 已退役归档）
+
+可执行应用与 Controller 数:
+  mod-site-frontend  :8080  12 Controller（+ SocialFeedController 种草广场）
+  mod-site-api       :8081  10 Controller（+ WechatMiniProgram/Mp 真实API）
+  mod-admin          :8089  34 Controller（SaaS管理 + 门店30模块 + 权限管理 + 微信/外呼/收费/分发/打印）
+  mod-merchant       :8090   6 Controller（MerchantAuth/MerchantHome/MerchantOrder/MerchantProduct/
+                              MerchantQuota/MerchantStore + 新增 MerchantErpController ERP+MES）
+
+⚠ 已清理历史问题:
+  ✅ mod-merchant 已在根 pom reactor 中
+  ✅ mod-factory 已退役归档至 _archived/
+  ✅ mod-admin/src/src 重复树已删除
+  ✅ 所有模块 application-prod.yml 已配 server.address: 127.0.0.1
+  ✅ 四服务 systemd 单元已创建
+
+数据库:
+  54 张 @Entity，54 张 lc_ 表（含第53-59轮新增9张 + 第60轮ERP 7张）
+  新增表: lc_merchant_bill/invoice / lc_platform_account / lc_video_publish_task /
+          lc_social_like/comment / lc_print_template / lc_store_role_permission /
+          lc_merchant_material(_tx) / lc_merchant_work_order / lc_merchant_wo_process /
+          lc_merchant_bom_item / lc_merchant_qc / lc_merchant_piece_wage
+
+测试: 24+ 个测试类
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第五卷：四层功能现状（v8.0 更新）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+第1层 SaaS平台（mod-admin :8089 /admin/saas/*）
+  ✅ 商家管理（CRUD/状态）｜额度批发（按次+按token）｜操作日志
+  ✅ 系统配置（AI Key 等，后台热生效）｜多站点管理
+  ✅ 收费管理（年费账单/发票）｜打印模板
+  ✅ 微信管理/外呼管理/分发管理
+
+第2层 商家后台（mod-merchant :8090 /merchant/*）
+  ✅ 控制台｜门店管理+额度分配｜数据收集｜额度充值｜采购记录
+  ✅ 生产管理（各门店配镜单汇总/批量投产发货）
+  ✅ ERP+MES 全套（见第九卷）
+  命名约定: 界面全部"商家"，URL /merchant/，数据库 lc_factory/factoryId 保留（规矩#30）
+
+第3层 门店后台（mod-admin :8089 /admin/store/*）
+  ✅ 配镜开单（处方录入+取镜码）｜验光处方（16参数）｜取镜核验
+  ✅ 库存（入库/出库/盘点/预警）｜预约｜售后维修｜退换货
+  ✅ 会员/客户｜营销活动｜内容管理｜店铺装修（拖拽+模板）
+  ✅ 交接班｜回访｜消息通知｜数据报表｜员工管理+权限配置
+  ✅ 试镜舱设备管理（TryonDeviceController）
+  ✅ 种草广场（社交 feed/点赞/评论）
+  🟡 微信生态：配置+mock登录→已改造为真实API
+
+第4层 消费者（mod-site-frontend :8080 + lenscabin-miniapp + tryon-kiosk）
+  ✅ 商城（浏览/分类/搜索/购物车/下单/评价/地址/收藏）
+  ✅ AI 智能试戴（上传照片->分析->推荐->试戴）
+  ✅ 微信小程序 8 页
+  ✅ 种草广场（/social 三源聚合 feed）
+  ✅ tryon-kiosk 门店舱端
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第六卷：AI 能力现状 & MCP 工具链（v9.0 新增 MCP 工具链）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+一、AI 服务（应用层）
+  ✅ AiAgentService（mod-saas-core）— 6种场景合一
+  ✅ VoiceCallService — 外呼+任务队列+重试+黑名单
+  ✅ VideoPublishService+MultiPlatformPublisherService — 多平台分发
+  ✅ HuoshanTryonService — 火山图生图试戴
+  ✅ FaceAnalyzerService / FrameRecommenderService — 脸型分析/镜框推荐
+
+二、AI 网关（OmniRoute v3.8.46）
+  地址: http://192.168.31.228:20128/v1
+  组合: priority-fallback（42模型阶梯降级）
+  降级链: Kimi → MiniMax → MiMo → DeepSeek → Doubao → OpenAI → GLM → 免费层
+  断路器: 连续失败3次熔断5小时，冷却自动恢复
+  Dashboard: :20128/dashboard /mcp /memory /omni-skills
+
+三、cc-connect 飞书接入
+  6 个机器人分属 2 用户（本机3 + Dell 3）
+  全部通过 OmniRoute priority-fallback 路由
+  MCP 工具（13）: Firecrawl(26) + CodeGraph(42) + Superpowers(2) + OmniRoute Bridge(13)
+
+四、MCP 工具链（93 个工具 + 1 skill）
+  本机配置: C:\Users\Administrator\.claude\.mcp.json
+  容器配置: /data/.claude/.mcp.json
+
+  ┌──────────────┬───────┬────────┬──────────────────────────┐
+  │ 工具         │ 版本  │ 工具数 │ 用途                     │
+  ├──────────────┼───────┼────────┼──────────────────────────┤
+  │ OmniRoute    │3.8.46 │25(本)  │ AI 网关管理              │
+  │              │       │13(容器)│ 健康/路由/配额/成本/内存 │
+  │ Firecrawl    │3.22.4 │ 26     │ 网页抓取与搜索           │
+  │ CodeGraph    │0.19.1 │ 42     │ 代码架构理解             │
+  │ Superpowers  │6.0.2  │  2     │ TDD/Code Review          │
+  │ Codex        │0.145.0│  2     │ OpenAI CLI 编程助手      │
+  │ ponytail     │skill  │ 自动   │ 编码纪律                 │
+  │ AgentTars    │0.3.0  │ CLI    │ 集成测试/部署            │
+  └──────────────┴───────┴────────┴──────────────────────────┘
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第七卷：数据表分组（54张，lc_ 前缀）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SaaS/额度: lc_factory / lc_wholesale_quota_* / lc_quota_purchase / lc_quota_consumption
+           lc_merchant_bill / lc_merchant_invoice
+门店运营: lc_spectacle_order / lc_prescription / lc_store / lc_store_*_inventory
+          lc_store_appointment / lc_store_member / lc_store_staff / lc_store_wechat_config
+          lc_store_role_permission（新增）
+AI/试戴: lc_tryon_record / lc_tryon_device / lc_ai_call_log / lc_voice_call_*
+社交: lc_social_like / lc_social_comment / lc_store_content / lc_video_publish_task
+打印: lc_print_template
+通用: lc_site / lc_site_user / lc_saas_config / lc_platform_account 等
+ERP生产: lc_merchant_material / lc_merchant_material_tx / lc_merchant_work_order
+         lc_merchant_wo_process / lc_merchant_bom_item / lc_merchant_qc / lc_merchant_piece_wage
+（全量清单以 db/schema-mysql.sql 为准）
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第八卷：开发计划校准（v8.0 更新）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+已完成（一~三期主体 + P1~P3 全部功能）:
+  P0 技术债清理 ✅ — mod-merchant 纳入 reactor / mod-factory 退役 / 重复树删除 / server.address / systemd
+  P1 微信生态 ✅ — 公众号模板消息/客服消息/粉丝管理/小程序登录+订阅消息
+  P1 外呼体系 ✅ — 任务队列/指数退避重试/自动黑名单/管理后台
+  P2 收费管理 ✅ — 年费账单/发票系统
+  P2 多平台分发 ✅ — 5平台账号/内容分发/模拟+真实模式
+  P3 种草广场 ✅ — 社交 feed/点赞/评论
+  P3 打印模板 ✅ — 5种文档模板/HTML+CSS编辑器/实时预览
+  门店权限系统 ✅ — 店长配置店员/验光师模块权限
+
+当前焦点 — ERP+MES 生产管理系统（第60轮）:
+  ✅ 物料库存 — 6分类/出入库/预警/流水
+  ✅ BOM管理 — 产品物料清单/工序流程定义
+  ✅ 工单管理 — 工单创建/工序拆分/进度追踪
+  ✅ 工序报工 — 车间扫码上报完工/自动推进
+  ✅ 品质管控 — 首检/巡检/成品检/不良分类/追溯
+  ✅ 计件工资 — 工序工价/月度汇总/报表
+  ✅ 车间看板 — 进度/产量/不良/低库存预警
+  ✅ 财务核算 — 库存价值/成本归集/利润统计
+
+后续规划:
+  🔲 ERP+MES 深化: 外协管控(电镀/镀膜收发), 呆滞物料查询, 批次全链路追溯
+  🔲 商家端: 返修单/售后返工流程
+  🔲 门店端: 打印模板自定义深化
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+第九卷：ERP+MES 生产管理系统（2026-07-24 新增）
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+整体架构：精简一体化 ERP + 轻量化 MES 质检集成模块
+设计原则: 无独立 WMS/PLM/CRM/IoT，全部功能融合，轻量化、低成本、易落地
+
+一、主系统：精简眼镜 ERP（核心底座）
+
+  1. 订单管理
+     1.1 批发订单、门店配镜处方单录入导入
+     1.2 报价单、订单审核、自动生成生产工单
+     1.3 返修单、售后返工记录、订单进度查询
+     1.4 客户简易档案（名称、结算账期、历史订单）
+
+  2. 物料库存（内置简易仓储，替代独立 WMS）
+     物料分类: RAW_FRAME(镜框原料), LENS_BLANK(镜片毛坯), HARDWARE(五金辅料),
+               SEMI_FINISHED(半成品), FINISHED(成品), DEFECTIVE(不良品)
+     出入库、调拨、库存台账、最低库存预警
+     条码扫码出入库，支持批次记录
+     月度简易盘点、呆滞物料查询
+     📁 lc_merchant_material / lc_merchant_material_tx
+
+  3. 生产与外协管理
+     产品 BOM 简易搭建（镜框配件、镜片配套物料）
+     工单拆分: 冲压(STAMPING) / 抛光(POLISHING) / 电镀(PLATING) /
+               喷漆(PAINTING) / 组装(ASSEMBLY) / 磨边(EDGING)
+     外协管控: 电镀、镀膜外发加工收发、对账
+     📁 lc_merchant_bom_item / lc_merchant_work_order / lc_merchant_wo_process
+
+  4. 计件薪资核算
+     预设各工序单件工价
+     对接 MES 报工数据自动汇总产量
+     月度计件工资报表导出
+     📁 lc_merchant_piece_wage
+
+  5. 简易财务核算
+     采购应付、客户应收、对账单
+     原料、加工成本自动归集
+     收支台账，基础利润统计（不含复杂总账）
+
+二、配套模块：轻量化 MES+QMS 一体（车间现场层）
+
+  1. 工序报工（车间扫码）
+     工人扫码工单/产品条码，上报各工序完工数量，实时同步 ERP
+
+  2. 品质管控（简化 QMS）
+     首检(FIRST)、巡检(PATROL)、成品检验(FINAL)录入
+     不良分类: SCRATCH(划痕)、PRISM(光度偏差)、PLATING(电镀瑕疵)、ASSEMBLY(装配缺陷)
+     不良品入库、返工工单生成、不良率统计报表
+     批次简易追溯: 原料批次 + 生产工单 + 质检员
+     📁 lc_merchant_qc
+
+  3. 车间看板（极简）
+     工单完成进度、当日产量、不良总数
+     电脑/平板查看，无需大屏硬件
+
+三、精简版直接剔除的重型功能（控制复杂度）
+
+  ❌ 无 PLM：新款打样、图纸用 Excel 辅助记录，系统不做研发管理
+  ❌ 无独立 WMS：仓储功能内嵌 ERP，不做立体库、复杂库位管理
+  ❌ 无 IoT 设备联网：注塑/镀膜机数据人工录入，不对接设备采集
+  ❌ 无完整 OA、HR：考勤、审批线下处理
+  ❌ 无专业外贸单证模块：报关资料线下 Excel 制作
+
+四、业务完整流转流程
+
+  客户下单 → ERP 生成工单 → 仓库领料出库 → 车间 MES 扫码报工
+  → 工序质检录入不良 → 完工入库 → 销售出库发货 → 自动统计计件工资 → 客户应收对账
+
+五、适配工厂类型
+
+  1. 金属/板材镜框生产加工厂
+  2. 树脂镜片打磨镀膜加工厂
+  3. 中型连锁配镜中央加工车间
+
+六、当前 ERP+MES 代码模块
+
+  ├── MerchantErpController.java    (mod-merchant)     ERP+MES 统一 Controller
+  ├── MerchantErpService.java       (mod-saas-core)    业务逻辑层
+  ├── MerchantMaterial.java         (mod-common)        物料实体
+  ├── MerchantMaterialTransaction   (mod-common)        物料流水实体
+  ├── MerchantWorkOrder.java        (mod-common)        工单实体
+  ├── MerchantWorkOrderProcess.java (mod-common)        工序实体
+  ├── MerchantBomItem.java          (mod-common)        BOM明细实体
+  ├── MerchantQualityInspection     (mod-common)        质检实体
+  ├── MerchantPieceRateWage.java    (mod-common)        计件工资实体
+  └── templates/merchant/erp/*.html (mod-merchant)      ERP+MES 界面模板
+
+
+═══════════════════════════════════════════════════════════════════════════════
+v9.0 | 2026-07-28 | 现状校准版 | 更新第三卷部署形态（+AI网关/开发环境），新增第六卷 MCP 工具链
+上一版: v8.0(2026-07-24) — 含第九卷 ERP+MES 生产管理系统
+═══════════════════════════════════════════════════════════════════════════════

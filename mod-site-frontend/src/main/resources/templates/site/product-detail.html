@@ -1,0 +1,203 @@
+﻿<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='商品详情')}">
+    <title>商品详情 - LensCabin</title>
+</head>
+<body>
+    <div th:replace="~{fragments/layout :: header}"></div>
+    <div class="empty-state" th:if="${product == null}" style="margin:80px 0">
+        <i class="fas fa-exclamation-circle"></i>
+        <p>商品不存在或已下架</p>
+        <a th:href="@{/products}" class="btn-outline-accent mt-3" style="display:inline-block;text-decoration:none;padding:10px 24px">返回商品列表</a>
+    </div>
+    <div class="container" th:if="${product != null}">
+        <nav class="breadcrumb-nav">
+            <a th:href="@{/}">首页</a><span class="separator">&rsaquo;</span>
+            <a th:href="@{/products}">全部商品</a><span class="separator">&rsaquo;</span>
+            <span class="active" th:text="${product.name}">产品名称</span>
+        </nav>
+        <div class="product-detail-main">
+            <div class="product-detail-image">
+                <div class="main-image">
+                    <img th:src="${product.mainImage}" id="mainImg" alt="">
+                </div>
+                <div class="thumb-strip">
+                    <img class="thumb active" th:src="${product.mainImage}" onclick="setMain(this)" alt="">
+                    <img class="thumb" th:src="${product.mainImage}" onclick="setMain(this)" alt="">
+                </div>
+            </div>
+            <div class="product-detail-info">
+                <h1 class="product-name" th:text="${product.name}">产品名称</h1>
+                <div class="product-tags">
+                    <span class="badge badge-ai"><i class="fas fa-robot me-1"></i>AI 试戴</span>
+                    <span class="badge badge-new">NEW</span>
+                    <span class="badge badge-hot">热卖</span>
+                </div>
+                <div class="product-stats">
+                    <span th:text="'已售 ' + ${product.salesCount != null ? product.salesCount : 0} + ' 件'">已售 0 件</span>
+                    <span class="divider">|</span>
+                    <span><i class="fas fa-star"></i> <span id="avgRating">0</span> 分</span>
+                    <span class="divider">|</span>
+                    <span id="reviewCountBadge"><span id="reviewCount">0</span> 条评价</span>
+                </div>
+                <div class="price-box">
+                    <span class="current-price" th:text="'¥' + ${product.price}">¥0.00</span>
+                    <span class="original-price" th:if="${product.originalPrice != null and product.originalPrice > product.price}" th:text="'¥' + ${product.originalPrice}">¥0.00</span>
+                    <span class="discount-badge" th:if="${product.originalPrice != null and product.originalPrice > product.price}" th:text="'-' + ${#numbers.formatPercent(1 - product.price / product.originalPrice, 0, 0)}">-0%</span>
+                </div>
+                <div class="product-meta-grid">
+                    <div class="meta-item"><span class="label">品牌</span><span class="value" th:text="${product.brand != null ? product.brand : '-'}">品牌</span></div>
+                    <div class="meta-item"><span class="label">镜框材质</span><span class="value" th:text="${product.frameMaterial != null ? product.frameMaterial : '-'}">材质</span></div>
+                    <div class="meta-item"><span class="label">镜框颜色</span><span class="value" th:text="${product.frameColor != null ? product.frameColor : '-'}">颜色</span></div>
+                    <div class="meta-item"><span class="label">镜框形状</span><span class="value" th:text="${product.frameShape != null ? product.frameShape : '-'}">形状</span></div>
+                    <div class="meta-item"><span class="label">镜片类型</span><span class="value" th:text="${product.lensFunction != null ? product.lensFunction : '标准'}">标准</span></div>
+                    <div class="meta-item"><span class="label">库存</span><span class="value" th:text="${product.stock != null ? product.stock : 0}">0</span></div>
+                </div>
+                <div class="quantity-selector">
+                    <span class="label-text">数量</span>
+                    <button class="qty-btn" onclick="changeQty(-1)">&minus;</button>
+                    <input type="number" id="qtyInput" value="1" min="1" th:attr="max=${product.stock}" readonly>
+                    <button class="qty-btn" onclick="changeQty(1)">+</button>
+                </div>
+                <div class="product-actions">
+                    <button id="favBtn" class="btn-fav" th:attr="data-pid=${product.id}" onclick="toggleFavorite(this.dataset.pid)" title="收藏"><i class="far fa-heart"></i></button>
+                    <a class="btn-tryon" th:href="@{/tryon(productId=${product.id})}"><i class="fas fa-robot me-1"></i>AI 试戴</a>
+                </div>
+                <div class="service-icons">
+                    <div class="service-item"><i class="fas fa-truck-fast"></i>全国包邮</div>
+                    <div class="service-item"><i class="fas fa-shield-haltered"></i>正品保障</div>
+                    <div class="service-item"><i class="fas fa-rotate-left"></i>30天无忧退换</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="detail-tabs">
+            <div class="tab-nav">
+                <button class="tab-btn active" onclick="switchTab('desc')">商品详情</button>
+                <button class="tab-btn" onclick="switchTab('reviews')">商品评价 (<span id="reviewCountTab">0</span>)</button>
+            </div>
+            <div class="tab-content active" id="tab-desc">
+                <div class="desc-content" th:utext="${product.description}">描述</div>
+            </div>
+            <div class="tab-content" id="tab-reviews">
+                <div class="review-summary">
+                    <div class="avg-score" id="avgScoreDisplay">0</div>
+                    <div class="stars-display" id="starsDisplay"></div>
+                    <span class="review-total" id="reviewTotalText">共 0 条评价</span>
+                </div>
+                <div id="reviewsList"></div>
+                <div class="empty-state" id="reviewsEmpty"><i class="fas fa-comment-dots"></i><p>暂无评价，快来成为第一个评价的人</p></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"><div class="toast-message" id="toastMessage"></div></div>
+    <div th:replace="~{fragments/layout :: footer}"></div>
+    <div th:replace="~{fragments/layout :: scripts}"></div>
+    <style>
+.breadcrumb-nav{padding:16px 0;font-size:.88rem;color:var(--text-muted)}
+.breadcrumb-nav a{color:var(--text-muted);text-decoration:none}
+.breadcrumb-nav a:hover{color:var(--accent)}
+.breadcrumb-nav .separator{margin:0 8px}
+.breadcrumb-nav .active{color:var(--text);font-weight:500}
+.product-detail-main{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-bottom:48px}
+.product-detail-image .main-image{background:var(--surface);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+.product-detail-image .main-image img{width:100%;height:420px;object-fit:cover;display:block}
+.thumb-strip{display:flex;gap:10px;margin-top:12px}
+.thumb-strip .thumb{width:64px;height:64px;object-fit:cover;border-radius:var(--radius-sm);cursor:pointer;border:2px solid transparent;opacity:.6;transition:all .15s}
+.thumb-strip .thumb.active,.thumb-strip .thumb:hover{border-color:var(--accent);opacity:1}
+.product-detail-info .product-name{font-size:1.6rem;font-weight:700;color:var(--text);margin-bottom:12px}
+.product-tags{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.badge-new{background:#10b981;color:#fff;font-size:.72rem;padding:3px 10px;border-radius:10px;font-weight:600}
+.badge-hot{background:#ef4444;color:#fff;font-size:.72rem;padding:3px 10px;border-radius:10px;font-weight:600}
+.product-stats{display:flex;align-items:center;gap:12px;font-size:.88rem;color:var(--text-muted);margin-bottom:16px}
+.product-stats .divider{color:var(--border)}
+.product-stats .fa-star{color:#f59e0b;font-size:.82rem}
+.price-box{background:var(--accent-light);border-radius:var(--radius-sm);padding:16px 20px;margin-bottom:20px;display:flex;align-items:baseline;gap:12px}
+.price-box .current-price{font-size:2rem;font-weight:800;color:var(--accent)}
+.price-box .original-price{font-size:1rem;color:#94a3b8;text-decoration:line-through}
+.price-box .discount-badge{background:var(--danger);color:#fff;font-size:.78rem;padding:2px 10px;border-radius:10px;font-weight:600}
+.product-meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:24px}
+.product-meta-grid .meta-item{display:flex;flex-direction:column;gap:4px}
+.product-meta-grid .meta-item .label{font-size:.8rem;color:var(--text-muted)}
+.product-meta-grid .meta-item .value{font-size:.92rem;font-weight:500;color:var(--text)}
+.text-danger{color:var(--danger)!important}
+.quantity-selector{display:flex;align-items:center;gap:12px;margin-bottom:24px}
+.quantity-selector .label-text{font-size:.9rem;color:var(--text-muted)}
+.quantity-selector input{width:52px;text-align:center;border:1px solid var(--border);border-radius:6px;padding:8px;font-size:.95rem;font-weight:600}
+.qty-btn{width:36px;height:36px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-size:1.1rem;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .15s}
+.qty-btn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.qty-btn:disabled{opacity:.4;cursor:not-allowed}
+.product-actions{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px}
+.btn-tryon{padding:14px 24px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border:none;border-radius:25px;font-size:.95rem;font-weight:600;cursor:pointer;display:flex;align-items:center;transition:opacity .15s}
+.btn-tryon:hover{opacity:.9}
+.service-icons{display:flex;gap:24px;font-size:.85rem;color:var(--text-muted)}
+.service-item{display:flex;align-items:center;gap:6px}
+.service-item i{color:var(--accent);font-size:1rem}
+.detail-tabs{margin:40px 0 60px}
+.tab-nav{display:flex;border-bottom:2px solid var(--border);margin-bottom:0}
+.tab-btn{padding:12px 24px;background:none;border:none;border-bottom:3px solid transparent;color:var(--text-muted);font-size:.95rem;font-weight:500;cursor:pointer;transition:all .15s;margin-bottom:-2px}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-btn:hover{color:var(--text)}
+.tab-content{display:none;padding:24px;background:var(--surface);border-radius:0 0 var(--radius) var(--radius);box-shadow:var(--shadow)}
+.tab-content.active{display:block}
+.tab-content .desc-content{line-height:1.8;color:var(--text);font-size:.95rem}
+.review-summary{display:flex;align-items:center;gap:16px;padding:16px 0 20px;border-bottom:1px solid var(--border);margin-bottom:20px}
+.review-summary .avg-score{font-size:2.4rem;font-weight:800;color:var(--accent)}
+.review-summary .stars-display{font-size:1.2rem;color:#f59e0b}
+.review-item{padding:16px 0;border-bottom:1px solid var(--border)}
+.review-item:last-child{border-bottom:none}
+.review-item .review-header{display:flex;justify-content:space-between;margin-bottom:6px}
+.review-item .review-user{font-weight:600;font-size:.9rem}
+.review-item .review-date{font-size:.8rem;color:var(--text-muted)}
+.review-item .review-stars{color:#f59e0b;margin-bottom:6px}
+.review-item .review-content{font-size:.9rem;color:var(--text);line-height:1.6}
+.toast-container{position:fixed;top:80px;right:20px;z-index:9999;pointer-events:none}
+.toast-message{background:var(--success);color:#fff;padding:14px 24px;border-radius:var(--radius-sm);font-weight:500;font-size:.92rem;box-shadow:0 4px 20px rgba(16,185,129,.3);transform:translateX(120%);transition:transform .3s ease;pointer-events:auto}
+.toast-message.show{transform:translateX(0)}
+@media (max-width:768px){
+.product-detail-main{grid-template-columns:1fr;gap:24px}
+.product-detail-image .main-image img{height:300px}
+.product-meta-grid{grid-template-columns:1fr 1fr}
+.product-actions{flex-direction:column}
+.btn-tryon{justify-content:center}
+.service-icons{flex-direction:column;gap:8px}
+.review-summary{flex-direction:column;text-align:center}
+}
+</style>
+
+<script th:inline="javascript">
+var productId = /*[[${product.id}]]*/ 'null';
+try{var v=JSON.parse(localStorage.getItem('lc_viewed')||'[]');v=v.filter(function(x){return x.id!=productId});v.unshift({id:productId,name:(document.querySelector('h1')||{}).textContent||'',time:Date.now()});if(v.length>20)v.length=20;localStorage.setItem('lc_viewed',JSON.stringify(v))}catch(e){}
+function setMain(el){document.getElementById('mainImg').src=el.src;document.querySelectorAll('.thumb').forEach(function(t){t.classList.remove('active')});el.classList.add('active')}
+function changeQty(d){var i=document.getElementById('qtyInput');var v=parseInt(i.value)+d;var m=parseInt(i.max)||999;if(v<1)v=1;if(v>m)v=m;i.value=v}
+// 页面加载时检查收藏状态
+function checkFavorite(id) {
+    fetch("/favorites/check?productId=" + id).then(function(r){return r.json()}).then(function(d){
+        if (d.favorited) document.querySelector("#favBtn i").className = "fas fa-heart";
+    });
+}
+
+// 收藏切换
+function toggleFavorite(id) {
+    var icon = document.querySelector("#favBtn i");
+    fetch("/favorites/check?productId=" + id).then(function(r){return r.json()}).then(function(d){
+        if (d.favorited) {
+            fetch("/favorites/remove?productId=" + id, {method:"POST"}).then(function(){
+                icon.className = "far fa-heart";
+                showToast("已取消收藏", "toast-warning");
+            });
+        } else {
+            fetch("/favorites/add?productId=" + id, {method:"POST"}).then(function(r){return r.json()}).then(function(d2){
+                if (d2.success) { icon.className = "fas fa-heart"; showToast("已收藏", "toast-success"); }
+                else showToast(d2.message, "toast-warning");
+            });
+        }
+    });
+}
+
+function switchTab(t){document.querySelectorAll('.tab-btn').forEach(function(b){b.classList.remove('active')});document.querySelectorAll('.tab-content').forEach(function(c){c.classList.remove('active')});document.getElementById('tab-'+t).classList.add('active');event.target.classList.add('active')}
+function showToast(m,e){var el=document.getElementById('toastMessage');el.textContent=m;el.style.background=e?'var(--danger)':'var(--success)';el.classList.add('show');setTimeout(function(){el.classList.remove('show')},2500)}
+document.addEventListener('DOMContentLoaded',function(){if(!productId||productId==='null')return;fetch('/review/product/'+productId).then(function(r){return r.json()}).then(function(reviews){var c=reviews.length;document.getElementById('reviewCount').textContent=c;document.getElementById('reviewCountTab').textContent=c;document.getElementById('reviewTotalText').textContent='\u5171 '+c+' \u6761\u8bc4\u4ef7';var a=c>0?(reviews.reduce(function(s,r){return s+r.rating},0)/c).toFixed(1):'0';document.getElementById('avgRating').textContent=a;document.getElementById('avgScoreDisplay').textContent=a;var sh='';for(var i=0;i<5;i++){sh+=i<Math.round(a)?'<span>&#9733;</span>':'<span style="opacity:.3">&#9733;</span>'}document.getElementById('starsDisplay').innerHTML=sh;var l=document.getElementById('reviewsList');var e=document.getElementById('reviewsEmpty');if(c===0){e.style.display='block';l.innerHTML=''}else{e.style.display='none';l.innerHTML=reviews.map(function(r){var s='';for(var i=0;i<5;i++){s+='<span>'+(i<r.rating?'&#9733;':'&#9734;')+'</span>'}return'<div class="review-item"><div class="review-header"><span class="review-user">'+(r.userNickname||'\u533f\u540d\u7528\u6237')+'</span><span class="review-date">'+(r.createdAt?r.createdAt.substring(0,10):'')+'</span></div><div class="review-stars">'+s+'</div><div class="review-content">'+(r.content||'')+'</div></div>'}).join('')}})})})
+</script>
+</body>
+</html>

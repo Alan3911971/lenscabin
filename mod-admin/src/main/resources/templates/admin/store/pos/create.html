@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>配镜开单 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <style>
+        .section-card{border:none;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.06);background:#fff;margin-bottom:16px}
+        .section-card .card-header{background:#fff;border-bottom:1px solid rgba(0,0,0,.06);padding:14px 18px;font-weight:600;font-size:14px}
+        .section-card .card-body{padding:18px}
+        .section-title{font-size:14px;font-weight:600;color:#334155;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+        .section-title i{color:#4f46e5}
+        .amount-card{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border-radius:12px;padding:16px 18px;margin-bottom:16px}
+        .amount-card .amount-line{display:flex;justify-content:space-between;font-size:13px;opacity:.9;padding:3px 0}
+        .amount-card .amount-total{display:flex;justify-content:space-between;font-size:18px;font-weight:700;padding-top:8px;margin-top:8px;border-top:1px solid rgba(255,255,255,.25)}
+        .ai-banner{background:linear-gradient(90deg,#eef2ff,#faf5ff);border:1px solid #c7d2fe;border-radius:12px;padding:12px 14px;display:flex;gap:8px;align-items:center;margin-bottom:16px}
+        .ai-banner textarea{flex:1;border:1px solid #c7d2fe;border-radius:8px;padding:8px 12px;font-size:13px;resize:none}
+        .ai-banner button{white-space:nowrap}
+        .ai-banner .ai-status{font-size:12px;color:#4f46e5;min-width:110px;text-align:right}
+        .presc-table th,.presc-table td{font-size:13px;vertical-align:middle;padding:6px 8px}
+        .presc-table input{padding:4px 8px;font-size:13px}
+        .form-label{font-size:12px;color:#64748b;margin-bottom:4px}
+        .price-tag{color:#ef4444;font-weight:600}
+        .stock-tag{color:#10b981;font-size:12px}
+        .stock-low{color:#ef4444}
+        .opt-desc{font-size:11px;color:#94a3b8;display:block}
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('配镜开单')}"></div>
+        <div class="admin-content">
+
+            <!-- AI 智能开单 -->
+            <div class="ai-banner">
+                <i class="fas fa-robot" style="color:#4f46e5;font-size:18px"></i>
+                <textarea id="aiInput" rows="1" placeholder="粘贴店员口述，如：张三 13800001111 半框黑TR90 防蓝光1.60 右275左275 瞳距62"></textarea>
+                <button type="button" class="btn btn-sm btn-primary" id="aiBtn" onclick="aiParse()">
+                    <i class="fas fa-bolt me-1"></i>AI 解析
+                </button>
+                <div class="ai-status" id="aiStatus"></div>
+            </div>
+
+            <form th:action="@{/admin/store/pos/save}" method="post" id="posForm">
+                <div class="row g-3">
+                    <!-- 左栏：客户 + 处方 + 收款 -->
+                    <div class="col-lg-8">
+
+                        <!-- 客户信息 -->
+                        <div class="section-card">
+                            <div class="card-header"><i class="fas fa-user me-2"></i>客户信息</div>
+                            <div class="card-body">
+                                <div class="row g-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label">姓名 <span class="text-danger">*</span></label>
+                                        <input type="text" name="consumerName" id="fName" class="form-control" required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">电话 <span class="text-danger">*</span></label>
+                                        <input type="text" name="consumerPhone" id="fPhone" class="form-control" required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">关联会员</label>
+                                        <select name="memberId" id="fMember" class="form-select">
+                                            <option value="">— 不关联 —</option>
+                                            <option th:each="m : ${members}" th:value="${m.id}"
+                                                    th:text="${m.memberName} + ' (' + ${m.memberPhone} + ')'"
+                                                    th:attr="data-name=${m.memberName},data-phone=${m.memberPhone}">会员</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 验光处方 -->
+                        <div class="section-card">
+                            <div class="card-header d-flex justify-content-between align-items-center">
+                                <span><i class="fas fa-microscope me-2"></i>验光处方</span>
+                                <small class="text-muted fw-normal">仅填可获得的数据，未测项可留空</small>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-bordered table-sm presc-table text-center">
+                                        <thead class="table-light">
+                                            <tr><th style="width:14%">参数</th><th style="width:22%">右眼 OD</th><th style="width:22%">左眼 OS</th><th style="width:42%">说明</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr><td class="text-nowrap">SPH（球镜）</td>
+                                                <td><input type="number" step="0.25" name="sphRight" id="sphRight" class="form-control form-control-sm" placeholder="-2.00"></td>
+                                                <td><input type="number" step="0.25" name="sphLeft" id="sphLeft" class="form-control form-control-sm" placeholder="-1.50"></td>
+                                                <td class="text-muted small">近视- / 远视+，步进 0.25</td></tr>
+                                            <tr><td>CYL（柱镜）</td>
+                                                <td><input type="number" step="0.25" name="cylRight" id="cylRight" class="form-control form-control-sm" placeholder="-0.50"></td>
+                                                <td><input type="number" step="0.25" name="cylLeft" id="cylLeft" class="form-control form-control-sm" placeholder="-0.75"></td>
+                                                <td class="text-muted small">散光度数，通常为负</td></tr>
+                                            <tr><td>AXIS（轴位）</td>
+                                                <td><input type="number" name="axisRight" id="axisRight" class="form-control form-control-sm" min="0" max="180" placeholder="180"></td>
+                                                <td><input type="number" name="axisLeft" id="axisLeft" class="form-control form-control-sm" min="0" max="180" placeholder="175"></td>
+                                                <td class="text-muted small">0-180°，有散光时必填</td></tr>
+                                            <tr><td>ADD（下加光）</td>
+                                                <td><input type="number" step="0.25" name="addRight" id="addRight" class="form-control form-control-sm" placeholder="+1.50"></td>
+                                                <td><input type="number" step="0.25" name="addLeft" id="addLeft" class="form-control form-control-sm" placeholder="+1.50"></td>
+                                                <td class="text-muted small">渐进/老花片必填</td></tr>
+                                            <tr><td>PD（瞳距 mm）</td>
+                                                <td><input type="number" name="pdRight" id="pdRight" class="form-control form-control-sm" placeholder="32"></td>
+                                                <td><input type="number" name="pdLeft" id="pdLeft" class="form-control form-control-sm" placeholder="31"></td>
+                                                <td class="text-muted small">双眼 PD:
+                                                    <input type="number" name="pdTotal" id="pdTotal" class="form-control form-control-sm d-inline" style="width:80px" placeholder="63"> mm</td></tr>
+                                            <tr><td>PH（瞳高 mm）</td>
+                                                <td><input type="number" name="phRight" id="phRight" class="form-control form-control-sm" placeholder="20"></td>
+                                                <td><input type="number" name="phLeft" id="phLeft" class="form-control form-control-sm" placeholder="20"></td>
+                                                <td class="text-muted small">渐进片必填</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 收款 -->
+                        <div class="section-card">
+                            <div class="card-header"><i class="fas fa-credit-card me-2"></i>收款信息</div>
+                            <div class="card-body">
+                                <div class="row g-3">
+                                    <div class="col-md-3">
+                                        <label class="form-label">加工费（¥）</label>
+                                        <input type="number" name="processingFee" id="processingFee" step="0.01" min="0" class="form-control" value="0" oninput="recalc()">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">支付方式 <span class="text-danger">*</span></label>
+                                        <select name="paymentMethod" class="form-select">
+                                            <option value="CASH">现金</option>
+                                            <option value="WECHAT" selected>微信</option>
+                                            <option value="ALIPAY">支付宝</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label">加急</label>
+                                        <select name="urgent" class="form-select">
+                                            <option value="NORMAL">正常</option>
+                                            <option value="URGENT">加急</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">备注</label>
+                                        <textarea name="notes" class="form-control" rows="1" placeholder="可选"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- 右栏：镜架/镜片 + 金额汇总 + 提交 -->
+                    <div class="col-lg-4">
+
+                        <!-- 镜架 -->
+                        <div class="section-card">
+                            <div class="card-header"><i class="fas fa-box me-2"></i>镜架</div>
+                            <div class="card-body">
+                                <select name="frameId" id="frameId" class="form-select" required onchange="onFrameChange()">
+                                    <option value="">— 请选择镜架 —</option>
+                                    <option th:each="f : ${frames}" th:value="${f.id}"
+                                            th:attr="data-price=${f.retailPrice},data-name=${f.name},data-stock=${f.stock}"
+                                            th:text="${f.name} + ' | ¥' + ${f.retailPrice} + ' | 库存' + ${f.stock}">镜架</option>
+                                </select>
+                                <div class="mt-2 d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <span class="opt-desc">零售价</span>
+                                        <span id="framePriceShow" class="price-tag">—</span>
+                                    </div>
+                                    <div class="text-end">
+                                        <span class="opt-desc">库存</span>
+                                        <span id="frameStockShow" class="stock-tag">—</span>
+                                    </div>
+                                </div>
+                                <div class="mt-2">
+                                    <label class="form-label">自定义价格（留空用零售价）</label>
+                                    <input type="number" name="framePrice" id="framePrice" step="0.01" min="0" class="form-control form-control-sm" placeholder="默认零售价" oninput="recalc()">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 镜片 -->
+                        <div class="section-card">
+                            <div class="card-header"><i class="fas fa-circle me-2"></i>镜片</div>
+                            <div class="card-body">
+                                <select name="lensId" id="lensId" class="form-select" required onchange="onLensChange()">
+                                    <option value="">— 请选择镜片 —</option>
+                                    <option th:each="l : ${lenses}" th:value="${l.id}"
+                                            th:attr="data-price=${l.retailPrice},data-name=${l.name}"
+                                            th:text="${l.name} + ' | ¥' + ${l.retailPrice}">镜片</option>
+                                </select>
+                                <div class="mt-2">
+                                    <span class="opt-desc">零售价</span>
+                                    <span id="lensPriceShow" class="price-tag">—</span>
+                                </div>
+                                <div class="mt-2">
+                                    <label class="form-label">自定义价格（留空用零售价）</label>
+                                    <input type="number" name="lensPrice" id="lensPrice" step="0.01" min="0" class="form-control form-control-sm" placeholder="默认零售价" oninput="recalc()">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 金额汇总 -->
+                        <div class="amount-card">
+                            <div class="amount-line"><span>镜架</span><span id="sumFrame">¥0.00</span></div>
+                            <div class="amount-line"><span>镜片</span><span id="sumLens">¥0.00</span></div>
+                            <div class="amount-line"><span>加工费</span><span id="sumFee">¥0.00</span></div>
+                            <div class="amount-total"><span>合计</span><span id="sumTotal">¥0.00</span></div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-lg w-100" id="submitBtn">
+                            <i class="fas fa-save me-2"></i>提交配镜单
+                        </button>
+                        <a th:href="@{/admin/store/pos/orders}" class="btn btn-outline-secondary btn-lg w-100 mt-2">取消</a>
+
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+function opt(sel){return sel.options[sel.selectedIndex]||{}}
+function fmt(n){return '¥'+(isFinite(n)?n:0).toFixed(2)}
+
+function onFrameChange(){
+    var s=document.getElementById('frameId');
+    var o=opt(s);
+    var p=parseFloat(o.getAttribute('data-price'))||0;
+    var stock=o.getAttribute('data-stock');
+    document.getElementById('framePriceShow').textContent=fmt(p);
+    var sEl=document.getElementById('frameStockShow');
+    sEl.textContent=stock||'—';
+    sEl.classList.toggle('stock-low',stock!==null && parseInt(stock)<=1);
+    recalc();
+}
+function onLensChange(){
+    var s=document.getElementById('lensId');
+    var o=opt(s);
+    var p=parseFloat(o.getAttribute('data-price'))||0;
+    document.getElementById('lensPriceShow').textContent=fmt(p);
+    recalc();
+}
+function recalc(){
+    var f=parseFloat(document.getElementById('framePrice').value);
+    if(isNaN(f)){var fo=opt(document.getElementById('frameId'));f=parseFloat(fo.getAttribute('data-price'))||0}
+    var l=parseFloat(document.getElementById('lensPrice').value);
+    if(isNaN(l)){var lo=opt(document.getElementById('lensId'));l=parseFloat(lo.getAttribute('data-price'))||0}
+    var fee=parseFloat(document.getElementById('processingFee').value)||0;
+    document.getElementById('sumFrame').textContent=fmt(f);
+    document.getElementById('sumLens').textContent=fmt(l);
+    document.getElementById('sumFee').textContent=fmt(fee);
+    document.getElementById('sumTotal').textContent=fmt(f+l+fee);
+}
+
+// AI 智能解析
+function aiParse(){
+    var text=document.getElementById('aiInput').value.trim();
+    var st=document.getElementById('aiStatus');
+    if(!text){st.textContent='请输入内容';return}
+    var btn=document.getElementById('aiBtn');
+    btn.disabled=true;
+    btn.innerHTML='<i class="fas fa-spinner fa-spin me-1"></i>解析中...';
+    st.textContent='';
+    fetch('/admin/store/pos/ai-parse',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({text:text})
+    }).then(r=>r.json()).then(function(resp){
+        var d=resp&&resp.data||{};
+        var filled=[];
+        if(d.consumerName){document.getElementById('fName').value=d.consumerName;filled.push('姓名')}
+        if(d.consumerPhone){document.getElementById('fPhone').value=d.consumerPhone;filled.push('电话')}
+        // 处方
+        ['sphRight','sphLeft','cylRight','cylLeft','axisRight','axisLeft','addRight','addLeft',
+         'pdRight','pdLeft','pdTotal','phRight','phLeft'].forEach(function(k){
+            if(d[k]!==undefined&&d[k]!==null&&d[k]!==''){
+                var el=document.getElementById(k);
+                if(el){el.value=d[k];filled.push(k)}
+            }
+        });
+        // 镜架/镜片 模糊匹配
+        if(d.frameName){fillSelectByName('frameId',d.frameName)&&filled.push('镜架')}
+        if(d.lensName){fillSelectByName('lensId',d.lensName)&&filled.push('镜片')}
+        st.textContent='已填 '+(filled.length)+' 项'+(d.confidence?' · 置信度 '+d.confidence:'');
+        onFrameChange();onLensChange();
+    }).catch(function(e){
+        st.textContent='解析失败: '+e.message;
+    }).finally(function(){
+        btn.disabled=false;
+        btn.innerHTML='<i class="fas fa-bolt me-1"></i>AI 解析';
+    });
+}
+function fillSelectByName(selId,name){
+    var sel=document.getElementById(selId);
+    if(!sel)return false;
+    name=(name||'').toLowerCase();
+    for(var i=0;i<sel.options.length;i++){
+        var o=sel.options[i];
+        var n=(o.getAttribute('data-name')||'').toLowerCase();
+        if(n && (n.indexOf(name)>=0 || name.indexOf(n)>=0)){sel.selectedIndex=i;return true}
+    }
+    return false;
+}
+
+// 关联会员自动填姓名/电话
+document.getElementById('fMember').addEventListener('change',function(){
+    var o=opt(this);
+    var n=o.getAttribute('data-name'),p=o.getAttribute('data-phone');
+    if(n)document.getElementById('fName').value=n;
+    if(p)document.getElementById('fPhone').value=p;
+});
+
+// 提交防重
+document.getElementById('posForm').addEventListener('submit',function(){
+    var btn=document.getElementById('submitBtn');
+    btn.disabled=true;
+    btn.innerHTML='<i class="fas fa-spinner fa-spin me-2"></i>提交中...';
+});
+
+// Enter 提交 AI 输入框
+document.getElementById('aiInput').addEventListener('keydown',function(e){
+    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();aiParse()}
+});
+
+// 初始化
+recalc();
+</script>
+</body>
+</html>

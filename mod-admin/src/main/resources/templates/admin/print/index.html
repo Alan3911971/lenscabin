@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title th:text="${pageTitle}">打印模板</title>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+
+            <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+                <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+                <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold"><i class="fas fa-print me-2"></i>打印模板</h6>
+                    <div class="d-flex gap-2">
+                        <form method="get" th:action="@{/admin/print}" class="d-flex gap-1">
+                            <select name="docType" class="form-select form-select-sm" style="width:auto;">
+                                <option value="">全部类型</option>
+                                <option th:each="dn : ${docTypeNames}" th:value="${dn.key}" th:text="${dn.value}"
+                                    th:selected="${docType == dn.key}"></option>
+                            </select>
+                            <button class="btn btn-sm btn-outline-primary"><i class="fas fa-filter"></i></button>
+                        </form>
+                        <a th:href="@{/admin/print/editor}" class="btn btn-sm btn-outline-success">
+                            <i class="fas fa-plus me-1"></i>新建模板
+                        </a>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div th:if="${#lists.isEmpty(templates)}" class="text-center py-5 text-muted">
+                        <i class="fas fa-print fa-3x mb-3 d-block"></i>
+                        <span>暂无打印模板</span>
+                        <p class="small mt-2">点击「新建模板」创建配镜单、取镜单等打印模板</p>
+                    </div>
+                    <div class="table-responsive" th:unless="${#lists.isEmpty(templates)}">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>名称</th>
+                                    <th>类型</th>
+                                    <th>尺寸</th>
+                                    <th>默认</th>
+                                    <th>状态</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="t : ${templates}">
+                                    <td>
+                                        <strong th:text="${t.templateName}">模板名</strong>
+                                        <small class="d-block text-muted" th:text="${t.description}">描述</small>
+                                    </td>
+                                    <td><span class="badge bg-light text-dark" th:text="${docTypeNames.get(t.docType) != null ? docTypeNames.get(t.docType) : t.docType}">类型</span></td>
+                                    <td class="small" th:text="|${t.pageWidth}×${t.pageHeight}mm|">210x297</td>
+                                    <td>
+                                        <span th:if="${t.isDefault}" class="badge bg-success">默认</span>
+                                        <span th:unless="${t.isDefault}" class="badge bg-secondary">—</span>
+                                    </td>
+                                    <td>
+                                        <span th:if="${t.status == 'ACTIVE'}" class="badge bg-success">启用</span>
+                                        <span th:if="${t.status == 'DISABLED'}" class="badge bg-secondary">禁用</span>
+                                    </td>
+                                    <td>
+                                        <div class="d-flex gap-1">
+                                            <a th:href="@{/admin/print/editor(id=${t.id})}" class="btn btn-sm btn-outline-primary" title="编辑">
+                                                <i class="fas fa-edit"></i>
+                                            </a>
+                                            <a th:href="@{/admin/print/preview/{id}(id=${t.id})}" class="btn btn-sm btn-outline-info" target="_blank" title="预览">
+                                                <i class="fas fa-eye"></i>
+                                            </a>
+                                            <form method="post" th:action="@{/admin/print/default/{id}(id=${t.id})}" class="d-inline">
+                                                <input type="hidden" name="storeId" value="0">
+                                                <input type="hidden" name="docType" th:value="${t.docType}">
+                                                <button class="btn btn-sm btn-outline-success" title="设默认"><i class="fas fa-check"></i></button>
+                                            </form>
+                                            <form method="post" th:action="@{/admin/print/delete/{id}(id=${t.id})}" class="d-inline"
+                                                  th:if="${!t.isDefault}">
+                                                <button class="btn btn-sm btn-outline-danger" title="删除"
+                                                        onclick="return confirm('确定删除此模板?')">
+                                                    <i class="fas fa-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 文档类型说明 -->
+            <div class="card border-0 shadow-sm mt-4">
+                <div class="card-header bg-white py-3">
+                    <h6 class="mb-0 fw-bold"><i class="fas fa-info-circle me-2"></i>文档类型说明</h6>
+                </div>
+                <div class="card-body small">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <div class="p-3 bg-light rounded">
+                                <strong>📄 配镜单</strong>
+                                <p class="mb-0 mt-1">客户姓名、验光数据、商品信息、价格等，用于门店开具配镜订单</p>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="p-3 bg-light rounded">
+                                <strong>📋 取镜单</strong>
+                                <p class="mb-0 mt-1">取镜提醒、门店信息，配镜完成后打印给客户</p>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="p-3 bg-light rounded">
+                                <strong>🏷️ 价格标签</strong>
+                                <p class="mb-0 mt-1">商品名称、价格、条码，用于陈列展示</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

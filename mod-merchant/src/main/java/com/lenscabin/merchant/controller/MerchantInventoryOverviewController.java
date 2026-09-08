@@ -1,0 +1,71 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.common.entity.InboundOrder;
+import com.lenscabin.common.entity.OutboundOrder;
+import com.lenscabin.common.entity.StoreProduct;
+import com.lenscabin.common.repository.InboundOrderRepository;
+import com.lenscabin.common.repository.OutboundOrderRepository;
+import com.lenscabin.common.repository.StoreProductRepository;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+/** 商家后台 — 库存总览 */
+@Controller
+@RequestMapping("/merchant/inventory/overview")
+public class MerchantInventoryOverviewController {
+
+    private final StoreProductRepository storeProductRepo;
+    private final InboundOrderRepository inboundRepo;
+    private final OutboundOrderRepository outboundRepo;
+
+    public MerchantInventoryOverviewController(StoreProductRepository storeProductRepo,
+                                               InboundOrderRepository inboundRepo,
+                                               OutboundOrderRepository outboundRepo) {
+        this.storeProductRepo = storeProductRepo;
+        this.inboundRepo = inboundRepo;
+        this.outboundRepo = outboundRepo;
+    }
+
+    @GetMapping("")
+    public String overview(Model model) {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        List<StoreProduct> products = storeId != null ? storeProductRepo.findByStoreId(storeId) : List.of();
+
+        int totalSku = products.size();
+        int totalStock = products.stream().mapToInt(sp -> sp.getTotalStock() != null ? sp.getTotalStock() : 0).sum();
+        int availableStock = products.stream().mapToInt(sp -> sp.getAvailableStock() != null ? sp.getAvailableStock() : 0).sum();
+        int lockedStock = products.stream().mapToInt(sp -> sp.getLockedStock() != null ? sp.getLockedStock() : 0).sum();
+        int warningCount = products.stream().filter(sp ->
+            (sp.getSafetyStock() == null ? 10 : sp.getSafetyStock()) > 0 &&
+            (sp.getAvailableStock() != null ? sp.getAvailableStock() : 0) <= (sp.getSafetyStock() == null ? 10 : sp.getSafetyStock())
+        ).toList().size();
+        BigDecimal totalValue = products.stream()
+            .map(sp -> sp.getCostPrice() != null && sp.getTotalStock() != null ? sp.getCostPrice().multiply(new BigDecimal(sp.getTotalStock())) : BigDecimal.ZERO)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        List<InboundOrder> inbounds = storeId != null ? inboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        List<OutboundOrder> outbounds = storeId != null ? outboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        int inboundPending = inbounds.stream().filter(o -> "PENDING".equals(o.getStatus())).toList().size();
+        int outboundPending = outbounds.stream().filter(o -> "PENDING".equals(o.getStatus())).toList().size();
+
+        model.addAttribute("products", products);
+        model.addAttribute("totalSku", totalSku);
+        model.addAttribute("totalStock", totalStock);
+        model.addAttribute("availableStock", availableStock);
+        model.addAttribute("lockedStock", lockedStock);
+        model.addAttribute("warningCount", warningCount);
+        model.addAttribute("totalValue", totalValue);
+        model.addAttribute("inboundPending", inboundPending);
+        model.addAttribute("outboundPending", outboundPending);
+        model.addAttribute("inbounds", inbounds.stream().limit(5).toList());
+        model.addAttribute("outbounds", outbounds.stream().limit(5).toList());
+        model.addAttribute("pageTitle", "库存总览");
+        return "inventory-overview";
+    }
+}

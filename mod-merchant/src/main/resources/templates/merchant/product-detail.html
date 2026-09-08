@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>商品分析</title>
+</head>
+<body>
+
+    <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+
+    <div class="merchant-main">
+        <div th:replace="~{layout :: header(${pageTitle})}"></div>
+
+        <div class="merchant-content">
+            <!-- 顶部导航 -->
+            <div class="d-flex align-items-center mb-3">
+                <a href="/merchant/products" class="btn btn-outline-secondary btn-sm me-3">
+                    <i class="fas fa-arrow-left me-1"></i>返回商品列表
+                </a>
+                <h4 class="mb-0" th:text="${product.name}">商品名称</h4>
+                <span class="badge ms-3"
+                      th:classappend="${product.status == 'ACTIVE'} ? 'bg-success' : 'bg-secondary'"
+                      th:text="${product.status == 'ACTIVE'} ? '上架中' : '已下架'">上架中</span>
+            </div>
+
+            <!-- 商品基本信息 -->
+            <div class="card mb-4">
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-2 text-center">
+                            <img th:src="${product.mainImage} ?: '/static/merchant/img/no-image.png'"
+                                 class="img-thumbnail" style="max-width:140px;max-height:140px;object-fit:cover"
+                                 onerror="this.src='/static/merchant/img/no-image.png'">
+                        </div>
+                        <div class="col-md-10">
+                            <div class="row">
+                                <div class="col-md-3 mb-2">
+                                    <small class="text-muted">商品编码</small>
+                                    <div><strong th:text="${product.productCode}">LC-001</strong></div>
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <small class="text-muted">商品分类</small>
+                                    <div><strong th:text="${categoryName}">太阳镜</strong></div>
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <small class="text-muted">品牌</small>
+                                    <div><strong th:text="${product.brand} ?: '-'">-</strong></div>
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <small class="text-muted">商品归属</small>
+                                    <div><strong th:text="${scopeName}">通用</strong></div>
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <small class="text-muted">商品类型</small>
+                                    <div><strong th:text="${product.type}">FRAME</strong></div>
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <small class="text-muted">重量(kg)</small>
+                                    <div><strong th:text="${product.weight} ?: '-'">-</strong></div>
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <small class="text-muted">条码</small>
+                                    <div><strong th:text="${product.barcode} ?: '-'">-</strong></div>
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <small class="text-muted">是否加工</small>
+                                    <div>
+                                        <span class="badge"
+                                              th:classappend="${product.needProcessing == false} ? 'bg-secondary' : 'bg-warning'"
+                                              th:text="${product.needProcessing == false} ? '不需要加工' : '需要加工'">需要加工</span>
+                                    </div>
+                                </div>
+                                <div class="col-md-3 mb-2">
+                                    <small class="text-muted">创建时间</small>
+                                    <div><strong>-</strong></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 关键指标卡片 -->
+            <div class="row mb-4">
+                <div class="col-md-3">
+                    <div class="card text-white bg-primary">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h6 class="card-title">零售价</h6>
+                                    <h3 class="mb-0" th:text="'¥' + ${product.retailPrice}">¥298.00</h3>
+                                </div>
+                                <i class="fas fa-tag fa-2x opacity-50"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card text-white bg-warning">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h6 class="card-title">成本价</h6>
+                                    <h3 class="mb-0" th:text="'¥' + ${product.costPrice} ?: '¥0.00'">¥120.00</h3>
+                                </div>
+                                <i class="fas fa-coins fa-2x opacity-50"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card text-white bg-success">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h6 class="card-title">毛利率</h6>
+                                    <h3 class="mb-0" th:text="${marginRate} + '%'">59.7%</h3>
+                                </div>
+                                <i class="fas fa-chart-line fa-2x opacity-50"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card text-white"
+                         th:classappend="${product.stock != null and product.stock < 20} ? 'bg-danger' : 'bg-info'">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <h6 class="card-title">当前库存</h6>
+                                    <h3 class="mb-0" th:text="${product.stock}">50</h3>
+                                </div>
+                                <i class="fas fa-boxes fa-2x opacity-50"></i>
+                            </div>
+                            <small th:if="${product.stock != null and product.stock < 20}" class="text-white-50">
+                                <i class="fas fa-exclamation-triangle me-1"></i>库存不足，请及时补货
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 销售趋势图 -->
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-chart-line me-2 text-primary"></i>近30天销售趋势</h5>
+                    <div class="btn-group btn-group-sm">
+                        <button type="button" class="btn btn-outline-primary active" onclick="switchTrendPeriod(7,this)">7天</button>
+                        <button type="button" class="btn btn-outline-primary" onclick="switchTrendPeriod(15,this)">15天</button>
+                        <button type="button" class="btn btn-outline-primary" onclick="switchTrendPeriod(30,this)">30天</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="salesTrendChart" style="width:100%;height:350px;"></div>
+                </div>
+            </div>
+
+            <!-- 价格分析 + 销售渠道 -->
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="mb-0"><i class="fas fa-chart-bar me-2 text-warning"></i>价格分析</h5>
+                        </div>
+                        <div class="card-body">
+                            <div id="priceChart" style="width:100%;height:300px;"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="mb-0"><i class="fas fa-chart-pie me-2 text-info"></i>销售渠道占比</h5>
+                        </div>
+                        <div class="card-body">
+                            <div id="channelChart" style="width:100%;height:300px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 最近订单 -->
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="fas fa-list me-2 text-success"></i>最近销售订单</h5>
+                    <a href="/merchant/orders" class="btn btn-sm btn-outline-primary">查看全部</a>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>订单号</th>
+                                <th>顾客</th>
+                                <th>数量</th>
+                                <th>金额</th>
+                                <th>状态</th>
+                                <th>下单时间</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td colspan="6" class="text-center text-muted py-4">
+                                    <i class="fas fa-inbox fa-2x mb-2 d-block"></i>
+                                    暂无销售订单数据
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<script th:replace="~{layout :: scripts}"></script>
+
+<script>
+var productId = [[${product.id}]];
+var retailPriceVal = parseFloat([[${product.retailPrice}]] || 0);
+var marketPriceVal = parseFloat([[${product.marketPrice}]] || 0);
+var costPriceVal = parseFloat([[${product.costPrice}]] || 0);
+
+function generateMockSalesData(days) {
+    var dates = [];
+    var sales = [];
+    var amounts = [];
+    var today = new Date();
+    for (var i = days - 1; i >= 0; i--) {
+        var d = new Date(today);
+        d.setDate(d.getDate() - i);
+        dates.push((d.getMonth()+1) + '/' + d.getDate());
+        var dayOfWeek = d.getDay();
+        var base = (dayOfWeek === 0 || dayOfWeek === 6) ? 8 : 4;
+        var qty = Math.floor(Math.random() * base) + (dayOfWeek === 0 || dayOfWeek === 6 ? 3 : 1);
+        sales.push(qty);
+        amounts.push((qty * retailPriceVal).toFixed(2));
+    }
+    return { dates: dates, sales: sales, amounts: amounts };
+}
+
+var trendChart = echarts.init(document.getElementById('salesTrendChart'));
+function renderTrendChart(days) {
+    var data = generateMockSalesData(days);
+    trendChart.setOption({
+        tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+        legend: { data: ['销量(件)', '销售额(元)'], top: 0 },
+        grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+        xAxis: { type: 'category', data: data.dates, boundaryGap: false },
+        yAxis: [
+            { type: 'value', name: '销量(件)', position: 'left' },
+            { type: 'value', name: '销售额(元)', position: 'right' }
+        ],
+        series: [
+            {
+                name: '销量(件)', type: 'line', smooth: true,
+                data: data.sales,
+                itemStyle: { color: '#0d6efd' },
+                areaStyle: { color: 'rgba(13,110,253,0.1)' }
+            },
+            {
+                name: '销售额(元)', type: 'line', smooth: true, yAxisIndex: 1,
+                data: data.amounts,
+                itemStyle: { color: '#198754' },
+                areaStyle: { color: 'rgba(25,135,84,0.1)' }
+            }
+        ]
+    });
+}
+renderTrendChart(30);
+
+function switchTrendPeriod(days, btn) {
+    document.querySelectorAll('.btn-group .btn').forEach(function(b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+    renderTrendChart(days);
+}
+
+var priceChart = echarts.init(document.getElementById('priceChart'));
+priceChart.setOption({
+    tooltip: { trigger: 'axis', formatter: '{b}: ¥{c}' },
+    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+    xAxis: { type: 'category', data: ['零售价', '市场价', '成本价'] },
+    yAxis: { type: 'value', name: '金额(元)' },
+    series: [{
+        type: 'bar',
+        data: [
+            { value: retailPriceVal, itemStyle: { color: '#0d6efd' } },
+            { value: marketPriceVal, itemStyle: { color: '#6c757d' } },
+            { value: costPriceVal, itemStyle: { color: '#ffc107' } }
+        ],
+        barWidth: '50%',
+        label: { show: true, position: 'top', formatter: '¥{c}' }
+    }]
+});
+
+var channelChart = echarts.init(document.getElementById('channelChart'));
+channelChart.setOption({
+    tooltip: { trigger: 'item', formatter: '{b}: {c}件 ({d}%)' },
+    legend: { bottom: 0 },
+    series: [{
+        type: 'pie',
+        radius: ['40%', '70%'],
+        avoidLabelOverlap: false,
+        itemStyle: { borderRadius: 10, borderColor: '#fff', borderWidth: 2 },
+        label: { show: true, formatter: '{b}\n{d}%' },
+        data: [
+            { value: 45, name: '门店自提', itemStyle: { color: '#0d6efd' } },
+            { value: 30, name: '线上商城', itemStyle: { color: '#198754' } },
+            { value: 15, name: '同城配送', itemStyle: { color: '#ffc107' } },
+            { value: 10, name: '批发订单', itemStyle: { color: '#6c757d' } }
+        ]
+    }]
+});
+
+window.addEventListener('resize', function() {
+    trendChart.resize();
+    priceChart.resize();
+    channelChart.resize();
+});
+</script>
+</body>
+</html>

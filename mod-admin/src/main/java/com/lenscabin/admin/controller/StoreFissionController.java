@@ -1,0 +1,87 @@
+package com.lenscabin.admin.controller;
+
+import com.lenscabin.admin.config.SessionUtils;
+import com.lenscabin.common.entity.FissionPlan;
+import com.lenscabin.common.entity.FissionReward;
+import com.lenscabin.common.repository.FissionPlanRepository;
+import com.lenscabin.common.repository.FissionRewardRepository;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 门店后台 — 裂变营销（活动 + 裂变订单/奖励，2026-08-06 reasonix）
+ */
+@Controller
+@RequestMapping("/admin/store/fission")
+public class StoreFissionController {
+
+    private final FissionPlanRepository planRepo;
+    private final FissionRewardRepository rewardRepo;
+
+    public StoreFissionController(FissionPlanRepository planRepo, FissionRewardRepository rewardRepo) {
+        this.planRepo = planRepo;
+        this.rewardRepo = rewardRepo;
+    }
+
+    @GetMapping({"", "/"})
+    public String index(@RequestParam(required = false) String tab, Model model) {
+        Long storeId = SessionUtils.currentStoreId();
+        List<FissionPlan> plans = planRepo.findByStoreIdAndStatus(storeId, "ACTIVE");
+        List<FissionReward> rewards = new ArrayList<>();
+        for (FissionPlan p : plans) {
+            rewards.addAll(rewardRepo.findByPlanIdOrderByCreatedAtDesc(p.getId()));
+        }
+        model.addAttribute("plans", plans);
+        model.addAttribute("rewards", rewards);
+        model.addAttribute("tab", "orders".equals(tab) ? "orders" : "plans");
+        model.addAttribute("pageTitle", "裂变营销");
+        return "admin/store/fission/list";
+    }
+
+    @GetMapping("/create")
+    public String create(Model model) {
+        model.addAttribute("pageTitle", "新建裂变活动");
+        return "admin/store/fission/form";
+    }
+
+    @PostMapping("/save")
+    public String save(@RequestParam String title,
+                       @RequestParam String rewardType,
+                       @RequestParam BigDecimal rewardValue,
+                       @RequestParam(defaultValue = "3") int maxLevels,
+                       @RequestParam(required = false) BigDecimal level1Rate,
+                       @RequestParam(required = false) BigDecimal level2Rate,
+                       @RequestParam(required = false) BigDecimal level3Rate,
+                       RedirectAttributes ra) {
+        Long storeId = SessionUtils.currentStoreId();
+        FissionPlan p = new FissionPlan();
+        p.setStoreId(storeId);
+        p.setTitle(title);
+        p.setRewardType(rewardType);
+        p.setRewardValue(rewardValue);
+        p.setMaxLevels(maxLevels);
+        p.setLevel1Rate(level1Rate);
+        p.setLevel2Rate(level2Rate);
+        p.setLevel3Rate(level3Rate);
+        p.setStatus("ACTIVE");
+        planRepo.save(p);
+        ra.addFlashAttribute("success", "裂变活动已创建：" + title);
+        return "redirect:/admin/store/fission";
+    }
+
+    @PostMapping("/toggle/{id}")
+    public String toggle(@PathVariable Long id, RedirectAttributes ra) {
+        planRepo.findById(id).ifPresent(p -> {
+            p.setStatus("ACTIVE".equals(p.getStatus()) ? "DISABLED" : "ACTIVE");
+            planRepo.save(p);
+        });
+        ra.addFlashAttribute("success", "活动状态已切换");
+        return "redirect:/admin/store/fission";
+    }
+}

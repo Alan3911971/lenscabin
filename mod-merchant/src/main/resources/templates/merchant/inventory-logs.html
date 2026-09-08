@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title th:text="|${pageTitle} - 商家|">库存日志</title>
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+    <div th:replace="~{layout :: header(${pageTitle})}"></div>
+    <div class="merchant-content">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold"><i class="fas fa-history me-2"></i>库存变更日志</h6>
+                <div class="d-flex gap-2">
+                    <form method="get" class="d-flex gap-1">
+                        <select name="storeId" class="form-select form-select-sm" style="width:auto;">
+                            <option value="">全部门店</option>
+                            <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}"
+                                th:selected="${storeId == s.id}"></option>
+                        </select>
+                        <button class="btn btn-sm btn-outline-primary"><i class="fas fa-filter"></i></button>
+                    </form>
+                    <a th:href="@{/merchant/inventory}" class="btn btn-sm btn-outline-secondary">
+                        <i class="fas fa-arrow-left me-1"></i>返回库存
+                    </a>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div th:if="${#lists.isEmpty(logs)}" class="text-center py-5 text-muted">
+                    <i class="fas fa-history fa-3x mb-3 d-block"></i>
+                    <span>暂无库存变更记录</span>
+                </div>
+                <table class="table table-hover mb-0" th:unless="${#lists.isEmpty(logs)}">
+                    <thead class="table-light">
+                        <tr>
+                            <th>门店</th>
+                            <th>镜架</th>
+                            <th>类型</th>
+                            <th>数量</th>
+                            <th>操作前</th>
+                            <th>操作后</th>
+                            <th>操作人</th>
+                            <th>备注</th>
+                            <th>时间</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="log : ${logs}">
+                            <td class="small" th:text="${log.storeId}">门店</td>
+                            <td th:text="${log.frameName}">镜架</td>
+                            <td>
+                                <span th:if="${log.operationType == 'INBOUND'}" class="badge bg-success">入库</span>
+                                <span th:if="${log.operationType == 'OUTBOUND'}" class="badge bg-warning">出库</span>
+                                <span th:if="${log.operationType == 'DAMAGE'}" class="badge bg-danger">报损</span>
+                                <span th:if="${log.operationType == 'STOCKTAKE'}" class="badge bg-info">盘点</span>
+                                <span th:if="${log.operationType == 'RETURN'}" class="badge bg-secondary">退货</span>
+                            </td>
+                            <td class="fw-bold" th:classappend="${log.quantity > 0 ? 'text-success' : 'text-danger'}"
+                                th:text="${log.quantity > 0 ? '+' + log.quantity : log.quantity}">0</td>
+                            <td th:text="${log.beforeQuantity}">0</td>
+                            <td th:text="${log.afterQuantity}">0</td>
+                            <td class="small" th:text="${log.operator}">操作人</td>
+                            <td class="small text-muted" th:text="${log.remark}">备注</td>
+                            <td class="small text-muted" th:text="${#temporals.format(log.createdAt, 'MM-dd HH:mm')}">时间</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

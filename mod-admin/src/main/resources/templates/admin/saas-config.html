@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>系统配置 - LensCabin SaaS</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('系统配置')}"></div>
+        <div class="admin-content">
+            <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+            <form method="post" th:action="@{/admin/saas/config/save}" id="saasConfigForm">
+                <div th:each="groupEntry : ${groups}" class="card border-0 shadow-sm mb-3">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0 fw-bold" th:text="${groupEntry.key}">分组</h6>
+                    </div>
+                    <div class="card-body">
+                        <div th:each="entry : ${groupEntry.value}"
+                             th:with="isSecret=${#strings.contains(entry.key, 'secret_key')
+                                                or #strings.contains(entry.key, 'api_key')
+                                                or #strings.contains(entry.key, 'password')
+                                                or #strings.contains(entry.key, 'private_key')
+                                                or #strings.contains(entry.key, 'token')
+                                                or #strings.contains(entry.key, 'mch_key')}"
+                             class="row mb-3 align-items-center">
+                            <div class="col-md-3">
+                                <small class="text-muted" th:text="${entry.value.description}">说明</small>
+                                <span th:if="${isSecret}" class="badge bg-warning text-dark ms-2">密钥</span>
+                            </div>
+                            <div class="col-md-7">
+                                <!-- 密钥字段: 显示用 password 输入框(无 name, 不参与提交) + 实际提交的 hidden(携带原始值, 用户编辑时 JS 覆盖)
+                                     rawValue 来自 model 属性 rawValues (后端 MASK-002 提供 Map<key, raw>); MASK-002 之前为空时用 configValue 兜底 -->
+                                <div th:if="${isSecret}" class="input-group">
+                                    <input type="password" class="form-control secret-input"
+                                           th:data-key="${entry.key}"
+                                           th:value="${entry.value.configValue}"
+                                           th:data-original="${entry.value.configValue}"
+                                           autocomplete="off"
+                                           spellcheck="false">
+                                    <button type="button" class="btn btn-outline-secondary toggle-secret"
+                                            th:title="'显示/隐藏 ' + ${entry.key}">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                </div>
+                                <input th:if="${isSecret}" type="hidden" class="secret-raw"
+                                       th:name="'config_' + ${entry.key}"
+                                       th:value="${rawValues != null and rawValues.containsKey(entry.key) ? rawValues[entry.key] : entry.value.configValue}">
+                                <!-- 普通字段: 原样 text 输入框 -->
+                                <input th:unless="${isSecret}" type="text" class="form-control"
+                                       th:name="'config_' + ${entry.key}"
+                                       th:value="${entry.value.configValue}"
+                                       th:placeholder="${entry.value.configValue}">
+                            </div>
+                            <div class="col-md-2">
+                                <code class="small text-muted" th:text="${entry.key}">key</code>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>保存配置</button>
+            </form>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script th:inline="none">
+/* 密钥显示/隐藏切换 */
+document.querySelectorAll('.toggle-secret').forEach(function(btn){
+    btn.addEventListener('click', function(){
+        var input = this.parentElement.querySelector('.secret-input');
+        var icon  = this.querySelector('i');
+        if (input.type === 'password') {
+            input.type = 'text';
+            icon.className = 'fas fa-eye-slash';
+        } else {
+            input.type = 'password';
+            icon.className = 'fas fa-eye';
+        }
+    });
+});
+
+/* 表单提交前: 把用户编辑过的密钥值同步到 hidden (hidden 才是实际提交给后端的字段)
+ * 兼容 MASK-002 部署前场景: 此时 rawValue == configValue (后端未脱敏), 用户即使"未编辑",也只看到原文,工作正常 */
+document.getElementById('saasConfigForm').addEventListener('submit', function(){
+    document.querySelectorAll('.secret-input').forEach(function(inp){
+        var row = inp.closest('.row');
+        if (!row) return;
+        var hidden = row.querySelector('.secret-raw');
+        if (!hidden) return;
+        var originalMask = inp.getAttribute('data-original') || '';
+        // 用户编辑过 (visible 值 != 初始掩码) -> 把新值写入 hidden, 提交即保存新值
+        if (inp.value !== originalMask) {
+            hidden.value = inp.value;
+        }
+        // 未编辑: hidden 保持原始 rawValue (后端 MASK-002 提供) 或原文 (MASK-002 之前) - 两者一致即可
+    });
+});
+</script>
+</body>
+</html>

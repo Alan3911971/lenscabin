@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">售后维修</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+            <div class="page-header">
+                <div><h4 style="margin:0;font-size:18px;font-weight:700">售后维修</h4><div style="font-size:13px;color:#94a3b8;margin-top:2px">维修单 · 状态机 RECEIVED→IN_REPAIR→DONE→PICKED</div></div>
+                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal"><i class="fas fa-plus me-1"></i>新建维修单</button>
+            </div>
+
+            <!-- 筛选 -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body py-2">
+                    <form method="get" class="row g-2 align-items-center">
+                        <div class="col-auto"><select name="status" class="form-select form-select-sm">
+                            <option value="">全部状态</option>
+                            <option value="RECEIVED" th:selected="${filterStatus == 'RECEIVED'}">已受理</option>
+                            <option value="IN_REPAIR" th:selected="${filterStatus == 'IN_REPAIR'}">维修中</option>
+                            <option value="DONE" th:selected="${filterStatus == 'DONE'}">待取件</option>
+                            <option value="PICKED" th:selected="${filterStatus == 'PICKED'}">已取件</option>
+                            <option value="CANCELLED" th:selected="${filterStatus == 'CANCELLED'}">已取消</option>
+                        </select></div>
+                        <div class="col-auto"><select name="type" class="form-select form-select-sm">
+                            <option value="">全部类型</option>
+                            <option value="ADJUST" th:selected="${filterType == 'ADJUST'}">调整</option>
+                            <option value="CLEAN" th:selected="${filterType == 'CLEAN'}">清洗</option>
+                            <option value="SCREW" th:selected="${filterType == 'SCREW'}">螺丝</option>
+                            <option value="LENS_REPLACE" th:selected="${filterType == 'LENS_REPLACE'}">换片</option>
+                            <option value="FRAME_REPAIR" th:selected="${filterType == 'FRAME_REPAIR'}">架修</option>
+                            <option value="OTHER" th:selected="${filterType == 'OTHER'}">其他</option>
+                        </select></div>
+                        <div class="col-auto"><input type="text" name="phone" class="form-control form-control-sm" placeholder="手机号筛选" th:value="${filterPhone}"></div>
+                        <div class="col-auto"><button class="btn btn-sm btn-outline-primary"><i class="fas fa-filter me-1"></i>筛选</button></div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0" th:if="${!#lists.isEmpty(repairs)}">
+                        <thead><tr>
+                            <th>单号</th><th>类型</th><th>客户</th><th>问题</th><th>费用</th><th>保修</th><th>状态</th><th>经办</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="r : ${repairs}">
+                            <td class="fw-bold" th:text="${r.repairNo}">R202608010001</td>
+                            <td th:text="${r.repairType}">ADJUST</td>
+                            <td th:text="${r.consumerName} + ' ' + ${r.consumerPhone}">客户</td>
+                            <td class="small" th:text="${r.frameIssue != null ? r.frameIssue : (r.lensIssue != null ? r.lensIssue : '-')}">-</td>
+                            <td><span th:text="${r.fee}">0</span></td>
+                            <td><span th:if="${r.warranty == 1}" class="badge bg-success">保修</span><span th:if="${r.warranty != 1}" class="text-muted small">-</span></td>
+                            <td>
+                                <span class="badge" th:classappend="${r.status == 'DONE' ? 'bg-success' : (r.status == 'PICKED' ? 'bg-secondary' : (r.status == 'CANCELLED' ? 'bg-danger' : 'bg-warning'))}" th:text="${r.status}">RECEIVED</span>
+                            </td>
+                            <td class="small" th:text="${r.staffName}">-</td>
+                            <td style="white-space:nowrap">
+                                <!-- 待受理/维修中: 状态推进 -->
+                                <form th:if="${r.status == 'RECEIVED' || r.status == 'IN_REPAIR'}" method="post"
+                                      th:action="@{/admin/store/repair/status/{id}(id=${r.id})}" class="d-inline">
+                                    <input type="hidden" name="toStatus" th:value="${r.status == 'RECEIVED' ? 'IN_REPAIR' : 'DONE'}">
+                                    <button class="btn btn-sm btn-outline-warning"><i class="fas fa-cog me-1"></i><span th:text="${r.status == 'RECEIVED' ? '开始维修' : '完成'}"></span></button>
+                                </form>
+                                <form th:if="${r.status == 'DONE'}" method="post" th:action="@{/admin/store/repair/pickup/{id}(id=${r.id})}" class="d-inline">
+                                    <input type="text" name="pickedBy" placeholder="取件人" class="form-control form-control-sm d-inline-block" style="width:80px" required>
+                                    <button class="btn btn-sm btn-outline-success"><i class="fas fa-check me-1"></i>取件</button>
+                                </form>
+                                <form th:if="${r.status == 'DONE'}" method="post" th:action="@{/admin/store/repair/notify/{id}(id=${r.id})}" class="d-inline">
+                                    <button class="btn btn-sm btn-outline-info" title="重发取件通知"><i class="fas fa-bell"></i></button>
+                                </form>
+                                <form th:if="${r.status != 'PICKED' and r.status != 'CANCELLED'}" method="post" th:action="@{/admin/store/repair/status/{id}(id=${r.id})}" class="d-inline"
+                                      onsubmit="return confirm('确定取消该维修单？')">
+                                    <input type="hidden" name="toStatus" value="CANCELLED">
+                                    <button class="btn btn-sm btn-outline-danger"><i class="fas fa-times"></i></button>
+                                </form>
+                                <button class="btn btn-sm btn-outline-secondary" onclick="viewRepair(${r.id})"><i class="fas fa-eye"></i></button>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                    <div class="p-4 text-center text-muted" th:if="${#lists.isEmpty(repairs)}">暂无维修记录</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新建维修单Modal -->
+<div class="modal-overlay" id="createModal"><div class="modal-content" style="max-width:560px">
+    <form th:action="@{/admin/store/repair/create}" method="post">
+        <div class="modal-header"><h5><i class="fas fa-tools me-2"></i>新建维修单</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+        <div class="modal-body">
+            <div class="row">
+                <div class="col-md-6 mb-3"><label class="form-label">维修类型 *</label>
+                    <select name="repairType" class="form-select" required>
+                        <option value="ADJUST">调整（免费）</option><option value="CLEAN">清洗（免费）</option>
+                        <option value="SCREW">螺丝（免费）</option><option value="LENS_REPLACE">换片（收费）</option>
+                        <option value="FRAME_REPAIR">架修（收费）</option><option value="OTHER">其他</option>
+                    </select></div>
+                <div class="col-md-6 mb-3"><label class="form-label">关联配镜单ID（可选，填了自动保修判定）</label>
+                    <input type="number" name="orderId" class="form-control" placeholder="不填=无单维修"></div>
+                <div class="col-md-6 mb-3"><label class="form-label">姓名 *</label><input type="text" name="consumerName" class="form-control" required></div>
+                <div class="col-md-6 mb-3"><label class="form-label">电话 *</label><input type="text" name="consumerPhone" class="form-control" required></div>
+                <div class="col-md-6 mb-3"><label class="form-label">镜架问题</label><input type="text" name="frameIssue" class="form-control"></div>
+                <div class="col-md-6 mb-3"><label class="form-label">镜片问题</label><input type="text" name="lensIssue" class="form-control"></div>
+                <div class="col-md-4 mb-3"><label class="form-label">维修费用（免费项强制0）</label><input type="number" name="fee" step="0.01" class="form-control"></div>
+                <div class="col-md-4 mb-3"><label class="form-label">预计完成</label><input type="date" name="expectedDone" class="form-control"></div>
+                <div class="col-md-4 mb-3"><label class="form-label">备注</label><input type="text" name="notes" class="form-control"></div>
+            </div>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>开单</button></div>
+    </form>
+</div></div>
+
+<!-- 详情Modal -->
+<div class="modal-overlay" id="viewModal"><div class="modal-content" style="max-width:480px">
+    <div class="modal-header"><h5><i class="fas fa-file-medical me-2"></i>维修单详情</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+    <div class="modal-body" id="viewBody">加载中...</div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button></div>
+</div></div>
+
+<script>
+function viewRepair(id) {
+    document.getElementById('viewBody').innerHTML = '加载中...';
+    fetch('/admin/store/repair/detail/' + id).then(function(r){ return r.json(); }).then(function(res){
+        if (!res.success) { document.getElementById('viewBody').innerHTML = '<div class="text-danger">' + res.error + '</div>'; return; }
+        var r = res.repair;
+        document.getElementById('viewBody').innerHTML =
+            '<table class="table table-sm admin-table mb-0">' +
+            '<tr><th>单号</th><td>' + r.repairNo + '</td></tr>' +
+            '<tr><th>类型</th><td>' + r.repairType + '</td></tr>' +
+            '<tr><th>客户</th><td>' + r.consumerName + ' ' + r.consumerPhone + '</td></tr>' +
+            '<tr><th>镜架问题</th><td>' + (r.frameIssue || '-') + '</td></tr>' +
+            '<tr><th>镜片问题</th><td>' + (r.lensIssue || '-') + '</td></tr>' +
+            '<tr><th>费用</th><td>' + r.fee + (r.warranty === 1 ? ' <span class="badge bg-success">保修内</span>' : '') + '</td></tr>' +
+            '<tr><th>状态</th><td>' + r.status + '</td></tr>' +
+            '<tr><th>预计完成</th><td>' + (r.expectedDone || '-') + '</td></tr>' +
+            '<tr><th>完成时间</th><td>' + (r.finishedAt || '-') + '</td></tr>' +
+            '<tr><th>取件</th><td>' + (r.pickedBy || '-') + (r.pickedAt ? ' @ ' + r.pickedAt : '') + '</td></tr>' +
+            '<tr><th>经办</th><td>' + (r.staffName || '-') + '</td></tr>' +
+            '<tr><th>备注</th><td>' + (r.notes || '-') + '</td></tr>' +
+            '<tr><th>开单时间</th><td>' + r.createdAt + '</td></tr>' +
+            '</table>';
+    }).catch(function(){ document.getElementById('viewBody').innerHTML = '<div class="text-danger">加载失败</div>'; });
+    var modal = document.getElementById('viewModal');
+    if (typeof bootstrap !== 'undefined') { new bootstrap.Modal(modal).show(); }
+    else { modal.style.display = 'block'; }
+}
+</script>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

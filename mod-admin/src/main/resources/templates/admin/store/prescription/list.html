@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>验光处方 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('验光处方管理')}"></div>
+        <div class="admin-content">
+            <div class="d-flex justify-content-between mb-3">
+                <h6 class="mb-0"><i class="fas fa-file-medical me-2"></i>处方列表</h6>
+                <a class="btn btn-sm btn-primary" th:href="@{/admin/store/prescription/create}"><i class="fas fa-plus me-1"></i>新建处方</a>
+            </div>
+            <form class="row g-2 mb-3" method="get" th:action="@{/admin/store/prescription}">
+                <div class="col-md-4">
+                    <input class="form-control form-control-sm" name="keyword" th:value="${keyword}" placeholder="搜索患者姓名 / 电话">
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-sm btn-outline-primary w-100"><i class="fas fa-search me-1"></i>搜索</button>
+                </div>
+            </form>
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>ID</th><th>患者</th><th>电话</th><th>SPH(R/L)</th><th>CYL(R/L)</th><th>PD</th><th>类型</th><th>验光师</th><th>时间</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${prescriptions}">
+                            <td th:text="${p.id}">1</td>
+                            <td th:text="${p.memberName ?: '-'}">患者</td>
+                            <td th:text="${p.memberPhone ?: '-'}">138xxx</td>
+                            <td class="small" th:text="${p.sphRight != null ? p.sphRight : '-'} + ' / ' + ${p.sphLeft != null ? p.sphLeft : '-'}">-2.00/-1.50</td>
+                            <td class="small" th:text="${p.cylRight != null ? p.cylRight : '-'} + ' / ' + ${p.cylLeft != null ? p.cylLeft : '-'}">-0.50/-0.75</td>
+                            <td th:text="${p.pdTotal ?: '-'}">63</td>
+                            <td><span class="badge bg-info"
+                                  th:text="${p.prescType == 'SINGLE' ? '单光' :
+                                           p.prescType == 'PROGRESSIVE' ? '渐进' :
+                                           p.prescType == 'ANTI_FATIGUE' ? '抗疲劳' :
+                                           p.prescType == 'DML' ? '离焦' : p.prescType ?: '-'}">单光</span></td>
+                            <td th:text="${p.staffName ?: '-'}">验光师</td>
+                            <td class="small text-muted" th:text="${#temporals.format(p.createdAt, 'yyyy-MM-dd')}">2026-07-20</td>
+                            <td>
+                                <a class="btn btn-sm btn-outline-primary" title="详情" th:href="@{/admin/store/prescription/detail/{id}(id=${p.id})}"><i class="fas fa-eye"></i></a>
+                                <a class="btn btn-sm btn-outline-secondary" title="编辑" th:href="@{/admin/store/prescription/edit/{id}(id=${p.id})}"><i class="fas fa-edit"></i></a>
+                                <form method="post" th:action="@{/admin/store/prescription/delete/{id}(id=${p.id})}" class="d-inline" onsubmit="return confirm('确认删除该处方?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="删除"><i class="fas fa-trash"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(prescriptions)}">
+                            <td colspan="10" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>暂无处方记录<br><small>点击右上角「新建处方」录入验光数据</small></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

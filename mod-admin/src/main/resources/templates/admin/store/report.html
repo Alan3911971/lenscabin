@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>数据报表 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <style>
+        .chart-box { position:relative; height:320px; }
+        .stat-card .fs-4 { font-variant-numeric:tabular-nums; }
+        .refund-warn td { background:#fde8e6 !important; }
+        .refund-warn .rate-cell { color:#e74a3b; font-weight:700; }
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('数据报表')}"></div>
+        <div class="admin-content">
+
+            <!-- 通用日期范围 -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body py-2 d-flex flex-wrap align-items-center gap-2">
+                    <label class="form-label small mb-0">开始</label>
+                    <input type="date" id="startDate" class="form-control form-control-sm" style="width:150px">
+                    <label class="form-label small mb-0">结束</label>
+                    <input type="date" id="endDate" class="form-control form-control-sm" style="width:150px">
+                    <button class="btn btn-sm btn-primary" id="applyBtn"><i class="fas fa-sync me-1"></i>查询</button>
+                    <button class="btn btn-sm btn-outline-secondary" id="quick30Btn">近30天</button>
+                    <button class="btn btn-sm btn-outline-secondary" id="quick90Btn">近90天</button>
+                    <span class="ms-auto text-muted small"><i class="fas fa-shield-alt me-1"></i>业绩数据敏感,仅店长可见</span>
+                </div>
+            </div>
+
+            <ul class="nav nav-tabs mb-3">
+                <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabRevenue"><i class="fas fa-yen-sign me-1"></i>营业额</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" data-bs-target="#tabVolume"><i class="fas fa-glasses me-1"></i>配镜量</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" data-bs-target="#tabRank"><i class="fas fa-trophy me-1"></i>销售排行</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" data-bs-target="#tabTraffic"><i class="fas fa-users me-1"></i>客流</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" data-bs-target="#tabStaff"><i class="fas fa-user-tie me-1"></i>店员业绩</a></li>
+            </ul>
+
+            <!-- ========== Tab 1 营业额 ========== -->
+            <div class="tab-pane" id="tabRevenue">
+                <div class="d-flex gap-2 mb-3">
+                    <div class="btn-group btn-group-sm" id="granularityGroup">
+                        <button class="btn btn-outline-primary active" data-g="day">按日</button>
+                        <button class="btn btn-outline-primary" data-g="week">按周</button>
+                        <button class="btn btn-outline-primary" data-g="month">按月</button>
+                    </div>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1"><i class="fas fa-yen-sign me-1 text-success"></i>实收</div>
+                        <div class="fs-4 fw-bold text-success" id="revGross">¥0</div>
+                    </div></div></div>
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1"><i class="fas fa-undo me-1 text-danger"></i>退款</div>
+                        <div class="fs-4 fw-bold text-danger" id="revRefund">¥0</div>
+                    </div></div></div>
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1"><i class="fas fa-chart-line me-1 text-primary"></i>净收</div>
+                        <div class="fs-4 fw-bold text-primary" id="revNet">¥0</div>
+                    </div></div></div>
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1"><i class="fas fa-shopping-cart me-1 text-info"></i>订单数 / 客单价</div>
+                        <div class="fs-4 fw-bold" id="revOrders">0 单</div>
+                        <div class="small text-muted" id="revAvg">客单价 ¥0</div>
+                    </div></div></div>
+                </div>
+                <div class="card border-0 shadow-sm"><div class="card-body"><div class="chart-box"><canvas id="revChart"></canvas></div></div></div>
+            </div>
+
+            <!-- ========== Tab 2 配镜量 ========== -->
+            <div class="tab-pane" id="tabVolume">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1">配镜单数</div><div class="fs-4 fw-bold text-primary" id="volTotal">0</div>
+                    </div></div></div>
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1">含镜架</div><div class="fs-4 fw-bold" id="volFrames">0</div>
+                    </div></div></div>
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1">含镜片</div><div class="fs-4 fw-bold" id="volLenses">0</div>
+                    </div></div></div>
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1">自制/厂制占比</div><div class="fs-4 fw-bold" id="volMode">-</div>
+                    </div></div></div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-7"><div class="card border-0 shadow-sm"><div class="card-body"><div class="chart-box"><canvas id="volChart"></canvas></div></div></div></div>
+                    <div class="col-md-5"><div class="card border-0 shadow-sm"><div class="card-body"><div class="chart-box"><canvas id="volDoughnut"></canvas></div></div></div></div>
+                </div>
+            </div>
+
+            <!-- ========== Tab 3 销售排行 ========== -->
+            <div class="tab-pane" id="tabRank">
+                <div class="d-flex gap-2 mb-3">
+                    <div class="btn-group btn-group-sm" id="rankTypeGroup">
+                        <button class="btn btn-outline-primary active" data-t="frame">镜架 TOP10</button>
+                        <button class="btn btn-outline-primary" data-t="lens">镜片 TOP10</button>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-7"><div class="card border-0 shadow-sm"><div class="card-body"><div class="chart-box"><canvas id="rankChart"></canvas></div></div></div></div>
+                    <div class="col-md-5">
+                        <div class="card border-0 shadow-sm"><div class="card-body p-0">
+                            <table class="table table-sm mb-0">
+                                <thead><tr><th>#</th><th>名称</th><th>销量</th><th>销售额</th></tr></thead>
+                                <tbody id="rankTable"></tbody>
+                            </table>
+                        </div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== Tab 4 客流 ========== -->
+            <div class="tab-pane" id="tabTraffic">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1"><i class="fas fa-user-plus me-1 text-primary"></i>新会员</div>
+                        <div class="fs-4 fw-bold" id="trNew">0</div>
+                    </div></div></div>
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1"><i class="fas fa-store me-1 text-info"></i>到店会员</div>
+                        <div class="fs-4 fw-bold" id="trVisits">0</div>
+                    </div></div></div>
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1"><i class="fas fa-camera me-1 text-warning"></i>试戴次数</div>
+                        <div class="fs-4 fw-bold" id="trTryons">0</div>
+                    </div></div></div>
+                    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body stat-card">
+                        <div class="text-muted small mb-1"><i class="fas fa-people-arrows me-1 text-success"></i>试戴转化率</div>
+                        <div class="fs-4 fw-bold text-success" id="trRate">0%</div>
+                        <div class="small text-muted" id="trConvert">0 单转化</div>
+                    </div></div></div>
+                </div>
+                <div class="card border-0 shadow-sm"><div class="card-body">
+                    <h6 class="mb-3 fw-bold"><i class="fas fa-chart-area me-2 text-primary"></i>客流量趋势</h6>
+                    <div class="chart-box"><canvas id="trafficChart"></canvas></div>
+                </div></div>
+            </div>
+
+            <!-- ========== Tab 5 店员业绩 ========== -->
+            <div class="tab-pane" id="tabStaff">
+                <div class="card border-0 shadow-sm"><div class="card-body p-0">
+                    <table class="table table-hover mb-0 align-middle" id="staffTable">
+                        <thead><tr>
+                            <th>店员</th><th>开单数</th><th>销售额</th><th>退款单数</th><th>退款率</th>
+                        </tr></thead>
+                        <tbody><tr><td colspan="5" class="text-center text-muted py-4">加载中...</td></tr></tbody>
+                    </table>
+                </div></div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script src="/static/admin/js/chart.umd.min.js"></script>
+<script>
+(function(){
+    var charts = {};
+    var MODE_NAME = { 'STORE_MADE':'自制', 'FACTORY_MADE':'厂制', 'NONE':'未选' };
+    var curGranularity = 'day', curRankType = 'frame';
+
+    function today(){ return new Date().toISOString().slice(0,10); }
+    function daysAgo(n){
+        var d = new Date(); d.setDate(d.getDate() - n);
+        return d.toISOString().slice(0,10);
+    }
+    function rangeParams(){
+        var s = document.getElementById('startDate').value || daysAgo(30);
+        var e = document.getElementById('endDate').value || today();
+        return 'start=' + s + '&end=' + e;
+    }
+    function setQuick(days){
+        document.getElementById('startDate').value = daysAgo(days);
+        document.getElementById('endDate').value = today();
+        loadAll();
+    }
+    function destroyChart(key){
+        if (charts[key]) { charts[key].destroy(); charts[key] = null; }
+    }
+    function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+    function money(v){ return '¥' + Number(v || 0).toLocaleString('zh-CN', {maximumFractionDigits:2}); }
+
+    // ── 1 营业额 ──
+    function loadRevenue(){
+        fetch('/admin/store/report/api/revenue?' + rangeParams() + '&granularity=' + curGranularity, { headers:{'Accept':'application/json'} })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                if (!res.success) return;
+                var data = res.data || [];
+                var total = data.filter(function(x){ return x.date === 'TOTAL'; })[0] || {};
+                document.getElementById('revGross').textContent = money(total.gross);
+                document.getElementById('revRefund').textContent = money(total.refund);
+                document.getElementById('revNet').textContent = money(total.net);
+                document.getElementById('revOrders').textContent = (total.orderCount || 0) + ' 单';
+                document.getElementById('revAvg').textContent = '客单价 ' + money(total.avgOrder);
+                var rows = data.filter(function(x){ return x.date !== 'TOTAL'; });
+                destroyChart('rev');
+                charts.rev = new Chart(document.getElementById('revChart'), {
+                    type: 'line',
+                    data: {
+                        labels: rows.map(function(x){ return x.date; }),
+                        datasets: [
+                            { label:'实收', data: rows.map(function(x){ return Number(x.gross); }), borderColor:'#1a7f37', backgroundColor:'rgba(26,127,55,.08)', fill:true, tension:.3 },
+                            { label:'净收', data: rows.map(function(x){ return Number(x.net); }), borderColor:'#2563eb', backgroundColor:'rgba(37,99,235,.05)', fill:true, tension:.3 }
+                        ]
+                    },
+                    options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{position:'top'}} }
+                });
+            });
+    }
+
+    // ── 2 配镜量 ──
+    function loadVolume(){
+        fetch('/admin/store/report/api/volume?' + rangeParams(), { headers:{'Accept':'application/json'} })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                if (!res.success) return;
+                var d = res.data || {};
+                document.getElementById('volTotal').textContent = d.total || 0;
+                document.getElementById('volFrames').textContent = d.frameCount || 0;
+                document.getElementById('volLenses').textContent = d.lensCount || 0;
+                var modes = d.processModes || [];
+                document.getElementById('volMode').textContent = modes.length ? modes[0].processMode : '-';
+                destroyChart('vol'); destroyChart('volD');
+                charts.vol = new Chart(document.getElementById('volChart'), {
+                    type: 'bar',
+                    data: {
+                        labels: modes.map(function(m){ return MODE_NAME[m.processMode] || m.processMode; }),
+                        datasets: [{ label:'配镜数', data: modes.map(function(m){ return m.count; }), backgroundColor:['#2563eb','#7c3aed','#9ca3af'] }]
+                    },
+                    options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}} }
+                });
+                charts.volD = new Chart(document.getElementById('volDoughnut'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: modes.map(function(m){ return MODE_NAME[m.processMode] || m.processMode; }),
+                        datasets: [{ data: modes.map(function(m){ return m.count; }), backgroundColor:['#2563eb','#7c3aed','#d1d5db'] }]
+                    },
+                    options: { responsive:true, maintainAspectRatio:false, cutout:'62%' }
+                });
+            });
+    }
+
+    // ── 3 销售排行 ──
+    function loadRank(){
+        fetch('/admin/store/report/api/ranking?' + rangeParams() + '&type=' + curRankType, { headers:{'Accept':'application/json'} })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                if (!res.success) return;
+                var rows = res.data || [];
+                var tbody = document.getElementById('rankTable');
+                tbody.innerHTML = rows.map(function(x, i){
+                    return '<tr><td>' + (i+1) + '</td><td>' + esc(x.name) + '</td><td>' + x.qty + '</td><td>' + money(x.amt) + '</td></tr>';
+                }).join('') || '<tr><td colspan="4" class="text-center text-muted py-3">暂无销售数据</td></tr>';
+                destroyChart('rank');
+                charts.rank = new Chart(document.getElementById('rankChart'), {
+                    type: 'bar',
+                    data: {
+                        labels: rows.slice().reverse().map(function(x){ return x.name; }),
+                        datasets: [{ label:'销售额', data: rows.slice().reverse().map(function(x){ return Number(x.amt); }), backgroundColor:'#f59e0b' }]
+                    },
+                    options: { indexAxis:'y', responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}} }
+                });
+            });
+    }
+
+    // ── 4 客流 ──
+    function loadTraffic(){
+        fetch('/admin/store/report/api/traffic?' + rangeParams(), { headers:{'Accept':'application/json'} })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                if (!res.success) return;
+                var d = res.data || {};
+                document.getElementById('trNew').textContent = d.newMembers || 0;
+                document.getElementById('trVisits').textContent = d.storeVisits || 0;
+                document.getElementById('trTryons').textContent = d.tryonCount || 0;
+                document.getElementById('trRate').textContent = (d.tryonConvertRate || 0) + '%';
+                document.getElementById('trConvert').textContent = (d.tryonConvertOrders || 0) + ' 单转化';
+                destroyChart('traffic');
+                charts.traffic = new Chart(document.getElementById('trafficChart'), {
+                    type: 'line',
+                    data: {
+                        labels: ['新会员', '到店会员', '试戴次数', '试戴转化订单'],
+                        datasets: [{ label:'客流量', data: [d.newMembers, d.storeVisits, d.tryonCount, d.tryonConvertOrders], borderColor:'#2563eb', backgroundColor:'rgba(37,99,235,.1)', fill:true, tension:.3 }]
+                    },
+                    options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}} }
+                });
+            });
+    }
+
+    // ── 5 店员业绩 ──
+    function loadStaff(){
+        fetch('/admin/store/report/api/staff?' + rangeParams(), { headers:{'Accept':'application/json'} })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                if (!res.success) return;
+                var rows = res.data || [];
+                var tbody = document.querySelector('#staffTable tbody');
+                tbody.innerHTML = rows.map(function(x){
+                    var warn = Number(x.refundRate) > 10;
+                    return '<tr class="' + (warn ? 'refund-warn' : '') + '">' +
+                        '<td>' + esc(x.staffName) + '</td>' +
+                        '<td>' + x.orders + '</td>' +
+                        '<td>' + money(x.sales) + '</td>' +
+                        '<td>' + x.refunds + '</td>' +
+                        '<td class="rate-cell">' + (x.refundRate || 0) + '%</td></tr>';
+                }).join('') || '<tr><td colspan="5" class="text-center text-muted py-3">暂无业绩数据</td></tr>';
+            });
+    }
+
+    function loadAll(){ loadRevenue(); loadVolume(); loadRank(); loadTraffic(); loadStaff(); }
+
+    document.getElementById('applyBtn').addEventListener('click', loadAll);
+    document.getElementById('quick30Btn').addEventListener('click', function(){ setQuick(30); });
+    document.getElementById('quick90Btn').addEventListener('click', function(){ setQuick(90); });
+    document.querySelectorAll('#granularityGroup .btn').forEach(function(b){
+        b.addEventListener('click', function(){
+            document.querySelectorAll('#granularityGroup .btn').forEach(function(x){ x.classList.remove('active'); });
+            b.classList.add('active'); curGranularity = b.getAttribute('data-g'); loadRevenue();
+        });
+    });
+    document.querySelectorAll('#rankTypeGroup .btn').forEach(function(b){
+        b.addEventListener('click', function(){
+            document.querySelectorAll('#rankTypeGroup .btn').forEach(function(x){ x.classList.remove('active'); });
+            b.classList.add('active'); curRankType = b.getAttribute('data-t'); loadRank();
+        });
+    });
+
+    document.getElementById('startDate').value = daysAgo(30);
+    document.getElementById('endDate').value = today();
+    loadAll();
+})();
+</script>
+</body>
+</html>

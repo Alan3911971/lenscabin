@@ -1,0 +1,78 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>商家管理 - LensCabin SaaS</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header('商家管理')}"></div><div class="admin-content">
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-4"><div class="card border-0 shadow-sm" style="border-radius:10px"><div class="card-body d-flex align-items-center gap-3"><div class="stat-icon-box" style="background:#eef2ff;color:#4f46e5;width:48px;height:48px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px"><i class="fas fa-industry"></i></div><div><div class="text-muted small">商家总数</div><div class="fs-3 fw-bold" style="color:#4f46e5" th:text="${factoryCount}">0</div></div></div></div></div>
+    <div class="col-md-4"><div class="card border-0 shadow-sm" style="border-radius:10px"><div class="card-body d-flex align-items-center gap-3"><div class="stat-icon-box" style="background:#ecfdf5;color:#10b981;width:48px;height:48px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px"><i class="fas fa-check-circle"></i></div><div><div class="text-muted small">活跃商家</div><div class="fs-3 fw-bold" style="color:#10b981" th:text="${activeCount}">0</div></div></div></div></div>
+    <div class="col-md-4"><div class="card border-0 shadow-sm" style="border-radius:10px"><div class="card-body d-flex align-items-center gap-3"><div class="stat-icon-box" style="background:#f0f9ff;color:#0ea5e9;width:48px;height:48px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px"><i class="fas fa-store"></i></div><div><div class="text-muted small">总门店数</div><div class="fs-3 fw-bold" style="color:#0ea5e9" th:text="${totalStores}">0</div></div></div></div></div>
+</div>
+
+<div class="card border-0 shadow-sm" style="border-radius:12px;overflow:hidden">
+    <div class="card-title-bar">
+        <h6><i class="fas fa-industry" style="color:#4f46e5"></i>商家列表</h6>
+        <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal"><i class="fas fa-plus me-1"></i>新建商家</button>
+    </div>
+    <div class="card-body p-0">
+        <table class="table admin-table mb-0">
+            <thead><tr><th>名称</th><th>联系人</th><th>等级</th><th>门店数</th><th>图生图余额</th><th>模型余额</th><th>状态</th><th>商家后台账号</th><th>操作</th></tr></thead>
+            <tbody>
+                <tr th:each="f : ${factories}">
+                    <td class="fw-bold" th:text="${f.factoryName}">商家</td>
+                    <td th:text="${f.contactPerson ?: '-'}">-</td>
+                    <td><span class="badge bg-info" th:text="${f.level ?: 'B'}">B</span></td>
+                    <td><span class="fw-bold" th:text="${f.storeCount}">0</span></td>
+                    <td th:text="${f.tryonBalance}">0</td>
+                    <td th:text="${f.modelBalance}">0</td>
+                    <td><span class="badge" th:classappend="${f.status == 'ACTIVE' ? 'bg-success' : 'bg-danger'}" th:text="${f.status == 'ACTIVE' ? '正常' : '停用'}">正常</span></td>
+                    <td>
+                        <span th:if="${f.adminUsername != null}" class="small">
+                            <code th:text="${f.adminUsername}">user</code>
+                            <span class="badge bg-success ms-1" th:if="${f.adminStatus == 'ACTIVE'}">正常</span>
+                            <span class="badge bg-danger ms-1" th:if="${f.adminStatus == 'DISABLED'}">已停用</span>
+                        </span>
+                        <span th:if="${f.adminUsername == null}" class="text-muted small">未开通</span>
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-info mb-1" th:onclick="|resetAdmin(${f.id})|" title="重置/开通商家后台登录账号"><i class="fas fa-user-shield"></i> 重置账号</button>
+                        <button class="btn btn-sm" th:classappend="${f.status == 'ACTIVE' ? 'btn-outline-danger' : 'btn-outline-success'}" onclick="toggle(${f.id},'${f.status == 'ACTIVE' ? 'DISABLED' : 'ACTIVE'}')" th:text="${f.status == 'ACTIVE' ? '停用' : '启用'}">停用</button>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 新建商家 Modal -->
+<div class="modal-overlay" id="createModal">
+    <div class="modal-content" style="max-width:460px">
+        <div class="modal-header"><h5>新建商家</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+        <form th:action="@{/admin/saas/factories/create}" method="post">
+            <div class="modal-body">
+                <div class="mb-3"><label class="form-label">商家名称</label><input type="text" name="factoryName" class="form-control" placeholder="输入商家名称" required></div>
+                <div class="mb-3"><label class="form-label">联系人</label><input type="text" name="contactPerson" class="form-control" placeholder="联系人姓名"></div>
+                <div class="mb-3"><label class="form-label">电话</label><input type="text" name="phone" class="form-control" placeholder="联系电话"></div>
+                <div class="mb-3"><label class="form-label">等级</label><select name="level" class="form-select"><option value="A">A级</option><option value="B" selected>B级</option><option value="C">C级</option></select></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-outline-light" data-bs-dismiss="modal">取消</button>
+                <button type="submit" class="btn btn-primary">创建商家</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+</div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+function resetAdmin(id){
+    if(!confirm('将为该商家重置/开通商家后台登录账号，原密码作废。是否继续？')) return;
+    var f=document.createElement('form'); f.method='POST'; f.action='/admin/saas/factories/'+id+'/admin/reset';
+    document.body.appendChild(f); f.submit();
+}
+function toggle(id,st){var f=document.createElement('form');f.method='POST';f.action='/admin/saas/factories/status/'+id;var i=document.createElement('input');i.type='hidden';i.name='status';i.value=st;f.appendChild(i);document.body.appendChild(f);f.submit();}</script>
+</body></html>

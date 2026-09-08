@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title th:text="${pageTitle}">分发管理</title>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+
+            <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+                <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+                <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+            </div>
+
+            <!-- 统计卡片 -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm bg-primary text-white">
+                        <div class="card-body text-center py-3">
+                            <h3 class="mb-0" th:text="${stats.total}">0</h3>
+                            <small>总分发</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm bg-success text-white">
+                        <div class="card-body text-center py-3">
+                            <h3 class="mb-0" th:text="${stats.success}">0</h3>
+                            <small>成功</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm bg-info text-white">
+                        <div class="card-body text-center py-3">
+                            <h3 class="mb-0" th:text="${stats.totalViews}">0</h3>
+                            <small>总播放</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="card border-0 shadow-sm bg-warning text-white">
+                        <div class="card-body text-center py-3">
+                            <h3 class="mb-0" th:text="${stats.totalLikes}">0</h3>
+                            <small>总点赞</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4">
+                <!-- 左: 分发任务列表 -->
+                <div class="col-md-7">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-tasks me-2"></i>分发任务</h6>
+                            <div class="d-flex gap-2">
+                                <form method="get" th:action="@{/admin/publish}" class="d-flex gap-1">
+                                    <input type="hidden" name="storeId" th:value="${storeId}">
+                                    <select name="platform" class="form-select form-select-sm" style="width:auto;">
+                                        <option value="">全部平台</option>
+                                        <option th:each="pn : ${platformNames}" th:value="${pn.key}" th:text="${pn.value}"
+                                            th:selected="${platform == pn.key}"></option>
+                                    </select>
+                                    <button class="btn btn-sm btn-outline-primary"><i class="fas fa-filter"></i></button>
+                                </form>
+                                <a th:href="@{/admin/publish/content?storeId=} + ${storeId}" class="btn btn-sm btn-outline-success">
+                                    <i class="fas fa-plus me-1"></i>内容分发
+                                </a>
+                            </div>
+                        </div>
+                        <div class="card-body p-0">
+                            <div th:if="${#lists.isEmpty(tasks)}" class="text-center py-5 text-muted">
+                                <i class="fas fa-video fa-3x mb-3 d-block"></i>
+                                <span>暂无分发任务</span>
+                                <p class="small mt-2">创建内容后可通过「内容分发」发布到多平台</p>
+                            </div>
+                            <div class="table-responsive" th:unless="${#lists.isEmpty(tasks)}">
+                                <table class="table table-hover mb-0">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>内容</th>
+                                            <th>平台</th>
+                                            <th>状态</th>
+                                            <th>播放</th>
+                                            <th>点赞</th>
+                                            <th>时间</th>
+                                            <th>操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr th:each="t : ${tasks}">
+                                            <td class="small" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
+                                                th:text="${t.contentTitle}">内容标题</td>
+                                            <td>
+                                                <span class="badge bg-light text-dark" th:text="${platformNames.get(t.platform) != null ? platformNames.get(t.platform) : t.platform}">平台</span>
+                                            </td>
+                                            <td>
+                                                <span th:if="${t.status == 'PENDING'}" class="badge bg-warning">待发布</span>
+                                                <span th:if="${t.status == 'PUBLISHING'}" class="badge bg-info">发布中</span>
+                                                <span th:if="${t.status == 'SUCCESS'}" class="badge bg-success">成功</span>
+                                                <span th:if="${t.status == 'FAILED'}" class="badge bg-danger">失败</span>
+                                                <span th:if="${t.status == 'SCHEDULED'}" class="badge bg-secondary">定时</span>
+                                            </td>
+                                            <td th:text="${t.viewCount}">0</td>
+                                            <td th:text="${t.likeCount}">0</td>
+                                            <td class="small" th:text="${#temporals.format(t.createdAt, 'MM-dd HH:mm')}">时间</td>
+                                            <td>
+                                                <div class="d-flex gap-1">
+                                                    <form method="post" th:action="@{/admin/publish/retry/{id}(id=${t.id})}" class="d-inline"
+                                                          th:if="${t.status == 'FAILED'}">
+                                                        <input type="hidden" name="storeId" th:value="${storeId}">
+                                                        <button class="btn btn-sm btn-outline-success" title="重试"><i class="fas fa-redo"></i></button>
+                                                    </form>
+                                                    <form method="post" th:action="@{/admin/publish/cancel/{id}(id=${t.id})}" class="d-inline"
+                                                          th:if="${t.status == 'PENDING' or t.status == 'SCHEDULED'}">
+                                                        <input type="hidden" name="storeId" th:value="${storeId}">
+                                                        <button class="btn btn-sm btn-outline-secondary" title="取消"><i class="fas fa-ban"></i></button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右: 平台账号 -->
+                <div class="col-md-5">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-share-alt me-2"></i>平台账号</h6>
+                            <button class="btn btn-sm btn-outline-primary" onclick="document.getElementById('accountForm').style.display='block'">
+                                <i class="fas fa-plus me-1"></i>添加
+                            </button>
+                        </div>
+                        <div class="card-body p-0">
+                            <!-- 添加/编辑表单 -->
+                            <div id="accountForm" class="p-3 border-bottom bg-light" style="display:none;">
+                                <form method="post" th:action="@{/admin/publish/account/save}">
+                                    <input type="hidden" name="storeId" th:value="${storeId}">
+                                    <div class="row g-2">
+                                        <div class="col-md-4">
+                                            <select name="platform" class="form-select form-select-sm" required>
+                                                <option value="">选择平台</option>
+                                                <option th:each="pn : ${platformNames}" th:value="${pn.key}" th:text="${pn.value}"></option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <input type="text" name="accountName" class="form-control form-control-sm" placeholder="账号昵称">
+                                        </div>
+                                        <div class="col-md-4">
+                                            <input type="number" name="dailyLimit" class="form-control form-control-sm" value="10" placeholder="日限">
+                                        </div>
+                                        <div class="col-12">
+                                            <input type="text" name="appId" class="form-control form-control-sm mb-1" placeholder="App ID / Client ID">
+                                            <input type="text" name="appSecret" class="form-control form-control-sm mb-1" placeholder="App Secret">
+                                            <input type="text" name="accessToken" class="form-control form-control-sm" placeholder="Access Token">
+                                        </div>
+                                        <div class="col-12">
+                                            <button class="btn btn-sm btn-primary w-100"><i class="fas fa-save me-1"></i>保存</button>
+                                        </div>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div th:if="${#lists.isEmpty(accounts)}" class="text-center py-4 text-muted">
+                                <i class="fas fa-share-alt fa-2x mb-2 d-block"></i>
+                                <small>未配置平台账号，分发将使用模拟模式</small>
+                            </div>
+                            <div th:unless="${#lists.isEmpty(accounts)}">
+                                <div class="list-group list-group-flush">
+                                    <div th:each="a : ${accounts}" class="list-group-item py-2">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <div>
+                                                <span class="badge bg-primary me-1" th:text="${platformNames.get(a.platform) != null ? platformNames.get(a.platform) : a.platform}">平台</span>
+                                                <strong class="small" th:text="${a.accountName != null ? a.accountName : a.platform}">账号</strong>
+                                                <span th:if="${a.accessToken != null and !a.accessToken.isBlank()}" class="badge bg-success ms-1">已配置</span>
+                                                <span th:if="${a.accessToken == null or a.accessToken.isBlank()}" class="badge bg-warning ms-1">未配置</span>
+                                            </div>
+                                            <form method="post" th:action="@{/admin/publish/account/delete/{id}(id=${a.id})}" class="d-inline">
+                                                <input type="hidden" name="storeId" th:value="${storeId}">
+                                                <button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
+                                            </form>
+                                        </div>
+                                        <small class="text-muted" th:if="${a.appId != null}" th:text="|AppID: ${a.appId}|">AppID</small>
+                                        <small class="text-muted ms-2" th:text="|日限: ${a.dailyLimit}|">日限</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 平台说明 -->
+                    <div class="card border-0 shadow-sm mt-4">
+                        <div class="card-header bg-white py-3">
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-info-circle me-2"></i>平台接入说明</h6>
+                        </div>
+                        <div class="card-body small">
+                            <ul class="mb-0 ps-3">
+                                <li class="mb-1"><strong>抖音</strong>: 在 <a href="https://open.douyin.com" target="_blank">抖音开放平台</a> 创建应用获取 AppID/Secret</li>
+                                <li class="mb-1"><strong>快手</strong>: 在 <a href="https://open.kuaishou.com" target="_blank">快手开放平台</a> 注册开发者</li>
+                                <li class="mb-1"><strong>小红书</strong>: 在 <a href="https://open.xiaohongshu.com" target="_blank">小红书开放平台</a> 申请</li>
+                                <li class="mb-1">未配置平台将使用 <strong>模拟模式</strong>，显示模拟播放/点赞数据</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content">
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>裂变订单</h4><div class="page-desc">门店裂变营销活动与奖励</div></div></div>
+<div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>新建裂变活动</h6></div><div class="card-body">
+<form method="post" th:action="@{/merchant/fission/save}" class="row g-3 align-items-end">
+<div class="col-md-3"><label class="form-label small">活动标题</label><input type="text" name="title" class="form-control form-control-sm" required></div>
+<div class="col-md-2"><label class="form-label small">奖励类型</label><select name="rewardType" class="form-select form-select-sm"><option value="CASH">现金</option><option value="COUPON">优惠券</option><option value="POINT">积分</option></select></div>
+<div class="col-md-2"><label class="form-label small">奖励值</label><input type="number" step="0.01" name="rewardValue" class="form-control form-control-sm" required></div>
+<div class="col-md-2"><label class="form-label small">最大层级</label><input type="number" name="maxLevels" value="3" class="form-control form-control-sm"></div>
+<div class="col-md-3"><label class="form-label small">一级/二级/三级比例</label><div class="d-flex gap-1"><input type="number" step="0.01" name="level1Rate" class="form-control form-control-sm" placeholder="L1"><input type="number" step="0.01" name="level2Rate" class="form-control form-control-sm" placeholder="L2"><input type="number" step="0.01" name="level3Rate" class="form-control form-control-sm" placeholder="L3"></div></div>
+<div class="col-md-12 text-end"><button class="btn btn-primary btn-sm"><i class="fas fa-save"></i> 保存</button></div>
+</form></div></div>
+<div class="card border-0 shadow-sm"><div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>活动标题</th><th>奖励类型</th><th>奖励值</th><th>层级</th><th>状态</th><th>操作</th></tr></thead>
+<tbody><tr th:each="p : ${plans}">
+<td th:text="${p.title}">-</td><td th:text="${p.rewardType}">-</td><td th:text="${p.rewardValue}">-</td><td th:text="${p.maxLevels}">3</td>
+<td><span class="badge" th:classappend="${p.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}" th:text="${p.status}">ACTIVE</span></td>
+<td><form method="post" th:action="@{/merchant/fission/toggle/{id}(id=${p.id})}"><button class="btn btn-sm btn-outline-secondary">切换</button></form></td>
+</tr><tr th:if="${#lists.isEmpty(plans)}"><td colspan="6" class="text-center text-muted py-4">暂无裂变活动</td></tr></tbody>
+</table></div></div></div>
+<div class="card border-0 shadow-sm mt-3"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-gift me-2"></i>裂变奖励记录</h6></div><div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>奖励</th><th>层级</th><th>状态</th><th>时间</th></tr></thead>
+<tbody><tr th:each="r : ${rewards}">
+<td th:text="${r.rewardAmount}">-</td><td th:text="'L' + ${r.level}">-</td><td th:text="${r.status}">-</td><td class="small text-muted" th:text="${#temporals.format(r.createdAt, 'MM-dd HH:mm')}">-</td>
+</tr><tr th:if="${#lists.isEmpty(rewards)}"><td colspan="4" class="text-center text-muted py-3">暂无奖励记录</td></tr></tbody>
+</table></div></div></div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

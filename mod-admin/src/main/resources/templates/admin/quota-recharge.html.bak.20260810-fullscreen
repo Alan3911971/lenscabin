@@ -1,0 +1,338 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>手动充值 - LensCabin SaaS</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <style>
+        .recharge-page { padding: 0; }
+        .recharge-page .page-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+        .recharge-page .page-toolbar h1 { font-size:20px; font-weight:700; color:var(--text); margin:0; }
+        .recharge-page .page-toolbar .sub { color:var(--text-secondary); font-size:13px; margin-top:2px; }
+        .recharge-page .toolbar-actions { display:flex; gap:8px; }
+        .recharge-page .alert-banner { display:flex; gap:10px; align-items:flex-start; padding:14px 18px; border-radius:12px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; margin-bottom:18px; }
+        .recharge-page .alert-banner i { margin-top:2px; }
+        .recharge-page .stat-card { display:flex; align-items:center; gap:16px; padding:20px 22px; }
+        .recharge-page .stat-card .icon { width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0; }
+        .recharge-page .stat-card .icon.tryon { background:#fef3c7; color:#b45309; }
+        .recharge-page .stat-card .icon.model { background:#dbeafe; color:#1d4ed8; }
+        .recharge-page .stat-card .icon.used { background:#fce7f3; color:#9d174d; }
+        .recharge-page .stat-card .label { font-size:12px; color:var(--text-secondary); font-weight:500; }
+        .recharge-page .stat-card .value { font-size:24px; font-weight:700; letter-spacing:-0.3px; margin-top:2px; }
+        .recharge-page .data-card { background:#fff; border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow); }
+        .recharge-page .data-card .data-head { display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--border); }
+        .recharge-page .data-card .data-head h2 { font-size:15px; font-weight:700; margin:0; display:flex; align-items:center; gap:8px; }
+        .recharge-page .form-card-body { padding:24px; }
+        .recharge-page .form-row { display:grid; grid-template-columns:1fr 1fr; gap:14px 18px; }
+        .recharge-page .form-group { display:flex; flex-direction:column; gap:6px; }
+        .recharge-page .form-group .label { font-size:13px; color:var(--text); font-weight:600; display:flex; align-items:center; gap:4px; }
+        .recharge-page .form-group .label .req { color:#ef4444; }
+        .recharge-page .form-group .hint { font-size:12px; color:var(--text-secondary); margin-top:2px; }
+        .recharge-page .form-control { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font-size:14px; background:#fff; color:var(--text); transition:border-color .15s, box-shadow .15s; box-sizing:border-box; }
+        .recharge-page .form-control:focus { outline:none; border-color:#2563eb; box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+        .recharge-page .tab-bar { display:inline-flex; background:#f3f4f6; border-radius:10px; padding:4px; gap:4px; }
+        .recharge-page .tab-bar .tab { padding:8px 18px; border-radius:8px; cursor:pointer; font-size:13px; font-weight:600; color:var(--text-secondary); transition:all .15s; border:none; background:transparent; }
+        .recharge-page .tab-bar .tab.active { background:#fff; color:var(--text); box-shadow:0 1px 2px rgba(0,0,0,.06); }
+        .recharge-page .quick-amount { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+        .recharge-page .quick-amount .chip { padding:6px 12px; border:1px solid var(--border); border-radius:999px; background:#fff; font-size:12px; color:var(--text-secondary); cursor:pointer; transition:all .15s; }
+        .recharge-page .quick-amount .chip:hover { border-color:#2563eb; color:#2563eb; }
+        .recharge-page .total-bar { display:flex; justify-content:space-between; align-items:center; padding:16px 20px; background:linear-gradient(135deg,#eff6ff 0%,#dbeafe 100%); border-radius:12px; border:1px solid #bfdbfe; margin-top:20px; }
+        .recharge-page .total-bar .label { font-size:13px; color:#1e3a8a; font-weight:600; }
+        .recharge-page .total-bar .value { font-size:28px; font-weight:800; color:#1d4ed8; letter-spacing:-0.5px; }
+        .recharge-page .actions { display:flex; gap:10px; justify-content:flex-end; margin-top:20px; }
+        .recharge-page .btn { padding:10px 20px; border-radius:8px; font-size:14px; font-weight:600; border:none; cursor:pointer; transition:all .15s; display:inline-flex; align-items:center; gap:6px; text-decoration:none; }
+        .recharge-page .btn-primary { background:#2563eb; color:#fff; }
+        .recharge-page .btn-primary:hover { background:#1d4ed8; }
+        .recharge-page .btn-secondary { background:#fff; color:var(--text); border:1px solid var(--border); }
+        .recharge-page .btn-secondary:hover { background:#f9fafb; }
+        .recharge-page .info-list { padding:6px 20px 20px; }
+        .recharge-page .info-list .row { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px dashed var(--border); font-size:13px; }
+        .recharge-page .info-list .row:last-child { border-bottom:none; }
+        .recharge-page .info-list .row .name { color:var(--text-secondary); }
+        .recharge-page .info-list .row .val { color:var(--text); font-weight:600; }
+        .recharge-page .rule-card { padding:16px 20px; }
+        .recharge-page .rule-card .rule-title { font-size:13px; font-weight:700; color:var(--text); margin-bottom:8px; display:flex; align-items:center; gap:6px; }
+        .recharge-page .rule-card ul { margin:0; padding-left:18px; color:var(--text-secondary); font-size:12px; line-height:1.8; }
+        .recharge-page .quota-summary { display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:16px 20px; }
+        .recharge-page .quota-summary .qbox { padding:12px 14px; border-radius:10px; background:#f9fafb; border:1px solid var(--border); }
+        .recharge-page .quota-summary .qbox .qlabel { font-size:12px; color:var(--text-secondary); }
+        .recharge-page .quota-summary .qbox .qval { font-size:20px; font-weight:700; color:var(--text); margin-top:4px; }
+        .recharge-page .quota-summary .qbox .qsub { font-size:11px; color:var(--text-secondary); margin-top:2px; }
+        .recharge-page .factory-list { padding:0 20px 20px; max-height:340px; overflow:auto; }
+        .recharge-page .factory-list .fitem { display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-radius:8px; cursor:pointer; transition:background .15s; }
+        .recharge-page .factory-list .fitem:hover { background:#f3f4f6; }
+        .recharge-page .factory-list .fitem.active { background:#eff6ff; }
+        .recharge-page .factory-list .fname { font-size:13px; color:var(--text); font-weight:500; }
+        .recharge-page .factory-list .fbal { font-size:11px; color:var(--text-secondary); margin-top:2px; }
+        @media (max-width: 992px) { .recharge-page .form-row { grid-template-columns:1fr; } }
+        @media (max-width: 768px) {
+            .recharge-page .quota-summary { grid-template-columns:1fr; }
+            .recharge-page .actions { flex-direction:column-reverse; }
+            .recharge-page .actions .btn { width:100%; justify-content:center; }
+        }
+    </style>
+</head><body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('手动充值')}"></div>
+        <div class="admin-content recharge-page">
+
+            <div class="page-toolbar">
+                <div>
+                    <h1>手动充值</h1>
+                    <div class="sub">SaaS 端直接给商家批发额度充值，提交即入账</div>
+                </div>
+                <div class="toolbar-actions">
+                    <a class="btn btn-secondary" th:href="@{/admin/quota/purchases}"><i class="fas fa-list"></i>采购记录</a>
+                    <a class="btn btn-secondary" th:href="@{/admin/quota/tryon}"><i class="fas fa-arrow-left"></i>返回总览</a>
+                </div>
+            </div>
+
+            <div class="alert-banner">
+                <i class="fas fa-info-circle"></i>
+                <div>
+                    <div style="font-weight:600;margin-bottom:2px;">手动充值即时到账</div>
+                    <div style="font-size:13px;">提交后额度直接入账商家批发额度，采购记录标记为「已到账」。请确认商家、额度类型与金额无误。</div>
+                </div>
+            </div>
+
+            <div class="row g-3" style="margin-bottom:18px;">
+                <div class="col-lg-3 col-md-6">
+                    <div class="data-card stat-card">
+                        <div class="icon tryon"><i class="fas fa-image"></i></div>
+                        <div>
+                            <div class="label">图生图余额</div>
+                            <div class="value" id="statTryon" th:text="${currentTryonBalance}">0</div>
+                            <div class="label" style="font-weight:400;margin-top:2px;">已购 <span id="statTryonPurchased" th:text="${currentTryonPurchased}">0</span> · 已用 <span id="statTryonDistributed" th:text="${currentTryonDistributed}">0</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <div class="data-card stat-card">
+                        <div class="icon model"><i class="fas fa-brain"></i></div>
+                        <div>
+                            <div class="label">模型 Token 余额</div>
+                            <div class="value" id="statModel" th:text="${currentModelBalance}">0</div>
+                            <div class="label" style="font-weight:400;margin-top:2px;">已购 <span id="statModelPurchased" th:text="${currentModelPurchased}">0</span> · 已用 <span id="statModelDistributed" th:text="${currentModelDistributed}">0</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <div class="data-card stat-card">
+                        <div class="icon used"><i class="fas fa-store"></i></div>
+                        <div>
+                            <div class="label">当前商家</div>
+                            <div class="value" style="font-size:16px;line-height:1.3;" id="statFactory" th:text="${currentFactoryName != null and currentFactoryName != '' ? currentFactoryName : '请选择商家'}">请选择商家</div>
+                            <div class="label" style="font-weight:400;margin-top:2px;">ID: <span id="statFactoryId" th:text="${selectedFactoryId != null ? selectedFactoryId : '-'}">-</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-3 col-md-6">
+                    <div class="data-card stat-card">
+                        <div class="icon tryon"><i class="fas fa-coins"></i></div>
+                        <div>
+                            <div class="label">本次预计入账</div>
+                            <div class="value" id="totalViewHeader">¥0.00</div>
+                            <div class="label" style="font-weight:400;margin-top:2px;">提交后即时生效</div>
+                        </div>
+                    </div>
+                </div>
+            </div>            <form method="post" th:action="@{/admin/quota/purchases/create}" id="rechargeForm">
+                <div class="row g-3">
+                    <div class="col-lg-8">
+                        <div class="data-card">
+                            <div class="data-head">
+                                <h2><i class="fas fa-pen-to-square" style="color:#2563eb;"></i>充值信息</h2>
+                                <span style="font-size:12px;color:var(--text-secondary);">带 <span style="color:#ef4444;">*</span> 为必填项</span>
+                            </div>
+                            <div class="form-card-body">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <span class="label"><span class="req">*</span>商家</span>
+                                        <select name="factoryId" id="factoryId" class="form-control" required>
+                                            <option value="" th:selected="${selectedFactoryId == null}">请选择商家</option>
+                                            <option th:each="f : ${factories}" th:value="${f.id}" th:text="${f.factoryName}" th:selected="${selectedFactoryId != null and f.id == selectedFactoryId}">商家</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <span class="label"><span class="req">*</span>额度类型</span>
+                                        <div class="tab-bar" id="typeTabBar">
+                                            <button type="button" class="tab active" data-type="TRYON"><i class="fas fa-image"></i> 图生图（按次）</button>
+                                            <button type="button" class="tab" data-type="MODEL"><i class="fas fa-brain"></i> 模型 Token</button>
+                                        </div>
+                                        <input type="hidden" name="quotaType" id="quotaType" value="TRYON">
+                                    </div>
+                                    <div class="form-group" id="tryonGroup">
+                                        <span class="label"><span class="req">*</span>充值次数</span>
+                                        <input type="number" name="tryonAmount" id="tryonAmount" class="form-control" min="1" value="100" step="1">
+                                        <div class="quick-amount">
+                                            <span class="chip" data-add="100">+100</span>
+                                            <span class="chip" data-add="500">+500</span>
+                                            <span class="chip" data-add="1000">+1000</span>
+                                            <span class="chip" data-add="-100">-100</span>
+                                        </div>
+                                    </div>
+                                    <div class="form-group" id="modelGroup" style="display:none;">
+                                        <span class="label"><span class="req">*</span>充值 Token 数</span>
+                                        <input type="number" name="modelAmount" id="modelAmount" class="form-control" min="1" value="100000" step="1000">
+                                        <div class="quick-amount">
+                                            <span class="chip" data-add="100000">+10万</span>
+                                            <span class="chip" data-add="500000">+50万</span>
+                                            <span class="chip" data-add="1000000">+100万</span>
+                                            <span class="chip" data-add="-100000">-10万</span>
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <span class="label"><span class="req">*</span>单价（¥）</span>
+                                        <input type="number" name="unitPrice" id="unitPrice" class="form-control" step="0.0001" required th:value="${tryonPrice}">
+                                        <div class="hint">已按系统配置自动填充，可修改</div>
+                                    </div>
+                                    <div class="form-group">
+                                        <span class="label">备注</span>
+                                        <input type="text" name="remark" id="remark" class="form-control" placeholder="选填，如：线下收款 / 赠送">
+                                    </div>
+                                </div>
+                                <div class="total-bar">
+                                    <span class="label"><i class="fas fa-calculator"></i> 合计金额</span>
+                                    <span class="value" id="totalView">¥0.00</span>
+                                </div>
+                                <div class="actions">
+                                    <a class="btn btn-secondary" th:href="@{/admin/quota/tryon}">取消</a>
+                                    <button type="submit" class="btn btn-primary"><i class="fas fa-coins"></i>确认充值（即时到账）</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>                    <div class="col-lg-4">
+                        <div class="data-card" style="margin-bottom:16px;">
+                            <div class="data-head">
+                                <h2><i class="fas fa-gauge-high" style="color:#2563eb;"></i>商家额度概览</h2>
+                            </div>
+                            <div class="quota-summary">
+                                <div class="qbox">
+                                    <div class="qlabel">图生图余额</div>
+                                    <div class="qval" id="qTryon">0</div>
+                                    <div class="qsub">已购 <span id="qTryonPurchased">0</span> · 已用 <span id="qTryonDistributed">0</span></div>
+                                </div>
+                                <div class="qbox">
+                                    <div class="qlabel">模型 Token 余额</div>
+                                    <div class="qval" id="qModel">0</div>
+                                    <div class="qsub">已购 <span id="qModelPurchased">0</span> · 已用 <span id="qModelDistributed">0</span></div>
+                                </div>
+                            </div>
+                            <div class="rule-card" style="border-top:1px solid var(--border);">
+                                <div class="rule-title"><i class="fas fa-circle-info" style="color:#2563eb;"></i>计费规则</div>
+                                <ul>
+                                    <li>图生图：<span th:text="${tryonPrice}">0.05</span> 元 / 次</li>
+                                    <li>模型 Token：<span th:text="${modelPrice}">0.0001</span> 元 / Token</li>
+                                    <li>充值即入账，不可撤销</li>
+                                    <li>入账后额度立即生效</li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="data-card">
+                            <div class="data-head">
+                                <h2><i class="fas fa-building" style="color:#2563eb;"></i>全部商家余额</h2>
+                                <span style="font-size:12px;color:var(--text-secondary);" th:text="${#lists.size(factoryBalances)} + ' 家'">0 家</span>
+                            </div>
+                            <div class="factory-list">
+                                <div class="fitem" th:each="fb : ${factoryBalances}" th:data-fid="${fb.factoryId}" th:data-tryon="${fb.tryonBalance}" th:data-model="${fb.modelBalance}" th:data-name="${fb.factoryName}" th:classappend="${selectedFactoryId != null and fb.factoryId == selectedFactoryId ? 'active' : ''}">
+                                    <div>
+                                        <div class="fname" th:text="${fb.factoryName}">商家</div>
+                                        <div class="fbal">图生图 <span th:text="${fb.tryonBalance}">0</span> · Token <span th:text="${fb.modelBalance}">0</span></div>
+                                    </div>
+                                    <div class="fid" th:text="'ID:' + ${fb.factoryId}">ID:0</div>
+                                </div>
+                                <div class="empty-state" th:if="${#lists.isEmpty(factoryBalances)}">暂无商家</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div><div th:replace="~{admin/layout :: scripts}"></div>
+<script th:inline="javascript">
+var TRYON_PRICE = /*[[${tryonPrice}]]*/ '0.05';
+var MODEL_PRICE = /*[[${modelPrice}]]*/ '0.0001';
+var factoryBalances = /*[[${factoryBalances}]]*/ [];
+
+function fmt(n) {
+    n = Number(n) || 0;
+    return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+function cur(n) {
+    n = Number(n) || 0;
+    return '¥' + n.toFixed(2);
+}
+function currentType() {
+    return document.getElementById('quotaType').value;
+}
+function calc() {
+    var t = currentType();
+    var n = parseFloat(t === 'TRYON' ? document.getElementById('tryonAmount').value : document.getElementById('modelAmount').value) || 0;
+    var p = parseFloat(document.getElementById('unitPrice').value) || 0;
+    var total = n * p;
+    document.getElementById('totalView').textContent = cur(total);
+    document.getElementById('totalViewHeader').textContent = cur(total);
+}
+function setType(type) {
+    document.getElementById('quotaType').value = type;
+    var tabs = document.querySelectorAll('#typeTabBar .tab');
+    tabs.forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-type') === type); });
+    document.getElementById('tryonGroup').style.display = type === 'TRYON' ? '' : 'none';
+    document.getElementById('modelGroup').style.display = type === 'MODEL' ? '' : 'none';
+    document.getElementById('unitPrice').value = type === 'TRYON' ? TRYON_PRICE : MODEL_PRICE;
+    calc();
+}
+function applyBalances(fid) {
+    var item = null;
+    for (var i = 0; i < factoryBalances.length; i++) {
+        if (Number(factoryBalances[i].factoryId) === Number(fid)) { item = factoryBalances[i]; break; }
+    }
+    if (!item) return;
+    var t = Number(item.tryonBalance) || 0;
+    var m = Number(item.modelBalance) || 0;
+    document.getElementById('statTryon').textContent = fmt(t);
+    document.getElementById('statModel').textContent = fmt(m);
+    document.getElementById('qTryon').textContent = fmt(t);
+    document.getElementById('qModel').textContent = fmt(m);
+    document.getElementById('statFactory').textContent = item.factoryName;
+    document.getElementById('statFactoryId').textContent = fid;
+    document.querySelectorAll('.factory-list .fitem').forEach(function (el) {
+        el.classList.toggle('active', Number(el.getAttribute('data-fid')) === Number(fid));
+    });
+}
+function init() {
+    document.querySelectorAll('#typeTabBar .tab').forEach(function (b) {
+        b.addEventListener('click', function () { setType(b.getAttribute('data-type')); });
+    });
+    document.getElementById('tryonAmount').addEventListener('input', calc);
+    document.getElementById('modelAmount').addEventListener('input', calc);
+    document.getElementById('unitPrice').addEventListener('input', calc);
+    document.getElementById('factoryId').addEventListener('change', function (e) {
+        applyBalances(e.target.value);
+    });
+    document.querySelectorAll('.quick-amount .chip').forEach(function (c) {
+        c.addEventListener('click', function () {
+            var t = currentType();
+            var input = document.getElementById(t === 'TRYON' ? 'tryonAmount' : 'modelAmount');
+            var v = (parseFloat(input.value) || 0) + parseFloat(c.getAttribute('data-add') || 0);
+            if (v < 1) v = 1;
+            input.value = Math.round(v);
+            calc();
+        });
+    });
+    document.querySelectorAll('.factory-list .fitem').forEach(function (el) {
+        el.addEventListener('click', function () {
+            var fid = el.getAttribute('data-fid');
+            document.getElementById('factoryId').value = fid;
+            applyBalances(fid);
+        });
+    });
+    var sel = document.getElementById('factoryId');
+    if (sel.value) applyBalances(sel.value);
+    calc();
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body></html>

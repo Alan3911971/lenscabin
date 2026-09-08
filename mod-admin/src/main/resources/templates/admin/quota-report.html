@@ -1,0 +1,57 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>额度消耗报表 - LensCabin SaaS</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <script src="/static/admin/js/chart.umd.min.js"></script>
+</head>
+<body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header('额度消耗报表')}"></div><div class="admin-content">
+
+<form class="card border-0 shadow-sm mb-3 p-3" method="get">
+    <div class="row g-2 align-items-end">
+        <div class="col-auto">
+            <label class="small text-muted">商家</label>
+            <select name="factoryId" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option th:each="f : ${factories}" th:value="${f.id}" th:text="${f.factoryName}" th:selected="${f.id == selectedFactoryId}">商家</option>
+            </select>
+        </div>
+        <div class="col-auto">
+            <label class="small text-muted">类型</label>
+            <select name="quotaType" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="" th:selected="${selectedType == null or selectedType == ''}">全部</option>
+                <option value="TRYON" th:selected="${selectedType == 'TRYON'}">图生图</option>
+                <option value="MODEL" th:selected="${selectedType == 'MODEL'}">模型Token</option>
+            </select>
+        </div>
+    </div>
+</form>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3"><div class="card border-0 shadow-sm text-center py-3"><div class="text-muted small">图生图消耗</div><div class="fs-3 fw-bold text-primary" th:text="${totalTryon} + '次'">0</div></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm text-center py-3"><div class="text-muted small">模型Token消耗</div><div class="fs-3 fw-bold text-info" th:text="${totalModel} + ' T'">0</div></div></div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-6"><div class="card border-0 shadow-sm"><div class="card-header bg-white py-2"><h6 class="mb-0 small fw-bold">图生图消耗趋势</h6></div><div class="card-body"><canvas id="tryonChart" height="150"></canvas></div></div></div>
+    <div class="col-md-6"><div class="card border-0 shadow-sm"><div class="card-header bg-white py-2"><h6 class="mb-0 small fw-bold">模型Token消耗趋势</h6></div><div class="card-body"><canvas id="modelChart" height="150"></canvas></div></div></div>
+</div>
+
+<div class="card border-0 shadow-sm"><div class="card-header bg-white py-2"><h6 class="mb-0 small fw-bold">消耗明细</h6></div>
+<div class="card-body p-0"><table class="table admin-table mb-0"><thead><tr><th>时间</th><th>类型</th><th>门店</th><th>Agent</th><th>数量</th><th>来源</th><th>备注</th></tr></thead>
+<tbody><tr th:each="r : ${records}">
+    <td class="small text-muted" th:text="${#temporals.format(r.createdAt, 'MM-dd HH:mm')}">-</td>
+    <td><span class="badge" th:classappend="${r.quotaType == 'TRYON' ? 'bg-primary' : 'bg-info'}" th:text="${r.quotaType}">TRYON</span></td>
+    <td class="small" th:text="${r.storeId}">1</td>
+    <td class="small" th:text="${r.agentType ?: '-'}">-</td>
+    <td class="fw-bold" th:text="${r.quotaType == 'TRYON' ? r.tryonCount + '次' : r.modelTokens + ' T'}">0</td>
+    <td class="small" th:text="${r.source ?: '-'}">-</td>
+    <td class="small text-muted" th:text="${r.remark ?: '-'}">-</td>
+</tr></tbody></table></div></div></div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+var tryonData = {labels:[],data:[]}; try {<span th:each="e : ${dailyTryon}">tryonData.labels.push('<span th:text="${e.key}">01-01</span>');tryonData.data.push(<span th:text="${e.value}">0</span>);</span>}catch(e){}
+var modelData = {labels:[],data:[]}; try {<span th:each="e : ${dailyModel}">modelData.labels.push('<span th:text="${e.key}">01-01</span>');modelData.data.push(<span th:text="${e.value}">0</span>);</span>}catch(e){}
+if(tryonData.labels.length){new Chart(document.getElementById('tryonChart'),{type:'line',data:{labels:tryonData.labels,datasets:[{label:'图生图(次)',data:tryonData.data,borderColor:'#3b82f6',fill:false}]},options:{responsive:true,plugins:{legend:{display:false}}}})}
+if(modelData.labels.length){new Chart(document.getElementById('modelChart'),{type:'line',data:{labels:modelData.labels,datasets:[{label:'Token',data:modelData.data,borderColor:'#8b5cf6',fill:false}]},options:{responsive:true,plugins:{legend:{display:false}}}})}
+</script>
+</body></html>

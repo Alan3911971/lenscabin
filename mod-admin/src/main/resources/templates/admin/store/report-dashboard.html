@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">数据报表</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+
+        <!-- 核心指标卡片 -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <div class="text-muted small mb-1"><i class="fas fa-shopping-cart me-1 text-primary"></i>今日订单</div>
+                                <div class="fs-2 fw-bold text-primary" th:text="${todayOrders}">0</div>
+                            </div>
+                            <div class="align-self-center"><i class="fas fa-receipt fa-2x text-primary opacity-25"></i></div>
+                        </div>
+                        <div class="small text-muted mt-2">本周: <strong th:text="${weekOrders}">0</strong> 单</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <div class="text-muted small mb-1"><i class="fas fa-yen-sign me-1 text-success"></i>今日营收</div>
+                                <div class="fs-2 fw-bold text-success" th:text="|¥${todayRevenue}|">¥0</div>
+                            </div>
+                            <div class="align-self-center"><i class="fas fa-chart-line fa-2x text-success opacity-25"></i></div>
+                        </div>
+                        <div class="small text-muted mt-2">本周: <strong th:text="|¥${weekRevenue}|">¥0</strong></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <div class="text-muted small mb-1"><i class="fas fa-boxes me-1 text-warning"></i>库存预警</div>
+                                <div class="fs-2 fw-bold" th:classappend="${lowStock > 0 ? 'text-danger' : 'text-success'}" th:text="${lowStock}">0</div>
+                            </div>
+                            <div class="align-self-center"><i class="fas fa-exclamation-triangle fa-2x text-warning opacity-25"></i></div>
+                        </div>
+                        <div class="small text-muted mt-2">库存&lt;5件商品</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <div>
+                                <div class="text-muted small mb-1"><i class="fas fa-microchip me-1" style="color:#7C3AED"></i>模型消耗</div>
+                                <div class="fs-2 fw-bold" style="color:#7C3AED" th:text="${modelUsed}">0</div>
+                            </div>
+                            <div class="align-self-center"><i class="fas fa-robot fa-2x" style="color:#7C3AED;opacity:0.25"></i></div>
+                        </div>
+                        <div class="small text-muted mt-2">图生图: <strong th:text="${tryonUsed}">0</strong> 次</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <!-- 订单状态分布 -->
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-chart-pie me-2 text-info"></i>订单状态分布</h6>
+                    </div>
+                    <div class="card-body">
+                        <table class="table table-sm mb-0">
+                            <thead><tr><th style="width:60%">状态</th><th style="width:20%">数量</th><th style="width:20%">占比</th></tr></thead>
+                            <tbody>
+                                <tr th:each="entry : ${orderStatus}">
+                                    <td><span class="badge" th:classappend="${entry.key == 'PENDING' ? 'bg-warning text-dark' : entry.key == 'PRODUCING' ? 'bg-info' : entry.key == 'SHIPPED' ? 'bg-primary' : entry.key == 'ARRIVED' ? 'bg-success' : entry.key == 'PICKED_UP' ? 'bg-secondary' : entry.key == 'CANCELLED' ? 'bg-danger' : 'bg-light text-dark'}" th:text="${entry.key == 'PENDING' ? '待处理' : entry.key == 'PRODUCING' ? '生产中' : entry.key == 'SHIPPED' ? '已发货' : entry.key == 'ARRIVED' ? '已到店' : entry.key == 'PICKED_UP' ? '已取镜' : entry.key == 'CANCELLED' ? '已取消' : entry.key}">PENDING</span></td>
+                                    <td><strong th:text="${entry.value}">0</strong></td>
+                                    <td><small class="text-muted" th:text="${totalOrders > 0 ? #numbers.formatDecimal(entry.value * 100 / totalOrders, 1, 1) + '%' : '0%'}">0%</small></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div th:if="${#maps.isEmpty(orderStatus)}" class="text-center text-muted py-3"><i class="fas fa-inbox fa-2x d-block mb-2"></i>暂无订单</div>
+                    </div>
+                </div>
+            </div>
+            <!-- 镜架销量 TOP10 -->
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-trophy me-2 text-warning"></i>镜架销量 TOP10</h6>
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-sm mb-0">
+                            <thead><tr><th style="width:30%">排名</th><th style="width:50%">镜架名称</th><th style="width:20%">销量</th></tr></thead>
+                            <tbody>
+                                <tr th:each="f,stat : ${topFrames}">
+                                    <td><span th:if="${stat.index == 0}" class="badge bg-warning text-dark"><i class="fas fa-crown"></i> 1</span><span th:if="${stat.index == 1}" class="badge bg-secondary"><i class="fas fa-medal"></i> 2</span><span th:if="${stat.index == 2}" class="badge" style="background:#cd7f32"><i class="fas fa-medal"></i> 3</span><span th:if="${stat.index > 2}" class="badge bg-light text-dark" th:text="${stat.index + 1}">4</span></td>
+                                    <td th:text="${f.key}">镜架名称</td>
+                                    <td><strong th:text="${f.value}">0</strong> <small class="text-muted">副</small></td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(topFrames)}"><td colspan="3" class="text-center text-muted py-3">暂无销售数据</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <!-- 镜片销量 TOP10 -->
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-trophy me-2 text-info"></i>镜片销量 TOP10</h6>
+                    </div>
+                    <div class="card-body p-0">
+                        <table class="table table-sm mb-0">
+                            <thead><tr><th style="width:30%">排名</th><th style="width:50%">镜片名称</th><th style="width:20%">销量</th></tr></thead>
+                            <tbody>
+                                <tr th:each="l,stat : ${topLenses}">
+                                    <td><span class="badge bg-light text-dark" th:text="${stat.index + 1}">1</span></td>
+                                    <td th:text="${l.key}">镜片名称</td>
+                                    <td><strong th:text="${l.value}">0</strong> <small class="text-muted">副</small></td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(topLenses)}"><td colspan="3" class="text-center text-muted py-3">暂无销售数据</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <!-- 收入构成 -->
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-chart-bar me-2 text-success"></i>收入构成</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-4 text-center">
+                                <div style="width:60px;height:60px;border-radius:50%;background:#e8f5e9;display:flex;align-items:center;justify-content:center;margin:0 auto">
+                                    <span class="fw-bold text-success small" th:text="${frameRevPct}">0%</span>
+                                </div>
+                                <div class="small text-muted mt-2">镜架占比</div>
+                            </div>
+                            <div class="col-8">
+                                <table class="table table-sm mb-0">
+                                    <tr><td class="text-muted border-0"><i class="fas fa-glasses me-1"></i>镜架</td><td class="fw-bold text-success border-0" th:text="|¥${totalFrameRev}|">¥0</td></tr>
+                                    <tr><td class="text-muted border-0"><i class="fas fa-circle me-1"></i>镜片</td><td class="fw-bold text-primary border-0" th:text="|¥${totalLensRev}|">¥0</td></tr>
+                                    <tr><td class="text-muted border-0"><i class="fas fa-tools me-1"></i>加工费</td><td class="fw-bold text-warning border-0" th:text="|¥${totalProcessingRev}|">¥0</td></tr>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">订单详情</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content">
+
+<div class="mb-3 d-flex gap-2">
+    <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/orders}"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
+</div>
+
+<!-- 状态卡片 -->
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-body d-flex justify-content-between align-items-center">
+        <div>
+            <span class="h5 mb-0 font-monospace" th:text="|#${order.orderNo}|">LC20260720...</span>
+            <span class="badge ms-2"
+                  th:classappend="${order.status == 'PENDING' ? 'bg-warning text-dark' :
+                                    order.status == 'PRODUCING' ? 'bg-info' :
+                                    order.status == 'SHIPPED' ? 'bg-primary' :
+                                    order.status == 'ARRIVED' ? 'bg-success' :
+                                    order.status == 'PICKED_UP' ? 'bg-secondary' :
+                                    order.status == 'CANCELLED' ? 'bg-danger' : 'bg-light text-dark'}"
+                  th:text="${order.status == 'PENDING' ? '待处理' :
+                            order.status == 'PRODUCING' ? '生产中' :
+                            order.status == 'SHIPPED' ? '已发货' :
+                            order.status == 'ARRIVED' ? '已到店' :
+                            order.status == 'PICKED_UP' ? '已取镜' :
+                            order.status == 'CANCELLED' ? '已取消' : order.status}">PENDING</span>
+            <span th:if="${order.urgent == 'URGENT'}" class="badge bg-danger ms-1"><i class="fas fa-bolt me-1"></i>急件</span>
+        </div>
+        <small class="text-muted">创建: <span th:text="${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')}">-</span></small>
+    </div>
+</div>
+
+<div class="row g-3 mb-3">
+    <!-- 客户信息 -->
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-2"><h6 class="mb-0"><i class="fas fa-user me-2"></i>客户信息</h6></div>
+            <div class="card-body small">
+                <div class="mb-2"><span class="text-muted">姓名:</span> <strong th:text="${order.consumerName}">-</strong></div>
+                <div class="mb-2"><span class="text-muted">电话:</span> <strong th:text="${order.consumerPhone}">-</strong></div>
+                <div class="mb-2"><span class="text-muted">门店:</span> <strong th:text="${storeName ?: '未知'}">-</strong></div>
+                <div class="mb-2"><span class="text-muted">开单店员:</span> <strong th:text="${order.staffName ?: '-'}">-</strong></div>
+                <div class="mb-0"><span class="text-muted">来源:</span>
+                    <span th:if="${order.notes != null and #strings.contains(order.notes, '线上商城')}" class="badge bg-info">线上商城</span>
+                    <span th:unless="${order.notes != null and #strings.contains(order.notes, '线上商城')}" class="badge bg-secondary">门店开单</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 商品信息 -->
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-2"><h6 class="mb-0"><i class="fas fa-box me-2"></i>商品信息</h6></div>
+            <div class="card-body small">
+                <div class="mb-2"><span class="text-muted">镜架:</span> <strong th:text="${order.frameName ?: '-'}">-</strong>
+                    <span class="text-muted" th:if="${order.framePrice}">(¥<span th:text="${order.framePrice}">0</span>)</span>
+                </div>
+                <div class="mb-2"><span class="text-muted">镜片:</span> <strong th:text="${order.lensName ?: '-'}">-</strong>
+                    <span class="text-muted" th:if="${order.lensPrice}">(¥<span th:text="${order.lensPrice}">0</span>)</span>
+                </div>
+                <div class="mb-2"><span class="text-muted">加工费:</span> <strong th:text="|¥${order.processingFee ?: 0}|">0</strong></div>
+                <div class="mb-0"><span class="text-muted">总价:</span> <strong class="text-danger fs-6" th:text="|¥${order.totalAmount}|">0</strong></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 支付与取镜 -->
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white py-2"><h6 class="mb-0"><i class="fas fa-credit-card me-2"></i>支付与取镜</h6></div>
+            <div class="card-body small">
+                <div class="mb-2"><span class="text-muted">支付方式:</span>
+                    <strong th:text="${order.paymentMethod == 'WECHAT' ? '微信支付' :
+                                      order.paymentMethod == 'ALIPAY' ? '支付宝' :
+                                      order.paymentMethod == 'CASH' ? '现金' :
+                                      order.paymentMethod ?: '-'}">-</strong>
+                </div>
+                <div class="mb-2"><span class="text-muted">取镜码:</span>
+                    <code class="fw-bold" th:text="${order.pickupCode ?: '-'}">-</code>
+                </div>
+                <div class="mb-2"><span class="text-muted">取镜人:</span> <strong th:text="${order.pickedUpBy ?: '-'}">-</strong></div>
+                <div class="mb-0"><span class="text-muted">取镜方式:</span>
+                    <span th:text="${order.pickupMethod == 'CODE_SCAN' ? '扫码' :
+                                     order.pickupMethod == 'PHONE' ? '手机号' :
+                                     order.pickupMethod == 'ID_CARD' ? '身份证' : '-'}">-</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 状态流转时间线 -->
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white py-2"><h6 class="mb-0"><i class="fas fa-clock me-2"></i>状态流转</h6></div>
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start">
+            <div class="text-center" style="flex:1">
+                <div class="rounded-circle mx-auto mb-1 d-flex align-items-center justify-content-center"
+                     style="width:36px;height:36px;background:#dbeafe;color:#2563eb"
+                     th:classappend="${order.status != 'PENDING' and order.status != null ? '' : ''}">
+                    <i class="fas fa-file-invoice"></i>
+                </div>
+                <div class="small fw-bold">待处理</div>
+                <div class="small text-muted" th:if="${order.createdAt}" th:text="${#temporals.format(order.createdAt, 'MM/dd HH:mm')}">-</div>
+            </div>
+            <div class="flex-grow-1 border-top mt-3 mx-2" style="border-color:#93c5fd !important"></div>
+            <div class="text-center" style="flex:1">
+                <div class="rounded-circle mx-auto mb-1 d-flex align-items-center justify-content-center"
+                     style="width:36px;height:36px"
+                     th:classappend="${order.submittedAt != null ? 'bg-info text-white' : 'bg-light text-muted'}">
+                    <i class="fas fa-cogs"></i>
+                </div>
+                <div class="small fw-bold" th:classappend="${order.submittedAt != null ? '' : 'text-muted'}">生产中</div>
+                <div class="small text-muted" th:if="${order.submittedAt}" th:text="${#temporals.format(order.submittedAt, 'MM/dd HH:mm')}">-</div>
+                <div class="small text-muted" th:unless="${order.submittedAt}">-</div>
+            </div>
+            <div class="flex-grow-1 border-top mt-3 mx-2"></div>
+            <div class="text-center" style="flex:1">
+                <div class="rounded-circle mx-auto mb-1 d-flex align-items-center justify-content-center"
+                     style="width:36px;height:36px"
+                     th:classappend="${order.arrivedAt != null ? 'bg-success text-white' : 'bg-light text-muted'}">
+                    <i class="fas fa-store"></i>
+                </div>
+                <div class="small fw-bold" th:classappend="${order.arrivedAt != null ? '' : 'text-muted'}">已到店</div>
+                <div class="small text-muted" th:if="${order.arrivedAt}" th:text="${#temporals.format(order.arrivedAt, 'MM/dd HH:mm')}">-</div>
+                <div class="small text-muted" th:unless="${order.arrivedAt}">-</div>
+            </div>
+            <div class="flex-grow-1 border-top mt-3 mx-2"></div>
+            <div class="text-center" style="flex:1">
+                <div class="rounded-circle mx-auto mb-1 d-flex align-items-center justify-content-center"
+                     style="width:36px;height:36px"
+                     th:classappend="${order.pickedUpAt != null ? 'bg-secondary text-white' : 'bg-light text-muted'}">
+                    <i class="fas fa-check"></i>
+                </div>
+                <div class="small fw-bold" th:classappend="${order.pickedUpAt != null ? '' : 'text-muted'}">已取镜</div>
+                <div class="small text-muted" th:if="${order.pickedUpAt}" th:text="${#temporals.format(order.pickedUpAt, 'MM/dd HH:mm')}">-</div>
+                <div class="small text-muted" th:unless="${order.pickedUpAt}">-</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 更新状态 -->
+<div class="card border-0 shadow-sm mb-3">
+    <div class="card-header bg-white py-2"><h6 class="mb-0"><i class="fas fa-edit me-2"></i>更新状态</h6></div>
+    <div class="card-body">
+        <form method="post" th:action="@{/merchant/orders/status/{id}(id=${order.id})}" class="row g-2 align-items-end">
+            <div class="col-auto">
+                <select name="status" class="form-select">
+                    <option value="PENDING" th:selected="${order.status == 'PENDING'}">待处理</option>
+                    <option value="PRODUCING" th:selected="${order.status == 'PRODUCING'}">生产中</option>
+                    <option value="SHIPPED" th:selected="${order.status == 'SHIPPED'}">已发货</option>
+                    <option value="ARRIVED" th:selected="${order.status == 'ARRIVED'}">已到店</option>
+                    <option value="PICKED_UP" th:selected="${order.status == 'PICKED_UP'}">已取镜</option>
+                    <option value="CANCELLED" th:selected="${order.status == 'CANCELLED'}">已取消</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary"><i class="fas fa-check me-1"></i>更新</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 备注 -->
+<div class="card border-0 shadow-sm" th:if="${order.notes}">
+    <div class="card-header bg-white py-2"><h6 class="mb-0"><i class="fas fa-comment me-2"></i>备注</h6></div>
+    <div class="card-body">
+        <p class="mb-0 text-muted" th:text="${order.notes}">-</p>
+    </div>
+</div>
+
+</div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

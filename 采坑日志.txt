@@ -1,0 +1,190 @@
+LensCabin 项目采坑日志
+============================================================
+说明：每条含【日期】【现象】【根因】【修复】【代码位置】。NAS(Z盘)数据丢失后于 D:\workspace-java\lenscabin-platform\ 重建，早期条目按记忆补录，P21 起为逐条实测记录。
+
+------------------------------------------------------------
+P01 【微信支付二维码不显示】点确认后二维码空白。
+根因：商户号/APIV3密钥/公钥ID/APPID 未录入店铺配置，后端支付调起拿不到参数。
+修复：在店长后台→店铺配置增加微信支付参数录入（商户号1440071102、APPID wx05a588674344ed25、APIV3密钥、公钥ID PUB_KEY_ID_0114400711022026080100112384004004、V2密钥）。
+代码位置：mod-site-api（支付配置类）+ 商户后台 store-config 页面。
+
+P02 【微信二维码不居中/支付宝二维码显示黑色】收银台二维码渲染样式问题。
+根因：二维码容器 flex 布局缺居中，支付宝二维码因参数不全显示黑块。
+修复：修正 CSS 居中；支付宝应用公钥/私钥/支付宝公钥（appid 2021006180608782）录入后正常。
+代码位置：前端 checkout.html / merchant 收银台。
+
+P03 【会员数据打不开/商品列表打开报错】后台接口异常。
+根因：服务端旧 jar 与前端接口不匹配、商品表多表混乱。
+修复：商品表合并为单表 lc_merchant_product；接口对齐。
+代码位置：mod-site-api（SiteProductService/ProductRepository）+ 商户后台 products。
+
+P04 【商品状态字体颜色】后台列表"状态"列字体不统一。
+根因：状态标签 CSS 未统一为白色。
+修复：商品列表状态列字体全部改白。
+代码位置：商户后台 products 页面 CSS。
+
+P05 【商品详情页无单商品分析图】缺图表。
+根因：未开发。
+修复：按需求补单商品分析图（趋势/占比 ECharts）。
+代码位置：商户后台商品详情页。
+
+P06 【商品增加"是否加工"字段】分类/商品维度可配置，默认加工。
+根因：字段缺失。
+修复：lc_merchant_product 增加 need_processing(bit)；商品详情、分类、添加商品时选择。
+代码位置：mod-site-api 实体 + 商户后台商品表单。
+
+P07 【修改价格失败】商品编辑保存报错。
+根因：字段校验/接口参数不匹配。
+修复：对齐接口参数后正常。
+代码位置：mod-site-api 商品编辑接口。
+
+P08 【手机端支付完成不跳转（微信/支付宝）】支付回调后页面无跳转。
+根因：前端未处理支付成功回调跳转。
+修复：支付成功后跳转订单/结果页。
+代码位置：前端 checkout.html。
+
+P09 【未登录点击支付提示跳登录】提示后应自动回支付页。
+根因：登录后未恢复原流程。
+修复：登录成功自动返回继续支付（记住 redirect 参数）。
+代码位置：前端 checkout.html/login 逻辑。
+
+P10 【微信/支付宝图标被改坏】收银台图标样式反复变化。
+根因：多次修改冲突。
+修复：统一官方图标样式（微信绿、支付宝蓝）。
+代码位置：前端 checkout.html。
+
+P11 【手机端首页适配变形/AI试戴页问题】移动端布局错乱。
+根因：响应式 CSS 缺失。
+修复：全站页面适配手机端（首页/商品/试戴/会员/结算）。
+代码位置：lenscabin.com 全部 html + css。
+
+P12 【试戴上传照片无反应（手机微信）】点上传无响应、登录后再点无反应。
+根因（重大）：① PowerShell 注入代码时把 \n 写成字面字符，整个 <script> 解析失败；② face-api 依赖国外 CDN，手机微信加载失败。
+修复：全局修复字面 \n→真换行（用 [System.IO.File]::WriteAllText + UTF8 无 BOM 写）；face-api.min.js 与 tiny/landmark68 模型自托管到 lenscabin.com/js/ 与 /models/。
+代码位置：lenscabin.com/tryon.html、/js/face-api.min.js、/models/。
+
+P13 【face-api isLoaded() 不是函数】vladmandic fork 就绪判断。
+根因：vladmandic 的 isLoaded() 不可用。
+修复：用 Promise.all + loadFromUri 判断就绪。
+代码位置：tryon.html 检测加载逻辑。
+
+P14 【人脸检测 512 输入失败 NO_FACE】大尺寸检测不出。
+根因：512 输入检测失败，320 成功。
+修复：多级尝试 detectOnce(320,0.4)→(416,0.35)→(512,0.3)；box 字段用 _x/_y/_width/_height。
+代码位置：tryon.html 检测参数。
+
+P15 【试戴"网络异常"（实际成功）】前端报错掩盖成功。
+根因：①fetchTryon 已 res.json() 后 startTryon 又 json()（双重解析 TypeError）；②成功分支引用未定义变量 actBar/stageZoomCtrl（ReferenceError）；③analyze 失败覆盖状态。
+修复：去掉双重 json；改 $('actBar')/$('stageZoomCtrl') 判空；analyze 失败静默 hideStatus。
+代码位置：tryon.html startTryon/fetchTryon/analyze。
+
+P16 【试戴图片不居中】照片不在舞台中间。
+根因：水平定位用鼻翼中点，人脸偏右时跑偏。
+修复：改为检测框中心（box._x+_width/2）；"先找鼻尖中心点定位中间"；垂直锚鼻尖、脸高公式、放大至脸占 55%。
+代码位置：tryon.html 裁剪算法。
+
+P17 【GitHub 备份失败】clone Authentication failed。
+根因：classic token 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 失效。
+修复：需新 token 才能备份 github.com/Alan3911971/lenscabin-platform.git。
+
+P18 【NAS 硬盘损坏 Z 盘数据丢失】规矩文档/采坑日志/共享记忆全丢。
+根因：NAS 硬盘坏。
+修复：subst Z: D:\ 重建文档于 D:\workspace-java\lenscabin-platform\；服务器代码在 /www/wwwroot/lenscabin.com/ 与 /opt/lenscabin/。
+代码位置：文档重建。
+
+P19 【tryon.html 变回老版本】线上被旧版本覆盖。
+根因：部署通道多（lenscabin-tryon.jar 8092 / mod-site-api 8081 / 静态 html），版本不同步。
+修复：统一以 /www/wwwroot/lenscabin.com/tryon.html 静态版为准（face-api 自托管版），v 参数强刷。
+代码位置：lenscabin.com/tryon.html。
+
+P20 【商品主图是"佩戴效果图"导致试戴参考不准】用户提供 8 张真实镜框图。
+根因：商品主图非纯镜框图时 ARK 参考混淆。
+修复：待商品主图统一为纯白底镜框图（用户 8 张 PNG 备选）。
+代码位置：商品主图字段 main_image。
+
+------------------------------------------------------------
+P21 【AI 试戴款式与所选商品不一致】2026-09-08
+现象：试戴生成的眼镜款式与商品（飞行员款墨镜 id=7）真实款式不符；ARK 生成了普通墨镜。
+根因（重大，后端链）：Controller.generate 本已读取商品主图（product.getMainImage()）并准备传给 ARK 双图参考（image 数组第2元素 + image_weight=0.95，prompt 已写"图1人物、图2眼镜，逐像素复制图2镜框"），但 /opt/lenscabin/config/application-prod.yml 缺少 app.storage.upload-dir 配置 → uploadDir=null → Files.readAllBytes 抛异常 → 走 catch 分支只传 https://lenscabin.com/uploads/... 的 http URL → ARK images/generations 不认 http URL（只认 base64 dataURL）→ image 数组只剩人脸图 → 生成退化为"文字描述"模式 → 款式跑偏。
+修复：
+  1) 备份并修改 /opt/lenscabin/config/application-prod.yml，追加：
+     app:
+       storage:
+         upload-dir: /www/wwwroot/lenscabin.com/uploads
+  2) 发现 /www/wwwroot/lenscabin.com/mod-site-api.jar（9-7 新版，含 tryon 路由）与 /opt/lenscabin/mod-site-api.jar（旧版，无 /api/v1/tryon/studio/generate 路由）不一致；systemd lenscabin-api 用的是 /opt 旧 jar。把新版 jar 复制到 /opt/lenscabin/ 覆盖。
+  3) 杀掉占用 8081 的无 additional-location 旧进程（1460922），systemctl restart lenscabin-api（新进程带 --spring.config.additional-location=file:/opt/lenscabin/config/application-prod.yml）。
+验证：
+  - curl POST 127.0.0.1:8081/api/v1/tryon/studio/generate 返回"缺少照片或眼镜参数"（路由存在）。
+  - 完整链路（照片+productId=7）→ Ark tryon success → 结果图=黑色金属飞行员款墨镜+墨绿镜片+Ray-Ban 标识，与商品主图（雷朋飞行员墨镜）款式一致。
+  - bu 端到端：上传测试照 → 心形脸58% → 点"飞行员款墨镜¥429" → ✅ 试戴成功 → 结果图含 Ray-Ban 标识。
+代码位置：/opt/lenscabin/config/application-prod.yml（新增 upload-dir）、/opt/lenscabin/mod-site-api.jar（新版）、/www/wwwroot/lenscabin.com/mod-site-api.jar（源码新 jar 源）、mod-site-api TryonStudioController.generate + HuoshanTryonService.tryOn（反编译于 /tmp/msa/）。
+备注：ARK key 在数据库 lc_saas_config（huoshan.ark_api_key=f9044644-95c6-40a1-b21a-121bba49421a，huoshan.ark_model=doubao-seedream-4-0-250828）。禁止回退 /opt 旧 jar。
+
+------------------------------------------------------------
+P22 【拍照弹窗删除"重试"按钮】2026-09-08
+现象：拍照试戴弹窗（cameraModal）底部有"取消/拍照/重试/从相册选择"四个按钮，用户要求删除"重试"。
+处理：删除 camRetry 按钮 HTML 与 function camRetry() JS，保留"取消/拍照/从相册选择"。
+验证：bu 打开弹窗，按钮仅剩 camClose(取消)+camShoot(拍照)，camGallery(从相册选择)仍在。
+代码位置：lenscabin.com/tryon.html（cameraModal 按钮栏；本地 D:\workspace-java\tryon_server.html 同版）
+P22补充：用户随后要求取消弹窗提示文字"照片仅用于本次AI分析，不会保存"，已删除两处（cameraModal 顶部黑底提示 + 上传区 sub 提示），验证页面与弹窗均无该文案。
+
+------------------------------------------------------------
+P23 【AI试戴记录不落库 - currentFaceShape 未定义静默失败】2026-09-08
+现象：AI试戴成功后(状态显示"✅ 试戴成功，效果已显示在照片上")，lc_tryon_record 无新记录；前端 member.html 和后台都查不到 web 试戴记录。
+根因1(静默失败)：tryon.html recordTryon() 内 faceData 取 currentFaceShape，但该变量在页面从未定义 -> ReferenceError -> 被 catch(e){console.log(...)} 吞掉(只打 console 无任何 UI/痕迹) -> 前端看起来成功但请求根本没发出。
+根因2(连带崩溃)：排查时误在对象字面量里写 body:(expr),window.__diag.bodyLen=... 非法属性 -> 整个<script>语法错误 -> loadPhoto/startTryon/recordTryon 全部 undefined -> 页面完全不可用(表现为"上传照片没反应")。
+修复：
+  1) faceData 改 String(window.currentFaceShape||'') 安全访问(undefined->'' 不抛错)
+  2) catch 里写 window.__diag.err 留痕，不再静默
+  3) fetch 前先 var _body=JSON.stringify({...})，不在对象字面量内写语句
+  4) 试戴成功后 setTimeout(function(){recordTryon(p,d.resultImage)},2000) 延迟2秒，避开 ARK 响应处理繁忙窗口
+代码位置：D:\workspace-java\tryon_server.html L855-878(recordTryon)、L739/L902(setTimeout调用)；已部署 /www/wwwroot/lenscabin.com/tryon.html
+验证(bu端到端真实试戴)：注入登录 aaa(userId=9) -> 上传正脸照 -> 脸型分析出推荐 -> 点"试戴这款"(时尚猫眼太阳镜 frameId=4) -> ARK 生成成功 -> 记录 id=36 落库(customer_id=9, frame_id=4, frame_name=时尚猫眼太阳镜, source=PC, store_id=1)；前端 member.html 显示"时尚猫眼太阳镜/电脑/2026-09-08 15:56"；后台 /merchant/tryon-sessions 显示 ID36。
+教训：①引用页面可能未定义的变量必须 window.x||'' 安全访问，catch 必须留痕(写全局DIAG)不能只 console.log；②改 HTML/JS 后必须用 typeof 验证主函数存在(loadPhoto/startTryon 等)，否则语法错误会让整页静默失效，用户看到"没反应"；③对象字面量属性值不能写成 (expr),stmt 形式。
+关联：后端 /api/v1/tryon/studio/record + /records 端点(TryonStudioController)、后台档案页 customer-profile.html、试戴会话页 store_id null 补充修复(MerchantTryonSessionController) 均已部署验证(见共享记忆)。
+
+------------------------------------------------------------
+P24 【照片不居中 + "网络异常"残留 + nginx 超时】2026-09-08
+现象：①上传照片后试戴舞台照片不居中（用户："先找鼻尖中心点定位中间"、"两边的线到比肩一样现在跑偏了"）；②页面常显示"网络异常，请重试"但后端无对应请求日志；③ARK 生成偶尔被掐断。
+根因1(不居中)：smartCropImage 的 cx 取人脸检测框中心(box._x+box._width/2)，头微侧/额头不对称时鼻子偏离画面中心。修复：cx=(p[31].x+p[35].x)/2（左右鼻翼中心，用户口径"鼻尖/鼻翼中线定位"）。
+根因2(状态残留)：loadPhoto 成功后未清 statusBox，"网络异常"等旧错误提示残留显示误导用户。修复：loadPhoto 里 statusBox.className='ts-status';statusText.textContent='';
+根因3(真实网络错误)：nginx lenscabin.com.conf 的 /api/ location 无 proxy_read_timeout（默认 60s），ARK 生成接近/超过 60s 时被 nginx 掐断→502→前端 fetch catch→"网络异常"。修复：/api/ 加 proxy_connect_timeout 60s; proxy_read_timeout 120s; proxy_send_timeout 120s;（nginx -t 通过后 reload；已备份 .bak-20260908）。
+代码位置：D:\workspace-java\tryon_server.html detectOnce L616(cx 鼻翼中心)、smartCropImage L645-689、loadPhoto L691-707(清状态)；nginx /www/server/panel/vhost/nginx/lenscabin.com.conf /api/ location。已部署线上 tryon.html。
+验证：bu 完整试戴→上传照片后状态干净(无残留)、_lastFace cx=408(鼻翼中心)、试戴成功无网络异常、记录 id=38 落库；截图给用户确认。
+教训：①人脸裁剪中心必须按用户口径取鼻翼/鼻尖中线，不能想当然用检测框中心；②任何错误状态必须在进入新流程时清空，否则残留误导；③长耗时上游(ARK 60s级)必须同步调 nginx 代理超时，前端"网络异常"要先查代理层。
+
+【P25】2026-09-08 AI试戴 性别+年龄段推荐（男不推女款）
+- 需求：男性用户被推荐"时尚猫眼太阳镜"(女款) → 需按性别/年龄过滤推荐
+- 根因：①商品表 lc_product 无性别/年龄字段；②FaceAnalyzerService 百度 face_field 只请求 face_shape,gender 且 gender 未解析；③TryonStudioController.analyze 分组只按脸型，无性别年龄过滤；④前端无性别显示/纠正
+- 修复：
+  1. ALTER lc_product ADD gender(varchar20,默认UNISEX), ADD age_group(varchar20,默认ALL)
+  2. Product.java(mod-common) 加 gender/ageGroup 字段（注意：Product 实体映射 lc_product 表，不是 lc_merchant_product！商城用 lc_merchant_product，试戴推荐用 lc_product，两表并存）
+  3. FaceAnalyzerService.java(mod-saas-core)：百度 face_field 加 age；解析 gender.type(male/female)+age；ARK/模拟兜底默认 male/30；新增 toAgeGroup()（KID<14/YOUTH<30/MIDDLE<=55/ELDER）
+  4. TryonStudioController.analyze：响应加 gender/age/ageGroup；body 可传 gender 纠正覆盖；分组时 matchGender（MALE用户不推FEMALE款）+ matchAge（各年龄段只推自己+ALL）
+  5. 前端 tryon.html：faceCard 加 genderRow（识别：男性·30岁 + 男/女切换按钮）；switchGender() 重新调 analyze(带gender) 重新渲染；loadPhoto 重置 __userGender
+- 打标：id=4时尚猫眼=FEMALE、id=5儿童硅胶=KID、id=2商务钛金=MALE、其余UNISEX/ALL
+- 验证：bu 端到端——男识别(30岁)→推荐圆形3/飞行员1/方形2(无猫眼)；点"女"→猫眼镜框1出现；点"男"→猫眼消失；男试戴黑金圆框成功，记录id=40落库
+- 遗留：30岁边界 toAgeGroup(30)=MIDDLE（用户分档"青年14-30"，边界1岁待确认）；后台商品(试戴表)设置页未做（当前SQL打标）；ARK兜底无性别年龄识别（默认male/30）
+- 代码位置：mod-saas-core/.../FaceAnalyzerService.java、mod-site-api/.../TryonStudioController.java、mod-common/.../Product.java、前端 tryon.html（本地 D:\workspace-java\tryon_server.html）
+- 部署：jar 备份 .bak-20260908-3；nginx 无改动；API systemctl restart lenscabin-api；merchant kill -9+nohup
+
+P26 【2026-09-08】AI试戴镜腿生成异常 + 前端"换一张"重新生成引导
+- 现象：试戴生成图镜腿弯折/变蓝（产品图是黑色直腿）；试戴成功但用户对镜腿不满意；另发现 record 接口偶发"服务器内部错误"
+- 根因：
+  1) 镜腿异常 = seedream 4.0 图像模型能力瓶颈（prompt 已强化到极限：直腿+黑色+铰链+防漂浮，模型仍弯折）；5.0 未开通（探测 doubao-seedream-5-0-250828/250901/裸名、seedream-5-0-*、5-5、pro 共7个候选名全部 InvalidEndpointOrModel.NotFound）
+  2) record 500 = 测试时 PowerShell 引号被剥导致 JSON 非法（用 --data-binary @file 后接口正常，id=44 落库）
+- 处理：
+  1) prompt 强化（HuoshanTryonService.java L221-232）：镜腿颜色/材质/长度/形态与图2一致、笔直直线延伸、末端勾耳、不可弯曲缠绕、铰链完整
+  2) 前端"换一张"重新生成按钮（金色）：试戴成功后 statusBox 出现"✅ 换一张"，点击重新调 generate 换新效果，成功后"已生成新效果，可对比选择"并重新落库
+- 代码位置：
+  - 后端：mod-saas-core/.../HuoshanTryonService.java L221-232（prompt）；部署 jar 备份 .bak-20260908-5
+  - 前端：tryon.html（本地 D:\workspace-java\tryon_server.html）——CSS .ts-regen-btn L97-99；HTML regenBar/regenBtn L376-384；showRegen() L551-581；hideStatus 隐藏 L585；directTryon 成功 L810（showRegen({id:pid})）；startTryon 成功 L998（showRegen(p)）
+  - 部署：服务器 tryon.html 备份 .bak-20260908-6
+- 坑（必记）：
+  1) PowerShell 函数 rep() 内 Print "MISS" 会混入返回值，if(rep(...)) 判断整个管道输出（非空数组→true）→ MISS 也误报 OK！验证必须用 Grep/Read 复核，不能信打印
+  2) .html 文件混合换行（CRLF 933 / LF 1170）→ 多行字符串 IndexOf 匹配失败；改用单行锚点匹配（如 <span id="statusText">）再插入
+  3) ARK images/generations 的 model 参数：key 无 /models 列表权限；5.0 候选名全 NotFound=账号未开通，盲试无意义，需用户控制台开通
+  4) bu 长 cell（>90s）易 COMMAND_TIMEOUT，分步执行；bu.screenshot 偶发卡死，可改用 API 记录取图
+  5) 前端 fetchTryon 成功后 2 秒 recordTryon，record 失败仅 console 不覆盖提示（L914 catch）——"网络异常，请重试"只来自 fetchTryon catch（L951 区），场景=连续点击时第二次生成超时
+- 验证：bu 端到端——试戴成功→按钮"✅ 换一张"出现→点击→loading"重新生成中"→成功"已生成新效果"→按钮恢复；记录 id=45/46 落库；页面 console 无 JS 错误
+- 遗留：seedream 5.0 待用户火山控制台开通后切换（模型 ID 从 huoshan.ark_model 配置读取）；30岁边界待确认；后台商品打标设置页未做

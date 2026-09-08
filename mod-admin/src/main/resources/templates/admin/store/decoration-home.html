@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">店铺装修</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0 fw-bold"><i class="fas fa-paint-brush me-2 text-primary"></i>各门店装修模板</h6>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>门店</th><th>模板名称</th><th>主色</th><th>状态</th><th>发布时间</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="s : ${stores}">
+                            <td class="fw-bold" th:text="${s.storeName}">门店</td>
+                            <td th:with="d=${decorations.?[storeId == s.id].iterator()}" 
+                                th:text="${d.hasNext() ? d.next().templateName : '未设置'}">未设置</td>
+                            <td th:with="d=${decorations.?[storeId == s.id].iterator()}">
+                                <span th:if="${d.hasNext()}" class="badge" 
+                                      th:style="'background:' + ${d.next().primaryColor}" 
+                                      th:text="${d.next().primaryColor}">#2563EB</span>
+                            </td>
+                            <td th:with="d=${decorations.?[storeId == s.id].iterator()}">
+                                <span class="badge" th:classappend="${d.hasNext() and d.next().status=='PUBLISHED'} ? 'bg-success' : 'bg-secondary'"
+                                      th:text="${d.hasNext() ? d.next().status : 'NONE'}">DRAFT</span>
+                            </td>
+                            <td class="small text-muted" th:with="d=${decorations.?[storeId == s.id].iterator()}">
+                                <span th:if="${d.hasNext()}" th:text="${d.next().publishedAt}">-</span>
+                            </td>
+                            <td>
+                                <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/decoration/edit/{sid}(sid=${s.id})}">
+                                    <i class="fas fa-edit me-1"></i>编辑
+                                </a>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

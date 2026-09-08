@@ -1,0 +1,234 @@
+package com.lenscabin.api.service;
+
+import com.lenscabin.common.entity.CustomerProfile;
+import com.lenscabin.common.entity.StoreWechatConfig;
+import com.lenscabin.common.repository.CustomerProfileRepository;
+import com.lenscabin.common.repository.StoreWechatConfigRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.*;
+
+/**
+ * 微信小程序服务
+ *
+ * 登录（jscode2session）、订阅消息下发
+ */
+@Service
+public class WechatMiniProgramService {
+
+    private static final Logger log = LoggerFactory.getLogger(WechatMiniProgramService.class);
+
+    private static final String JSCODE2SESSION_URL = "https://api.weixin.qq.com/sns/jscode2session";
+    private static final String SUBSCRIBE_SEND_URL = "https://api.weixin.qq.com/cgi-bin/message/subscribe/send";
+
+    private final StoreWechatConfigRepository wechatConfigRepo;
+    private final CustomerProfileRepository customerRepo;
+    private final WechatApiClient apiClient;
+    private final HttpClient httpClient;
+    private final ObjectMapper json = new ObjectMapper();
+
+    public WechatMiniProgramService(StoreWechatConfigRepository wechatConfigRepo,
+                                    CustomerProfileRepository customerRepo,
+                                    WechatApiClient apiClient) {
+        this.wechatConfigRepo = wechatConfigRepo;
+        this.customerRepo = customerRepo;
+        this.apiClient = apiClient;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+    }
+
+    /**
+     * 小程序登录 — 用 code 换 openid + session_key
+     *
+     * @param storeId  门店ID（用于查找对应的 miniAppId/miniAppSecret）
+     * @param code     微信登录临时 code
+     * @param unionId  外部传入的 unionId（可选，用于绑定）
+     * @return 登录结果（openid, sessionKey, userId）
+     */
+    public Map<String, Object> login(Long storeId, String code, String unionId) {
+        Map<String, Object> result = new HashMap<>();
+
+        StoreWechatConfig cfg = wechatConfigRepo.findByStoreId(storeId).orElse(null);
+        if (cfg == null || cfg.getMiniAppId() == null || cfg.getMiniAppSecret() == null) {
+            log.warn("[WechatMini] 门店 {} 小程序未配置", storeId);
+            result.put("success", false);
+            result.put("error", "小程序未配置");
+            return result;
+        }
+
+        try {
+            String url = JSCODE2SESSION_URL
+                    + "?appid=" + urlEncode(cfg.getMiniAppId())
+                    + "&secret=" + urlEncode(cfg.getMiniAppSecret())
+                    + "&js_code=" + urlEncode(code)
+                    + "&grant_type=authorization_code";
+
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(10))
+                    .GET()
+                    .build();
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            var tree = json.readTree(resp.body());
+
+            if (tree.has("errcode") && tree.get("errcode").asInt() != 0) {
+                int errcode = tree.get("errcode").asInt();
+                String errmsg = tree.has("errmsg") ? tree.get("errmsg").asText() : "";
+                log.error("[WechatMini] code2session 失败 code={} msg={}", errcode, errmsg);
+                result.put("success", false);
+                result.put("error", "微信登录失败: " + errmsg);
+                return result;
+            }
+
+            String openid = tree.get("openid").asText();
+            String sessionKey = tree.get("session_key").asText();
+
+            // 查找或创建用户
+            CustomerProfile profile = customerRepo.findByOpenid(openid).orElse(null);
+            if (profile == null) {
+                profile = new CustomerProfile();
+                profile.setOpenid(openid);
+                profile.setUnionId(tree.has("unionid") ? tree.get("unionid").asText() : unionId);
+                profile.setLastVisitAt(LocalDateTime.now());
+                profile.setCreatedAt(LocalDateTime.now());
+                profile = customerRepo.save(profile);
+            } else {
+                profile.setLastVisitAt(LocalDateTime.now());
+                profile.setUnionId(tree.has("unionid") ? tree.get("unionid").asText() : unionId);
+                customerRepo.save(profile);
+            }
+
+            result.put("success", true);
+            result.put("openid", openid);
+            result.put("sessionKey", sessionKey);
+            result.put("userId", profile.getId());
+            return result;
+
+        } catch (Exception e) {
+            log.error("[WechatMini] 登录异常: {}", e.getMessage());
+            result.put("success", false);
+            result.put("error", "登录异常: " + e.getMessage());
+            return result;
+        }
+    }
+
+    /**
+     * 发送小程序订阅消息
+     *
+     * @param storeId      门店ID
+     * @param openid       接收者openid
+     * @param templateId   订阅模板ID
+     * @param data         模板数据
+     * @param page         点击跳转页面路径（可选）
+     */
+    public boolean sendSubscribeMessage(Long storeId, String openid,
+                                        String templateId,
+                                        Map<String, String> data,
+                                        String page) {
+        try {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("touser", openid);
+            body.put("template_id", templateId);
+            if (page != null && !page.isBlank()) {
+                body.put("page", page);
+            }
+
+            // 订阅消息的数据格式: { "thing1": { "value": "xxx" }, "number2": { "value": "123" } }
+            Map<String, Object> dataMap = new LinkedHashMap<>();
+            if (data != null) {
+                for (Map.Entry<String, String> e : data.entrySet()) {
+                    Map<String, String> kv = new LinkedHashMap<>();
+                    kv.put("value", e.getValue() != null ? e.getValue() : "");
+                    dataMap.put(e.getKey(), kv);
+                }
+            }
+            body.put("data", dataMap);
+
+            String resp = apiClient.postWithMiniToken(storeId,
+                    "/cgi-bin/message/subscribe/send",
+                    json.writeValueAsString(body));
+
+            return checkSubscribeResponse(resp, openid, templateId);
+        } catch (Exception e) {
+            log.error("[WechatMini] 订阅消息发送异常 openid={}: {}", openid, e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 快捷发送订单状态订阅消息
+     */
+    public boolean sendOrderStatusSubscribe(Long storeId, String openid,
+                                            String orderNo, String status,
+                                            String productName, String remark) {
+        String templateId = getSubscribeTemplateId(storeId, "order_status");
+        if (templateId == null) {
+            log.warn("[WechatMini] 门店 {} 未配置订单状态订阅模板ID", storeId);
+            return false;
+        }
+        Map<String, String> data = new LinkedHashMap<>();
+        data.put("thing1", productName);
+        data.put("character_string2", orderNo);
+        data.put("phrase3", status);
+        data.put("thing4", remark != null ? remark : "感谢您的惠顾");
+        return sendSubscribeMessage(storeId, openid, templateId, data, "pages/order/order");
+    }
+
+    // ====== 私有方法 ======
+
+    /**
+     * 从配置中读取小程序订阅模板ID
+     * templateMsgConfig JSON 格式扩展: { "order_status": "模板ID", ... }
+     */
+    private String getSubscribeTemplateId(Long storeId, String scene) {
+        Optional<StoreWechatConfig> opt = wechatConfigRepo.findByStoreId(storeId);
+        if (opt.isEmpty()) return null;
+        String cfg = opt.get().getTemplateMsgConfig();
+        if (cfg == null || cfg.isBlank()) return null;
+        try {
+            var tree = json.readTree(cfg);
+            if (tree.has(scene)) return tree.get(scene).asText();
+        } catch (Exception e) {
+            log.warn("[WechatMini] 解析 templateMsgConfig 失败 storeId={}: {}", storeId, e.getMessage());
+        }
+        return null;
+    }
+
+    private boolean checkSubscribeResponse(String resp, String openid, String templateId) {
+        if (resp == null) {
+            log.error("[WechatMini] 订阅消息发送失败(无响应) openid={}", openid);
+            return false;
+        }
+        try {
+            var tree = json.readTree(resp);
+            if (tree.has("errcode") && tree.get("errcode").asInt() != 0) {
+                int code = tree.get("errcode").asInt();
+                String msg = tree.has("errmsg") ? tree.get("errmsg").asText() : "";
+                // 43101=用户拒收, 40003=invalid openid
+                log.error("[WechatMini] 订阅消息失败 code={} msg={} openid={}", code, msg, openid);
+                return false;
+            }
+            log.info("[WechatMini] 订阅消息发送成功 openid={} templateId={}", openid, templateId);
+            return true;
+        } catch (Exception e) {
+            log.error("[WechatMini] 解析响应失败: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private static String urlEncode(String s) {
+        return URLEncoder.encode(s, StandardCharsets.UTF_8);
+    }
+}

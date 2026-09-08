@@ -1,0 +1,317 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+<title>商家管理 - LensCabin SaaS</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+<link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+<style>
+.factories-page{ display:flex; flex-direction:column; gap:20px; }
+.factories-page .page-toolbar{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.factories-page .page-toolbar h1{ font-size:20px; font-weight:700; color:var(--text); margin:0; }
+.factories-page .page-toolbar .sub{ color:var(--text-secondary); font-size:13px; margin-top:2px; }
+.factories-page .stat-card{ display:flex; align-items:center; gap:16px; padding:20px 22px; }
+.factories-page .stat-card .icon{ width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0; }
+.factories-page .stat-card .label{ font-size:12px; color:var(--text-secondary); font-weight:500; }
+.factories-page .stat-card .value{ font-size:24px; font-weight:700; letter-spacing:-0.3px; margin-top:2px; }
+.factories-page .data-card{ background:#fff; border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow); }
+.factories-page .data-card .data-head{ display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--border); }
+.factories-page .data-card .data-head h2{ font-size:15px; font-weight:700; margin:0; display:flex; align-items:center; gap:8px; }
+.factories-page .data-card .data-head .toolbar{ display:flex; gap:8px; align-items:center; }
+.factories-page table.admin-table thead th{ background:#f9fafb; color:#6b7280; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.4px; }
+.factories-page table.admin-table tbody td{ vertical-align:middle; }
+.factories-page .empty-state{ padding:48px 16px; text-align:center; color:var(--text-secondary); }
+.factories-page .modal-section-title{font-size:12px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px}
+.factories-page .empty-state i{ font-size:36px; opacity:0.4; display:block; margin-bottom:8px; }
+.factories-page .modal-overlay{ align-items:flex-start; padding-top:8vh; }
+.factories-page .modal-content{ max-width:640px; width:100%; }
+.factories-page .modal-content .modal-body{ padding:24px 28px; }
+.factories-page .form-grid{ display:grid; grid-template-columns:1fr 1fr; column-gap:20px; row-gap:16px; }
+.factories-page .form-grid .full{ grid-column:1/-1; }
+.factories-page .form-grid .form-label{ display:block; font-size:12px; font-weight:600; color:#374151; margin-bottom:6px; }
+.factories-page .form-grid .form-label .req{ color:#dc2626; margin-left:2px; }
+.factories-page .form-grid .form-control,
+.factories-page .form-grid .form-select{ height:38px; padding:8px 12px; border:1px solid #d1d5db; border-radius:8px; font-size:14px; width:100%; }
+.factories-page .form-grid .form-control:focus,
+.factories-page .form-grid .form-select:focus{ border-color:#2563eb; box-shadow:0 0 0 3px rgba(37,99,235,0.15); outline:none; }
+.factories-page .form-grid .hint{ font-size:12px; color:var(--text-secondary); margin-top:4px; }
+@media (max-width:768px){ .factories-page .form-grid{ grid-template-columns:1fr; } }
+
+.factories-page .lc-modal-mask.show{display:flex}
+.factories-page .lc-modal-header h5{margin:0;font-size:16px;font-weight:700;color:#111827;display:flex;align-items:center;gap:8px}
+.factories-page .lc-modal-close:hover{background:#f3f4f6;color:#111827}
+.factories-page .lc-pwd-row .lc-input{flex:1;min-width:0}
+@media (max-width:760px){ .factories-page .lc-form-grid{grid-template-columns:1fr} }
+
+</style>
+</head>
+<body>
+<div class="admin-wrapper">
+<div th:replace="~{admin/layout :: sidebar}"></div>
+<div class="admin-main">
+<div th:replace="~{admin/layout :: header('商家管理')}"></div>
+<div class="admin-content">
+
+<div class="factories-page">
+
+
+<div class="page-toolbar">
+<div>
+<h1>商家管理</h1>
+<div class="sub">管理 SaaS 平台下的所有商家、商家后台账号与生命周期</div>
+</div>
+<div class="toolbar">
+<button class="btn btn-primary btn-sm" id="btnOpenCreate" data-factory-mode="create"><i class="fas fa-plus me-1"></i>新建商家</button>
+</div>
+</div>
+
+<div th:if="${success != null}" class="alert alert-success py-2 px-3 mb-3" style="border-radius:10px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;font-size:13px"><i class="fas fa-check-circle me-1"></i><span th:text="${success}">操作成功</span></div>
+<div th:if="${error != null}" class="alert alert-danger py-2 px-3 mb-3" style="border-radius:10px;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;font-size:13px"><i class="fas fa-exclamation-circle me-1"></i><span th:text="${error}">操作失败</span></div>
+
+<div class="row g-3">
+<div class="col-md-4"><div class="data-card stat-card"><div class="icon" style="background:#eef2ff;color:#4f46e5"><i class="fas fa-industry"></i></div><div><div class="label">商家总数</div><div class="value" style="color:#4f46e5" th:text="${factoryCount}">0</div></div></div></div>
+<div class="col-md-4"><div class="data-card stat-card"><div class="icon" style="background:#ecfdf5;color:#10b981"><i class="fas fa-check-circle"></i></div><div><div class="label">活跃商家</div><div class="value" style="color:#10b981" th:text="${activeCount}">0</div></div></div></div>
+<div class="col-md-4"><div class="data-card stat-card"><div class="icon" style="background:#f0f9ff;color:#0ea5e9"><i class="fas fa-store"></i></div><div><div class="label">总门店数</div><div class="value" style="color:#0ea5e9" th:text="${totalStores}">0</div></div></div></div>
+</div>
+
+<div class="data-card">
+<div class="data-head">
+<h2><i class="fas fa-industry" style="color:#4f46e5"></i>商家列表</h2>
+<div class="toolbar">
+<span class="text-muted small me-2" th:text="|共 ${factoryCount ?: 0} 个商家|"></span>
+</div>
+</div>
+<div class="table-responsive">
+<table class="table admin-table mb-0">
+<thead><tr>
+<th>名称</th><th>联系人</th><th>电话</th><th>等级</th><th>门店数</th><th>图生图余额</th><th>模型余额</th><th>状态</th><th>商家后台账号</th><th>绑定域名</th><th class="text-end">操作</th>
+</tr></thead>
+<tbody>
+<tr th:each="f : ${factories}">
+<td class="fw-bold" th:text="${f.factoryName}">商家</td>
+<td th:text="${f.contactPerson ?: '-'}">-</td>
+<td th:text="${f.phone ?: '-'}">-</td>
+<td><span class="badge bg-info" th:text="${f.level ?: 'B'}">B</span></td>
+<td><span class="fw-bold" th:text="${f.storeCount}">0</span></td>
+<td th:text="${f.tryonBalance}">0</td>
+<td th:text="${f.modelBalance}">0</td>
+<td><span class="badge" th:classappend="${f.status == 'ACTIVE' ? 'bg-success' : 'bg-danger'}" th:text="${f.status == 'ACTIVE' ? '正常' : '停用'}">正常</span></td>
+<td>
+<span th:if="${f.adminUsername != null}" class="small">
+<code th:text="${f.adminUsername}">user</code>
+<span class="badge bg-success ms-1" th:if="${f.adminStatus == 'ACTIVE'}">正常</span>
+<span class="badge bg-danger ms-1" th:if="${f.adminStatus == 'DISABLED'}">已停用</span>
+</span>
+<span th:if="${f.adminUsername == null}" class="text-muted small">未开通</span>
+</td>
+<td>
+<span th:if="${f.bindDomain != null and f.bindDomain != ''}" class="small"><code th:text="${f.bindDomain}">store.lingdie.com</code><span class="badge bg-success ms-1">已绑定</span></span>
+<span th:if="${f.bindDomain == null or f.bindDomain == ''}" class="text-muted small">未绑定</span>
+</td>
+<td class="text-end">
+<button class="btn btn-sm btn-outline-info js-reset-factory" th:attr="data-id=${f.id}" title="重置/开通商家后台登录账号"><i class="fas fa-user-shield"></i> 重置账号</button>
+<button class="btn btn-sm btn-outline-primary ms-1 js-edit-account" th:attr="data-id=${f.id},data-account=${f.loginAccount != null ? f.loginAccount : (f.adminUsername ?: '')}" title="修改商家后台登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
+<button class="btn btn-sm btn-outline-warning ms-1 js-edit-password" th:attr="data-id=${f.id}" title="修改登录密码"><i class="fas fa-key"></i> 修改密码</button>
+<button class="btn btn-sm btn-outline-success ms-1 js-edit-domain" th:attr="data-id=${f.id},data-domain=${f.bindDomain ?: ''}" title="域名配置"><i class="fas fa-globe"></i> 域名配置</button>
+<button class="btn btn-sm ms-1 js-toggle-factory" th:classappend="${f.status == 'ACTIVE' ? 'btn-outline-danger' : 'btn-outline-success'}" th:attr="data-id=${f.id},data-next=${f.status == 'ACTIVE' ? 'DISABLED' : 'ACTIVE'}" th:text="${f.status == 'ACTIVE' ? '停用' : '启用'}">停用</button>
+<button class="btn btn-sm btn-outline-danger ms-1 js-delete-factory" th:attr="data-id=${f.id},data-name=${f.factoryName}" title="删除商家(级联清理门店/站点/账号数据，不可恢复)"><i class="fas fa-trash"></i> 删除</button>
+</td>
+</tr>
+<tr th:if="${#lists.isEmpty(factories)}"><td colspan="11"><div class="empty-state"><i class="fas fa-inbox"></i>暂无商家，点击右上角「新建商家」开始</div></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+
+</div>
+
+</div>
+
+<!-- 商家管理统一弹窗（按 mode 切换：create / account / password / domain） -->
+<div class="modal-overlay" id="factoryModal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(17,24,39,.55);align-items:center;justify-content:center;padding:24px;overflow-y:auto">
+<div class="modal-content" role="dialog" aria-modal="true" style="max-width:680px;width:100%;background:#fff;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.25);max-height:90vh;display:flex;flex-direction:column;overflow:hidden">
+<div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid #e5e7eb;background:#f9fafb">
+<h5 id="factoryModalTitle" style="margin:0;font-size:16px;font-weight:700;color:#111827"><i class="fas fa-industry" id="factoryModalIcon" style="color:#4f46e5;margin-right:8px"></i><span id="factoryModalTitleText">新建商家</span></h5>
+<button type="button" class="modal-close" data-bs-dismiss="modal" aria-label="关闭" style="width:32px;height:32px;border:0;background:transparent;color:#6b7280;border-radius:6px;font-size:20px;cursor:pointer">&times;</button>
+</div>
+<form id="factoryForm" method="post">
+<div class="modal-body" style="padding:22px 24px;overflow-y:auto;flex:1">
+<div id="factoryModalMode" data-mode="create"></div>
+
+<div data-pane="create">
+<div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px"><i class="fas fa-circle-info"></i> 基础信息</div>
+<div class="form-grid" style="display:grid;grid-template-columns:1fr 1fr;column-gap:20px;row-gap:14px">
+<div style="grid-column:1/-1"><label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">商家名称<span style="color:#dc2626;margin-left:3px;font-weight:700">*</span></label><input type="text" name="factoryName" class="form-control" placeholder="例如：LensCabin 上海试点" required></div>
+<div><label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">联系人</label><input type="text" name="contactPerson" class="form-control" placeholder="联系人姓名"></div>
+<div><label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">联系电话</label><input type="text" name="phone" class="form-control" placeholder="11 位手机号"></div>
+<div><label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">等级</label><select name="level" class="form-select"><option value="A">A 级</option><option value="B" selected>B 级</option><option value="C">C 级</option></select></div>
+<div><label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">绑定独立域名</label><input type="text" name="bindDomain" class="form-control" placeholder="一级或二级域名, 如 lingdie.com / store01.lingdie.com"></div>
+<div><label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">商家后台登录账号</label><input type="text" name="loginAccount" class="form-control" placeholder="留空自动按商家名生成"></div>
+<div style="grid-column:1/-1"><label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">登录密码</label>
+<div style="display:flex;gap:8px;align-items:stretch">
+<input type="text" name="loginPwd" id="loginPwd" class="form-control" placeholder="留空将自动生成 10 位随机密码" style="height:38px;padding:8px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;flex:1;min-width:0">
+<button type="button" id="btnGenPwd" style="flex-shrink:0;height:38px;padding:0 14px;border:1px solid #d1d5db;background:#fff;border-radius:8px;color:#374151;cursor:pointer"><i class="fas fa-magic me-1"></i>生成</button>
+<button type="button" id="btnCopyPwd" style="flex-shrink:0;height:38px;padding:0 14px;border:1px solid #d1d5db;background:#fff;border-radius:8px;color:#374151;cursor:pointer"><i class="far fa-copy me-1"></i>复制</button>
+</div>
+<div style="font-size:11.5px;color:#6b7280;margin:6px 0 0;text-align:left">提交后将以脱敏方式写入审计日志，密码明文仅本次显示一次</div>
+</div>
+</div>
+<div style="margin-top:18px">
+<div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px"><i class="fas fa-link"></i> 访问入口</div>
+<div style="background:#f9fafb;border:1px dashed #d1d5db;border-radius:8px;padding:12px 14px;font-size:12px;color:#374151;line-height:1.9;text-align:left">
+绑定域名后自动生成三套访问地址：<br>
+<code>https://域名/merchant</code> 商家后台登录<br>
+<code>https://域名/store</code> 门店工作人员登录<br>
+<code>https://域名/h5</code> 顾客前端入口
+<span style="display:block;margin-top:4px;font-size:11.5px;color:#9ca3af">域名需提前解析到服务器 IP，留空则使用默认域名</span>
+</div>
+</div>
+</div>
+
+<div data-pane="account" style="display:none">
+<div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px"><i class="fas fa-id-badge"></i> 修改商家后台登录账号</div>
+<div><label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">新登录账号 <span style="color:#dc2626;margin-left:3px;font-weight:700">*</span></label><input type="text" name="loginAccount" class="form-control" required pattern="[A-Za-z0-9_\-]{3,64}"></div>
+<div style="font-size:11.5px;color:#6b7280;margin:6px 0 0;text-align:left">3-64 位，支持字母数字下划线中划线，必须全局唯一</div>
+</div>
+
+<div data-pane="password" style="display:none">
+<div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px"><i class="fas fa-key"></i> 修改商家登录密码</div>
+<label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">新密码</label>
+<div style="display:flex;gap:8px;align-items:stretch">
+<input type="text" name="newPassword" id="passwordInput" class="form-control" placeholder="留空自动生成 10 位随机密码" style="height:38px;padding:8px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;flex:1;min-width:0">
+<button type="button" id="btnGenPwd2" style="flex-shrink:0;height:38px;padding:0 14px;border:1px solid #d1d5db;background:#fff;border-radius:8px;color:#374151;cursor:pointer"><i class="fas fa-magic me-1"></i>生成</button>
+</div>
+<div style="font-size:11.5px;color:#6b7280;margin:6px 0 0;text-align:left">提交后将以脱敏方式写入审计日志</div>
+</div>
+
+<div data-pane="domain" style="display:none">
+<div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px"><i class="fas fa-globe"></i> 域名绑定配置</div>
+<label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">绑定独立域名</label>
+<input type="text" name="bindDomain" id="bindDomainInput" class="form-control" placeholder="一级或二级域名, 如 lingdie.com / store01.lingdie.com">
+<div style="font-size:11.5px;color:#6b7280;margin:6px 0 0;text-align:left">支持一级/二级域名，留空并提交可解绑。</div>
+<div style="margin-top:10px;padding:10px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:12px;color:#334155">
+<div style="font-weight:700;color:#475569;margin-bottom:4px"><i class="fas fa-link me-1"></i>绑定后完整访问地址</div>
+<div id="domainPreview" style="word-break:break-all;font-family:monospace;font-size:12.5px;color:#0f766e">未绑定(留空提交可解绑)</div>
+</div>
+</div>
+
+</div>
+<div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;padding:14px 24px;border-top:1px solid #e5e7eb;background:#f9fafb">
+<button type="button" class="btn btn-sm btn-outline-light" data-bs-dismiss="modal">取消</button>
+<button type="submit" id="factoryModalSubmit" class="btn btn-primary"><i class="fas fa-check me-1"></i>保存</button>
+</div>
+</form>
+</div>
+</div>
+
+</div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+
+
+
+
+
+
+
+<script>
+(function(){
+    function genPwd(){
+        var c='abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+        var s=''; for(var i=0;i<10;i++) s+=c.charAt(Math.floor(Math.random()*c.length()));
+        var u=0,d=0; for(var i=0;i<s.length;i++){ var ch=s[i]; if(/[A-Z]/.test(ch)) u++; if(/[0-9]/.test(ch)) d++; }
+        if(u<2){ s=s.substring(0,2)+'Z'+s.substring(3); }
+        if(d<2){ s=s.substring(0,4)+'7'+s.substring(5); }
+        return s;
+    }
+    function copyText(t,cb){ if(navigator.clipboard){ navigator.clipboard.writeText(t).then(cb,cb); } else { var ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); cb&&cb(); } }
+    var lp=document.getElementById('loginPwd');
+    var gen=document.getElementById('btnGenPwd');
+    var cp=document.getElementById('btnCopyPwd');
+    if(gen){ gen.addEventListener('click',function(){ lp.value=genPwd(); }); }
+    if(cp){ cp.addEventListener('click',function(){ if(!lp.value) lp.value=genPwd(); copyText(lp.value,function(){ cp.innerHTML='<i class="fas fa-check"></i>'; setTimeout(function(){cp.innerHTML='<i class="far fa-copy"></i>';},1200); }); }); }
+    var gp2=document.getElementById('btnGenPwd2');
+    var pi=document.getElementById('passwordInput');
+    if(gp2){ gp2.addEventListener('click',function(){ pi.value=genPwd(); }); }
+    window.openFactoryModal = function(mode, ctx){
+        var m = document.getElementById('factoryModal');
+        var f = document.getElementById('factoryForm');
+        if(!m || !f){ return; }
+        var id = ctx && ctx.id ? ctx.id : '';
+        if(mode==='create'){ f.action='/admin/saas/factories/create'; }
+        else if(mode==='account'){ f.action='/admin/saas/factories/'+id+'/admin/update-account'; f.querySelector('[data-pane="account"] input[name=loginAccount]').value=(ctx&&ctx.account)||''; }
+        else if(mode==='password'){ f.action='/admin/saas/factories/'+id+'/admin/update-password'; var pi=f.querySelector('[data-pane="password"] input[name=newPassword]'); if(pi) pi.value=''; }
+        else if(mode==='domain'){ f.action='/admin/saas/factories/'+id+'/domain'; f.querySelector('[data-pane="domain"] input[name=bindDomain]').value=(ctx&&ctx.domain)||''; updateDomainPreview(); }
+        document.getElementById('factoryModalMode').dataset.mode = mode;
+        var titles = { create:'新建商家', account:'修改商家后台账号', password:'修改商家登录密码', domain:'网址绑定配置' };
+        var icons = { create:'fa-industry', account:'fa-id-badge', password:'fa-key', domain:'fa-globe' };
+        document.getElementById('factoryModalTitleText').textContent = titles[mode] || '';
+        var ic = document.getElementById('factoryModalIcon'); if(ic){ ic.className='fas '+(icons[mode]||'fa-industry'); }
+        m.querySelectorAll('[data-pane]').forEach(function(p){ p.style.display='none'; p.querySelectorAll('input,select,textarea').forEach(function(el){ el.disabled = true; }); });
+        var pane = m.querySelector('[data-pane="'+mode+'"]'); if(pane){ pane.style.display='block'; pane.querySelectorAll('input,select,textarea').forEach(function(el){ el.disabled = false; }); }
+        m.style.display='flex';
+        m.classList.add('show');
+        document.body.style.overflow='hidden';
+    }
+    function updateDomainPreview(){
+        var inp=document.getElementById('bindDomainInput');
+        var prev=document.getElementById('domainPreview');
+        if(!inp||!prev) return;
+        var d=(inp.value||'').trim().replace(/^https?:\/\//,'').replace(/\/$/,'');
+        if(!d){ prev.textContent='未绑定(留空提交可解绑)'; prev.style.color='#0f766e'; return; }
+        prev.textContent='https://'+d+'/merchant/login';
+        prev.style.color='#0f766e';
+    }
+    function closeFactoryModal(){
+        var m = document.getElementById('factoryModal'); if(!m) return;
+        m.style.display='none'; m.classList.remove('show'); document.body.style.overflow='';
+    }
+    document.querySelectorAll('.js-edit-account').forEach(function(b){
+        b.addEventListener('click', function(){ openFactoryModal('account', {id:b.dataset.id, account:b.dataset.account||''}); });
+    });
+    document.querySelectorAll('.js-edit-password').forEach(function(b){
+        b.addEventListener('click', function(){ openFactoryModal('password', {id:b.dataset.id}); });
+    });
+    document.querySelectorAll('.js-edit-domain').forEach(function(b){
+        b.addEventListener('click', function(){ openFactoryModal('domain', {id:b.dataset.id, domain:b.dataset.domain||''}); });
+    });
+    var bdi=document.getElementById('bindDomainInput');
+    if(bdi){ bdi.addEventListener('input', updateDomainPreview); }
+    document.querySelectorAll('[data-bs-dismiss="modal"]').forEach(function(b){
+        if(b.closest('#factoryModal')){ b.addEventListener('click', closeFactoryModal); }
+    });
+})();
+</script>
+<script>
+(function(){
+    var openBtn=document.getElementById('btnOpenCreate');
+    if(openBtn){
+        openBtn.addEventListener('click', function(){
+            if(typeof openFactoryModal==='function'){ openFactoryModal('create', {}); }
+        });
+    }
+})();
+function postForm(action, fields){
+    var f=document.createElement('form'); f.method='POST'; f.action=action;
+    for (var k in fields){ var i=document.createElement('input'); i.type='hidden'; i.name=k; i.value=fields[k]; f.appendChild(i); }
+    document.body.appendChild(f); f.submit();
+}
+document.querySelectorAll('.js-reset-factory').forEach(function(b){
+    b.addEventListener('click', function(){
+        if(!confirm('将为该商家重置/开通商家后台登录账号，原密码作废。是否继续？')) return;
+        postForm('/admin/saas/factories/'+b.dataset.id+'/admin/reset', {});
+    });
+});
+document.querySelectorAll('.js-toggle-factory').forEach(function(b){
+    b.addEventListener('click', function(){ postForm('/admin/saas/factories/status/'+b.dataset.id, {status: b.dataset.next}); });
+});
+
+document.querySelectorAll('.js-delete-factory').forEach(function(b){
+    b.addEventListener('click', function(){
+        var name = b.dataset.name || ('#' + b.dataset.id);
+        if(!confirm('确定删除商家【' + name + '】吗？\n\n将级联删除该商家的所有门店、站点、账号、订单、库存、配额等数据，此操作不可恢复！')) return;
+        if(!confirm('再次确认：删除后无法恢复，确定继续？')) return;
+        postForm('/admin/saas/factories/delete/'+b.dataset.id, {});
+    });
+});
+</script>
+</body></html>

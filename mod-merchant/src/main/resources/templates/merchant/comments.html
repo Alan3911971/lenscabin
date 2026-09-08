@@ -1,0 +1,186 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://thymeleaf.org" lang="zh-CN">
+<head>
+<title th:text="|${pageTitle} - 商家|"></title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<link rel="stylesheet" th:href="@{/static/merchant/merchant.css}">
+<style>
+.kpi-card{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:14px;color:#fff}
+.kpi-card .stat{background:rgba(255,255,255,.14);border-radius:10px;padding:10px 14px}
+.kpi-card .stat .k{font-size:12px;opacity:.85}
+.kpi-card .stat .v{font-size:18px;font-weight:700}
+.status-tag{font-size:11px;padding:3px 9px;border-radius:20px;font-weight:600}
+.st-SHOW{background:#d1fae5;color:#065f46}
+.st-HIDDEN{background:#e5e7eb;color:#374151}
+.rating-star{color:#f59e0b}
+.review-image{width:48px;height:48px;border-radius:6px;object-fit:cover;margin:2px;cursor:pointer}
+.filter-bar{background:#f8fafc;border:1px solid #eef2f7;border-radius:10px;padding:12px 14px}
+</style>
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content">
+<div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
+<div th:if="${error != null}" class="alert alert-danger py-2" th:text="${error}"></div>
+
+<div class="kpi-card p-4 mb-4">
+<div class="d-flex align-items-center justify-content-between mb-3">
+<div class="d-flex align-items-center gap-2"><i class="fas fa-comments fa-2x"></i><div><div class="fw-bold fs-5">评论总览</div><div class="small opacity-75">全部状态</div></div></div>
+<div><button class="btn btn-light btn-sm" onclick="exportList()"><i class="fas fa-file-export me-1"></i>导出评论</button></div>
+</div>
+<div class="row g-3">
+<div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-list me-1"></i>评论总数</div><div class="v" th:text="${total}">0</div></div></div>
+<div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-star me-1"></i>平均评分</div><div class="v" id="kpiRating">-</div></div></div>
+<div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-eye me-1"></i>已展示</div><div class="v" id="kpiShow">0</div></div></div>
+<div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-eye-slash me-1"></i>已隐藏</div><div class="v" id="kpiHidden">0</div></div></div>
+</div>
+</div>
+
+<div class="filter-bar mb-3">
+<form class="row g-2 align-items-end" method="get" th:action="@{/merchant/comments}">
+<div class="col-md-2">
+<label class="form-label small">状态</label>
+<select name="status" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="SHOW" th:selected="${status == 'SHOW'}">已展示</option>
+<option value="HIDDEN" th:selected="${status == 'HIDDEN'}">已隐藏</option>
+</select>
+</div>
+<div class="col-md-2">
+<label class="form-label small">星级</label>
+<select name="rating" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="1" th:selected="${rating == 1}">1星</option>
+<option value="2" th:selected="${rating == 2}">2星</option>
+<option value="3" th:selected="${rating == 3}">3星</option>
+<option value="4" th:selected="${rating == 4}">4星</option>
+<option value="5" th:selected="${rating == 5}">5星</option>
+</select>
+</div>
+<div class="col-md-2">
+<label class="form-label small">镜片类型</label>
+<select name="lensType" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="MYOPIA" th:selected="${lensType == 'MYOPIA'}">近视镜片</option>
+<option value="READING" th:selected="${lensType == 'READING'}">老花镜片</option>
+<option value="SUN" th:selected="${lensType == 'SUN'}">太阳镜片</option>
+<option value="PROGRESSIVE" th:selected="${lensType == 'PROGRESSIVE'}">渐进多焦点</option>
+</select>
+</div>
+<div class="col-md-2">
+<label class="form-label small">折射率</label>
+<select name="refractiveIndex" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="1.56" th:selected="${refractiveIndex == '1.56'}">1.56</option>
+<option value="1.60" th:selected="${refractiveIndex == '1.60'}">1.60</option>
+<option value="1.67" th:selected="${refractiveIndex == '1.67'}">1.67</option>
+<option value="1.74" th:selected="${refractiveIndex == '1.74'}">1.74</option>
+</select>
+</div>
+<div class="col-md-2">
+<label class="form-label small">含验光服务</label>
+<select name="hasPrescriptionService" class="form-select form-select-sm">
+<option value="">全部</option>
+<option value="YES" th:selected="${hasPrescriptionService == 'YES'}">是</option>
+<option value="NO" th:selected="${hasPrescriptionService == 'NO'}">否</option>
+</select>
+</div>
+<div class="col-md-2">
+<label class="form-label small">关键词</label>
+<input type="text" name="keyword" class="form-control form-control-sm" th:value="${keyword}" placeholder="评论内容/用户">
+</div>
+<div class="col-md-2">
+<label class="form-label small">开始日期</label>
+<input type="date" name="startDate" class="form-control form-control-sm" th:value="${startDate}">
+</div>
+<div class="col-md-2">
+<label class="form-label small">结束日期</label>
+<input type="date" name="endDate" class="form-control form-control-sm" th:value="${endDate}">
+</div>
+<div class="col-md-4 text-end">
+<button class="btn btn-primary btn-sm me-1" type="submit"><i class="fas fa-search me-1"></i>查询</button>
+<a class="btn btn-outline-secondary btn-sm" th:href="@{/merchant/comments}"><i class="fas fa-undo me-1"></i>重置</a>
+</div>
+</form>
+</div>
+
+<div class="card border-0 shadow-sm">
+<div class="card-header bg-white d-flex align-items-center">
+<span class="fw-semibold"><i class="fas fa-list me-2 text-primary"></i>评论列表</span>
+<span class="badge bg-light text-secondary ms-2" th:text="${total + ' 条'}">0 条</span>
+</div>
+<div class="card-body p-0">
+<table class="table admin-table mb-0">
+<thead><tr><th>用户</th><th>评分</th><th>内容</th><th>图片</th><th>维度</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+<tbody id="cmtBody">
+<tr th:if="${#lists.isEmpty(reviews)}"><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>暂无评论</td></tr>
+<tr th:each="r : ${reviews}" class="cmt-row"
+    th:attr="data-id=${r.id},data-user=${r.userNickname},data-rating=${r.rating},data-content=${r.content},data-status=${r.status},data-time=${#temporals.format(r.createdAt,'MM-dd HH:mm')}">
+<td><span class="fw-semibold" th:text="${r.userNickname} ?: '匿名'">用户</span></td>
+<td><span class="rating-star"><i class="fas fa-star"></i></span> <span class="fw-semibold" th:text="${r.rating} ?: '-'">5</span></td>
+<td class="text-truncate" style="max-width:300px" th:text="${r.content}">评论内容</td>
+<td><img th:each="img : ${r.images != null ? #strings.arraySplit(r.images, ',') : null}" th:src="${img}" class="review-image" onclick="preview(this)"></td>
+<td class="small">
+  <span class="badge bg-light text-dark" th:if="${r.lensType}" th:text="${r.lensType}">镜片</span>
+  <span class="badge bg-light text-dark" th:if="${r.refractiveIndex}" th:text="${r.refractiveIndex}">折射率</span>
+  <span class="badge bg-info" th:if="${r.hasPrescriptionService != null and r.hasPrescriptionService}">含验光</span>
+</td>
+<td><span class="status-tag" th:classappend="'st-' + ${r.status}" th:text="${r.status == 'SHOW' ? '已展示' : '已隐藏'}">SHOW</span></td>
+<td class="small text-muted" th:text="${#temporals.format(r.createdAt,'MM-dd HH:mm')}">-</td>
+<td class="text-nowrap">
+<button class="btn btn-sm btn-outline-primary me-1" th:attr="data-review-id=${r.id}" data-bs-toggle="modal" data-bs-target="#replyModal" onclick="fillReply(this)"><i class="fas fa-reply"></i> 回复</button>
+<form method="post" th:action="@{/merchant/comments/toggle/{id}(id=${r.id})}" style="display:inline" onclick="event.stopPropagation()">
+<button class="btn btn-sm btn-outline-secondary"><i class="fas fa-eye"></i> 切换</button>
+</form>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="card-footer d-flex justify-content-between align-items-center" th:if="${pages > 1}">
+<nav>
+<ul class="pagination pagination-sm mb-0">
+<li th:each="i : ${#numbers.sequence(1, pages)}" class="page-item" th:classappend="${i == page} ? 'active'">
+<a class="page-link" th:href="@{/merchant/comments(page=${i},size=${size},status=${status},rating=${rating},lensType=${lensType},refractiveIndex=${refractiveIndex},hasPrescriptionService=${hasPrescriptionService},keyword=${keyword},startDate=${startDate},endDate=${endDate})}" th:text="${i}">1</a>
+</li>
+</ul>
+</nav>
+<span class="small text-muted" th:text="'第 ' + ${page} + ' / ' + ${pages} + ' 页，共 ' + ${total} + ' 条'">-</span>
+</div>
+</div>
+</div>
+</div>
+
+<div class="modal fade" id="replyModal" tabindex="-1" aria-hidden="true">
+<div class="modal-dialog modal-dialog-centered">
+<div class="modal-content">
+<form method="post" id="replyForm" th:action="@{/merchant/comments/reply/0}">
+<div class="modal-header">
+<h5 class="modal-title"><i class="fas fa-reply me-2"></i>商家回复</h5>
+<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+</div>
+<div class="modal-body">
+<input type="hidden" id="replyReviewId" name="id">
+<textarea class="form-control" name="reply" rows="4" placeholder="请输入回复内容" required></textarea>
+</div>
+<div class="modal-footer">
+<button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">取消</button>
+<button type="submit" class="btn btn-primary btn-sm">保存回复</button>
+</div>
+</form>
+</div>
+</div>
+</div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+function fillReply(btn){var id=btn.dataset.reviewId;document.getElementById('replyReviewId').value=id;document.getElementById('replyForm').action='/merchant/comments/reply/'+id;}
+function preview(img){window.open(img.src,'_blank');}
+function exportList(){var rows=document.querySelectorAll('#cmtBody tr.cmt-row');if(!rows.length){alert('当前无评论可导出');return;}var lines=['用户,评分,内容,状态,时间'];rows.forEach(function(r){var d=r.dataset;lines.push(['"'+(d.user||'')+'"',d.rating,'"'+(d.content||'')+'"',d.status,d.time].join(','));});var blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8'});var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='评论列表_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},200);}
+</script>
+</body>
+</html>

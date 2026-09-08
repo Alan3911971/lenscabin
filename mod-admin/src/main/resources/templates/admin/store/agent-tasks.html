@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">Agent管理</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+            <div class="alert-bar warning" style="margin-bottom:16px">
+                <i class="fas fa-bolt me-2"></i>模型Token剩余：<strong th:text="${quota.balance}">0</strong> token
+                | <a class="btn btn-sm btn-outline-primary ms-2" th:href="@{/admin/balance}">充值</a>
+            </div>
+            <div class="page-header">
+                <div><h4 style="margin:0;font-size:18px;font-weight:700">Agent任务管理</h4><div style="font-size:13px;color:#94a3b8;margin-top:2px">查看和管理所有Agent执行任务</div></div><div class="btn-group">
+                    <a class="btn btn-sm" th:classappend="${type==null} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent}">全部</a>
+                    <a class="btn btn-sm" th:classappend="${type=='MAVIS'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=MAVIS}">马维斯</a>
+                    <a class="btn btn-sm" th:classappend="${type=='PRODUCT'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=PRODUCT}">商品上架</a>
+                    <a class="btn btn-sm" th:classappend="${type=='CONTENT'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=CONTENT}">内容生成</a>
+                    <a class="btn btn-sm" th:classappend="${type=='VIDEO'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=VIDEO}">视频创作</a>
+                    <a class="btn btn-sm" th:classappend="${type=='MARKETING'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=MARKETING}">营销推广</a>
+                    <a class="btn btn-sm" th:classappend="${type=='DATA'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=DATA}">数据</a>
+                    <a class="btn btn-sm" th:classappend="${type=='AFTERSALE'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=AFTERSALE}">售后</a>
+                </div>
+                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#agentModal"><i class="fas fa-play me-1"></i>执行Agent</button>
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>ID</th><th>Agent</th><th>标题</th><th>Token消耗</th><th>状态</th><th>触发人</th><th>时间</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="t : ${tasks}">
+                            <td th:text="${t.id}">1</td>
+                            <td><span class="badge" th:classappend="${t.agentType eq 'MAVIS' ? 'bg-primary' : (t.agentType eq 'VIDEO' ? 'bg-danger' : 'bg-info')}" th:text="${t.agentType}">MAVIS</span></td>
+                            <td th:text="${t.title}">标题</td>
+                            <td class="fw-bold" th:text="${t.tokensUsed}">0</td>
+                            <td><span class="badge" th:classappend="${t.status eq 'COMPLETED' ? 'bg-success' : (t.status eq 'FAILED' ? 'bg-danger' : 'bg-warning')}" th:text="${t.status}">QUEUED</span></td>
+                            <td th:text="${t.triggeredBy}">店员</td>
+                            <td class="small text-muted" th:text="${t.createdAt}">2026-07-20</td>
+                            <td><a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/agent/detail/{id}(id=${t.id})}"><i class="fas fa-eye"></i></a></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- 执行Agent Modal -->
+<div class="modal-overlay" id="agentModal"><div class="modal-content">
+    <form th:action="@{/admin/store/agent/execute}" method="post">
+        <div class="modal-header"><h5>执行Agent</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+        <div class="modal-body">
+            <div class="mb-3"><label class="form-label">Agent类型</label><select name="agentType" class="form-select">
+                <option value="MAVIS">马维斯助手</option><option value="PRODUCT">商品上架Agent</option>
+                <option value="CONTENT">内容生成Agent</option><option value="VIDEO">视频创作Agent</option>
+                <option value="FRONTEND">前端设计Agent</option><option value="MARKETING">营销推广Agent</option>
+                <option value="DATA">数据Agent</option><option value="AFTERSALE">售后Agent</option>
+                <option value="DISTRIBUTION">视频分发Agent</option>
+            </select></div>
+            <div class="mb-3"><label class="form-label">标题</label><input type="text" name="title" class="form-control" placeholder="任务名称" required></div>
+            <div class="mb-3"><label class="form-label">输入内容（JSON）</label><textarea name="inputContent" class="form-control" rows="4" placeholder='{"prompt":"请生成..."}' required></textarea></div>
+            <div class="mb-3"><label class="form-label">预估Token消耗</label><input type="number" name="estimatedTokens" class="form-control" value="1000"></div>
+        </div>
+        <div class="modal-footer">
+            <span class="text-muted small me-auto">剩余: <strong th:text="${quota.balance}">0</strong> token</span>
+            <button type="submit" class="btn btn-primary"><i class="fas fa-play me-1"></i>执行</button>
+        </div>
+    </form>
+</div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

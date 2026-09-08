@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>交接班 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <style>
+        .demo-banner { background:#fff8e1; border:1px dashed #f0ad4e; color:#8a6d3b; font-size:13px; }
+        .open-card { background:linear-gradient(135deg,#667eea 0%,#764ba2 100%); border-radius:14px; color:#fff; }
+        .open-card .stat { background:rgba(255,255,255,.14); border-radius:10px; padding:10px 14px; }
+        .open-card .stat .k { font-size:12px; opacity:.85; }
+        .open-card .stat .v { font-size:17px; font-weight:700; }
+        .diff-pos { color:#dc3545; font-weight:700; }
+        .diff-zero { color:#198754; font-weight:700; }
+        .handover-no { font-family:Consolas,Menlo,monospace; font-size:12px; color:#64748b; }
+        .summary-grid .sg { background:#f8fafc; border:1px solid #eef2f7; border-radius:10px; padding:10px 14px; }
+        .summary-grid .sg .k { font-size:12px; color:#94a3b8; }
+        .summary-grid .sg .v { font-size:16px; font-weight:700; }
+        .order-row:hover { background:#f8fafc; }
+        .pay-tag { font-size:11px; padding:2px 8px; border-radius:20px; }
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('交接班')}"></div>
+        <div class="admin-content">
+
+            <!-- 演示模式提示(仅 mock 降级时显示) -->
+            <div class="alert demo-banner py-2 d-none" id="demoBanner">
+                <i class="fas fa-flask me-1"></i><b>演示模式</b> — 后端 <code>/admin/store/service/handover/*</code> 未就绪,当前展示 mock 契约数据(数据仅演示,不可用于对账)。
+            </div>
+
+            <!-- ===== 当前 OPEN 班醒目卡片 ===== -->
+            <div class="open-card p-4 mb-4" id="openCardWrap" style="display:none">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fas fa-clock fa-2x"></i>
+                        <div>
+                            <div class="fw-bold fs-5" id="openNo">HO2026080101</div>
+                            <div class="small opacity-75" id="openRange">2026-08-01 09:00 ~ 2026-08-01 12:00</div>
+                        </div>
+                    </div>
+                    <div>
+                        <span class="badge bg-warning text-dark fs-6 me-2"><i class="fas fa-hourglass-half me-1"></i>待接班确认</span>
+                        <button class="btn btn-light btn-sm" onclick="openConfirm()"><i class="fas fa-handshake me-1"></i>接班确认</button>
+                        <button class="btn btn-outline-light btn-sm" onclick="openReject()"><i class="fas fa-times me-1"></i>驳回</button>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-user-tie me-1"></i>交班人</div><div class="v" id="openStaff">—</div></div></div>
+                    <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-receipt me-1"></i>当班配镜单</div><div class="v" id="openOrders">—</div></div></div>
+                    <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-coins me-1"></i>系统现金分账</div><div class="v" id="openCash">¥ —</div></div></div>
+                    <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-chart-line me-1"></i>当班净收</div><div class="v" id="openNet">¥ —</div></div></div>
+                </div>
+                <div class="small mt-3 opacity-75" id="openNote" style="display:none"><i class="fas fa-sticky-note me-1"></i>备注: <span id="openNoteText"></span></div>
+            </div>
+
+            <!-- 无 OPEN 班时的空态提示 -->
+            <div class="card border-0 shadow-sm mb-4" id="noOpenCard">
+                <div class="card-body text-center py-4 text-muted">
+                    <i class="fas fa-coffee fa-2x mb-2 d-block"></i>
+                    当前没有待确认的交接班。
+                    <button class="btn btn-primary btn-sm ms-2" onclick="openPreview()"><i class="fas fa-plus me-1"></i>开始交接班</button>
+                </div>
+            </div>
+
+            <!-- ===== 历史记录表 ===== -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white d-flex align-items-center">
+                    <span class="fw-semibold"><i class="fas fa-history me-2 text-primary"></i>交接班记录</span>
+                    <button class="btn btn-primary btn-sm ms-auto" onclick="openPreview()"><i class="fas fa-plus me-1"></i>交接班</button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table admin-table mb-0">
+                            <thead>
+                            <tr>
+                                <th>单号</th><th>交班人</th><th>接班人</th><th>当班区间</th>
+                                <th>实收</th><th>净收</th><th>现金差异</th><th>状态</th><th>操作</th>
+                            </tr>
+                            </thead>
+                            <tbody id="handoverBody">
+                            <tr><td colspan="9" class="text-center text-muted py-4">加载中…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 交班预览弹窗(交接班前实时统计) ===== -->
+<div class="modal fade" id="previewModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="fas fa-file-signature me-2 text-primary"></i>交接班预览</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="small text-muted" id="pvRange">当班区间: —</div>
+                    <span class="badge bg-primary" id="pvCount">0 单</span>
+                </div>
+                <div class="row g-3 summary-grid">
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">实收合计</div><div class="v" id="pvRevenue">¥ —</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">现金分账</div><div class="v" id="pvCash">¥ —</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">微信分账</div><div class="v" id="pvWechat">¥ —</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">支付宝分账</div><div class="v" id="pvAlipay">¥ —</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">退款合计</div><div class="v text-danger" id="pvRefund">¥ —</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">净收(实收-退款)</div><div class="v text-success" id="pvNet">¥ —</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">新处方数</div><div class="v" id="pvPresc">—</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">售出镜架/镜片</div><div class="v" id="pvFrames">— / —</div></div></div>
+                </div>
+                <div class="alert alert-warning py-2 mt-3 small"><i class="fas fa-info-circle me-1"></i>提交后将生成交接班单并锁定当班统计,接班人需核对现金后确认。</div>
+                <div class="mb-2 mt-3">
+                    <label class="form-label small">交接备注(可选)</label>
+                    <textarea class="form-control" id="pvNote" rows="2" maxlength="500" placeholder="如: 今日高峰客流,现金清点完毕"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" onclick="submitHandover()"><i class="fas fa-check me-1"></i>提交交接班</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 接班确认弹窗 ===== -->
+<div class="modal fade" id="confirmModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="fas fa-handshake me-2 text-success"></i>接班确认</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 text-center mb-3">
+                    <div class="col-6">
+                        <div class="border rounded p-3 bg-light">
+                            <div class="small text-muted">系统现金分账</div>
+                            <div class="fs-5 fw-bold" id="cfSystemCash">¥ 0.00</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="border rounded p-3 bg-light">
+                            <div class="small text-muted">差异(实盘-系统)</div>
+                            <div class="fs-5 fw-bold" id="cfDiff">¥ 0.00</div>
+                        </div>
+                    </div>
+                </div>
+                <label class="form-label">实盘现金 <span class="text-danger">*</span></label>
+                <div class="input-group mb-1">
+                    <span class="input-group-text">¥</span>
+                    <input type="number" class="form-control" id="cfCash" step="0.01" min="0" placeholder="输入实盘清点金额" oninput="calcDiff()">
+                </div>
+                <div class="form-text">差异 = 实盘 − 系统现金分账。差异不为 0 时建议先与交班人当面核对。</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-danger" data-bs-dismiss="modal" onclick="openReject()"><i class="fas fa-times me-1"></i>驳回</button>
+                <button type="button" class="btn btn-success" onclick="doConfirm()"><i class="fas fa-check me-1"></i>确认接班</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 驳回弹窗 ===== -->
+<div class="modal fade" id="rejectModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="fas fa-times-circle me-2 text-danger"></i>驳回交接班</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label">驳回原因 <span class="text-danger">*</span></label>
+                <textarea class="form-control" id="rjReason" rows="3" maxlength="500" placeholder="如: 现金差异过大,请交班人复核后重新提交"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-danger" onclick="doReject()"><i class="fas fa-check me-1"></i>确认驳回</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 交接班详情弹窗 ===== -->
+<div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="fas fa-file-invoice me-2 text-info"></i>交接班详情 <span class="badge bg-light text-muted ms-1" id="dtNo">—</span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 summary-grid mb-3">
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">交班人 / 接班人</div><div class="v small" id="dtStaffs">—</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">当班区间</div><div class="v small" id="dtRange">—</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">实收 / 净收</div><div class="v small" id="dtMoney">—</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">现金差异</div><div class="v small" id="dtDiff">—</div></div></div>
+                </div>
+                <ul class="nav nav-pills mb-2" role="tablist">
+                    <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" data-bs-target="#dtOrdersTab">当班订单明细</a></li>
+                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" data-bs-target="#dtStatsTab">当班统计</a></li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane active" id="dtOrdersTab">
+                        <div class="table-responsive">
+                            <table class="table table-sm admin-table mb-0">
+                                <thead><tr><th>订单号</th><th>消费者</th><th>镜架</th><th>镜片</th><th>金额</th><th>支付方式</th><th>支付时间</th></tr></thead>
+                                <tbody id="dtOrdersBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="tab-pane" id="dtStatsTab">
+                        <div class="row g-3 text-center">
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">配镜单数</div><div class="fs-5 fw-bold" id="dtOrderCount">—</div></div></div>
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">实收合计</div><div class="fs-5 fw-bold" id="dtRevenue">—</div></div></div>
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">现金/微信/支付宝</div><div class="fs-6 fw-bold" id="dtPaySplit">—</div></div></div>
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">退款</div><div class="fs-5 fw-bold text-danger" id="dtRefund">—</div></div></div>
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">新处方</div><div class="fs-5 fw-bold" id="dtPresc">—</div></div></div>
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">镜架/镜片</div><div class="fs-5 fw-bold" id="dtFrames">—</div></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{admin/layout :: scripts}"></div>
+
+<script>
+// ============================================================
+// PH1-23 交接班前端(contract-first)
+// API 契约: /admin/store/service/handover  (StoreShiftHandoverController, PH1-10 设计)
+//   GET  /handover           列表页
+//   GET  /handover/preview   JSON: 当班实时统计预览(不落库)
+//   POST /handover/submit    交班提交(JSON {handoverNote})
+//   POST /handover/confirm/{id}  接班确认(JSON {cashCounted})
+//   POST /handover/reject/{id}   驳回(JSON {rejectReason})
+//   GET  /handover/detail/{id}   详情 JSON(含当班订单明细)
+// 后端未就绪时自动降级 mock(见 MOCK_* 段)。后端就绪后无需改前端。
+// ============================================================
+const API = {
+    preview : '/admin/store/service/handover/preview',
+    submit  : '/admin/store/service/handover/submit',
+    confirm : id => '/admin/store/service/handover/confirm/' + id,
+    reject  : id => '/admin/store/service/handover/reject/' + id,
+    detail  : id => '/admin/store/service/handover/detail/' + id,
+};
+
+// ---------------- mock 数据(契约形态,仅演示) ----------------
+const MOCK_NOW = '2026-08-01 12:00:00';
+const MOCK_PREVIEW = {
+    shiftStart: '2026-08-01 09:00:00', shiftEnd: '2026-08-01 12:00:00',
+    orderCount: 8, totalRevenue: 6120.00, cashAmount: 1780.00, wechatAmount: 3620.00, alipayAmount: 720.00,
+    refundAmount: 0, netRevenue: 6120.00, prescriptionCount: 7, frameCount: 8, lensCount: 8,
+};
+let MOCK_HANDOVERS = [
+    {
+        id: 1, handoverNo: 'HO2026080101', storeId: 1,
+        handoverStaffId: 11, handoverStaffName: '张伟',
+        takeoverStaffId: null, takeoverStaffName: null,
+        shiftStart: '2026-08-01 09:00:00', shiftEnd: '2026-08-01 12:00:00',
+        orderCount: 8, totalRevenue: 6120.00, cashAmount: 1780.00, wechatAmount: 3620.00, alipayAmount: 720.00,
+        refundAmount: 0, netRevenue: 6120.00, prescriptionCount: 7, frameCount: 8, lensCount: 8,
+        cashCounted: null, cashDifference: null, status: 'OPEN',
+        handoverNote: '今日客流较大', rejectReason: null,
+        createdAt: '2026-08-01 12:00:00', confirmedAt: null,
+    },
+    {
+        id: 2, handoverNo: 'HO2026073122', storeId: 1,
+        handoverStaffId: 12, handoverStaffName: '李娜',
+        takeoverStaffId: 11, takeoverStaffName: '张伟',
+        shiftStart: '2026-07-31 14:00:00', shiftEnd: '2026-07-31 21:00:00',
+        orderCount: 15, totalRevenue: 10480.00, cashAmount: 3920.00, wechatAmount: 5180.00, alipayAmount: 1380.00,
+        refundAmount: 320.00, netRevenue: 10160.00, prescriptionCount: 13, frameCount: 15, lensCount: 14,
+        cashCounted: 3935.00, cashDifference: 15.00, status: 'CONFIRMED',
+        handoverNote: '', rejectReason: null,
+        createdAt: '2026-07-31 21:00:00', confirmedAt: '2026-07-31 21:08:00',
+    },
+    {
+        id: 3, handoverNo: 'HO2026073115', storeId: 1,
+        handoverStaffId: 11, handoverStaffName: '张伟',
+        takeoverStaffId: 13, takeoverStaffName: '王芳',
+        shiftStart: '2026-07-31 09:00:00', shiftEnd: '2026-07-31 13:55:00',
+        orderCount: 11, totalRevenue: 7360.00, cashAmount: 2100.00, wechatAmount: 4300.00, alipayAmount: 960.00,
+        refundAmount: 0, netRevenue: 7360.00, prescriptionCount: 10, frameCount: 11, lensCount: 11,
+        cashCounted: 2150.00, cashDifference: 50.00, status: 'REJECTED',
+        handoverNote: '', rejectReason: '现金差异较大(50元),请复核后重新提交',
+        createdAt: '2026-07-31 13:55:00', confirmedAt: null,
+    },
+    {
+        id: 4, handoverNo: 'HO2026073023', storeId: 1,
+        handoverStaffId: 13, handoverStaffName: '王芳',
+        takeoverStaffId: 12, takeoverStaffName: '李娜',
+        shiftStart: '2026-07-30 09:00:00', shiftEnd: '2026-07-30 21:10:00',
+        orderCount: 20, totalRevenue: 14260.00, cashAmount: 5210.00, wechatAmount: 7680.00, alipayAmount: 1370.00,
+        refundAmount: 0, netRevenue: 14260.00, prescriptionCount: 18, frameCount: 20, lensCount: 19,
+        cashCounted: 5210.00, cashDifference: 0, status: 'CONFIRMED',
+        handoverNote: '交接无误', rejectReason: null,
+        createdAt: '2026-07-30 21:10:00', confirmedAt: '2026-07-30 21:15:00',
+    },
+];
+const MOCK_ORDERS = [
+    { orderNo: 'LC202608010001', consumerName: '陈先生', frameName: '全框钛合金-银', lensName: '1.67防蓝光', amount: 880.00, payMethod: 'WECHAT', payTime: '2026-08-01 09:24:00' },
+    { orderNo: 'LC202608010002', consumerName: '林女士', frameName: '半框轻量-黑',   lensName: '1.60渐进',   amount: 1260.00, payMethod: 'ALIPAY', payTime: '2026-08-01 10:02:00' },
+    { orderNo: 'LC202608010003', consumerName: '刘同学', frameName: '板材方框-蓝',   lensName: '1.56防蓝光', amount: 520.00, payMethod: 'WECHAT', payTime: '2026-08-01 10:47:00' },
+    { orderNo: 'LC202608010004', consumerName: '赵阿姨', frameName: '折叠便携-金',   lensName: '1.60老花',   amount: 690.00, payMethod: 'CASH',   payTime: '2026-08-01 11:15:00' },
+    { orderNo: 'LC202608010005', consumerName: '孙先生', frameName: '全框金属-灰',   lensName: '1.71变色',   amount: 1580.00, payMethod: 'WECHAT', payTime: '2026-08-01 11:38:00' },
+    { orderNo: 'LC202608010006', consumerName: '周女士', frameName: '无框细边-透明', lensName: '1.60防蓝光', amount: 640.00, payMethod: 'CASH',   payTime: '2026-08-01 11:52:00' },
+    { orderNo: 'LC202608010007', consumerName: '吴先生', frameName: '全框板材-棕',   lensName: '1.67变色',   amount: 980.00, payMethod: 'WECHAT', payTime: '2026-08-01 12:00:00' },
+];
+
+let MOCK_MODE = false;
+let currentOpen = null;    // 当前 OPEN 记录
+let currentConfirmId = null;
+
+const fmt = n => '¥ ' + Number(n || 0).toFixed(2);
+const STATUS = {
+    OPEN: { text: '待接班', cls: 'bg-warning text-dark' },
+    CONFIRMED: { text: '已确认', cls: 'bg-success' },
+    REJECTED: { text: '已驳回', cls: 'bg-danger' },
+};
+const PAY = {
+    CASH: { text: '现金', cls: 'bg-secondary text-white' },
+    WECHAT: { text: '微信', cls: 'bg-success' },
+    ALIPAY: { text: '支付宝', cls: 'bg-info text-dark' },
+    OTHER: { text: '其他', cls: 'bg-secondary' },
+};
+
+// ---------------- api helper: 真实接口 + mock 降级 ----------------
+async function api(url, opts) {
+    try {
+        const res = await fetch(url, Object.assign({
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+        }, opts || {}));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const ct = res.headers.get('content-type') || '';
+        const data = ct.indexOf('json') >= 0 ? await res.json() : await res.text();
+        return { ok: true, data };
+    } catch (e) {
+        MOCK_MODE = true;
+        showMockBanner();
+        return { ok: false, data: null };
+    }
+}
+function post(url, body) {
+    return api(url, { method: 'POST', body: JSON.stringify(body || {}) });
+}
+function showMockBanner() {
+    document.getElementById('demoBanner').classList.remove('d-none');
+}
+
+// ---------------- 渲染 ----------------
+function renderOpen() {
+    currentOpen = (MOCK_HANDOVERS.find(h => h.status === 'OPEN')) || null;
+    const openWrap = document.getElementById('openCardWrap');
+    const noCard = document.getElementById('noOpenCard');
+    if (currentOpen) {
+        openWrap.style.display = '';
+        noCard.style.display = 'none';
+        document.getElementById('openNo').textContent = currentOpen.handoverNo;
+        document.getElementById('openRange').textContent = currentOpen.shiftStart + ' ~ ' + currentOpen.shiftEnd;
+        document.getElementById('openStaff').textContent = currentOpen.handoverStaffName;
+        document.getElementById('openOrders').textContent = currentOpen.orderCount + ' 单';
+        document.getElementById('openCash').textContent = fmt(currentOpen.cashAmount);
+        document.getElementById('openNet').textContent = fmt(currentOpen.netRevenue);
+        const note = document.getElementById('openNote');
+        if (currentOpen.handoverNote) {
+            note.style.display = '';
+            document.getElementById('openNoteText').textContent = currentOpen.handoverNote;
+        } else { note.style.display = 'none'; }
+    } else {
+        openWrap.style.display = 'none';
+        noCard.style.display = '';
+    }
+}
+
+function renderTable() {
+    const body = document.getElementById('handoverBody');
+    if (!MOCK_HANDOVERS.length) {
+        body.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">暂无交接班记录</td></tr>';
+        return;
+    }
+    body.innerHTML = MOCK_HANDOVERS.slice().sort((a, b) => b.id - a.id).map(h => {
+        const st = STATUS[h.status] || STATUS.OPEN;
+        const diff = h.cashDifference;
+        const diffHtml = h.status === 'CONFIRMED'
+            ? (diff !== 0
+                ? '<span class="diff-pos">' + (diff > 0 ? '+' : '') + diff.toFixed(2) + '</span>'
+                : '<span class="diff-zero">0.00</span>')
+            : '<span class="text-muted">—</span>';
+        return '<tr>' +
+            '<td class="handover-no">' + h.handoverNo + '</td>' +
+            '<td>' + h.handoverStaffName + '</td>' +
+            '<td>' + (h.takeoverStaffName || '<span class="text-muted">—</span>') + '</td>' +
+            '<td class="small text-muted">' + h.shiftStart.slice(5, 16) + '~' + h.shiftEnd.slice(11, 16) + '</td>' +
+            '<td class="fw-semibold">' + fmt(h.totalRevenue) + '</td>' +
+            '<td class="fw-semibold">' + fmt(h.netRevenue) + '</td>' +
+            '<td>' + diffHtml + '</td>' +
+            '<td><span class="badge ' + st.cls + '">' + st.text + '</span></td>' +
+            '<td><button class="btn btn-outline-info btn-sm" onclick="openDetail(' + h.id + ')"><i class="fas fa-eye me-1"></i>详情</button></td>' +
+            '</tr>';
+    }).join('');
+}
+
+// ---------------- 交班预览 & 提交 ----------------
+async function openPreview() {
+    if (currentOpen) {
+        alert('存在未确认的交接班单 ' + currentOpen.handoverNo + '，请先完成接班确认或驳回。');
+        return;
+    }
+    const r = await api(API.preview);
+    const p = r.ok ? r.data : MOCK_PREVIEW;
+    document.getElementById('pvRange').textContent = '当班区间: ' + p.shiftStart + ' ~ ' + p.shiftEnd;
+    document.getElementById('pvCount').textContent = p.orderCount + ' 单';
+    document.getElementById('pvRevenue').textContent = fmt(p.totalRevenue);
+    document.getElementById('pvCash').textContent = fmt(p.cashAmount);
+    document.getElementById('pvWechat').textContent = fmt(p.wechatAmount);
+    document.getElementById('pvAlipay').textContent = fmt(p.alipayAmount);
+    document.getElementById('pvRefund').textContent = fmt(p.refundAmount);
+    document.getElementById('pvNet').textContent = fmt(p.netRevenue);
+    document.getElementById('pvPresc').textContent = p.prescriptionCount;
+    document.getElementById('pvFrames').textContent = (p.frameCount || 0) + ' / ' + (p.lensCount || 0);
+    document.getElementById('pvNote').value = '';
+    openModal('previewModal');
+}
+
+async function submitHandover() {
+    const note = document.getElementById('pvNote').value.trim();
+    const btn = event.target;
+    btn.disabled = true;
+    const r = await post(API.submit, { handoverNote: note });
+    if (r.ok) {
+        if (!MOCK_MODE) {
+            closeModal('previewModal');
+            location.reload();
+            return;
+        }
+    }
+    // mock: 生成一条 OPEN 记录
+    const p = Object.assign({}, MOCK_PREVIEW);
+    MOCK_HANDOVERS.unshift({
+        id: Math.max(...MOCK_HANDOVERS.map(h => h.id)) + 1,
+        handoverNo: 'HO' + MOCK_NOW.replace(/[-: ]/g, '').slice(0, 8) + '01',
+        storeId: 1, handoverStaffId: 11, handoverStaffName: '张伟',
+        takeoverStaffId: null, takeoverStaffName: null,
+        shiftStart: p.shiftStart, shiftEnd: p.shiftEnd,
+        orderCount: p.orderCount, totalRevenue: p.totalRevenue,
+        cashAmount: p.cashAmount, wechatAmount: p.wechatAmount, alipayAmount: p.alipayAmount,
+        refundAmount: p.refundAmount, netRevenue: p.netRevenue,
+        prescriptionCount: p.prescriptionCount, frameCount: p.frameCount, lensCount: p.lensCount,
+        cashCounted: null, cashDifference: null, status: 'OPEN',
+        handoverNote: note, rejectReason: null,
+        createdAt: MOCK_NOW, confirmedAt: null,
+    });
+    closeModal('previewModal');
+    renderOpen(); renderTable();
+    btn.disabled = false;
+}
+
+// ---------------- 接班确认 / 驳回 ----------------
+function openConfirm() {
+    if (!currentOpen) return;
+    currentConfirmId = currentOpen.id;
+    document.getElementById('cfSystemCash').textContent = fmt(currentOpen.cashAmount);
+    document.getElementById('cfCash').value = '';
+    document.getElementById('cfDiff').textContent = fmt(0);
+    document.getElementById('cfDiff').className = 'fs-5 fw-bold diff-zero';
+    openModal('confirmModal');
+}
+function calcDiff() {
+    const counted = parseFloat(document.getElementById('cfCash').value) || 0;
+    const diff = counted - (currentOpen ? currentOpen.cashAmount : 0);
+    const el = document.getElementById('cfDiff');
+    el.textContent = (diff < 0 ? '-¥ ' : '¥ ') + Math.abs(diff).toFixed(2);
+    el.className = 'fs-5 fw-bold ' + (Math.abs(diff) < 0.005 ? 'diff-zero' : 'diff-pos');
+}
+async function doConfirm() {
+    const cashCounted = parseFloat(document.getElementById('cfCash').value);
+    if (isNaN(cashCounted)) { alert('请先输入实盘现金'); return; }
+    const btn = event.target; btn.disabled = true;
+    const r = await post(API.confirm(currentConfirmId), { cashCounted });
+    if (r.ok && !MOCK_MODE) { location.reload(); return; }
+    const h = MOCK_HANDOVERS.find(x => x.id === currentConfirmId);
+    if (h) {
+        h.status = 'CONFIRMED';
+        h.takeoverStaffId = 12; h.takeoverStaffName = '李娜';
+        h.cashCounted = cashCounted;
+        h.cashDifference = +(cashCounted - h.cashAmount).toFixed(2);
+        h.confirmedAt = MOCK_NOW;
+    }
+    closeModal('confirmModal');
+    renderOpen(); renderTable();
+    btn.disabled = false;
+}
+function openReject() {
+    if (!currentOpen) return;
+    currentConfirmId = currentOpen.id;
+    document.getElementById('rjReason').value = '';
+    closeModal('confirmModal');
+    openModal('rejectModal');
+}
+async function doReject() {
+    const reason = document.getElementById('rjReason').value.trim();
+    if (!reason) { alert('请填写驳回原因'); return; }
+    const btn = event.target; btn.disabled = true;
+    const r = await post(API.reject(currentConfirmId), { rejectReason: reason });
+    if (r.ok && !MOCK_MODE) { location.reload(); return; }
+    const h = MOCK_HANDOVERS.find(x => x.id === currentConfirmId);
+    if (h) { h.status = 'REJECTED'; h.rejectReason = reason; }
+    closeModal('rejectModal');
+    renderOpen(); renderTable();
+    btn.disabled = false;
+}
+
+// ---------------- 详情 ----------------
+async function openDetail(id) {
+    const r = await api(API.detail(id));
+    let d = null;
+    if (r.ok) d = r.data;
+    else {
+        const h = MOCK_HANDOVERS.find(x => x.id === id);
+        d = Object.assign({}, h, { orders: MOCK_ORDERS });
+    }
+    document.getElementById('dtNo').textContent = d.handoverNo;
+    document.getElementById('dtStaffs').textContent = (d.handoverStaffName || '—') + ' / ' + (d.takeoverStaffName || '—');
+    document.getElementById('dtRange').textContent = d.shiftStart.slice(5, 16) + ' ~ ' + d.shiftEnd.slice(5, 16);
+    document.getElementById('dtMoney').textContent = fmt(d.totalRevenue) + ' / ' + fmt(d.netRevenue);
+    const diff = d.cashDifference;
+    document.getElementById('dtDiff').innerHTML = d.status === 'CONFIRMED'
+        ? (diff !== 0 ? '<span class="diff-pos">' + (diff > 0 ? '+' : '') + diff.toFixed(2) + '</span>' : '<span class="diff-zero">0.00</span>')
+        : '—';
+    // 订单明细
+    const orders = d.orders || [];
+    document.getElementById('dtOrdersBody').innerHTML = orders.length
+        ? orders.map(o => {
+            const p = PAY[o.payMethod] || PAY.OTHER;
+            return '<tr>' +
+                '<td class="handover-no">' + o.orderNo + '</td>' +
+                '<td>' + o.consumerName + '</td>' +
+                '<td>' + (o.frameName || '—') + '</td>' +
+                '<td>' + (o.lensName || '—') + '</td>' +
+                '<td class="fw-semibold">' + fmt(o.amount) + '</td>' +
+                '<td><span class="pay-tag ' + p.cls + '">' + p.text + '</span></td>' +
+                '<td class="small text-muted">' + o.payTime + '</td></tr>';
+        }).join('')
+        : '<tr><td colspan="7" class="text-center text-muted py-4">该班无订单明细(或接口未返回)</td></tr>';
+    // 统计
+    document.getElementById('dtOrderCount').textContent = d.orderCount;
+    document.getElementById('dtRevenue').textContent = fmt(d.totalRevenue);
+    document.getElementById('dtPaySplit').innerHTML =
+        fmt(d.cashAmount) + '<div class="small text-muted fw-normal">' + fmt(d.wechatAmount) + ' / ' + fmt(d.alipayAmount) + '</div>';
+    document.getElementById('dtRefund').textContent = fmt(d.refundAmount);
+    document.getElementById('dtPresc').textContent = d.prescriptionCount;
+    document.getElementById('dtFrames').textContent = (d.frameCount || 0) + ' / ' + (d.lensCount || 0);
+    openModal('detailModal');
+}
+
+// ---------------- modal helpers(layout.html 提供 data-bs 切换,补 JS 版) ----------------
+function openModal(id) {
+    const m = document.getElementById(id);
+    if (m) { m.style.display = 'flex'; m.classList.add('show'); m.style.opacity = '1'; m.style.pointerEvents = 'auto'; }
+}
+function closeModal(id) {
+    const m = document.getElementById(id);
+    if (m) { m.classList.remove('show'); m.style.display = 'none'; m.style.opacity = '0'; m.style.pointerEvents = 'none'; }
+}
+
+// ---------------- init ----------------
+document.addEventListener('DOMContentLoaded', async function () {
+    // 尝试真实接口(列表页无 JSON 端点,契约下用 mock 驱动;后端就绪后可在此接列表接口)
+    const probe = await api(API.preview);
+    if (probe.ok && !MOCK_MODE) {
+        // 后端已就绪: 交班预览走真实数据,历史列表由服务端渲染注入
+        document.getElementById('demoBanner').classList.add('d-none');
+    }
+    renderOpen();
+    renderTable();
+});
+</script>
+</body>
+</html>

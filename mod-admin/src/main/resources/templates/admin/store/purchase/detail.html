@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">采购单详情</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+            <a class="btn btn-sm btn-outline-secondary mb-3" th:href="@{/admin/store/purchase}"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
+
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-body">
+                            <h5 class="card-title">采购明细</h5>
+                            <table class="table table-sm">
+                                <thead><tr><th>类型</th><th>SKU ID</th><th>商品</th><th>单价</th><th>数量</th><th>小计</th></tr></thead>
+                                <tbody>
+                                <tr th:each="item : ${items}">
+                                    <td><span class="badge bg-secondary" th:text="${item.skuType}">FRAME</span></td>
+                                    <td th:text="${item.skuId}">1</td>
+                                    <td th:text="${item.skuName}">-</td>
+                                    <td class="text-end" th:text="|¥ ${item.price}|">¥0.00</td>
+                                    <td th:text="${item.qty}">1</td>
+                                    <td class="text-end fw-bold" th:text="|¥ ${#numbers.formatDecimal(item.price * item.qty, 1, 2)}|">¥0.00</td>
+                                </tr>
+                                </tbody>
+                                <tfoot>
+                                    <tr><td colspan="5" class="text-end fw-bold">合计</td><td class="text-end fw-bold fs-5" th:text="|¥ ${#numbers.formatDecimal(order.totalAmount, 1, 2)}|">¥0.00</td></tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-body">
+                            <h5 class="card-title">信息</h5>
+                            <table class="table table-sm mb-0">
+                                <tr><td class="text-muted">单号</td><td class="fw-bold" th:text="${order.orderNo}">-</td></tr>
+                                <tr><td class="text-muted">供应商</td><td th:text="${order.supplierName}">-</td></tr>
+                                <tr><td class="text-muted">状态</td><td><span class="badge" th:classappend="${order.status == 'PENDING'} ? 'bg-warning text-dark' : (${order.status == 'IN_PRODUCTION'} ? 'bg-info' : (${order.status == 'SHIPPED'} ? 'bg-primary' : (${order.status == 'RECEIVED'} ? 'bg-success' : 'bg-secondary')))" th:text="${order.status}"></span></td></tr>
+                                <tr><td class="text-muted">付款状态</td><td th:text="${order.paymentStatus}">-</td></tr>
+                                <tr th:if="${order.settlementType != null}"><td class="text-muted">结算方式</td><td><span class="badge bg-info" th:text="${order.settlementType}"></span></td></tr>
+                                <tr th:if="${order.paymentAmount != null and order.paymentAmount > 0}"><td class="text-muted">已付金额</td><td class="text-success fw-bold" th:text="|¥ ${#numbers.formatDecimal(order.paymentAmount, 1, 2)}|"></td></tr>
+                                <tr><td class="text-muted">创建时间</td><td th:text="${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')}">-</td></tr>
+                                <tr th:if="${order.shippedAt != null}"><td class="text-muted">发货时间</td><td th:text="${#temporals.format(order.shippedAt, 'yyyy-MM-dd HH:mm')}">-</td></tr>
+                                <tr th:if="${order.receivedAt != null}"><td class="text-muted">收货时间</td><td th:text="${#temporals.format(order.receivedAt, 'yyyy-MM-dd HH:mm')}">-</td></tr>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- 确认收货按钮 -->
+                    <div th:if="${order.status == 'SHIPPED'}" class="mt-3">
+                        <button class="btn btn-success w-100" onclick="confirmReceive()">
+                            <i class="fas fa-box-open me-1"></i>确认收货（自动入库）
+                        </button>
+                        <div id="receiveResult" class="mt-2" style="display:none"></div>
+                    </div>
+                    <div th:unless="${order.status == 'SHIPPED'}" class="mt-3">
+                        <div class="alert alert-info small mb-0">
+                            <i class="fas fa-info-circle me-1"></i>
+                            <span th:if="${order.status == 'PENDING'}">待商家处理</span>
+                            <span th:if="${order.status == 'IN_PRODUCTION'}">生产中...</span>
+                            <span th:if="${order.status == 'RECEIVED'}">已收货入库 ✅</span>
+                            <span th:if="${order.status == 'COMPLETED'}">已完成</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+function confirmReceive(){
+    if(!confirm("确认已收到货物？确认后将自动入库并更新库存。")) return;
+    var resultDiv=document.getElementById("receiveResult");
+    resultDiv.style.display="block";
+    resultDiv.innerHTML='<div class="spinner-border spinner-border-sm me-1"></div>入库中...';
+    fetch("/admin/store/purchase/[[${order.id}]]/receive",{method:"POST"})
+        .then(function(r){return r.json()})
+        .then(function(res){
+            if(res.success){
+                resultDiv.innerHTML='<div class="alert alert-success mb-0"><i class="fas fa-check-circle me-1"></i>收货成功！'+res.inboundCount+'个SKU已入库</div>';
+                setTimeout(function(){location.reload()},1500);
+            }else{
+                resultDiv.innerHTML='<div class="alert alert-danger mb-0">'+res.error+'</div>';
+            }
+        }).catch(function(){
+            resultDiv.innerHTML='<div class="alert alert-danger mb-0">网络错误</div>';
+        });
+}
+</script>
+</body>
+</html>

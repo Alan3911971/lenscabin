@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>奖品池 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('奖品池管理')}"></div>
+        <div class="admin-content">
+            <h5 class="fw-bold mb-3"><i class="fas fa-list me-2"></i>奖品池 - <span th:text="${box?.title}">活动</span></h5>
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white"><h6 class="mb-0 fw-bold">添加奖品</h6></div>
+                <div class="card-body">
+                    <form th:action="@{/admin/store/blind-box/{id}/prizes/save(id=${box.id})}" method="post">
+                        <div class="row g-3">
+                            <div class="col-md-2"><label class="form-label">类型</label>
+                                <select name="prizeType" class="form-select">
+                                    <option value="DISCOUNT">折扣</option><option value="FREE_ORDER">免单</option>
+                                    <option value="CONSUME_BALANCE">消费余额</option><option value="PHYSICAL">实物</option>
+                                    <option value="COUPON">优惠券</option><option value="SERVICE">服务权益</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2"><label class="form-label">名称</label><input type="text" name="prizeName" class="form-control" required></div>
+                            <div class="col-md-2"><label class="form-label">面值(元)</label><input type="number" name="prizeValue" class="form-control" step="0.01" value="0"></div>
+                            <div class="col-md-2"><label class="form-label">折扣率</label><input type="number" name="discountRate" class="form-control" step="0.1" min="0" max="1" placeholder="0.8=8折"></div>
+                            <div class="col-md-2"><label class="form-label">数量</label><input type="number" name="totalQuantity" class="form-control" value="0"></div>
+                            <div class="col-md-2"><label class="form-label">概率</label><input type="number" name="probability" class="form-control" step="0.01" placeholder="0.1"></div>
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-primary mt-2"><i class="fas fa-plus me-1"></i>添加</button>
+                    </form>
+                </div>
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr><th>类型</th><th>名称</th><th>面值</th><th>折扣率</th><th>数量</th><th>已用</th><th>概率</th><th>状态</th></tr></thead>
+                        <tbody>
+                            <tr th:each="p : ${prizes}">
+                                <td><span class="badge bg-info" th:text="${p.prizeType}">-</span></td>
+                                <td th:text="${p.prizeName}">-</td>
+                                <td th:text="'&#165;' + ${p.prizeValue}">-</td>
+                                <td th:text="${p.discountRate} ?: '-'">-</td>
+                                <td th:text="${p.totalQuantity} > 0 ? ${p.totalQuantity} : '不限'">-</td>
+                                <td th:text="${p.usedQuantity}">-</td>
+                                <td th:text="${p.probability} ?: '-'">-</td>
+                                <td><span class="badge" th:classappend="${p.status == 'ACTIVE'} ? 'bg-success' : 'bg-secondary'" th:text="${p.status}">-</span></td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(prizes)}"><td colspan="8" class="text-center text-muted py-4">暂无奖品</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <a th:href="@{/admin/store/blind-box/}" class="btn btn-outline-secondary mt-3"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
+        </div>
+    </div>
+</div>
+</body></html>

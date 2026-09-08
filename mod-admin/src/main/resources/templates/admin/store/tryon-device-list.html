@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="${pageTitle + ' - LensCabin'}">试镜舱设备</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div>
+<div class="admin-main"><div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+<div class="admin-content">
+<div th:if="${success}" class="alert-bar success" th:text="${success}"></div>
+    <div class="page-header">
+        <div>
+            <h4 style="margin:0;font-size:18px;font-weight:700">试镜舱设备</h4>
+            <div style="font-size:13px;color:#94a3b8;margin-top:2px">设备扫码后进入试镜舱界面: <code>/tryon/kiosk?sn=TC-XXX</code></div>
+        </div>
+    <div>
+        <a class="btn btn-sm btn-outline-info me-2" th:href="@{/admin/store/tryon/records}"><i class="fas fa-history"></i> 试戴记录</a>
+        <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#regModal"><i class="fas fa-plus me-1"></i>注册设备</button>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm"><div class="card-body p-0">
+<table class="table admin-table mb-0">
+<thead><tr><th>SN</th><th>名称</th><th>门店</th><th>型号</th><th>状态</th><th>累计试戴</th><th>在线</th><th>二维码</th><th>最后心跳</th><th>操作</th></tr></thead>
+<tbody>
+<tr th:each="d : ${devices}">
+    <td class="fw-bold font-monospace small"><a th:href="@{/admin/store/tryon/detail/{id}(id=${d.id})}" class="text-decoration-none" th:text="${d.deviceSn}">TC-ABC</a></td>
+    <td th:text="${d.deviceName}">名称</td>
+    <td>
+        <span th:each="s : ${stores}" th:if="${s.id == d.storeId}" th:text="${s.storeName}">门店</span>
+    </td>
+    <td th:text="${d.model}">V1</td>
+    <td>
+        <span class="badge" th:classappend="${d.status eq 'ONLINE' ? 'bg-success' : (d.status eq 'ERROR' ? 'bg-danger' : 'bg-secondary')}" th:text="${d.status}">OFFLINE</span>
+    </td>
+    <td class="text-center fw-bold" th:text="${d.totalTryonCount}">0</td>
+    <td>
+        <span th:if="${d.lastHeartbeat != null && d.lastHeartbeat.isAfter(T(java.time.LocalDateTime).now().minusMinutes(2))}" class="text-success"><i class="fas fa-circle me-1" style="font-size:8px"></i>在线</span>
+        <span th:unless="${d.lastHeartbeat != null && d.lastHeartbeat.isAfter(T(java.time.LocalDateTime).now().minusMinutes(2))}" class="text-muted"><i class="fas fa-circle me-1" style="font-size:8px"></i>离线</span>
+    </td>
+    <td><button class="btn btn-sm btn-outline-secondary" th:attr="onclick='showQR(''' + ${d.deviceSn} + ''')'"><i class="fas fa-qrcode"></i></button></td>
+    <td class="small text-muted" th:text="${d.lastHeartbeat}">-</td>
+    <td>
+        <a class="btn btn-sm btn-outline-info me-1" th:href="@{/admin/store/tryon/detail/{id}(id=${d.id})}"><i class="fas fa-chart-simple"></i></a>
+        <a class="btn btn-sm btn-outline-primary me-1" th:href="@{'/tryon/kiosk?sn=' + ${d.deviceSn}}" target="_blank"><i class="fas fa-play"></i> 启动</a>
+        <form th:action="@{/admin/store/tryon/delete/{id}(id=${d.id})}" method="post" style="display:inline" onsubmit="return confirm('确认删除?')">
+            <button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
+        </form>
+    </td>
+</tr>
+</tbody>
+</table>
+</div></div>
+
+</div></div></div>
+
+<!-- 注册Modal -->
+<div class="modal-overlay" id="regModal"><div class="modal-content">
+<form th:action="@{/admin/store/tryon/register}" method="post">
+<div class="modal-header"><h5>注册新设备</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+<div class="modal-body">
+    <div class="mb-3"><label class="form-label">所属门店</label><select name="storeId" class="form-select"><option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}">门店</option></select></div>
+    <div class="mb-3"><label class="form-label">设备名称</label><input type="text" name="deviceName" class="form-control" placeholder="1号试镜舱" required></div>
+    <div class="mb-3"><label class="form-label">型号</label><input type="text" name="model" class="form-control" placeholder="V1.0"></div>
+    <div class="mb-3"><label class="form-label">摆放位置</label><input type="text" name="location" class="form-control" placeholder="门店入口左侧"></div>
+</div>
+<div class="modal-footer"><button type="submit" class="btn btn-primary">注册</button></div>
+</form>
+</div></div></div>
+
+<!-- 二维码Modal -->
+<div class="modal-overlay" id="qrModal"><div class="modal-content" style="max-width:360px">
+<div class="modal-header"><h6>设备二维码</h6><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+<div class="modal-body text-center">
+    <div id="qrCode" class="bg-white p-3 d-inline-block rounded" style="min-width:200px;min-height:200px"></div>
+    <p class="small text-muted mt-2" id="qrUrl"></p>
+    <p class="small mt-2"><i class="fas fa-info-circle text-info"></i> 将此页面截图打印张贴在试镜舱旁</p>
+</div>
+</div></div></div>
+
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+function showQR(sn) {
+    var url = window.location.origin + '/tryon/kiosk?sn=' + sn;
+    document.getElementById('qrUrl').textContent = url;
+    document.getElementById('qrCode').innerHTML = '<div style="padding:20px;border:2px dashed #ccc;border-radius:8px;background:#f8fafc"><i class="fas fa-qrcode fa-3x text-dark mb-2 d-block"></i><strong>' + sn + '</strong><br><small class="text-muted">扫码进入试镜舱</small></div>';
+    document.getElementById('qrModal').classList.add('show');
+}
+// 每10秒刷新设备在线状态
+setInterval(function(){ location.reload(); }, 60000);
+</script>
+</body>
+</html>

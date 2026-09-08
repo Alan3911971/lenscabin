@@ -1,0 +1,19 @@
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /app
+COPY pom.xml .
+COPY mod-common/pom.xml mod-common/
+COPY mod-saas-core/pom.xml mod-saas-core/
+COPY mod-site-api/pom.xml mod-site-api/
+COPY mod-site-frontend/pom.xml mod-site-frontend/
+COPY mod-admin/pom.xml mod-admin/
+COPY mod-data-init/pom.xml mod-data-init/
+COPY mod-merchant/pom.xml mod-merchant/
+RUN mvn dependency:go-offline -q
+COPY . .
+RUN rm -rf .mvn && mvn clean package -pl mod-merchant -am -DskipTests -q -Pprod
+
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY --from=build /app/mod-merchant/target/mod-merchant-*.jar app.jar
+EXPOSE 8090
+ENTRYPOINT ["java", "-jar", "app.jar", "--spring.profiles.active=prod"]

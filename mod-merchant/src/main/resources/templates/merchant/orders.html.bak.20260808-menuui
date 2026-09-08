@@ -1,0 +1,26 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">订单管理</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content">
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>订单管理</h4><div class="page-desc">管理商家订单流转</div></div></div>
+<div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-body"><div class="row g-2 align-items-end">
+<div class="col-auto"><label class="form-label small">状态筛选</label><select id="statusFilter" class="form-select form-select-sm" style="width:160px" onchange="location.href='?status='+this.value"><option value="">全部</option><option value="PENDING">待处理</option><option value="PRODUCING">生产中</option><option value="SHIPPED">已发货</option><option value="ARRIVED">已到店</option><option value="PICKED_UP">已取镜</option><option value="CANCELLED">已取消</option></select></div>
+</div></div></div>
+<div class="card border-0 shadow-sm"><div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>订单号</th><th>消费者</th><th>电话</th><th>镜架</th><th>镜片</th><th>总价</th><th>状态</th><th>来源</th><th>急件</th><th>提交时间</th><th>操作</th></tr></thead>
+<tbody><tr th:each="o : ${orders}">
+<td class="small font-monospace" th:text="${o.orderNo}">LC20260720...</td>
+<td th:text="${o.consumerName}">姓名</td>
+<td th:text="${o.consumerPhone}">138xxxx</td>
+<td th:text="${o.frameName ?: '-'}">镜架</td>
+<td th:text="${o.lensName ?: '-'}">镜片</td>
+<td class="fw-bold" th:text="|¥${o.totalAmount}|">0</td>
+<td><span class="badge" th:classappend="${o.status == 'PENDING' ? 'bg-warning text-dark' : o.status == 'PRODUCING' ? 'bg-info' : o.status == 'SHIPPED' ? 'bg-primary' : o.status == 'ARRIVED' ? 'bg-success' : o.status == 'PICKED_UP' ? 'bg-secondary' : 'bg-danger'}" th:text="${o.status == 'PENDING' ? '待处理' : o.status == 'PRODUCING' ? '生产中' : o.status == 'SHIPPED' ? '已发货' : o.status == 'ARRIVED' ? '已到店' : o.status == 'PICKED_UP' ? '已取镜' : '已取消'}">状态</span></td>
+<td><span th:if="${o.notes != null and o.notes.contains('线上商城')}" class="badge bg-info"><i class="fas fa-globe me-1"></i>线上</span><span th:unless="${o.notes != null and o.notes.contains('线上商城')}" class="badge bg-secondary"><i class="fas fa-store me-1"></i>门店</span></td>
+<td><span th:if="${o.urgent == 'URGENT'}" class="badge bg-danger">急</span><span th:unless="${o.urgent == 'URGENT'}" class="text-muted small">-</span></td>
+<td class="small text-muted" th:text="${#temporals.format(o.submittedAt != null ? o.submittedAt : o.createdAt, 'MM-dd HH:mm')}">-</td>
+<td><a class="btn btn-sm btn-outline-primary" th:href="@{/merchant/orders/{id}(id=${o.id})}"><i class="fas fa-eye"></i> 详情</a></td>
+</tr><tr th:if="${#lists.isEmpty(orders)}"><td colspan="11" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>暂无订单</td></tr>
+</tbody></table></div></div></div></div><div th:replace="~{layout :: scripts}"></div>
+<script>document.getElementById('statusFilter').value = new URLSearchParams(location.search).get('status') || '';</script>
+</body></html>

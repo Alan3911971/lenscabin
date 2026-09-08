@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - LensCabin|">试戴会话管理</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header(${pageTitle})}"></div>
+<div class="merchant-content">
+
+<div class="page-header"><div><h4>试戴会话管理</h4><div class="page-desc">区分线上试戴会话与AI试戴机试戴会话</div></div></div>
+
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body">
+    <form class="row g-2 align-items-end" method="get">
+      <div class="col-md-2">
+        <label class="form-label small">会话类型</label>
+        <select name="source" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">全部</option>
+          <option value="ONLINE" th:selected="${currentSource == 'ONLINE'}">线上试戴会话</option>
+          <option value="DEVICE" th:selected="${currentSource == 'DEVICE'}">AI试戴机会话</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small">设备编号</label>
+        <input type="text" name="deviceSn" class="form-control form-control-sm" placeholder="输入设备SN" th:value="${deviceSn}">
+      </div>
+      <div class="col-md-2">
+        <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-filter me-1"></i>筛选</button>
+        <a th:href="@{/merchant/tryon-sessions}" class="btn btn-outline-secondary btn-sm">重置</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover admin-table mb-0">
+        <thead><tr>
+          <th>ID</th><th>会话类型</th><th>会员</th><th>设备编号</th><th>镜框</th><th>时长(秒)</th><th>效果图</th><th>试戴时间</th><th>操作</th>
+        </tr></thead>
+        <tbody>
+          <tr th:each="r : ${records}">
+            <td th:text="${r.id}">-</td>
+            <td>
+              <span th:if="${r.source == 'ONLINE'}" class="badge bg-info-subtle text-info">线上试戴</span>
+              <span th:if="${r.source == 'DEVICE'}" class="badge bg-danger-subtle text-danger">AI试戴机</span>
+              <span th:if="${r.source == null}" class="badge bg-secondary">-</span>
+            </td>
+            <td class="small">
+              <span th:if="${r.customerId != null and memberMap.containsKey(r.customerId)}" th:text="${memberMap[r.customerId].name}">-</span>
+              <span th:if="${r.customerId != null and !memberMap.containsKey(r.customerId)}" class="text-muted">匿名会员</span>
+              <span th:if="${r.customerId == null}" class="text-muted">-</span>
+            </td>
+            <td class="small font-monospace" th:text="${r.deviceSn ?: '-'}">-</td>
+            <td class="small" th:text="${r.frameName ?: '-'}">-</td>
+            <td th:text="${r.durationSec ?: 0}">0</td>
+            <td>
+              <a th:if="${r.snapshotUrl != null}" th:href="${r.snapshotUrl}" target="_blank" class="btn btn-sm btn-outline-primary"><i class="fas fa-image"></i></a>
+              <a th:if="${r.resultImage != null and r.snapshotUrl == null}" th:href="${r.resultImage}" target="_blank" class="btn btn-sm btn-outline-primary"><i class="fas fa-image"></i></a>
+              <span th:if="${r.snapshotUrl == null and r.resultImage == null}" class="text-muted small">-</span>
+            </td>
+            <td class="small text-muted" th:text="${r.createdAt != null} ? ${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')} : '-'">-</td>
+            <td>
+              <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
+                th:attr="data-bs-target='#sessionModal' + ${r.id}"
+                th:data-id="${r.id}" th:data-source="${r.source}" th:data-devicesn="${r.deviceSn}"
+                th:data-framename="${r.frameName}" th:data-duration="${r.durationSec}"
+                th:data-snapshot="${r.snapshotUrl}" th:data-resultimage="${r.resultImage}"
+                th:data-facedata="${r.faceData}" th:data-action="${r.action}"
+                th:data-created="${r.createdAt}">
+                <i class="fas fa-eye"></i>
+              </button>
+            </td>
+          </tr>
+          <tr th:if="${#lists.isEmpty(records)}"><td colspan="9" class="text-center text-muted py-4">暂无试戴会话</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+</div></div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+document.querySelectorAll('[data-bs-toggle="modal"]').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var id = this.dataset.id;
+    var modal = document.getElementById('sessionModal' + id);
+    if(!modal) return;
+    var source = this.dataset.source;
+    var sourceText = source === 'ONLINE' ? '线上试戴会话' : (source === 'DEVICE' ? 'AI试戴机会话' : '-');
+    var html = '<table class="table table-sm"><tbody>' +
+      '<tr><th>会话类型</th><td>' + sourceText + '</td></tr>' +
+      '<tr><th>设备编号</th><td>' + (this.dataset.devicesn || '-') + '</td></tr>' +
+      '<tr><th>镜框</th><td>' + (this.dataset.framename || '-') + '</td></tr>' +
+      '<tr><th>时长</th><td>' + (this.dataset.duration || 0) + ' 秒</td></tr>' +
+      '<tr><th>操作类型</th><td>' + (this.dataset.action || '-') + '</td></tr>' +
+      '<tr><th>试戴时间</th><td>' + (this.dataset.created || '-') + '</td></tr>';
+    if(this.dataset.snapshot) html += '<tr><th>试戴效果图</th><td><img src="' + this.dataset.snapshot + '" class="img-fluid rounded" style="max-width:300px"></td></tr>';
+    if(this.dataset.resultimage && !this.dataset.snapshot) html += '<tr><th>结果图</th><td><img src="' + this.dataset.resultimage + '" class="img-fluid rounded" style="max-width:300px"></td></tr>';
+    if(this.dataset.facedata) html += '<tr><th>面部数据</th><td><small class="text-muted">' + this.dataset.facedata.substring(0,100) + '...</small></td></tr>';
+    html += '</tbody></table>';
+    var body = modal.querySelector('.modal-body');
+    if(body) body.innerHTML = html;
+  });
+});
+</script>
+
+<!-- 动态生成模态框 -->
+<div th:each="r : ${records}" class="modal fade" th:id="'sessionModal' + ${r.id}" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">试戴会话详情 #<span th:text="${r.id}"></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">关闭</button>
+        <a th:href="@{/merchant/stores/{id}/customers(id=${r.storeId})}" class="btn btn-primary">基于此会话开单</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

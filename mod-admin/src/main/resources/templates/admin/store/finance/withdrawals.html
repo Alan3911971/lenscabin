@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>提现管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('提现管理')}"></div>
+        <div class="admin-content">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h5 class="fw-bold mb-0"><i class="fas fa-money-bill-wave me-2"></i>提现管理</h5>
+                <a class="btn btn-outline-secondary" th:href="@{/admin/store/finance/overview}"><i class="fas fa-arrow-left me-1"></i>返回概览</a>
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>ID</th><th>金额</th><th>状态</th><th>银行账户</th><th>申请时间</th><th>支付时间</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="w : ${withdrawals}">
+                                <td th:text="${w.id}">-</td>
+                                <td class="fw-bold" th:text="'¥' + ${w.amount}">-</td>
+                                <td>
+                                    <span th:if="${w.status == 'PENDING'}" class="badge bg-warning text-dark">待审核</span>
+                                    <span th:if="${w.status == 'APPROVED'}" class="badge bg-success">已批准</span>
+                                    <span th:if="${w.status == 'REJECTED'}" class="badge bg-danger">已拒绝</span>
+                                    <span th:if="${w.status == 'PAID'}" class="badge bg-info">已支付</span>
+                                    <span th:unless="${w.status == 'PENDING' or w.status == 'APPROVED' or w.status == 'REJECTED' or w.status == 'PAID'}" class="badge bg-secondary" th:text="${w.status}">-</span>
+                                </td>
+                                <td th:text="${w.bankAccount}">-</td>
+                                <td th:text="${#temporals.format(w.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+                                <td th:text="${w.paidAt != null ? #temporals.format(w.paidAt, 'yyyy-MM-dd HH:mm') : '-'}">-</td>
+                                <td>
+                                    <form th:if="${w.status == 'PENDING'}" th:action="@{/admin/store/finance/withdraw/approve/{id}(id=${w.id})}" method="post" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-success"><i class="fas fa-check me-1"></i>批准</button>
+                                    </form>
+                                    <span th:unless="${w.status == 'PENDING'}" class="text-muted small">—</span>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(withdrawals)}"><td colspan="7" class="text-center text-muted py-4">暂无提现申请</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body></html>

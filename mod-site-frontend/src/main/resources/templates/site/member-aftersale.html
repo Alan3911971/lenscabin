@@ -1,0 +1,168 @@
+﻿<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='售后服务 - LensCabin')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container" style="min-height:60vh;padding:40px 24px;display:flex;gap:24px">
+    <aside class="member-sidebar" style="width:180px;flex-shrink:0">
+        <a th:href="@{/member}" class="member-nav-item">会员中心首页</a>
+        <a th:href="@{/member-center/prescriptions}" class="member-nav-item">我的处方</a>
+        <a th:href="@{/member-center/points}" class="member-nav-item">我的积分</a>
+        <a th:href="@{/member-center/coupons}" class="member-nav-item">我的卡券</a>
+        <a th:href="@{/member-center/aftersale}" class="member-nav-item active">售后服务</a>
+        <a th:href="@{/member-center/wallet}" class="member-nav-item">我的钱包</a>
+        <a th:href="@{/favorites}" class="member-nav-item">我的收藏</a>
+        <a th:href="@{/order/list}" class="member-nav-item">我的订单</a>
+    </aside>
+    <div style="flex:1;min-width:0">
+        <h2><i class="fas fa-tools"></i> 售后服务</h2>
+        <p class="order-subtitle">修理与退换申请、进度跟踪、凭证上传</p>
+        <!-- 新建申请 -->
+        <div class="checkout-section mb-3">
+            <h3>新建申请</h3>
+            <form onsubmit="return aftSubmit(event)">
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">类型</label>
+                        <select name="type" id="aftType" class="form-select">
+                            <option value="repair">修理</option>
+                            <option value="refund">退换</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4"><label class="form-label">订单号/ID</label><input type="number" name="orderId" id="aftOrderId" class="form-control" required></div>
+                    <div class="col-md-4"><label class="form-label">手机号</label><input type="tel" name="customerPhone" id="aftPhone" class="form-control" required th:value="${phone}"></div>
+                    <div class="col-md-6"><label class="form-label">问题描述 / 原因</label><textarea name="problemDesc" id="aftDesc" class="form-control" rows="2" placeholder="修理: 镜腿松动等; 退换: 尺寸不合适等"></textarea></div>
+                    <div class="col-md-3"><label class="form-label">修理类型</label>
+                        <select name="repairType" id="aftRepairType" class="form-select">
+                            <option value="FRAME_ADJUST">镜架调整</option><option value="LENS_REPLACE">更换镜片</option>
+                            <option value="NOSE_PAD">鼻托</option><option value="SCREW">螺丝</option>
+                            <option value="CLEANING">清洗</option><option value="OTHER">其他</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3"><label class="form-label">退换类型</label>
+                        <select name="refundType" id="aftRefundType" class="form-select">
+                            <option value="RETURN">退货</option><option value="EXCHANGE">换货</option>
+                        </select>
+                    </div>
+                    <!-- 凭证上传 -->
+                    <div class="col-12">
+                        <label class="form-label">上传凭证（最多9张）</label>
+                        <div id="aftImages" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+                        <input type="file" id="aftFileInput" accept="image/*" multiple style="display:none" onchange="aftHandleFiles(this.files)">
+                        <button type="button" class="btn-outline" onclick="document.getElementById('aftFileInput').click()" id="aftAddPhoto"><i class="fas fa-camera"></i> 添加照片</button>
+                    </div>
+                    <div class="col-12"><button type="submit" class="btn-primary">提交申请</button></div>
+                </div>
+            </form>
+        </div>
+        <!-- 售后列表（含进度跟踪） -->
+        <h3 style="margin-top:24px">售后记录</h3>
+        <div id="afList" class="order-list"></div>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+<style>
+.member-nav-item{display:block;padding:10px 14px;border-radius:8px;font-size:14px;color:var(--text-secondary);text-decoration:none;margin-bottom:4px;transition:all .15s}
+.member-nav-item:hover{background:var(--bg-hover);color:var(--text)}
+.member-nav-item.active{background:var(--accent);color:#fff;font-weight:600}
+.aft-progress{display:flex;align-items:center;gap:0;margin:12px 0}
+.aft-step{display:flex;flex-direction:column;align-items:center;flex:1;position:relative}
+.aft-step::after{content:'';position:absolute;top:12px;left:50%;width:100%;height:2px;background:var(--border)}
+.aft-step:last-child::after{display:none}
+.aft-step .dot{width:24px;height:24px;border-radius:50%;background:var(--bg-soft);border:2px solid var(--border);z-index:1;display:flex;align-items:center;justify-content:center;font-size:11px}
+.aft-step.done .dot{background:var(--accent);border-color:var(--accent);color:#fff}
+.aft-step.current .dot{border-color:var(--accent);color:var(--accent);font-weight:700}
+.aft-step .label{font-size:11px;margin-top:4px;color:var(--text-secondary)}
+.aft-step.current .label{color:var(--accent);font-weight:600}
+.aft-img-thumb{width:72px;height:72px;border-radius:8px;object-fit:cover;cursor:pointer}
+.aft-img-preview{position:fixed;inset:0;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;z-index:9999;cursor:pointer}
+.aft-img-preview img{max-width:90%;max-height:90%;border-radius:12px}
+</style>
+<script>
+var AF_PHONE = /*[[${phone}]]*/ null;
+var AF_IMAGES = [];
+var AF_STEPS = [
+    {key:"SUBMITTED",label:"已提交"},{key:"REVIEWING",label:"审核中"},
+    {key:"APPROVED",label:"已通过"},{key:"PROCESSING",label:"处理中"},
+    {key:"SHIPPED",label:"已寄出"},{key:"COMPLETED",label:"已完成"}
+];
+function afStatus(s){
+    var map = {"SUBMITTED":"s-PAID","REVIEWING":"s-SHIPPED","APPROVED":"s-PAID","REJECTED":"s-CANCELLED","PROCESSING":"s-SHIPPED","COMPLETED":"s-PAID","PICKED_UP":"s-PAID","RECEIVED":"s-SHIPPED","WAITING_PARTS":"s-SHIPPED"};
+    return '<span class="order-status ' + (map[s]||"s-ACTIVE") + '">' + (s||"-") + '</span>';
+}
+function afProgress(currentStatus){
+    var idx = AF_STEPS.findIndex(function(s){ return s.key === currentStatus; });
+    if(idx < 0) idx = 0;
+    return '<div class="aft-progress">' + AF_STEPS.map(function(s,i){
+        var cls = i < idx ? "done" : (i === idx ? "current" : "");
+        var icon = i < idx ? "\u2713" : (i+1);
+        return '<div class="aft-step ' + cls + '"><div class="dot">' + icon + '</div><div class="label">' + s.label + '</div></div>';
+    }).join("") + '</div>';
+}
+function aftHandleFiles(files){
+    if(AF_IMAGES.length + files.length > 9){ alert("最多上传9张"); return; }
+    Array.from(files).forEach(function(f){
+        var reader = new FileReader();
+        reader.onload = function(e){
+            var div = document.createElement("div");
+            div.style.position = "relative";
+            div.innerHTML = '<img class="aft-img-thumb" src="' + e.target.result + '"><button type="button" onclick="this.parentElement.remove();AF_IMAGES=AF_IMAGES.filter(function(i){return i!==this}.bind(AF_IMAGES[AF_IMAGES.length]))" style="position:absolute;top:-4px;right:-4px;width:20px;height:20px;border-radius:50%;background:#e74c3c;color:#fff;border:none;font-size:12px;cursor:pointer;display:flex;align-items:center;justify-content:center">&times;</button>';
+            document.getElementById("aftImages").appendChild(div);
+            AF_IMAGES.push(e.target.result);
+        };
+        reader.readAsDataURL(f);
+    });
+}
+function afLoad(){
+    if(!AF_PHONE){ return; }
+    fetch("/api/v1/aftersale/list?phone=" + encodeURIComponent(AF_PHONE))
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            var box = document.getElementById("afList");
+            if(!d || !d.success){ box.innerHTML = ""; return; }
+            var items = [];
+            (d.repairs||[]).forEach(function(r){
+                items.push({t:"\u4fee\u7406",name:r.repairType||"-",desc:r.problemDesc||"",status:r.status||"-",time:r.createdAt||"",imgs:r.evidenceImages||[]});
+            });
+            (d.refunds||[]).forEach(function(r){
+                items.push({t:"\u9000\u6362",name:r.refundType||"-",desc:r.reason||"",status:r.status||"-",time:r.createdAt||"",imgs:r.evidenceImages||[]});
+            });
+            if(!items.length){ box.innerHTML = '<div class="empty-state"><div class="empty-icon"><i class="fas fa-tools"></i></div><div>\u8fd8\u6ca1\u6709\u552e\u540e\u8bb0\u5f55</div></div>'; return; }
+            box.innerHTML = items.map(function(it){
+                var imgs = it.imgs && it.imgs.length ? '<div style="display:flex;gap:6px;margin-top:8px">' + it.imgs.map(function(src){ return '<img class="aft-img-thumb" src="' + src + '" onclick="aftPreview(this.src)">'; }).join("") + '</div>' : '';
+                return '<div class="order-card" style="cursor:default">'
+                    + '<div><div class="order-meta"><b>' + it.t + '</b>' + afStatus(it.status) + '<span class="small text-muted">' + it.time + '</span></div>'
+                    + '<div style="font-size:14px">' + it.name + ' - ' + it.desc + '</div>'
+                    + afProgress(it.status) + imgs + '</div></div>';
+            }).join("");
+        }).catch(function(){});
+}
+function aftPreview(src){
+    var el = document.createElement("div");
+    el.className = "aft-img-preview";
+    el.innerHTML = '<img src="' + src + '">';
+    el.onclick = function(){ el.remove(); };
+    document.body.appendChild(el);
+}
+function aftSubmit(e){
+    e.preventDefault();
+    var type = document.getElementById("aftType").value;
+    var body = {
+        type:type, orderId:document.getElementById("aftOrderId").value,
+        customerPhone:document.getElementById("aftPhone").value,
+        problemDesc:document.getElementById("aftDesc").value,
+        repairType:document.getElementById("aftRepairType").value,
+        refundType:document.getElementById("aftRefundType").value,
+        evidenceImages:AF_IMAGES
+    };
+    fetch("/api/v1/aftersale/create", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+        .then(function(r){ return r.json(); }).then(function(d){
+            if(d && d.success){ alert(d.message||"\u63d0\u4ea4\u6210\u529f"); AF_IMAGES=[]; document.getElementById("aftImages").innerHTML=""; document.getElementById("aftDesc").value=""; afLoad(); }
+            else { alert((d&&d.error)||"\u63d0\u4ea4\u5931\u8d25"); }
+        });
+    return false;
+}
+document.addEventListener("DOMContentLoaded", afLoad);
+</script>
+</body>
+</html>

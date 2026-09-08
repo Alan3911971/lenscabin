@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
+<title>AI试镜舱</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#0f172a;overflow:hidden;height:100vh;width:100vw;user-select:none}
+#app{display:flex;height:100vh;width:100vw}
+#camView{flex:1;position:relative;background:#000;display:flex;align-items:center;justify-content:center}
+#camView video{width:100%;height:100%;object-fit:cover}
+#overlayCanvas{position:absolute;top:0;left:0;width:100%;height:100%}
+.cam-hint{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;padding:8px 20px;border-radius:20px;font-size:14px;z-index:10}
+.face-status{position:absolute;top:20px;left:50%;transform:translateX(-50%);padding:6px 18px;border-radius:20px;font-size:13px;z-index:10}
+.face-ok{background:#10b981;color:#fff}
+.face-no{background:#ef4444;color:#fff}
+
+#sidePanel{width:420px;background:#1e293b;display:flex;flex-direction:column;border-left:2px solid #334155}
+.side-header{background:#0f172a;padding:14px 18px;display:flex;align-items:center;gap:10px}
+.side-header .logo{font-size:22px;font-weight:bold;color:#f1f5f9}
+.side-header .store{color:#94a3b8;font-size:13px}
+.quota-bar{background:#334155;padding:8px 18px;font-size:12px;color:#94a3b8;display:flex;justify-content:space-between}
+.quota-bar strong{color:#38bdf8}
+
+.frame-grid{flex:1;overflow-y:auto;padding:12px;display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.frame-card{background:#334155;border-radius:10px;overflow:hidden;cursor:pointer;border:3px solid transparent;transition:border .2s}
+.frame-card:hover,.frame-card.selected{border-color:#38bdf8}
+.frame-card .thumb{width:100%;height:100px;background:#1e293b;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.frame-card .thumb img{max-width:90%;max-height:90%;object-fit:contain}
+.frame-card .info{padding:8px 10px}
+.frame-card .info .name{color:#f1f5f9;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frame-card .info .meta{color:#94a3b8;font-size:11px;margin-top:2px}
+
+.action-bar{background:#0f172a;padding:12px 18px;display:flex;gap:10px}
+.action-bar button{flex:1;padding:12px;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;color:#fff}
+.action-bar .btn-try{border-radius:8px;color:#fff}
+.btn-primary{background:#2563eb}
+.btn-primary:hover{background:#1d4ed8}
+.btn-secondary{background:#475569}
+.btn-secondary:hover{background:#334155}
+.btn-danger{background:#dc2626}
+.btn-danger:hover{background:#b91c1c}
+.btn:disabled{opacity:.5;pointer-events:none}
+
+#resultOverlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:100;flex-direction:column}
+#resultOverlay .result-img{max-width:60%;max-height:60%;border-radius:12px;border:3px solid #38bdf8}
+#resultOverlay .result-actions{display:flex;gap:16px;margin-top:24px}
+#resultOverlay .result-actions button{padding:14px 36px;border:none;border-radius:30px;font-size:16px;font-weight:600;cursor:pointer}
+#resultOverlay h3{color:#fff;margin-bottom:16px;font-size:22px}
+</style>
+</head>
+<body>
+<div id="app">
+    <div id="camView">
+        <video id="video" autoplay playsinline></video>
+        <canvas id="overlayCanvas"></canvas>
+        <div class="face-status face-no" id="faceStatus">请面对摄像头</div>
+        <div class="cam-hint" id="camHint">自动检测人脸中...</div>
+    </div>
+    <div id="sidePanel">
+        <div class="side-header">
+            <span class="logo">AI试镜舱</span>
+            <span class="store" th:text="${store?.storeName ?: 'LensCabin'}">门店</span>
+        </div>
+        <div class="quota-bar">
+            <span>剩余试戴次数</span>
+            <strong th:text="${quota}">0</strong>
+        </div>
+        <div class="frame-grid" id="frameGrid"></div>
+        <div class="action-bar">
+            <button class="btn-primary" id="btnTakePhoto"><i>📷</i> 拍照</button>
+            <button class="btn-secondary" id="btnTryon" disabled><i>✨</i> 试戴</button>
+        </div>
+    </div>
+</div>
+<div id="resultOverlay">
+    <h3>试戴效果</h3>
+    <img class="result-img" id="resultImage" src="" alt="result">
+    <div class="result-actions">
+        <button class="btn-primary" onclick="document.getElementById('resultOverlay').style.display='none'">继续试戴</button>
+        <button class="btn-secondary" id="btnSaveResult">收藏到我的</button>
+    </div>
+</div>
+
+<script th:inline="javascript">
+var DEVICE_SN = /*[[${device.deviceSn}]]*/'TC-000001';
+var API_BASE = '/api/v1/device';
+var selectedFrame = null;
+var capturedImage = null;
+var faceDetected = false;
+
+// 加载镜架列表
+async function loadFrames() {
+    try {
+        var r = await fetch('/tryon/kiosk/frames?sn=' + DEVICE_SN);
+        var d = await r.json();
+        var grid = document.getElementById('frameGrid');
+        grid.innerHTML = '';
+        if (!d.success || !d.frames) return;
+        d.frames.forEach(function(f) {
+            var card = document.createElement('div');
+            card.className = 'frame-card';
+            card.onclick = function() { selectFrame(f, card); };
+            card.innerHTML = '<div class="thumb">' +
+                (f.image ? '<img src="' + f.image + '" alt="' + f.name + '">' : '<span style="color:#64748b;font-size:12px">无图</span>') +
+                '</div><div class="info"><div class="name">' + f.name + '</div>' +
+                '<div class="meta">' + (f.brand||'') + ' ' + (f.color||'') + '</div></div>';
+            grid.appendChild(card);
+        });
+    } catch(e) { console.error(e); }
+}
+
+function selectFrame(frame, card) {
+    selectedFrame = frame;
+    document.querySelectorAll('.frame-card').forEach(function(c){c.classList.remove('selected')});
+    card.classList.add('selected');
+    document.getElementById('btnTryon').disabled = false;
+    document.getElementById('btnTryon').textContent = '✨ 试戴 ' + frame.name.substring(0, 8);
+}
+
+// 摄像头
+async function startCamera() {
+    try {
+        var stream = await navigator.mediaDevices.getUserMedia({video:{width:1280,height:720,facingMode:'user'}});
+        var video = document.getElementById('video');
+        video.srcObject = stream;
+        video.onloadedmetadata = function() {
+            video.play();
+            document.getElementById('camHint').textContent = '试镜舱就绪 - 站在屏幕前';
+        };
+        startFaceDetection();
+    } catch(e) {
+        document.getElementById('camHint').textContent = '摄像头不可用: ' + e.message;
+    }
+}
+
+// 简易人脸检测（使用canvas分析 + 定时上报）
+function startFaceDetection() {
+    setInterval(function() {
+        var status = document.getElementById('faceStatus');
+        // 模拟：实际应接入MediaPipe FaceMesh
+        if (document.getElementById('video').readyState >= 2) {
+            status.textContent = '已检测到人脸';
+            status.className = 'face-status face-ok';
+            faceDetected = true;
+        }
+    }, 2000);
+}
+
+// 拍照
+document.getElementById('btnTakePhoto').onclick = function() {
+    var video = document.getElementById('video');
+    var canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+    var ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    capturedImage = canvas.toDataURL('image/jpeg', 0.8);
+    document.getElementById('camHint').textContent = '照片已抓取';
+    setTimeout(function(){document.getElementById('camHint').textContent='试镜舱就绪 - 站在屏幕前'}, 2000);
+};
+
+// 试戴
+document.getElementById('btnTryon').onclick = async function() {
+    if (!selectedFrame) return;
+    var btn = document.getElementById('btnTryon');
+    btn.disabled = true;
+    btn.textContent = '处理中...';
+
+    if (!capturedImage) {
+        var video = document.getElementById('video');
+        var canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth || 1280;
+        canvas.height = video.videoHeight || 720;
+        canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+        capturedImage = canvas.toDataURL('image/jpeg', 0.8);
+    }
+
+    // 上报后台
+    try {
+        var r = await fetch(API_BASE + '/tryon', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({
+                deviceSn: DEVICE_SN,
+                frameId: selectedFrame.id,
+                frameName: selectedFrame.name,
+                action: 'TRYON',
+                durationSec: 5,
+                faceData: JSON.stringify({faceDetected: faceDetected})
+            })
+        });
+        var d = await r.json();
+        if (d.success) {
+            // 在当前canvas上叠加镜架图片
+            var canvas = document.getElementById('overlayCanvas');
+            canvas.width = document.getElementById('video').videoWidth || 1280;
+            canvas.height = document.getElementById('video').videoHeight || 720;
+            var ctx = canvas.getContext('2d');
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+
+            if (selectedFrame.image) {
+                var img = new Image();
+                img.onload = function() {
+                    var iw = canvas.width * 0.4;
+                    var ih = iw * (img.height/img.width);
+                    var ix = (canvas.width - iw) / 2;
+                    var iy = canvas.height * 0.2;
+                    ctx.drawImage(img, ix, iy, iw, ih);
+                };
+                img.src = selectedFrame.image;
+            }
+
+            // 显示结果
+            document.getElementById('resultImage').src = capturedImage;
+            document.getElementById('resultOverlay').style.display = 'flex';
+            document.getElementById('camHint').textContent = '试戴成功! 剩余: ' + d.quotaRemaining;
+
+            // 更新额度
+            var quotaEl = document.querySelector('.quota-bar strong');
+            if (quotaEl && d.quotaRemaining >= 0) quotaEl.textContent = d.quotaRemaining;
+        } else {
+            alert(d.message || '试戴失败');
+        }
+    } catch(e) {
+        alert('网络错误: ' + e.message);
+    }
+    capturedImage = null;
+    btn.disabled = false;
+    btn.textContent = '✨ 试戴 ' + (selectedFrame ? selectedFrame.name.substring(0,8) : '');
+};
+
+document.addEventListener('DOMContentLoaded', function() {
+    startCamera();
+    loadFrames();
+});
+
+// 定时心跳
+setInterval(function() {
+    if (DEVICE_SN) {
+        fetch(API_BASE + '/heartbeat', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({deviceSn: DEVICE_SN})
+        }).catch(function(){});
+    }
+}, 30000);
+</script>
+</body>
+</html>

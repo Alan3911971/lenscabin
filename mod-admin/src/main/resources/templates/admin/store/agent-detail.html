@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">Agent详情</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+            <div class="mb-3"><a class="btn btn-sm btn-outline-secondary" th:href="@{/admin/store/agent}"><i class="fas fa-arrow-left me-1"></i>返回任务列表</a></div>
+
+            <!-- 任务信息卡片 -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0"><i class="fas fa-robot me-2 text-primary"></i><span th:text="${task.title}">任务标题</span></h6>
+                    <div>
+                        <span class="badge me-1"
+                              th:classappend="${task.agentType == 'PRODUCT' ? 'bg-info' :
+                                                task.agentType == 'CONTENT' ? 'bg-success' :
+                                                task.agentType == 'VIDEO' ? 'bg-danger' :
+                                                task.agentType == 'MARKETING' ? 'bg-warning text-dark' :
+                                                task.agentType == 'DATA' ? 'bg-primary' :
+                                                task.agentType == 'AFTERSALE' ? 'bg-secondary' : 'bg-light text-dark'}"
+                              th:text="${task.agentType == 'PRODUCT' ? '商品上架' :
+                                        task.agentType == 'CONTENT' ? '内容生成' :
+                                        task.agentType == 'VIDEO' ? '视频创作' :
+                                        task.agentType == 'MARKETING' ? '营销推广' :
+                                        task.agentType == 'DATA' ? '数据分析' :
+                                        task.agentType == 'AFTERSALE' ? '售后处理' : task.agentType}">AGENT</span>
+                        <span class="badge" th:classappend="${task.status == 'COMPLETED' ? 'bg-success' : task.status == 'FAILED' ? 'bg-danger' : 'bg-warning text-dark'}"
+                              th:text="${task.status == 'COMPLETED' ? '已完成' : task.status == 'FAILED' ? '失败' : '处理中'}">STATUS</span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="row small text-muted">
+                        <div class="col-md-3"><strong>Token消耗：</strong><span class="fw-bold text-dark" th:text="${task.tokensUsed}">0</span></div>
+                        <div class="col-md-3"><strong>触发人：</strong><span th:text="${task.triggeredBy}">店员</span></div>
+                        <div class="col-md-3"><strong>执行时间：</strong><span th:text="${#temporals.format(task.startedAt, 'MM-dd HH:mm')}">-</span></div>
+                        <div class="col-md-3"><strong>完成时间：</strong><span th:text="${#temporals.format(task.completedAt, 'MM-dd HH:mm')}">-</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 输入 -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white py-2"><h6 class="mb-0 small fw-bold"><i class="fas fa-quote-left me-1 text-muted"></i>输入</h6></div>
+                <div class="card-body">
+                    <pre class="bg-light p-3 rounded small mb-0" style="max-height:150px;overflow:auto;white-space:pre-wrap" th:text="${task.inputContent}">input...</pre>
+                </div>
+            </div>
+
+            <!-- 输出（结构化展示） -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-2"><h6 class="mb-0 small fw-bold"><i class="fas fa-quote-right me-1 text-muted"></i>输出结果</h6></div>
+                <div class="card-body" id="outputContainer">
+                    <pre class="bg-light p-3 rounded small mb-0" style="max-height:400px;overflow:auto;white-space:pre-wrap" th:text="${task.outputContent}">output...</pre>
+                </div>
+            </div>
+
+            <div th:if="${task.errorMessage}" class="alert alert-danger mt-3 small" th:text="${task.errorMessage}">错误</div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+(function() {
+    var raw = document.querySelector('#outputContainer pre');
+    if (!raw) return;
+    var text = raw.textContent.trim();
+    if (!text) return;
+
+    try {
+        var data = JSON.parse(text);
+        var isJson = typeof data === 'object' && data !== null;
+        if (!isJson) return;
+
+        var agentType = (document.querySelector('[class*="bg-"]') || {}).textContent || '';
+
+        // 通用：将JSON渲染为结构化卡片
+        var html = renderStructured(data, agentType);
+        if (html) {
+            raw.outerHTML = '<div class="structured-output">' + html + '</div>';
+        }
+    } catch(e) {
+        // 非JSON内容，保持原样
+    }
+
+    function renderStructured(obj, type) {
+        if (Array.isArray(obj)) {
+            return '<ul class="list-group list-group-flush small">' +
+                obj.map(function(item) {
+                    return '<li class="list-group-item py-1">' +
+                        (typeof item === 'object' ? renderStructured(item, type) : esc(item)) +
+                        '</li>';
+                }).join('') +
+                '</ul>';
+        }
+
+        if (typeof obj !== 'object') return '<p class="mb-0">' + esc(String(obj)) + '</p>';
+
+        var cards = [];
+        for (var key in obj) {
+            var val = obj[key];
+            var label = labelMap(key);
+
+            if (Array.isArray(val)) {
+                cards.push('<div class="mb-3"><div class="fw-bold small text-muted mb-1">' + label + '</div>' +
+                    '<div class="d-flex flex-wrap gap-1">' +
+                    val.map(function(v) {
+                        return '<span class="badge bg-light text-dark border px-3 py-2">' + esc(String(v)) + '</span>';
+                    }).join('') +
+                    '</div></div>');
+            } else if (typeof val === 'object' && val !== null) {
+                cards.push('<div class="mb-3"><div class="fw-bold small text-muted mb-1">' + label + '</div><div class="ps-2">' + renderStructured(val, type) + '</div></div>');
+            } else if (key === 'content' || key === 'reply') {
+                cards.push('<div class="mb-3"><div class="fw-bold small text-muted mb-1">' + label + '</div><div class="bg-light rounded p-3 small">' + esc(String(val)).replace(/\n/g, '<br>') + '</div></div>');
+            } else if (key === 'script') {
+                cards.push('<div class="mb-3"><div class="fw-bold small text-muted mb-1">' + label + '</div><div class="bg-light rounded p-3 small" style="white-space:pre-wrap">' + esc(String(val)) + '</div></div>');
+            } else {
+                cards.push('<div class="mb-2 row"><div class="col-4 text-muted small">' + label + '</div><div class="col-8"><strong class="small">' + esc(String(val)) + '</strong></div></div>');
+            }
+        }
+        return cards.join('');
+    }
+
+    function labelMap(key) {
+        var map = {
+            title: '标题', description: '描述', content: '正文/话术', summary: '概览',
+            features: '产品卖点', targetUsers: '适用人群', style: '搭配建议',
+            tags: '标签', hashtags: '话题标签',
+            scenes: '分镜场景', script: '口播文案',
+            campaignName: '活动名称', strategy: '策略', channels: '推广渠道',
+            estimatedROI: '预估效果', emailList: '邮件列表',
+            insights: '分析洞察', recommendation: '优化建议',
+            reply: '回复话术', solution: '解决方案', followup: '跟进建议',
+            voiceCall: '语音外呼', voiceTemplate: '语音模板',
+            publishPlatforms: '发布平台', autoPublish: '自动发布',
+            message: '消息', input: '原始输入',
+            executeEmail: '邮件群发'
+        };
+        return map[key] || key;
+    }
+
+    function esc(s) {
+        var div = document.createElement('div');
+        div.textContent = s;
+        return div.innerHTML;
+    }
+})();
+</script>
+</body>
+</html>

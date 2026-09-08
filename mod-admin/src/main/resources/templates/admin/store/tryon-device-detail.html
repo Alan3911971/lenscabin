@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">设备详情</title>
+<link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+<link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+</head>
+<body>
+<div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div>
+<div class="admin-main"><div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+<div class="admin-content">
+<div class="mb-3"><a class="btn btn-sm btn-outline-secondary" th:href="@{/admin/store/tryon}"><i class="fas fa-arrow-left me-1"></i>返回设备列表</a></div>
+
+<div class="row g-3 mb-4">
+<div class="col-md-8">
+<div class="card border-0 shadow-sm"><div class="card-body">
+<h6 class="card-title mb-3"><i class="fas fa-info-circle me-2 text-primary"></i>设备信息</h6>
+<table class="table table-sm mb-0" th:if="${device != null}">
+<tr><td class="text-muted" style="width:120px">SN</td><td class="fw-bold font-monospace" th:text="${device.deviceSn}">TC-XXX</td></tr>
+<tr><td class="text-muted">名称</td><td th:text="${device.deviceName}">名称</td></tr>
+<tr><td class="text-muted">型号</td><td th:text="${device.model}">V1</td></tr>
+<tr><td class="text-muted">位置</td><td th:text="${device.location}">-</td></tr>
+<tr><td class="text-muted">状态</td>
+<td><span class="badge" th:classappend="${device.status == 'ONLINE' ? 'bg-success' : 'bg-secondary'}" th:text="${device.status}">OFFLINE</span></td></tr>
+<tr><td class="text-muted">累计试戴</td><td class="fw-bold" th:text="${device.totalTryonCount}">0</td></tr>
+<tr><td class="text-muted">最后心跳</td><td class="small" th:text="${device.lastHeartbeat}">-</td></tr>
+<tr><td class="text-muted">注册时间</td><td class="small" th:text="${device.registeredAt}">-</td></tr>
+</table>
+<div th:unless="${device != null}" class="text-muted small py-3">设备不存在或已删除</div>
+</div></div></div>
+
+<div class="col-md-4">
+<div class="card border-0 shadow-sm"><div class="card-body text-center">
+<div style="padding:20px;border:2px dashed #e2e8f0;border-radius:12px" th:if="${device != null}">
+<i class="fas fa-qrcode fa-4x text-muted mb-2"></i>
+<div class="fw-bold font-monospace small" th:text="${device.deviceSn}">TC-XXX</div>
+<div class="small text-muted mt-1">扫码启动试戴</div>
+<div class="mt-2"><a class="btn btn-sm btn-primary" th:href="@{'/tryon/kiosk?sn=' + ${device.deviceSn}}" target="_blank"><i class="fas fa-play me-1"></i>启动试戴</a></div>
+</div>
+</div></div></div>
+</div>
+
+<div class="card border-0 shadow-sm"><div class="card-header bg-white"><h6 class="mb-0"><i class="fas fa-history me-2 text-info"></i>试戴记录</h6></div>
+<div class="card-body p-0">
+<table class="table admin-table mb-0">
+<thead><tr><th>#</th><th>时间</th><th>镜框</th><th>来源</th><th>脸型</th><th>结果</th></tr></thead>
+<tbody>
+<tr th:each="r : ${records}">
+<td class="small text-muted" th:text="${r.id}">1</td>
+<td class="small" th:text="${r.createdAt}">2026-07-20</td>
+<td th:text="${r.frameName}">镜框</td>
+<td><span class="badge bg-info" th:text="${r.source}">DEVICE</span></td>
+<td class="small" th:text="${r.faceData ?: '-'}">-</td>
+<td th:if="${r.resultImage != null and !r.resultImage.isEmpty()}"><span class="text-success"><i class="fas fa-check-circle me-1"></i>成功</span></td>
+<td th:unless="${r.resultImage != null and !r.resultImage.isEmpty()}"><span class="text-muted">-</span></td>
+</tr>
+<tr th:unless="${#lists.isEmpty(records)}">
+<td colspan="6" class="text-center text-muted small py-3">共 <span th:text="${#lists.size(records)}">0</span> 条记录</td>
+</tr>
+<tr th:if="${#lists.isEmpty(records)}">
+<td colspan="6" class="text-center text-muted small py-3">暂无试戴记录</td>
+</tr>
+</tbody>
+</table>
+</div></div>
+
+</div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

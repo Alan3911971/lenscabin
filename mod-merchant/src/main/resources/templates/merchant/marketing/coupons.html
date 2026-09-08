@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html xmlns:th='http://www.thymeleaf.org' lang='zh-CN'>
+<head th:replace='~{layout :: head(~{::title})}'>
+  <title th:text='|${pageTitle} - LensCabin|'>?????</title>
+</head>
+<body>
+<div class='merchant-sidebar' th:replace='~{layout :: sidebar}'></div>
+<div class='merchant-main'>
+  <div th:replace='~{layout :: header(${pageTitle})}'></div>
+  <div class='merchant-content'>
+    <div class='card border-0 shadow-sm mb-3'>
+      <div class='card-body'>
+        <form class='row g-2 align-items-end' method='get' th:action='@{/merchant/marketing/coupons}'>
+          <div class='col-md-2'>
+            <label class='form-label small'>?????</label>
+            <select name='type' class='form-select form-select-sm'>
+              <option value=''>??</option>
+              <option value='FULL_REDUCTION' th:selected='${type == &quot;FULL_REDUCTION&quot;}'>???</option>
+              <option value='DISCOUNT' th:selected='${type == &quot;DISCOUNT&quot;}'>???</option>
+              <option value='NO_THRESHOLD' th:selected='${type == &quot;NO_THRESHOLD&quot;}'>???</option>
+              <option value='FREE_SERVICE' th:selected='${type == &quot;FREE_SERVICE&quot;}'>?????</option>
+              <option value='CATEGORY' th:selected='${type == &quot;CATEGORY&quot;}'>?????</option>
+            </select>
+          </div>
+          <div class='col-md-2'>
+            <label class='form-label small'>????</label>
+            <select name='channel' class='form-select form-select-sm'>
+              <option value=''>??</option>
+              <option value='STORE' th:selected='${channel == &quot;STORE&quot;}'>??</option>
+              <option value='ONLINE' th:selected='${channel == &quot;ONLINE&quot;}'>??</option>
+              <option value='ALL' th:selected='${channel == &quot;ALL&quot;}'>???</option>
+            </select>
+          </div>
+          <div class='col-md-2'>
+            <label class='form-label small'>??</label>
+            <select name='status' class='form-select form-select-sm'>
+              <option value=''>??</option>
+              <option value='DRAFT' th:selected='${status == &quot;DRAFT&quot;}'>??</option>
+              <option value='ACTIVE' th:selected='${status == &quot;ACTIVE&quot;}'>???</option>
+              <option value='ENDED' th:selected='${status == &quot;ENDED&quot;}'>???</option>
+              <option value='CANCELLED' th:selected='${status == &quot;CANCELLED&quot;}'>???</option>
+            </select>
+          </div>
+          <div class='col-md-3'>
+            <label class='form-label small'>??</label>
+            <div class='input-group input-group-sm'>
+              <input type='text' name='keyword' class='form-control' placeholder='??/??' th:value='${keyword}'>
+              <button class='btn btn-primary' type='submit'><i class='fas fa-search'></i></button>
+            </div>
+          </div>
+          <div class='col-md-3 text-end'>
+            <button type='submit' class='btn btn-primary btn-sm me-2'><i class='fas fa-filter me-1'></i>??</button>
+            <a th:href='@{/merchant/marketing/coupons}' class='btn btn-outline-secondary btn-sm me-2'>??</a>
+            <button type='button' class='btn btn-success btn-sm' onclick='openCreate()'><i class='fas fa-plus me-1'></i>??</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class='card border-0 shadow-sm'>
+      <div class='card-header bg-white py-3'><h6 class='mb-0'><i class='fas fa-ticket me-2 text-primary'></i>?????</h6></div>
+      <div class='card-body p-0'>
+        <div class='table-responsive'>
+          <table class='table table-hover admin-table mb-0'>
+            <thead>
+              <tr><th>??</th><th>??</th><th>??</th><th>??</th><th>??</th><th>??</th><th>???</th><th>??</th><th>??</th><th>???</th><th>??</th><th>??</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each='c : ${coupons}'>
+                <td class='small font-monospace' th:text='${c.couponNo} ?: &quot;-&quot;'>-</td>
+                <td class='fw-semibold' th:text='${c.title}'>-</td>
+                <td>
+                  <span th:switch='${c.couponType}'>
+                    <span th:case='&quot;FULL_REDUCTION&quot;' class='badge bg-primary'>???</span>
+                    <span th:case='&quot;DISCOUNT&quot;' class='badge bg-success'>???</span>
+                    <span th:case='&quot;NO_THRESHOLD&quot;' class='badge bg-warning text-dark'>???</span>
+                    <span th:case='&quot;FREE_SERVICE&quot;' class='badge bg-info'>????</span>
+                    <span th:case='&quot;CATEGORY&quot;' class='badge bg-secondary'>???</span>
+                    <span th:case='*' class='badge bg-secondary'>-</span>
+                  </span>
+                </td>
+                <td class='text-danger fw-bold' th:text='${c.couponType == &quot;DISCOUNT&quot; ? c.discountRate + &quot; ?&quot; : &quot;?&quot; + c.discountAmount}'>-</td>
+                <td class='small text-muted' th:text='${c.thresholdAmount != null} ? &quot;?&quot; + ${c.thresholdAmount} + &quot;?&quot; : &quot;???&quot;'>-</td>
+                <td th:text='${c.channel}'>-</td>
+                <td th:text='${c.totalQuantity}'>0</td>
+                <td class='text-primary' th:text='${c.issuedQuantity}'>0</td>
+                <td class='text-success' th:text='${c.usedQuantity}'>0</td>
+                <td class='small text-muted' th:text='${c.startTime != null ? #temporals.format(c.startTime,&quot;MM/dd&quot;) + &quot;~&quot; + #temporals.format(c.endTime,&quot;MM/dd&quot;) : &quot;???&quot;}'>-</td>
+                <td th:text='${c.status}'>-</td>
+                <td>
+                  <form th:if='${c.status == &quot;ACTIVE&quot; or c.status == &quot;DRAFT&quot;}' method='post' th:action='@{/merchant/marketing/coupons/toggle/{id}(id=${c.id})}' style='display:inline'>
+                    <button type='submit' class='btn btn-sm btn-outline-warning'>??</button>
+                  </form>
+                </td>
+              </tr>
+              <tr th:if='${#lists.isEmpty(coupons)}'><td colspan='12' class='text-center text-muted py-4'>?????</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div th:replace='~{layout :: scripts}'></div>
+</body>
+</html>

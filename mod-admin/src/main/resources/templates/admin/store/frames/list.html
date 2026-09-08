@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>镜架管理 - LensCabin</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <style>
+        .frame-card { transition: transform 0.2s, box-shadow 0.2s; }
+        .frame-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important; }
+        .frame-thumb { width: 100%; height: 140px; object-fit: cover; border-radius: 8px 8px 0 0; background: #f8f9fa; }
+        .frame-thumb-placeholder { width: 100%; height: 140px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #e9ecef 0%, #dee2e6 100%); border-radius: 8px 8px 0 0; color: #adb5bd; font-size: 2.5rem; }
+        .stock-badge { position: absolute; top: 8px; right: 8px; }
+        .batch-bar { background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 8px 16px; margin-bottom: 16px; display: none; }
+        .batch-bar.show { display: flex; align-items: center; gap: 12px; }
+        .frame-card .card-body { padding: 12px; }
+        .frame-card .card-title { font-size: 0.9rem; font-weight: 600; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .frame-card .card-text { font-size: 0.75rem; color: #6c757d; margin-bottom: 2px; }
+        .frame-price { font-size: 1.1rem; font-weight: 700; color: #0d6efd; }
+        .frame-supply { font-size: 0.75rem; color: #6c757d; text-decoration: line-through; }
+        .filter-chip { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.7rem; margin-right: 4px; }
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('镜架管理')}"></div>
+        <div class="admin-content">
+
+            <!-- 批量操作栏 -->
+            <div class="batch-bar" id="batchBar">
+                <span class="small"><i class="fas fa-check-square me-1"></i>已选 <span id="selectedCount">0</span> 个镜架</span>
+                <form method="post" th:action="@{/admin/store/frames/batch-status}" class="d-inline" id="batchForm">
+                    <input type="hidden" name="ids" id="batchIds">
+                    <input type="hidden" name="status" id="batchStatus">
+                    <button type="button" class="btn btn-sm btn-success" onclick="submitBatch('ACTIVE')"><i class="fas fa-arrow-up me-1"></i>批量上架</button>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="submitBatch('INACTIVE')"><i class="fas fa-arrow-down me-1"></i>批量下架</button>
+                </form>
+                <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" onclick="clearSelection()"><i class="fas fa-times me-1"></i>取消选择</button>
+            </div>
+
+            <!-- 筛选栏 -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body py-2">
+                    <form class="row g-2 align-items-end" method="get" th:action="@{/admin/store/frames}">
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">品牌</label>
+                            <input class="form-control form-control-sm" name="brand" th:value="${brand}" placeholder="品牌名">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">材质</label>
+                            <select class="form-select form-select-sm" name="frameMaterial">
+                                <option value="">全部</option>
+                                <option value="TR90" th:selected="${frameMaterial == 'TR90'}">TR90</option>
+                                <option value="钛合金" th:selected="${frameMaterial == '钛合金'}">钛合金</option>
+                                <option value="板材" th:selected="${frameMaterial == '板材'}">板材</option>
+                                <option value="金属" th:selected="${frameMaterial == '金属'}">金属</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">框型</label>
+                            <select class="form-select form-select-sm" name="frameShape">
+                                <option value="">全部</option>
+                                <option value="圆" th:selected="${frameShape == '圆'}">圆框</option>
+                                <option value="方" th:selected="${frameShape == '方'}">方框</option>
+                                <option value="猫眼" th:selected="${frameShape == '猫眼'}">猫眼</option>
+                                <option value="飞行员" th:selected="${frameShape == '飞行员'}">飞行员</option>
+                            </select>
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label small mb-1">状态</label>
+                            <select class="form-select form-select-sm" name="status">
+                                <option value="">全部</option>
+                                <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">上架</option>
+                                <option value="INACTIVE" th:selected="${status == 'INACTIVE'}">下架</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">价格区间</label>
+                            <div class="input-group input-group-sm">
+                                <input class="form-control" name="minPrice" th:value="${minPrice}" placeholder="最低" type="number" step="0.01">
+                                <span class="input-group-text">-</span>
+                                <input class="form-control" name="maxPrice" th:value="${maxPrice}" placeholder="最高" type="number" step="0.01">
+                            </div>
+                        </div>
+                        <div class="col-md-3 d-flex gap-2">
+                            <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-search me-1"></i>筛选</button>
+                            <a th:href="@{/admin/store/frames}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-redo me-1"></i>重置</a>
+                            <a th:href="@{/admin/store/frames/create}" class="btn btn-sm btn-success ms-auto"><i class="fas fa-plus me-1"></i>新建镜架</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 镜架卡片列表 -->
+            <div class="row g-3" id="frameGrid">
+                <div class="col-md-3" th:each="f : ${frames}">
+                    <div class="card frame-card border-0 shadow-sm h-100">
+                        <div class="position-relative">
+                            <img th:if="${f.mainImage != null and !f.mainImage.isEmpty()}"
+                                 th:src="${f.mainImage}" class="frame-thumb" alt="镜架图">
+                            <div th:if="${f.mainImage == null or f.mainImage.isEmpty()}" class="frame-thumb-placeholder">
+                                <i class="fas fa-glasses"></i>
+                            </div>
+                            <span class="stock-badge badge" th:classappend="${f.stock != null and f.stock <= 3} ? 'bg-danger' : 'bg-success'"
+                                  th:text="${f.stock != null ? f.stock : 0}">0</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="d-flex align-items-start gap-2">
+                                <input type="checkbox" class="form-check-input frame-checkbox" th:value="${f.id}" onchange="updateSelection()">
+                                <div class="flex-grow-1">
+                                    <div class="card-title" th:text="${f.name}">镜架名称</div>
+                                    <div class="card-text">
+                                        <span th:if="${f.brand != null}" class="filter-chip bg-light text-dark" th:text="${f.brand}">品牌</span>
+                                        <span th:if="${f.frameMaterial != null}" class="filter-chip bg-info text-white" th:text="${f.frameMaterial}">材质</span>
+                                        <span th:if="${f.frameShape != null}" class="filter-chip bg-secondary text-white" th:text="${f.frameShape}">框型</span>
+                                    </div>
+                                    <div class="d-flex align-items-baseline gap-2 mt-1">
+                                        <span class="frame-price" th:text="${f.retailPrice != null ? '¥' + #numbers.formatDecimal(f.retailPrice, 1, 2) : '-'}">¥999</span>
+                                        <span class="frame-supply" th:if="${f.supplyPrice != null}" th:text="${'供货 ¥' + #numbers.formatDecimal(f.supplyPrice, 1, 2)}">供货 ¥500</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="d-flex gap-1 mt-2">
+                                <span class="badge" th:classappend="${f.status == 'ACTIVE'} ? 'bg-success' : 'bg-secondary'"
+                                      th:text="${f.status == 'ACTIVE' ? '上架' : '下架'}">上架</span>
+                                <span th:if="${f.aiTryon}" class="badge bg-primary"><i class="fas fa-magic me-1"></i>AI试戴</span>
+                                <div class="ms-auto">
+                                    <a class="btn btn-sm btn-outline-primary" title="编辑" th:href="@{/admin/store/frames/edit/{id}(id=${f.id})}"><i class="fas fa-edit"></i></a>
+                                    <form method="post" th:action="@{/admin/store/frames/delete/{id}(id=${f.id})}" class="d-inline" onsubmit="return confirm('确认删除该镜架?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="删除"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 空状态 -->
+            <div class="card border-0 shadow-sm" th:if="${#lists.isEmpty(frames)}">
+                <div class="card-body text-center py-5">
+                    <i class="fas fa-glasses fa-3x text-muted mb-3 d-block"></i>
+                    <h6 class="text-muted">暂无镜架</h6>
+                    <p class="text-muted small">点击右上角「新建镜架」添加商品</p>
+                    <a th:href="@{/admin/store/frames/create}" class="btn btn-sm btn-primary"><i class="fas fa-plus me-1"></i>新建镜架</a>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+    function updateSelection() {
+        const checked = document.querySelectorAll('.frame-checkbox:checked');
+        const bar = document.getElementById('batchBar');
+        document.getElementById('selectedCount').textContent = checked.length;
+        if (checked.length > 0) {
+            bar.classList.add('show');
+        } else {
+            bar.classList.remove('show');
+        }
+    }
+    function submitBatch(status) {
+        const checked = document.querySelectorAll('.frame-checkbox:checked');
+        const ids = Array.from(checked).map(c => c.value);
+        if (ids.length === 0) { alert('请先选择镜架'); return; }
+        document.getElementById('batchIds').value = ids.join(',');
+        document.getElementById('batchStatus').value = status;
+        document.getElementById('batchForm').submit();
+    }
+    function clearSelection() {
+        document.querySelectorAll('.frame-checkbox').forEach(c => c.checked = false);
+        updateSelection();
+    }
+</script>
+</body>
+</html>

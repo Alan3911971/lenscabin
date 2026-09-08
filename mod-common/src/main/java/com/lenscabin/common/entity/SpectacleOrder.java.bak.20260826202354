@@ -1,0 +1,134 @@
+package com.lenscabin.common.entity;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+@Data
+@Entity
+@Table(name = "lc_spectacle_order")
+public class SpectacleOrder {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, length = 50, unique = true)
+    private String orderNo;             // 配镜单号
+
+    @Column(nullable = false)
+    private Long storeId;               // 门店ID
+
+    private Long memberId;              // 消费者会员ID
+
+    @Column(length = 50)
+    private String consumerName;        // 消费者姓名
+
+    @Column(length = 20)
+    private String consumerPhone;       // 消费者电话
+
+    private Long frameId;               // 镜架ID
+    @Column(length = 100)
+    private String frameName;           // 镜架名称(快照)
+
+    private Long lensId;                // 镜片ID
+    @Column(length = 100)
+    private String lensName;            // 镜片名称(快照)
+
+    private Long prescriptionId;        // 处方ID
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal framePrice;      // 镜架价格
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal lensPrice;       // 镜片价格
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal processingFee;   // 加工费
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal totalAmount;     // 总价
+
+    @Column(length = 20)
+    private String status;              // PAID / PENDING_PROCESS / PROCESSING / PENDING_DELIVERY / COMPLETED / REFUNDED
+    // PAID=已支付待加工, PENDING_PROCESS=待加工, PROCESSING=加工中, PENDING_DELIVERY=待履约, COMPLETED=已完成, REFUNDED=已退款
+
+    @Column(length = 20)
+    private String processMode;         // STORE_MADE / FACTORY_MADE / NONE
+    // STORE_MADE=门店自制, FACTORY_MADE=总部ERP生产, NONE=成品直接销售
+
+    @Column(length = 20)
+    private String deliveryMode;        // SELF_PICKUP / EXPRESS
+    // SELF_PICKUP=到店自提, EXPRESS=代发快递
+
+    @Column(length = 100)
+    private String expressCompany;      // 快递公司
+
+    @Column(length = 50)
+    private String expressNo;           // 快递单号
+
+    @Column(length = 200)
+    private String receiverName;        // 收件人
+
+    @Column(length = 20)
+    private String receiverPhone;       // 收件电话
+
+    @Column(length = 300)
+    private String receiverAddress;     // 收件地址
+                                        // ARRIVED(已到货) / PICKED_UP(已取镜) / CANCELLED(已取消) / RETURNED(已退货)
+
+    @Column(length = 20)
+    private String paymentMethod;      // WECHAT / ALIPAY / CASH
+
+    @Column(length = 20)
+    private String urgent = "NORMAL";  // NORMAL / URGENT
+
+    @Column(length = 20, unique = true)
+    private String pickupCode;         // 取镜码(6位数字)
+
+    @Column(length = 50)
+    private String pickedUpBy;         // 取镜人
+
+    @Column(length = 20)
+    private String pickupMethod;       // CODE_SCAN / PHONE / ID_CARD
+
+    private Long staffId;               // 开单店员ID
+    private String staffName;           // 开单店员姓名
+
+    @Column(columnDefinition = "TEXT")
+    private String notes;               // 备注
+
+    private LocalDateTime submittedAt;   // 提交商家时间
+    private LocalDateTime arrivedAt;     // 到店时间
+    private LocalDateTime pickedUpAt;    // 取镜时间
+    private LocalDateTime arriveNotifyAt; // 到货/逾期通知最后发送时间(PH1-20, 幂等去重)
+    private LocalDateTime createdAt = LocalDateTime.now();
+    private LocalDateTime updatedAt = LocalDateTime.now();
+    // ===== Phase 2: 导购订单扩展字段 =====
+    @Column(length = 20)
+    private String orderSource;         // TRYON_CONVERT / WALK_IN / ONLINE / CHANNEL
+
+    private Long guideId;               // 归属导购ID
+
+    private Long tryonRecordId;         // 关联试戴记录(试戴转化时)
+
+    @Column(length = 20)
+    private String channelType;         // STORE / ONLINE / THIRD_PARTY
+
+    private Long blindBoxId;            // 关联盲盒活动
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal blindBoxDiscount; // 盲盒优惠金额
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal actualPayAmount;  // 实付金额
+
+    private LocalDateTime payTime;       // 支付时间
+
+    @Column(length = 20)
+    private String orderType;          // GOODS / GROUP_BUY / FLASH_SALE / FISSION
+
+
+    @PreUpdate
+    public void preUpdate() { this.updatedAt = LocalDateTime.now(); }
+}

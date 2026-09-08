@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>日结对账 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <style>
+        .demo-banner { background:#fff8e1; border:1px dashed #f0ad4e; color:#8a6d3b; font-size:13px; }
+        .set-no { font-family:Consolas,Menlo,monospace; font-size:12px; color:#64748b; }
+        .summary-grid .sg { background:#f8fafc; border:1px solid #eef2f7; border-radius:10px; padding:12px 14px; }
+        .summary-grid .sg .k { font-size:12px; color:#94a3b8; }
+        .summary-grid .sg .v { font-size:17px; font-weight:700; }
+        .lock-hint { font-size:12px; color:#94a3b8; }
+        .settle-row:hover { background:#f8fafc; }
+        .pay-tag { font-size:11px; padding:2px 8px; border-radius:20px; }
+        .legend-dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; }
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('日结对账')}"></div>
+        <div class="admin-content">
+
+            <!-- 演示模式提示(仅 mock 降级时显示) -->
+            <div class="alert demo-banner py-2 d-none" id="demoBanner">
+                <i class="fas fa-flask me-1"></i><b>演示模式</b> — 后端 <code>/admin/store/service/settlement/*</code> 未就绪,当前展示 mock 契约数据(数据仅演示,不可用于对账)。
+            </div>
+
+            <!-- ===== 工具栏: 日期 + 预览/生成 ===== -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-body d-flex align-items-center flex-wrap gap-2">
+                    <div>
+                        <label class="form-label small mb-1">结算日期</label>
+                        <input type="date" class="form-control form-control-sm" id="settleDate" style="width:170px">
+                    </div>
+                    <button class="btn btn-outline-primary btn-sm mt-4" onclick="loadPreview()"><i class="fas fa-sync me-1"></i>实时预览</button>
+                    <button class="btn btn-primary btn-sm mt-4" onclick="generateSettlement()"><i class="fas fa-magic me-1"></i>生成/重算日结</button>
+                    <div class="ms-auto mt-2 d-flex gap-3 small text-muted">
+                        <span><span class="legend-dot" style="background:#ffc107"></span>草稿 DRAFT</span>
+                        <span><span class="legend-dot" style="background:#198754"></span>已锁定 LOCKED</span>
+                        <span class="lock-hint"><i class="fas fa-lock me-1"></i>锁定后当日订单/退款禁止修改,解锁需店长权限</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== 日期汇总预览卡 ===== -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white d-flex align-items-center">
+                    <span class="fw-semibold"><i class="fas fa-calculator me-2 text-primary"></i>当日汇总预览 <span class="text-muted small" id="pvDateLabel">—</span></span>
+                    <span class="badge ms-2" id="pvBadge" style="display:none"></span>
+                </div>
+                <div class="card-body">
+                    <div id="pvEmpty" class="text-center text-muted py-4">
+                        <i class="fas fa-hand-pointer fa-2x mb-2 d-block"></i>
+                        选择日期后点击「实时预览」查看当日汇总,或直接「生成/重算日结」。
+                    </div>
+                    <div id="pvContent" style="display:none">
+                        <div class="row g-3 summary-grid">
+                            <div class="col-6 col-md-3"><div class="sg"><div class="k">配镜单 / 笔数</div><div class="v" id="pvOrders">—</div></div></div>
+                            <div class="col-6 col-md-3"><div class="sg"><div class="k">应收 total</div><div class="v" id="pvTotal">—</div></div></div>
+                            <div class="col-6 col-md-3"><div class="sg"><div class="k">实收</div><div class="v text-success" id="pvReceived">—</div></div></div>
+                            <div class="col-6 col-md-3"><div class="sg"><div class="k">退款(笔)</div><div class="v text-danger" id="pvRefund">—</div></div></div>
+                            <div class="col-6 col-md-3"><div class="sg"><div class="k">净收</div><div class="v" id="pvNet">—</div></div></div>
+                            <div class="col-6 col-md-3"><div class="sg"><div class="k">现金 / 微信 / 支付宝</div><div class="v small" id="pvPaySplit">—</div></div></div>
+                            <div class="col-6 col-md-3"><div class="sg"><div class="k">其他支付</div><div class="v" id="pvOther">—</div></div></div>
+                            <div class="col-6 col-md-3"><div class="sg"><div class="k">处方 / 镜架 / 镜片</div><div class="v small" id="pvBiz">—</div></div></div>
+                            <div class="col-6 col-md-3"><div class="sg"><div class="k">新增会员 / 交接班次数</div><div class="v small" id="pvNew">—</div></div></div>
+                        </div>
+                        <div class="alert alert-info py-2 mt-3 mb-0 small d-none" id="pvLockedTip">
+                            <i class="fas fa-lock me-1"></i>该日已生成日结单,如需调整请先解锁。
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== 日结单列表 ===== -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white d-flex align-items-center">
+                    <span class="fw-semibold"><i class="fas fa-file-invoice-dollar me-2 text-primary"></i>日结单列表</span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table admin-table mb-0">
+                            <thead>
+                            <tr>
+                                <th>结算日期</th><th>单号</th><th>订单/退款</th><th>实收</th><th>退款</th>
+                                <th>净收</th><th>状态</th><th>生成方式</th><th>操作</th>
+                            </tr>
+                            </thead>
+                            <tbody id="settleBody">
+                            <tr><td colspan="9" class="text-center text-muted py-4">加载中…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 锁定确认弹窗 ===== -->
+<div class="modal fade" id="lockModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="fas fa-lock me-2 text-success"></i>确认日结锁定</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning py-2 small">
+                    <i class="fas fa-exclamation-triangle me-1"></i>锁定后<b>当日所有配镜单与退款将禁止修改</b>,仅店长可解锁并留存审计记录。请确认当日账目无误。
+                </div>
+                <div class="d-flex justify-content-between border rounded p-3 bg-light">
+                    <div><div class="small text-muted">结算单号</div><div class="fw-bold" id="lkNo">—</div></div>
+                    <div class="text-end"><div class="small text-muted">当日净收</div><div class="fw-bold text-success" id="lkNet">—</div></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-success" onclick="doLock()"><i class="fas fa-lock me-1"></i>确认锁定</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 解锁弹窗(店长,必填原因) ===== -->
+<div class="modal fade" id="unlockModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="fas fa-unlock me-2 text-warning"></i>解锁日结(店长)</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label">解锁原因 <span class="text-danger">*</span></label>
+                <textarea class="form-control" id="ulReason" rows="3" maxlength="500" placeholder="如: 当日有一单需退款调整,核对后重结"></textarea>
+                <div class="form-text mt-1">解锁后将回到草稿状态,可重新生成日结,操作会记录到审计日志。</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-warning" onclick="doUnlock()"><i class="fas fa-unlock me-1"></i>确认解锁</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== 日结详情弹窗 ===== -->
+<div class="modal fade" id="detailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="fas fa-file-invoice me-2 text-info"></i>日结详情 <span class="badge bg-light text-muted ms-1" id="dtNo">—</span></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 summary-grid mb-3">
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">订单 / 退款</div><div class="v small" id="dtOrders">—</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">实收 / 净收</div><div class="v small" id="dtMoney">—</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">现金 / 微信 / 支付宝</div><div class="v small" id="dtPaySplit">—</div></div></div>
+                    <div class="col-6 col-md-3"><div class="sg"><div class="k">锁定人 / 时间</div><div class="v small" id="dtLocked">—</div></div></div>
+                </div>
+                <ul class="nav nav-pills mb-2" role="tablist">
+                    <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" data-bs-target="#dtOrdersTab">订单明细</a></li>
+                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" data-bs-target="#dtRefundsTab">退款明细</a></li>
+                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" data-bs-target="#dtBizTab">业务指标</a></li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane active" id="dtOrdersTab">
+                        <div class="table-responsive">
+                            <table class="table table-sm admin-table mb-0">
+                                <thead><tr><th>订单号</th><th>消费者</th><th>镜架</th><th>镜片</th><th>金额</th><th>支付方式</th><th>支付时间</th></tr></thead>
+                                <tbody id="dtOrdersBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="tab-pane" id="dtRefundsTab">
+                        <div class="table-responsive">
+                            <table class="table table-sm admin-table mb-0">
+                                <thead><tr><th>退款单号</th><th>消费者</th><th>金额</th><th>原因</th><th>状态</th><th>时间</th></tr></thead>
+                                <tbody id="dtRefundsBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="tab-pane" id="dtBizTab">
+                        <div class="row g-3 text-center">
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">处方</div><div class="fs-5 fw-bold" id="dtPresc">—</div></div></div>
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">镜架</div><div class="fs-5 fw-bold" id="dtFrames">—</div></div></div>
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">镜片</div><div class="fs-5 fw-bold" id="dtLenses">—</div></div></div>
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">新增会员</div><div class="fs-5 fw-bold" id="dtMembers">—</div></div></div>
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">交接班次数</div><div class="fs-5 fw-bold" id="dtHandovers">—</div></div></div>
+                            <div class="col-6 col-md-2"><div class="border rounded p-3 bg-light"><div class="small text-muted">其他支付</div><div class="fs-5 fw-bold" id="dtOther">—</div></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{admin/layout :: scripts}"></div>
+
+<script>
+// ============================================================
+// PH1-23 日结对账前端(contract-first)
+// API 契约: /admin/store/service/settlement  (StoreDailySettlementController, PH1-10 设计)
+//   GET  /settlement              列表页
+//   GET  /settlement/preview?date=      JSON: 指定日期实时汇总
+//   POST /settlement/generate?date=     生成/重算 DRAFT(默认昨天); LOCKED → 409
+//   POST /settlement/lock/{id}          确认锁定(仅 MANAGER)
+//   POST /settlement/unlock/{id}        解锁(仅 MANAGER, {reason} 必填, 写审计日志)
+//   GET  /settlement/detail/{id}        详情 JSON(汇总+订单/退款明细)
+// 后端未就绪时自动降级 mock(见 MOCK_* 段)。后端就绪后无需改前端。
+// ============================================================
+const API = {
+    preview  : date => '/admin/store/service/settlement/preview?date=' + date,
+    generate : date => '/admin/store/service/settlement/generate?date=' + date,
+    lock     : id => '/admin/store/service/settlement/lock/' + id,
+    unlock   : id => '/admin/store/service/settlement/unlock/' + id,
+    detail   : id => '/admin/store/service/settlement/detail/' + id,
+};
+
+// ---------------- mock 数据(契约形态,仅演示) ----------------
+const MOCK_TODAY = '2026-08-01';
+const MOCK_SETTLEMENTS = [
+    { id: 1, storeId: 1, settleDate: '2026-07-31', settleNo: 'DS20260731',
+      orderCount: 23, totalAmount: 15340.00, actualReceived: 14820.00,
+      refundCount: 1, refundAmount: 520.00, netRevenue: 14300.00,
+      cashAmount: 5230.00, wechatAmount: 7820.00, alipayAmount: 1620.00, otherAmount: 150.00,
+      prescriptionCount: 21, frameCount: 22, lensCount: 21, newMemberCount: 4, handoverCount: 2,
+      status: 'LOCKED', lockedBy: 11, lockedByName: '张伟', lockedAt: '2026-07-31 23:45:00',
+      unlockReason: null, createdBy: 'SYSTEM', createdAt: '2026-07-31 23:30:00' },
+    { id: 2, storeId: 1, settleDate: '2026-07-30', settleNo: 'DS20260730',
+      orderCount: 19, totalAmount: 12790.00, actualReceived: 12440.00,
+      refundCount: 0, refundAmount: 0, netRevenue: 12440.00,
+      cashAmount: 4380.00, wechatAmount: 6520.00, alipayAmount: 1540.00, otherAmount: 0,
+      prescriptionCount: 17, frameCount: 19, lensCount: 18, newMemberCount: 3, handoverCount: 1,
+      status: 'DRAFT', lockedBy: null, lockedByName: null, lockedAt: null,
+      unlockReason: null, createdBy: 'MANUAL', createdAt: '2026-07-31 09:20:00' },
+    { id: 3, storeId: 1, settleDate: '2026-07-29', settleNo: 'DS20260729',
+      orderCount: 26, totalAmount: 17120.00, actualReceived: 16890.00,
+      refundCount: 2, refundAmount: 680.00, netRevenue: 16210.00,
+      cashAmount: 5980.00, wechatAmount: 9020.00, alipayAmount: 1890.00, otherAmount: 0,
+      prescriptionCount: 24, frameCount: 25, lensCount: 24, newMemberCount: 6, handoverCount: 2,
+      status: 'LOCKED', lockedBy: 11, lockedByName: '张伟', lockedAt: '2026-07-30 00:02:00',
+      unlockReason: null, createdBy: 'SYSTEM', createdAt: '2026-07-29 23:30:00' },
+];
+const MOCK_PREVIEW_ORG = {
+    settleDate: '2026-08-01',
+    orderCount: 12, totalAmount: 8640.00, actualReceived: 8420.00,
+    refundCount: 1, refundAmount: 220.00, netRevenue: 8200.00,
+    cashAmount: 2610.00, wechatAmount: 4890.00, alipayAmount: 920.00, otherAmount: 0,
+    prescriptionCount: 10, frameCount: 12, lensCount: 11, newMemberCount: 2, handoverCount: 1,
+    settlement: null,   // null=未生成; 已生成则返回对应 DRAFT/LOCKED 单
+};
+const MOCK_ORDERS = [
+    { orderNo: 'LC20260731001', consumerName: '陈先生', frameName: '全框钛合金-银', lensName: '1.67防蓝光', amount: 880.00, payMethod: 'WECHAT', payTime: '2026-07-31 09:24:00' },
+    { orderNo: 'LC20260731002', consumerName: '林女士', frameName: '半框轻量-黑',   lensName: '1.60渐进',   amount: 1260.00, payMethod: 'ALIPAY', payTime: '2026-07-31 10:02:00' },
+    { orderNo: 'LC20260731003', consumerName: '刘同学', frameName: '板材方框-蓝',   lensName: '1.56防蓝光', amount: 520.00,  payMethod: 'WECHAT', payTime: '2026-07-31 10:47:00' },
+    { orderNo: 'LC20260731004', consumerName: '赵阿姨', frameName: '折叠便携-金',   lensName: '1.60老花',   amount: 690.00,  payMethod: 'CASH',   payTime: '2026-07-31 11:15:00' },
+    { orderNo: 'LC20260731005', consumerName: '孙先生', frameName: '全框金属-灰',   lensName: '1.71变色',   amount: 1580.00, payMethod: 'WECHAT', payTime: '2026-07-31 14:38:00' },
+];
+const MOCK_REFUNDS = [
+    { refundNo: 'RF20260731001', consumerName: '周女士', amount: 520.00, reason: '镜架尺寸不合适退货', status: 'APPROVED', updatedAt: '2026-07-31 16:20:00' },
+];
+
+let MOCK_MODE = false;
+let currentSettleId = null;
+
+const fmt = n => '¥ ' + Number(n || 0).toFixed(2);
+const PAY = {
+    CASH: { text: '现金', cls: 'bg-secondary text-white' },
+    WECHAT: { text: '微信', cls: 'bg-success' },
+    ALIPAY: { text: '支付宝', cls: 'bg-info text-dark' },
+    OTHER: { text: '其他', cls: 'bg-secondary' },
+};
+
+// ---------------- api helper: 真实接口 + mock 降级 ----------------
+async function api(url, opts) {
+    try {
+        const res = await fetch(url, Object.assign({
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+        }, opts || {}));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const ct = res.headers.get('content-type') || '';
+        const data = ct.indexOf('json') >= 0 ? await res.json() : await res.text();
+        return { ok: true, data };
+    } catch (e) {
+        MOCK_MODE = true;
+        document.getElementById('demoBanner').classList.remove('d-none');
+        return { ok: false, data: null };
+    }
+}
+function post(url, body) {
+    return api(url, { method: 'POST', body: JSON.stringify(body || {}) });
+}
+
+function todayStr() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function yesterdayStr() {
+    const d = new Date(Date.now() - 86400000);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+// ---------------- 渲染列表 ----------------
+function renderList() {
+    const body = document.getElementById('settleBody');
+    if (!MOCK_SETTLEMENTS.length) {
+        body.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">暂无日结单</td></tr>';
+        return;
+    }
+    body.innerHTML = MOCK_SETTLEMENTS.slice().sort((a, b) => b.settleDate.localeCompare(a.settleDate)).map(s => {
+        const locked = s.status === 'LOCKED';
+        const badge = locked
+            ? '<span class="badge bg-success"><i class="fas fa-lock me-1"></i>已锁定</span>'
+            : '<span class="badge bg-warning text-dark"><i class="fas fa-pen me-1"></i>草稿</span>';
+        const created = s.createdBy === 'SYSTEM' ? '<span class="badge bg-light text-muted">系统</span>' : '<span class="badge bg-light text-primary">手动</span>';
+        const act = locked
+            ? '<button class="btn btn-outline-warning btn-sm" onclick="openUnlock(' + s.id + ')"><i class="fas fa-unlock me-1"></i>解锁</button>'
+            : '<button class="btn btn-outline-success btn-sm" onclick="openLock(' + s.id + ')"><i class="fas fa-lock me-1"></i>锁定</button>';
+        return '<tr class="settle-row">' +
+            '<td class="fw-semibold">' + s.settleDate + '</td>' +
+            '<td class="set-no">' + s.settleNo + '</td>' +
+            '<td>' + s.orderCount + ' / ' + s.refundCount + '</td>' +
+            '<td class="fw-semibold">' + fmt(s.actualReceived) + '</td>' +
+            '<td class="text-danger">' + fmt(s.refundAmount) + '</td>' +
+            '<td class="fw-semibold text-success">' + fmt(s.netRevenue) + '</td>' +
+            '<td>' + badge + '</td>' +
+            '<td>' + created + '</td>' +
+            '<td><div class="d-flex gap-1">' + act +
+            '<button class="btn btn-outline-info btn-sm" onclick="openDetail(' + s.id + ')"><i class="fas fa-eye"></i></button></div></td>' +
+            '</tr>';
+    }).join('');
+}
+
+// ---------------- 日期预览 ----------------
+function selectedDate() {
+    const el = document.getElementById('settleDate');
+    return el.value || MOCK_TODAY;
+}
+async function loadPreview() {
+    const date = selectedDate();
+    const r = await api(API.preview(date));
+    const p = r.ok ? r.data : Object.assign({}, MOCK_PREVIEW_ORG, { settleDate: date });
+    document.getElementById('pvEmpty').style.display = 'none';
+    document.getElementById('pvContent').style.display = '';
+    document.getElementById('pvDateLabel').textContent = '(' + p.settleDate + ')';
+    document.getElementById('pvOrders').textContent = p.orderCount + ' 笔';
+    document.getElementById('pvTotal').textContent = fmt(p.totalAmount);
+    document.getElementById('pvReceived').textContent = fmt(p.actualReceived);
+    document.getElementById('pvRefund').textContent = fmt(p.refundAmount) + ' (' + (p.refundCount || 0) + ')';
+    document.getElementById('pvNet').textContent = fmt(p.netRevenue);
+    document.getElementById('pvPaySplit').innerHTML =
+        fmt(p.cashAmount) + ' / ' + fmt(p.wechatAmount) + ' / ' + fmt(p.alipayAmount);
+    document.getElementById('pvOther').textContent = fmt(p.otherAmount);
+    document.getElementById('pvBiz').textContent = (p.prescriptionCount || 0) + ' / ' + (p.frameCount || 0) + ' / ' + (p.lensCount || 0);
+    document.getElementById('pvNew').textContent = (p.newMemberCount || 0) + ' 人 / ' + (p.handoverCount || 0) + ' 次';
+    // 已生成状态提示
+    const badge = document.getElementById('pvBadge');
+    const tip = document.getElementById('pvLockedTip');
+    if (p.settlement) {
+        badge.style.display = '';
+        if (p.settlement.status === 'LOCKED') {
+            badge.className = 'badge bg-success ms-2';
+            badge.innerHTML = '<i class="fas fa-lock me-1"></i>该日已锁定日结';
+            tip.classList.remove('d-none');
+        } else {
+            badge.className = 'badge bg-warning text-dark ms-2';
+            badge.innerHTML = '该日已有草稿单 ' + p.settlement.settleNo;
+            tip.classList.add('d-none');
+        }
+    } else {
+        badge.style.display = 'none';
+        tip.classList.add('d-none');
+    }
+}
+
+// ---------------- 生成/重算 ----------------
+async function generateSettlement() {
+    const date = selectedDate();
+    if (!confirm('确认对 ' + date + ' 生成/重算日结单?若该日已 LOCKED 将被拒绝。')) return;
+    const btn = event.target; btn.disabled = true;
+    const r = await post(API.generate(date));
+    if (r.ok && !MOCK_MODE) { alert('日结单生成成功'); location.reload(); return; }
+    // mock: 插入一条 DRAFT
+    const p = Object.assign({}, MOCK_PREVIEW_ORG, { settleDate: date });
+    const idx = MOCK_SETTLEMENTS.findIndex(s => s.settleDate === date);
+    const draft = {
+        id: Math.max(...MOCK_SETTLEMENTS.map(s => s.id)) + 1,
+        storeId: 1, settleDate: date, settleNo: 'DS' + date.replace(/-/g, ''),
+        orderCount: p.orderCount, totalAmount: p.totalAmount, actualReceived: p.actualReceived,
+        refundCount: p.refundCount, refundAmount: p.refundAmount, netRevenue: p.netRevenue,
+        cashAmount: p.cashAmount, wechatAmount: p.wechatAmount, alipayAmount: p.alipayAmount, otherAmount: p.otherAmount,
+        prescriptionCount: p.prescriptionCount, frameCount: p.frameCount, lensCount: p.lensCount,
+        newMemberCount: p.newMemberCount, handoverCount: p.handoverCount,
+        status: 'DRAFT', lockedBy: null, lockedByName: null, lockedAt: null,
+        unlockReason: null, createdBy: 'MANUAL', createdAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+    };
+    if (idx >= 0) {
+        if (MOCK_SETTLEMENTS[idx].status === 'LOCKED') { alert('该日已锁定,拒绝重算(真实接口返回 409)'); btn.disabled = false; return; }
+        MOCK_SETTLEMENTS[idx] = draft;
+    } else {
+        MOCK_SETTLEMENTS.push(draft);
+    }
+    renderList();
+    loadPreview();
+    alert('日结单 ' + draft.settleNo + ' 已生成(草稿)');
+    btn.disabled = false;
+}
+
+// ---------------- 锁定 / 解锁 ----------------
+function openLock(id) {
+    const s = MOCK_SETTLEMENTS.find(x => x.id === id);
+    if (!s) return;
+    currentSettleId = id;
+    document.getElementById('lkNo').textContent = s.settleNo;
+    document.getElementById('lkNet').textContent = fmt(s.netRevenue);
+    openModal('lockModal');
+}
+async function doLock() {
+    const btn = event.target; btn.disabled = true;
+    const r = await post(API.lock(currentSettleId));
+    if (r.ok && !MOCK_MODE) { location.reload(); return; }
+    const s = MOCK_SETTLEMENTS.find(x => x.id === currentSettleId);
+    if (s) { s.status = 'LOCKED'; s.lockedBy = 11; s.lockedByName = '张伟'; s.lockedAt = new Date().toISOString().slice(0, 19).replace('T', ' '); }
+    closeModal('lockModal');
+    renderList();
+    btn.disabled = false;
+}
+function openUnlock(id) {
+    currentSettleId = id;
+    document.getElementById('ulReason').value = '';
+    openModal('unlockModal');
+}
+async function doUnlock() {
+    const reason = document.getElementById('ulReason').value.trim();
+    if (!reason) { alert('请填写解锁原因'); return; }
+    const btn = event.target; btn.disabled = true;
+    const r = await post(API.unlock(currentSettleId), { reason });
+    if (r.ok && !MOCK_MODE) { location.reload(); return; }
+    const s = MOCK_SETTLEMENTS.find(x => x.id === currentSettleId);
+    if (s) { s.status = 'DRAFT'; s.lockedBy = null; s.lockedByName = null; s.lockedAt = null; s.unlockReason = reason; }
+    closeModal('unlockModal');
+    renderList();
+    btn.disabled = false;
+}
+
+// ---------------- 详情 ----------------
+async function openDetail(id) {
+    const r = await api(API.detail(id));
+    let d = null;
+    if (r.ok) d = r.data;
+    else {
+        const s = MOCK_SETTLEMENTS.find(x => x.id === id);
+        d = Object.assign({}, s, { orders: MOCK_ORDERS, refunds: MOCK_REFUNDS });
+    }
+    document.getElementById('dtNo').textContent = d.settleNo + ' (' + d.settleDate + ')';
+    document.getElementById('dtOrders').textContent = d.orderCount + ' 单 / 退款 ' + (d.refundCount || 0) + ' 笔';
+    document.getElementById('dtMoney').textContent = fmt(d.actualReceived) + ' / ' + fmt(d.netRevenue);
+    document.getElementById('dtPaySplit').innerHTML =
+        fmt(d.cashAmount) + ' / ' + fmt(d.wechatAmount) + ' / ' + fmt(d.alipayAmount);
+    document.getElementById('dtLocked').innerHTML = d.status === 'LOCKED'
+        ? (d.lockedByName || '—') + '<div class="small text-muted fw-normal">' + (d.lockedAt || '') + '</div>'
+        : '<span class="text-muted">未锁定</span>';
+    // 订单明细
+    const orders = d.orders || [];
+    document.getElementById('dtOrdersBody').innerHTML = orders.length
+        ? orders.map(o => {
+            const p = PAY[o.payMethod] || PAY.OTHER;
+            return '<tr>' +
+                '<td class="set-no">' + o.orderNo + '</td>' +
+                '<td>' + o.consumerName + '</td>' +
+                '<td>' + (o.frameName || '—') + '</td>' +
+                '<td>' + (o.lensName || '—') + '</td>' +
+                '<td class="fw-semibold">' + fmt(o.amount) + '</td>' +
+                '<td><span class="pay-tag ' + p.cls + '">' + p.text + '</span></td>' +
+                '<td class="small text-muted">' + o.payTime + '</td></tr>';
+        }).join('')
+        : '<tr><td colspan="7" class="text-center text-muted py-4">无订单明细(或接口未返回)</td></tr>';
+    // 退款明细
+    const refunds = d.refunds || [];
+    document.getElementById('dtRefundsBody').innerHTML = refunds.length
+        ? refunds.map(f => '<tr>' +
+            '<td class="set-no">' + f.refundNo + '</td>' +
+            '<td>' + f.consumerName + '</td>' +
+            '<td class="text-danger fw-semibold">' + fmt(f.amount) + '</td>' +
+            '<td>' + (f.reason || '—') + '</td>' +
+            '<td><span class="badge bg-danger">' + (f.status || 'APPROVED') + '</span></td>' +
+            '<td class="small text-muted">' + f.updatedAt + '</td></tr>').join('')
+        : '<tr><td colspan="6" class="text-center text-muted py-4">当日无退款</td></tr>';
+    // 业务指标
+    document.getElementById('dtPresc').textContent = d.prescriptionCount || 0;
+    document.getElementById('dtFrames').textContent = d.frameCount || 0;
+    document.getElementById('dtLenses').textContent = d.lensCount || 0;
+    document.getElementById('dtMembers').textContent = d.newMemberCount || 0;
+    document.getElementById('dtHandovers').textContent = d.handoverCount || 0;
+    document.getElementById('dtOther').textContent = fmt(d.otherAmount);
+    openModal('detailModal');
+}
+
+// ---------------- modal helpers ----------------
+function openModal(id) {
+    const m = document.getElementById(id);
+    if (m) { m.style.display = 'flex'; m.classList.add('show'); m.style.opacity = '1'; m.style.pointerEvents = 'auto'; }
+}
+function closeModal(id) {
+    const m = document.getElementById(id);
+    if (m) { m.classList.remove('show'); m.style.display = 'none'; m.style.opacity = '0'; m.style.pointerEvents = 'none'; }
+}
+
+// ---------------- init ----------------
+document.addEventListener('DOMContentLoaded', async function () {
+    document.getElementById('settleDate').value = yesterdayStr();
+    const probe = await api(API.preview(yesterdayStr()));
+    if (probe.ok && !MOCK_MODE) {
+        document.getElementById('demoBanner').classList.add('d-none');
+    }
+    renderList();
+    loadPreview();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">采购申请</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="mb-0"><i class="fas fa-clipboard-list me-2"></i>采购申请列表</h5>
+                <a class="btn btn-primary" th:href="@{/admin/store/purchase/create}"><i class="fas fa-plus me-1"></i>新建采购申请</a>
+            </div>
+
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>单号</th><th>供应商</th><th>金额</th><th>状态</th><th>付款</th><th>创建时间</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="o : ${orders}">
+                            <td><a th:href="@{/admin/store/purchase/{id}(id=${o.id})}" class="fw-bold" th:text="${o.orderNo}">PO001</a></td>
+                            <td th:text="${o.supplierName}">总部</td>
+                            <td class="text-end fw-bold" th:text="|¥ ${#numbers.formatDecimal(o.totalAmount, 1, 2)}">¥ 0.00</td>
+                            <td>
+                                <span class="badge" th:classappend="${o.status == 'PENDING'} ? 'bg-warning text-dark' : (${o.status == 'IN_PRODUCTION'} ? 'bg-info' : (${o.status == 'SHIPPED'} ? 'bg-primary' : (${o.status == 'RECEIVED'} ? 'bg-success' : (${o.status == 'COMPLETED'} ? 'bg-secondary' : 'bg-danger'))))" th:text="${o.status}">PENDING</span>
+                            </td>
+                            <td>
+                                <span class="badge" th:classappend="${o.paymentStatus == 'UNPAID'} ? 'bg-light text-dark' : (${o.paymentStatus == 'FULL'} ? 'bg-success' : (${o.paymentStatus == 'INSTALLMENT'} ? 'bg-info' : 'bg-danger'))" th:text="${o.paymentStatus}">UNPAID</span>
+                            </td>
+                            <td class="small" th:text="${#temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+                            <td>
+                                <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/purchase/{id}(id=${o.id})}"><i class="fas fa-eye"></i> 查看</a>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(orders)}">
+                            <td colspan="7" class="text-center text-muted py-4">暂无采购申请，点击「新建采购申请」开始</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

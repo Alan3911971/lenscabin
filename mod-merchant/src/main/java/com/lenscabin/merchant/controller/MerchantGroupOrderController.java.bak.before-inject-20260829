@@ -1,0 +1,42 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+/** 商家后台 — 拼团订单 */
+@Controller
+@RequestMapping("/merchant")
+public class MerchantGroupOrderController {
+
+    private final SpectacleOrderRepository orderRepo;
+
+    public MerchantGroupOrderController(SpectacleOrderRepository orderRepo) {
+        this.orderRepo = orderRepo;
+    }
+
+    @GetMapping("/group-buy")
+    public String list(@RequestParam(required = false) String activityType,
+                       @RequestParam(required = false) String status,
+                       @RequestParam(required = false) String customLens,
+                       @RequestParam(required = false) String keyword,
+                       Model model) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        Set<Long> storeIds = factoryId != null
+                ? ((List<com.lenscabin.common.entity.Store>) com.lenscabin.common.repository.StoreRepository.class.cast(null)).findByFactoryId(factoryId).stream().map(com.lenscabin.common.entity.Store::getId).collect(Collectors.toSet())
+                : Collections.emptySet();
+        // TODO: 注入 StoreRepository
+        List<SpectacleOrder> list = orderRepo.findAll().stream()
+                .filter(o -> "GROUP_BUY".equals(o.getOrderType()))
+                .collect(Collectors.toList());
+        model.addAttribute("orders", list);
+        model.addAttribute("pageTitle", "拼团订单");
+        return "group-buy";
+    }
+}

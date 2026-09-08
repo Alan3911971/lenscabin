@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">????</title>
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content">
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body">
+        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/marketing/flash-sales}">
+          <div class="col-md-2">
+            <label class="form-label small">????</label>
+            <select name="seckillType" class="form-select form-select-sm">
+              <option value="">??</option>
+              <option value="GOODS">??</option>
+              <option value="SERVICE">??</option>
+              <option value="LENS">??</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">????</label>
+            <select name="channel" class="form-select form-select-sm">
+              <option value="">??</option>
+              <option value="STORE">??</option>
+              <option value="ONLINE">??</option>
+              <option value="ALL">???</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">??</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="">??</option>
+              <option value="DRAFT">??</option>
+              <option value="ACTIVE">???</option>
+              <option value="ENDED">???</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small">??</label>
+            <div class="input-group input-group-sm">
+              <input type="text" name="keyword" class="form-control" placeholder="????/??">
+              <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+            </div>
+          </div>
+          <div class="col-md-3 text-end">
+            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>??</button>
+            <a th:href="@{/merchant/marketing/flash-sales}" class="btn btn-outline-secondary btn-sm me-2">??</a>
+            <button type="button" class="btn btn-danger btn-sm"><i class="fas fa-plus me-1"></i>????</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-bolt me-2 text-danger"></i>??????</h6></div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0">
+            <thead><tr><th>????</th><th>????</th><th>??</th><th>??</th><th>???</th><th>??</th><th>??</th><th>??</th><th>????</th><th>??</th><th>??</th></tr></thead>
+            <tbody>
+              <tr th:each="s : ${sales}">
+                <td class="small font-monospace" th:text="${s.activityNo} ?: '-'">-</td>
+                <td class="fw-semibold" th:text="${s.productName}">-</td>
+                <td th:switch="${s.seckillType}">
+                  <span th:case="'GOODS'" class="badge bg-primary">??</span>
+                  <span th:case="'SERVICE'" class="badge bg-info">??</span>
+                  <span th:case="'LENS'" class="badge bg-success">??</span>
+                  <span th:case="*" class="badge bg-secondary">-</span>
+                </td>
+                <td class="text-decoration-line-through text-muted" th:text="'?' + ${s.originalPrice}">0</td>
+                <td class="text-danger fw-bold" th:text="'?' + ${s.seckillPrice}">0</td>
+                <td th:text="${s.totalStock}">0</td>
+                <td class="text-success" th:text="${s.soldStock}">0</td>
+                <td th:text="${s.channel}">-</td>
+                <td th:text="${s.supportCustomDegree == 'Y'} ? '?' : '?'">?</td>
+                <td th:switch="${s.status}">
+                  <span th:case="'DRAFT'" class="badge bg-secondary">??</span>
+                  <span th:case="'ACTIVE'" class="badge bg-success">???</span>
+                  <span th:case="'ENDED'" class="badge bg-warning text-dark">???</span>
+                  <span th:case="*" class="badge bg-secondary">-</span>
+                </td>
+                <td>
+                  <form method="post" th:action="@{/merchant/marketing/flash-sales/toggle/{id}(id=${s.id})}" style="display:inline">
+                    <button type="submit" class="btn btn-sm btn-outline-warning">??</button>
+                  </form>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(sales)}"><td colspan="11" class="text-center text-muted py-4">??????</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>
+<div id="flashDrawer" style="display:none;position:fixed;top:0;right:0;bottom:0;left:auto;width:480px;background:#fff;z-index:1050;box-shadow:-4px 0 20px rgba(0,0,0,.15);padding:24px;overflow-y:auto;">
+  <div class="d-flex justify-content-between align-items-center mb-4"><h5 class="mb-0"><i class="fas fa-bolt me-2 text-danger"></i>????</h5><button class="btn-close" onclick="closeFlash()"></button></div>
+  <form method="post" th:action="@{/merchant/marketing/flash-sales/save}">
+    <input type="hidden" name="id" id="flashId">
+    <div class="mb-3"><label class="form-label">????</label><input type="text" name="productName" class="form-control" required></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">??</label><input type="number" step="0.01" name="originalPrice" class="form-control"></div><div class="col-6"><label class="form-label">???</label><input type="number" step="0.01" name="seckillPrice" class="form-control" required></div></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">??</label><select name="seckillType" class="form-select"><option value="GOODS">??</option><option value="SERVICE">??</option><option value="LENS">??</option></select></div><div class="col-6"><label class="form-label">??</label><select name="channel" class="form-select"><option value="ALL">???</option><option value="STORE">??</option><option value="ONLINE">??</option></select></div></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">??</label><input type="number" name="totalStock" class="form-control" value="100"></div><div class="col-6"><label class="form-label">??</label><input type="number" name="limitPerPerson" class="form-control" value="1"></div></div>
+    <div class="mb-3"><label class="form-label">???</label><div class="row g-2"><div class="col-6"><input type="datetime-local" name="startTime" class="form-control"></div><div class="col-6"><input type="datetime-local" name="endTime" class="form-control"></div></div></div>
+    <div class="mb-3"><label class="form-label">??????</label><select name="supportCustomDegree" class="form-select"><option value="N">?</option><option value="Y">?</option></select></div>
+    <div class="mb-3"><label class="form-label">??</label><textarea name="remark" class="form-control" rows="2"></textarea></div>
+    <div class="mb-3"><label class="form-label">??</label><select name="status" class="form-select"><option value="DRAFT">??</option><option value="ACTIVE">????</option></select></div>
+    <div class="d-grid gap-2"><button type="submit" class="btn btn-primary">??</button><button type="button" class="btn btn-outline-secondary" onclick="closeFlash()">??</button></div>
+  </form>
+</div>
+<script>function openCreate(){document.getElementById('flashDrawer').style.display='flex';}function closeFlash(){document.getElementById('flashDrawer').style.display='none';}</script>

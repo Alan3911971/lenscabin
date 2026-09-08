@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>控制台 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <script src="/static/admin/js/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('控制台')}"></div>
+        <div class="admin-content">
+
+            <!-- ============ 门店营业看板 ============ -->
+            <div th:if="${dashboardType == 'store'}" id="storeDash">
+                <!-- 4 指标卡 -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-3 col-sm-6">
+                        <div class="stat-card">
+                            <div class="dash-card-icon blue"><i class="fas fa-yen-sign"></i></div>
+                            <div><div class="stat-label">今日营收</div><div class="stat-value" id="kTodayRevenue">—</div></div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-sm-6">
+                        <div class="stat-card">
+                            <div class="dash-card-icon green"><i class="fas fa-glasses"></i></div>
+                            <div><div class="stat-label">今日配镜</div><div class="stat-value" id="kTodayOrders">—</div></div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-sm-6">
+                        <div class="stat-card">
+                            <div class="dash-card-icon amber"><i class="fas fa-user-plus"></i></div>
+                            <div><div class="stat-label">今日新客</div><div class="stat-value" id="kNewCustomers">—</div></div>
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-sm-6">
+                        <div class="stat-card">
+                            <div class="dash-card-icon sky"><i class="fas fa-box-open"></i></div>
+                            <div><div class="stat-label">待取镜</div><div class="stat-value" id="kAwaitingPickup">—</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 最近订单 + 状态分布 -->
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-header justify-content-between">
+                                <span><i class="fas fa-receipt text-primary me-2"></i>最近订单</span>
+                                <a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/pos/orders}">全部订单 <i class="fas fa-arrow-right ms-1"></i></a>
+                            </div>
+                            <div class="card-body p-0">
+                                <table class="table mb-0">
+                                    <thead><tr><th>订单号</th><th>消费者</th><th>镜架</th><th>镜片</th><th>金额</th><th>状态</th></tr></thead>
+                                    <tbody id="recentOrdersBody">
+                                        <tr><td colspan="6" class="text-center text-muted py-4">加载中…</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header"><i class="fas fa-chart-pie text-success me-2"></i>订单状态</div>
+                            <div class="card-body d-flex align-items-center justify-content-center">
+                                <canvas id="storeStatusChart" height="200"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ SaaS 总览 ============ -->
+            <div th:if="${dashboardType != 'store'}">
+
+            <!-- 待确认充值提醒 -->
+            <div th:if="${pendingPurchases > 0}" class="alert alert-warning d-flex justify-content-between align-items-center shadow-sm mb-3">
+                <span><i class="fas fa-bell me-2"></i><strong th:text="${pendingPurchases}">0</strong> 笔商家充值待确认，合计 <strong>¥<span th:text="${pendingAmount}">0</span></strong></span>
+                <a class="btn btn-sm" style="background:#f59e0b;color:#fff" th:href="@{/admin/quota/purchases}">去确认 <i class="fas fa-arrow-right ms-1"></i></a>
+            </div>
+
+            <!-- 核心指标卡片 -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-3 col-sm-6">
+                    <div class="stat-card">
+                        <div class="dash-card-icon blue"><i class="fas fa-industry"></i></div>
+                        <div><div class="stat-label">商家总数</div><div class="stat-value" th:text="${totalFactories}">0</div></div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <div class="stat-card">
+                        <div class="dash-card-icon green"><i class="fas fa-store"></i></div>
+                        <div><div class="stat-label">门店总数</div><div class="stat-value" th:text="${totalStores}">0</div></div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <div class="stat-card">
+                        <div class="dash-card-icon amber"><i class="fas fa-shopping-cart"></i></div>
+                        <div><div class="stat-label">订单总数</div><div class="stat-value" th:text="${totalOrders}">0</div></div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <div class="stat-card">
+                        <div class="dash-card-icon sky"><i class="fas fa-chart-line"></i></div>
+                        <div><div class="stat-label">总营收</div><div class="stat-value" th:text="'¥' + ${totalRevenue}">¥0</div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 第二行指标 -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-3 col-sm-6">
+                    <div class="stat-card">
+                        <div class="dash-card-icon purple"><i class="fas fa-users"></i></div>
+                        <div><div class="stat-label">会员总数</div><div class="stat-value" th:text="${totalUsers}">0</div></div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <div class="stat-card">
+                        <div class="dash-card-icon rose"><i class="fas fa-box"></i></div>
+                        <div><div class="stat-label">商品总数</div><div class="stat-value" th:text="${totalProducts}">0</div></div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <div class="stat-card">
+                        <div class="dash-card-icon sky"><i class="fas fa-camera"></i></div>
+                        <div><div class="stat-label">图生图额度</div><div class="stat-value" style="font-size:20px" th:text="${tryonUsed}">0</div></div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <div class="stat-card">
+                        <div class="dash-card-icon amber"><i class="fas fa-brain"></i></div>
+                        <div><div class="stat-label">模型Token</div><div class="stat-value" style="font-size:20px" th:text="${modelUsed}">0</div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 图表行 -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-8">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header"><i class="fas fa-chart-bar text-primary me-2"></i>月度订单趋势</div>
+                        <div class="card-body"><canvas id="orderChart" height="200"></canvas></div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header"><i class="fas fa-chart-pie text-success me-2"></i>额度消耗</div>
+                        <div class="card-body d-flex align-items-center justify-content-center">
+                            <canvas id="quotaChart" height="200"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 商家列表 -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header justify-content-between">
+                    <span><i class="fas fa-industry text-primary me-2"></i>商家列表</span>
+                    <div class="d-flex gap-2">
+                        <a class="btn btn-success btn-sm" th:href="@{/admin/quota/recharge}"><i class="fas fa-coins me-1"></i>手动充值</a>
+                        <a class="btn btn-outline-primary btn-sm" th:href="@{/admin/saas/factories}">管理商家 <i class="fas fa-arrow-right ms-1"></i></a>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table mb-0">
+                        <thead><tr><th>名称</th><th>联系人</th><th>电话</th><th>等级</th><th>门店数</th><th>状态</th><th>操作</th></tr></thead>
+                        <tbody>
+                            <tr th:each="f : ${factories}">
+                                <td class="fw-bold" th:text="${f.factoryName}">-</td>
+                                <td th:text="${f.contactPerson}">-</td>
+                                <td th:text="${f.phone}">-</td>
+                                <td><span class="badge badge-info" th:text="${f.level}">-</span></td>
+                                <td th:text="${f.storeCount}">-</td>
+                                <td><span class="badge badge-success" th:text="${f.status}">-</span></td>
+                                <td><a class="btn btn-outline-success btn-sm" th:href="@{/admin/quota/recharge(factoryId=${f.id})}"><i class="fas fa-coins"></i> 充值</a></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            </div><!-- /saas wrapper -->
+        </div>
+    </div>
+</div>
+
+<script th:inline="javascript">
+document.addEventListener('DOMContentLoaded',function(){
+    // === SaaS 图表 ===
+    var oc=document.getElementById('orderChart');
+    if(oc){new Chart(oc.getContext('2d'),{
+        type:'bar',
+        data:{
+            labels:[[${monthLabels}]],
+            datasets:[{label:'订单数',data:[[${monthOrders}]],backgroundColor:'#2563eb',borderRadius:4,borderSkipped:false}]
+        },
+        options:{
+            responsive:true,maintainAspectRatio:true,
+            plugins:{legend:{display:false}},
+            scales:{y:{beginAtZero:true,grid:{color:'#f3f4f6'}},x:{grid:{display:false}}}
+        }
+    })}
+    var qc=document.getElementById('quotaChart');
+    if(qc){new Chart(qc.getContext('2d'),{
+        type:'doughnut',
+        data:{labels:['图生图','模型Token'],datasets:[{data:[<th:block th:text="${tryonUsed}">0</th:block>,<th:block th:text="${modelUsed}">0</th:block>],backgroundColor:['#9333ea','#2563eb'],borderWidth:0}]},
+        options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'bottom',labels:{padding:16,usePointStyle:true}}}}
+    })}
+
+    // === 门店看板 ===
+    var sd=document.getElementById('storeDash');
+    if(sd){
+        var sm={PENDING:'待支付',PENDING_PROCESS:'待加工',PROCESSING:'加工中',PENDING_DELIVERY:'待取镜',SHIPPED:'已发货',ARRIVED:'已到店',COMPLETED:'已完成',PICKED_UP:'已取镜',CANCELLED:'已取消'};
+        var sc={PENDING:'badge-warning',PENDING_PROCESS:'badge-info',PROCESSING:'badge-info',PENDING_DELIVERY:'badge-primary',SHIPPED:'badge-primary',ARRIVED:'badge-success',COMPLETED:'badge-success',PICKED_UP:'badge-secondary',CANCELLED:'badge-danger'};
+        fetch('/admin/dashboard/today',{headers:{Accept:'application/json'}})
+            .then(function(r){return r.json()})
+            .then(function(d){
+                if(d.error){document.getElementById('recentOrdersBody').innerHTML='<tr><td colspan="6" class="text-center text-danger py-4">'+d.error+'</td></tr>';return}
+                document.getElementById('kTodayRevenue').textContent='¥'+(d.todayRevenue||0);
+                document.getElementById('kTodayOrders').textContent=d.todayOrders||0;
+                document.getElementById('kNewCustomers').textContent=d.newCustomers||0;
+                document.getElementById('kAwaitingPickup').textContent=d.awaitingPickup||0;
+                var rows=(d.recentOrders||[]).map(function(o){
+                    var st=o.status||'PENDING';
+                    return '<tr>'+
+                        '<td class="small" style="font-family:monospace">'+(o.orderNo||'-')+'</td>'+
+                        '<td>'+(o.consumerName||'-')+'</td>'+
+                        '<td class="small">'+(o.frameName||'-')+'</td>'+
+                        '<td class="small">'+(o.lensName||'-')+'</td>'+
+                        '<td class="fw-bold">¥'+(o.totalAmount||0)+'</td>'+
+                        '<td><span class="badge '+(sc[st]||'badge-secondary')+'">'+(sm[st]||st)+'</span></td>'+
+                    '</tr>';
+                }).join('');
+                document.getElementById('recentOrdersBody').innerHTML=rows||'<tr><td colspan="6" class="text-center text-muted py-4">今日暂无订单</td></tr>';
+                var counts={};
+                (d.recentOrders||[]).forEach(function(o){var s=o.status||'PENDING';counts[s]=(counts[s]||0)+1});
+                var labels=Object.keys(counts);
+                if(labels.length&&document.getElementById('storeStatusChart')){
+                    var clrs=['#f59e0b','#06b6d4','#3b82f6','#16a34a','#9333ea','#dc2626'];
+                    new Chart(document.getElementById('storeStatusChart').getContext('2d'),{
+                        type:'doughnut',
+                        data:{labels:labels.map(function(s){return sm[s]||s}),datasets:[{data:labels.map(function(s){return counts[s]}),backgroundColor:clrs.slice(0,labels.length),borderWidth:0}]},
+                        options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{position:'bottom',labels:{padding:12,usePointStyle:true,font:{size:11}}}}}
+                    });
+                }
+            })
+            .catch(function(e){
+                document.getElementById('recentOrdersBody').innerHTML='<tr><td colspan="6" class="text-center text-danger py-4">加载失败: '+e.message+'</td></tr>';
+            });
+    }
+});
+</script>
+</body>
+</html>

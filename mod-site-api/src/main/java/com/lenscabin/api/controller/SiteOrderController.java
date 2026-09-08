@@ -1,0 +1,251 @@
+package com.lenscabin.api.controller;
+
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.http.*;
+
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.security.KeyFactory;
+import java.security.PrivateKey;
+import java.security.Signature;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.util.*;
+
+@RestController
+@RequestMapping("/api/v1/public")
+public class SiteOrderController {
+
+    private static long orderSeq = 1000;
+    private final RestTemplate restTemplate = new RestTemplate();
+
+    private static final String WX_APPID = "wx05a588674344ed25";
+    private static final String WX_MCH_ID = "1440071102";
+    private static final String WX_API_KEY = "NanJingweitingwangluokejigaabbxy";
+    private static final String WX_UNIFIED_ORDER_URL = "https://api.mch.weixin.qq.com/pay/unifiedorder";
+
+    private static final String ALIPAY_APP_ID = "2021006180608782";
+    private static final String ALIPAY_GATEWAY = "https://openapi.alipay.com/gateway.do";
+
+    @PostMapping("/orders")
+    public Map<String, Object> createOrder(@RequestBody Map<String, Object> data) {
+        orderSeq++;
+        String orderNo = "LC" + System.currentTimeMillis() + orderSeq;
+        Long orderId = orderSeq;
+        Map<String, Object> result = new HashMap<>();
+        result.put("id", orderId);
+        result.put("order_no", orderNo);
+        result.put("status", "PENDING");
+        result.put("total", data.get("total"));
+        result.put("items", data.get("items"));
+        result.put("recipient", data.get("recipient"));
+        result.put("phone", data.get("phone"));
+        result.put("addr", data.get("addr"));
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("code", 0);
+        resp.put("data", result);
+        resp.put("msg", "success");
+        return resp;
+    }
+
+    @PostMapping("/pay/mock")
+    public Map<String, Object> mockPay(@RequestParam("order_id") Long orderId) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("trade_no", "MOCK" + System.currentTimeMillis());
+        result.put("mock", true);
+        result.put("order_id", orderId);
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("code", 0);
+        resp.put("data", result);
+        resp.put("msg", "success");
+        return resp;
+    }
+
+    @PostMapping("/pay/wechat")
+    public Map<String, Object> wechatPay(@RequestBody Map<String, Object> data) {
+        try {
+            String orderNo = data.get("order_no") != null ? data.get("order_no").toString() : "LC" + System.currentTimeMillis();
+            int totalFee = data.get("total") != null ? Integer.parseInt(data.get("total").toString()) : 1;
+            String nonceStr = generateNonceStr();
+            SortedMap<String, String> params = new TreeMap<>();
+            params.put("appid", WX_APPID);
+            params.put("mch_id", WX_MCH_ID);
+            params.put("nonce_str", nonceStr);
+            params.put("body", "LensCabin-Order-" + orderNo);
+            params.put("out_trade_no", orderNo);
+            params.put("total_fee", String.valueOf(totalFee));
+            params.put("spbill_create_ip", "127.0.0.1");
+            params.put("notify_url", "https://lenscabin.com/api/v1/public/pay/wechat/notify");
+            params.put("trade_type", "NATIVE");
+            params.put("product_id", orderNo);
+            String sign = generateSign(params, WX_API_KEY);
+            params.put("sign", sign);
+            String xml = toXml(params);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_XML);
+            HttpEntity<byte[]> request = new HttpEntity<>(xml.getBytes("UTF-8"), headers);
+            byte[] respBytes = restTemplate.postForObject(WX_UNIFIED_ORDER_URL, request, byte[].class);
+            String response = respBytes != null ? new String(respBytes, "UTF-8") : null;
+            if (response == null) return errorResp("微信支付接口无响应");
+            Map<String, String> resp = parseXml(response);
+            if (!"SUCCESS".equals(resp.get("return_code"))) return errorResp("微信返回错误: " + resp.get("return_msg"));
+            if (!"SUCCESS".equals(resp.get("result_code"))) return errorResp("下单失败: " + resp.get("err_code_des"));
+            String codeUrl = resp.get("code_url");
+            if (codeUrl == null || codeUrl.isEmpty()) return errorResp("未获取到二维码链接");
+            Map<String, Object> result = new HashMap<>();
+            result.put("code_url", codeUrl);
+            result.put("order_no", orderNo);
+            result.put("total_fee", totalFee);
+            Map<String, Object> responseMap = new HashMap<>();
+            responseMap.put("code", 0);
+            responseMap.put("data", result);
+            responseMap.put("msg", "success");
+            return responseMap;
+        } catch (Exception e) {
+            return errorResp("微信支付异常: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/pay/alipay")
+    public Map<String, Object> alipay(@RequestBody Map<String, Object> data) {
+        try {
+            String orderNo = data.get("order_no") != null ? data.get("order_no").toString() : "LC" + System.currentTimeMillis();
+            int totalFee = data.get("total") != null ? Integer.parseInt(data.get("total").toString()) : 1;
+            String totalAmount = String.format("%.2f", totalFee / 100.0);
+            String timestamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
+            String bizContent = "{\"out_trade_no\":\"" + orderNo + "\",\"total_amount\":\"" + totalAmount + "\",\"subject\":\"LensCabin订单\"}";
+            SortedMap<String, String> params = new TreeMap<>();
+            params.put("app_id", ALIPAY_APP_ID);
+            params.put("method", "alipay.trade.precreate");
+            params.put("charset", "utf-8");
+            params.put("sign_type", "RSA2");
+            params.put("timestamp", timestamp);
+            params.put("version", "1.0");
+            params.put("notify_url", "https://lenscabin.com/api/v1/public/pay/alipay/notify");
+            params.put("biz_content", bizContent);
+            String sign = generateAlipaySign(params);
+            params.put("sign", sign);
+            StringBuilder formData = new StringBuilder();
+            for (Map.Entry<String, String> entry : params.entrySet()) {
+                if (formData.length() > 0) formData.append("&");
+                formData.append(entry.getKey()).append("=").append(java.net.URLEncoder.encode(entry.getValue(), "UTF-8"));
+            }
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+            HttpEntity<byte[]> request = new HttpEntity<>(formData.toString().getBytes("UTF-8"), headers);
+            byte[] respBytes = restTemplate.postForObject(ALIPAY_GATEWAY, request, byte[].class);
+            String response = respBytes != null ? new String(respBytes, "UTF-8") : null;
+            if (response == null) return errorResp("支付宝接口无响应");
+            com.fasterxml.jackson.databind.JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response);
+            com.fasterxml.jackson.databind.JsonNode respNode = root.path("alipay_trade_precreate_response");
+            if (!"10000".equals(respNode.path("code").asText())) return errorResp("支付宝失败: " + respNode.path("sub_msg").asText(respNode.path("msg").asText("未知错误")));
+            String qrCode = respNode.path("qr_code").asText();
+            if (qrCode.isEmpty()) return errorResp("未获取到支付宝二维码");
+            Map<String, Object> result = new HashMap<>();
+            result.put("qr_code", qrCode);
+            result.put("order_no", orderNo);
+            result.put("total_amount", totalAmount);
+            Map<String, Object> responseMap = new HashMap<>();
+            responseMap.put("code", 0);
+            responseMap.put("data", result);
+            responseMap.put("msg", "success");
+            return responseMap;
+        } catch (Exception e) {
+            return errorResp("支付宝异常: " + e.getMessage());
+        }
+    }
+
+    @GetMapping("/pay/query")
+    public Map<String, Object> queryPay(@RequestParam("order_no") String orderNo, @RequestParam("type") String type) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("paid", false);
+        result.put("order_no", orderNo);
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("code", 0);
+        resp.put("data", result);
+        return resp;
+    }
+
+    private Map<String, Object> errorResp(String msg) {
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("code", 1);
+        resp.put("msg", msg);
+        return resp;
+    }
+
+    private String generateNonceStr() {
+        String chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        SecureRandom random = new SecureRandom();
+        StringBuilder sb = new StringBuilder(32);
+        for (int i = 0; i < 32; i++) sb.append(chars.charAt(random.nextInt(chars.length())));
+        return sb.toString();
+    }
+
+    private String generateSign(SortedMap<String, String> params, String apiKey) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> entry : params.entrySet()) {
+            if (entry.getValue() != null && !entry.getValue().isEmpty() && !"sign".equals(entry.getKey())) {
+                sb.append(entry.getKey()).append("=").append(entry.getValue()).append("&");
+            }
+        }
+        sb.append("key=").append(apiKey);
+        return md5(sb.toString()).toUpperCase();
+    }
+
+    private String md5(String input) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("MD5");
+            byte[] digest = md.digest(input.getBytes("UTF-8"));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : digest) hex.append(String.format("%02x", b));
+            return hex.toString();
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    private String toXml(Map<String, String> params) {
+        StringBuilder sb = new StringBuilder("<xml>");
+        for (Map.Entry<String, String> entry : params.entrySet()) {
+            sb.append("<").append(entry.getKey()).append(">")
+              .append("<![CDATA[").append(entry.getValue() != null ? entry.getValue() : "").append("]]>")
+              .append("</").append(entry.getKey()).append(">");
+        }
+        sb.append("</xml>");
+        return sb.toString();
+    }
+
+    private Map<String, String> parseXml(String xml) {
+        Map<String, String> result = new HashMap<>();
+        try {
+            javax.xml.parsers.DocumentBuilderFactory factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+            javax.xml.parsers.DocumentBuilder builder = factory.newDocumentBuilder();
+            org.w3c.dom.Document doc = builder.parse(new java.io.ByteArrayInputStream(xml.getBytes("UTF-8")));
+            org.w3c.dom.NodeList nodes = doc.getDocumentElement().getChildNodes();
+            for (int i = 0; i < nodes.getLength(); i++) {
+                org.w3c.dom.Node node = nodes.item(i);
+                if (node.getNodeType() == org.w3c.dom.Node.ELEMENT_NODE) {
+                    result.put(node.getNodeName(), node.getTextContent());
+                }
+            }
+        } catch (Exception e) {}
+        return result;
+    }
+
+    private String generateAlipaySign(SortedMap<String, String> params) throws Exception {
+        String privateKeyStr = "MIIEwAIBADANBgkqhkiG9w0BAQEFAASCBKowggSmAgEAAoIBAQC1bVbA+0Y/MIxdcM1i63kaNnBgcuFaqCjeh2kw8gTpAK5oQKCUzWe5NqTHO6rtUz/dXcPGbjD/WTbWztun8hhD12PNO39V3NsATSYxd7CHgEMmEP/6sLVFUzMVio7ERQmHUtTdZWQWOLTOb8NASVtlOTqHg9M16JZ1yJxgOxHg23Yn499Qe2f2XA8ZumbrIefW1grLKSVOlVG4fTiIBpoS9Qz/CiX5CFr9+k4iIiFD/8wumOpCOMg7kY5WqLbwOuN2rOZofKQfMcAkvEQp3X4VSjKhWtm5DnlT9j0NROwT2B2yafMEIUvmVfDHETVporMvXQmLsPO025b/fLx35BGJAgMBAAECggEBALQ0zp8Q9018o2+Mw/UlfzySJj0m3sB1l2KxjcKYIlht3M6gouAqxoQpyrI6iiUBM8ZlhDhs6y43J0lmXrgKuB9qqi8IkgpvPPinqPApuqZcuFXvPNN9AhDB+1PCNNyu1jAcDmN6ele4K5+BU6dfNfDtTz2bqwc453pGsUzEX5W/tYzeWarxBFfl3yKlaxGZ1t7LJzLtj33dJP5xF/Rc5OHLYHCAIHYJ7Y1csVEeBOq1K2J58TuYb4O9/YCf46TxjRVg9uxCtGfclk1bunGq8ZuRaZhSItxA/j90JtILWINZ5vmxYK+o78ptCgvU+djjdsxQtju7lJ34ox1KhTqmKSECgYEA/QlEvB0S4D0pH4kBqdqgL5TMBffAbP2fbZ79ydqz3RuuV2CgpxP1Pfdp/P6uH45XQO40JZHcku7E5C40WiaNjFmvujHOXRpV2UFK56fPC57m1WkUj2IVEpfX40CAK3UnCKP3MjZ3kafXp03OiPtSvfzSja4peCs6FgW7PfitWzMCgYEAt41ZjRARGiv+BZYNWMUbN5xLHrnYBTGreVZqC4VxWFOdJ/cRTlt8PiAqErpgEWfo06UsqIpxXo+J3hsgD6A45PHU8sa8PltnqO8DN2Te5XWG3RJJREYopW9wKCEztMOeIilgr16pUhgfghm3b2+c4blKk3mqBo8Fg8indz2SgFMCgYEAklmXALpMHZgiPdQPOz9w4LROILGAAUnbuRp5LROqbhtBhdYkdR4s/O8pxSNEcInyW2KqlIQ9sFobVOKIcw/TVLbW1XlTIzRFLQf/m+bJ8K2yUwKY2qlfCMb8HbtDpl72+Z9kLQ2lsIAEUgbFiyLZY3tkCIAQCinuSah8+MXo9lMCgYEAtjruQl9GK26rpo4fuBcQe3h/GAU4E4gJjtCdPc0BB8kTiL8A/oNTaTZzrt48TGuWOrGNEdNI1LG7Fbhmbz0J3zq8yT9HWr1Sv+RzlAZgSP0SpN7nwJHK/twRRLYZ6IghshbUd6eKgQeUGI1BkbAE2BEmmh27EQHjXr/Si06k6SMCgYEArfTJMSyQPG/jv8x32trUw6for/S9erHP0mc12P0Cvhj4iYz0GUNUamb18sauWycQESaQ6H38clavM4pezRAy8h7BmtnNMXgvrr8hiopzt0RuwwAOK8rKU0abyM3eC+AASOYVjrtzChqNsDjDue6cMyr8xSwcxNdJnj56SWEwFO8=";
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> entry : params.entrySet()) {
+            if (entry.getValue() != null && !entry.getValue().isEmpty() && !"sign".equals(entry.getKey())) {
+                sb.append(entry.getKey()).append("=").append(entry.getValue()).append("&");
+            }
+        }
+        if (sb.length() > 0) sb.deleteCharAt(sb.length() - 1);
+        byte[] keyBytes = Base64.getDecoder().decode(privateKeyStr);
+        PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(keyBytes);
+        KeyFactory keyFactory = KeyFactory.getInstance("RSA");
+        PrivateKey privateKey = keyFactory.generatePrivate(keySpec);
+        Signature signature = Signature.getInstance("SHA256withRSA");
+        signature.initSign(privateKey);
+        signature.update(sb.toString().getBytes("UTF-8"));
+        return Base64.getEncoder().encodeToString(signature.sign());
+    }
+}

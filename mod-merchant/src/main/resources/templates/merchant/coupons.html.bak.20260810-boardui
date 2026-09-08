@@ -1,0 +1,31 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content">
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>优惠券</h4><div class="page-desc">门店优惠券配置与发放统计</div></div></div>
+<div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>新建优惠券</h6></div><div class="card-body">
+<form method="post" th:action="@{/merchant/coupons/save}" class="row g-3 align-items-end">
+<div class="col-md-2"><label class="form-label small">标题</label><input type="text" name="title" class="form-control form-control-sm" required></div>
+<div class="col-md-2"><label class="form-label small">类型</label><select name="couponType" class="form-select form-select-sm"><option value="FULL_REDUCTION">满减</option><option value="DISCOUNT">折扣</option><option value="NO_THRESHOLD">无门槛</option></select></div>
+<div class="col-md-2"><label class="form-label small">减免金额</label><input type="number" step="0.01" name="discountAmount" class="form-control form-control-sm"></div>
+<div class="col-md-2"><label class="form-label small">门槛金额</label><input type="number" step="0.01" name="thresholdAmount" class="form-control form-control-sm"></div>
+<div class="col-md-2"><label class="form-label small">每人限领</label><input type="number" name="limitPerPerson" value="1" class="form-control form-control-sm"></div>
+<div class="col-md-2"><label class="form-label small">发放总量</label><input type="number" name="totalQuantity" value="100" class="form-control form-control-sm"></div>
+<div class="col-md-3"><label class="form-label small">开始时间</label><input type="datetime-local" name="startTime" class="form-control form-control-sm"></div>
+<div class="col-md-3"><label class="form-label small">结束时间</label><input type="datetime-local" name="endTime" class="form-control form-control-sm"></div>
+<div class="col-md-2"><button class="btn btn-primary btn-sm w-100"><i class="fas fa-save"></i> 保存</button></div>
+</form></div></div>
+<div class="card border-0 shadow-sm"><div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>标题</th><th>类型</th><th>减免/折扣</th><th>门槛</th><th>已发/总量</th><th>状态</th><th>操作</th></tr></thead>
+<tbody><tr th:each="c : ${coupons}">
+<td th:text="${c.title}">-</td><td th:text="${c.couponType}">-</td>
+<td th:text="${c.discountAmount != null ? c.discountAmount : (c.discountRate != null ? c.discountRate + '折' : '-')}">-</td>
+<td th:text="${c.thresholdAmount ?: '-'}">-</td>
+<td><span th:text="${c.issuedQuantity}">0</span>/<span th:text="${c.totalQuantity}">0</span></td>
+<td><span class="badge" th:classappend="${c.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}" th:text="${c.status}">DRAFT</span></td>
+<td><form method="post" th:action="@{/merchant/coupons/toggle/{id}(id=${c.id})}"><button class="btn btn-sm btn-outline-secondary">切换</button></form></td>
+</tr><tr th:if="${#lists.isEmpty(coupons)}"><td colspan="7" class="text-center text-muted py-4">暂无优惠券</td></tr></tbody>
+</table></div></div></div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

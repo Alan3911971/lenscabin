@@ -1,0 +1,365 @@
+package com.lenscabin.admin.controller;
+
+import com.lenscabin.common.entity.*;
+import com.lenscabin.common.audit.AuditLogger;
+import com.lenscabin.admin.config.SessionUtils;
+import com.lenscabin.common.repository.*;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.time.LocalDateTime;
+import java.util.*;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+@Controller
+@RequestMapping("/admin/saas")
+public class SaasAdminController {
+
+    private final FactoryRepository factoryRepo;
+    private final StoreRepository storeRepo;
+    private final WholesaleQuotaTryonRepository wTryonRepo;
+    private final WholesaleQuotaModelRepository wModelRepo;
+    private final QuotaPurchaseRepository purchaseRepo;
+    private final SysLogRepository sysLogRepo;
+    private final SiteRepository siteRepo;
+    private final SiteUserRepository userRepo;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
+    public SaasAdminController(FactoryRepository factoryRepo,
+                               StoreRepository storeRepo,
+                               WholesaleQuotaTryonRepository wTryonRepo,
+                               WholesaleQuotaModelRepository wModelRepo,
+                               QuotaPurchaseRepository purchaseRepo,
+                               SysLogRepository sysLogRepo,
+                               SiteRepository siteRepo,
+                               SiteUserRepository userRepo) {
+        this.factoryRepo = factoryRepo;
+        this.storeRepo = storeRepo;
+        this.wTryonRepo = wTryonRepo;
+        this.wModelRepo = wModelRepo;
+        this.purchaseRepo = purchaseRepo;
+        this.sysLogRepo = sysLogRepo;
+        this.siteRepo = siteRepo;
+        this.userRepo = userRepo;
+    }
+
+    @GetMapping
+    public String dashboard(Model model) {
+        model.addAttribute("factoryCount", factoryRepo.count());
+        model.addAttribute("storeCount", storeRepo.count());
+        model.addAttribute("purchaseCount", purchaseRepo.count());
+        model.addAttribute("factories", factoryRepo.findAll());
+        model.addAttribute("tryonQuotas", wTryonRepo.findAll());
+        model.addAttribute("modelQuotas", wModelRepo.findAll());
+        model.addAttribute("pageTitle", "SaaS平台");
+        return "admin/saas-dashboard";
+    }
+
+    @GetMapping("/factories")
+    public String factories(Model model) {
+        List<Map<String, Object>> enriched = new ArrayList<>();
+        long activeCount = 0;
+        long totalStores = 0;
+
+        for (Factory f : factoryRepo.findAll()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", f.getId());
+            item.put("factoryName", f.getFactoryName());
+            item.put("contactPerson", f.getContactPerson());
+            item.put("phone", f.getPhone());
+            item.put("level", f.getLevel());
+            item.put("status", f.getStatus());
+            item.put("createdAt", f.getCreatedAt());
+
+            long storeCount = storeRepo.findByFactoryId(f.getId()).size();
+            item.put("storeCount", storeCount);
+            totalStores += storeCount;
+
+            WholesaleQuotaTryon wqt = wTryonRepo.findByFactoryId(f.getId()).orElse(null);
+            item.put("tryonBalance", wqt != null ? wqt.getBalance() : 0);
+
+            WholesaleQuotaModel wqm = wModelRepo.findByFactoryId(f.getId()).orElse(null);
+            item.put("modelBalance", wqm != null ? wqm.getBalance() : 0);
+
+            if ("ACTIVE".equals(f.getStatus())) activeCount++;
+            Site facSite = null;
+            for (Site s : siteRepo.findAll()) {
+                if (f.getId().equals(s.getFactoryId())) { facSite = s; break; }
+            }
+            if (facSite != null) {
+                for (SiteUser u : userRepo.findAll()) {
+                    if (facSite.getId().equals(u.getSiteId()) && "FACTORY_ADMIN".equals(u.getRole())) {
+                        item.put("adminUsername", u.getUsername());
+                        item.put("adminStatus", u.getStatus());
+                        break;
+                    }
+                }
+            }
+            item.put("loginAccount", f.getLoginAccount());
+            item.put("bindDomain", f.getBindDomain());
+            item.put("domainStatus", f.getDomainStatus());
+            enriched.add(item);
+        }
+
+        model.addAttribute("factoryCount", factoryRepo.count());
+        model.addAttribute("activeCount", activeCount);
+        model.addAttribute("totalStores", totalStores);
+        model.addAttribute("factories", enriched);
+        model.addAttribute("pageTitle", "商家管理");
+        return "admin/saas-factories";
+    }
+
+    @PostMapping("/factories/create")
+    public String createFactory(@RequestParam String factoryName,
+                                @RequestParam(required = false) String contactPerson,
+                                @RequestParam(required = false) String phone,
+                                @RequestParam(required = false) String level,
+                                @RequestParam(required = false) String loginAccount,
+                                @RequestParam(required = false) String loginPwd,
+                                @RequestParam(required = false) String bindDomain,
+                                RedirectAttributes ra) {
+        // 1. 校验并构建商家实体
+        if (factoryName == null || factoryName.trim().isEmpty()) { ra.addFlashAttribute("error", "商家名称不能为空"); return "redirect:/admin/saas/factories"; }
+        if (loginAccount != null && !loginAccount.trim().isEmpty() && !loginAccount.trim().matches("^[a-zA-Z0-9_\\-]{3,64}$")) {
+            ra.addFlashAttribute("error", "登录账号仅支持字母数字下划线中划线，3-64位"); return "redirect:/admin/saas/factories";
+        }
+        String domain = bindDomain == null ? "" : bindDomain.trim().toLowerCase();
+        if (!domain.isEmpty() && !isValidDomain(domain)) { ra.addFlashAttribute("error", "绑定域名格式不合法"); return "redirect:/admin/saas/factories"; }
+        if (!domain.isEmpty() && factoryRepo.findByBindDomain(domain).isPresent()) {
+            ra.addFlashAttribute("error", "该域名已被其他商家绑定"); return "redirect:/admin/saas/factories";
+        }
+        String acc = ensureLoginAccount(loginAccount, factoryName, null);
+        if (factoryRepo.findByLoginAccount(acc).isPresent()) { ra.addFlashAttribute("error", "登录账号已被占用"); return "redirect:/admin/saas/factories"; }
+        String pwd = (loginPwd != null && !loginPwd.isBlank()) ? loginPwd : generateRandomPassword(10);
+
+        // 2. 写商家表
+        Factory f = new Factory();
+        f.setFactoryName(factoryName.trim());
+        f.setMerchantName(factoryName.trim());
+        f.setContactPerson(contactPerson);
+        f.setPhone(phone);
+        f.setLevel(level != null ? level : "B");
+        f.setStatus("ACTIVE");
+        f.setCreatedAt(LocalDateTime.now());
+        f.setUpdatedAt(LocalDateTime.now());
+        f.setLoginAccount(acc);
+        f.setLoginPwd(passwordEncoder.encode(pwd));
+        f.setBindDomain(domain.isEmpty() ? null : domain);
+        f.setDomainStatus(domain.isEmpty() ? 0 : 1);
+        factoryRepo.save(f);
+
+        // 3. 同步默认 Site
+        Site site = new Site();
+        site.setSiteName(factoryName);
+        site.setDomain(domain.isEmpty() ? (acc + ".lenscabin.com") : domain);
+        site.setFactoryId(f.getId());
+        site.setStoreId(0L);
+        site.setStatus("ACTIVE");
+        site.setCreatedAt(LocalDateTime.now());
+        site.setUpdatedAt(LocalDateTime.now());
+        siteRepo.save(site);
+
+        // 4. 同步 FACTORY_ADMIN 账号
+        SiteUser admin = new SiteUser();
+        admin.setSiteId(site.getId());
+        admin.setUsername(acc);
+        admin.setPassword(passwordEncoder.encode(pwd));
+        admin.setRole("FACTORY_ADMIN");
+        admin.setStatus("ACTIVE");
+        admin.setPhone(phone);
+        admin.setCreatedAt(LocalDateTime.now());
+        admin.setUpdatedAt(LocalDateTime.now());
+        userRepo.save(admin);
+
+        // 5. 审计
+        AuditLogger.audit(AuditLogger.Module.SAAS, "factory.create",
+                SessionUtils.currentUserId(), SessionUtils.currentUsername(),
+                AuditLogger.Result.SUCCESS, null, "factory", String.valueOf(f.getId()),
+                null, "{\"name\":\"" + factoryName + "\",\"account\":\"" + acc + "\",\"domain\":\"" + (domain.isEmpty()?"":domain) + "\"}");
+
+        ra.addFlashAttribute("generatedAccount", acc);
+        ra.addFlashAttribute("generatedPassword", pwd);
+        ra.addFlashAttribute("generatedDomain", domain.isEmpty() ? null : domain);
+        String msg = "商家创建成功；账号：" + acc + "，初始密码：" + pwd;
+        if (!domain.isEmpty()) msg += "，绑定域名：" + domain;
+        msg += "（请安全交给商家）";
+        ra.addFlashAttribute("success", msg);
+        return "redirect:/admin/saas/factories";
+    }
+
+    private String ensureLoginAccount(String requested, String factoryName, Long factoryId) {
+        if (requested != null && !requested.isBlank()) return requested.trim();
+        String base = (factoryName == null ? "factory" : factoryName).toLowerCase().replaceAll("[^a-z0-9]", "");
+        if (base.isEmpty()) base = "factory";
+        String candidate = base;
+        int n = 1;
+        while (factoryRepo.findByLoginAccount(candidate).isPresent()) { n++; candidate = base + n; }
+        return candidate;
+    }
+
+    private boolean isValidDomain(String d) {
+        if (d == null) return true;
+        d = d.trim();
+        if (d.isEmpty()) return true;
+        java.util.regex.Pattern ptn = java.util.regex.Pattern.compile("^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\\.[a-zA-Z]{2,})+$");
+        return ptn.matcher(d).matches();
+    }
+
+    private String generateRandomPassword(int len) {
+        String chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < len; i++) {
+            sb.append(chars.charAt(rnd.nextInt(chars.length())));
+        }
+        return sb.toString();
+    }
+
+
+    /**
+     * 为已有商家开通/重置商家后台登录账号（FACTORY_ADMIN）。
+     * 若已存在账号则重置密码（随机10位）；不存在则创建。
+     * 2026-08-04 整改：原 SaaS 仅支持新建商家时创建账号，已存在商家无账号入口。
+     */
+    @PostMapping("/factories/{id}/admin/reset")
+    public String resetFactoryAdmin(@PathVariable Long id, RedirectAttributes ra) {
+        Factory f = factoryRepo.findById(id).orElse(null);
+        if (f == null) {
+            ra.addFlashAttribute("error", "商家不存在");
+            return "redirect:/admin/saas/factories";
+        }
+        // 查找该商家已有 Site（factory_id 匹配）
+        java.util.List<Site> sites = new java.util.ArrayList<>();
+        for (Site s : siteRepo.findAll()) {
+            if (id.equals(s.getFactoryId())) sites.add(s);
+        }
+        Long siteId = sites.isEmpty() ? 1L : sites.get(0).getId();
+
+        SiteUser admin = null;
+        for (SiteUser u : userRepo.findAll()) {
+            if (siteId.equals(u.getSiteId()) && "FACTORY_ADMIN".equals(u.getRole())) {
+                admin = u; break;
+            }
+        }
+        String newPwd = generateRandomPassword(10);
+
+        if (admin == null) {
+            admin = new SiteUser();
+            admin.setSiteId(siteId);
+            admin.setUsername("factory_admin_" + f.getId());
+            admin.setRole("FACTORY_ADMIN");
+            admin.setStatus("ACTIVE");
+            admin.setPhone(f.getPhone());
+            admin.setCreatedAt(LocalDateTime.now());
+        }
+        admin.setPassword(passwordEncoder.encode(newPwd));
+        admin.setUpdatedAt(LocalDateTime.now());
+        userRepo.save(admin);
+
+        AuditLogger.audit(AuditLogger.Module.SAAS, "factory.admin.reset",
+                SessionUtils.currentUserId(), SessionUtils.currentUsername(),
+                AuditLogger.Result.SUCCESS, null, "user", String.valueOf(admin.getId()),
+                (int) 0,
+                "{\"factoryId\":\"" + f.getId() + "\",\"siteId\":\"" + siteId
+                + "\",\"username\":\"" + admin.getUsername() + "\"}");
+
+        ra.addFlashAttribute("success",
+                "商家后台账号已" + (admin.getCreatedAt() != null && admin.getId() != null && admin.getUpdatedAt().equals(admin.getCreatedAt()) ? "开通" : "重置") +
+                "！账号：" + admin.getUsername() + "，新密码：" + newPwd + "（请安全转交给商家）");
+        return "redirect:/admin/saas/factories";
+    }
+
+    @PostMapping("/factories/status/{id}")
+    public String toggleFactory(@PathVariable Long id, @RequestParam String status, RedirectAttributes ra) {
+        Factory f = factoryRepo.findById(id).orElse(null);
+        if (f != null) {
+            String oldStatus = f.getStatus();
+            f.setStatus(status);
+            factoryRepo.save(f);
+            AuditLogger.audit(AuditLogger.Module.SAAS, "factory.status",
+                    SessionUtils.currentUserId(), SessionUtils.currentUsername(),
+                    AuditLogger.Result.SUCCESS, null, "factory", String.valueOf(id),
+                    null, "{\"oldStatus\":\"" + oldStatus + "\",\"newStatus\":\"" + status + "\"}");
+        }
+        ra.addFlashAttribute("success", "状态已更新");
+        return "redirect:/admin/saas/factories";
+    }
+
+
+    @PostMapping("/factories/{id}/admin/update-account")
+    public String updateFactoryAccount(@PathVariable Long id,
+                                       @RequestParam String loginAccount,
+                                       RedirectAttributes ra) {
+        Factory f = factoryRepo.findById(id).orElse(null);
+        if (f == null) { ra.addFlashAttribute("error", "商家不存在"); return "redirect:/admin/saas/factories"; }
+        if (loginAccount == null || loginAccount.trim().isEmpty()) { ra.addFlashAttribute("error", "登录账号不能为空"); return "redirect:/admin/saas/factories"; }
+        String acc = loginAccount.trim();
+        if (!acc.matches("^[a-zA-Z0-9_\\-]{3,64}$")) { ra.addFlashAttribute("error", "账号仅支持字母数字下划线中划线，3-64位"); return "redirect:/admin/saas/factories"; }
+        var dup = factoryRepo.findByLoginAccount(acc).orElse(null);
+        if (dup != null && !dup.getId().equals(id)) { ra.addFlashAttribute("error", "账号已被占用"); return "redirect:/admin/saas/factories"; }
+        f.setLoginAccount(acc);
+        factoryRepo.save(f);
+        AuditLogger.audit(AuditLogger.Module.SAAS, "factory.admin.updateAccount",
+                SessionUtils.currentUserId(), SessionUtils.currentUsername(),
+                AuditLogger.Result.SUCCESS, null, "factory", String.valueOf(id), null, null);
+        ra.addFlashAttribute("success", "商家后台登录账号已更新为：" + acc);
+        return "redirect:/admin/saas/factories";
+    }
+
+    @PostMapping("/factories/{id}/admin/update-password")
+    public String updateFactoryPassword(@PathVariable Long id,
+                                        @RequestParam(required = false) String newPassword,
+                                        RedirectAttributes ra) {
+        Factory f = factoryRepo.findById(id).orElse(null);
+        if (f == null) { ra.addFlashAttribute("error", "商家不存在"); return "redirect:/admin/saas/factories"; }
+        String pwd = (newPassword != null && !newPassword.isBlank()) ? newPassword : generateRandomPassword(10);
+        f.setLoginPwd(passwordEncoder.encode(pwd));
+        factoryRepo.save(f);
+        AuditLogger.audit(AuditLogger.Module.SAAS, "factory.admin.updatePassword",
+                SessionUtils.currentUserId(), SessionUtils.currentUsername(),
+                AuditLogger.Result.SUCCESS, null, "factory", String.valueOf(id), null, null);
+        ra.addFlashAttribute("success", "新密码已生成（仅本次显示）：" + pwd);
+        return "redirect:/admin/saas/factories";
+    }
+
+    @PostMapping("/factories/{id}/domain")
+    public String updateFactoryDomain(@PathVariable Long id,
+                                      @RequestParam(required = false) String bindDomain,
+                                      RedirectAttributes ra) {
+        Factory f = factoryRepo.findById(id).orElse(null);
+        if (f == null) { ra.addFlashAttribute("error", "商家不存在"); return "redirect:/admin/saas/factories"; }
+        String domain = bindDomain == null ? "" : bindDomain.trim().toLowerCase();
+        if (domain.isEmpty()) {
+            f.setBindDomain(null); f.setDomainStatus(0);
+        } else {
+            if (!isValidDomain(domain)) { ra.addFlashAttribute("error", "域名格式不合法"); return "redirect:/admin/saas/factories"; }
+            var dup2 = factoryRepo.findByBindDomain(domain).orElse(null);
+            if (dup2 != null && !dup2.getId().equals(id)) { ra.addFlashAttribute("error", "域名已被其他商家绑定"); return "redirect:/admin/saas/factories"; }
+            f.setBindDomain(domain); f.setDomainStatus(1);
+        }
+        factoryRepo.save(f);
+        AuditLogger.audit(AuditLogger.Module.SAAS, "factory.domain.update",
+                SessionUtils.currentUserId(), SessionUtils.currentUsername(),
+                AuditLogger.Result.SUCCESS, null, "factory", String.valueOf(id), null, null);
+        ra.addFlashAttribute("success", domain.isEmpty() ? "已解绑域名" : ("域名已绑定：" + domain));
+        return "redirect:/admin/saas/factories";
+    }
+
+    @GetMapping("/logs")
+    public String logs(@RequestParam(required = false) String module, Model model) {
+        List<SysLog> logs;
+        if (module != null && !module.isEmpty()) {
+            logs = sysLogRepo.findByModuleOrderByCreatedAtDesc(module);
+        } else {
+            logs = sysLogRepo.findAll();
+        }
+        // 只取最近100条
+        if (logs.size() > 100) logs = logs.subList(0, 100);
+        model.addAttribute("logs", logs);
+        model.addAttribute("module", module);
+        model.addAttribute("pageTitle", "操作日志");
+        return "admin/saas-logs";
+    }
+}

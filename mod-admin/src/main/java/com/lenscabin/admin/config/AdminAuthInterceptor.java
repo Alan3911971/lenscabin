@@ -1,0 +1,173 @@
+package com.lenscabin.admin.config;
+
+import com.lenscabin.common.entity.SessionUser;
+import com.lenscabin.common.entity.SiteUser;
+import com.lenscabin.common.repository.SiteUserRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.HandlerInterceptor;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * 统一认证 + 角色鉴权拦截器
+ *
+ * <p>核心修复（2026-08-03）：原版只检查 session，不检查 role，导致 FACTORY_ADMIN/STORE_STAFF
+ * 登录后能访问 SAAS_ADMIN 专属路由（如 /admin/saas/factories）。本拦截器按路径前缀 + role 白名单
+ * 进行二次校验。</p>
+ *
+ * <p>规则表：
+ * <ul>
+ *   <li>公开：/admin/login, /admin/logout, /admin/css, /admin/js, /admin/admin.*</li>
+ *   <li>SAAS_ADMIN：/admin/saas/*, /admin/sites/*, /admin/balance, /admin/categories, /admin/products, /admin/quota, /admin/reviews</li>
+ *   <li>FACTORY_ADMIN+：/admin/dashboard, /admin/store/*（除 staff/create 由 STORE_MANAGER+）</li>
+ *   <li>STORE_MANAGER+：/admin/store/staff/*（员工管理）</li>
+ *   <li>STORE_STAFF/GUIDE/MANAGER 都能进门店具体业务（report/customer/members/...）</li>
+ * </ul>
+ * </p>
+ *
+ * @author Hermes
+ * @since 2026-08-03
+ */
+@Component
+public class AdminAuthInterceptor implements HandlerInterceptor {
+
+    public static final String SESSION_KEY = "session_user";
+
+    private static final Set<String> SAAS_ADMIN_ROLES = new HashSet<>(Arrays.asList(
+            "SAAS_ADMIN", "ADMIN"  // 兼容老账号
+    ));
+
+    private static final Set<String> FACTORY_ADMIN_ROLES = new HashSet<>(Arrays.asList(
+            "SAAS_ADMIN", "ADMIN", "FACTORY_ADMIN"
+    ));
+
+    private static final Set<String> STORE_MANAGER_ROLES = new HashSet<>(Arrays.asList(
+            "SAAS_ADMIN", "ADMIN", "FACTORY_ADMIN", "STORE_MANAGER"
+    ));
+
+    private final SiteUserRepository userRepository;
+
+    public AdminAuthInterceptor(SiteUserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    private static final Set<String> STORE_STAFF_ROLES = new HashSet<>(Arrays.asList(
+            "SAAS_ADMIN", "ADMIN", "FACTORY_ADMIN", "STORE_MANAGER", "STORE_STAFF", "GUIDE"
+    ));
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+        String uri = request.getRequestURI();
+
+        // 公开路由
+        if (uri.equals("/admin/login")
+                || uri.equals("/admin/logout")
+                || uri.startsWith("/admin/admin.")
+                || uri.startsWith("/admin/css")
+                || uri.startsWith("/admin/js")
+                || uri.startsWith("/admin/static")
+                || uri.startsWith("/admin/images")) {
+            return true;
+        }
+
+        HttpSession session = request.getSession(false);
+        Object obj = session != null ? session.getAttribute(SESSION_KEY) : null;
+        if (!(obj instanceof SessionUser)) {
+            response.sendRedirect("/admin/login");
+            return false;
+        }
+
+        SessionUser user = (SessionUser) obj;
+        String role = user.getRole();
+        if (role == null || role.isEmpty()) {
+            response.sendRedirect("/admin/login");
+            return false;
+        }
+
+        // ===== SAAS_ADMIN 专属 =====
+        if (uri.startsWith("/admin/saas")
+                || uri.startsWith("/admin/sites")
+                || uri.startsWith("/admin/agent")
+                || uri.startsWith("/admin/mavis")
+                || uri.equals("/admin/balance")
+                || uri.startsWith("/admin/balance/")
+                || uri.equals("/admin/categories")
+                || uri.startsWith("/admin/categories/")
+                || uri.equals("/admin/products")
+                || uri.startsWith("/admin/products/")
+                || uri.equals("/admin/quota")
+                || uri.startsWith("/admin/quota/")
+                || uri.equals("/admin/reviews")
+                || uri.startsWith("/admin/reviews/")
+                || uri.equals("/admin/users")
+                || uri.startsWith("/admin/users/")) {
+            if (!SAAS_ADMIN_ROLES.contains(role)) {
+                send403(response, "此功能仅限 SAAS 管理员访问");
+                return false;
+            }
+        }
+
+        // ===== 商家后台 dashboard =====
+        else if (uri.startsWith("/admin/dashboard")) {
+            if (!FACTORY_ADMIN_ROLES.contains(role)) {
+                send403(response, "此功能仅限商家管理员访问");
+                return false;
+            }
+        }
+
+        // ===== 员工管理（高权限） =====
+        else if (uri.startsWith("/admin/store/staff")) {
+            if (!STORE_MANAGER_ROLES.contains(role)) {
+                send403(response, "此功能仅限店长及以上访问");
+                return false;
+            }
+        }
+
+        // ===== 门店业务 =====
+        else if (uri.startsWith("/admin/store")) {
+            if (!STORE_STAFF_ROLES.contains(role)) {
+                send403(response, "此功能仅限门店工作人员");
+                return false;
+            }
+        }
+
+        // ===== 默认拒绝 =====
+        else {
+            send403(response, "权限不足");
+            return false;
+        }
+
+        // ===== 强制改密码检查 =====
+        // 必须改密码的账号，除 /admin/store/staff/password 之外，全部跳改密码页
+        String passwordPath = "/admin/store/staff/password";
+        if (!passwordPath.equals(uri) && !uri.equals("/admin/logout")) {
+            try {
+                SiteUser u = userRepository.findById(user.getUserId()).orElse(null);
+                if (u != null && Boolean.TRUE.equals(u.getMustChangePassword())) {
+                    response.sendRedirect(passwordPath + "?reason=must_change");
+                    return false;
+                }
+            } catch (Exception ignored) {}
+        }
+
+        return true;
+    }
+
+    private void send403(HttpServletResponse response, String msg) throws java.io.IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("text/html;charset=UTF-8");
+        String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'>"
+                + "<title>权限不足</title><style>body{font-family:Arial;padding:40px;background:#1e293b;color:#fff}"
+                + ".box{max-width:500px;margin:0 auto;background:#334155;padding:40px;border-radius:12px;text-align:center}"
+                + "h1{color:#f87171}</style></head><body><div class='box'>"
+                + "<h1>🚫 权限不足</h1><p>" + msg + "</p>"
+                + "<p><a href='/admin/dashboard' style='color:#60a5fa'>返回首页</a></p>"
+                + "</div></body></html>";
+        response.getWriter().write(html);
+    }
+}

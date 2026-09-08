@@ -1,0 +1,48 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">商品管理</title></head>
+<body><div th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content">
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h6 class="mb-0 fw-bold"><i class="fas fa-box me-2"></i>商品列表</h6>
+        <div class="d-flex align-items-center gap-2">
+            <a class="btn btn-outline-secondary btn-sm" th:href="@{/merchant/products}">全部</a>
+            <a class="btn btn-outline-primary btn-sm" th:each="pt : ${productTypes}"
+               th:href="@{/merchant/products(type=${pt.key})}"
+               th:text="${pt.value}" th:classappend="${selectedType == pt.key ? ' active' : ''}"></a>
+            <a class="btn btn-primary btn-sm" th:href="@{/merchant/products/create}"><i class="fas fa-plus me-1"></i>新增商品</a>
+        </div>
+    </div>
+    <div class="card-body p-0"><table class="table admin-table mb-0">
+        <thead><tr>
+            <th>ID</th><th>类型</th><th>名称</th><th>品牌</th><th>供货价</th><th>零售价</th><th>库存</th><th>状态</th><th>操作</th>
+        </tr></thead>
+        <tbody>
+        <tr th:if="${#lists.isEmpty(products)}">
+            <td colspan="9" class="text-center text-muted py-4"><i class="fas fa-box-open fa-2x d-block mb-2"></i>暂无商品，点击右上角「新增商品」添加</td>
+        </tr>
+        <tr th:each="p : ${products}">
+            <td th:text="${p.id}">1</td>
+            <td><span class="badge" th:classappend="${p.type == 'FRAME'} ? 'bg-primary' : (${p.type == 'LENS'} ? 'bg-info' : (${p.type == 'SUNGLASSES'} ? 'bg-warning' : 'bg-secondary'))"
+                      th:text="${productTypes[p.type]} ?: ${p.type}">镜架</span></td>
+            <td th:text="${p.name}">商品名</td>
+            <td th:text="${p.brand} ?: '-'">品牌</td>
+            <td th:text="${p.supplyPrice} ?: '-'">0</td>
+            <td th:text="${p.retailPrice} ?: '-'">0</td>
+            <td th:text="${p.stock}">0</td>
+            <td><span class="badge" th:classappend="${p.status == 'ACTIVE'} ? 'bg-success' : 'bg-secondary'"
+                      th:text="${p.status == 'ACTIVE'} ? '在售' : '停售'">在售</span></td>
+            <td class="text-nowrap">
+                <a class="btn btn-sm btn-outline-primary me-1" th:href="@{/merchant/products/edit/{id}(id=${p.id})}"><i class="fas fa-edit"></i></a>
+                <form th:action="@{/merchant/products/delete/{id}(id=${p.id})}" method="post" style="display:inline" onsubmit="return confirm('确认删除此商品?')">
+                    <button class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
+                </form>
+            </td>
+        </tr>
+        </tbody>
+    </table></div>
+</div>
+
+</div></div><div th:replace="~{layout :: scripts}"></div></body></html>

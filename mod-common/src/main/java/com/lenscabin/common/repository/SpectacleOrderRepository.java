@@ -1,0 +1,28 @@
+package com.lenscabin.common.repository;
+
+import com.lenscabin.common.entity.SpectacleOrder;
+import org.springframework.data.jpa.repository.JpaRepository;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+public interface SpectacleOrderRepository extends JpaRepository<SpectacleOrder, Long> {
+    List<SpectacleOrder> findByStoreIdOrderByCreatedAtDesc(Long storeId);
+    List<SpectacleOrder> findByMemberIdOrderByCreatedAtDesc(Long memberId);
+    long countByStoreIdAndStatus(Long storeId, String status);
+    Optional<SpectacleOrder> findByPickupCode(String pickupCode);
+    List<SpectacleOrder> findByStoreIdAndStatusOrderByCreatedAtDesc(Long storeId, String status);
+    List<SpectacleOrder> findByStaffId(Long staffId);
+    List<SpectacleOrder> findByGuideIdOrderByCreatedAtDesc(Long guideId);
+    List<SpectacleOrder> findByStoreIdAndOrderSourceOrderByCreatedAtDesc(Long storeId, String orderSource);
+    List<SpectacleOrder> findByStoreIdAndChannelTypeOrderByCreatedAtDesc(Long storeId, String channelType);
+    long countByGuideIdAndStatus(Long guideId, String status);
+    long countByStoreIdAndOrderSource(Long storeId, String orderSource);
+    List<SpectacleOrder> findByStoreIdAndOrderTypeOrderByCreatedAtDesc(Long storeId, String orderType);
+    long countByStoreIdAndOrderType(Long storeId, String orderType);
+    long countByStoreIdAndChannelType(Long storeId, String channelType);
+    // ===== PH1-21 数据报表 =====
+    List<SpectacleOrder> findByStoreIdAndPayTimeBetween(Long storeId, LocalDateTime start, LocalDateTime end);
+    List<SpectacleOrder> findByStoreIdAndCreatedAtBetween(Long storeId, LocalDateTime start, LocalDateTime end);
+    long countByStoreIdAndOrderSourceAndCreatedAtBetween(Long storeId, String orderSource, LocalDateTime start, LocalDateTime end);
+}

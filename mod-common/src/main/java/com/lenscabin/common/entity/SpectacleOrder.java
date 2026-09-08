@@ -1,0 +1,209 @@
+package com.lenscabin.common.entity;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+@Data
+@Entity
+@Table(name = "lc_spectacle_order")
+public class SpectacleOrder {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, length = 50, unique = true)
+    private String orderNo;
+
+    @Column(nullable = false)
+    private Long storeId;
+
+    private Long memberId;
+
+    @Column(length = 50)
+    private String consumerName;
+
+    @Column(length = 20)
+    private String consumerPhone;
+
+    private Long frameId;
+    @Column(length = 100)
+    private String frameName;
+
+    private Long lensId;
+    @Column(length = 100)
+    private String lensName;
+
+    private Long prescriptionId;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal framePrice;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal lensPrice;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal processingFee;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal totalAmount;
+
+    @Column(length = 20)
+    private String status;
+
+    @Column(length = 20)
+    private String processMode;
+
+    @Column(length = 20)
+    private String deliveryMode;
+
+    @Column(length = 100)
+    private String expressCompany;
+
+    @Column(length = 50)
+    private String expressNo;
+
+    @Column(length = 200)
+    private String receiverName;
+
+    @Column(length = 20)
+    private String receiverPhone;
+
+    @Column(length = 300)
+    private String receiverAddress;
+
+    @Column(length = 20)
+    private String paymentMethod;
+
+    @Column(length = 20)
+    private String urgent = "NORMAL";
+
+    @Column(length = 20, unique = true)
+    private String pickupCode;
+
+    @Column(length = 50)
+    private String pickedUpBy;
+
+    @Column(length = 20)
+    private String pickupMethod;
+
+    private Long staffId;
+    private String staffName;
+
+    @Column(columnDefinition = "TEXT")
+    private String notes;
+
+    private LocalDateTime submittedAt;
+    private LocalDateTime arrivedAt;
+    private LocalDateTime pickedUpAt;
+    private LocalDateTime arriveNotifyAt;
+    private LocalDateTime createdAt = LocalDateTime.now();
+    private LocalDateTime updatedAt = LocalDateTime.now();
+
+    // ===== Phase 2: 导购订单扩展字段 =====
+    @Column(length = 20)
+    private String orderSource;
+
+    private Long guideId;
+
+    private Long tryonRecordId;
+
+    @Column(length = 20)
+    private String channelType;
+
+    private Long blindBoxId;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal blindBoxDiscount;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal actualPayAmount;
+
+    private LocalDateTime payTime;
+
+    @Column(length = 20)
+    private String orderType;
+
+    // ===== Phase 3: 眼镜行业订单扩展字段 =====
+    @Column(length = 20)
+    private String subOrderType;
+
+    @Column(length = 100)
+    private String channelName;
+
+    @Column(length = 20)
+    private String processingStatus;
+
+    private Integer processingProgress = 0;
+
+    @Column(length = 100)
+    private String processingNode;
+
+    @Column(length = 50)
+    private String processorName;
+
+    private LocalDateTime processingStartAt;
+    private LocalDateTime processingEndAt;
+
+    @Column(precision = 6, scale = 2)
+    private BigDecimal leftSph;
+    @Column(precision = 6, scale = 2)
+    private BigDecimal leftCyl;
+    private Integer leftAxis;
+    @Column(precision = 6, scale = 2)
+    private BigDecimal leftPd;
+    @Column(precision = 6, scale = 2)
+    private BigDecimal rightSph;
+    @Column(precision = 6, scale = 2)
+    private BigDecimal rightCyl;
+    private Integer rightAxis;
+    @Column(precision = 6, scale = 2)
+    private BigDecimal rightPd;
+
+    @Column(length = 100)
+    private String lensSpecs;
+
+    @Column(length = 20)
+    private String hasPrescriptionService = "NO";
+
+    // ===== Phase 4: 营销订单扩展字段 =====
+    @Column(length = 20)
+    private String marketingType;         // GROUP_BUY / FLASH_SALE / FISSION / NONE
+
+    @Column(length = 50)
+    private String marketingCode;         // 营销活动编号/团号
+
+    private Long marketingId;             // 营销活动ID
+
+    @Column(length = 100)
+    private String marketingName;         // 活动名称
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal originalAmount;    // 活动前原价
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal discountAmount;    // 活动优惠金额
+
+    @Column(length = 20)
+    private String groupRole;             // OWNER(团长) / MEMBER(团员)
+
+    private Long groupOwnerOrderId;       // 团长订单ID
+
+    private Integer groupRequiredNum;     // 成团所需人数
+
+    private Integer groupCurrentNum;      // 当前成团人数
+
+    @Column(length = 20)
+    private String groupStatus;           // PENDING / SUCCESS / FAILED
+
+    @Column(length = 20)
+    private String fissionLevel;          // 裂变层级
+
+    private LocalDateTime marketingStartAt; // 活动开始时间
+    private LocalDateTime marketingEndAt;   // 活动结束时间
+
+    @Transient private String receiveStatus;  // pending/partial/paid/partial_refund/full_refund
+    @PreUpdate
+    public void preUpdate() { this.updatedAt = LocalDateTime.now(); }
+}

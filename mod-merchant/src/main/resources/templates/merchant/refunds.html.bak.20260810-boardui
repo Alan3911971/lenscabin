@@ -1,0 +1,24 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content">
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>退款管理</h4><div class="page-desc">门店退款/退换申请处理</div></div></div>
+<div class="card border-0 shadow-sm"><div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>订单号</th><th>类型</th><th>原因</th><th>金额</th><th>状态</th><th>拒绝原因</th><th>时间</th><th>操作</th></tr></thead>
+<tbody><tr th:each="r : ${refunds}">
+<td class="small" th:text="${r.orderId}">-</td><td th:text="${r.refundType}">RETURN</td>
+<td class="small" th:text="${r.reason ?: '-'}">-</td><td class="fw-bold" th:text="'¥' + ${r.refundAmount}">-</td>
+<td><span class="badge" th:classappend="${r.status == 'COMPLETED' ? 'bg-success' : (r.status == 'SUBMITTED' ? 'bg-warning' : (r.status == 'APPROVED' ? 'bg-info' : 'bg-secondary'))}" th:text="${r.status}">SUBMITTED</span></td>
+<td class="small text-muted" th:text="${r.rejectReason ?: '-'}">-</td>
+<td class="small text-muted" th:text="${#temporals.format(r.createdAt, 'MM-dd HH:mm')}">-</td>
+<td th:if="${r.status == 'SUBMITTED'}"><div class="d-flex gap-1">
+<form method="post" th:action="@{/merchant/refunds/audit/{id}(id=${r.id})}"><input type="hidden" name="action" value="approve"><button class="btn btn-sm btn-outline-success">通过</button></form>
+<form method="post" th:action="@{/merchant/refunds/audit/{id}(id=${r.id})}"><input type="hidden" name="action" value="reject"><input type="text" name="rejectReason" class="form-control form-control-sm" placeholder="原因" style="width:110px"><button class="btn btn-sm btn-outline-danger">拒绝</button></form>
+</div></td>
+<td th:unless="${r.status == 'SUBMITTED'}" th:if="${r.status == 'APPROVED'}"><form method="post" th:action="@{/merchant/refunds/audit/{id}(id=${r.id})}"><input type="hidden" name="action" value="complete"><button class="btn btn-sm btn-outline-primary">完成退款</button></form></td>
+<td th:unless="${r.status == 'SUBMITTED' or r.status == 'APPROVED'}">-</td>
+</tr><tr th:if="${#lists.isEmpty(refunds)}"><td colspan="8" class="text-center text-muted py-4">暂无退款申请</td></tr></tbody>
+</table></div></div></div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

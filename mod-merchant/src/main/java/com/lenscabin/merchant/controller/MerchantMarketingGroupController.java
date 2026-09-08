@@ -1,0 +1,161 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.common.entity.GroupBuy;
+import com.lenscabin.common.entity.GroupBuyInstance;
+import com.lenscabin.common.repository.GroupBuyInstanceRepository;
+import com.lenscabin.common.repository.GroupBuyRepository;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+
+/** 商家后台 - 拼团活动 + 团管理（营销中心） */
+@Controller
+@RequestMapping("/merchant/marketing")
+public class MerchantMarketingGroupController {
+
+    private final GroupBuyRepository groupRepo;
+    private final GroupBuyInstanceRepository instanceRepo;
+    private final ObjectMapper objectMapper;
+
+    public MerchantMarketingGroupController(GroupBuyRepository groupRepo,
+                                           GroupBuyInstanceRepository instanceRepo,
+                                           ObjectMapper objectMapper) {
+        this.groupRepo = groupRepo;
+        this.instanceRepo = instanceRepo;
+        this.objectMapper = objectMapper;
+    }
+
+    @GetMapping("/group-buys")
+    public String list(@RequestParam(required = false) String groupType,
+                       @RequestParam(required = false) String channel,
+                       @RequestParam(required = false) String status,
+                       @RequestParam(required = false) String keyword,
+                       Model model) {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        List<GroupBuy> list = storeId != null ? groupRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        if (groupType != null && !groupType.isEmpty()) {
+            list = list.stream().filter(g -> groupType.equals(g.getGroupType())).collect(Collectors.toList());
+        }
+        if (channel != null && !channel.isEmpty()) {
+            list = list.stream().filter(g -> channel.equals(g.getChannel())).collect(Collectors.toList());
+        }
+        if (status != null && !status.isEmpty()) {
+            list = list.stream().filter(g -> status.equals(g.getStatus())).collect(Collectors.toList());
+        }
+        if (keyword != null && !keyword.isEmpty()) {
+            String kw = keyword.trim().toLowerCase();
+            list = list.stream().filter(g -> g.getProductName() != null && g.getProductName().toLowerCase().contains(kw)).collect(Collectors.toList());
+        }
+        model.addAttribute("groups", list);
+        model.addAttribute("groupType", groupType);
+        model.addAttribute("channel", channel);
+        model.addAttribute("status", status);
+        model.addAttribute("keyword", keyword);
+        model.addAttribute("pageTitle", "拼团活动");
+        return "marketing/group-buys";
+    }
+
+    @PostMapping("/group-buys/save")
+    public String save(@RequestParam(required = false) Long id,
+                       @RequestParam String productName,
+                       @RequestParam(required = false) BigDecimal originalPrice,
+                       @RequestParam(required = false) BigDecimal groupPrice,
+                       @RequestParam(defaultValue = "NORMAL") String groupType,
+                       @RequestParam(defaultValue = "ALL") String channel,
+                       @RequestParam(defaultValue = "GOODS") String activityType,
+                       @RequestParam(defaultValue = "2") int groupSize,
+                       @RequestParam(defaultValue = "N") String supportCustomLens,
+                       @RequestParam(required = false) String ladderConfig,
+                       @RequestParam(required = false) String startTime,
+                       @RequestParam(required = false) String endTime,
+                       @RequestParam(required = false) String status,
+                       @RequestParam(required = false) String remark,
+                       RedirectAttributes ra) {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        GroupBuy g = id != null ? groupRepo.findById(id).orElse(new GroupBuy()) : new GroupBuy();
+        g.setStoreId(storeId != null ? storeId : 0L);
+        g.setProductName(productName);
+        g.setOriginalPrice(originalPrice);
+        g.setGroupPrice(groupPrice);
+        g.setGroupType(groupType);
+        g.setChannel(channel);
+        g.setActivityType(activityType);
+        g.setGroupSize(groupSize);
+        g.setSupportCustomLens(supportCustomLens);
+        g.setLadderConfig(ladderConfig);
+        g.setStartTime(parseTime(startTime));
+        g.setEndTime(parseTime(endTime));
+        g.setRemark(remark);
+        if (g.getActivityNo() == null) g.setActivityNo("GRP" + System.currentTimeMillis());
+        if (status != null && !status.isEmpty()) g.setStatus(status);
+        else if (g.getStatus() == null) g.setStatus("DRAFT");
+        groupRepo.save(g);
+        ra.addFlashAttribute("success", "拼团活动已保存：" + productName);
+        return "redirect:/merchant/marketing/group-buys";
+    }
+
+    @PostMapping("/group-buys/toggle/{id}")
+    public String toggle(@PathVariable Long id, RedirectAttributes ra) {
+        groupRepo.findById(id).ifPresent(g -> {
+            g.setStatus("ACTIVE".equals(g.getStatus()) ? "DRAFT" : "ACTIVE");
+            groupRepo.save(g);
+        });
+        ra.addFlashAttribute("success", "拼团活动状态已切换");
+        return "redirect:/merchant/marketing/group-buys";
+    }
+
+    @GetMapping("/group-instances")
+    public String instances(@RequestParam(required = false) Long groupBuyId,
+                            @RequestParam(required = false) String status,
+                            Model model) {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        List<GroupBuyInstance> list;
+        if (groupBuyId != null) {
+            list = instanceRepo.findByGroupBuyIdOrderByCreatedAtDesc(groupBuyId);
+        } else {
+            list = storeId != null ? instanceRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        }
+        if (status != null && !status.isEmpty()) {
+            list = list.stream().filter(i -> status.equals(i.getStatus())).collect(Collectors.toList());
+        }
+        model.addAttribute("instances", list);
+        model.addAttribute("groupBuyId", groupBuyId);
+        model.addAttribute("status", status);
+        model.addAttribute("pageTitle", "拼团管理");
+        return "marketing/group-instances";
+    }
+
+    @PostMapping("/group-instances/{id}/force-complete")
+    public String forceComplete(@PathVariable Long id, RedirectAttributes ra) {
+        instanceRepo.findById(id).ifPresent(i -> {
+            i.setStatus("COMPLETED");
+            i.setCompletedAt(LocalDateTime.now());
+            instanceRepo.save(i);
+        });
+        ra.addFlashAttribute("success", "已手动成团");
+        return "redirect:/merchant/marketing/group-instances";
+    }
+
+    @PostMapping("/group-instances/{id}/dissolve")
+    public String dissolve(@PathVariable Long id, RedirectAttributes ra) {
+        instanceRepo.findById(id).ifPresent(i -> {
+            i.setStatus("FAILED");
+            instanceRepo.save(i);
+        });
+        ra.addFlashAttribute("success", "已解散该团");
+        return "redirect:/merchant/marketing/group-instances";
+    }
+
+    private LocalDateTime parseTime(String t) {
+        if (t == null || t.isBlank()) return null;
+        return t.length() == 16 ? LocalDateTime.parse(t + ":00") : LocalDateTime.parse(t);
+    }
+}

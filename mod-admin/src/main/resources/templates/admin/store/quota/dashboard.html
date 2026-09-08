@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title>额度管理</title>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('额度管理')}"></div>
+        <div class="admin-content p-4">
+
+            <!-- 错误提示 -->
+            <div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+
+            <!-- 额度卡片 -->
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h6 class="mb-0"><i class="fas fa-camera me-2 text-primary"></i>AI试戴额度</h6>
+                                <a href="/admin/store/quota/purchase" class="btn btn-sm btn-outline-primary">购买额度</a>
+                            </div>
+                            <div class="row text-center">
+                                <div class="col-4">
+                                    <div class="fs-3 fw-bold text-primary" th:text="${tryon.balance}">0</div>
+                                    <small class="text-muted">剩余次数</small>
+                                </div>
+                                <div class="col-4">
+                                    <div class="fs-3 fw-bold text-success" th:text="${tryon.totalRecharged}">0</div>
+                                    <small class="text-muted">累计充值</small>
+                                </div>
+                                <div class="col-4">
+                                    <div class="fs-3 fw-bold text-warning" th:text="${tryon.totalConsumed}">0</div>
+                                    <small class="text-muted">累计消耗</small>
+                                </div>
+                            </div>
+                            <!-- 余额进度条 -->
+                            <div class="progress mt-3" style="height: 8px;">
+                                <div class="progress-bar"
+                                     th:classappend="${tryon.balance > 100 ? 'bg-success' : (tryon.balance > 20 ? 'bg-warning' : 'bg-danger')}"
+                                     th:style="'width:' + ${tryon.totalRecharged > 0 ? (tryon.balance * 100 / tryon.totalRecharged) : 0} + '%'">
+                                </div>
+                            </div>
+                            <small class="text-muted" th:if="${tryon.balance <= 20 and tryon.balance > 0}">
+                                <i class="fas fa-exclamation-triangle text-warning me-1"></i>余额不足，建议及时充值
+                            </small>
+                            <small class="text-danger" th:if="${tryon.balance == 0}">
+                                <i class="fas fa-times-circle me-1"></i>余额为零，AI试戴功能已暂停
+                            </small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h6 class="mb-0"><i class="fas fa-robot me-2 text-info"></i>模型Token额度</h6>
+                                <a href="/admin/store/quota/purchase" class="btn btn-sm btn-outline-info">购买额度</a>
+                            </div>
+                            <div class="row text-center">
+                                <div class="col-4">
+                                    <div class="fs-3 fw-bold text-info" th:text="${quotaModel.balance}">0</div>
+                                    <small class="text-muted">剩余Token</small>
+                                </div>
+                                <div class="col-4">
+                                    <div class="fs-3 fw-bold text-success" th:text="${quotaModel.totalRecharged}">0</div>
+                                    <small class="text-muted">累计充值</small>
+                                </div>
+                                <div class="col-4">
+                                    <div class="fs-3 fw-bold text-warning" th:text="${quotaModel.totalConsumed}">0</div>
+                                    <small class="text-muted">累计消耗</small>
+                                </div>
+                            </div>
+                            <div class="progress mt-3" style="height: 8px;">
+                                <div class="progress-bar bg-info"
+                                     th:style="'width:' + ${quotaModel.totalRecharged > 0 ? (quotaModel.balance * 100 / quotaModel.totalRecharged) : 0} + '%'">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 消耗记录 -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-transparent">
+                    <h6 class="mb-0"><i class="fas fa-history me-2"></i>近期消耗记录</h6>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>类型</th>
+                                <th>消耗量</th>
+                                <th>来源</th>
+                                <th>备注</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="c : ${consumptions}">
+                                <td th:text="${#temporals.format(c.createdAt, 'MM-dd HH:mm')}"></td>
+                                <td>
+                                    <span class="badge bg-primary" th:if="${c.quotaType == 'TRYON'}">试戴</span>
+                                    <span class="badge bg-info" th:if="${c.quotaType == 'MODEL'}">Token</span>
+                                </td>
+                                <td>
+                                    <span th:if="${c.quotaType == 'TRYON'}" th:text="${c.tryonCount} + '次'"></span>
+                                    <span th:if="${c.quotaType == 'MODEL'}" th:text="${c.modelTokens} + ' token'"></span>
+                                </td>
+                                <td th:text="${c.source}"></td>
+                                <td th:text="${c.remark}" class="text-muted small"></td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(consumptions)}">
+                                <td colspan="5" class="text-center text-muted py-4">暂无消耗记录</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

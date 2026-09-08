@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">交接班</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+            <div class="page-header">
+                <div><h4 style="margin:0;font-size:18px;font-weight:700">交接班管理</h4><div style="font-size:13px;color:#94a3b8;margin-top:2px">门店交接班记录</div></div>
+                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#shiftModal"><i class="fas fa-plus me-1"></i>交接班</button>
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>ID</th><th>班次</th><th>员工</th><th>现金</th><th>POS</th><th>差异</th><th>订单</th><th>备注</th><th>时间</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="s : ${shifts}">
+                            <td th:text="${s.id}">1</td>
+                            <td><span class="badge" th:classappend="${s.shiftType eq 'OPEN' ? 'bg-success' : 'bg-secondary'}" th:text="${s.shiftType}">OPEN</span></td>
+                            <td th:text="${s.staffName}">店员</td>
+                            <td th:text="${s.cashCounted}">0</td>
+                            <td th:text="${s.posTotal}">0</td>
+                            <td class="fw-bold" th:classappend="${s.difference ne 0 ? 'text-danger' : 'text-success'}" th:text="${s.difference}">0</td>
+                            <td th:text="${s.orderCount}">0</td>
+                            <td class="small" th:text="${s.handoverNote}">-</td>
+                            <td class="small text-muted" th:text="${s.shiftTime}">2026-07-20</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal-overlay" id="shiftModal"><div class="modal-content">
+    <form th:action="@{/admin/store/service/shift/save}" method="post">
+        <div class="modal-header"><h5>交接班</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+        <div class="modal-body">
+            <div class="mb-3"><input type="text" name="staffName" class="form-control" placeholder="员工姓名" required></div>
+            <div class="mb-3"><select name="shiftType" class="form-select"><option value="OPEN">接班</option><option value="CLOSE">交班</option></select></div>
+            <div class="row mb-3"><div class="col"><input type="number" name="cashCounted" class="form-control" step="0.01" placeholder="现金盘点" required></div><div class="col"><input type="number" name="posTotal" class="form-control" step="0.01" placeholder="POS收款" required></div></div>
+            <div class="row mb-3"><div class="col"><input type="number" name="orderCount" class="form-control" placeholder="订单数" value="0"></div><div class="col"><input type="number" name="appointmentCount" class="form-control" placeholder="预约数" value="0"></div><div class="col"><input type="number" name="repairCount" class="form-control" placeholder="维修数" value="0"></div></div>
+            <div class="mb-3"><textarea name="handoverNote" class="form-control" rows="2" placeholder="交接备注"></textarea></div>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary">保存</button></div>
+    </form>
+</div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

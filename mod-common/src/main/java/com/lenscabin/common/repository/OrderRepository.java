@@ -1,0 +1,15 @@
+package com.lenscabin.common.repository;
+
+import com.lenscabin.common.entity.Order;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+import java.util.Optional;
+
+@Repository
+public interface OrderRepository extends JpaRepository<Order, Long> {
+    Page<Order> findBySiteIdAndUserIdOrderByCreatedAtDesc(Long siteId, Long userId, Pageable pageable);
+    Page<Order> findBySiteIdOrderByCreatedAtDesc(Long siteId, Pageable pageable);
+    java.util.Optional<Order> findByOrderNo(String orderNo);
+}

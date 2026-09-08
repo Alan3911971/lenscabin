@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>评价管理 - LensCabin Admin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('评价管理')}"></div>
+        <div class="admin-content">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <span class="fw-bold"><i class="fas fa-star me-2"></i>全部评价</span>
+                    <span class="badge bg-secondary" th:text="${#lists.size(reviews)} + ' 条'">0 条</span>
+                </div>
+                <div class="card-body p-0">
+                    <div th:if="${#lists.isEmpty(reviews)}" class="text-center py-5 text-muted">
+                        <i class="fas fa-comment-dots fs-1 mb-2 d-block"></i>
+                        <p>暂无评价</p>
+                    </div>
+                    <table class="table table-hover mb-0" th:if="${!#lists.isEmpty(reviews)}">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width:50px;">ID</th>
+                                <th style="width:100px;">用户</th>
+                                <th style="width:80px;">评分</th>
+                                <th>评价内容</th>
+                                <th style="width:80px;">状态</th>
+                                <th style="width:100px;">时间</th>
+                                <th style="width:160px;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="review : ${reviews}">
+                                <td class="small" th:text="${review.id}">1</td>
+                                <td class="small" th:text="${review.userNickname ?: '匿名'}">用户</td>
+                                <td>
+                                    <span th:each="i : ${#numbers.sequence(1, 5)}"
+                                          th:classappend="${i <= review.rating} ? 'text-warning' : 'text-muted'"
+                                          style="font-size:0.8rem;">&#9733;</span>
+                                </td>
+                                <td class="small" th:text="${review.content}">评价内容</td>
+                                <td>
+                                    <span class="badge" th:classappend="${review.status == 'SHOW'} ? 'bg-success' : 'bg-secondary'"
+                                          th:text="${review.status == 'SHOW'} ? '显示' : '隐藏'">状态</span>
+                                </td>
+                                <td class="small text-muted" th:text="${#temporals.format(review.createdAt, 'MM-dd HH:mm')}">时间</td>
+                                <td>
+                                    <form method="post" th:action="@{/admin/reviews/toggle/{id}(id=${review.id})}" style="display:inline">
+                                        <button class="btn btn-sm" type="submit"
+                                                th:classappend="${review.status == 'SHOW'} ? 'btn-outline-warning' : 'btn-outline-success'">
+                                            <i class="fas" th:classappend="${review.status == 'SHOW'} ? 'fa-eye-slash' : 'fa-eye'"></i>
+                                            <span th:text="${review.status == 'SHOW'} ? '隐藏' : '显示'">切换</span>
+                                        </button>
+                                    </form>
+                                    <form method="post" th:action="@{/admin/reviews/delete/{id}(id=${review.id})}" style="display:inline"
+                                          onsubmit="return confirm('确定删除此评价？')">
+                                        <button class="btn btn-sm btn-outline-danger" type="submit">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>通知模板 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <style>
+        .tpl-code { font-family:ui-monospace,Menlo,monospace; font-size:12px; background:#f4f4f5; padding:2px 6px; border-radius:4px; }
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('通知模板管理')}"></div>
+        <div class="admin-content">
+            <div class="alert alert-info small py-2">
+                <i class="fas fa-info-circle me-1"></i>支持 <code>{var}</code> 占位符(如 <code>{orderNo}</code>、<code>{pickupCode}</code>、<code>{skuName}</code>)。仅店长可修改。
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table table-hover mb-0 align-middle">
+                        <thead>
+                        <tr>
+                            <th style="width:110px">类型</th>
+                            <th style="width:170px">编码</th>
+                            <th style="width:22%">标题模板</th>
+                            <th>内容模板</th>
+                            <th style="width:90px">状态</th>
+                            <th style="width:90px">操作</th>
+                        </tr>
+                        </thead>
+                        <tbody id="tplBody">
+                        <tr><td colspan="6" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-1"></i>加载中...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+(function(){
+    var TYPE_NAME = { SYSTEM:'系统', ORDER:'订单', PICKUP:'取镜', REPAIR:'维修', SETTLEMENT:'日结', FOLLOW:'回访', MARKETING:'营销' };
+    var body = document.getElementById('tplBody');
+
+    function load(){
+        fetch('/admin/store/notify/api/templates', { headers:{'Accept':'application/json'} })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                body.innerHTML = '';
+                if (!res.success) {
+                    body.innerHTML = '<tr><td colspan="6" class="text-center text-warning py-4">' + esc(res.message || '无权限或加载失败') + '</td></tr>';
+                    return;
+                }
+                (res.data || []).forEach(function(t){ body.appendChild(row(t)); });
+            })
+            .catch(function(){ body.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">加载失败</td></tr>'; });
+    }
+
+    function row(t){
+        var tr = document.createElement('tr');
+        tr.innerHTML =
+            '<td><span class="badge bg-light text-dark">' + esc(TYPE_NAME[t.type] || t.type) + '</span></td>' +
+            '<td><span class="tpl-code">' + esc(t.code) + '</span></td>' +
+            '<td><input class="form-control form-control-sm title-in" value="' + esc(t.titleTpl) + '"></td>' +
+            '<td><input class="form-control form-control-sm content-in" value="' + esc(t.contentTpl) + '"></td>' +
+            '<td>' +
+                '<div class="form-check form-switch">' +
+                    '<input class="form-check-input enable-in" type="checkbox" ' + (t.enabled === 1 ? 'checked' : '') + '>' +
+                '</div>' +
+            '</td>' +
+            '<td><button class="btn btn-sm btn-primary save-btn" data-id="' + t.id + '">保存</button></td>';
+        tr.querySelector('.save-btn').addEventListener('click', function(){
+            var payload = {
+                titleTpl: tr.querySelector('.title-in').value,
+                contentTpl: tr.querySelector('.content-in').value,
+                enabled: tr.querySelector('.enable-in').checked ? 1 : 0
+            };
+            fetch('/admin/store/notify/api/templates/' + t.id, {
+                method:'POST',
+                headers:{ 'Content-Type':'application/json' },
+                body: JSON.stringify(payload)
+            })
+            .then(function(r){ return r.json(); })
+            .then(function(res){
+                var btn = tr.querySelector('.save-btn');
+                btn.textContent = res.success ? '已保存' : '失败';
+                btn.classList.remove('btn-primary'); btn.classList.add('btn-success');
+                setTimeout(function(){ btn.textContent = '保存'; btn.classList.add('btn-primary'); btn.classList.remove('btn-success'); }, 1200);
+            });
+        });
+        return tr;
+    }
+
+    function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+    load();
+})();
+</script>
+</body>
+</html>

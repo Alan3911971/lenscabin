@@ -1,0 +1,452 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.common.entity.*;
+import com.lenscabin.common.repository.*;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import com.lenscabin.common.audit.AuditLogger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.*;
+import java.util.stream.Collectors;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+/**
+ * 商家后台 — 门店管理 + 财务 + 采购记录
+ */
+@Controller
+@RequestMapping("/merchant")
+public class MerchantStoreController {
+    private static final Logger log = LoggerFactory.getLogger(MerchantStoreController.class);
+
+    private final StoreRepository storeRepo;
+    private final WholesaleQuotaTryonRepository wTryonRepo;
+    private final WholesaleQuotaModelRepository wModelRepo;
+    private final StoreQuotaTryonRepository sTryonRepo;
+    private final StoreQuotaModelRepository sModelRepo;
+    private final QuotaConsumptionRepository consumptionRepo;
+    private final QuotaPurchaseRepository purchaseRepo;
+    private final SiteRepository siteRepo;
+    private final StoreFrameInventoryRepository invRepo;
+    private final StoreInventoryLogRepository invLogRepo;
+    private final FrameRepository frameRepo;
+    private final StoreStaffRepository staffRepository;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
+    public MerchantStoreController(StoreRepository storeRepo,
+                                  WholesaleQuotaTryonRepository wTryonRepo,
+                                  WholesaleQuotaModelRepository wModelRepo,
+                                  StoreQuotaTryonRepository sTryonRepo,
+                                  StoreQuotaModelRepository sModelRepo,
+                                  QuotaConsumptionRepository consumptionRepo,
+                                  QuotaPurchaseRepository purchaseRepo,
+                                  SiteRepository siteRepo,
+                                  StoreFrameInventoryRepository invRepo,
+                                  StoreInventoryLogRepository invLogRepo,
+                                  FrameRepository frameRepo,
+                                  StoreStaffRepository staffRepository) {
+        this.storeRepo = storeRepo;
+        this.wTryonRepo = wTryonRepo;
+        this.wModelRepo = wModelRepo;
+        this.sTryonRepo = sTryonRepo;
+        this.sModelRepo = sModelRepo;
+        this.consumptionRepo = consumptionRepo;
+        this.purchaseRepo = purchaseRepo;
+        this.siteRepo = siteRepo;
+        this.invRepo = invRepo;
+        this.invLogRepo = invLogRepo;
+        this.frameRepo = frameRepo;
+        this.staffRepository = staffRepository;
+    }
+
+    // ─── 门店管理 ───
+
+    @GetMapping("/stores")
+    public String stores(Model model) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        List<Store> stores;
+        try {
+            stores = (factoryId != null)
+                    ? storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId)
+                    : List.of();
+        } catch (Exception e) {
+            log.warn("[stores] 查询门店失败 factoryId={} err={}", factoryId, e.getMessage());
+            stores = List.of();
+        }
+        Map<Long, String> managerAccounts = new HashMap<>();
+        for (Store store : stores) {
+            staffRepository.findByStoreIdOrderByCreatedAtDesc(store.getId()).stream()
+                    .filter(staff -> "MANAGER".equals(staff.getRole()))
+                    .findFirst()
+                    .ifPresent(staff -> managerAccounts.put(store.getId(), staff.getUsername()));
+        }
+        model.addAttribute("stores", stores);
+        model.addAttribute("managerAccounts", managerAccounts);
+        return "stores";
+    }
+
+    // ─── 新增门店（同时创建门店店长账号） ───
+    @PostMapping("/stores/create")
+    public String createStore(@RequestParam String storeName,
+                              @RequestParam(required = false) String address,
+                              @RequestParam(required = false) String phone,
+                              @RequestParam String managerUsername,
+                              RedirectAttributes ra) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        managerUsername = managerUsername == null ? "" : managerUsername.trim();
+        if (managerUsername.isEmpty()) {
+            ra.addFlashAttribute("error", "请填写店长登录账号");
+            return "redirect:/merchant/stores";
+        }
+        if (staffRepository.findByUsername(managerUsername).isPresent()) {
+            ra.addFlashAttribute("error", "店长账号已存在，请更换账号");
+            return "redirect:/merchant/stores";
+        }
+
+        Store store = new Store();
+        store.setFactoryId(factoryId);
+        store.setStoreName(storeName);
+        store.setAddress(address);
+        store.setPhone(phone);
+        store.setStoreType("SELF");
+        store.setStatus("ACTIVE");
+        storeRepo.save(store);
+
+        String managerPassword = generateStoreStaffPwd();
+        StoreStaff manager = new StoreStaff();
+        manager.setStoreId(store.getId());
+        manager.setUsername(managerUsername);
+        manager.setPassword(passwordEncoder.encode(managerPassword));
+        manager.setRole("MANAGER");
+        manager.setMustChangePassword(true);
+        staffRepository.save(manager);
+
+        AuditLogger.audit(AuditLogger.Module.MERCHANT, "store.create", MerchantSessionUtils.currentUserId(),
+                MerchantSessionUtils.currentUsername(), AuditLogger.Result.SUCCESS,
+                null, "store", String.valueOf(store.getId()), null, null);
+
+        ra.addFlashAttribute("success", "门店创建成功；店长账号：" + managerUsername + "，初始密码：" + managerPassword);
+        return "redirect:/merchant/stores";
+    }
+
+    @GetMapping("/stores/{id}")
+    public String storeDetail(@PathVariable Long id, Model model) {
+        Store store = storeRepo.findById(id).orElse(null);
+        if (store == null) {
+            // 门店不存在: FACTORY_ADMIN 重定向列表, 其他人重定向自己的门店
+            String role = MerchantSessionUtils.currentRole();
+            if ("FACTORY_ADMIN".equals(role)) {
+                return "redirect:/merchant/stores";
+            }
+            Long sid = MerchantSessionUtils.currentStoreId();
+            return sid != null ? "redirect:/merchant/stores/" + sid : "redirect:/merchant/dashboard";
+        }
+        // 越权防护: StoreStaff(MANAGER/STAFF/OPTICIAN/GUIDE) 只能访问自己的门店
+        String role = MerchantSessionUtils.currentRole();
+        Long sessionStoreId = MerchantSessionUtils.currentStoreId();
+        if (!"FACTORY_ADMIN".equals(role)) {
+            // 越权: StoreStaff 只能访问自己的门店, 否则重定向到自己门店
+            if (sessionStoreId == null || !sessionStoreId.equals(id)) {
+                if (sessionStoreId != null) {
+                    return "redirect:/merchant/stores/" + sessionStoreId;
+                }
+                return "redirect:/merchant/dashboard";
+            }
+        }
+        StoreQuotaTryon t = sTryonRepo.findByStoreId(id).orElse(new StoreQuotaTryon());
+        StoreQuotaModel m = sModelRepo.findByStoreId(id).orElse(new StoreQuotaModel());
+        // 本店员工列表（门店后台视角）
+        List<StoreStaff> staffList = staffRepository.findByStoreIdOrderByCreatedAtDesc(id);
+        model.addAttribute("store", store);
+        model.addAttribute("tryon", t);
+        model.addAttribute("quotaModel", m);
+        model.addAttribute("logs", consumptionRepo.findByStoreIdOrderByCreatedAtDesc(id));
+        model.addAttribute("staffList", staffList);
+        model.addAttribute("isFactoryAdmin", "FACTORY_ADMIN".equals(role));
+        model.addAttribute("pageTitle", "门店后台 - " + store.getStoreName());
+        return "store-detail";
+    }
+
+    /**
+     * 门店店长/员工视角：创建本店员工（店员/验光师/导购），不允许创建 MANAGER 角色
+     */
+    @PostMapping("/stores/{id}/staff/save")
+    public String saveStoreStaff(@PathVariable Long id,
+                                 @RequestParam String username,
+                                 @RequestParam String realName,
+                                 @RequestParam(required = false) String phone,
+                                 @RequestParam String role,
+                                 @RequestParam(required = false) String plainPassword,
+                                 @RequestParam(required = false) String status,
+                                 RedirectAttributes ra) {
+        String userRole = MerchantSessionUtils.currentRole();
+        Long sessionStoreId = MerchantSessionUtils.currentStoreId();
+        // 越权: 必须店长或商家管理员, 且 storeId 必须匹配
+        if (!"FACTORY_ADMIN".equals(userRole) && !"MANAGER".equals(userRole)) {
+            ra.addFlashAttribute("error", "无权操作");
+            return "redirect:/merchant/stores/" + id;
+        }
+        if (!"FACTORY_ADMIN".equals(userRole) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
+            ra.addFlashAttribute("error", "无权操作其他门店");
+            return "redirect:/merchant/stores/" + id;
+        }
+        // 店长无权创建其他店长
+        if (!"FACTORY_ADMIN".equals(userRole) && "MANAGER".equals(role)) {
+            ra.addFlashAttribute("error", "店长账号由商家管理员授权");
+            return "redirect:/merchant/stores/" + id;
+        }
+        if (staffRepository.findByUsernameAndStoreId(username, id).isPresent()) {
+            ra.addFlashAttribute("error", "用户名已存在");
+            return "redirect:/merchant/stores/" + id;
+        }
+        StoreStaff s = new StoreStaff();
+        s.setStoreId(id);
+        s.setUsername(username);
+        s.setRealName(realName);
+        s.setPhone(phone);
+        s.setRole(role);
+        s.setStatus(status == null ? "ACTIVE" : status);
+        String pwd = (plainPassword != null && !plainPassword.isEmpty()) ? plainPassword : generateStoreStaffPwd();
+        s.setPassword(passwordEncoder.encode(pwd));
+        s.setMustChangePassword(true);
+        staffRepository.save(s);
+        AuditLogger.audit(AuditLogger.Module.MERCHANT, "store.staff.create",
+                MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
+                AuditLogger.Result.SUCCESS, null, "staff", String.valueOf(s.getId()), null,
+                "{\"username\":\"" + username + "\",\"role\":\"" + role + "\",\"storeId\":\"" + id + "\"}");
+        ra.addFlashAttribute("success", "员工 " + realName + " 创建成功！初始密码：" + pwd + "（请安全转交）");
+        return "redirect:/merchant/stores/" + id;
+    }
+
+    @PostMapping("/stores/{id}/staff/delete/{staffId}")
+    public String deleteStoreStaff(@PathVariable Long id, @PathVariable Long staffId, RedirectAttributes ra) {
+        String userRole = MerchantSessionUtils.currentRole();
+        Long sessionStoreId = MerchantSessionUtils.currentStoreId();
+        if (!"FACTORY_ADMIN".equals(userRole) && !"MANAGER".equals(userRole)) {
+            ra.addFlashAttribute("error", "无权操作");
+            return "redirect:/merchant/stores/" + id;
+        }
+        StoreStaff s = staffRepository.findById(staffId).orElse(null);
+        if (s != null && id.equals(s.getStoreId())) {
+            String uname = s.getUsername();
+            staffRepository.deleteById(staffId);
+            AuditLogger.audit(AuditLogger.Module.MERCHANT, "store.staff.delete",
+                    MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
+                    AuditLogger.Result.SUCCESS, null, "staff", String.valueOf(staffId), null,
+                    "{\"username\":\"" + uname + "\"}");
+            ra.addFlashAttribute("success", "员工已删除");
+        }
+        return "redirect:/merchant/stores/" + id;
+    }
+
+    @PostMapping("/stores/{id}/staff/reset-password/{staffId}")
+    public String resetStoreStaffPwd(@PathVariable Long id, @PathVariable Long staffId, RedirectAttributes ra) {
+        String userRole = MerchantSessionUtils.currentRole();
+        Long sessionStoreId = MerchantSessionUtils.currentStoreId();
+        if (!"FACTORY_ADMIN".equals(userRole) && !"MANAGER".equals(userRole)) {
+            ra.addFlashAttribute("error", "无权操作");
+            return "redirect:/merchant/stores/" + id;
+        }
+        StoreStaff s = staffRepository.findById(staffId).orElse(null);
+        if (s != null && id.equals(s.getStoreId())) {
+            String newPwd = generateStoreStaffPwd();
+            s.setPassword(passwordEncoder.encode(newPwd));
+            s.setMustChangePassword(true);
+            staffRepository.save(s);
+            AuditLogger.audit(AuditLogger.Module.MERCHANT, "store.staff.reset_password",
+                    MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
+                    AuditLogger.Result.SUCCESS, null, "staff", String.valueOf(staffId), null, null);
+            ra.addFlashAttribute("success", "密码已重置：" + newPwd + "（请安全转交）");
+        }
+        return "redirect:/merchant/stores/" + id;
+    }
+
+    private String generateStoreStaffPwd() {
+        String chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+        java.security.SecureRandom rnd = new java.security.SecureRandom();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 10; i++) sb.append(chars.charAt(rnd.nextInt(chars.length())));
+        return sb.toString();
+    }
+
+    @PostMapping("/stores/recharge")
+    public String storeRecharge(@RequestParam Long storeId,
+                                @RequestParam String quotaType,
+                                @RequestParam int amount,
+                                RedirectAttributes ra) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        WholesaleQuotaTryon wqt = wTryonRepo.findByFactoryId(factoryId).orElse(null);
+        WholesaleQuotaModel wqm = wModelRepo.findByFactoryId(factoryId).orElse(null);
+
+        if ("TRYON".equals(quotaType)) {
+            if (wqt != null && wqt.getBalance() >= amount) {
+                wqt.setBalance(wqt.getBalance() - amount);
+                wqt.setTotalDistributed(wqt.getTotalDistributed() + amount);
+                wTryonRepo.save(wqt);
+
+                StoreQuotaTryon s = sTryonRepo.findByStoreId(storeId).orElseGet(() -> {
+                    StoreQuotaTryon n = new StoreQuotaTryon();
+                    n.setStoreId(storeId);
+                    return n;
+                });
+                s.setBalance(s.getBalance() + amount);
+                s.setTotalRecharged(s.getTotalRecharged() + amount);
+                sTryonRepo.save(s);
+                QuotaConsumption qc = new QuotaConsumption();
+                qc.setStoreId(storeId);
+                qc.setQuotaType("TRYON");
+                qc.setTryonCount(amount);
+                qc.setSource("MERCHANT_RECHARGE");
+                qc.setRemark("商家给门店充值 " + amount + " 次");
+                consumptionRepo.save(qc);
+                ra.addFlashAttribute("success", "充值成功: " + amount + "次");
+            } else {
+                ra.addFlashAttribute("error", "商家额度不足");
+            }
+        } else {
+            if (wqm != null && wqm.getBalance() >= amount) {
+                wqm.setBalance(wqm.getBalance() - amount);
+                wqm.setTotalDistributed(wqm.getTotalDistributed() + amount);
+                wModelRepo.save(wqm);
+
+                StoreQuotaModel s = sModelRepo.findByStoreId(storeId).orElseGet(() -> {
+                    StoreQuotaModel n = new StoreQuotaModel();
+                    n.setStoreId(storeId);
+                    return n;
+                });
+                s.setBalance(s.getBalance() + amount);
+                s.setTotalRecharged(s.getTotalRecharged() + amount);
+                sModelRepo.save(s);
+                ra.addFlashAttribute("success", "充值成功: " + amount + " token");
+            } else {
+                ra.addFlashAttribute("error", "商家额度不足");
+            }
+        }
+        return "redirect:/merchant/stores/" + storeId;
+    }
+
+    // ─── 财务 ───
+
+    @GetMapping("/finance")
+    public String finance(Model model) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        WholesaleQuotaTryon wqt = wTryonRepo.findByFactoryId(factoryId)
+                .orElse(new WholesaleQuotaTryon());
+        WholesaleQuotaModel wqm = wModelRepo.findByFactoryId(factoryId)
+                .orElse(new WholesaleQuotaModel());
+
+        // 获取当前商家旗下门店的真实额度数据
+        List<Store> stores = storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId);
+        List<Map<String, Object>> storeQuotas = new ArrayList<>();
+        for (Store s : stores) {
+            Map<String, Object> sq = new LinkedHashMap<>();
+            sq.put("storeName", s.getStoreName());
+            StoreQuotaTryon st = sTryonRepo.findByStoreId(s.getId()).orElse(new StoreQuotaTryon());
+            sq.put("tryonBalance", st.getBalance());
+            StoreQuotaModel sm = sModelRepo.findByStoreId(s.getId()).orElse(new StoreQuotaModel());
+            sq.put("modelBalance", sm.getBalance());
+            storeQuotas.add(sq);
+        }
+
+        model.addAttribute("tryon", wqt);
+        model.addAttribute("quotaModel", wqm);
+        model.addAttribute("storeQuotas", storeQuotas);
+        return "finance";
+    }
+
+    // ─── 采购记录 ───
+
+    @GetMapping("/purchases")
+    public String purchases(Model model) {
+        List<QuotaPurchase> list = purchaseRepo.findByFactoryIdOrderByCreatedAtDesc(
+                MerchantSessionUtils.currentFactoryId());
+        model.addAttribute("purchases", list);
+        model.addAttribute("pageTitle", "采购记录");
+        return "purchases";
+    }
+
+    // ====== 库存管理 ======
+
+    /**
+     * 库存总览 — 全部门店镜架库存
+     */
+    @GetMapping("/inventory")
+    public String inventory(@RequestParam(required = false) Long storeId,
+                            @RequestParam(defaultValue = "0") int lowStock,
+                            Model model) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        List<Store> stores = storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId);
+        Set<Long> storeIds = stores.stream().map(Store::getId).collect(Collectors.toSet());
+
+        List<StoreFrameInventory> allInv = invRepo.findByStoreIdIn(new ArrayList<>(storeIds));
+
+        // 按门店过滤
+        if (storeId != null) {
+            Long sid = storeId;
+            allInv = allInv.stream().filter(i -> sid.equals(i.getStoreId())).collect(Collectors.toList());
+        }
+
+        // 低库存过滤
+        if (lowStock > 0) {
+            int threshold = lowStock;
+            allInv = allInv.stream().filter(i -> i.getQuantity() <= threshold).collect(Collectors.toList());
+        }
+
+        // 汇总低库存预警
+        List<Map<String, Object>> lowStockAlerts = new ArrayList<>();
+        for (Store s : stores) {
+            for (StoreFrameInventory inv : invRepo.findByStoreId(s.getId())) {
+                if (inv.getQuantity() <= 5) {
+                    Map<String, Object> alert = new LinkedHashMap<>();
+                    alert.put("storeName", s.getStoreName());
+                    alert.put("frameName", inv.getFrameName());
+                    alert.put("quantity", inv.getQuantity());
+                    lowStockAlerts.add(alert);
+                }
+            }
+        }
+
+        // 按镜架汇总全部门店库存
+        Map<String, Integer> totalByFrame = new LinkedHashMap<>();
+        for (StoreFrameInventory inv : allInv) {
+            String name = inv.getFrameName() != null ? inv.getFrameName() : "镜架#" + inv.getFrameId();
+            totalByFrame.merge(name, inv.getQuantity(), Integer::sum);
+        }
+
+        model.addAttribute("inventories", allInv);
+        model.addAttribute("stores", stores);
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("lowStock", lowStock);
+        model.addAttribute("lowStockAlerts", lowStockAlerts);
+        model.addAttribute("totalByFrame", totalByFrame);
+        model.addAttribute("pageTitle", "库存管理");
+        return "inventory";
+    }
+
+    /**
+     * 库存变更日志
+     */
+    @GetMapping("/inventory/logs")
+    public String inventoryLogs(@RequestParam(required = false) Long storeId, Model model) {
+        List<StoreInventoryLog> logs;
+        if (storeId != null) {
+            logs = invLogRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        } else {
+            logs = invLogRepo.findAll().stream()
+                    .sorted(Comparator.comparing(StoreInventoryLog::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                    .limit(200)
+                    .collect(Collectors.toList());
+        }
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        List<Store> stores = storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId);
+        model.addAttribute("logs", logs);
+        model.addAttribute("stores", stores);
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("pageTitle", "库存日志");
+        return "inventory-logs";
+    }
+}

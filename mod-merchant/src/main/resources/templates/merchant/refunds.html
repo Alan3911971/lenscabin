@@ -1,0 +1,125 @@
+﻿<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+  <title th:text="|${pageTitle} - LensCabin|">退款管理</title>
+</head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+  <div th:replace="~{layout :: header(${pageTitle})}"></div>
+  <div class="merchant-content">
+
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-body">
+        <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/refunds}">
+          <div class="col-md-2">
+            <label class="form-label small">售后类型</label>
+            <select name="afterSaleType" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="ONLY_REFUND" th:selected="${afterSaleType == 'ONLY_REFUND'}">仅退款</option>
+              <option value="RETURN_REFUND" th:selected="${afterSaleType == 'RETURN_REFUND'}">退货退款</option>
+              <option value="REMAKE" th:selected="${afterSaleType == 'REMAKE'}">度数重配</option>
+              <option value="REPAIR" th:selected="${afterSaleType == 'REPAIR'}">镜框维修</option>
+              <option value="LENS_CHANGE" th:selected="${afterSaleType == 'LENS_CHANGE'}">镜片更换</option>
+              <option value="CARE" th:selected="${afterSaleType == 'CARE'}">售后保养</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">订单来源</label>
+            <select name="orderSource" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="STORE" th:selected="${orderSource == 'STORE'}">门店</option>
+              <option value="ONLINE" th:selected="${orderSource == 'ONLINE'}">线上</option>
+              <option value="CHANNEL" th:selected="${orderSource == 'CHANNEL'}">渠道</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label small">售后状态</label>
+            <select name="status" class="form-select form-select-sm">
+              <option value="">全部</option>
+              <option value="SUBMITTED" th:selected="${status == 'SUBMITTED'}">待审核</option>
+              <option value="PROCESSING" th:selected="${status == 'PROCESSING'}">处理中</option>
+              <option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option>
+              <option value="REJECTED" th:selected="${status == 'REJECTED'}">已驳回</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small">搜索</label>
+            <div class="input-group input-group-sm">
+              <input type="text" name="keyword" class="form-control" placeholder="售后单号/订单号">
+              <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
+            </div>
+          </div>
+          <div class="col-md-3 text-end">
+            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+            <a th:href="@{/merchant/refunds}" class="btn btn-outline-secondary btn-sm">重置</a>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h6 class="mb-0"><i class="fas fa-undo me-2 text-primary"></i>退款/售后列表</h6>
+        <span class="small text-muted" th:text="'共 ' + ${#lists.size(refunds)} + ' 条'">共 0 条</span>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover admin-table mb-0">
+            <thead>
+              <tr>
+                <th>售后单号</th>
+                <th>关联订单</th>
+                <th>来源</th>
+                <th>售后类型</th>
+                <th>退款金额</th>
+                <th>状态</th>
+                <th>申请时间</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="r : ${refunds}">
+                <td class="small font-monospace" th:text="${'TK' + r.id}">TK0001</td>
+                <td class="small font-monospace" th:text="${r.orderId}">#</td>
+                <td>
+                  <span th:if="${r.orderSource} == 'STORE'" class="badge bg-success">门店</span>
+                  <span th:if="${r.orderSource} == 'ONLINE'" class="badge bg-primary">线上</span>
+                  <span th:if="${r.orderSource} == 'CHANNEL'" class="badge bg-warning">渠道</span>
+                  <span th:if="${r.orderSource} == null" class="badge bg-light text-dark">-</span>
+                </td>
+                <td>
+                  <span th:switch="${r.afterSaleType}">
+                    <span th:case="'ONLY_REFUND'" class="badge bg-info">仅退款</span>
+                    <span th:case="'RETURN_REFUND'" class="badge bg-warning">退货退款</span>
+                    <span th:case="'REMAKE'" class="badge bg-danger">度数重配</span>
+                    <span th:case="'REPAIR'" class="badge bg-secondary">镜框维修</span>
+                    <span th:case="'LENS_CHANGE'" class="badge bg-purple">镜片更换</span>
+                    <span th:case="'CARE'" class="badge bg-gilt">售后保养</span>
+                    <span th:case="*" class="badge bg-light text-dark" th:text="${r.afterSaleType} ?: '常规售后'">常规售后</span>
+                  </span>
+                </td>
+                <td class="fw-bold small" th:text="'¥' + ${r.refundAmount} ?: '0'">0</td>
+                <td>
+                  <span class="badge" th:classappend="${r.status == 'SUBMITTED' ? 'bg-warning' : (r.status == 'COMPLETED' ? 'bg-success' : (r.status == 'REJECTED' ? 'bg-danger' : 'bg-info'))}" th:text="${r.status}">SUBMITTED</span>
+                </td>
+                <td class="small text-muted" th:text="${#temporals.format(r.createdAt, 'MM-dd HH:mm')}">-</td>
+                <td>
+                  <button type="button" class="btn btn-sm btn-outline-primary me-1" onclick="alert('查看详情开发中')">查看</button>
+                  <button type="button" class="btn btn-sm btn-outline-success" onclick="alert('处理售后开发中')">处理</button>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(refunds)}">
+                <td colspan="8" class="text-center text-muted py-4">暂无售后记录</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<div th:replace="~{layout :: scripts}"></div>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>采购记录 - LensCabin SaaS</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header('采购记录')}"></div><div class="admin-content">
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="btn-group">
+        <a class="btn btn-sm" th:classappend="${type==null or type==''} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/quota/purchases}">全部</a>
+        <a class="btn btn-sm" th:classappend="${type=='TRYON'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/quota/purchases?type=TRYON}">图生图</a>
+        <a class="btn btn-sm" th:classappend="${type=='MODEL'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/quota/purchases?type=MODEL}">模型</a>
+    </div>
+    <div>
+        <a class="btn btn-success btn-sm" th:href="@{/admin/quota/recharge}"><i class="fas fa-coins me-1"></i>手动充值</a>
+        <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal"><i class="fas fa-plus me-1"></i>新增采购</button>
+    </div>
+</div>
+<div class="card border-0 shadow-sm"><div class="card-body p-0">
+<table class="table admin-table mb-0"><thead><tr><th>商家</th><th>类型</th><th>数量</th><th>单价</th><th>总价</th><th>状态</th><th>操作员</th><th>时间</th><th>操作</th></tr></thead>
+<tbody><tr th:each="p : ${purchases}">
+    <td class="fw-bold" th:text="${p.factoryName}">商家</td>
+    <td><span class="badge" th:classappend="${p.quotaType == 'TRYON' ? 'bg-info' : 'bg-secondary'}" th:text="${p.quotaType == 'TRYON' ? '图生图' : '模型API'}">类型</span></td>
+    <td th:text="${p.modelAmount}">0</td>
+    <td th:text="|¥${p.unitPrice}|">0</td>
+    <td class="fw-bold text-success" th:text="|¥${p.totalAmount}|">0</td>
+    <td><span class="badge" th:classappend="${p.paymentStatus == 'PAID' ? 'bg-success' : 'bg-warning'}" th:text="${p.paymentStatus == 'PAID' ? '已到账' : '待确认'}">状态</span></td>
+    <td class="small" th:text="${p.operator}">管理员</td>
+    <td class="small text-muted" th:text="${#temporals.format(p.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+    <td><form th:if="${p.paymentStatus == 'UNPAID'}" method="post" th:action="@{/admin/quota/purchases/confirm/{id}(id=${p.id})}" onsubmit="return confirm('确认该笔充值已到账？确认后额度立即入账')"><button type="submit" class="btn btn-success btn-sm"><i class="fas fa-check me-1"></i>确认到账</button></form></td>
+</tr>
+<tr th:if="${#lists.isEmpty(purchases)}"><td colspan="9" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>暂无采购记录</td></tr>
+</tbody></table></div></div></div></div></div>
+<div class="modal-overlay" id="createModal"><div class="modal-content">
+<form method="post" th:action="@{/admin/quota/purchases/create}">
+    <div class="modal-header"><h5>新增采购</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+    <div class="modal-body">
+        <div class="mb-2"><label class="form-label small">商家</label><select name="factoryId" class="form-select" required><option th:each="f : ${factories}" th:value="${f.id}" th:text="${f.factoryName}">商家</option></select></div>
+        <div class="mb-2"><label class="form-label small">类型</label><select name="quotaType" class="form-select" onchange="toggle()"><option value="TRYON">图生图（按次）</option><option value="MODEL">模型Token</option></select></div>
+        <div class="mb-2" id="tryonGroup"><label class="form-label small">次数</label><input type="number" name="tryonAmount" class="form-control" value="100"></div>
+        <div class="mb-2" id="modelGroup" style="display:none"><label class="form-label small">Token数</label><input type="number" name="modelAmount" class="form-control" value="100000"></div>
+        <div class="mb-2"><label class="form-label small">单价(¥)</label><input type="number" name="unitPrice" class="form-control" step="0.0001" required></div>
+        <div class="mb-2"><label class="form-label small">备注</label><input type="text" name="remark" class="form-control" placeholder="选填"></div>
+    </div>
+    <div class="modal-footer"><button type="submit" class="btn btn-primary">确认采购</button></div>
+</form></div></div></div>
+<script>function toggle(){var t=document.querySelector('[name=quotaType]').value;document.getElementById('tryonGroup').style.display=t==='TRYON'?'':'none';document.getElementById('modelGroup').style.display=t==='MODEL'?'':'none'}</script>
+<div th:replace="~{admin/layout :: scripts}"></div></body></html>

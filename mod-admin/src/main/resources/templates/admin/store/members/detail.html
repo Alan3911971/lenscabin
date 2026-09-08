@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>会员详情 - LensCabin</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <style>
+        .level-badge { font-size: 0.8rem; padding: 5px 14px; border-radius: 14px; font-weight: 600; }
+        .level-NORMAL { background: #e9ecef; color: #6c757d; }
+        .level-SILVER { background: #f8f9fa; color: #495057; border: 1px solid #adb5bd; }
+        .level-GOLD { background: #fff3cd; color: #997404; border: 1px solid #ffc107; }
+        .level-PLATINUM, .level-DIAMOND { background: #e7d4f7; color: #6f2da8; border: 1px solid #b197fc; }
+        .profile-avatar { width: 64px; height: 64px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #e3f2fd, #bbdefb); color: #1976d2; font-weight: 700; font-size: 1.6rem; }
+        .stat-card { text-align: center; padding: 12px; }
+        .stat-num { font-size: 1.4rem; font-weight: 700; color: #0d6efd; }
+        .status-COMPLETED { color: #198754; }
+        .status-REFUNDED { color: #dc3545; }
+        .table td { vertical-align: middle; }
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('会员详情')}"></div>
+        <div class="admin-content">
+
+            <div th:if="${success}" class="alert alert-success alert-dismissible fade show py-2">
+                <i class="fas fa-check-circle me-1"></i><span th:text="${success}"></span>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+
+            <!-- 会员信息卡 -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body">
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
+                        <span class="profile-avatar" th:text="${member.name != null and member.name.length() > 0 ? member.name.substring(0,1) : '?'}">王</span>
+                        <div>
+                            <div class="d-flex align-items-center gap-2">
+                                <h5 class="mb-0" th:text="${member.name}">张三</h5>
+                                <span class="level-badge" th:classappend="'level-' + ${member.memberLevel}"
+                                      th:text="${member.memberLevel == 'SILVER' ? '白银会员' : (member.memberLevel == 'GOLD' ? '黄金会员' : (member.memberLevel == 'PLATINUM' or member.memberLevel == 'DIAMOND' ? '白金会员' : '普通会员'))}">普通会员</span>
+                                <span class="badge" th:classappend="${member.status == 'ACTIVE'} ? 'bg-success' : 'bg-secondary'" th:text="${member.status == 'ACTIVE' ? '正常' : '停用'}">正常</span>
+                            </div>
+                            <div class="text-muted small mt-1">
+                                <i class="fas fa-phone me-1"></i><span th:text="${member.phone}">138****</span>
+                                <span class="ms-3" th:if="${member.gender != null}"><i class="fas fa-venus-mars me-1"></i><span th:text="${member.gender == 'M' ? '男' : (member.gender == 'F' ? '女' : member.gender)}"></span></span>
+                                <span class="ms-3" th:if="${member.createdAt != null}"><i class="fas fa-calendar me-1"></i>入会 <span th:text="${#temporals.format(member.createdAt, 'yyyy-MM-dd')}"></span></span>
+                            </div>
+                            <div class="small mt-1" th:if="${member.tags != null and !member.tags.isEmpty()}">
+                                <i class="fas fa-tag text-muted me-1"></i><span th:text="${member.tags}"></span>
+                            </div>
+                        </div>
+                        <div class="ms-auto d-flex gap-2">
+                            <a th:href="@{/admin/store/members/edit/{id}(id=${member.id})}" class="btn btn-sm btn-outline-secondary"><i class="fas fa-edit me-1"></i>编辑资料</a>
+                            <a th:href="@{/admin/store/members}" class="btn btn-sm btn-outline-primary"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
+                        </div>
+                    </div>
+
+                    <!-- 统计行 -->
+                    <div class="row g-2 mt-3">
+                        <div class="col-md-3"><div class="stat-card bg-light rounded"><div class="stat-num" th:text="${'¥' + #numbers.formatDecimal(totalSpend, 1, 2)}">¥0</div><div class="small text-muted">累计消费</div></div></div>
+                        <div class="col-md-3"><div class="stat-card bg-light rounded"><div class="stat-num" th:text="${orderCount}">0</div><div class="small text-muted">配镜单数</div></div></div>
+                        <div class="col-md-3"><div class="stat-card bg-light rounded"><div class="stat-num" th:text="${member.points != null ? member.points : 0}">0</div><div class="small text-muted">积分</div></div></div>
+                        <div class="col-md-3"><div class="stat-card bg-light rounded">
+                            <div class="stat-num" th:text="${member.lastVisitAt != null ? #temporals.format(member.lastVisitAt, 'MM-dd') : '—'}">—</div>
+                            <div class="small text-muted">最后到店</div></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 调整等级 -->
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body py-2 d-flex align-items-center gap-2 flex-wrap">
+                    <span class="small fw-semibold"><i class="fas fa-medal me-1 text-warning"></i>调整等级:</span>
+                    <form method="post" th:action="@{/admin/store/members/level/{id}(id=${member.id})}" class="d-flex gap-2">
+                        <select class="form-select form-select-sm" name="memberLevel" style="width:auto">
+                            <option value="NORMAL" th:selected="${member.memberLevel == 'NORMAL'}">普通</option>
+                            <option value="SILVER" th:selected="${member.memberLevel == 'SILVER'}">白银</option>
+                            <option value="GOLD" th:selected="${member.memberLevel == 'GOLD'}">黄金</option>
+                            <option value="PLATINUM" th:selected="${member.memberLevel == 'PLATINUM' or member.memberLevel == 'DIAMOND'}">白金</option>
+                        </select>
+                        <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-save me-1"></i>保存等级</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Tab: 消费记录 / 回访记录 -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <ul class="nav nav-tabs" id="memberTab" role="tablist">
+                        <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-orders" type="button"><i class="fas fa-file-invoice me-1"></i>消费记录 <span class="badge bg-primary" th:text="${orderCount}">0</span></button></li>
+                        <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-followup" type="button"><i class="fas fa-phone-alt me-1"></i>回访记录 <span class="badge bg-secondary" th:text="${#lists.size(followups)}">0</span></button></li>
+                    </ul>
+                    <div class="tab-content pt-3">
+
+                        <!-- 消费记录 -->
+                        <div class="tab-pane fade show active" id="tab-orders">
+                            <table class="table table-hover" th:if="${!#lists.isEmpty(orders)}">
+                                <thead class="table-light">
+                                <tr><th>配镜单号</th><th>镜架</th><th>镜片</th><th class="text-end">金额</th><th>状态</th><th>下单时间</th></tr>
+                                </thead>
+                                <tbody>
+                                <tr th:each="o : ${orders}">
+                                    <td class="fw-semibold" th:text="${o.orderNo}">LC20260001</td>
+                                    <td th:text="${o.frameName != null ? o.frameName : '—'}">—</td>
+                                    <td th:text="${o.lensName != null ? o.lensName : '—'}">—</td>
+                                    <td class="text-end fw-semibold" th:text="${o.totalAmount != null ? '¥' + #numbers.formatDecimal(o.totalAmount, 1, 2) : '—'}">¥0</td>
+                                    <td>
+                                        <span class="fw-semibold" th:classappend="'status-' + ${o.status}"
+                                              th:text="${o.status == 'COMPLETED' ? '已完成' : (o.status == 'REFUNDED' ? '已退款' : (o.status == 'PROCESSING' ? '加工中' : (o.status == 'PENDING_DELIVERY' ? '待取镜' : (o.status == 'PAID' ? '已支付' : '进行中'))))}">已完成</span>
+                                    </td>
+                                    <td class="text-muted small" th:text="${#temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm')}">—</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                            <div class="text-center py-4 text-muted" th:if="${#lists.isEmpty(orders)}">
+                                <i class="fas fa-file-invoice fa-2x mb-2 d-block"></i>暂无消费记录
+                            </div>
+                        </div>
+
+                        <!-- 回访记录 -->
+                        <div class="tab-pane fade" id="tab-followup">
+                            <table class="table table-hover" th:if="${!#lists.isEmpty(followups)}">
+                                <thead class="table-light">
+                                <tr><th>回访类型</th><th>计划时间</th><th>实际回访</th><th>状态</th><th>满意度</th><th>结果</th></tr>
+                                </thead>
+                                <tbody>
+                                <tr th:each="f : ${followups}">
+                                    <td>
+                                        <span class="badge bg-info text-dark" th:text="${f.followupType == '7DAY' ? '7天回访' : (f.followupType == '30DAY' ? '30天回访' : (f.followupType == '90DAY' ? '90天回访' : (f.followupType == 'BIRTHDAY' ? '生日关怀' : (f.followupType == 'RENEWAL' ? '复查提醒' : '其他'))))}">7天回访</span>
+                                    </td>
+                                    <td class="small" th:text="${f.scheduledAt != null ? #temporals.format(f.scheduledAt, 'yyyy-MM-dd') : '—'}">—</td>
+                                    <td class="small" th:text="${f.executedAt != null ? #temporals.format(f.executedAt, 'yyyy-MM-dd') : '—'}">—</td>
+                                    <td>
+                                        <span class="badge" th:classappend="${f.status == 'COMPLETED'} ? 'bg-success' : (${f.status == 'SKIPPED'} ? 'bg-secondary' : 'bg-warning text-dark')"
+                                              th:text="${f.status == 'COMPLETED' ? '已完成' : (${f.status == 'SKIPPED'} ? '已跳过' : '待回访')}">待回访</span>
+                                    </td>
+                                    <td class="small" th:text="${f.satisfaction == 'SATISFIED' ? '满意' : (f.satisfaction == 'NEUTRAL' ? '一般' : (f.satisfaction == 'UNSATISFIED' ? '不满意' : '—'))}">—</td>
+                                    <td class="small" th:text="${f.result != null ? f.result : '—'}">—</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                            <div class="text-center py-4 text-muted" th:if="${#lists.isEmpty(followups)}">
+                                <i class="fas fa-phone-alt fa-2x mb-2 d-block"></i>暂无回访记录
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

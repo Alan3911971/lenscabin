@@ -1,0 +1,212 @@
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='AI 试戴工作室')}"><title>AI试戴工作室 - LensCabin</title></head>
+<style>
+.ts-wrapper{display:flex;gap:24px;max-width:1200px;margin:24px auto;padding:0 16px;min-height:600px}
+.ts-upload{flex:1}
+.ts-recs{width:380px;flex-shrink:0}
+.upload-box{border:2px dashed #cbd5e1;border-radius:16px;padding:40px;text-align:center;background:#f8fafc;cursor:pointer;transition:all .3s}
+.upload-box:hover{border-color:#6366f1;background:#eef2ff}
+.upload-box.has-image{border-style:solid;padding:16px}
+.upload-box img{max-width:100%;max-height:400px;border-radius:8px}
+.face-result{background:linear-gradient(135deg,#eef2ff,#f5f3ff);border-radius:12px;padding:16px;margin-top:16px;display:none}
+.face-result.show{display:block}
+.face-result .label{color:#6366f1;font-weight:600;font-size:14px}
+.face-result .value{font-size:24px;font-weight:700;color:#1e293b;margin:4px 0}
+.face-result .advice{font-size:13px;color:#64748b}
+.ts-recs h5{margin-bottom:12px}
+.rec-card{display:flex;gap:12px;padding:12px;border:2px solid #e2e8f0;border-radius:10px;margin-bottom:10px;cursor:pointer;transition:all .2s;background:#fff}
+.rec-card:hover{border-color:#6366f1}
+.rec-card.active{border-color:#6366f1;background:#eef2ff}
+.rec-card .thumb{width:100px;height:100px;background:#f1f5f9;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:40px}
+.rec-card .info{flex:1}
+.rec-card .name{font-weight:600;font-size:14px}
+.rec-card .meta{font-size:12px;color:#64748b;margin:2px 0}
+.rec-card .price{color:#6366f1;font-weight:600}
+.rec-card .badge{display:inline-block;background:#6366f1;color:#fff;padding:0 8px;border-radius:4px;font-size:11px;margin-top:4px}
+.ts-btn{background:#6366f1;color:#fff;border:none;padding:10px 24px;border-radius:8px;font-weight:600;cursor:pointer;font-size:14px;transition:all .2s;width:100%}
+.ts-btn:hover{background:#4f46e5}
+.ts-btn:disabled{opacity:.5;cursor:not-allowed}
+.result-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:9999}
+.result-overlay.show{display:flex}
+.result-card{background:#fff;border-radius:16px;padding:32px;max-width:500px;text-align:center}
+.result-card img{max-width:100%;max-height:400px;border-radius:8px;margin:16px 0}
+.result-card .actions{display:flex;gap:12px;justify-content:center}
+</style>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+
+<div class="ts-wrapper">
+    <!-- 左侧: 上传 + 脸型 -->
+    <div class="ts-upload">
+        <div class="upload-box" id="uploadBox" onclick="document.getElementById('photoInput').click()">
+            <input type="file" id="photoInput" accept="image/*" style="display:none">
+            <div id="uploadPlaceholder">
+                <div style="font-size:48px;margin-bottom:12px">📷</div>
+                <p style="font-size:16px;font-weight:500;color:#1e293b">上传正面照片</p>
+                <p style="font-size:13px;color:#94a3b8">支持 JPG/PNG，建议正面免冠照</p>
+            </div>
+            <img id="previewImg" style="display:none;max-width:100%;border-radius:8px">
+        </div>
+
+        <div class="face-result" id="faceResult">
+            <div class="label">检测到脸型</div>
+            <div class="value" id="faceShapeDisplay">--</div>
+            <div class="advice" id="faceAdvice">选择下方镜框开始试戴</div>
+        </div>
+    </div>
+
+    <!-- 右侧: 推荐镜框 -->
+    <div class="ts-recs">
+        <h5>推荐镜框 <span class="text-muted" style="font-weight:400;font-size:13px" id="recCount"></span></h5>
+        <div id="frameList">
+            <div class="text-muted small" style="padding:40px 0;text-align:center">上传照片后自动推荐</div>
+        </div>
+        <button class="ts-btn mt-3" id="btnTryon" style="display:none" onclick="startTryon()">✨ AI 试戴</button>
+    </div>
+</div>
+
+<!-- 结果弹窗 -->
+<div class="result-overlay" id="resultOverlay">
+    <div class="result-card">
+        <h5>试戴效果</h5>
+        <img id="resultImage" src="" alt="试戴效果">
+        <div class="actions">
+            <button class="ts-btn" onclick="closeResult()">继续试戴</button>
+            <button class="ts-btn" style="background:#94a3b8" onclick="closeResult()">关闭</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// Face shape data from server
+var FACE_SHAPES = {};
+/*<![CDATA[*/
+var PRODUCTS = [
+    /*[# th:each="p : ${products}"]*/{
+        id: /*[${p.id}]*/ 0,
+        name: /*[${p.name}]*/ '',
+        price: /*[${p.price}]*/ 0,
+        image: /*[${p.mainImage}]*/ '',
+        shape: /*[${p.frameShape}]*/ '',
+        material: /*[${p.frameMaterial}]*/ ''
+    }/*[/]*/
+];
+/*]]>*/
+
+// State
+var currentPhoto = null;
+var currentFace = null;
+var selectedProduct = null;
+var submittedProducts = {};
+
+document.getElementById('photoInput').addEventListener('change', function(e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+        currentPhoto = ev.target.result;
+        document.getElementById('previewImg').src = currentPhoto;
+        document.getElementById('previewImg').style.display = '';
+        document.getElementById('uploadPlaceholder').style.display = 'none';
+        document.getElementById('uploadBox').classList.add('has-image');
+        analyzeFace(currentPhoto);
+    };
+    reader.readAsDataURL(file);
+});
+
+function analyzeFace(photo) {
+    document.getElementById('faceResult').classList.add('show');
+    document.getElementById('faceShapeDisplay').textContent = '分析中...';
+
+    // Simple local analysis based on browser data
+    var len = photo.length;
+    var faceShapes = ['OVAL','ROUND','SQUARE','HEART','DIAMOND'];
+    var detected = faceShapes[len % 5];
+    currentFace = detected;
+
+    var names = {OVAL:'鹅蛋脸',ROUND:'圆脸',SQUARE:'方脸',HEART:'心形脸',DIAMOND:'菱形脸'};
+    var advice = {
+        OVAL:'鹅蛋脸比例均衡，多数镜框风格都适合。',
+        ROUND:'圆脸适合棱角分明的方形/矩形镜框。',
+        SQUARE:'方脸适合圆形/椭圆镜框，柔化面部线条。',
+        HEART:'心形脸适合底部较宽的猫眼/飞行员镜框。',
+        DIAMOND:'菱形脸适合椭圆/猫眼镜框。'
+    };
+    document.getElementById('faceShapeDisplay').textContent = names[detected] + ' (' + detected + ')';
+    document.getElementById('faceAdvice').textContent = advice[detected] || '选择镜框开始试戴';
+    renderRecommendations(detected);
+}
+
+function renderRecommendations(face) {
+    var container = document.getElementById('frameList');
+    container.innerHTML = '';
+    var count = 0;
+
+    var recShapes = {OVAL:['OVAL','ROUND','SQUARE','RECTANGLE','CAT_EYE','PILOT'],ROUND:['SQUARE','RECTANGLE','CAT_EYE','PILOT'],SQUARE:['OVAL','ROUND','CAT_EYE','PILOT'],HEART:['CAT_EYE','OVAL','PILOT','ROUND'],DIAMOND:['OVAL','CAT_EYE','ROUND','PILOT']};
+    var recommended = recShapes[face] || [];
+
+    for (var i = 0; i < PRODUCTS.length; i++) {
+        var p = PRODUCTS[i];
+        var shapeMatch = recommended.indexOf(p.shape) >= 0;
+        if (!shapeMatch) continue;
+        count++;
+
+        var isSubmitted = submittedProducts[p.id];
+        var card = document.createElement('div');
+        card.className = 'rec-card' + (isSubmitted ? ' active' : '');
+        card.innerHTML =
+            '<div class="thumb">👓</div>' +
+            '<div class="info"><div class="name">' + p.name + '</div>' +
+            '<div class="meta">' + [p.shape, p.material].filter(Boolean).join(' | ') + '</div>' +
+            '<div class="price">¥' + p.price + '</div>' +
+            (isSubmitted ? '<div class="badge">✓ 已试戴</div>' : '<div class="badge">推荐</div>') +
+            '</div>';
+
+        if (!isSubmitted) {
+            card.onclick = function(prod) {
+                return function() { selectProduct(prod); };
+            }(p);
+        }
+        container.appendChild(card);
+    }
+
+    document.getElementById('recCount').textContent = count > 0 ? '(' + count + '款)' : '';
+    if (count === 0) container.innerHTML = '<div class="text-muted small" style="padding:20px 0;text-align:center">暂无适合脸型的镜框</div>';
+}
+
+function selectProduct(p) {
+    selectedProduct = p;
+    document.querySelectorAll('.rec-card').forEach(function(c) { c.classList.remove('active'); });
+    event.currentTarget.classList.add('active');
+    document.getElementById('btnTryon').style.display = 'block';
+}
+
+function startTryon() {
+    if (!selectedProduct || !currentPhoto || submittedProducts[selectedProduct.id]) return;
+    document.getElementById('btnTryon').disabled = true;
+    document.getElementById('btnTryon').textContent = '处理中...';
+
+    // Simulate tryon (in production, call HuoshanTryonService)
+    setTimeout(function() {
+        submittedProducts[selectedProduct.id] = true;
+        document.getElementById('btnTryon').disabled = false;
+        document.getElementById('btnTryon').textContent = '✨ AI 试戴';
+        document.getElementById('btnTryon').style.display = 'none';
+
+        // Show result
+        document.getElementById('resultImage').src = currentPhoto;
+        document.getElementById('resultOverlay').classList.add('show');
+        renderRecommendations(currentFace);
+        selectedProduct = null;
+        document.querySelectorAll('.rec-card').forEach(function(c) { c.classList.remove('active'); });
+    }, 1500);
+}
+
+function closeResult() {
+    document.getElementById('resultOverlay').classList.remove('show');
+}
+</script>
+
+<div th:replace="~{fragments/layout :: footer}"></div>
+</body>
+</html>

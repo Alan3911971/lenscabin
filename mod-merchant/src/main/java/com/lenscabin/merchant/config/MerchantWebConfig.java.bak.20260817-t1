@@ -1,0 +1,86 @@
+package com.lenscabin.merchant.config;
+
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.HandlerInterceptor;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.servlet.ModelAndView;
+
+@Configuration
+public class MerchantWebConfig implements WebMvcConfigurer {
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new MerchantAuthInterceptor())
+                .addPathPatterns("/merchant/**")
+                .excludePathPatterns("/merchant/login", "/merchant/merchant.css", "/merchant/css/**", "/merchant/js/**");
+    }
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+        // /merchant/merchant.css -> /static/merchant/merchant.css
+        registry.addResourceHandler("/merchant/merchant.css", "/merchant/merchant/**")
+                .addResourceLocations("classpath:/static/merchant/");
+        registry.addResourceHandler("/merchant/css/**")
+                .addResourceLocations("classpath:/static/merchant/css/");
+        registry.addResourceHandler("/merchant/js/**")
+                .addResourceLocations("classpath:/static/merchant/js/");
+    }
+}
+
+class MerchantAuthInterceptor implements HandlerInterceptor {
+
+    /** 商家后台(FACTORY_ADMIN)专属路径前缀: 门店角色访问时重定向到自己的门店后台 */
+    private static final String[] FACTORY_ONLY_PREFIXES = {
+        "/merchant/dashboard",
+        "/merchant/staff",
+        "/merchant/production",
+        "/merchant/recharge",
+        "/merchant/purchases",
+        "/merchant/quota/",
+        "/merchant/store-purchase-payments-new"
+    };
+
+    private static boolean isStoreRole(String role) {
+        return "MANAGER".equals(role) || "STAFF".equals(role) || "OPTICIAN".equals(role) || "GUIDE".equals(role);
+    }
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
+        String uri = request.getRequestURI();
+        if (uri.equals("/merchant/login")) return true;
+        Object user = request.getSession().getAttribute("merchantUser");
+        if (user == null) {
+            response.sendRedirect("/merchant/login");
+            return false;
+        }
+        // 角色路由隔离: 门店角色访问商家后台专属页面 -> 回到自己的门店后台
+        Object roleObj = request.getSession().getAttribute("merchantRole");
+        String role = roleObj != null ? roleObj.toString() : "";
+        if (isStoreRole(role)) {
+            // /merchant/stores 精确匹配(门店列表); /merchant/stores/{id} 是门店后台, 必须放行
+            boolean factoryOnly = uri.equals("/merchant/stores");
+            if (!factoryOnly) {
+                for (String prefix : FACTORY_ONLY_PREFIXES) {
+                    if (prefix.endsWith("/")) {
+                        if (uri.startsWith(prefix)) { factoryOnly = true; break; }
+                    } else if (uri.startsWith(prefix)) {
+                        factoryOnly = true; break;
+                    }
+                }
+            }
+            if (factoryOnly) {
+                Object storeIdObj = request.getSession().getAttribute("storeId");
+                if (storeIdObj != null) {
+                    response.sendRedirect("/merchant/stores/" + storeIdObj);
+                } else {
+                    response.sendRedirect("/merchant/login");
+                }
+                return false;
+            }
+        }
+        return true;
+    }
+}

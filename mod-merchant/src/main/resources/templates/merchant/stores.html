@@ -1,0 +1,109 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">门店管理</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content">
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+<div class="card border-0 shadow-sm"><div class="card-header bg-white py-3 d-flex justify-content-between align-items-center"><h6 class="mb-0"><i class="fas fa-store me-2"></i>门店列表</h6><button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal"><i class="fas fa-plus me-1"></i>新增门店</button></div><div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>ID</th><th>门店</th><th>地址</th><th>电话</th><th>类型</th><th>状态</th><th>店长账号</th><th>绑定域名</th><th class="text-end">操作</th></tr></thead>
+<tbody><tr th:each="s : ${stores}"><td th:text="${s.id}">1</td><td class="fw-bold" th:text="${s.storeName}">门店</td><td th:text="${s.address}">地址</td><td th:text="${s.phone}">电话</td><td th:text="${s.storeType}">SELF</td><td><span class="badge" th:classappend="${s.status == 'ACTIVE' ? 'bg-success' : 'bg-danger'}" th:text="${s.status == 'ACTIVE' ? '营业中' : '停用'}">状态</span></td>
+<td><span th:if="${managerAccounts != null and managerAccounts[s.id] != null}" th:text="${managerAccounts[s.id]}">店长账号</span><span th:unless="${managerAccounts != null and managerAccounts[s.id] != null}" class="text-muted small">-</span></td>
+<td><span th:if="${s.bindDomain != null and s.bindDomain != ''}" class="small"><a th:href="|http://${s.bindDomain}:${serverPort}/merchant/login|" target="_blank" title="点击打开门店后台"><code th:text="${s.bindDomain}">store.lingdie.com</code> <i class="fas fa-external-link-alt"></i></a><span class="badge bg-success ms-1">已绑定</span></span><span th:if="${s.bindDomain == null or s.bindDomain == ''}" class="text-muted small">未绑定</span></td>
+<td class="text-end">
+<button class="btn btn-sm btn-outline-success ms-1 js-store-domain" th:attr="data-id=${s.id},data-domain=${s.bindDomain ?: ''}" title="绑定/解绑门店域名"><i class="fas fa-globe"></i> 域名配置</button>
+<button class="btn btn-sm btn-outline-primary ms-1 js-store-account" th:attr="data-id=${s.id},data-account=${s.id == null ? '-' : (managerAccounts[s.id] ?: '')}" title="修改店长登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
+<button class="btn btn-sm btn-outline-warning ms-1 js-store-password" th:attr="data-id=${s.id}" title="修改店长登录密码"><i class="fas fa-key"></i> 修改密码</button>
+<a class="btn btn-sm btn-outline-secondary ms-1" th:href="@{/merchant/stores/{id}(id=${s.id})}"><i class="fas fa-eye"></i> 管理</a>
+</td></tr>
+<tr th:if="${#lists.isEmpty(stores)}"><td colspan="9" class="text-center text-muted py-4"><i class="fas fa-store fa-2x d-block mb-2"></i>暂无门店，点击右上角「新增门店」开店</td></tr></tbody>
+</table></div></div></div></div>
+<div class="modal-overlay" id="createModal"><div class="modal-content">
+<form method="post" th:action="@{/merchant/stores/create}">
+<div class="modal-header"><h5>新增门店</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+<div class="modal-body">
+<div class="alert alert-info small"><i class="fas fa-info-circle me-1"></i>开店后系统自动创建店长登录账号（初始密码随机生成，仅本次显示），顾客扫码/访问消费者域名只进入本店商城。</div>
+<div class="mb-2"><label class="form-label small">门店名称</label><input type="text" name="storeName" class="form-control" required placeholder="如：LensCabin·万达广场店"></div>
+<div class="mb-2"><label class="form-label small">店长账号</label><input type="text" name="managerUsername" class="form-control" required maxlength="50" placeholder="用于门店后台登录"></div>
+<div class="mb-2"><label class="form-label small">绑定域名（门店后台入口，选填）</label><input type="text" name="bindDomain" class="form-control" placeholder="如 store01.lingdie.com"></div>
+<div class="mb-2"><label class="form-label small">门店地址</label><input type="text" name="address" class="form-control" placeholder="选填"></div>
+<div class="mb-2"><label class="form-label small">联系电话</label><input type="text" name="phone" class="form-control" placeholder="选填"></div>
+</div>
+<div class="modal-footer"><button type="submit" class="btn btn-primary">确认开店</button></div>
+</form></div></div>
+
+<!-- 门店统一操作弹窗：account / password / domain -->
+<div class="modal-overlay" id="storeModal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(17,24,39,.55);align-items:center;justify-content:center;padding:24px;overflow-y:auto">
+<div class="modal-content" role="dialog" aria-modal="true" style="max-width:560px;width:100%;background:#fff;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.25);max-height:90vh;display:flex;flex-direction:column;overflow:hidden">
+<div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid #e5e7eb;background:#f9fafb">
+<h5 id="storeModalTitle" style="margin:0;font-size:15px;font-weight:700;color:#111827"><i class="fas fa-store" id="storeModalIcon" style="color:#4f46e5;margin-right:8px"></i><span id="storeModalTitleText">门店配置</span></h5>
+<button type="button" class="modal-close" data-bs-dismiss="modal" aria-label="关闭" style="width:32px;height:32px;border:0;background:transparent;color:#6b7280;border-radius:6px;font-size:20px;cursor:pointer">&times;</button>
+</div>
+<form id="storeForm" method="post">
+<div class="modal-body" style="padding:20px 22px;overflow-y:auto;flex:1">
+<div id="storeModalMode" data-mode="account"></div>
+
+<div data-pane="account" style="display:none">
+<div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px"><i class="fas fa-id-badge"></i> 修改店长登录账号</div>
+<div><label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">新登录账号 <span style="color:#dc2626;margin-left:3px;font-weight:700">*</span></label><input type="text" name="loginAccount" class="form-control" required pattern="[A-Za-z0-9_\-]{3,64}"></div>
+<div style="font-size:11.5px;color:#6b7280;margin:6px 0 0;text-align:left">3-64 位，支持字母数字下划线中划线，门店内全局唯一</div>
+</div>
+
+<div data-pane="password" style="display:none">
+<div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px"><i class="fas fa-key"></i> 修改店长登录密码</div>
+<label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">新密码</label>
+<input type="text" name="newPassword" id="storePwdInput" class="form-control" placeholder="留空自动生成 10 位随机密码" style="height:38px;padding:8px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:14px;flex:1;min-width:0;width:100%">
+<div style="font-size:11.5px;color:#6b7280;margin:6px 0 0;text-align:left">提交后店长需用新密码登录</div>
+</div>
+
+<div data-pane="domain" style="display:none">
+<div style="font-size:11px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.6px;margin:0 0 10px"><i class="fas fa-globe"></i> 门店域名绑定配置</div>
+<label class="form-label small" style="display:block;font-size:12px;font-weight:600;color:#374151;margin:0 0 6px;text-align:left">绑定独立域名</label>
+<input type="text" name="bindDomain" class="form-control" placeholder="如 store01.lingdie.com">
+<div style="font-size:11.5px;color:#6b7280;margin:6px 0 0;text-align:left">仅支持合法二级或三级域名，留空并提交可解绑。绑定后该域名可作为本门店后台登录入口。</div>
+</div>
+
+</div>
+<div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;padding:12px 22px;border-top:1px solid #e5e7eb;background:#f9fafb">
+<button type="button" class="btn btn-sm btn-outline-light" data-bs-dismiss="modal">取消</button>
+<button type="submit" id="storeModalSubmit" class="btn btn-primary"><i class="fas fa-check me-1"></i>保存</button>
+</div>
+</form>
+</div></div>
+
+<div th:replace="~{layout :: scripts}"></div>
+<script>
+window.openStoreModal = function(mode, ctx){
+    var m = document.getElementById('storeModal');
+    var f = document.getElementById('storeForm');
+    if(!m || !f){ return; }
+    var id = ctx && ctx.id ? ctx.id : '';
+    if(mode==='account'){ f.action='/merchant/stores/'+id+'/manager/update-account'; f.querySelector('[data-pane="account"] input[name=loginAccount]').value=(ctx&&ctx.account)||''; }
+    else if(mode==='password'){ f.action='/merchant/stores/'+id+'/manager/update-password'; var pi=f.querySelector('[data-pane="password"] input[name=newPassword]'); if(pi) pi.value=''; }
+    else if(mode==='domain'){ f.action='/merchant/stores/'+id+'/domain'; f.querySelector('[data-pane="domain"] input[name=bindDomain]').value=(ctx&&ctx.domain)||''; }
+    document.getElementById('storeModalMode').dataset.mode = mode;
+    var titles = { account:'修改店长账号', password:'修改店长密码', domain:'门店域名配置' };
+    var icons = { account:'fa-id-badge', password:'fa-key', domain:'fa-globe' };
+    document.getElementById('storeModalTitleText').textContent = titles[mode] || '';
+    var ic = document.getElementById('storeModalIcon'); if(ic){ ic.className='fas '+(icons[mode]||'fa-store'); }
+    m.querySelectorAll('[data-pane]').forEach(function(p){ p.style.display='none'; p.querySelectorAll('input,select,textarea').forEach(function(el){ el.disabled = true; }); });
+    var pane = m.querySelector('[data-pane="'+mode+'"]'); if(pane){ pane.style.display='block'; pane.querySelectorAll('input,select,textarea').forEach(function(el){ el.disabled = false; }); }
+    m.style.display='flex'; m.classList.add('show');
+    document.body.style.overflow='hidden';
+};
+function closeStoreModal(){
+    var m = document.getElementById('storeModal'); if(!m) return;
+    m.style.display='none'; m.classList.remove('show'); document.body.style.overflow='';
+}
+document.querySelectorAll('.js-store-account').forEach(function(b){
+    b.addEventListener('click', function(){ openStoreModal('account', {id:b.dataset.id, account:b.dataset.account||''}); });
+});
+document.querySelectorAll('.js-store-password').forEach(function(b){
+    b.addEventListener('click', function(){ openStoreModal('password', {id:b.dataset.id}); });
+});
+document.querySelectorAll('.js-store-domain').forEach(function(b){
+    b.addEventListener('click', function(){ openStoreModal('domain', {id:b.dataset.id, domain:b.dataset.domain||''}); });
+});
+document.querySelectorAll('[data-bs-dismiss="modal"]').forEach(function(b){
+    if(b.closest('#storeModal')){ b.addEventListener('click', closeStoreModal); }
+});
+</script>
+</body></html>

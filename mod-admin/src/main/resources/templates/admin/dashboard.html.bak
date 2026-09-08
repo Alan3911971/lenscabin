@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>控制台 - LensCabin SaaS</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" th:href="@{/admin/admin.css}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        .stat-card-modern {
+            border: none;
+            border-radius: 12px;
+            padding: 20px 24px;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            transition: all 0.25s ease;
+            background: #fff;
+            height: 100%;
+        }
+        .stat-card-modern:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1) !important;
+        }
+        .stat-icon-box {
+            width: 52px;
+            height: 52px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            flex-shrink: 0;
+        }
+        .stat-info { flex: 1; }
+        .stat-info .label { font-size: 13px; color: var(--text-muted); margin-bottom: 2px; }
+        .stat-info .value { font-size: 26px; font-weight: 700; line-height: 1.2; }
+        .chart-container {
+            position: relative;
+            min-height: 220px;
+        }
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('控制台')}"></div>
+        <div class="admin-content">
+
+            <!-- 待确认充值提醒 -->
+            <div th:if="${pendingPurchases > 0}" class="alert alert-warning d-flex justify-content-between align-items-center shadow-sm" style="border-radius:12px">
+                <span><i class="fas fa-bell me-2"></i>有 <strong th:text="${pendingPurchases}">0</strong> 笔商家充值待确认到账，合计 <strong th:text="|¥${pendingAmount}|">¥0</strong></span>
+                <a class="btn btn-sm btn-warning fw-bold" th:href="@{/admin/quota/purchases}">去确认 <i class="fas fa-arrow-right ms-1"></i></a>
+            </div>
+
+            <!-- 核心指标 -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-3">
+                    <div class="stat-card-modern shadow-sm">
+                        <div class="stat-icon-box" style="background:#eef2ff;color:#4f46e5"><i class="fas fa-industry"></i></div>
+                        <div class="stat-info">
+                            <div class="label">商家总数</div>
+                            <div class="value" style="color:#4f46e5" th:text="${totalFactories}">0</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-card-modern shadow-sm">
+                        <div class="stat-icon-box" style="background:#ecfdf5;color:#10b981"><i class="fas fa-store"></i></div>
+                        <div class="stat-info">
+                            <div class="label">门店总数</div>
+                            <div class="value" style="color:#10b981" th:text="${totalStores}">0</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-card-modern shadow-sm">
+                        <div class="stat-icon-box" style="background:#fffbeb;color:#f59e0b"><i class="fas fa-shopping-cart"></i></div>
+                        <div class="stat-info">
+                            <div class="label">订单总数</div>
+                            <div class="value" style="color:#f59e0b" th:text="${totalOrders}">0</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-card-modern shadow-sm">
+                        <div class="stat-icon-box" style="background:#f0f9ff;color:#0ea5e9"><i class="fas fa-dollar-sign"></i></div>
+                        <div class="stat-info">
+                            <div class="label">总营收</div>
+                            <div class="value" style="color:#0ea5e9" th:text="|¥${totalRevenue}|">¥0</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 图表行 -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-8">
+                    <div class="card border-0 shadow-sm" style="border-radius:12px">
+                        <div class="card-header" style="background:#fff;border-radius:12px 12px 0 0">
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-chart-bar me-2" style="color:#4f46e5"></i>月度订单趋势</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-container">
+                                <canvas id="orderChart" height="200"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm" style="border-radius:12px">
+                        <div class="card-header" style="background:#fff;border-radius:12px 12px 0 0">
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-chart-pie me-2" style="color:#10b981"></i>额度消耗</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-container">
+                                <canvas id="quotaChart" height="200"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 商家列表 -->
+            <div class="card border-0 shadow-sm" style="border-radius:12px;overflow:hidden">
+                <div class="card-header d-flex justify-content-between align-items-center" style="background:#fff">
+                    <h6 class="mb-0 fw-bold"><i class="fas fa-industry me-2" style="color:#4f46e5"></i>商家列表</h6>
+                    <div>
+                        <a class="btn btn-sm btn-success" th:href="@{/admin/quota/recharge}"><i class="fas fa-coins me-1"></i>手动充值</a>
+                        <a class="btn btn-sm btn-primary" th:href="@{/admin/saas/factories}">管理商家 <i class="fas fa-arrow-right ms-1"></i></a>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr><th>名称</th><th>联系人</th><th>电话</th><th>等级</th><th>门店数</th><th>状态</th><th>操作</th></tr></thead>
+                        <tbody>
+                            <tr th:each="f : ${factories}">
+                                <td class="fw-bold" th:text="${f.factoryName}">商家</td>
+                                <td th:text="${f.contactPerson}">联系人</td>
+                                <td th:text="${f.phone}">电话</td>
+                                <td><span class="badge bg-info" th:text="${f.level}">A</span></td>
+                                <td th:text="${f.storeCount ?: 0}">0</td>
+                                <td><span class="badge" th:classappend="${f.status == 'ACTIVE' ? 'bg-success' : 'bg-danger'}" th:text="${f.status == 'ACTIVE' ? '正常' : '禁用'}">正常</span></td>
+                                <td><a class="btn btn-sm btn-outline-success" th:href="@{/admin/quota/recharge(factoryId=${f.id})}"><i class="fas fa-coins"></i>充值</a></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+var ctx = document.getElementById('orderChart').getContext('2d');
+new Chart(ctx, {
+    type: 'bar',
+    data: {
+        labels: [<span th:each="m : ${monthLabels}" th:text="'\'' + ${m} + '\','">一月,</span>],
+        datasets: [{
+            label: '订单数',
+            data: [<span th:each="c : ${monthOrders}" th:text="${c} + ','">0,</span>],
+            backgroundColor: 'rgba(79,70,229,0.7)',
+            borderRadius: 4
+        }]
+    },
+    options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.04)' } },
+                 x: { grid: { display: false } } } }
+});
+try {
+    var qctx = document.getElementById('quotaChart').getContext('2d');
+    new Chart(qctx, {
+        type: 'doughnut',
+        data: {
+            labels: ['图生图', '模型Token'],
+            datasets: [{
+                data: [<span th:text="${tryonUsed}">0</span>, <span th:text="${modelUsed}">0</span>],
+                backgroundColor: ['#8b5cf6', '#3b82f6'],
+                borderWidth: 0
+            }]
+        },
+        options: { responsive: true, maintainAspectRatio: true,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 12 } } } }
+    });
+} catch(e){}
+</script>
+</body>
+</html>

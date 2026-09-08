@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title th:text="${pageTitle}">权限管理</title>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+
+            <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+                <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
+                <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+            </div>
+            <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
+                <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
+                <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
+            </div>
+
+            <div class="alert alert-info">
+                <i class="fas fa-info-circle me-2"></i>
+                店长自动拥有全部功能权限。以下配置仅对 <strong>店员</strong> 和 <strong>验光师</strong> 角色生效。
+                修改后，受影响的员工需要重新登录才能生效。
+            </div>
+
+            <div class="row g-4">
+                <!-- 店员权限 -->
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-user me-2 text-primary"></i>店员权限</h6>
+                            <form method="post" th:action="@{/admin/store/permissions/reset}" class="d-inline">
+                                <input type="hidden" name="role" value="STAFF">
+                                <button class="btn btn-sm btn-outline-secondary" onclick="return confirm('重置为默认权限？')">
+                                    <i class="fas fa-undo me-1"></i>重置
+                                </button>
+                            </form>
+                        </div>
+                        <div class="card-body">
+                            <form method="post" th:action="@{/admin/store/permissions/save}">
+                                <input type="hidden" name="role" value="STAFF">
+                                <div class="row g-2">
+                                    <div th:each="mod : ${modules}" class="col-6">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="modules"
+                                                   th:value="${mod.key}" th:id="'staff_'+${mod.key}"
+                                                   th:checked="${roles.get('STAFF') != null and roles.get('STAFF').contains(mod.key)}">
+                                            <label class="form-check-label small" th:for="'staff_'+${mod.key}"
+                                                   th:text="${mod.value}">模块名</label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <hr>
+                                <button type="submit" class="btn btn-primary w-100">
+                                    <i class="fas fa-save me-1"></i>保存店员权限
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 验光师权限 -->
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                            <h6 class="mb-0 fw-bold"><i class="fas fa-user-md me-2 text-info"></i>验光师权限</h6>
+                            <form method="post" th:action="@{/admin/store/permissions/reset}" class="d-inline">
+                                <input type="hidden" name="role" value="OPTICIAN">
+                                <button class="btn btn-sm btn-outline-secondary" onclick="return confirm('重置为默认权限？')">
+                                    <i class="fas fa-undo me-1"></i>重置
+                                </button>
+                            </form>
+                        </div>
+                        <div class="card-body">
+                            <form method="post" th:action="@{/admin/store/permissions/save}">
+                                <input type="hidden" name="role" value="OPTICIAN">
+                                <div class="row g-2">
+                                    <div th:each="mod : ${modules}" class="col-6">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="modules"
+                                                   th:value="${mod.key}" th:id="'optician_'+${mod.key}"
+                                                   th:checked="${roles.get('OPTICIAN') != null and roles.get('OPTICIAN').contains(mod.key)}">
+                                            <label class="form-check-label small" th:for="'optician_'+${mod.key}"
+                                                   th:text="${mod.value}">模块名</label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <hr>
+                                <button type="submit" class="btn btn-info w-100">
+                                    <i class="fas fa-save me-1"></i>保存验光师权限
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 权限说明 -->
+            <div class="card border-0 shadow-sm mt-4">
+                <div class="card-header bg-white py-3">
+                    <h6 class="mb-0 fw-bold"><i class="fas fa-question-circle me-2"></i>权限说明</h6>
+                </div>
+                <div class="card-body small">
+                    <ul class="mb-0">
+                        <li><strong>店长</strong> — 拥有全部功能权限，包括店员管理、权限配置</li>
+                        <li><strong>店员</strong> — 默认可访问：配镜开单、验光处方、库存管理、取镜管理、订单管理、会员管理、试戴看板、消息通知、交接班、客户跟进</li>
+                        <li><strong>验光师</strong> — 默认可访问：验光处方、库存管理、订单管理、会员管理、试戴看板、消息通知</li>
+                        <li>权限修改后，受影响员工需 <strong>重新登录</strong> 生效</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

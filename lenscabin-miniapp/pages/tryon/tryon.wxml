@@ -1,0 +1,80 @@
+<view class="page">
+  <!-- Header -->
+  <view class="header">
+    <text class="header-title">AI Try-On Studio</text>
+    <text class="header-sub">Upload a photo to try on glasses</text>
+  </view>
+
+  <!-- Step 1: Upload / Photo -->
+  <view class="section" wx:if="{{!photoUrl}}">
+    <view class="upload-area" bindtap="chooseImage">
+      <view class="upload-box">
+        <text class="upload-icon">+</text>
+        <text class="upload-text">Upload your photo</text>
+        <text class="upload-hint">Front-facing, well-lit</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- Step 2: Photo taken + face analysis -->
+  <view wx:if="{{photoUrl}}" class="section">
+    <view class="photo-wrapper">
+      <image src="{{photoUrl}}" mode="aspectFill" class="photo-preview"></image>
+      <view wx:if="{{analyzing}}" class="analyzing-overlay">
+        <text class="analyzing-text">Analyzing face shape...</text>
+      </view>
+    </view>
+
+    <!-- Face result -->
+    <view wx:if="{{faceResult}}" class="face-result">
+      <text class="face-label">Face: {{faceResult.faceName}} ({{faceResult.faceShape}})</text>
+      <text class="face-advice">{{faceResult.advice}}</text>
+      <text class="face-match">Match: {{faceResult.confidence}}%</text>
+    </view>
+  </view>
+
+  <!-- Step 3: Recommendations -->
+  <view wx:if="{{frames.length > 0}}" class="section">
+    <view class="rec-header">
+      <text class="rec-title">Recommended Frames</text>
+      <text class="rec-count">{{recommendationCount}} suitable</text>
+    </view>
+    <scroll-view scroll-x class="frame-scroll">
+      <view wx:for="{{frames}}" wx:key="id" class="frame-card {{item.id===selectedFrame?'selected':''}} {{submitted[item.id]?'done':''}}" data-id="{{item.id}}" bindtap="selectFrame">
+        <view class="frame-img">
+          <image wx:if="{{item.image}}" src="{{item.image}}" mode="aspectFit"></image>
+          <text wx:else class="frame-placeholder">LC</text>
+        </view>
+        <view class="frame-info">
+          <text class="frame-name">{{item.name}}</text>
+          <text class="frame-shape">{{item.shape || ''}}</text>
+          <text wx:if="{{item.score}}" class="frame-score">Match {{item.score}}%</text>
+          <text wx:if="{{submitted[item.id]}}" class="frame-done">Done</text>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- Submit button -->
+  <button wx:if="{{photoUrl && selectedFrame && !submitted[selectedFrame]}}" class="btn-primary" bindtap="submitTryon" disabled="{{submitting}}">
+    <text wx:if="{{!submitting}}">Try On This Pair</text>
+    <text wx:if="{{submitting}}">Processing...</text>
+  </button>
+
+  <!-- Quota -->
+  <view wx:if="{{quota !== null}}" class="quota-bar">
+    <text>Quota: {{quota}} remaining</text>
+  </view>
+
+  <!-- Result overlay -->
+  <view wx:if="{{resultImage}}" class="result-overlay" bindtap="clearResult">
+    <view class="result-card">
+      <text class="result-label">Try-On Result</text>
+      <image src="{{resultImage}}" mode="aspectFit" class="result-img"></image>
+      <view class="result-actions">
+        <button class="btn-secondary" bindtap="clearResult">Try Another</button>
+        <button class="btn-secondary" bindtap="retake">Retake Photo</button>
+      </view>
+    </view>
+  </view>
+</view>

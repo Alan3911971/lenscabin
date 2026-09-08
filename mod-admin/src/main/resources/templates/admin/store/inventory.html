@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>门店库存管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <style>
+        /* PH1-13 契约先行:后端(PH1-12)未就绪时自动回退 mock 数据 */
+        tr.low-stock > td { background:#fde8e6 !important; }
+        tr.low-stock .qty-cell { color:#e74a3b; font-weight:700; }
+        .diff-pos { color:#e74a3b; font-weight:700; }
+        .diff-neg { color:#f6c23e; font-weight:700; }
+        .mock-banner { font-size:12px; }
+        .inv-tabs .nav-link { cursor:pointer; }
+        .qty-cell { font-variant-numeric:tabular-nums; }
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('库存管理')}"></div>
+        <div class="admin-content">
+
+            <div id="mockBanner" class="alert alert-warning mock-banner d-none">
+                <i class="fas fa-flask me-1"></i>后端接口(PH1-12)未返回数据,当前显示 <b>Mock 数据</b>;接口可用后自动切换真实数据。
+            </div>
+
+            <ul class="nav nav-tabs inv-tabs mb-3">
+                <li class="nav-item"><a class="nav-link active" data-tab="list"><i class="fas fa-warehouse me-1"></i>库存列表</a></li>
+                <li class="nav-item"><a class="nav-link" data-tab="stocktake"><i class="fas fa-clipboard-check me-1"></i>盘点</a></li>
+                <li class="nav-item"><a class="nav-link" data-tab="alerts"><i class="fas fa-exclamation-triangle me-1"></i>低库存预警 <span class="badge bg-danger" id="alertCount">0</span></a></li>
+            </ul>
+
+            <!-- ========== Tab 1: 库存列表 ========== -->
+            <div id="tab-list">
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="card-body">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-3">
+                                <label class="form-label small mb-1">搜索(编号/名称)</label>
+                                <input type="text" id="searchKw" class="form-control form-control-sm" placeholder="如 F001 / 钛架">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small mb-1">类型</label>
+                                <select id="typeFilter" class="form-select form-select-sm">
+                                    <option value="">全部</option>
+                                    <option value="FRAME">镜架</option>
+                                    <option value="LENS">镜片</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input" type="checkbox" id="lowOnly">
+                                    <label class="form-check-label small" for="lowOnly">只看低库存(≤3)</label>
+                                </div>
+                            </div>
+                            <div class="col-md-5 text-end">
+                                <button class="btn btn-sm btn-success" id="btnIn"><i class="fas fa-plus me-1"></i>入库</button>
+                                <button class="btn btn-sm btn-warning" id="btnOut"><i class="fas fa-minus me-1"></i>出库</button>
+                                <button class="btn btn-sm btn-outline-secondary" id="btnReload"><i class="fas fa-rotate me-1"></i>刷新</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-0 table-responsive">
+                        <table class="table admin-table mb-0">
+                            <thead><tr>
+                                <th>编号</th><th>名称</th><th>类型</th><th class="text-end">库存量</th><th>库位</th><th>更新时间</th><th>操作</th>
+                            </tr></thead>
+                            <tbody id="invTbody"></tbody>
+                        </table>
+                        <p class="text-muted small p-3 mb-0" id="invEmpty" style="display:none">没有符合条件的库存记录。</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== Tab 2: 盘点 ========== -->
+            <div id="tab-stocktake" class="d-none">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0 fw-bold"><i class="fas fa-clipboard-check me-2"></i>盘点清单(录入实盘数量,差异自动高亮)</h6>
+                        <div>
+                            <button class="btn btn-sm btn-outline-secondary" id="btnLoadCheck"><i class="fas fa-rotate me-1"></i>重新拉取</button>
+                            <button class="btn btn-sm btn-primary" id="btnSubmitCheck"><i class="fas fa-check me-1"></i>提交盘点</button>
+                        </div>
+                    </div>
+                    <div class="card-body p-0 table-responsive">
+                        <table class="table admin-table mb-0">
+                            <thead><tr>
+                                <th>编号</th><th>名称</th><th>类型</th><th class="text-end">系统库存</th><th style="width:140px">实盘数量</th><th class="text-end">差异</th>
+                            </tr></thead>
+                            <tbody id="checkTbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== Tab 3: 低库存预警 ========== -->
+            <div id="tab-alerts" class="d-none">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white py-2"><h6 class="mb-0 fw-bold text-danger"><i class="fas fa-exclamation-triangle me-2"></i>低库存预警(库存 ≤ 3)</h6></div>
+                    <div class="card-body p-0 table-responsive">
+                        <table class="table admin-table mb-0">
+                            <thead><tr>
+                                <th>编号</th><th>名称</th><th>类型</th><th class="text-end">当前库存</th><th>操作</th>
+                            </tr></thead>
+                            <tbody id="alertTbody"></tbody>
+                        </table>
+                        <p class="text-muted small p-3 mb-0" id="alertEmpty" style="display:none">暂无低库存商品,库存健康。</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- 入库弹窗: POST /admin/store/inventory/in {frameId?, lensId?, qty, supplier?, batchNo?, location?} -->
+<div class="modal fade" id="inModal" tabindex="-1">
+    <div class="modal-dialog"><div class="modal-content">
+        <div class="modal-header"><h6 class="modal-title"><i class="fas fa-plus me-1 text-success"></i>商品入库</h6>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <div class="mb-2"><label class="form-label small">商品</label>
+                <select id="inSku" class="form-select form-select-sm"></select></div>
+            <div class="row g-2">
+                <div class="col-6"><label class="form-label small">数量 *</label>
+                    <input type="number" id="inQty" class="form-control form-control-sm" min="1" value="1"></div>
+                <div class="col-6"><label class="form-label small">库位</label>
+                    <input type="text" id="inLocation" class="form-control form-control-sm" placeholder="如 A-01"></div>
+                <div class="col-6"><label class="form-label small">供应商</label>
+                    <input type="text" id="inSupplier" class="form-control form-control-sm"></div>
+                <div class="col-6"><label class="form-label small">批号</label>
+                    <input type="text" id="inBatchNo" class="form-control form-control-sm"></div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">取消</button>
+            <button class="btn btn-sm btn-success" id="inSubmit">确认入库</button>
+        </div>
+    </div></div>
+</div>
+
+<!-- 出库弹窗: POST /admin/store/inventory/out {frameId?, lensId?, qty, orderId?, reason} -->
+<div class="modal fade" id="outModal" tabindex="-1">
+    <div class="modal-dialog"><div class="modal-content">
+        <div class="modal-header"><h6 class="modal-title"><i class="fas fa-minus me-1 text-warning"></i>商品出库</h6>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <div class="mb-2"><label class="form-label small">商品</label>
+                <select id="outSku" class="form-select form-select-sm"></select></div>
+            <div class="row g-2">
+                <div class="col-6"><label class="form-label small">数量 *</label>
+                    <input type="number" id="outQty" class="form-control form-control-sm" min="1" value="1"></div>
+                <div class="col-6"><label class="form-label small">关联配镜单号</label>
+                    <input type="text" id="outOrderId" class="form-control form-control-sm" placeholder="选填"></div>
+                <div class="col-12"><label class="form-label small">出库原因 *</label>
+                    <select id="outReason" class="form-select form-select-sm">
+                        <option value="销售出库">销售出库</option>
+                        <option value="配镜消耗">配镜消耗</option>
+                        <option value="报损">报损</option>
+                        <option value="调拨">调拨</option>
+                        <option value="其他">其他</option>
+                    </select></div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">取消</button>
+            <button class="btn btn-sm btn-warning" id="outSubmit">确认出库</button>
+        </div>
+    </div></div>
+</div>
+
+<script src="/static/admin/js/bootstrap.bundle.min.js"></script>
+<script th:inline="none">
+/* ================= PH1-13 契约先行 =================
+ * API 契约(与 PH1-12 后端 StoreInventoryApiController 对齐,后端未就绪自动回退 mock):
+ *   POST /admin/store/inventory/api/in     {frameId?, lensId?, qty, supplier?, batchNo?, location?}
+ *   POST /admin/store/inventory/api/out    {frameId?, lensId?, qty, orderId?, reason}
+ *   GET  /admin/store/inventory/api/check  [{skuId, skuType, name, systemQty, actualQty}]
+ *   GET  /admin/store/inventory/api/alerts [{skuId, skuType, name, qty}]  qty<=3
+ * 列表数据暂无契约端点,从 check 清单派生(systemQty 作为当前库存)。
+ * ================================================== */
+const API = {
+    in:     '/admin/store/inventory/api/in',
+    out:    '/admin/store/inventory/api/out',
+    check:  '/admin/store/inventory/api/check',
+    alerts: '/admin/store/inventory/api/alerts'
+};
+
+const MOCK_INVENTORY = [
+    {skuId:1,  skuType:'FRAME', skuNo:'F001', name:'纯钛全框眼镜架 8001', qty:12, location:'A-01', updatedAt:'2026-07-30 10:20'},
+    {skuId:2,  skuType:'FRAME', skuNo:'F002', name:'TR90 半框运动款 2203', qty:3,  location:'A-02', updatedAt:'2026-07-31 09:12'},
+    {skuId:3,  skuType:'FRAME', skuNo:'F003', name:'板材复古圆框 3305',   qty:8,  location:'A-03', updatedAt:'2026-07-29 16:40'},
+    {skuId:4,  skuType:'FRAME', skuNo:'F004', name:'无框商务款 4108',     qty:2,  location:'B-01', updatedAt:'2026-07-31 14:05'},
+    {skuId:5,  skuType:'LENS',  skuNo:'L001', name:'1.56 单光树脂镜片',   qty:40, location:'C-01', updatedAt:'2026-07-30 11:00'},
+    {skuId:6,  skuType:'LENS',  skuNo:'L002', name:'1.60 防蓝光镜片',     qty:3,  location:'C-02', updatedAt:'2026-07-31 15:30'},
+    {skuId:7,  skuType:'LENS',  skuNo:'L003', name:'1.67 渐进多焦点镜片', qty:6,  location:'C-03', updatedAt:'2026-07-28 10:10'},
+    {skuId:8,  skuType:'LENS',  skuNo:'L004', name:'1.56 变色镜片(灰)',  qty:1,  location:'C-04', updatedAt:'2026-07-31 17:45'}
+];
+
+let inventory = [];      // 当前库存列表
+let usingMock = false;
+
+const $ = id => document.getElementById(id);
+const typeName = t => t === 'FRAME' ? '镜架' : '镜片';
+const typeBadge = t => t === 'FRAME' ? '<span class="badge bg-primary">镜架</span>' : '<span class="badge bg-success">镜片</span>';
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+async function apiGet(url) {
+    const r = await fetch(url, {headers:{'Accept':'application/json'}});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+}
+async function apiPost(url, body) {
+    const r = await fetch(url, {
+        method:'POST',
+        headers:{'Content-Type':'application/json', 'Accept':'application/json'},
+        body: JSON.stringify(body)
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json().catch(() => ({}));
+}
+
+/* 拉取库存列表:优先真实 check 端点派生,失败回退 mock */
+async function loadInventory() {
+    try {
+        const data = await apiGet(API.check);
+        inventory = (Array.isArray(data) ? data : (data.data || data.list || [])).map(it => ({
+            skuId: it.skuId, skuType: it.skuType, name: it.name,
+            skuNo: it.skuNo || (it.skuType === 'LENS' ? 'L' : 'F') + String(it.skuId).padStart(3, '0'),
+            qty: it.systemQty != null ? it.systemQty : it.qty,
+            location: it.location || '-', updatedAt: it.updatedAt || '-'
+        }));
+        usingMock = false;
+    } catch (e) {
+        inventory = MOCK_INVENTORY.map(x => ({...x}));
+        usingMock = true;
+    }
+    $('mockBanner').classList.toggle('d-none', !usingMock);
+    renderList();
+    loadAlerts();
+}
+
+function filteredList() {
+    const kw = $('searchKw').value.trim().toLowerCase();
+    const tp = $('typeFilter').value;
+    const low = $('lowOnly').checked;
+    return inventory.filter(it =>
+        (!kw || it.name.toLowerCase().includes(kw) || (it.skuNo || '').toLowerCase().includes(kw)) &&
+        (!tp || it.skuType === tp) &&
+        (!low || it.qty <= 3)
+    );
+}
+
+function renderList() {
+    const rows = filteredList();
+    $('invTbody').innerHTML = rows.map(it => `
+        <tr class="${it.qty <= 3 ? 'low-stock' : ''}">
+            <td>${esc(it.skuNo)}</td>
+            <td>${esc(it.name)}</td>
+            <td>${typeBadge(it.skuType)}</td>
+            <td class="text-end qty-cell">${it.qty}</td>
+            <td>${esc(it.location)}</td>
+            <td class="text-muted small">${esc(it.updatedAt)}</td>
+            <td>
+                <button class="btn btn-sm btn-outline-success py-0" onclick="openIn(${it.skuId})">入库</button>
+                <button class="btn btn-sm btn-outline-warning py-0" onclick="openOut(${it.skuId})">出库</button>
+            </td>
+        </tr>`).join('');
+    $('invEmpty').style.display = rows.length ? 'none' : '';
+}
+
+/* ---------------- 入库 / 出库 ---------------- */
+function fillSkuOptions(sel) {
+    sel.innerHTML = inventory.map(it =>
+        `<option value="${it.skuId}" data-type="${it.skuType}">[${esc(it.skuNo)}] ${esc(it.name)}(现存 ${it.qty})</option>`).join('');
+}
+function skuPayload(skuId) {
+    const it = inventory.find(x => x.skuId === skuId);
+    if (!it) return {};
+    return it.skuType === 'LENS' ? {lensId: it.skuId} : {frameId: it.skuId};
+}
+
+let inModal, outModal;
+function openIn(presetId) {
+    fillSkuOptions($('inSku'));
+    if (presetId) $('inSku').value = presetId;
+    $('inQty').value = 1; $('inSupplier').value = ''; $('inBatchNo').value = ''; $('inLocation').value = '';
+    inModal.show();
+}
+function openOut(presetId) {
+    fillSkuOptions($('outSku'));
+    if (presetId) $('outSku').value = presetId;
+    $('outQty').value = 1; $('outOrderId').value = ''; $('outReason').value = '销售出库';
+    outModal.show();
+}
+
+async function submitIn() {
+    const skuId = +$('inSku').value, qty = +$('inQty').value;
+    if (!skuId || !(qty > 0)) return alert('请选择商品并填写正确数量');
+    const body = {...skuPayload(skuId), qty,
+        supplier: $('inSupplier').value || undefined,
+        batchNo:  $('inBatchNo').value || undefined,
+        location: $('inLocation').value || undefined};
+    try {
+        if (!usingMock) await apiPost(API.in, body);
+        const it = inventory.find(x => x.skuId === skuId);
+        if (it) { it.qty += qty; if (body.location) it.location = body.location; }
+        inModal.hide(); renderList(); loadAlerts();
+        toast(`入库成功:${it ? it.name : skuId} +${qty}`);
+    } catch (e) { alert('入库失败:' + e.message); }
+}
+
+async function submitOut() {
+    const skuId = +$('outSku').value, qty = +$('outQty').value;
+    const it = inventory.find(x => x.skuId === skuId);
+    if (!skuId || !(qty > 0)) return alert('请选择商品并填写正确数量');
+    if (it && qty > it.qty) return alert(`出库数量不能超过当前库存(${it.qty})`);
+    const body = {...skuPayload(skuId), qty,
+        orderId: $('outOrderId').value || undefined,
+        reason:  $('outReason').value};
+    try {
+        if (!usingMock) await apiPost(API.out, body);
+        if (it) it.qty -= qty;
+        outModal.hide(); renderList(); loadAlerts();
+        toast(`出库成功:${it ? it.name : skuId} -${qty}`);
+    } catch (e) { alert('出库失败:' + e.message); }
+}
+
+/* ---------------- 盘点 ---------------- */
+async function loadCheck() {
+    let rows;
+    try {
+        const data = await apiGet(API.check);
+        rows = Array.isArray(data) ? data : (data.data || data.list || []);
+    } catch (e) {
+        rows = inventory.map(it => ({skuId: it.skuId, skuType: it.skuType, skuNo: it.skuNo, name: it.name, systemQty: it.qty, actualQty: null}));
+    }
+    $('checkTbody').innerHTML = rows.map(it => `
+        <tr data-sku="${it.skuId}" data-sys="${it.systemQty}">
+            <td>${esc(it.skuNo || ('SKU-' + it.skuId))}</td>
+            <td>${esc(it.name)}</td>
+            <td>${typeBadge(it.skuType)}</td>
+            <td class="text-end qty-cell">${it.systemQty}</td>
+            <td><input type="number" class="form-control form-control-sm actual-input" min="0" value="${it.actualQty != null ? it.actualQty : it.systemQty}"></td>
+            <td class="text-end diff-cell qty-cell">0</td>
+        </tr>`).join('');
+    document.querySelectorAll('.actual-input').forEach(inp => inp.addEventListener('input', onActualInput));
+}
+function onActualInput(e) {
+    const tr = e.target.closest('tr');
+    const sys = +tr.dataset.sys, act = +e.target.value || 0;
+    const diff = act - sys, cell = tr.querySelector('.diff-cell');
+    cell.textContent = (diff > 0 ? '+' : '') + diff;
+    cell.className = 'text-end diff-cell qty-cell ' + (diff > 0 ? 'diff-pos' : diff < 0 ? 'diff-neg' : '');
+}
+async function submitCheck() {
+    const items = [...document.querySelectorAll('#checkTbody tr')].map(tr => ({
+        skuId: +tr.dataset.sku, actualQty: +tr.querySelector('.actual-input').value || 0
+    }));
+    const diffRows = [...document.querySelectorAll('#checkTbody tr')].filter(tr => {
+        const sys = +tr.dataset.sys, act = +tr.querySelector('.actual-input').value || 0;
+        return act !== sys;
+    });
+    if (diffRows.length && !confirm(`共 ${diffRows.length} 项存在差异,确认提交盘点?`)) return;
+    /* 契约未定义盘点提交端点:差异项按出库/入库契约平账 */
+    try {
+        if (!usingMock) {
+            for (const tr of diffRows) {
+                const skuId = +tr.dataset.sku, sys = +tr.dataset.sys, act = +tr.querySelector('.actual-input').value || 0;
+                const d = act - sys, base = skuPayload(skuId);
+                if (d > 0) await apiPost(API.in,  {...base, qty: d,  batchNo: 'STOCKTAKE'});
+                else       await apiPost(API.out, {...base, qty: -d, reason: '盘点差异'});
+            }
+        }
+        diffRows.forEach(tr => {
+            const it = inventory.find(x => x.skuId === +tr.dataset.sku);
+            if (it) it.qty = +tr.querySelector('.actual-input').value || 0;
+        });
+        renderList(); loadAlerts();
+        toast('盘点已提交,差异 ' + diffRows.length + ' 项');
+    } catch (e) { alert('盘点提交失败:' + e.message); }
+}
+
+/* ---------------- 低库存预警 ---------------- */
+async function loadAlerts() {
+    let rows;
+    try {
+        const data = await apiGet(API.alerts);
+        rows = Array.isArray(data) ? data : (data.data || data.list || []);
+    } catch (e) {
+        rows = inventory.filter(it => it.qty <= 3)
+            .map(it => ({skuId: it.skuId, skuType: it.skuType, skuNo: it.skuNo, name: it.name, qty: it.qty}));
+    }
+    $('alertCount').textContent = rows.length;
+    $('alertTbody').innerHTML = rows.map(it => `
+        <tr class="low-stock">
+            <td>${esc(it.skuNo || ('SKU-' + it.skuId))}</td>
+            <td>${esc(it.name)}</td>
+            <td>${typeBadge(it.skuType)}</td>
+            <td class="text-end qty-cell">${it.qty}</td>
+            <td><button class="btn btn-sm btn-outline-success py-0" onclick="openIn(${it.skuId});switchTab('list')">补货入库</button></td>
+        </tr>`).join('');
+    $('alertEmpty').style.display = rows.length ? 'none' : '';
+}
+
+/* ---------------- 工具 ---------------- */
+function switchTab(name) {
+    document.querySelectorAll('.inv-tabs .nav-link').forEach(a => a.classList.toggle('active', a.dataset.tab === name));
+    ['list', 'stocktake', 'alerts'].forEach(t => $('tab-' + t).classList.toggle('d-none', t !== name));
+    if (name === 'stocktake') loadCheck();
+    if (name === 'alerts') loadAlerts();
+}
+function toast(msg) {
+    const el = document.createElement('div');
+    el.className = 'alert alert-success position-fixed top-0 end-0 m-3 shadow';
+    el.style.zIndex = 2000; el.innerHTML = '<i class="fas fa-check-circle me-1"></i>' + esc(msg);
+    document.body.appendChild(el); setTimeout(() => el.remove(), 2500);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    inModal = new bootstrap.Modal($('inModal'));
+    outModal = new bootstrap.Modal($('outModal'));
+    document.querySelectorAll('.inv-tabs .nav-link').forEach(a =>
+        a.addEventListener('click', () => switchTab(a.dataset.tab)));
+    ['searchKw', 'typeFilter', 'lowOnly'].forEach(id => $(id).addEventListener('input', renderList));
+    $('btnIn').addEventListener('click', () => openIn());
+    $('btnOut').addEventListener('click', () => openOut());
+    $('btnReload').addEventListener('click', loadInventory);
+    $('inSubmit').addEventListener('click', submitIn);
+    $('outSubmit').addEventListener('click', submitOut);
+    $('btnLoadCheck').addEventListener('click', loadCheck);    $('btnSubmitCheck').addEventListener('click', submitCheck);
+    loadInventory();
+});
+</script>
+</body>
+</html>

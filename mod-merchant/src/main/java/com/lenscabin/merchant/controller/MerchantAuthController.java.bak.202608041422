@@ -1,0 +1,154 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.common.audit.AuditLogger;
+import com.lenscabin.common.audit.LoginFailCheckService;
+import com.lenscabin.common.entity.SessionUser;
+import com.lenscabin.common.entity.StoreStaff;
+import com.lenscabin.common.repository.StoreStaffRepository;
+import com.lenscabin.common.repository.SiteUserRepository;
+import com.lenscabin.common.entity.SiteUser;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.ui.Model;
+
+import java.util.Optional;
+
+/**
+ * 商家后台 — 登录/退出
+ * <p>2026-08-03 加固：BCrypt校验 + 失败计数 + 锁定 + 审计日志</p>
+ *
+ * @author Hermes
+ */
+@Slf4j
+@Controller
+@RequestMapping("/merchant")
+public class MerchantAuthController {
+
+    private final StoreStaffRepository staffRepository;
+    private final SiteUserRepository userRepository;
+    private final LoginFailCheckService loginFailCheckService;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
+    public MerchantAuthController(StoreStaffRepository staffRepository,
+                                  SiteUserRepository userRepository,
+                                  LoginFailCheckService loginFailCheckService) {
+        this.staffRepository = staffRepository;
+        this.userRepository = userRepository;
+        this.loginFailCheckService = loginFailCheckService;
+    }
+
+    @GetMapping("/login")
+    public String loginPage(HttpSession session) {
+        // 已登录直接跳首页
+        if (session.getAttribute("merchantUser") != null) {
+            return "redirect:/merchant/dashboard";
+        }
+        return "login";
+    }
+
+    @PostMapping("/login")
+    public String doLogin(@RequestParam String username,
+                          @RequestParam String password,
+                          @RequestParam(defaultValue = "1") Long factoryId,
+                          HttpServletRequest request,
+                          HttpSession session,
+                          Model model) {
+        String ip = getClientIp(request);
+        long startMs = System.currentTimeMillis();
+
+        // 1. 防刷检查：是否锁定
+        if (loginFailCheckService.isLockedByUsername(username)) {
+            long remainingMin = loginFailCheckService.getLockRemainingMinutes(username);
+            AuditLogger.audit(AuditLogger.Module.MERCHANT, "user.login", null, username,
+                    AuditLogger.Result.FAIL, "账号已锁定，剩余" + remainingMin + "分钟", null, null,
+                    (int) (System.currentTimeMillis() - startMs), null);
+            model.addAttribute("error", "登录失败次数过多，账号已锁定，请" + remainingMin + "分钟后重试");
+            return "login";
+        }
+
+        // 2. 查账号（先查商家员工表，再查 SiteUser 表的 FACTORY_ADMIN/ADMIN）
+        Optional<StoreStaff> staffOpt = staffRepository.findByUsernameAndStoreId(username, factoryId);
+        StoreStaff matchedStaff = null;
+        for (StoreStaff s : staffRepository.findAll()) {
+            if (s.getUsername().equals(username)) { matchedStaff = s; break; }
+        }
+
+        boolean pwdOk = false;
+        Long userId = null;
+        String role = null;
+        Long storeId = factoryId;
+        Long realFactoryId = factoryId;
+
+        if (matchedStaff != null) {
+            pwdOk = passwordEncoder.matches(password, matchedStaff.getPassword());
+            userId = matchedStaff.getId();
+            role = matchedStaff.getRole();
+            storeId = matchedStaff.getStoreId();
+        } else {
+            // 兜底：SiteUser 表 ADMIN/FACTORY_ADMIN
+            for (SiteUser u : userRepository.findAll()) {
+                if (u.getUsername().equals(username) &&
+                    ("ADMIN".equals(u.getRole()) || "FACTORY_ADMIN".equals(u.getRole()))) {
+                    pwdOk = passwordEncoder.matches(password, u.getPassword());
+                    userId = u.getId();
+                    role = u.getRole();
+                    break;
+                }
+            }
+        }
+
+        // 3. 校验结果
+        if (pwdOk && userId != null) {
+            // 成功：清失败计数 + 写会话 + 审计
+            loginFailCheckService.clearFail(username, ip);
+            session.setAttribute("merchantUser", username);
+            session.setAttribute("merchantUserId", userId);
+            session.setAttribute("factoryId", realFactoryId);
+            session.setAttribute("storeId", storeId);
+            session.setAttribute("merchantRole", role);
+
+            SessionUser su = SessionUser.of(userId, username, role, realFactoryId, storeId);
+            session.setAttribute("sessionUser", su);
+
+            AuditLogger.audit(AuditLogger.Module.MERCHANT, "user.login", userId, username,
+                    AuditLogger.Result.SUCCESS, null, "user", String.valueOf(userId),
+                    (int) (System.currentTimeMillis() - startMs), null);
+            return "redirect:/merchant/dashboard";
+        } else {
+            // 失败：累计 + 可能锁定 + 审计
+            boolean nowLocked = loginFailCheckService.recordFail("MERCHANT", username, ip);
+            String reason = nowLocked ? "密码错误，账号已被锁定30分钟" : "密码错误";
+            AuditLogger.audit(AuditLogger.Module.MERCHANT, "user.login", null, username,
+                    AuditLogger.Result.FAIL, reason, null, null,
+                    (int) (System.currentTimeMillis() - startMs), null);
+            model.addAttribute("error", reason);
+            return "login";
+        }
+    }
+
+    @GetMapping("/logout")
+    public String logout(HttpServletRequest request, HttpSession session) {
+        Object uid = session.getAttribute("merchantUserId");
+        String uname = (String) session.getAttribute("merchantUser");
+        session.invalidate();
+        AuditLogger.audit(AuditLogger.Module.MERCHANT, "user.logout",
+                uid instanceof Long ? (Long) uid : null,
+                uname, AuditLogger.Result.SUCCESS, null, null, null, null, null);
+        return "redirect:/merchant/login";
+    }
+
+    private String getClientIp(HttpServletRequest req) {
+        String xff = req.getHeader("X-Forwarded-For");
+        if (xff != null && !xff.isEmpty()) return xff.split(",")[0].trim();
+        String rip = req.getHeader("X-Real-IP");
+        if (rip != null && !rip.isEmpty()) return rip;
+        return req.getRemoteAddr();
+    }
+}

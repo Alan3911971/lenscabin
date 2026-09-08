@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title>购买额度</title>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('购买额度')}"></div>
+        <div class="admin-content p-4">
+
+            <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+            <div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+
+            <!-- 当前余额 -->
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <div class="card border-start border-primary border-4">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <span>AI试戴余额</span>
+                                <span class="fs-4 fw-bold text-primary" th:text="${tryon.balance}">0</span>
+                            </div>
+                            <small class="text-muted">累计充值 <span th:text="${tryon.totalRecharged}">0</span> 次</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card border-start border-info border-4">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between">
+                                <span>模型Token余额</span>
+                                <span class="fs-4 fw-bold text-info" th:text="${quotaModel.balance}">0</span>
+                            </div>
+                            <small class="text-muted">累计充值 <span th:text="${quotaModel.totalRecharged}">0</span></small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 购买表单 -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-transparent">
+                    <h6 class="mb-0"><i class="fas fa-shopping-cart me-2"></i>购买额度</h6>
+                </div>
+                <div class="card-body">
+                    <div th:if="${#lists.isEmpty(pricings)}" class="alert alert-warning">
+                        <i class="fas fa-exclamation-triangle me-2"></i>商家尚未设定额度价格，请联系商家设置后再购买
+                    </div>
+                    <form th:unless="${#lists.isEmpty(pricings)}" method="post" action="/admin/store/quota/purchase/create">
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label">额度类型</label>
+                                <select name="quotaType" class="form-select" id="quotaType" onchange="updatePrice()">
+                                    <option th:each="p : ${pricings}" th:value="${p.quotaType}"
+                                            th:text="${p.quotaType == 'TRYON' ? 'AI试戴（按次）' : '模型Token'}"
+                                            th:data-price="${p.unitPrice}" th:data-desc="${p.description}">
+                                    </option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">购买数量</label>
+                                <input type="number" name="amount" class="form-control" min="1" value="100"
+                                       oninput="updateTotal()" id="amountInput">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label">单价</label>
+                                <div class="form-control-plaintext fw-bold" id="unitPriceDisplay">-</div>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">总价</label>
+                                <div class="form-control-plaintext fs-5 fw-bold text-danger" id="totalDisplay">-</div>
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label">支付方式</label>
+                                <select name="paymentMethod" class="form-select">
+                                    <option value="WECHAT">微信转账</option>
+                                    <option value="ALIPAY">支付宝转账</option>
+                                    <option value="BANK">银行转账</option>
+                                    <option value="CASH">现金</option>
+                                </select>
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label">备注</label>
+                                <input type="text" name="remark" class="form-control" placeholder="可选：备注信息">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-paper-plane me-2"></i>提交购买申请
+                        </button>
+                        <small class="text-muted ms-2">提交后请联系商家确认到账，到账后余额自动增加</small>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 购买历史 -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-transparent">
+                    <h6 class="mb-0"><i class="fas fa-history me-2"></i>购买记录</h6>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead>
+                            <tr>
+                                <th>时间</th>
+                                <th>类型</th>
+                                <th>数量</th>
+                                <th>总价</th>
+                                <th>状态</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="p : ${history}">
+                                <td th:text="${#temporals.format(p.createdAt, 'yyyy-MM-dd HH:mm')}"></td>
+                                <td>
+                                    <span class="badge bg-primary" th:if="${p.quotaType == 'TRYON'}">试戴</span>
+                                    <span class="badge bg-info" th:if="${p.quotaType == 'MODEL'}">Token</span>
+                                </td>
+                                <td>
+                                    <span th:if="${p.quotaType == 'TRYON'}" th:text="${p.tryonAmount} + '次'"></span>
+                                    <span th:if="${p.quotaType == 'MODEL'}" th:text="${p.modelAmount} + ' token'"></span>
+                                </td>
+                                <td>¥<span th:text="${#numbers.formatDecimal(p.totalAmount, 1, 2)}"></span></td>
+                                <td>
+                                    <span class="badge bg-warning" th:if="${p.paymentStatus == 'UNPAID'}">待确认</span>
+                                    <span class="badge bg-success" th:if="${p.paymentStatus == 'PAID'}">已到账</span>
+                                    <span class="badge bg-danger" th:if="${p.paymentStatus == 'REJECTED'}">已拒绝</span>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(history)}">
+                                <td colspan="5" class="text-center text-muted py-4">暂无购买记录</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+function updatePrice() {
+    var sel = document.getElementById('quotaType');
+    var opt = sel.options[sel.selectedIndex];
+    var price = opt.getAttribute('data-price') || '0';
+    document.getElementById('unitPriceDisplay').textContent = '¥' + price;
+    updateTotal();
+}
+function updateTotal() {
+    var sel = document.getElementById('quotaType');
+    var opt = sel.options[sel.selectedIndex];
+    var price = parseFloat(opt.getAttribute('data-price') || '0');
+    var amount = parseInt(document.getElementById('amountInput').value || '0');
+    document.getElementById('totalDisplay').textContent = '¥' + (price * amount).toFixed(2);
+}
+updatePrice();
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">营销活动</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="btn-group">
+                    <a class="btn btn-sm" th:classappend="${type==null} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/promotion}">全部</a>
+                    <a class="btn btn-sm" th:classappend="${type=='COUPON'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/promotion?type=COUPON}">优惠券</a>
+                    <a class="btn btn-sm" th:classappend="${type=='FULL_REDUCTION'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/promotion?type=FULL_REDUCTION}">满减</a>
+                    <a class="btn btn-sm" th:classappend="${type=='SECKILL'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/promotion?type=SECKILL}">秒杀</a>
+                </div>
+                <a class="btn btn-primary btn-sm" th:href="@{/admin/store/promotion/create}"><i class="fas fa-plus me-1"></i>新建活动</a>
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>ID</th><th>类型</th><th>标题</th><th>优惠</th><th>已用/总量</th><th>时段</th><th>状态</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="p : ${promotions}">
+                            <td th:text="${p.id}">1</td>
+                            <td><span class="badge" th:classappend="${p.promoType=='COUPON'} ? 'bg-primary' : (${p.promoType=='SECKILL'} ? 'bg-danger' : 'bg-warning')"
+                                      th:text="${p.promoType}">COUPON</span></td>
+                            <td class="fw-bold" th:text="${p.title}">标题</td>
+                            <td><span class="text-success fw-bold" th:text="${p.discountAmount}">0</span>
+                                <span th:if="${p.thresholdAmount != null and p.thresholdAmount > 0}" th:text="'满'+${p.thresholdAmount}">满100</span>
+                            </td>
+                            <td th:text="${p.usedQuantity} + '/' + ${p.totalQuantity}">0/100</td>
+                            <td class="small" th:text="${p.startTime?.toLocalDate()} + '~' + ${p.endTime?.toLocalDate()}">2026-07-20~2026-08-20</td>
+                            <td><span class="badge" th:classappend="${p.status=='ACTIVE'} ? 'bg-success' : (${p.status=='ENDED'} ? 'bg-secondary' : 'bg-warning')"
+                                      th:text="${p.status}">DRAFT</span></td>
+                            <td>
+                                <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/promotion/edit/{id}(id=${p.id})}"><i class="fas fa-edit"></i></a>
+                                <form method="post" th:action="@{/admin/store/promotion/delete/{id}(id=${p.id})}" class="d-inline">
+                                    <button class="btn btn-sm btn-outline-danger" onclick="return confirm('确定删除？')"><i class="fas fa-trash"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

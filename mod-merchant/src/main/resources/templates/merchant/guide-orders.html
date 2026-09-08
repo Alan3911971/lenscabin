@@ -1,0 +1,30 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
+<body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content">
+
+<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
+<div class="page-header"><div><h4>导购订单</h4><div class="page-desc">门店导购开单与订单列表</div></div></div>
+<div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>导购开单</h6></div><div class="card-body">
+<form method="post" th:action="@{/merchant/guide-orders/save}" class="row g-3 align-items-end">
+<div class="col-md-3"><label class="form-label small">导购</label><select name="guideId" class="form-select form-select-sm">
+<option value="">（未指定）</option>
+<option th:each="g : ${guides}" th:value="${g.id}" th:text="${g.id == null ? '-' : (guideNames[g.id] ?: ('导购#' + g.id))}">导购</option>
+</select></div>
+<div class="col-md-3"><label class="form-label small">顾客姓名</label><input type="text" name="consumerName" class="form-control form-control-sm" required></div>
+<div class="col-md-3"><label class="form-label small">顾客电话</label><input type="text" name="consumerPhone" class="form-control form-control-sm" required></div>
+<div class="col-md-3"><button class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> 创建订单</button></div>
+</form></div></div>
+<div class="card border-0 shadow-sm mb-3"><div class="card-body"><div class="row g-2">
+<div class="col-auto"><label class="form-label small">按导购筛选</label><select class="form-select form-select-sm" style="width:180px" onchange="location.href='?guideId='+this.value"><option value="">全部导购</option><option th:each="g : ${guides}" th:value="${g.id}" th:text="${g.id == null ? '-' : (guideNames[g.id] ?: ('导购#' + g.id))}" th:selected="${currentGuideId == g.id}">导购</option></select></div>
+</div></div></div>
+<div class="card border-0 shadow-sm"><div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>订单号</th><th>顾客</th><th>电话</th><th>导购</th><th>金额</th><th>状态</th><th>创建时间</th></tr></thead>
+<tbody><tr th:each="o : ${orders}">
+<td class="small" th:text="${o.orderNo}">-</td><td th:text="${o.consumerName}">-</td><td th:text="${o.consumerPhone}">-</td>
+<td th:text="${o.guideId == null ? '-' : (guideNames[o.guideId] ?: '-')}">-</td><td class="fw-bold" th:text="${o.totalAmount}">0</td>
+<td><span class="badge bg-primary" th:text="${o.status}">PENDING</span></td>
+<td class="small text-muted" th:text="${#temporals.format(o.createdAt, 'MM-dd HH:mm')}">-</td>
+</tr><tr th:if="${#lists.isEmpty(orders)}"><td colspan="7" class="text-center text-muted py-4">暂无导购订单</td></tr></tbody>
+</table></div></div></div></div>
+<div th:replace="~{layout :: scripts}"></div>
+</body></html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}"><title th:text="|${pageTitle} - LensCabin|">裂变营销</title></head>
+<body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header('裂变营销')}"></div><div class="admin-content">
+<div th:if="${success}" class="alert alert-success py-2 px-3 mb-3" th:text="${success}"></div>
+<ul class="nav nav-pills mb-3">
+  <li class="nav-item"><a class="nav-link" th:classappend="${tab == 'plans'} ? 'active' : ''" href="/admin/store/fission">裂变活动</a></li>
+  <li class="nav-item"><a class="nav-link" th:classappend="${tab == 'orders'} ? 'active' : ''" href="/admin/store/fission?tab=orders">裂变订单/奖励</a></li>
+</ul>
+<div class="d-flex justify-content-end mb-2"><a class="btn btn-primary btn-sm" href="/admin/store/fission/create"><i class="fas fa-plus me-1"></i>新建裂变活动</a></div>
+
+<div th:if="${tab == 'orders'}">
+<div class="card border-0 shadow-sm"><div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-star me-2"></i>裂变奖励记录</h6></div>
+<div class="table-responsive"><table class="table admin-table mb-0">
+<thead><tr><th>ID</th><th>活动ID</th><th>推广人ID</th><th>订单ID</th><th>奖励金额</th><th>层级</th><th>状态</th><th>时间</th></tr></thead>
+<tbody><tr th:each="r : ${rewards}">
+  <td th:text="${r.id}">-</td><td th:text="${r.planId}">-</td><td th:text="${r.promoterId}">-</td>
+  <td th:text="${r.orderId ?: '-'}">-</td><td class="fw-bold" th:text="|¥${r.rewardAmount}|">-</td>
+  <td th:text="|L${r.level}|">-</td>
+  <td><span class="badge" th:classappend="${r.status == 'PAID' ? 'bg-success' : (r.status == 'SETTLED' ? 'bg-info' : 'bg-warning')}" th:text="${r.status}">-</span></td>
+  <td class="small text-muted" th:text="${#temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+</tr>
+<tr th:if="${#lists.isEmpty(rewards)}"><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-star fa-2x d-block mb-2"></i>暂无裂变奖励记录</td></tr>
+</tbody></table></div></div>
+</div>
+
+<div th:if="${tab == 'plans'}">
+<div class="card border-0 shadow-sm"><div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-share-alt me-2"></i>裂变活动</h6></div>
+<div class="table-responsive"><table class="table admin-table mb-0">
+<thead><tr><th>ID</th><th>活动名称</th><th>奖励类型</th><th>奖励值</th><th>层级数</th><th>状态</th><th>创建时间</th><th class="text-end">操作</th></tr></thead>
+<tbody><tr th:each="p : ${plans}">
+  <td th:text="${p.id}">-</td><td class="fw-bold" th:text="${p.title}">-</td>
+  <td th:text="${p.rewardType}">-</td><td th:text="|¥${p.rewardValue}|">-</td>
+  <td th:text="${p.maxLevels}">-</td>
+  <td><span class="badge" th:classappend="${p.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}" th:text="${p.status}">-</span></td>
+  <td class="small text-muted" th:text="${#temporals.format(p.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+  <td class="text-end">
+    <form method="post" th:action="@{/admin/store/fission/toggle/{id}(id=${p.id})}" style="display:inline">
+      <button type="submit" class="btn btn-sm btn-outline-warning"><i class="fas fa-toggle-on"></i> 启停</button>
+    </form>
+  </td>
+</tr>
+<tr th:if="${#lists.isEmpty(plans)}"><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-share-alt fa-2x d-block mb-2"></i>暂无裂变活动，点击右上角新建</td></tr>
+</tbody></table></div></div>
+</div>
+</div></div></div>
+</body></html>

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="">添加产品 - LensCabin Admin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/cropper.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header()}"></div>
+        <div class="admin-content">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <form method="post" th:action="@{/admin/products/save}">
+                        <input type="hidden" name="id" th:value="">
+                        <input type="hidden" name="images" id="imagesField" th:value="">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label small">所属站点</label>
+                                <select class="form-select" name="siteId" required>
+                                    <option th:each="s : " th:value="" th:text="" th:selected="">站点</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small">分类</label>
+                                <select class="form-select" name="categoryId" required>
+                                    <option th:each="c : " th:value="" th:text="" th:attr="data-site-id=" th:selected="">分类</option>
+                                </select>
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label small">产品名称</label>
+                                <input class="form-control" name="name" th:value="" required>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small">价格</label>
+                                <input class="form-control" type="number" name="price" step="0.01" th:value="" required>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small">原价</label>
+                                <input class="form-control" type="number" name="originalPrice" step="0.01" th:value="">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">品牌</label>
+                                <input class="form-control" name="brand" th:value="">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">镜框材质</label>
+                                <input class="form-control" name="frameMaterial" th:value="">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">镜框颜色</label>
+                                <input class="form-control" name="frameColor" th:value="">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">镜框形状</label>
+                                <select class="form-select" name="frameShape">
+                                    <option value="">-</option>
+                                    <option th:selected="">圆形</option><option th:selected="">方形</option><option th:selected="">半框</option>
+                                    <option th:selected="">飞行员</option><option th:selected="">猫眼</option><option th:selected="">矩形</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">库存</label>
+                                <input class="form-control" type="number" name="stock" th:value="">
+                            </div>
+                            <div class="col-md-3 d-flex align-items-end">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="aiTryon" value="true" id="aiTryon" th:checked="">
+                                    <label class="form-check-label small" for="aiTryon">支持 AI 试戴</label>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- 脸型推荐配置（AI试戴机用） -->
+                        <div class="row mt-3" id="faceShapeConfig" style="display:none">
+                            <div class="col-12">
+                                <label class="form-label small fw-bold text-primary">适合脸型（AI试戴机推荐用）</label>
+                                <div class="d-flex flex-wrap gap-3 mt-1">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="recommendedFaceShapes" value="OVAL" id="fs-oval">
+                                        <label class="form-check-label small" for="fs-oval">鹅蛋脸 (OVAL)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="recommendedFaceShapes" value="ROUND" id="fs-round">
+                                        <label class="form-check-label small" for="fs-round">圆脸 (ROUND)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="recommendedFaceShapes" value="SQUARE" id="fs-square">
+                                        <label class="form-check-label small" for="fs-square">方脸 (SQUARE)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="recommendedFaceShapes" value="HEART" id="fs-heart">
+                                        <label class="form-check-label small" for="fs-heart">心形脸 (HEART)</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="recommendedFaceShapes" value="DIAMOND" id="fs-diamond">
+                                        <label class="form-check-label small" for="fs-diamond">菱形脸 (DIAMOND)</label>
+                                    </div>
+                                </div>
+                                <div class="form-text text-muted small">勾选该镜框适合的脸型，AI试戴机将据此向顾客推荐</div>
+                            </div>
+                        </div>
+                        <script>
+                        // 显示/隐藏脸型配置（仅当支持AI试戴时显示）
+                        document.addEventListener('DOMContentLoaded', function() {
+                            var aiTryon = document.getElementById('aiTryon');
+                            var faceConfig = document.getElementById('faceShapeConfig');
+                            if (aiTryon) {
+                                aiTryon.addEventListener('change', function() {
+                                    faceConfig.style.display = this.checked ? 'block' : 'none';
+                                });
+                                if (aiTryon.checked) faceConfig.style.display = 'block';
+                            }
+                        });
+                        </script>
+                        <div class="row mt-3">
+                            <div class="col-md-3">
+                                <label class="form-label small">主图</label>
+                                <div class="input-group">
+                                    <input class="form-control" name="mainImage" id="mainImage" th:value="" placeholder="/img/placeholder.svg">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="document.getElementById('fileInput').click()">
+                                        <i class="fas fa-upload"></i>
+                                    </button>
+                                </div>
+                                <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="uploadImage(this)">
+                                <div class="mt-1">
+                                    <img id="previewImg" th:if=""
+                                         th:src="" style="max-height:60px;border-radius:4px;display:none;" onload="this.style.display='inline'">
+                                    <small class="text-muted upload-status" id="uploadStatus"></small>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small">多图（可选）</label>
+                                <div class="d-flex gap-1 flex-wrap" id="imageGallery"></div>
+                                <button class="btn btn-sm btn-outline-secondary" type="button" onclick="document.getElementById('multiFileInput').click()">
+                                    <i class="fas fa-images"></i> 添加图片
+                                </button>
+                                <input type="file" id="multiFileInput" accept="image/*" style="display:none" onchange="uploadMultiImage(this)">
+                                <small class="text-muted d-block">点击图片可移除</small>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small">描述</label>
+                                <textarea class="form-control" name="description" rows="3" th:text=""></textarea>
+                            </div>
+                        </div>
+                        <div class="mt-4">
+                            <button class="btn btn-accent" type="submit">保存</button>
+                            <a class="btn btn-outline-secondary ms-2" th:href="@{/admin/products}">取消</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+
+<!-- 裁剪弹窗 -->
+<div id="cropModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9999;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:12px;padding:20px;max-width:600px;width:90%;position:relative;">
+        <h6 style="margin-bottom:12px;font-weight:700">裁剪图片（框选需要的区域）</h6>
+        <div style="max-height:400px;overflow:hidden;background:#000;">
+            <img id="cropImage" style="max-width:100%;display:block;">
+        </div>
+        <div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end;">
+            <button onclick="closeCropModal()" style="padding:8px 20px;border:1px solid #ccc;border-radius:6px;cursor:pointer;">取消</button>
+            <button onclick="doCropAndUpload()" style="padding:8px 20px;background:#1a1a1a;color:#fff;border:none;border-radius:6px;cursor:pointer;">裁剪并上传</button>
+        </div>
+    </div>
+</div>
+
+<script src="/static/admin/js/cropper.min.js"></script>
+<script>
+var cropperInstance = null;
+var pendingFile = null;
+
+function uploadImage(input) {
+    var file = input.files[0];
+    if (!file) return;
+    pendingFile = file;
+    var statusEl = document.getElementById('uploadStatus');
+    statusEl.textContent = '';
+
+    // 读取文件并在弹窗中显示裁剪框
+    var reader = new FileReader();
+    reader.onload = function(e) {
+        var cropImg = document.getElementById('cropImage');
+        cropImg.src = e.target.result;
+        document.getElementById('cropModal').style.display = 'flex';
+        if (cropperInstance) cropperInstance.destroy();
+        cropperInstance = new Cropper(cropImg, {
+            aspectRatio: 1,
+            viewMode: 1,
+            autoCropArea: 0.8,
+            ready: function() {}
+        });
+    };
+    reader.readAsDataURL(file);
+    input.value = '';
+}
+
+function closeCropModal() {
+    document.getElementById('cropModal').style.display = 'none';
+    if (cropperInstance) { cropperInstance.destroy(); cropperInstance = null; }
+    pendingFile = null;
+}
+
+function doCropAndUpload() {
+    if (!cropperInstance || !pendingFile) return;
+    var canvas = cropperInstance.getCroppedCanvas({width: 800, height: 800, fillColor: '#fff'});
+    canvas.toBlob(function(blob) {
+        if (!blob) return;
+        var statusEl = document.getElementById('uploadStatus');
+        statusEl.textContent = '上传中...';
+        var formData = new FormData();
+        formData.append('file', blob, pendingFile.name.replace(/(\.\w+)$/, '_cropped$1'));
+        fetch('/api/upload', { method: 'POST', body: formData })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.success) {
+                document.getElementById('mainImage').value = data.url;
+                var img = document.getElementById('previewImg');
+                img.src = data.url;
+                img.style.display = 'inline';
+                statusEl.textContent = '裁剪上传成功!';
+                statusEl.className = 'text-success upload-status';
+            } else {
+                statusEl.textContent = data.message || '上传失败';
+                statusEl.className = 'text-danger upload-status';
+            }
+            closeCropModal();
+        })
+        .catch(function() {
+            statusEl.textContent = '上传失败';
+            statusEl.className = 'text-danger upload-status';
+            closeCropModal();
+        });
+    }, 'image/jpeg', 0.85);
+}
+
+// 点击背景关闭弹窗
+document.getElementById('cropModal').addEventListener('click', function(e) {
+    if (e.target === this) closeCropModal();
+});
+</script>
+// Multi-image upload
+function uploadMultiImage(input) {
+    var file = input.files[0];
+    if (!file) return;
+    var fd = new FormData();
+    fd.append('file', file);
+    fetch('/api/upload', { method: 'POST', body: fd })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+        if (d.success) {
+            var gallery = document.getElementById('imageGallery');
+            var img = document.createElement('img');
+            img.src = d.url;
+            img.style.cssText = 'width:50px;height:50px;object-fit:cover;border-radius:4px;cursor:pointer;margin:2px;';
+            img.title = '\u70b9\u51fb\u79fb\u9664';
+            img.onclick = function() { this.remove(); updateImagesField(); };
+            gallery.appendChild(img);
+            updateImagesField();
+        }
+    });
+    input.value = '';
+}
+function updateImagesField() {
+    var urls = [];
+    document.getElementById('imageGallery').querySelectorAll('img').forEach(function(img) { urls.push(img.src); });
+    document.getElementById('imagesField').value = urls.join(',');
+}
+// Site change filters categories
+var siteSelect = document.querySelector('select[name="siteId"]');
+if (siteSelect) {
+    siteSelect.addEventListener('change', function() {
+        var catSelect = document.querySelector('select[name="categoryId"]');
+        var selectedSite = this.value;
+        var options = catSelect.querySelectorAll('option');
+        options.forEach(function(opt, index) {
+            if (index === 0) return;
+            var siteId = opt.getAttribute('data-site-id');
+            if (siteId && siteId !== selectedSite) { opt.style.display = 'none'; }
+            else { opt.style.display = ''; }
+        });
+        var firstVisible = Array.from(options).find(function(o) { return o.style.display !== 'none' && o.value; });
+        if (firstVisible) catSelect.value = firstVisible.value;
+    });
+}
+</script>
+</body>
+</html>

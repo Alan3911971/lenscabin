@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">新建采购申请</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+            <div class="card border-0 shadow-sm" style="max-width:800px">
+                <div class="card-body p-4">
+                    <h5 class="mb-3"><i class="fas fa-cart-plus me-2"></i>新建采购申请</h5>
+
+                    <div class="mb-3">
+                        <label class="form-label">供应商</label>
+                        <select id="supplierSelect" class="form-select" onchange="document.getElementById('supplierName').value=this.value">
+                            <option value="总部">总部工厂</option>
+                            <option value="custom">其他...</option>
+                        </select>
+                        <input type="text" id="supplierName" class="form-control mt-2" value="总部" placeholder="供应商名称">
+                    </div>
+
+                    <h6 class="mt-4 mb-3">采购明细</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm" id="itemsTable">
+                            <thead><tr>
+                                <th>SKU类型</th><th>SKU ID</th><th>商品名称</th><th>单价</th><th>数量</th><th>小计</th><th></th>
+                            </tr></thead>
+                            <tbody>
+                                <tr class="item-row">
+                                    <td><select class="form-select form-select-sm sku-type"><option value="FRAME">镜架</option><option value="LENS">镜片</option></select></td>
+                                    <td><input type="number" class="form-control form-control-sm sku-id" placeholder="SKU ID" style="width:80px"></td>
+                                    <td><input type="text" class="form-control form-control-sm sku-name" placeholder="商品名"></td>
+                                    <td><input type="number" step="0.01" class="form-control form-control-sm price" placeholder="0.00" style="width:100px"></td>
+                                    <td><input type="number" class="form-control form-control-sm qty" value="1" style="width:70px"></td>
+                                    <td class="subtotal text-end fw-bold">¥0.00</td>
+                                    <td><button type="button" class="btn btn-sm btn-outline-danger remove-row" onclick="this.closest('tr').remove();updateTotal()"><i class="fas fa-times"></i></button></td>
+                                </tr>
+                            </tbody>
+                            <tfoot>
+                                <tr><td colspan="5" class="text-end fw-bold">合计：</td><td class="text-end fw-bold fs-5" id="totalAmount">¥0.00</td><td></td></tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-secondary mb-3" onclick="addRow()"><i class="fas fa-plus me-1"></i>添加行</button>
+
+                    <div class="d-flex gap-2 justify-content-end">
+                        <a class="btn btn-outline-secondary" th:href="@{/admin/store/purchase}">取消</a>
+                        <button type="button" class="btn btn-primary" onclick="submitPurchase()"><i class="fas fa-paper-plane me-1"></i>提交申请</button>
+                    </div>
+                    <div id="resultAlert" class="mt-3" style="display:none"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+<script>
+function addRow(){
+    var tbody=document.getElementById("itemsTable").tBodies[0];
+    var row=tbody.insertRow();
+    row.className="item-row";
+    row.innerHTML='<td><select class="form-select form-select-sm sku-type"><option value="FRAME">镜架</option><option value="LENS">镜片</option></select></td>'+
+        '<td><input type="number" class="form-control form-control-sm sku-id" placeholder="SKU ID" style="width:80px"></td>'+
+        '<td><input type="text" class="form-control form-control-sm sku-name" placeholder="商品名"></td>'+
+        '<td><input type="number" step="0.01" class="form-control form-control-sm price" placeholder="0.00" style="width:100px"></td>'+
+        '<td><input type="number" class="form-control form-control-sm qty" value="1" style="width:70px"></td>'+
+        '<td class="subtotal text-end fw-bold">¥0.00</td>'+
+        '<td><button type="button" class="btn btn-sm btn-outline-danger remove-row" onclick="this.closest(\'tr\').remove();updateTotal()"><i class="fas fa-times"></i></button></td>';
+    bindRowEvents(row);
+}
+function bindRowEvents(row){
+    row.querySelectorAll(".price,.qty").forEach(function(el){el.addEventListener("input",updateTotal)});
+}
+function updateTotal(){
+    var total=0;
+    document.querySelectorAll(".item-row").forEach(function(row){
+        var p=parseFloat(row.querySelector(".price").value)||0;
+        var q=parseInt(row.querySelector(".qty").value)||0;
+        var sub=p*q;
+        row.querySelector(".subtotal").textContent="¥"+sub.toFixed(2);
+        total+=sub;
+    });
+    document.getElementById("totalAmount").textContent="¥"+total.toFixed(2);
+}
+function submitPurchase(){
+    var supplier=document.getElementById("supplierName").value.trim();
+    if(!supplier){alert("请输入供应商");return}
+    var items=[];
+    document.querySelectorAll(".item-row").forEach(function(row){
+        var skuType=row.querySelector(".sku-type").value;
+        var skuId=parseInt(row.querySelector(".sku-id").value)||0;
+        var skuName=row.querySelector(".sku-name").value.trim();
+        var price=parseFloat(row.querySelector(".price").value)||0;
+        var qty=parseInt(row.querySelector(".qty").value)||0;
+        if(skuId && skuName && price>0 && qty>0){
+            items.push({skuType:skuType,skuId:skuId,skuName:skuName,price:price,qty:qty});
+        }
+    });
+    if(items.length===0){alert("请至少填写一行商品明细");return}
+    var data={supplierName:supplier,items:items};
+    fetch("/admin/store/purchase",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)})
+        .then(function(r){return r.json()})
+        .then(function(res){
+            var alertDiv=document.getElementById("resultAlert");
+            alertDiv.style.display="block";
+            if(res.success){
+                alertDiv.className="alert alert-success";
+                alertDiv.innerHTML='<i class="fas fa-check-circle me-1"></i>采购申请提交成功！单号：<b>'+res.orderNo+'</b> <a href="/admin/store/purchase/'+res.id+'">查看详情</a>';
+            }else{
+                alertDiv.className="alert alert-danger";
+                alertDiv.textContent=res.error||"提交失败";
+            }
+        }).catch(function(e){
+            var alertDiv=document.getElementById("resultAlert");
+            alertDiv.style.display="block";
+            alertDiv.className="alert alert-danger";
+            alertDiv.textContent="网络错误";
+        });
+}
+document.addEventListener("DOMContentLoaded",function(){
+    document.querySelectorAll(".item-row").forEach(bindRowEvents);
+});
+</script>
+</body>
+</html>

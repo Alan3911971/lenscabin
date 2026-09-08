@@ -1,0 +1,39 @@
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{fragments/layout :: head(title='我的订单 - LensCabin')}"></head>
+<body>
+<div th:replace="~{fragments/layout :: header}"></div>
+<div class="container order-page">
+    <h2><i class="fas fa-receipt"></i> 我的订单</h2>
+    <p class="order-subtitle">查看你的订单与状态</p>
+
+    <div th:if="${#lists.isEmpty(orders)}" class="empty-state">
+        <div class="empty-icon"><i class="fas fa-receipt"></i></div>
+        <div>还没有订单，去看看商品吧</div>
+        <a class="empty-cta" th:href="@{/products}">去购物</a>
+    </div>
+
+    <div th:unless="${#lists.isEmpty(orders)}" class="order-list">
+        <a class="order-card" th:each="o : ${orders}" th:href="@{/order/detail/{id}(id=${o.id})}">
+            <div>
+                <div class="order-meta">
+                    <b>订单号: <span th:text="${o.orderNo}">SO-1</span></b>
+                    <span th:if="${spectacleMap[o.orderNo] != null and spectacleMap[o.orderNo].marketingType != null and spectacleMap[o.orderNo].marketingType != 'NONE'}"
+                          class="badge bg-info ms-1" th:text="${spectacleMap[o.orderNo].marketingType == 'GROUP_BUY' ? '拼团' : (spectacleMap[o.orderNo].marketingType == 'FLASH_SALE' ? '秒杀' : '裂变')}">营销</span>
+                    <span class="order-status" th:classappend="'s-' + ${o.status}" th:text="${o.status == 'PENDING' ? '待付款' : (o.status == 'PAID' ? '已付款' : (o.status == 'SHIPPED' ? '已发货' : (o.status == 'DELIVERED' ? '已收货' : (o.status == 'CANCELLED' ? '已取消' : '未知'))))}">待付款</span>
+                    <span>下单时间: <span th:text="${o.createdAt != null ? #temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm') : '-'}">2026-08-17 12:00</span></span>
+                    <span>商品数: <span th:text="${o.itemCount != null ? o.itemCount : '-'}">1</span></span>
+                </div>
+                <div th:if="${spectacleMap[o.orderNo] != null and spectacleMap[o.orderNo].processingStatus != null}" class="small text-muted mt-1">
+                    <i class="fas fa-cogs me-1"></i>加工进度:
+                    <span th:text="${spectacleMap[o.orderNo].processingStatus == 'PENDING' ? '待加工' : (spectacleMap[o.orderNo].processingStatus == 'PROCESSING' ? '加工中' : (spectacleMap[o.orderNo].processingStatus == 'QC' ? '质检完成' : (spectacleMap[o.orderNo].processingStatus == 'READY' ? '待取货' : '待处理')))}">-</span>
+                    <span th:if="${spectacleMap[o.orderNo].processingProgress > 0}" class="ms-2" th:text="${spectacleMap[o.orderNo].processingProgress} + '%'">0%</span>
+                </div>
+            </div>
+            <div class="order-amount" th:text="'\uffe5' + ${#numbers.formatDecimal(o.totalAmount, 1, 2)}">¥0.00</div>
+        </a>
+    </div>
+</div>
+<div th:replace="~{fragments/layout :: footer}"></div>
+<div th:replace="~{fragments/layout :: scripts}"></div>
+</body>
+</html>

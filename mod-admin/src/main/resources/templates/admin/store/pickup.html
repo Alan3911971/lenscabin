@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>取镜管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <style>
+        /* PH1-24 契约先行:后端(PH1-16取镜增强)未就绪时自动回退 mock 数据 */
+        tr.overdue-row > td { background:#fde8e6 !important; }
+        tr.overdue-row .order-no { color:#e74a3b; font-weight:700; }
+        .days-badge { font-size:11px; }
+        .pickup-tabs .nav-link { cursor:pointer; }
+        .qty-cell { font-variant-numeric:tabular-nums; }
+        .mock-banner { font-size:12px; }
+        .sig-wrap { border:1px dashed #c5ccd6; border-radius:6px; background:#fff; position:relative; }
+        .sig-wrap canvas { display:block; width:100%; height:140px; cursor:crosshair; }
+        .sig-wrap .sig-placeholder { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); color:#b6bcc6; font-size:14px; pointer-events:none; }
+        /* 打印凭证:只打印签收单区域 */
+        @media print {
+            body * { visibility:hidden !important; }
+            #receiptPrintArea, #receiptPrintArea * { visibility:visible !important; }
+            #receiptPrintArea { position:absolute; left:0; top:0; width:100%; border:none !important; box-shadow:none !important; }
+        }
+        .receipt-sign-img { max-height:80px; background:#f8f9fa; border:1px solid #e9ecef; border-radius:4px; }
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('取镜管理')}"></div>
+        <div class="admin-content">
+
+            <div id="mockBanner" class="alert alert-warning mock-banner d-none">
+                <i class="fas fa-flask me-1"></i>后端接口(PH1-16 取镜增强)未返回数据,当前显示 <b>Mock 数据</b>;接口可用后自动切换真实数据。
+            </div>
+
+            <ul class="nav nav-tabs pickup-tabs mb-3">
+                <li class="nav-item"><a class="nav-link active" data-tab="list"><i class="fas fa-box-open me-1"></i>取镜管理</a></li>
+                <li class="nav-item"><a class="nav-link" data-tab="overdue"><i class="fas fa-clock me-1"></i>逾期未取 <span class="badge bg-danger" id="overdueCount">0</span></a></li>
+                <li class="nav-item"><a class="nav-link" data-tab="history"><i class="fas fa-history me-1"></i>已取镜/已取消</a></li>
+            </ul>
+
+            <!-- ========== Tab 1: 取镜管理(待发货/待取镜) ========== -->
+            <div id="tab-list">
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="card-body">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md-3">
+                                <label class="form-label small mb-1">搜索(单号/客户/电话)</label>
+                                <input type="text" id="searchKw" class="form-control form-control-sm" placeholder="如 SO2026 / 张">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small mb-1">状态</label>
+                                <select id="statusFilter" class="form-select form-select-sm">
+                                    <option value="">全部</option>
+                                    <option value="PENDING_DELIVERY">待发货</option>
+                                    <option value="ARRIVED">待取镜</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input" type="checkbox" id="overdueOnly">
+                                    <label class="form-check-label small" for="overdueOnly">只看逾期(≥7天)</label>
+                                </div>
+                            </div>
+                            <div class="col-md-5 text-end">
+                                <button class="btn btn-sm btn-outline-secondary" id="btnReload"><i class="fas fa-rotate me-1"></i>刷新</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-0 table-responsive">
+                        <table class="table admin-table mb-0">
+                            <thead><tr>
+                                <th>单号</th><th>客户</th><th>电话</th><th>镜架/镜片</th><th class="text-end">金额</th><th>取镜码</th><th>到店时间</th><th>状态</th><th>操作</th>
+                            </tr></thead>
+                            <tbody id="listTbody"></tbody>
+                        </table>
+                        <p class="text-muted small p-3 mb-0" id="listEmpty" style="display:none">没有符合条件的取镜订单。</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== Tab 2: 逾期未取 ========== -->
+            <div id="tab-overdue" class="d-none">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-white py-2">
+                        <h6 class="mb-0 fw-bold text-danger"><i class="fas fa-clock me-2"></i>逾期未取订单(到店超过 7 天)</h6>
+                    </div>
+                    <div class="card-body p-0 table-responsive">
+                        <table class="table admin-table mb-0">
+                            <thead><tr>
+                                <th>单号</th><th>客户</th><th>电话</th><th>镜架/镜片</th><th class="text-end">金额</th><th>取镜码</th><th>到店时间</th><th class="text-center">逾期</th><th>操作</th>
+                            </tr></thead>
+                            <tbody id="overdueTbody"></tbody>
+                        </table>
+                        <p class="text-muted small p-3 mb-0" id="overdueEmpty" style="display:none">暂无逾期订单,全部在 7 天内可取。</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ========== Tab 3: 已取镜/已取消 ========== -->
+            <div id="tab-history" class="d-none">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-0 table-responsive">
+                        <table class="table admin-table mb-0">
+                            <thead><tr>
+                                <th>单号</th><th>客户</th><th>状态</th><th>取镜人</th><th>取镜时间</th><th>方式</th><th>操作</th>
+                            </tr></thead>
+                            <tbody id="historyTbody"></tbody>
+                        </table>
+                        <p class="text-muted small p-3 mb-0" id="historyEmpty" style="display:none">暂无已取镜/已取消记录。</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- 电子签收 Modal: POST /admin/store/pickup/api/receipt {orderId, signerName, signerRelation, idCardLast4, signatureImg, prescriptionCheck, checkNotes} -->
+<div class="modal fade" id="receiptModal" tabindex="-1">
+    <div class="modal-dialog"><div class="modal-content">
+        <div class="modal-header"><h6 class="modal-title"><i class="fas fa-signature me-1 text-success"></i>电子签收(取镜确认)</h6>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-body">
+            <div class="alert alert-light border small py-2 mb-3" id="receiptOrderInfo"></div>
+            <div class="row g-2">
+                <div class="col-6"><label class="form-label small">签收人姓名 *</label>
+                    <input type="text" id="signerName" class="form-control form-control-sm"></div>
+                <div class="col-6"><label class="form-label small">取镜人关系</label>
+                    <select id="signerRelation" class="form-select form-select-sm">
+                        <option value="SELF">本人</option>
+                        <option value="FAMILY">家属代取</option>
+                        <option value="FRIEND">朋友代取</option>
+                    </select></div>
+                <div class="col-6"><label class="form-label small">证件后4位<span class="text-danger" id="idCardRequired"> *</span></label>
+                    <input type="text" id="idCardLast4" class="form-control form-control-sm" maxlength="4" placeholder="代取必填"></div>
+                <div class="col-6"><label class="form-label small">验配确认</label>
+                    <select id="prescriptionCheck" class="form-select form-select-sm">
+                        <option value="0">未做</option>
+                        <option value="1">佩戴通过</option>
+                        <option value="2">需调整</option>
+                    </select></div>
+                <div class="col-12"><label class="form-label small">验配备注<span class="text-danger" id="checkNotesRequired">(需调整必填)</span></label>
+                    <textarea id="checkNotes" class="form-control form-control-sm" rows="2" placeholder="佩戴不适/调整说明"></textarea></div>
+            </div>
+            <label class="form-label small mt-3 mb-1">手写签名 *</label>
+            <div class="sig-wrap mb-1">
+                <canvas id="sigCanvas" width="560" height="140"></canvas>
+                <span class="sig-placeholder" id="sigPlaceholder">请在此手写签名</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+                <small class="text-muted">签名将作为取镜凭证留存</small>
+                <button class="btn btn-sm btn-outline-secondary" id="btnClearSig"><i class="fas fa-eraser me-1"></i>清空</button>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-sm btn-secondary" data-bs-dismiss="modal">取消</button>
+            <button class="btn btn-sm btn-success" id="receiptSubmit"><i class="fas fa-check me-1"></i>确认签收</button>
+        </div>
+    </div></div>
+</div>
+
+<!-- 签收单查看/打印 Modal: GET /admin/store/pickup/api/receipt/{orderId} -->
+<div class="modal fade" id="viewModal" tabindex="-1">
+    <div class="modal-dialog modal-lg"><div class="modal-content" id="receiptPrintArea">
+        <div class="modal-header">
+            <h6 class="modal-title"><i class="fas fa-file-invoice me-1 text-info"></i>取镜电子签收单</h6>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body" id="viewBody">
+            <div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-1"></i>加载中...</div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">关闭</button>
+            <button class="btn btn-sm btn-primary" id="btnPrintReceipt"><i class="fas fa-print me-1"></i>打印凭证</button>
+        </div>
+    </div></div>
+</div>
+
+<script src="/static/admin/js/bootstrap.bundle.min.js"></script>
+<script th:inline="none">
+/* ================= PH1-24 契约先行 =================
+ * API 契约(与 PH1-16 取镜增强对齐,后端未就绪自动回退 mock):
+ *   GET  /admin/store/pickup/api/list               → 全部取镜单 [{id,orderNo,consumerName,consumerPhone,frameName,lensName,totalAmount,status,pickupCode,arrivedAt,pickedUpAt,pickedUpBy,pickupMethod}]
+ *   GET  /admin/store/pickup/api/overdue            → 逾期未取列表(ARRIVED 且到店≥7天)
+ *   POST /admin/store/pickup/api/arrive/{id}        → 确认到货+触发通知
+ *   POST /admin/store/pickup/api/notify/{id}        → 重发到货通知(内容:取镜码+门店地址+有效期30天)
+ *   POST /admin/store/pickup/api/generate-code/{id} → 生成6位取镜码
+ *   POST /admin/store/pickup/api/cancel/{id}        → 取消订单(仅未签收)
+ *   POST /admin/store/pickup/api/upload-sign        → 签名图上传(FormData file) → {signatureImg}
+ *   POST /admin/store/pickup/api/receipt            → 提交签收单 {orderId,signerName,signerRelation,idCardLast4,signatureImg,prescriptionCheck,checkNotes},事务内订单→PICKED_UP(uk_order幂等)
+ *   GET  /admin/store/pickup/api/receipt/{orderId}  → 签收单详情(打印凭证)
+ * ================================================== */
+const API = {
+    list:        '/admin/store/pickup/api/list',
+    overdue:     '/admin/store/pickup/api/overdue',
+    arrive:      id => `/admin/store/pickup/api/arrive/${id}`,
+    notify:      id => `/admin/store/pickup/api/notify/${id}`,
+    generateCode:id => `/admin/store/pickup/api/generate-code/${id}`,
+    cancel:      id => `/admin/store/pickup/api/cancel/${id}`,
+    uploadSign:  '/admin/store/pickup/api/upload-sign',
+    receipt:     '/admin/store/pickup/api/receipt',
+    receiptView: id => `/admin/store/pickup/api/receipt/${id}`
+};
+
+const STATUS = {
+    PENDING_DELIVERY:{name:'待发货', badge:'secondary'},
+    ARRIVED:        {name:'待取镜', badge:'warning'},
+    PICKED_UP:      {name:'已取镜', badge:'success'},
+    CANCELLED:      {name:'已取消', badge:'dark'}
+};
+const RELATION = {SELF:'本人', FAMILY:'家属', FRIEND:'朋友'};
+
+const MOCK_ORDERS = [
+    {id:1, orderNo:'SO20260728001', consumerName:'张伟', consumerPhone:'13800001111', frameName:'纯钛全框眼镜架 8001', lensName:'1.60 防蓝光镜片', totalAmount:1299, status:'ARRIVED', pickupCode:'582931', arrivedAt:'2026-07-28 14:20'},
+    {id:2, orderNo:'SO20260729002', consumerName:'李娜', consumerPhone:'13900002222', frameName:'TR90 半框运动款 2203', lensName:'1.56 单光树脂镜片', totalAmount:899,  status:'ARRIVED', pickupCode:null,   arrivedAt:'2026-07-29 10:05'},
+    {id:3, orderNo:'SO20260720003', consumerName:'王强', consumerPhone:'13700003333', frameName:'板材复古圆框 3305', lensName:'1.67 渐进多焦点镜片', totalAmount:2499, status:'ARRIVED', pickupCode:'104782', arrivedAt:'2026-07-20 16:40'},
+    {id:4, orderNo:'SO20260731004', consumerName:'赵敏', consumerPhone:'13600004444', frameName:'无框商务款 4108', lensName:'1.56 变色镜片(灰)', totalAmount:1099, status:'PENDING_DELIVERY', pickupCode:null, arrivedAt:null},
+    {id:5, orderNo:'SO20260724005', consumerName:'陈杰', consumerPhone:'13500005555', frameName:'纯钛全框眼镜架 8001', lensName:'1.60 防蓝光镜片', totalAmount:1299, status:'ARRIVED', pickupCode:'736210', arrivedAt:'2026-07-24 11:30'},
+    {id:6, orderNo:'SO20260718006', consumerName:'刘洋', consumerPhone:'13400006666', frameName:'板材复古圆框 3305', lensName:'1.67 渐进多焦点镜片', totalAmount:2399, status:'PICKED_UP', pickupCode:'912345', arrivedAt:'2026-07-18 09:00', pickedUpAt:'2026-07-19 15:20', pickedUpBy:'刘洋', pickupMethod:'取镜码'},
+    {id:7, orderNo:'SO20260722007', consumerName:'孙丽', consumerPhone:'13300007777', frameName:'TR90 半框运动款 2203', lensName:'1.56 变色镜片(灰)', totalAmount:999,  status:'CANCELLED', pickupCode:null, arrivedAt:'2026-07-22 14:00'}
+];
+
+/* 已签收单据缓存(取镜管理 = mock 回退用,后端上线后走 GET /receipt/{orderId}) */
+let mockReceipts = {
+    6: {orderId:6, orderNo:'SO20260718006', signerName:'刘洋', signerRelation:'SELF', idCardLast4:'1234',
+        signatureImg:'/uploads/sign/mock-6.png', prescriptionCheck:1, checkNotes:'佩戴舒适',
+        verifiedBy:8, verifiedByName:'王店长', createdAt:'2026-07-19 15:20'}
+};
+
+let orders = [];        // 当前全部取镜单
+let usingMock = false;
+let currentOrder = null;   // 正在签收的订单
+let currentViewOrderId = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => '¥' + (n == null ? '0' : Number(n).toLocaleString('zh-CN'));
+const statusBadge = st => {
+    const s = STATUS[st] || {name: st || '-', badge: 'secondary'};
+    return `<span class="badge bg-${s.badge}">${s.name}</span>`;
+};
+
+function daysSince(dateStr) {
+    if (!dateStr) return null;
+    const d = new Date(dateStr.replace(' ', 'T'));
+    return Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
+}
+
+async function apiGet(url) {
+    const r = await fetch(url, {headers:{'Accept':'application/json'}});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+}
+async function apiPost(url, body) {
+    const r = await fetch(url, {
+        method:'POST',
+        headers: body instanceof FormData ? {} : {'Content-Type':'application/json'},
+        body: body instanceof FormData ? body : JSON.stringify(body || {})
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json().catch(() => ({}));
+}
+
+/* ---------------- 数据加载 ---------------- */
+async function loadOrders() {
+    try {
+        const data = await apiGet(API.list);
+        orders = Array.isArray(data) ? data : (data.data || data.list || []);
+        usingMock = false;
+    } catch (e) {
+        orders = MOCK_ORDERS.map(x => ({...x}));
+        usingMock = true;
+    }
+    $('mockBanner').classList.toggle('d-none', !usingMock);
+    renderList(); renderOverdue(); renderHistory();
+}
+
+function filteredList() {
+    const kw = $('searchKw').value.trim().toLowerCase();
+    const st = $('statusFilter').value;
+    const over = $('overdueOnly').checked;
+    return orders.filter(o =>
+        (o.status === 'PENDING_DELIVERY' || o.status === 'ARRIVED') &&
+        (!st || o.status === st) &&
+        (!kw || (o.orderNo || '').toLowerCase().includes(kw) || (o.consumerName || '').toLowerCase().includes(kw) || (o.consumerPhone || '').includes(kw)) &&
+        (!over || (o.status === 'ARRIVED' && (daysSince(o.arrivedAt) ?? 999) >= 7))
+    );
+}
+
+function renderList() {
+    const rows = filteredList();
+    const overdue = o => o.status === 'ARRIVED' && (daysSince(o.arrivedAt) ?? 999) >= 7;
+    $('listTbody').innerHTML = rows.map(o => {
+        const hasReceipt = !!(usingMock ? mockReceipts[o.id] : o.receipt);
+        const codeCell = o.pickupCode
+            ? `<span class="badge bg-info qty-cell">${o.pickupCode}</span>`
+            : `<button class="btn btn-sm btn-outline-primary py-0" onclick="genCode(${o.id})"><i class="fas fa-qrcode me-1"></i>生成码</button>`;
+        return `<tr class="${overdue(o) ? 'overdue-row' : ''}">
+            <td class="order-no">${esc(o.orderNo)}</td>
+            <td>${esc(o.consumerName)}</td>
+            <td>${esc(o.consumerPhone)}</td>
+            <td class="small">${esc(o.frameName || '-')}<br><span class="text-muted">${esc(o.lensName || '')}</span></td>
+            <td class="text-end qty-cell">${money(o.totalAmount)}</td>
+            <td>${codeCell}</td>
+            <td class="small text-muted">${esc(o.arrivedAt || '-')}${overdue(o) ? `<br><span class="badge bg-danger days-badge">逾期 ${daysSince(o.arrivedAt)} 天</span>` : ''}</td>
+            <td>${statusBadge(o.status)}</td>
+            <td class="text-nowrap">
+                ${o.status === 'PENDING_DELIVERY'
+                    ? `<button class="btn btn-sm btn-success py-0" onclick="arrive(${o.id})"><i class="fas fa-truck me-1"></i>确认到货</button>
+                       <button class="btn btn-sm btn-outline-danger py-0" onclick="cancelOrder(${o.id})"><i class="fas fa-times"></i></button>`
+                    : o.status === 'ARRIVED'
+                        ? `${hasReceipt
+                            ? `<button class="btn btn-sm btn-outline-info py-0" onclick="viewReceipt(${o.id})"><i class="fas fa-file-invoice me-1"></i>签收单</button>`
+                            : `<button class="btn btn-sm btn-success py-0" onclick="openReceipt(${o.id})"><i class="fas fa-signature me-1"></i>电子签收</button>`}
+                           <button class="btn btn-sm btn-outline-warning py-0" onclick="notify(${o.id})" title="重发到货通知"><i class="fas fa-bell"></i></button>
+                           <button class="btn btn-sm btn-outline-danger py-0" onclick="cancelOrder(${o.id})" title="取消"><i class="fas fa-times"></i></button>`
+                        : ''}
+            </td>
+        </tr>`;
+    }).join('');
+    $('listEmpty').style.display = rows.length ? 'none' : '';
+}
+
+function renderOverdue() {
+    const rows = orders.filter(o => o.status === 'ARRIVED' && (daysSince(o.arrivedAt) ?? 999) >= 7);
+    $('overdueCount').textContent = rows.length;
+    $('overdueTbody').innerHTML = rows.map(o => {
+        const d = daysSince(o.arrivedAt);
+        const hasReceipt = !!(usingMock ? mockReceipts[o.id] : o.receipt);
+        return `<tr class="overdue-row">
+            <td class="order-no">${esc(o.orderNo)}</td>
+            <td>${esc(o.consumerName)}</td>
+            <td>${esc(o.consumerPhone)}</td>
+            <td class="small">${esc(o.frameName || '-')}<br><span class="text-muted">${esc(o.lensName || '')}</span></td>
+            <td class="text-end qty-cell">${money(o.totalAmount)}</td>
+            <td>${o.pickupCode ? `<span class="badge bg-info qty-cell">${o.pickupCode}</span>` : `<button class="btn btn-sm btn-outline-primary py-0" onclick="genCode(${o.id})"><i class="fas fa-qrcode me-1"></i>生成码</button>`}</td>
+            <td class="small text-muted">${esc(o.arrivedAt)}</td>
+            <td class="text-center"><span class="badge bg-danger days-badge">${d} 天</span></td>
+            <td class="text-nowrap">
+                ${hasReceipt
+                    ? `<button class="btn btn-sm btn-outline-info py-0" onclick="viewReceipt(${o.id})"><i class="fas fa-file-invoice me-1"></i>签收单</button>`
+                    : `<button class="btn btn-sm btn-success py-0" onclick="openReceipt(${o.id})"><i class="fas fa-signature me-1"></i>电子签收</button>`}
+                <button class="btn btn-sm btn-outline-warning py-0" onclick="notify(${o.id})" title="重发到货通知"><i class="fas fa-bell"></i></button>
+            </td>
+        </tr>`;
+    }).join('');
+    $('overdueEmpty').style.display = rows.length ? 'none' : '';
+}
+
+function renderHistory() {
+    const rows = orders.filter(o => o.status === 'PICKED_UP' || o.status === 'CANCELLED');
+    $('historyTbody').innerHTML = rows.map(o => `
+        <tr>
+            <td>${esc(o.orderNo)}</td>
+            <td>${esc(o.consumerName)}</td>
+            <td>${statusBadge(o.status)}</td>
+            <td>${esc(o.pickedUpBy || '-')}</td>
+            <td class="small text-muted">${esc(o.pickedUpAt || '-')}</td>
+            <td class="small">${esc(o.pickupMethod || '-')}</td>
+            <td>${(o.status === 'PICKED_UP' && mockReceipts[o.id]) ? `<button class="btn btn-sm btn-outline-info py-0" onclick="viewReceipt(${o.id})"><i class="fas fa-file-invoice me-1"></i>签收单</button>` : ''}</td>
+        </tr>`).join('');
+    $('historyEmpty').style.display = rows.length ? 'none' : '';
+}
+
+/* ---------------- 单操作: 到货 / 通知 / 取镜码 / 取消 ---------------- */
+async function arrive(id) {
+    const o = orders.find(x => x.id === id);
+    try {
+        if (!usingMock) await apiPost(API.arrive(id));
+        if (o) { o.status = 'ARRIVED'; o.arrivedAt = fmtNow(); }
+        renderList(); renderOverdue();
+        toast(`已确认到货并发送到货通知:${o ? o.consumerName : id}`);
+    } catch (e) { alert('确认到货失败:' + e.message); }
+}
+async function notify(id) {
+    const o = orders.find(x => x.id === id);
+    try {
+        if (!usingMock) await apiPost(API.notify(id));
+        toast(`到货通知已重发:${o ? (o.consumerName + ' ' + (o.pickupCode || '')) : id}`);
+    } catch (e) { alert('重发通知失败:' + e.message); }
+}
+async function genCode(id) {
+    const o = orders.find(x => x.id === id);
+    if (!o) return;
+    let code;
+    try {
+        const r = await apiPost(API.generateCode(id));
+        code = r.pickupCode || r.code;
+        if (!usingMock && !code) return toast('取镜码已生成');
+    } catch (e) {
+        if (!usingMock) return alert('生成取镜码失败:' + e.message);
+    }
+    o.pickupCode = code || String(Math.floor(100000 + Math.random() * 900000));
+    renderList(); renderOverdue();
+    toast(`取镜码已生成:${o.pickupCode}`);
+}
+async function cancelOrder(id) {
+    const o = orders.find(x => x.id === id);
+    if (!confirm(`确认取消订单 ${o ? o.orderNo : id}?`)) return;
+    try {
+        if (!usingMock) await apiPost(API.cancel(id));
+        if (o) o.status = 'CANCELLED';
+        renderList(); renderOverdue();
+        toast('订单已取消');
+    } catch (e) { alert('取消失败:' + e.message); }
+}
+
+/* ---------------- 电子签收 ---------------- */
+let receiptModal, viewModal, sigCtx, sigDrawing = false;
+
+function openReceipt(id) {
+    const o = orders.find(x => x.id === id);
+    if (!o) return;
+    currentOrder = o;
+    $('receiptOrderInfo').innerHTML =
+        `<i class="fas fa-file-invoice me-1"></i><b>${esc(o.orderNo)}</b> ${esc(o.consumerName)} ${esc(o.consumerPhone)}<br>
+         <span class="text-muted">${esc(o.frameName || '-')} / ${esc(o.lensName || '')}</span>`;
+    $('signerName').value = o.consumerName || '';
+    $('signerRelation').value = 'SELF';
+    $('idCardLast4').value = '';
+    $('prescriptionCheck').value = '0';
+    $('checkNotes').value = '';
+    clearSignature();
+    receiptModal.show();
+}
+
+/* 签名 canvas */
+function initSignature() {
+    const c = $('sigCanvas');
+    sigCtx = c.getContext('2d');
+    sigCtx.lineWidth = 2.5;
+    sigCtx.lineCap = 'round';
+    sigCtx.lineJoin = 'round';
+    sigCtx.strokeStyle = '#1a2b3c';
+    c.addEventListener('mousedown', e => { sigDrawing = true; sigCtx.beginPath(); sigCtx.moveTo(e.offsetX, e.offsetY); });
+    c.addEventListener('mousemove', e => { if (sigDrawing) { sigCtx.lineTo(e.offsetX, e.offsetY); sigCtx.stroke(); } });
+    ['mouseup','mouseleave'].forEach(ev => c.addEventListener(ev, () => sigDrawing = false));
+    c.addEventListener('touchstart', e => { e.preventDefault(); const t = e.touches[0], r = c.getBoundingClientRect();
+        sigDrawing = true; sigCtx.beginPath(); sigCtx.moveTo(t.clientX - r.left, t.clientY - r.top); }, {passive:false});
+    c.addEventListener('touchmove', e => { e.preventDefault(); if (!sigDrawing) return; const t = e.touches[0], r = c.getBoundingClientRect();
+        sigCtx.lineTo(t.clientX - r.left, t.clientY - r.top); sigCtx.stroke(); }, {passive:false});
+    c.addEventListener('touchend', () => sigDrawing = false);
+}
+function clearSignature() {
+    if (!sigCtx) return;
+    sigCtx.clearRect(0, 0, $('sigCanvas').width, $('sigCanvas').height);
+    $('sigPlaceholder').style.display = '';
+}
+function signatureBlank() {
+    const c = $('sigCanvas');
+    return !sigCtx.getImageData(0, 0, c.width, c.height).data.some(px => px !== 0);
+}
+async function uploadSignature(orderId) {
+    const blob = await new Promise(res => $('sigCanvas').toBlob(res, 'image/png'));
+    const fd = new FormData();
+    fd.append('file', blob, 'sign-' + orderId + '-' + Date.now() + '.png');
+    const r = await apiPost(API.uploadSign, fd);
+    return r.signatureImg || r.path || r.url;
+}
+
+async function submitReceipt() {
+    if (!currentOrder) return;
+    const signerName = $('signerName').value.trim();
+    const relation = $('signerRelation').value;
+    const idCard = $('idCardLast4').value.trim();
+    const pc = +$('prescriptionCheck').value;
+    const notes = $('checkNotes').value.trim();
+    if (!signerName) return alert('请填写签收人姓名');
+    if (relation !== 'SELF' && !/^\d{4}$/.test(idCard)) return alert('代取必须填写证件后4位');
+    if (pc === 2 && !notes) return alert('验配选择"需调整"时请填写备注说明');
+    if (signatureBlank()) return alert('请先在下方手写签名');
+    const orderId = currentOrder.id;
+
+    let signatureImg = '';
+    try {
+        signatureImg = usingMock
+            ? '/uploads/sign/sign-' + orderId + '-' + Date.now() + '.png'
+            : await uploadSignature(orderId);
+    } catch (e) { if (!usingMock) return alert('签名上传失败:' + e.message); }
+
+    const body = {orderId, signerName, signerRelation: relation, idCardLast4: idCard || undefined,
+        signatureImg, prescriptionCheck: pc, checkNotes: notes || undefined};
+    try {
+        if (!usingMock) await apiPost(API.receipt, body);
+        /* 幂等:uk_order,重复提交返回已有单据 */
+        const now = fmtNow();
+        mockReceipts[orderId] = {...body, orderNo: currentOrder.orderNo,
+            verifiedBy: 0, verifiedByName: '当前店员', createdAt: now};
+        const o = orders.find(x => x.id === orderId);
+        if (o) { o.status = 'PICKED_UP'; o.pickedUpAt = now; o.pickedUpBy = signerName; o.pickupMethod = 'CODE_SCAN'; }
+        receiptModal.hide();
+        renderList(); renderOverdue(); renderHistory();
+        toast(`签收成功:${currentOrder.consumerName} 已取镜`);
+    } catch (e) { alert('签收提交失败:' + e.message); }
+}
+
+/* ---------------- 签收单查看/打印 ---------------- */
+async function viewReceipt(id) {
+    currentViewOrderId = id;
+    $('viewBody').innerHTML = '<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin me-1"></i>加载中...</div>';
+    viewModal.show();
+    let r;
+    try {
+        const data = await apiGet(API.receiptView(id));
+        r = Array.isArray(data) ? data[0] : (data.data || data);
+    } catch (e) {
+        r = mockReceipts[id] || null;
+    }
+    if (!r) { $('viewBody').innerHTML = '<div class="text-center text-muted py-4">未找到签收单记录。</div>'; return; }
+    const o = orders.find(x => x.id === id) || {};
+    $('viewBody').innerHTML = `
+        <div class="row g-3">
+            <div class="col-md-6">
+                <table class="table table-sm small mb-0">
+                    <tr><th class="text-muted" style="width:110px">配镜单号</th><td class="fw-bold">${esc(r.orderNo || o.orderNo)}</td></tr>
+                    <tr><th class="text-muted">客户</th><td>${esc(o.consumerName || r.consumerName)} ${esc(o.consumerPhone || '')}</td></tr>
+                    <tr><th class="text-muted">签收人</th><td>${esc(r.signerName)} <span class="badge bg-light text-dark border">${RELATION[r.signerRelation] || esc(r.signerRelation)}</span></td></tr>
+                    <tr><th class="text-muted">证件后4位</th><td>${esc(r.idCardLast4 || '-')}</td></tr>
+                    <tr><th class="text-muted">验配确认</th><td>${r.prescriptionCheck == 2 ? '<span class="text-warning fw-bold">需调整</span>' : r.prescriptionCheck == 1 ? '<span class="text-success">佩戴通过</span>' : '未做'}</td></tr>
+                    <tr><th class="text-muted">验配备注</th><td>${esc(r.checkNotes || '-')}</td></tr>
+                    <tr><th class="text-muted">经办店员</th><td>${esc(r.verifiedByName || '-')}</td></tr>
+                    <tr><th class="text-muted">签收时间</th><td>${esc(r.createdAt || '-')}</td></tr>
+                </table>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small text-muted mb-1">手写签名</label>
+                <div>${r.signatureImg
+                    ? `<img class="receipt-sign-img w-100" src="${esc(r.signatureImg)}" alt="签名" onerror="this.style.display='none';this.nextElementSibling.style.display=''">
+                       <div class="text-muted small mt-1" style="display:none">(签名图片未加载)</div>`
+                    : '<span class="text-muted small">无签名</span>'}</div>
+            </div>
+        </div>`;
+}
+
+function fmtNow() {
+    const d = new Date();
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/* ---------------- 工具 ---------------- */
+function switchTab(name) {
+    document.querySelectorAll('.pickup-tabs .nav-link').forEach(a => a.classList.toggle('active', a.dataset.tab === name));
+    ['list', 'overdue', 'history'].forEach(t => $('tab-' + t).classList.toggle('d-none', t !== name));
+    if (name === 'list') renderList();
+    if (name === 'overdue') renderOverdue();
+    if (name === 'history') renderHistory();
+}
+function toast(msg) {
+    const el = document.createElement('div');
+    el.className = 'alert alert-success position-fixed top-0 end-0 m-3 shadow';
+    el.style.zIndex = 2000; el.innerHTML = '<i class="fas fa-check-circle me-1"></i>' + esc(msg);
+    document.body.appendChild(el); setTimeout(() => el.remove(), 2500);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    receiptModal = new bootstrap.Modal($('receiptModal'));
+    viewModal = new bootstrap.Modal($('viewModal'));
+    initSignature();
+    document.querySelectorAll('.pickup-tabs .nav-link').forEach(a =>
+        a.addEventListener('click', () => switchTab(a.dataset.tab)));
+    ['searchKw', 'statusFilter'].forEach(id => $(id).addEventListener('input', renderList));
+    $('overdueOnly').addEventListener('change', renderList);
+    $('btnReload').addEventListener('click', loadOrders);
+    $('btnClearSig').addEventListener('click', () => { sigCtx.clearRect(0, 0, $('sigCanvas').width, $('sigCanvas').height); $('sigPlaceholder').style.display = ''; });
+    $('signerRelation').addEventListener('change', e =>
+        $('idCardRequired').style.display = e.target.value === 'SELF' ? 'none' : '');
+    $('prescriptionCheck').addEventListener('change', e =>
+        $('checkNotesRequired').style.display = e.target.value == 2 ? '' : 'none');
+    $('receiptSubmit').addEventListener('click', submitReceipt);
+    $('btnPrintReceipt').addEventListener('click', () => window.print());
+    loadOrders();
+});
+</script>
+</body>
+</html>

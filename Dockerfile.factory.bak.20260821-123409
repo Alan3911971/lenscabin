@@ -1,0 +1,16 @@
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /app
+COPY pom.xml .
+COPY mod-common/pom.xml mod-common/
+COPY mod-saas-core/pom.xml mod-saas-core/
+COPY mod-admin/pom.xml mod-admin/
+COPY mod-factory/pom.xml mod-factory/
+RUN mvn dependency:go-offline -q
+COPY . .
+RUN mvn clean package -pl mod-factory -am -DskipTests -q
+
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY --from=build /app/mod-factory/target/mod-factory-*.jar app.jar
+EXPOSE 8090
+ENTRYPOINT ["java", "-jar", "app.jar", "--spring.profiles.active=prod"]

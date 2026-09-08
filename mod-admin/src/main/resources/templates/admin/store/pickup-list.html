@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">取镜管理</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+
+            <!-- 待到货 -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-truck me-2 text-primary"></i>待到货（<span th:text="${#lists.size(pendingArrival)}">0</span>单）</h6></div>
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0" th:if="${!#lists.isEmpty(pendingArrival)}">
+                        <thead><tr>
+                            <th>单号</th><th>客户</th><th>电话</th><th>镜架</th><th>镜片</th><th>状态</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="o : ${pendingArrival}">
+                            <td class="fw-bold" th:text="${o.orderNo}">SO-001</td>
+                            <td th:text="${o.consumerName}">客户</td>
+                            <td th:text="${o.consumerPhone}">138xxx</td>
+                            <td th:text="${o.frameName}">镜架</td>
+                            <td th:text="${o.lensName}">镜片</td>
+                            <td th:text="${o.status}">PROCESSING</td>
+                            <td>
+                                <form method="post" th:action="@{/admin/store/pickup/arrive/{id}(id=${o.id})}" class="d-inline"
+                                      onsubmit="return confirm('确认该订单已到货？将触发到货通知')">
+                                    <button class="btn btn-sm btn-outline-primary"><i class="fas fa-box-open me-1"></i>确认到货</button>
+                                </form>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                    <div class="p-4 text-center text-muted" th:if="${#lists.isEmpty(pendingArrival)}">暂无待到货订单</div>
+                </div>
+            </div>
+
+            <!-- 待取镜 -->
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white py-3">
+                    <h6 class="mb-0 fw-bold"><i class="fas fa-box-open me-2 text-warning"></i>待取镜（<span th:text="${#lists.size(arrivedOrders)}">0</span>单）
+                        <span th:if="${!#lists.isEmpty(overdueOrders)}" class="badge bg-danger ms-1">逾期 <span th:text="${#lists.size(overdueOrders)}">0</span> 单</span>
+                    </h6>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0" th:if="${!#lists.isEmpty(arrivedOrders)}">
+                        <thead><tr>
+                            <th>单号</th><th>客户</th><th>电话</th><th>镜架</th><th>镜片</th><th>金额</th><th>取镜码</th><th>到店时间</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="o : ${arrivedOrders}" th:classappend="${overdueOrders.contains(o) ? 'table-danger' : ''}">
+                            <td class="fw-bold"><span th:text="${o.orderNo}">SO-001</span><span th:if="${overdueOrders.contains(o)}" class="badge bg-danger ms-1">逾期</span></td>
+                            <td th:text="${o.consumerName}">客户</td>
+                            <td th:text="${o.consumerPhone}">138xxx</td>
+                            <td th:text="${o.frameName}">镜架</td>
+                            <td th:text="${o.lensName}">镜片</td>
+                            <td th:text="${o.totalAmount}">0</td>
+                            <td>
+                                <span th:if="${o.pickupCode != null}" class="badge bg-info" th:text="${o.pickupCode}">123456</span>
+                                <form th:if="${o.pickupCode == null}" method="post" th:action="@{/admin/store/pickup/generateCode/{id}(id=${o.id})}" class="d-inline">
+                                    <button class="btn btn-sm btn-outline-primary"><i class="fas fa-qrcode"></i> 生成码</button>
+                                </form>
+                            </td>
+                            <td class="small text-muted" th:text="${o.arrivedAt}">2026-07-20</td>
+                            <td style="white-space:nowrap">
+                                <button class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#pickupModal"
+                                        th:attr="data-order-id=${o.id}, data-pickup-code=${o.pickupCode}">
+                                    <i class="fas fa-clipboard-check me-1"></i>确认取镜
+                                </button>
+                                <span th:if="${receiptMap.get(o.id) != null}" class="badge bg-success ms-1">已签收</span>
+                                <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#receiptModal"
+                                        th:attr="data-order-id=${o.id}, data-name=${o.consumerName}">
+                                    <i class="fas fa-signature"></i> 电子签收
+                                </button>
+                                <form method="post" th:action="@{/admin/store/pickup/notify/{id}(id=${o.id})}" class="d-inline">
+                                    <button class="btn btn-sm btn-outline-warning" title="重发到货通知"><i class="fas fa-bell"></i></button>
+                                </form>
+                                <button class="btn btn-sm btn-outline-secondary" title="查看签收单"
+                                        onclick="viewReceipt(${o.id})"><i class="fas fa-eye"></i></button>
+                                <form method="post" th:action="@{/admin/store/pickup/cancel/{id}(id=${o.id})}" class="d-inline">
+                                    <button class="btn btn-sm btn-outline-danger" onclick="return confirm('确定取消？')"><i class="fas fa-times"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                    <div class="p-4 text-center text-muted" th:if="${#lists.isEmpty(arrivedOrders)}">暂无待取镜订单</div>
+                </div>
+            </div>
+
+            <!-- 已完成 -->
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-history me-2"></i>已取镜/已取消</h6></div>
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0" th:if="${!#lists.isEmpty(historyOrders)}">
+                        <thead><tr>
+                            <th>单号</th><th>客户</th><th>状态</th><th>取镜人</th><th>取镜时间</th><th>方式</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="o : ${historyOrders}">
+                            <td th:text="${o.orderNo}">SO-001</td>
+                            <td th:text="${o.consumerName}">客户</td>
+                            <td th:text="${o.status}">PICKED_UP</td>
+                            <td th:text="${o.pickedUpBy}">-</td>
+                            <td class="small text-muted" th:text="${o.pickedUpAt}">-</td>
+                            <td class="small" th:text="${o.pickupMethod}">-</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                    <div class="p-4 text-center text-muted" th:if="${#lists.isEmpty(historyOrders)}">暂无记录</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 确认取镜Modal -->
+<div class="modal-overlay" id="pickupModal"><div class="modal-content">
+    <form th:action="@{/admin/store/pickup/confirmPickup}" method="post">
+        <input type="hidden" name="orderId" id="pickupOrderId">
+        <div class="modal-header"><h5><i class="fas fa-clipboard-check me-2"></i>确认取镜</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+        <div class="modal-body">
+            <div class="mb-3"><label class="form-label">取镜码</label><input type="text" name="pickupCode" id="pickupCodeInput" class="form-control" placeholder="输入6位取镜码" required maxlength="6"></div>
+            <div class="mb-3"><label class="form-label">取镜人姓名</label><input type="text" name="pickedUpBy" class="form-control" required></div>
+            <div class="mb-3"><label class="form-label">验证方式</label><select name="pickupMethod" class="form-select"><option value="CODE_SCAN">取镜码</option><option value="PHONE">手机号</option><option value="ID_CARD">身份证</option></select></div>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-success"><i class="fas fa-check me-1"></i>确认取镜</button></div>
+    </form>
+</div></div>
+
+<!-- 电子签收Modal -->
+<div class="modal-overlay" id="receiptModal"><div class="modal-content" style="max-width:560px">
+    <form th:action="@{/admin/store/pickup/receipt}" method="post">
+        <input type="hidden" name="orderId" id="receiptOrderId">
+        <input type="hidden" name="signatureImg" id="receiptSignature">
+        <div class="modal-header"><h5><i class="fas fa-signature me-2"></i>电子签收（含验配确认）</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+        <div class="modal-body">
+            <div class="mb-3"><label class="form-label">签收人</label><input type="text" name="signerName" id="receiptSigner" class="form-control" required></div>
+            <div class="mb-3"><label class="form-label">签收关系</label>
+                <select name="signerRelation" class="form-select" onchange="toggleIdCard()">
+                    <option value="SELF">本人</option><option value="FAMILY">家属</option><option value="FRIEND">朋友</option>
+                </select></div>
+            <div class="mb-3" id="idCardRow" style="display:none"><label class="form-label">证件后4位（代取必填）</label><input type="text" name="idCardLast4" class="form-control" maxlength="4"></div>
+            <div class="mb-3"><label class="form-label">验配确认</label>
+                <select name="prescriptionCheck" class="form-select">
+                    <option value="0">未做验配确认</option><option value="1">验配通过</option><option value="2">需调整（自动建议开维修单）</option>
+                </select></div>
+            <div class="mb-3"><label class="form-label">验配备注</label><input type="text" name="checkNotes" class="form-control" placeholder="佩戴不适等说明(可选)"></div>
+            <div class="mb-3">
+                <label class="form-label">手写签名（画板签名后点保存）</label>
+                <canvas id="signCanvas" width="420" height="140" style="border:1px dashed #cbd5e1;border-radius:8px;background:#f8fafc;cursor:crosshair;width:100%"></canvas>
+                <div class="mt-2"><button type="button" class="btn btn-sm btn-outline-danger" onclick="clearSign()"><i class="fas fa-eraser me-1"></i>清空</button>
+                    <span class="ms-2 small text-muted" id="signStatus"></span></div>
+            </div>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-success"><i class="fas fa-check me-1"></i>提交签收</button></div>
+    </form>
+</div></div>
+
+<!-- 查看签收单Modal -->
+<div class="modal-overlay" id="receiptViewModal"><div class="modal-content" style="max-width:520px">
+    <div class="modal-header"><h5><i class="fas fa-receipt me-2"></i>电子签收凭证</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
+    <div class="modal-body" id="receiptViewBody">加载中...</div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button></div>
+</div></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // 确认取镜 Modal
+    var m1 = document.getElementById('pickupModal');
+    m1.addEventListener('show.bs.modal', function(event) {
+        var btn = event.relatedTarget;
+        document.getElementById('pickupOrderId').value = btn.getAttribute('data-order-id');
+        document.getElementById('pickupCodeInput').value = btn.getAttribute('data-pickup-code') || '';
+    });
+    // 电子签收 Modal
+    var m2 = document.getElementById('receiptModal');
+    m2.addEventListener('show.bs.modal', function(event) {
+        var btn = event.relatedTarget;
+        document.getElementById('receiptOrderId').value = btn.getAttribute('data-order-id');
+        document.getElementById('receiptSigner').value = btn.getAttribute('data-name') || '';
+        document.getElementById('receiptSignature').value = '';
+        document.getElementById('signStatus').textContent = '';
+        resetSignCanvas();
+    });
+    initSignCanvas();
+});
+function toggleIdCard() {
+    var sel = document.querySelector('[name="signerRelation"]');
+    document.getElementById('idCardRow').style.display = sel.value === 'SELF' ? 'none' : 'block';
+}
+// 签名画板
+var signing = false, lastX = 0, lastY = 0;
+function initSignCanvas() {
+    var c = document.getElementById('signCanvas');
+    if (!c) return;
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    c.addEventListener('mousedown', function(e){ signing = true; var p = pos(e); lastX = p.x; lastY = p.y; });
+    c.addEventListener('mousemove', function(e){ if (!signing) return; var p = pos(e); ctx.beginPath(); ctx.moveTo(lastX, lastY); ctx.lineTo(p.x, p.y); ctx.stroke(); lastX = p.x; lastY = p.y; });
+    c.addEventListener('mouseup', function(){ signing = false; });
+    c.addEventListener('mouseleave', function(){ signing = false; });
+    c.addEventListener('touchstart', function(e){ e.preventDefault(); signing = true; var t = e.touches[0]; var r = c.getBoundingClientRect(); lastX = t.clientX - r.left; lastY = t.clientY - r.top; }, {passive:false});
+    c.addEventListener('touchmove', function(e){ e.preventDefault(); if (!signing) return; var t = e.touches[0]; var r = c.getBoundingClientRect(); var x = t.clientX - r.left, y = t.clientY - r.top; ctx.beginPath(); ctx.moveTo(lastX, lastY); ctx.lineTo(x, y); ctx.stroke(); lastX = x; lastY = y; }, {passive:false});
+    c.addEventListener('touchend', function(){ signing = false; });
+}
+function pos(e) { var r = e.target.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+function resetSignCanvas() { initSignCanvas(); }
+function clearSign() { document.getElementById('receiptSignature').value = ''; document.getElementById('signStatus').textContent = ''; initSignCanvas(); }
+function uploadSign() {
+    var c = document.getElementById('signCanvas');
+    var url = c.toDataURL('image/png');
+    document.getElementById('signStatus').textContent = '上传中...';
+    fetch('/admin/store/pickup/upload-sign', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({data: url})
+    }).then(function(r){ return r.json(); }).then(function(res){
+        if (res.success) { document.getElementById('receiptSignature').value = res.path; document.getElementById('signStatus').textContent = '✅ 签名已保存'; }
+        else { document.getElementById('signStatus').textContent = '上传失败: ' + res.error; }
+    }).catch(function(){ document.getElementById('signStatus').textContent = '上传失败，请重试'; });
+}
+// 查看签收单
+function viewReceipt(orderId) {
+    document.getElementById('receiptViewBody').innerHTML = '加载中...';
+    fetch('/admin/store/pickup/receipt/' + orderId).then(function(r){ return r.json(); }).then(function(res){
+        if (!res.success) { document.getElementById('receiptViewBody').innerHTML = '<div class="text-danger">' + res.error + '</div>'; return; }
+        var r = res.receipt;
+        document.getElementById('receiptViewBody').innerHTML =
+            '<table class="table table-sm admin-table mb-0">' +
+            '<tr><th>配镜单</th><td>' + (res.orderNo || '') + '</td></tr>' +
+            '<tr><th>客户</th><td>' + (res.consumerName || '') + '</td></tr>' +
+            '<tr><th>签收人</th><td>' + r.signerName + '（' + r.signerRelation + '）</td></tr>' +
+            (r.idCardLast4 ? '<tr><th>证件后4位</th><td>' + r.idCardLast4 + '</td></tr>' : '') +
+            '<tr><th>验配确认</th><td>' + (r.prescriptionCheck === 1 ? '通过' : (r.prescriptionCheck === 2 ? '需调整' : '未做')) + '</td></tr>' +
+            (r.checkNotes ? '<tr><th>备注</th><td>' + r.checkNotes + '</td></tr>' : '') +
+            '<tr><th>经办</th><td>' + (r.verifiedByName || '') + '</td></tr>' +
+            '<tr><th>时间</th><td>' + (r.createdAt || '') + '</td></tr>' +
+            '</table>' +
+            (r.signatureImg ? '<div class="mt-2 text-center"><img src="' + r.signatureImg + '" alt="签名" style="max-height:120px;border:1px solid #e2e8f0;border-radius:8px"></div>' : '');
+    }).catch(function(){ document.getElementById('receiptViewBody').innerHTML = '<div class="text-danger">加载失败</div>'; });
+    var modal = document.getElementById('receiptViewModal');
+    if (typeof bootstrap !== 'undefined') { new bootstrap.Modal(modal).show(); }
+    else { modal.style.display = 'block'; }
+}
+</script>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

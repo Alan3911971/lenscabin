@@ -1,0 +1,49 @@
+package com.lenscabin.admin.controller;
+
+import com.lenscabin.admin.config.SessionUtils;
+import com.lenscabin.saas.service.GuideReportService;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+/**
+ * 门店后台 — 导购业绩报表（2026-08-06 reasonix 接线孤儿模板）
+ */
+@Controller
+@RequestMapping("/admin/store/guide-report")
+public class StoreGuideReportController {
+
+    private final GuideReportService reportService;
+
+    public StoreGuideReportController(GuideReportService reportService) {
+        this.reportService = reportService;
+    }
+
+    @GetMapping({"", "/"})
+    public String dashboard(Model model) {
+        Long storeId = SessionUtils.currentStoreId();
+        Map<String, Object> data = reportService.getOverview(storeId);
+        model.addAllAttributes(data);
+        model.addAttribute("pageTitle", "导购业绩报表");
+        return "admin/store/guide-report/dashboard";
+    }
+
+    @GetMapping("/detail/{guideId}")
+    public String detail(@PathVariable Long guideId, Model model) {
+        Map<String, Object> data = reportService.getGuideDetail(guideId);
+        model.addAllAttributes(data);
+        model.addAttribute("pageTitle", "导购业绩详情");
+        return "admin/store/guide-report/detail";
+    }
+
+    @GetMapping("/tryon-stats")
+    public String tryonStats(Model model) {
+        Long storeId = SessionUtils.currentStoreId();
+        Map<String, Object> data = reportService.getTryonStats(storeId);
+        model.addAllAttributes(data);
+        model.addAttribute("pageTitle", "试戴统计");
+        return "admin/store/guide-report/tryon-stats";
+    }
+}

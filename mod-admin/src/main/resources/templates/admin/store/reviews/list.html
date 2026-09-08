@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title>评论管理 - LensCabin</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('评论管理')}"></div>
+        <div class="admin-content">
+            <div th:if="${success}" class="alert alert-success alert-dismissible fade show" th:text="${success}"></div>
+            <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" th:text="${error}"></div>
+            <div class="card border-0 shadow-sm">
+                <div class="card-body p-0">
+                    <table class="table admin-table mb-0">
+                        <thead><tr>
+                            <th>门店</th><th>商品</th><th>用户</th><th>评分</th><th>内容</th><th>状态</th><th>时间</th><th>操作</th>
+                        </tr></thead>
+                        <tbody>
+                            <tr th:each="r : ${reviews}">
+                                <td th:text="${siteName}">-</td>
+                                <td th:text="${productNames.get(r.productId)} ?: '-'">-</td>
+                                <td th:text="${r.userNickname != null ? r.userNickname : r.userId}">-</td>
+                                <td><span class="text-warning" th:text="'★' + ${r.rating}"></span></td>
+                                <td class="text-truncate" style="max-width:280px" th:text="${r.content}">-</td>
+                                <td>
+                                    <span class="badge" th:classappend="${r.status == 'SHOW'} ? 'bg-success' : 'bg-secondary'" th:text="${r.status == 'SHOW'} ? '显示中' : '已隐藏'">-</span>
+                                </td>
+                                <td class="small text-muted" th:text="${#temporals.format(r.createdAt, 'MM-dd HH:mm')}">-</td>
+                                <td>
+                                    <form method="post" th:action="@{/admin/store/reviews/toggle/{id}(id=${r.id})}" class="d-inline">
+                                        <button type="submit" class="btn btn-sm" th:classappend="${r.status == 'SHOW'} ? 'btn-outline-warning' : 'btn-outline-success'" title="切换显示">
+                                            <i th:classappend="${r.status == 'SHOW'} ? 'fas fa-eye-slash' : 'fas fa-eye'"></i>
+                                        </button>
+                                    </form>
+                                    <form method="post" th:action="@{/admin/store/reviews/delete/{id}(id=${r.id})}" class="d-inline" onsubmit="return confirm('确认删除该评论?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="删除"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(reviews)}"><td colspan="8" class="text-center text-muted py-4">暂无评论</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body></html>

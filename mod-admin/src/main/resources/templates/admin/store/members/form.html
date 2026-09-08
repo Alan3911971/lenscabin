@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="${member.id != null} ? '编辑会员 - LensCabin' : '新建会员 - LensCabin'">会员表单</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${member.id != null} ? '编辑会员' : '新建会员')}"></div>
+        <div class="admin-content">
+
+            <div th:if="${error}" class="alert alert-danger alert-dismissible fade show py-2">
+                <i class="fas fa-exclamation-circle me-1"></i><span th:text="${error}"></span>
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+
+            <div class="card border-0 shadow-sm" style="max-width: 720px;">
+                <div class="card-body">
+                    <form method="post" th:action="@{/admin/store/members/save}">
+                        <input type="hidden" name="id" th:value="${member.id}">
+
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label">姓名 <span class="text-danger">*</span></label>
+                                <input class="form-control" name="name" th:value="${member.name}" required maxlength="50" placeholder="会员姓名">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">手机号 <span class="text-danger">*</span></label>
+                                <input class="form-control" name="phone" th:value="${member.phone}" required maxlength="20" pattern="[0-9\-+]{5,20}" placeholder="手机号(同门店唯一)">
+                                <div class="form-text">同一门店内手机号不可重复</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">性别</label>
+                                <select class="form-select" name="gender">
+                                    <option value="">未知</option>
+                                    <option value="M" th:selected="${member.gender == 'M'}">男</option>
+                                    <option value="F" th:selected="${member.gender == 'F'}">女</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">会员等级</label>
+                                <select class="form-select" name="memberLevel">
+                                    <option value="NORMAL" th:selected="${member.memberLevel == null or member.memberLevel == 'NORMAL'}">普通会员</option>
+                                    <option value="SILVER" th:selected="${member.memberLevel == 'SILVER'}">白银会员</option>
+                                    <option value="GOLD" th:selected="${member.memberLevel == 'GOLD'}">黄金会员</option>
+                                    <option value="PLATINUM" th:selected="${member.memberLevel == 'PLATINUM' or member.memberLevel == 'DIAMOND'}">白金会员</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">状态</label>
+                                <select class="form-select" name="status">
+                                    <option value="ACTIVE" th:selected="${member.status == null or member.status == 'ACTIVE'}">正常</option>
+                                    <option value="INACTIVE" th:selected="${member.status == 'INACTIVE'}">停用</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">标签</label>
+                                <input class="form-control" name="tags" th:value="${member.tags}" maxlength="200" placeholder="多个标签用逗号分隔,如: 高度近视,学生,常客">
+                            </div>
+                        </div>
+
+                        <div class="mt-4 d-flex gap-2">
+                            <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>保存</button>
+                            <a th:href="@{/admin/store/members}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

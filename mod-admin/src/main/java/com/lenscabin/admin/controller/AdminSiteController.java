@@ -1,0 +1,123 @@
+package com.lenscabin.admin.controller;
+
+import com.lenscabin.common.entity.Site;
+import com.lenscabin.common.entity.SiteBalance;
+import com.lenscabin.common.entity.SiteUser;
+import com.lenscabin.common.repository.SiteBalanceRepository;
+import com.lenscabin.common.repository.SiteRepository;
+import com.lenscabin.common.repository.SiteUserRepository;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+@Controller
+@RequestMapping("/admin/sites")
+public class AdminSiteController {
+
+    private final SiteRepository siteRepository;
+    private final SiteBalanceRepository balanceRepository;
+    private final SiteUserRepository userRepository;
+    private final BCryptPasswordEncoder passwordEncoder;
+
+    public AdminSiteController(SiteRepository siteRepository,
+                               SiteBalanceRepository balanceRepository,
+                               SiteUserRepository userRepository) {
+        this.siteRepository = siteRepository;
+        this.balanceRepository = balanceRepository;
+        this.userRepository = userRepository;
+        this.passwordEncoder = new BCryptPasswordEncoder();
+    }
+
+    @GetMapping
+    public String list(Model model) {
+        model.addAttribute("sites", siteRepository.findAll());
+        return "admin/sites";
+    }
+
+    @PostMapping("/save")
+    public String save(@RequestParam(required = false) Long id,
+                       @RequestParam String domain,
+                       @RequestParam String siteName,
+                       @RequestParam(required = false) String description,
+                       @RequestParam(required = false) String logo,
+                       @RequestParam(required = false) String template,
+                       @RequestParam(defaultValue = "ACTIVE") String status,
+                       @RequestParam(required = false) String adminUsername,
+                       @RequestParam(required = false) String adminPassword) {
+        Site site;
+        if (id != null && id > 0) {
+            site = siteRepository.findById(id).orElse(new Site());
+        } else {
+            site = new Site();
+            site.setCreatedAt(LocalDateTime.now());
+        }
+        site.setDomain(domain);
+        site.setSiteName(siteName);
+        site.setDescription(description);
+        site.setLogo(logo);
+        site.setTemplate(template != null && !template.isEmpty() ? template : "default");
+        site.setStatus(status);
+        site.setUpdatedAt(LocalDateTime.now());
+        siteRepository.save(site);
+
+        // 创建/更新商家管理员账号
+        if (adminUsername != null && !adminUsername.isBlank()) {
+            SiteUser admin = userRepository.findBySiteIdAndRole(site.getId(), "FACTORY_ADMIN")
+                    .orElse(new SiteUser());
+            if (admin.getId() == null) {
+                admin.setSiteId(site.getId());
+                admin.setRole("FACTORY_ADMIN");
+                admin.setStatus("ACTIVE");
+                admin.setCreatedAt(LocalDateTime.now());
+            }
+            admin.setUsername(adminUsername.trim());
+            if (adminPassword != null && !adminPassword.isBlank()) {
+                admin.setPassword(passwordEncoder.encode(adminPassword));
+            } else if (admin.getId() == null) {
+                // 新建站点未填密码，给个默认
+                admin.setPassword(passwordEncoder.encode("123456"));
+            }
+            admin.setUpdatedAt(LocalDateTime.now());
+            userRepository.save(admin);
+        }
+
+        if (id == null || id == 0) {
+            SiteBalance balance = new SiteBalance();
+            balance.setSiteId(site.getId());
+            balance.setBalance(BigDecimal.ZERO);
+            balance.setTotalRecharged(BigDecimal.ZERO);
+            balance.setTotalConsumed(BigDecimal.ZERO);
+            balanceRepository.save(balance);
+        }
+        return "redirect:/admin/sites";
+    }
+
+    @GetMapping("/edit/{id}")
+    public String edit(@PathVariable Long id, Model model) {
+        Site site;
+        if (id == 0) {
+            site = new Site();
+        } else {
+            site = siteRepository.findById(id).orElse(new Site());
+        }
+        model.addAttribute("site", site);
+        userRepository.findBySiteIdAndRole(site.getId(), "FACTORY_ADMIN")
+                .ifPresent(u -> model.addAttribute("adminUsername", u.getUsername()));
+        return "admin/site-form";
+    }
+
+    @GetMapping("/toggle/{id}")
+    public String toggle(@PathVariable Long id) {
+        Site site = siteRepository.findById(id).orElse(null);
+        if (site != null) {
+            site.setStatus("ACTIVE".equals(site.getStatus()) ? "DISABLED" : "ACTIVE");
+            site.setUpdatedAt(LocalDateTime.now());
+            siteRepository.save(site);
+        }
+        return "redirect:/admin/sites";
+    }
+}
