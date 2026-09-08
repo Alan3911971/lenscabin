@@ -216,3 +216,15 @@ P28 【2026-09-08 平板试戴机 kiosk 模式开发】拍照倒计时+全部款
 - 坑 8）旧倒计时提示条（25s 自动重置）用户明确不要——改为右上角"新顾客"按钮（kioskResetNow 保留），不自动重置，顾客可继续浏览选择
 代码位置：/www/wwwroot/lenscabin.com/tryon.html（本地 D:\workspace-java\tryon_server.html）；kiosk 补丁脚本 kiosk_patch.py / kiosk_patch2.py / kiosk_patch3.py + kiosk_fix*.py
 部署版本：78996+ 字节，kiosk 模式入口 tryon.html?kiosk=1；已验证：全部款式14款加载、倒计时15s自动拍照、游客免登录、推荐+全部 tab 切换、非 kiosk 不受影响
+------------------------------------------------------------
+P29 【2026-09-08 AI试镜舱 APK（华为MatePad试戴机）制作】H5 WebView 壳 + 前置摄像头。
+- 坑 1）本机两个 JDK：C:\tools\jdk-17.0.12+7 损坏（java -version 报 Failed setting boot class path，jrt-fs 模块文件损坏）；D:\devtools\jdk（Temurin 17.0.20.1）可用——构建前先 java -version 验证，PATH 前置可用 JDK
+- 坑 2）settings.gradle 不配 pluginManagement/dependencyResolutionManagement 仓库，AGP 插件报 "was not found in Gradle Core Plugins / Plugin Repositories"——必须加 google() mavenCentral() gradlePluginPortal()
+- 坑 3）Android SDK 下载：GitHub 443 不通，但 dl.google.com（commandlinetools 153MB）与 services.gradle.org（gradle-8.10.2 136MB）国内可达——官方源直接下
+- 坑 4）cmdline-tools 解压后必须放 cmdline-tools/latest/ 子目录（sdkmanager 硬性要求）；licenses 用 PowerShell 批量喂 y：1..40 | %{"y"} | sdkmanager --licenses
+- 坑 5）WebView 壳要点：onPermissionRequest 必须 grant（getUserMedia 摄像头）、onShowFileChooser+onActivityResult 实现从相册选图、沉浸全屏（SYSTEM_UI_FLAG_IMMERSIVE_STICKY）、横屏锁定、返回键 5 次才退出（防顾客误退）、主页面加载失败自动重试
+- 坑 6）试戴机顾客自拍必须前置摄像头：kiosk 模式 getUserMedia video 约束加 facingMode:'user'（原来默认后置 environment，自拍拍不到人）；非 kiosk 保持不变
+- 坑 7）纯原生 Activity（零 androidx 依赖）APK 仅 13KB——aapt2 dump badging 验证包名/label/权限、apksigner verify 验签通过
+代码位置：APK 工程 D:\workspace-java\ai-tryon-apk\（settings.gradle/build.gradle/app\src\main\AndroidManifest.xml+MainActivity.java+res）；产物 D:\workspace-java\AI试镜舱_v1.0.0.apk；前置摄像头改造 kiosk_fix8.py + tryon.html（已部署）
+构建命令：JAVA_HOME=D:\devtools\jdk; D:\workspace-java\gradle-8.10.2\bin\gradle.bat -p D:\workspace-java\ai-tryon-apk assembleDebug --no-daemon
+APK 信息：包名 com.lenscabin.tryonkiosk / minSdk 26 / targetSdk 34 / 横屏锁定 / 加载 https://lenscabin.com/tryon.html?kiosk=1
