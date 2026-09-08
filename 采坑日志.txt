@@ -204,3 +204,15 @@ P26 【2026-09-08】AI试戴镜腿生成异常 + 前端"换一张"重新生成�
 - 坑 9）PowerShell 把 git 的 stderr（进度/hint 信息）当 NativeCommandError，exit code 1 但实际成功——必须看 stdout 的 "forced update" / "new branch" 判断真实结果
 - 验证：git ls-remote origin（GitHub）= ed554459；git ls-remote nas = ed554459；本地 git rev-parse HEAD = ed554459——三端完全一致
 - 后续备份命令：git push origin main && git push nas main（双端同步）
+------------------------------------------------------------
+P28 【2026-09-08 平板试戴机 kiosk 模式开发】拍照倒计时+全部款式+免登录。
+- 坑 1）ssh 端口参数：ssh 用 -p（小写），scp 用 -P（大写）——ssh 误用 -P 会忽略参数走默认 22 端口 Connection refused；改 -p 后正常
+- 坑 2）Python 多行锚点替换受 CRLF/LF 混合换行影响失败（MISS）——改用单行锚点（不含 \n）replace 后再 Grep 复核；.html 文件改完必须 Grep/线上 curl 验证
+- 坑 3）GET /api/v1/products 返回结构是 {content:[...]}，不是 data/products/list/records——前端取字段必须覆盖 content，否则"全部款式"加载为空
+- 坑 4）renderCards 用 p.image，但 API 商品字段是 mainImage（相对路径 /uploads/xx）与 images（JSON 数组字符串）——需映射 {image: mainImage||images[0]}；mainImage 相对路径浏览器自动补全当前域，无需拼域名
+- 坑 5）商品 status 值为字符串 "ACTIVE"（不是数字 1）——过滤在售须 String(p.status)==='ACTIVE'
+- 坑 6）loadPhoto 内有 needLogin() 检查，kiosk 游客（无 __USER__）会跳 /login.html——kiosk 模式必须在 needLogin 开头加 location.search.indexOf('kiosk')>-1 直接 return false（自助机免登录）；bu 登录态测试发现不了此问题，需清 localStorage 模拟游客
+- 坑 7）摄像头倒计时自动拍照：camShoot 拆分为 camCountdown(15s 倒计时覆盖层) + camShootNow(真正拍照)，kiosk 模式 camShoot 点击只启动倒计时；非 kiosk 行为不变（点击立即拍）
+- 坑 8）旧倒计时提示条（25s 自动重置）用户明确不要——改为右上角"新顾客"按钮（kioskResetNow 保留），不自动重置，顾客可继续浏览选择
+代码位置：/www/wwwroot/lenscabin.com/tryon.html（本地 D:\workspace-java\tryon_server.html）；kiosk 补丁脚本 kiosk_patch.py / kiosk_patch2.py / kiosk_patch3.py + kiosk_fix*.py
+部署版本：78996+ 字节，kiosk 模式入口 tryon.html?kiosk=1；已验证：全部款式14款加载、倒计时15s自动拍照、游客免登录、推荐+全部 tab 切换、非 kiosk 不受影响
