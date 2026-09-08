@@ -4,7 +4,7 @@ LensCabin 项目规矩文档
 
 一、工作铁律
 1. 每处理完一个问题：先测试确认给用户看 → 再记录采坑日志（含代码位置）→ 更新共享记忆（shared-memory.json）。
-2. 每开发完一个模块、测试通过、无问题，必须备份到 GitHub（仓库：Alan3911971/lenscabin-platform，当前 token 已失效需新 token）。
+2. 每开发完一个模块、测试通过、无问题，必须双向备份：GitHub（origin）+ NAS 群晖（nas），命令 git push origin main && git push nas main（详见"六、双向备份规矩"）。
 3. 新需求必须先理解清楚、与用户确认后再动手，不凭猜测开发。
 4. 手机端功能必须在手机环境（含微信内置浏览器）复测，不能只在电脑端验证通过就交付。
 
@@ -29,3 +29,16 @@ LensCabin 项目规矩文档
 - 采坑日志：D:\workspace-java\lenscabin-platform\采坑日志.txt
 - 共享记忆：D:\workspace-java\lenscabin-platform\shared-memory.json
 - 知识图谱：D:\workspace-java\lenscabin-platform\docs\知识图谱.md
+
+六、双向备份规矩（2026-09-08 建立）
+- 本地仓库：D:\workspace-java\lenscabin-platform（git init 于 2026-09-08，分支 main）
+- 双 remote：
+  - origin → https://github.com/Alan3911971/lenscabin-platform.git（GitHub 远程）
+  - nas → ssh://Alan@192.168.31.228/volume1/homes/alan/lenscabin-platform.git（NAS 群晖，SSH 免密，本机 ed25519 公钥已入 NAS authorized_keys）
+- 备份时机：每个模块开发完 + 测试通过 + 用户确认后，必须推送双端；文档（采坑日志 / 共享记忆 / 规矩文档）每次更新后同样推送
+- 标准命令：git add -A && git commit -m "说明" && git push origin main && git push nas main
+- 推送后必须验证：git ls-remote origin 与 git ls-remote nas 的 HEAD 均等于 git rev-parse HEAD（三端一致）
+- GitHub token：由用户提供（长期有效），推送 origin 时以一次性 URL 形式传入（https://Alan3911971:<token>@github.com/...），禁止把 token 明文写入文档/配置文件
+- NAS 免密：ssh Alan@192.168.31.228 无需密码（authorized_keys 已有本机公钥）；仓库为裸仓库，禁止在其上直接 checkout
+- 本地必须保持为 git 仓库，禁止删除 .git；任一服务器可从双端 git pull 恢复代码
+- 注意：git push 时 stderr 出现的 libcrypto/id_rsa 或 post-quantum 警告为无害提示，以 "main -> main" / "up-to-date" / "forced update" 判断真实结果
