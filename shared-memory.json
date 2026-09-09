@@ -1,4 +1,4 @@
-﻿{
+{
   "project": "LensCabin 眼镜商城（lenscabin.com 前端 + sj.lenscabin.com 商户后台 + mod-site-api 后端）",
   "updated": "2026-09-08 23:03",
   "deploy": {
@@ -182,7 +182,10 @@
     "date": "2026-09-09",
     "desc": "收银问题#1 商品价格显示修复：先按方案A回填 market_price(13款)，后用户追加决定全部统一 0.01 元测试价（14款 ACTIVE 含 id=1）",
     "fix": "最终状态：UPDATE lc_merchant_product SET retail_price=0.01 WHERE status='ACTIVE'（14款全部 0.01，测试价）；market_price 保留真实标价不动",
-    "backups": ["/opt/lenscabin/price_backup_mp_202609092129.sql (market_price口径回滚)", "/opt/lenscabin/price_backup_202609092104.sql (初始0.01口径)"],
+    "backups": [
+      "/opt/lenscabin/price_backup_mp_202609092129.sql (market_price口径回滚)",
+      "/opt/lenscabin/price_backup_202609092104.sql (初始0.01口径)"
+    ],
     "verified": "线上 /glasses/frames 14款均返回 price=1分=0.01元 ✓；前端换算逻辑本就正确无需改",
     "pit": "价格单位三口径：DB/元、/products/元、/glasses/*/分(GlassesController*100)、购物车存元、pay传分；排查先 curl 实测接口看 price 单位；用户改价决定以最新指令为准"
   },
@@ -192,46 +195,65 @@
     "front_fixed_pages": "products/product/cart/checkout/orders/member(价格单位统一元+加购修复detailAddToCart)",
     "pay_flow_ok": "订单创建/支付二维码已验证(0.01元),真实支付待手机实测",
     "leftover": "登录redirect未生效;商品10/13外链图;旧订单金额单位混"
+  },
+  "product_spec_20260909": {
+    "time": "2026-09-09T22:40+08:00",
+    "what": "商品详情参数区字段改造+规格数据补全",
+    "fields": [
+      "shape",
+      "color",
+      "gender",
+      "age_group",
+      "lens_width",
+      "lens_height",
+      "weight",
+      "material",
+      "prescription",
+      "pd",
+      "sports"
+    ],
+    "backend": {
+      "GlassesController.toGlassesMap": "从 spec_json 解析全部11字段并返回",
+      "MerchantProductController.saveProductJson": "新增 specJson 参数接收（修复新增商品规格丢失）",
+      "product-detail.html": "商品分析页基础信息区11字段"
+    },
+    "frontend": {
+      "product.html": "参数区11字段 + tab分区(商品属性/包装信息/商品评价/商品详情/热门推荐)",
+      "product-form.html": "新增/编辑表单镜架规格区11字段"
+    },
+    "data": "14款ACTIVE商品 spec_json 已补全(JSON_VALID=1)，备份 /opt/lenscabin/spec_backup_20260909223353.sql",
+    "domains": "商家后台真实域名 sj.lenscabin.com（saas.lenscabin.com 是旧版勿用）",
+    "deployed": {
+      "mod-site-api.jar": "8e11a1106ddb16d2da4f6b580af198ad",
+      "mod-merchant.jar": "已重启 PID 1889024",
+      "product.html": "md5 845f5e99762d4d4ad195f5e08fdeea1b"
+    },
+    "pitfalls": [
+      "bash 内联 JSON 双引号被吃掉→必须 SFTP 传 sql 文件",
+      "后台域名用 sj 不用 saas"
+    ]
+  },
+  "product_detail_zenni_20260909": {
+    "time": "2026-09-09T23:10+08:00",
+    "what": "商品详情页 Zenni 风格整体重构（用户提供两张参考图为同一页面上下部分）",
+    "layout": {
+      "left": "主图+缩略图行(galleryThumbs, images数组+主图去重, 最多多张)+热销/新品角标(badgeHot/badgeNew)",
+      "right": "标题/材质副标题/评分栏(ratingBar: stars+avg+count)/价格(划线原价marketPrice)/尺寸公式(镜片宽□鼻梁宽-镜腿长)/meta行(镜框颜色/适用/重量)/两列规格卡/数量/加购+AI试戴/咨询客服/本店价格包含(高品质镜框/基本处方镜片/防刮镀膜/紫外线防护)/客户也购买了(boughtList取frames前100过滤自身前2,含加购按钮)",
+      "tabs": "三tab锚点纵向滚动: 合身与尺寸(fit)/功能(func)/描述(desc), 点击滚动到对应panel并高亮",
+      "panel-fit": "三栏: 处方要求表(处方/PD/镜片宽高) + 相框尺寸表(框架宽/鼻梁宽/镜片宽高/镜腿长) + 镜框测量SVG示意图(标注镜片宽/高/鼻梁, 底部公式)",
+      "panel-func": "属性网格11字段(性别映射unisex→男女通用)",
+      "panel-desc": "商品描述+商品评价(评分栏汇总)"
+    },
+    "data_fields": "lens_width/lens_height/bridge_width/temple_length/frame_width 已由 spec_json 提供; marketPrice 划线原价",
+    "deployed": {
+      "product.html": "md5 b14722ae0fca95d69d10e7d80d3cb396, 备份 product.html.bak-tabs-20260909230519",
+      "backend": "无需重打包(纯前端静态直出)"
+    },
+    "pitfalls": [
+      "headless/某些环境 smooth scrollTo 不生效→保留700ms auto校准兜底",
+      "tab高亮用140px阈值在滚动后卡旧区→改为选最接近视口顶部72px的面板",
+      "性别字段前端需映射unisex→男女通用"
+    ],
+    "right_info_updated": "P46补: 右侧信息区改Zenni紧凑布局(开始于价格/评分/相框尺寸/尺寸档位/颜色/适用/配送日期/支付保险/价格包含+渐进额外付费), 移除右侧大规格卡(字段保留在功能tab网格+合身与尺寸表格); product.html md5 8014741c8cbe3dfea864d782c54e50f4"
   }
-
-,"product_spec_20260909": {
-  "time": "2026-09-09T22:40+08:00",
-  "what": "商品详情参数区字段改造+规格数据补全",
-  "fields": ["shape","color","gender","age_group","lens_width","lens_height","weight","material","prescription","pd","sports"],
-  "backend": {
-    "GlassesController.toGlassesMap": "从 spec_json 解析全部11字段并返回",
-    "MerchantProductController.saveProductJson": "新增 specJson 参数接收（修复新增商品规格丢失）",
-    "product-detail.html": "商品分析页基础信息区11字段"
-  },
-  "frontend": {
-    "product.html": "参数区11字段 + tab分区(商品属性/包装信息/商品评价/商品详情/热门推荐)",
-    "product-form.html": "新增/编辑表单镜架规格区11字段"
-  },
-  "data": "14款ACTIVE商品 spec_json 已补全(JSON_VALID=1)，备份 /opt/lenscabin/spec_backup_20260909223353.sql",
-  "domains": "商家后台真实域名 sj.lenscabin.com（saas.lenscabin.com 是旧版勿用）",
-  "deployed": {
-    "mod-site-api.jar": "8e11a1106ddb16d2da4f6b580af198ad",
-    "mod-merchant.jar": "已重启 PID 1889024",
-    "product.html": "md5 845f5e99762d4d4ad195f5e08fdeea1b"
-  },
-  "pitfalls": ["bash 内联 JSON 双引号被吃掉→必须 SFTP 传 sql 文件", "后台域名用 sj 不用 saas"]
-},
-"product_detail_zenni_20260909": {
-  "time": "2026-09-09T23:10+08:00",
-  "what": "商品详情页 Zenni 风格整体重构（用户提供两张参考图为同一页面上下部分）",
-  "layout": {
-    "left": "主图+缩略图行(galleryThumbs, images数组+主图去重, 最多多张)+热销/新品角标(badgeHot/badgeNew)",
-    "right": "标题/材质副标题/评分栏(ratingBar: stars+avg+count)/价格(划线原价marketPrice)/尺寸公式(镜片宽□鼻梁宽-镜腿长)/meta行(镜框颜色/适用/重量)/两列规格卡/数量/加购+AI试戴/咨询客服/本店价格包含(高品质镜框/基本处方镜片/防刮镀膜/紫外线防护)/客户也购买了(boughtList取frames前100过滤自身前2,含加购按钮)",
-    "tabs": "三tab锚点纵向滚动: 合身与尺寸(fit)/功能(func)/描述(desc), 点击滚动到对应panel并高亮",
-    "panel-fit": "三栏: 处方要求表(处方/PD/镜片宽高) + 相框尺寸表(框架宽/鼻梁宽/镜片宽高/镜腿长) + 镜框测量SVG示意图(标注镜片宽/高/鼻梁, 底部公式)",
-    "panel-func": "属性网格11字段(性别映射unisex→男女通用)",
-    "panel-desc": "商品描述+商品评价(评分栏汇总)"
-  },
-  "data_fields": "lens_width/lens_height/bridge_width/temple_length/frame_width 已由 spec_json 提供; marketPrice 划线原价",
-  "deployed": {
-    "product.html": "md5 b14722ae0fca95d69d10e7d80d3cb396, 备份 product.html.bak-tabs-20260909230519",
-    "backend": "无需重打包(纯前端静态直出)"
-  },
-  "pitfalls": ["headless/某些环境 smooth scrollTo 不生效→保留700ms auto校准兜底", "tab高亮用140px阈值在滚动后卡旧区→改为选最接近视口顶部72px的面板", "性别字段前端需映射unisex→男女通用"]
-}
 }

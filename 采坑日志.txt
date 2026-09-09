@@ -423,3 +423,12 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 [验证] 线上 https://lenscabin.com/product.html?id=1 与 id=15 浏览器实测：主图+2缩略图+角标、价格 ¥0.01+划线原价(id15 ¥3.68)、公式"50□16-142"/"48□16-142"、meta行、11字段规格卡(性别=男女通用)、处方表4行/相框表5行、测量SVG(897字符)+注记、价格包含4项、客户也购买了2款(含加购)、三 tab 点击锚点滚动+高亮全部正常（fit 精确到位64px，func/desc 因页面底部极限滚到 1943）
 [产物] product.html md5 b14722ae0fca95d69d10e7d80d3cb396；备份 /www/wwwroot/lenscabin.com/product.html.bak-tabs-20260909230519；本地 D:\workspace-java\web_fix\product.html 同 md5
 [待办] 微信真机端到端支付验证（依赖公众号后台域名配置，见 P43 待办）；id15 划线原价 ¥3.68 为 market_price 测试值，正式上线前需人工核对
+
+========== P46补 2026-09-09 右侧信息区改 Zenni 紧凑布局（用户再发参考图"这个位置的展示按这种来"） ==========
+[需求] 用户发两张图（第一张=当前线上 id15 右侧信息区现状，第二张=Zenni 参考图右侧），要求右侧信息区展示方式按 Zenni 紧凑结构：价格带"开始于"标签、评分、相框尺寸公式、尺寸档位(小/中等/大)、镜框颜色、适用、配送信息、支付方式、价格包含、客户也购买了。
+[改动] product.html info 区重构：
+- HTML：移除右侧大规格卡 specsGrid/metaLines；新增 price-block(price-start 开始于 + price + 划线原价 + price-note)、info-row(相框尺寸/尺寸/镜框颜色/适用 四行)、delivery(免费配送+预计送达日期+查看配送说明锚点)、pay-note(微信支付/支付宝·FSA/HSA)、includes-extra(渐进/多焦镜片需额外付费)
+- JS：specItems 提到 renderDetail 顶层（原先在 if(specsGrid) 块内，HTML 移除该元素后 attrGrid 引用会 ReferenceError——本次改动的关键坑）；新增尺寸档位计算(按 frame_width：<115 小/≤128 中等/大)、配送日期动态算 3 个工作日
+[验证] id15：开始于 ¥0.01+划线¥3.68、公式 48□16-142、尺寸=中等、颜色=棕色、适用=男女通用、免费配送·预计9月14日周一送达、支付/保险、价格包含+渐进额外付费、客户也购买；id1 一致；功能网格 11 字段完整无 JS 报错
+[产物] product.html md5 8014741c8cbe3dfea864d782c54e50f4；备份 bak-tabs-20260909232453
+[踩坑] 作用域 bug：specItems 原定义在 if(specsGrid){} 内，删除右侧规格卡元素后 attrGrid forEach 直接 ReferenceError 导致功能网格空白——删除 DOM 节点前先查清同作用域变量依赖
