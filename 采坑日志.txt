@@ -261,3 +261,12 @@ P37 【2026-09-09 APK不加载最新样式】用户反馈 AI试镜舱(APK) 打�
 ------------------------------------------------------------
 P38 【2026-09-09 平板照片被分析卡挤没】用户装 v1.0.1 后反馈"照片都不出来了"。定位:平板横屏逻辑宽~1000(<1100)触发单列布局,但 html.kiosk .ts-stage 仍锁 height:100vh,上传照片(84%)+脸型分析卡(faceCard)挤在100vh内,faceCard 把照片顶出视口→看起来照片消失(非缓存问题)。修复:加 @media (max-width:1100px) html.kiosk .ts-stage{height:auto;min-height:62vh;position:relative;top:auto}+.upload-box{min-height:54vh}+faceCard 不设 max-width;竖屏规则保留。bu 回归(>1100双列)照片可见 w318 正常;窄屏效果待平板实测(页面滚动,照片在上分析在下)。
 代码位置:tryon.html html.kiosk CSS(本地 D:\workspace-java\tryon_server.html,kiosk_fix15.py)
+------------------------------------------------------------
+P39 【2026-09-09 后台测试+支付链路大修】后台整体测试发现并修复一串问题：
+1) 后台服务无自启:mod-merchant(nohup启动)服务器重启即502→配置systemd(lenscabin-merchant.service,Restart=always,8090)。
+2) 商品图片:6/12商品外链图404,3/9共用同一占位图→上传用户真实镜框图(lens_metal/lens_round/lens_half/lens_titan)更新lc_merchant_product.main_image。
+3) 价格单位混乱(核心大坑):DB retail_price为元(0.01),/api/v1/products返回元,/api/v1/glasses/*返回分(GlassesController L88-93 *100)。前端商品页用glasses接口→显示错;加购页用lenscabin_cart存元但detail被common.js addToCart(product)覆盖(无参直接return"商品信息错误")→加购失效。
+修复:products.html/product.html显示分→元(Number(p.price)/100),加购转元(p.price/100),product.html按钮改调detailAddToCart(构造对象调window.addToCart);cart/checkout fp()元格式化;orders/member total_amount元显示;checkout payBody total改Math.round(total*100)传分(后端parseInt需要整数分)。
+4) 支付链路验证:POST /api/v1/public/orders→订单LC17889261362871004(¥0.01,PENDING)→/pay/wechat二维码生成成功(修复前"微信支付异常:For input string 0.01")。真实支付待用户手机扫码。
+5) 遗留:登录后redirect未生效(login后跳products非redirect);商品10/13仍外链图(200);旧订单total_amount分/元混(显示需兼容);detail加购image空。
+代码位置:线上/www/wwwroot/lenscabin.com/{products,product,cart,checkout,orders,member}.html;修复副本D:\workspace-java\web_fix\
