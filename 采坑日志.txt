@@ -309,3 +309,16 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 3. Edit 工具多行 old_string 在 CRLF 文件上不匹配  用 node 脚本按行处理
 4. bu 浏览器会话可能卡死（COMMAND_TIMEOUT）  用 curl.exe 直测 API + node 验证线上 JS 语法兜底
 [验证] curl API 下单 落库  phone 查单 200 有数据；线上 orders.html JS 语法 OK；git P42 已 push nas main
+========== P42e 2026-09-09 订单卡片均衡布局 ==========
+[问题] 订单卡片信息全堆左侧；时间显示 ISO(带T纳秒)；商品图裂；updateCartBadge 未定义
+[根因与方案]
+1. 商品图裂：商品 main_image 写了 /uploads/lens_metal.png 等路径但文件未上传 404 → 补传 4 张真实镜框图(金典金属方框→lens_metal.png、儿童趣萌圆框→lens_round.png、半框商务→lens_half.png、轻盈钛架→lens_titan.png)
+2. 时间原始 ISO(T+纳秒)：JS 加 fmtTime() 格式化为 yyyy-MM-dd HH:mm（列表+详情）
+3. 布局不均衡：卡片改为 order-head(左:订单号/时间 + 右:状态标签) + oi-row(左:商品图/名称/取货/加工/件数标签 + 右:合计大字号金色金额)；无图显示 👓 占位
+4. updateCartBadge 调用未定义：加包装 function updateCartBadge(){updateBadge();}
+[踩坑]
+1. node -e 在 PowerShell 双引号内转义极难控制 → 一律用 .js 脚本文件
+2. CRLF 文件里 "<script>\n" 不匹配(实际是 \r\n) → 插入函数用 "var allOrders" 前插
+3. Edit/替换范围：renderOrders 内层 items.join 与 外层 join 都匹配 "  }).join('');" → 用 lastIndexOf 取外层
+4. bu 浏览器会话会卡死(COMMAND_TIMEOUT) → 用 curl 拉线上文件 + node 校验内容/语法兜底
+[验证] 线上 orders.html 含新布局(oi-total/oh-left/oi-ph/fmtTime)，JS 语法 OK；商品图 URL 200；API 列表带 items
