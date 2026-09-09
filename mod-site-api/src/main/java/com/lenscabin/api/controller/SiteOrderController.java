@@ -72,7 +72,18 @@ public class SiteOrderController {
             if ("self_pickup".equals(ft) && data.get("pickupStore") != null) {
                 order.setPickupStore(data.get("pickupStore").toString());
             }
-            order.setProcessingStatus("PENDING");
+                    order.setProcessingStatus("PENDING");
+            Object rxObj = data.get("prescription");
+            if (rxObj instanceof Map) {
+                Map<?, ?> rx = (Map<?, ?>) rxObj;
+                if (rx.get("rSph") != null) order.setRSph(rx.get("rSph").toString());
+                if (rx.get("rCyl") != null) order.setRCyl(rx.get("rCyl").toString());
+                if (rx.get("rAxis") != null) order.setRAxis(rx.get("rAxis").toString());
+                if (rx.get("lSph") != null) order.setLSph(rx.get("lSph").toString());
+                if (rx.get("lCyl") != null) order.setLCyl(rx.get("lCyl").toString());
+                if (rx.get("lAxis") != null) order.setLAxis(rx.get("lAxis").toString());
+                if (rx.get("pd") != null) order.setPd(rx.get("pd").toString());
+            }
             order.setCreatedAt(LocalDateTime.now());
             order.setUpdatedAt(LocalDateTime.now());
             Order saved = orderRepo.save(order);
@@ -89,6 +100,7 @@ public class SiteOrderController {
                         if (it.get("id") != null) oi.setFrameId(Long.valueOf(it.get("id").toString()));
                         oi.setFrameName(it.get("name") != null ? it.get("name").toString() : "眼镜");
                         oi.setFrameImage(it.get("image") != null ? it.get("image").toString() : null);
+                        if (it.get("material") != null) oi.setMaterial(it.get("material").toString());
                         oi.setQuantity(it.get("qty") != null ? Integer.parseInt(it.get("qty").toString()) : 1);
                         BigDecimal p = new BigDecimal(it.get("price") != null ? it.get("price").toString() : "0");
                         oi.setPrice(p);

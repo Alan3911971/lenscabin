@@ -54,6 +54,21 @@ public class Order {
 
     private LocalDateTime shippedAt; // 发货时间
 
+    @Column(length = 20)
+    private String rSph; // 右眼球镜
+    @Column(length = 20)
+    private String rCyl; // 右眼散光
+    @Column(length = 20)
+    private String rAxis; // 右眼轴位
+    @Column(length = 20)
+    private String lSph; // 左眼球镜
+    @Column(length = 20)
+    private String lCyl; // 左眼散光
+    @Column(length = 20)
+    private String lAxis; // 左眼轴位
+    @Column(length = 20)
+    private String pd; // 瞳距
+
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt = LocalDateTime.now();
 

@@ -94,6 +94,8 @@ public class MerchantProduct {
     private Integer safetyStock = 10;  // 安全库存
     @Column(length = 20)
     private String productCategory;  // 镜框 / 镜片 / 成镜 / 护理 / 服务
+    @Column(length = 50)
+    private String material;  // 材质（钛合金/TR90/板材/金属）
     @Column(length = 20)
     private String lensRefractiveIndex;  // 折射率
     @Column(length = 100)

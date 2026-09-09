@@ -344,3 +344,13 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 4. 物流：卡片行3（📦公司+单号 蓝底）+ 已发货步骤下 flow-exp 单号小字；CANCELLED 不显示流程
 5. 快递测试单 LC17889399990001001（顺丰 SF17889990001，SHIPPED）已插库验证
 [验证] bu 截图：第一条（已发货）流程走完前5步（彩色分段线），第二条三（待付款）流程停第1步（待付款橙当前）
+========== P42i 2026-09-09 商品/订单详情：材质+验光信息 ==========
+[需求] 订单卡片商品行重新排序：名称→材质→验光→标签→金额；材质从商品带出；验光下单录入（左右眼SPH/CYL/AXIS+PD）
+[方案]
+1. 数据库：lc_order 加 r_sph/r_cyl/r_axis/l_sph/l_cyl/l_axis/pd（ddl-auto=update 自动加列，已验证）；lc_order_item 加 material
+2. 实体：Order/OrderItem/MerchantProduct 加对应字段；MerchantProduct 加 material（后台商品材质录入待做）
+3. SiteOrderController createOrder：顶层 prescription Map→order 验光字段；items 循环 it.material→oi.material
+4. checkout.html 加验光表单（左右眼SPH/CYL/AXIS+PD，可不填），下单 body 带 prescription
+5. orders.html 卡片：名称行后插入材质行（first.material）+验光行（o.rsph...小写key），CSS .oi-spec
+[坑] Jackson 把 Java 字段 rSph 序列化成全小写 rsph（非驼峰）——前端必须用 o.rsph/rcyl/raxis/lsph/lcyl/laxis/pd，不能用 o.rSph
+[验证] curl 下单 LC17889420686011001（material=钛合金, prescription 全套）→ list API 返回 rsph/rcyl/raxis/lsph/lcyl/laxis/pd/material 全部正确
