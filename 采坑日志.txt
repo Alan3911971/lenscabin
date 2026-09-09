@@ -451,6 +451,30 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 - 前端客户评论：rsOverall/rsCount/评分快照5行/平均评分/撰写评论按钮/空态"暂无评价" 全部渲染，无 JS 报错（当前 reviews 为空，有数据后自动出星级分布+列表+分页）
 [踩坑] 1) 后台登录被浏览器会话清掉需重新 sjdz/admin321 登录；2) headless 浏览器 smooth scrollTo 仍失效，验证需 bu.scroll 分段滚动（同 P46）；3) 评价接口返回 reviews:[]（空数组），前端按空态渲染，星级分布等有数据才显示——不要误判为 bug
 
+========== P49 2026-09-10 AI试戴页上传照片重叠修复 + 下方全宽商品介绍区 ==========
+[现象] 用户反馈"apk的页面，上传照片重叠问题"，建议布局：左边照片显示舞台，右边推荐眼镜，下面整个显示介绍。
+[重大发现——线上架构] lenscabin.com 是**纯静态网站**！nginx `location /` 直接读 `/www/wwwroot/lenscabin.com/` 下的静态文件，**8080 端口的 lenscabin-mall.jar 根本没被 nginx 反代**（它是遗留进程）。tryon.html 是静态文件，SFTP 替换即生效，无需重启任何服务。之前误以为 mod-site-frontend jar 是线上前端，编译部署了一个无关的 jar（/opt/lenscabin/mod-site-frontend.jar，未运行）。
+[重叠根因] 线上 tryon.html（80KB，9月9日版）：
+1. `#previewImg` CSS 是 `position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:100%;height:100%`——绝对定位填充整个 upload-box
+2. `.ts-act-bar`（保存图片/生成3D按钮栏）是 `position:absolute;bottom:0`——浮在照片底部，直接遮挡照片
+3. `.change`（更换按钮）是 `position:absolute;top:12px;right:12px`——浮在照片右上角
+4. `.ts-pick-hint`（点击右侧镜框提示）是 `position:absolute;bottom:52px`——浮在照片底部偏上
+5. **actBar 元素在 HTML 里缺失**！只有 CSS 定义和 JS 引用（`$('actBar')` 都做了空检查），试戴成功后操作按钮根本不显示——这是一个隐藏 bug
+[修复] 全部改成正常流（relative），不再浮在照片上：
+1. `#previewImg`：`position:relative;max-width:100%;max-height:100%;margin:0 auto`
+2. `.ts-pick-hint`：`position:relative;margin:8px auto 0;text-align:center`
+3. `.ts-act-bar`：`position:relative;margin-top:10px;background:var(--paper-2);border-radius:8px;border:1px solid var(--line)`（默认 display:none，试戴成功后 JS 设为 flex）
+4. `.change`：保留 absolute 但加 `z-index:5`（hover 才显示，影响小）
+5. 补上缺失的 actBar HTML 元素（保存图片/生成AI 3D模型两按钮）
+[新增功能——下方全宽商品介绍区] 按用户建议，在左右结构（.ts-shell）下面加全宽 .ts-detail 区域：
+- 左：商品大图（320px）
+- 右：价格 + meta标签（品牌/材质/颜色）+ 规格表（2列网格：品牌/材质/颜色/形状/适用/镜片宽度/鼻梁宽度/镜腿长度）+ 描述 + 操作按钮（加入购物车/商品详情）
+- 新增 JS：showDetail(p) 填充介绍区 + addToCartFromTryon() 加购；startTryon 成功后自动调用 showDetail(p) 并平滑滚动到介绍区
+- 响应式：≤900px 单列，≤640px 规格表单列
+[部署] 纯静态文件，paramiko SFTP 上传 /tmp → mv 替换 /www/wwwroot/lenscabin.com/tryon.html → chmod 644，无需重启。备份 tryon.html.bak-p49-20260910005133
+[验证] curl 验证 11 项全部 PASS（previewImg正常流/ts-pick-hint正常流/ts-act-bar正常流/actBar元素存在/ts-detail CSS/ts-detail HTML/showDetail函数/addToCartFromTryon函数/startTryon调用showDetail/保存按钮/3D按钮），HTTP 200，md5 6805e5bf9d6470f8062bba452c0c9bbe
+[踩坑] 1) headless 浏览器打开 tryon.html 频繁超时（页面加载外部字体/FontAwesome/Google Fonts 太多资源），改用 curl + grep 验证关键修改点；2) 线上前端是纯静态文件不是 jar，不要浪费时间编译 mod-site-frontend；3) actBar 元素缺失是隐蔽 bug——CSS/JS 都引用了但 HTML 里没有，JS 用 if(ab) 空检查掩盖了问题，排查时要检查 DOM 元素是否真实存在
+
 ========== P48 2026-09-10 商家后台 tab 点不了修复（Bootstrap JS 缺失） ==========
 [现象] 用户反馈新增商品页 /merchant/products/create 的"销售信息/详情/高级"三个 tab 点不了，只有"基本信息"能显示。
 [根因] layout.html（商家后台全局布局）只引入了 Bootstrap CSS（bootstrap.min.css），完全没引入 Bootstrap JS！导致所有 data-bs-toggle="tab" 的 tab 切换不生效（Bootstrap tab 依赖 JS 事件委托）。这是全局问题——所有商家后台页面用 Bootstrap 交互组件（tab/modal/dropdown/collapse 等）的都可能受影响。
