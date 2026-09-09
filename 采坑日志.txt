@@ -291,3 +291,21 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 【图标】checkout 微信/支付宝已换标准 SVG（#07C160 / #1677FF）；线上确认无误，用户看到旧图标是浏览器缓存
 【环境】nginx 实际加载配置 = /www/server/panel/vhost/nginx/lenscabin.com.conf（不是 /www/server/nginx/conf/vhost/！BT面板 include 的是 panel 路径）；已为 443 server 补 access_log（默认格式，main 格式未定义会 reload 失败）
 【遗留】① 订单仍不落库（PAID_ORDERS 内存，重启即丢，订单列表无数据）② 支付宝真实扫码未复测 ③ products 列表页价格显示 ¥0（详情页 ¥0.01 正常，列表 /100 取整问题）
+
+========== P42 2026-09-09 订单落库+自提/加工/物流 ==========
+[需求] 订单列表加载死掉；订单缺自提/加工流程/物流数据
+[根因]
+1. SiteOrderController 下单只存内存 Map，不落库；orders.html 调 /api/v1/orders/list 读数据库 永远空
+2. orders.html 原 renderOrders JS 缺右括号（filtered.map 缺 )） 整个 script 解析失败  loadOrders 不执行  loading 一直转
+3. 手机会员在 users 表（phone），不在 lc_site_user  按 SiteUser 查 userId 查不到
+[方案]
+1. Order 实体加字段：phone / fulfillmentType / pickupStore / processingStatus / expressCompany / expressNo / shippedAt（ddl-auto=update 自动加列）
+2. SiteOrderController 下单落库 lc_order（phone 存订单表）；支付回调 markPaidInDb 同步 status=PAID
+3. OrderRepository 加 findBySiteIdAndPhoneOrderByCreatedAtDesc；列表接口 phone 优先直接查订单（不再依赖 token/userId）
+4. 前端：checkout 加取货方式(快递/自提)选择；orders.html 详情展示 取货方式/加工流程/物流(待发货兜底)；修复 renderOrders 语法
+[踩坑]
+1. PowerShell 双引号内 $() 会本地展开子表达式   ssh 命令被截断/执行本地命令报错  部署必须用 .sh 文件上传执行（CRLF 转 LF）
+2. mvn -Dmaven.test.skip=true 在 PowerShell 要加引号，否则 -Dmaven 被拆
+3. Edit 工具多行 old_string 在 CRLF 文件上不匹配  用 node 脚本按行处理
+4. bu 浏览器会话可能卡死（COMMAND_TIMEOUT）  用 curl.exe 直测 API + node 验证线上 JS 语法兜底
+[验证] curl API 下单 落库  phone 查单 200 有数据；线上 orders.html JS 语法 OK；git P42 已 push nas main
