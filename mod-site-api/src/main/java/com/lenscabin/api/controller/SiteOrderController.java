@@ -1,6 +1,8 @@
 package com.lenscabin.api.controller;
 
 import com.lenscabin.common.entity.Order;
+import com.lenscabin.common.entity.OrderItem;
+import com.lenscabin.common.repository.OrderItemRepository;
 import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.SiteUserRepository;
 import org.springframework.web.bind.annotation.*;
@@ -24,10 +26,12 @@ public class SiteOrderController {
     private static long orderSeq = 1000;
     private final RestTemplate restTemplate = new RestTemplate();
     private final OrderRepository orderRepo;
+    private final OrderItemRepository itemRepo;
     private final SiteUserRepository userRepo;
 
-    public SiteOrderController(OrderRepository orderRepo, SiteUserRepository userRepo) {
+    public SiteOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo, SiteUserRepository userRepo) {
         this.orderRepo = orderRepo;
+        this.itemRepo = itemRepo;
         this.userRepo = userRepo;
     }
     private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> PAID_ORDERS = new java.util.concurrent.ConcurrentHashMap<>();
@@ -71,7 +75,30 @@ public class SiteOrderController {
             order.setProcessingStatus("PENDING");
             order.setCreatedAt(LocalDateTime.now());
             order.setUpdatedAt(LocalDateTime.now());
-            orderRepo.save(order);
+            Order saved = orderRepo.save(order);
+            // 落明细
+            Object itemsObj = data.get("items");
+            if (saved.getId() != null && itemsObj instanceof List) {
+                for (Object o : (List<?>) itemsObj) {
+                    if (!(o instanceof Map)) continue;
+                    Map<?, ?> it = (Map<?, ?>) o;
+                    try {
+                        OrderItem oi = new OrderItem();
+                        oi.setOrderId(saved.getId());
+                        oi.setItemType("FRAME");
+                        if (it.get("id") != null) oi.setFrameId(Long.valueOf(it.get("id").toString()));
+                        oi.setFrameName(it.get("name") != null ? it.get("name").toString() : "眼镜");
+                        oi.setFrameImage(it.get("image") != null ? it.get("image").toString() : null);
+                        oi.setQuantity(it.get("qty") != null ? Integer.parseInt(it.get("qty").toString()) : 1);
+                        BigDecimal p = new BigDecimal(it.get("price") != null ? it.get("price").toString() : "0");
+                        oi.setPrice(p);
+                        oi.setSubtotal(p.multiply(BigDecimal.valueOf(oi.getQuantity())));
+                        itemRepo.save(oi);
+                    } catch (Exception ie) {
+                        System.out.println("[SiteOrder] 明细落库失败: " + ie.getMessage());
+                    }
+                }
+            }
         } catch (Exception e) {
             // 落库失败不阻断下单流程
             System.out.println("[SiteOrder] 订单落库失败: " + e.getMessage());

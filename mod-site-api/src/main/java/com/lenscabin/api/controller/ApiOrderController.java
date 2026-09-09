@@ -101,7 +101,17 @@ public class ApiOrderController {
             }
             pr = orderRepo.findBySiteIdAndUserIdOrderByCreatedAtDesc(1L, userId, PageRequest.of(pageIdx, limit));
         }
-        r.put("success", true); r.put("orders", pr.getContent());
+        java.util.List<java.util.Map<String, Object>> orderList = new java.util.ArrayList<>();
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        mapper.registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
+        mapper.disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        for (var od : pr.getContent()) {
+            java.util.Map<String, Object> om = mapper.convertValue(od,
+                new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+            om.put("items", itemRepo.findByOrderId(od.getId()));
+            orderList.add(om);
+        }
+        r.put("success", true); r.put("orders", orderList);
         r.put("total", pr.getTotalElements()); r.put("page", page);
         r.put("totalPages", pr.getTotalPages());
         return ResponseEntity.ok(r);
