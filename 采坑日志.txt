@@ -362,3 +362,34 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 3. /products/{id}/json 回显接口加 result.put("material", p.getMaterial())
 [部署] mod-merchant.jar 编译+部署 lenscabin-merchant(8090)，active
 [验证] 后台商品编辑页品牌旁出现材质框；保存后 lc_merchant_product.material 落库；新下单带出到订单卡片
+========== P43 2026-09-09 手机免扫码拉起支付：微信JSAPI+支付宝H5（收银问题#2） ==========
+[需求] 用户"收银问题#2"：手机免扫码直接拉起支付。定案：微信内(MicroMessenger UA)走 JSAPI 拉起，手机浏览器+支付宝走支付宝 H5 跳转；微信 H5(MWEB)因商户"正在申请"明确不做；PC/微信外扫码路径保持原样。
+[资质实测] 用 Python 直连微信 V2 unifiedorder 探测（勿重测）：
+1. trade_type=JSAPI 无 openid → PARAM_ERROR(JSAPI支付必须传openid)；伪造 openid → PARAM_ERROR(无效的openid) → **JSAPI 已开通**
+2. trade_type=MWEB → NOAUTH(商户号该产品权限预开通中) → **微信 H5 未开通**（用户"正在申请"）
+3. 支付宝 alipay.trade.wap.pay 探测返回收银台 HTML → **H5 已开通**
+[后端] SiteOrderController.java（类级 @RequestMapping("/api/v1/public")）新增 5 接口：
+- GET /wechat/oauth（order_no → 跳微信静默OAuth scope=snsapi_base, state=order_no）
+- GET /wechat/oauth/callback（code 换 openid 存 OPENID_CACHE → 302 回 checkout.html?jsapi=1&order_no=xx）
+- POST /pay/wechat/jsapi（V2 MD5 unifiedorder trade_type=JSAPI → prepay_id → paySign 全套参数；缺 openid 返回"缺少openid，请先微信授权"）
+- GET /wechat/jsapi-config（access_token→jsapi_ticket→SHA1 → {appId,timestamp,nonceStr,signature}）
+- POST /pay/alipay/h5（alipay.trade.wap.pay QUICK_WAP_WAY → pay_url）
+新常量：WX_APP_SECRET=2be90047bfbc6c393464191c8f52117a（用户提供，公众号"试镜舱"）；OPENID_CACHE；access_token/jsapi_ticket 缓存；辅助 sha1/getWxAccessToken/getJsapiTicket/generateJsapiPaySign
+[前端] checkout.html：isWeChat/isMobileDevice/loadWxSdk(加载 res.wx.qq.com jweixin-1.6.0.js)/parseQuery/showPayStep/startWxJsapi(先跳OAuth或直接拉)/fetchJsapiPay(jsapi-config→wx.config→wx.chooseWXPay)/doAlipayH5(跳pay_url)/btnReset；submitOrder 支付链分流：微信内+wechat→JSAPI、手机+alipay→H5、否则原扫码；JSAPI/H5 分支返回 {_skipScan:true} 跳过扫码UI；OAuth 回跳恢复（URL 带 jsapi=1&order_no 直接恢复支付）
+[踩坑]（本条目核心）
+1. **scp 不可靠（P42 已知）**：PowerShell scp 显示 exit=0 但文件未落地 → 用 paramiko SFTP（python sftp_upload.py）上传，md5 校验一致
+2. **PowerShell Get-Content -Raw | ssh 'cat > ...' 管道会破坏 .jar 后缀**：脚本里 mod-site-api.jar 落到生产变成 mod-site-api.ja（少了 r，疑似 CRLF/编码转换吃字符），导致新 jar 一直在 /opt/lenscabin/mod-site-api.ja，systemd ExecStart=java -jar mod-site-api.jar 加载的仍是旧 jar，新接口一直 No static resource 500。**教训：涉及 .jar 目标名的脚本部署必须用 paramiko exec_command 或 base64 传输，不能走 PowerShell 管道**；修复 = mv .ja .jar + systemctl restart
+3. **systemd 加载的 jar 以 ExecStart 里的文件名为准**：md5sum 显示 /opt 有新 jar 不代表生效，必须确认 jar 文件名与 ExecStart 一致（WorkingDirectory=/opt/lenscabin，java -jar mod-site-api.jar）
+4. **接口 500 分两类**：No static resource = 路由没注册（jar 没生效/版本旧）；JSON {"error":"服务器内部错误"} = 路由在但执行抛异常。本次前者根因就是 jar 文件名问题
+[验证]
+- /wechat/jsapi-config?url=... → 200 返回 {signature,appId,wx05a588674344ed25,nonceStr,timestamp}（access_token/jsapi_ticket 正常）
+- /wechat/oauth?order_no=LCJSTEST123 → 302 https://open.weixin.qq.com/connect/oauth2/authorize?appid=wx05a588674344ed25&redirect_uri=...oauth/callback&scope=snsapi_base&state=LCJSTEST123
+- POST /pay/wechat/jsapi 无 openid → {"msg":"缺少openid，请先微信授权"}（业务校验生效）
+- POST /pay/alipay/h5 {order_no:LCJSTEST123} → 200 返回 pay_url（alipay.trade.wap.pay QUICK_WAP_WAY + RSA2 签名 + notify_url + return_url orders.html?alipay=1）
+- checkout.html 部署：/www/wwwroot/lenscabin.com/checkout.html 线上 28251B md5 37fce7ad150820884a9ef1820ebdfb71 与本地一致，公网 https://lenscabin.com/checkout.html 200 含新逻辑
+[待办/待确认]
+- 公众号后台三项配置待确认：网页授权域名(lenscabin.com)、JS接口安全域名(lenscabin.com)、支付授权目录(https://lenscabin.com/ 或 checkout.html 所在目录)——JSAPI 端到端拉起必须
+- 微信 openid 实测需公众号网页授权域名配好后用真实微信环境测
+- 支付宝开放平台"授权回调域名"配置确认
+- 微信 H5(MWEB) 等商户开通后另做（用户明确本次不做）
+- #1 products 价格 ¥0.00 bug（API 返回元、前端 p.price/100 取整为0）仍遗留未修

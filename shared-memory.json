@@ -167,6 +167,16 @@
     "install": "APK 传入 MatePad -> 点击安装 -> 允许未知来源（华为需允许'外部来源应用'）",
     "todo_next": "MatePad 实机验证（安装、摄像头权限、前置自拍、横屏、触摸）；如需正式发布可出 release 签名版"
   },
+  "jsapi_h5_pay_20260909": {
+    "date": "2026-09-09",
+    "req": "收银问题#2 手机免扫码拉起支付：微信内JSAPI拉起、手机浏览器/支付宝H5跳转；微信H5(MWEB)商户'正在申请'本次不做；PC/微信外扫码保持原样",
+    "backend": "SiteOrderController.java 新增 5 接口：GET /wechat/oauth（静默OAuth snsapi_base state=order_no）、GET /wechat/oauth/callback（code换openid存OPENID_CACHE→回checkout.html?jsapi=1&order_no）、POST /pay/wechat/jsapi（V2 MD5 unifiedorder JSAPI→paySign全套）、GET /wechat/jsapi-config（access_token→jsapi_ticket→SHA1签名）、POST /pay/alipay/h5（wap.pay QUICK_WAP_WAY→pay_url）。WX_APP_SECRET=2be90047bfbc6c393464191c8f52117a（公众号试镜舱）",
+    "frontend": "checkout.html（本地 D:\\workspace-java\\web_fix\\checkout.html）加 isWeChat/isMobileDevice/loadWxSdk(jweixin-1.6.0)/startWxJsapi/fetchJsapiPay(wx.chooseWXPay)/doAlipayH5/OAuth回跳恢复；submitOrder 分流 微信内+wechat→JSAPI、手机+alipay→H5、否则扫码；JSAPI/H5 返回 {_skipScan:true}",
+    "deploy_status": "后端 jar 已部署（md5 b503d223cf1d778bda09dccdfd7c6671 66182047B，/opt/lenscabin/mod-site-api.jar 19:23 重启 PID 1863767）；前端 checkout.html 已上线 28251B md5 37fce7ad150820884a9ef1820ebdfb71（备份 .bak-jsapi-*）",
+    "verified": "jsapi-config 200(签名正常)；oauth 302 微信授权页；jsapi 缺openid→业务提示；alipay h5→200 pay_url；公网 checkout.html 200",
+    "pits": "见采坑日志 P43：PowerShell 管道传脚本破坏 .jar→.ja 后缀导致新 jar 不生效(No static resource 500)，必须 paramiko 传脚本；systemd 加载以 ExecStart 文件名为准",
+    "pending": "公众号后台三配置(网页授权域名/JS接口安全域名/支付授权目录)待用户确认；微信真机端到端；支付宝授权回调域名；#1 products 价格¥0.00未修"
+  },
   "admin_test_20260909": {
     "backend_systemd": "lenscabin-merchant.service 已配置(Restart=always),8090,启动命令含--spring.config.additional-location=file:/opt/lenscabin/config/application-factory-prod.yml",
     "price_unit": "DB retail_price=元;/api/v1/products=元;/api/v1/glasses/*=分(GlassesController *100);前端商品列表/详情按分显示,购物车存元,pay接口total传分(parseInt)",

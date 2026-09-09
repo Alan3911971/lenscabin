@@ -8,6 +8,7 @@ import com.lenscabin.common.repository.SiteUserRepository;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.http.*;
+import jakarta.servlet.http.HttpServletResponse;
 
 import java.math.BigDecimal;
 import java.security.MessageDigest;
@@ -38,12 +39,27 @@ public class SiteOrderController {
     private static final String WX_ORDER_QUERY_URL = "https://api.mch.weixin.qq.com/pay/orderquery";
 
     private static final String WX_APPID = "wx05a588674344ed25";
+    private static final String WX_APP_SECRET = "2be90047bfbc6c393464191c8f52117a";
     private static final String WX_MCH_ID = "1440071102";
     private static final String WX_API_KEY = "NanJingweitingwangluokejigaabbxy";
     private static final String WX_UNIFIED_ORDER_URL = "https://api.mch.weixin.qq.com/pay/unifiedorder";
+    private static final String WX_JSAPI_TICKET_URL = "https://api.weixin.qq.com/cgi-bin/ticket/getticket";
+    private static final String WX_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token";
+    private static final String WX_OAUTH_AUTH_URL = "https://open.weixin.qq.com/connect/oauth2/authorize";
+    private static final String WX_OAUTH_TOKEN_URL = "https://api.weixin.qq.com/sns/oauth2/access_token";
 
     private static final String ALIPAY_APP_ID = "2021006180608782";
     private static final String ALIPAY_GATEWAY = "https://openapi.alipay.com/gateway.do";
+
+    /** openid 缓存：orderNo -> openid（OAuth 回调写入，JSAPI 下单读取） */
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> OPENID_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 微信 access_token 缓存 */
+    private static volatile String wxAccessToken = "";
+    private static volatile long wxAccessTokenExpire = 0L;
+    /** 微信 jsapi_ticket 缓存 */
+    private static volatile String wxJsapiTicket = "";
+    private static volatile long wxJsapiTicketExpire = 0L;
+    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER = new com.fasterxml.jackson.databind.ObjectMapper();
 
     @PostMapping("/orders")
     public Map<String, Object> createOrder(@RequestBody Map<String, Object> data) {
@@ -189,6 +205,136 @@ public class SiteOrderController {
         }
     }
 
+    // ==================== 微信 JSAPI 支付（微信内置浏览器拉起）====================
+
+    /** 1) 跳转微信 OAuth 授权页（snsapi_base 静默拿 code），state 携带订单号 */
+    @GetMapping("/wechat/oauth")
+    public void wechatOAuth(@RequestParam(value = "order_no", required = false) String orderNo,
+                            HttpServletResponse response) throws Exception {
+        String redirectUri = java.net.URLEncoder.encode(
+                "https://lenscabin.com/api/v1/public/wechat/oauth/callback", "UTF-8");
+        String state = orderNo != null ? orderNo : "";
+        String url = WX_OAUTH_AUTH_URL + "?appid=" + WX_APPID
+                + "&redirect_uri=" + redirectUri
+                + "&response_type=code&scope=snsapi_base"
+                + "&state=" + java.net.URLEncoder.encode(state, "UTF-8")
+                + "#wechat_redirect";
+        response.sendRedirect(url);
+    }
+
+    /** 2) OAuth 回调：code 换 openid，缓存后跳回收银台 */
+    @GetMapping("/wechat/oauth/callback")
+    public void wechatOAuthCallback(@RequestParam("code") String code,
+                                    @RequestParam(value = "state", required = false) String state,
+                                    HttpServletResponse response) throws Exception {
+        try {
+            String url = WX_OAUTH_TOKEN_URL + "?appid=" + WX_APPID
+                    + "&secret=" + WX_APP_SECRET
+                    + "&code=" + code + "&grant_type=authorization_code";
+            String body = restTemplate.getForObject(url, String.class);
+            String openid = "";
+            if (body != null) {
+                var node = MAPPER.readTree(body);
+                openid = node.path("openid").asText("");
+            }
+            String orderNo = state != null ? state : "";
+            if (!orderNo.isEmpty() && !openid.isEmpty()) {
+                OPENID_CACHE.put(orderNo, openid);
+            }
+            String back = "https://lenscabin.com/checkout.html?jsapi=1&order_no=" + java.net.URLEncoder.encode(orderNo, "UTF-8");
+            response.sendRedirect(back);
+        } catch (Exception e) {
+            response.sendRedirect("https://lenscabin.com/checkout.html?jsapi_err=" + java.net.URLEncoder.encode(e.getMessage(), "UTF-8"));
+        }
+    }
+
+    /** 3) JSAPI 统一下单：trade_type=JSAPI + openid → prepay_id + 前端调起签名 */
+    @PostMapping("/pay/wechat/jsapi")
+    public Map<String, Object> wechatJsapiPay(@RequestBody Map<String, Object> data) {
+        try {
+            String orderNo = data.get("order_no") != null ? data.get("order_no").toString() : "";
+            int totalFee = data.get("total") != null ? Integer.parseInt(data.get("total").toString()) : 1;
+            String openid = OPENID_CACHE.getOrDefault(orderNo, "");
+            if (openid.isEmpty()) return errorResp("缺少openid，请先微信授权");
+            String nonceStr = generateNonceStr();
+            SortedMap<String, String> params = new TreeMap<>();
+            params.put("appid", WX_APPID);
+            params.put("mch_id", WX_MCH_ID);
+            params.put("nonce_str", nonceStr);
+            params.put("body", "LensCabin-Order-" + orderNo);
+            params.put("out_trade_no", orderNo);
+            params.put("total_fee", String.valueOf(totalFee));
+            params.put("spbill_create_ip", "127.0.0.1");
+            params.put("notify_url", "https://lenscabin.com/api/v1/public/pay/wechat/notify");
+            params.put("trade_type", "JSAPI");
+            params.put("openid", openid);
+            String sign = generateSign(params, WX_API_KEY);
+            params.put("sign", sign);
+            String xml = toXml(params);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_XML);
+            HttpEntity<byte[]> request = new HttpEntity<>(xml.getBytes("UTF-8"), headers);
+            byte[] respBytes = restTemplate.postForObject(WX_UNIFIED_ORDER_URL, request, byte[].class);
+            String response = respBytes != null ? new String(respBytes, "UTF-8") : null;
+            if (response == null) return errorResp("微信支付接口无响应");
+            Map<String, String> resp = parseXml(response);
+            if (!"SUCCESS".equals(resp.get("return_code"))) return errorResp("微信返回错误: " + resp.get("return_msg"));
+            if (!"SUCCESS".equals(resp.get("result_code"))) return errorResp("下单失败: " + resp.get("err_code_des"));
+            String prepayId = resp.get("prepay_id");
+            if (prepayId == null || prepayId.isEmpty()) return errorResp("未获取到prepay_id");
+            // 生成 JS-SDK 调起签名（paySign）
+            String timeStamp = String.valueOf(System.currentTimeMillis() / 1000);
+            String nonceStr2 = generateNonceStr();
+            String pkg = "prepay_id=" + prepayId;
+            SortedMap<String, String> signParams = new TreeMap<>();
+            signParams.put("appId", WX_APPID);
+            signParams.put("timeStamp", timeStamp);
+            signParams.put("nonceStr", nonceStr2);
+            signParams.put("package", pkg);
+            signParams.put("signType", "MD5");
+            String paySign = generateJsapiPaySign(signParams);
+            Map<String, Object> result = new HashMap<>();
+            result.put("appId", WX_APPID);
+            result.put("timeStamp", timeStamp);
+            result.put("nonceStr", nonceStr2);
+            result.put("package", pkg);
+            result.put("signType", "MD5");
+            result.put("paySign", paySign);
+            result.put("order_no", orderNo);
+            Map<String, Object> responseMap = new HashMap<>();
+            responseMap.put("code", 0);
+            responseMap.put("data", result);
+            responseMap.put("msg", "success");
+            return responseMap;
+        } catch (Exception e) {
+            return errorResp("微信JSAPI异常: " + e.getMessage());
+        }
+    }
+
+    /** 4) JS-SDK wx.config 签名（jsapi_ticket） */
+    @GetMapping("/wechat/jsapi-config")
+    public Map<String, Object> wechatJsapiConfig(@RequestParam("url") String url) {
+        try {
+            String ticket = getJsapiTicket();
+            String nonceStr = generateNonceStr();
+            String timestamp = String.valueOf(System.currentTimeMillis() / 1000);
+            String raw = "jsapi_ticket=" + ticket + "&noncestr=" + nonceStr + "&timestamp=" + timestamp + "&url=" + url;
+            String signature = sha1(raw);
+            Map<String, Object> result = new HashMap<>();
+            result.put("appId", WX_APPID);
+            result.put("timestamp", timestamp);
+            result.put("nonceStr", nonceStr);
+            result.put("signature", signature);
+            Map<String, Object> responseMap = new HashMap<>();
+            responseMap.put("code", 0);
+            responseMap.put("data", result);
+            responseMap.put("msg", "success");
+            return responseMap;
+        } catch (Exception e) {
+            return errorResp("JS-SDK签名失败: " + e.getMessage());
+        }
+    }
+
     @PostMapping("/pay/alipay")
     public Map<String, Object> alipay(@RequestBody Map<String, Object> data) {
         try {
@@ -235,6 +381,47 @@ public class SiteOrderController {
             return responseMap;
         } catch (Exception e) {
             return errorResp("支付宝异常: " + e.getMessage());
+        }
+    }
+
+    /** 支付宝 H5 手机网站支付（手机浏览器拉起支付宝 App/收银台） */
+    @PostMapping("/pay/alipay/h5")
+    public Map<String, Object> alipayH5(@RequestBody Map<String, Object> data) {
+        try {
+            String orderNo = data.get("order_no") != null ? data.get("order_no").toString() : "LC" + System.currentTimeMillis();
+            int totalFee = data.get("total") != null ? Integer.parseInt(data.get("total").toString()) : 1;
+            String totalAmount = String.format("%.2f", totalFee / 100.0);
+            String timestamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
+            String bizContent = "{\"out_trade_no\":\"" + orderNo + "\",\"total_amount\":\"" + totalAmount
+                    + "\",\"subject\":\"LensCabin订单\",\"product_code\":\"QUICK_WAP_WAY\"}";
+            SortedMap<String, String> params = new TreeMap<>();
+            params.put("app_id", ALIPAY_APP_ID);
+            params.put("method", "alipay.trade.wap.pay");
+            params.put("charset", "utf-8");
+            params.put("sign_type", "RSA2");
+            params.put("timestamp", timestamp);
+            params.put("version", "1.0");
+            params.put("notify_url", "https://lenscabin.com/api/v1/public/pay/alipay/notify");
+            params.put("return_url", "https://lenscabin.com/orders.html?alipay=1");
+            params.put("biz_content", bizContent);
+            String sign = generateAlipaySign(params);
+            params.put("sign", sign);
+            // 支付宝 H5 直接构造跳转 URL（网关 GET 拉起收银台）
+            StringBuilder payUrl = new StringBuilder(ALIPAY_GATEWAY).append("?charset=utf-8");
+            for (Map.Entry<String, String> entry : params.entrySet()) {
+                payUrl.append("&").append(entry.getKey()).append("=").append(java.net.URLEncoder.encode(entry.getValue(), "UTF-8"));
+            }
+            Map<String, Object> result = new HashMap<>();
+            result.put("pay_url", payUrl.toString());
+            result.put("order_no", orderNo);
+            result.put("total_amount", totalAmount);
+            Map<String, Object> responseMap = new HashMap<>();
+            responseMap.put("code", 0);
+            responseMap.put("data", result);
+            responseMap.put("msg", "success");
+            return responseMap;
+        } catch (Exception e) {
+            return errorResp("支付宝H5异常: " + e.getMessage());
         }
     }
 
@@ -372,6 +559,57 @@ public class SiteOrderController {
         StringBuilder sb = new StringBuilder(32);
         for (int i = 0; i < 32; i++) sb.append(chars.charAt(random.nextInt(chars.length())));
         return sb.toString();
+    }
+
+    /** JSAPI 前端调起支付签名（paySign）：appId&timeStamp&nonceStr&package&signType + key MD5 */
+    private String generateJsapiPaySign(SortedMap<String, String> signParams) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> entry : signParams.entrySet()) {
+            if (entry.getValue() != null && !entry.getValue().isEmpty()) {
+                sb.append(entry.getKey()).append("=").append(entry.getValue()).append("&");
+            }
+        }
+        if (sb.length() > 0) sb.deleteCharAt(sb.length() - 1);
+        sb.append("&key=").append(WX_API_KEY);
+        return md5(sb.toString()).toUpperCase();
+    }
+
+    private String sha1(String input) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-1");
+        byte[] digest = md.digest(input.getBytes("UTF-8"));
+        StringBuilder hex = new StringBuilder();
+        for (byte b : digest) hex.append(String.format("%02x", b));
+        return hex.toString();
+    }
+
+    /** 获取微信 access_token（带缓存，有效期 7200s） */
+    private String getWxAccessToken() throws Exception {
+        if (!wxAccessToken.isEmpty() && System.currentTimeMillis() < wxAccessTokenExpire) {
+            return wxAccessToken;
+        }
+        String url = WX_TOKEN_URL + "?grant_type=client_credential&appid=" + WX_APPID + "&secret=" + WX_APP_SECRET;
+        String body = restTemplate.getForObject(url, String.class);
+        var node = MAPPER.readTree(body);
+        String token = node.path("access_token").asText("");
+        if (token.isEmpty()) throw new RuntimeException("获取access_token失败: " + node.path("errmsg").asText(""));
+        wxAccessToken = token;
+        wxAccessTokenExpire = System.currentTimeMillis() + 7000_000L;
+        return token;
+    }
+
+    /** 获取 jsapi_ticket（带缓存，有效期 7200s） */
+    private String getJsapiTicket() throws Exception {
+        if (!wxJsapiTicket.isEmpty() && System.currentTimeMillis() < wxJsapiTicketExpire) {
+            return wxJsapiTicket;
+        }
+        String url = WX_JSAPI_TICKET_URL + "?access_token=" + getWxAccessToken() + "&type=jsapi";
+        String body = restTemplate.getForObject(url, String.class);
+        var node = MAPPER.readTree(body);
+        String ticket = node.path("ticket").asText("");
+        if (ticket.isEmpty()) throw new RuntimeException("获取jsapi_ticket失败: " + node.path("errmsg").asText(""));
+        wxJsapiTicket = ticket;
+        wxJsapiTicketExpire = System.currentTimeMillis() + 7000_000L;
+        return ticket;
     }
 
     private String generateSign(SortedMap<String, String> params, String apiKey) {
