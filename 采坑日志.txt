@@ -450,3 +450,15 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 - 新增页 /merchant/products/create：16 字段含新 3 项 ✓
 - 前端客户评论：rsOverall/rsCount/评分快照5行/平均评分/撰写评论按钮/空态"暂无评价" 全部渲染，无 JS 报错（当前 reviews 为空，有数据后自动出星级分布+列表+分页）
 [踩坑] 1) 后台登录被浏览器会话清掉需重新 sjdz/admin321 登录；2) headless 浏览器 smooth scrollTo 仍失效，验证需 bu.scroll 分段滚动（同 P46）；3) 评价接口返回 reviews:[]（空数组），前端按空态渲染，星级分布等有数据才显示——不要误判为 bug
+
+========== P48 2026-09-10 商家后台 tab 点不了修复（Bootstrap JS 缺失） ==========
+[现象] 用户反馈新增商品页 /merchant/products/create 的"销售信息/详情/高级"三个 tab 点不了，只有"基本信息"能显示。
+[根因] layout.html（商家后台全局布局）只引入了 Bootstrap CSS（bootstrap.min.css），完全没引入 Bootstrap JS！导致所有 data-bs-toggle="tab" 的 tab 切换不生效（Bootstrap tab 依赖 JS 事件委托）。这是全局问题——所有商家后台页面用 Bootstrap 交互组件（tab/modal/dropdown/collapse 等）的都可能受影响。
+[修复]
+1. 下载 Bootstrap 5.3.2 bundle JS（含 Popper）到 mod-merchant/src/main/resources/static/merchant/vendor/bootstrap/bootstrap.bundle.min.js（80KB）
+2. layout.html 底部 </body> 前引入：<script th:src="@{/static/merchant/vendor/bootstrap/bootstrap.bundle.min.js}"></script>
+3. 重编译 mod-merchant jar（md5 0303b9c372e0008f1d2801f20de9bbd9）→ SFTP 部署 → systemctl restart lenscabin-merchant（PID 1903431）
+[验证] 浏览器实测（sjdz 登录）：
+- /merchant/products/create：4 个 tab 全部可切换（基本信息/销售信息/详情/高级），点击后 active tab 和 pane 正确切换
+- hasBootstrap=true（之前为 false）
+[踩坑] 1) 浏览器会话频繁过期，验证前需确认 URL 不是 login 页；2) Bootstrap 5 tab 用 data-bs-toggle（不是 data-toggle），CSS 和 JS 必须配套；3) 全局布局缺 JS 是隐蔽 bug——页面能正常渲染（CSS 在），但交互全废，排查时先查 typeof bootstrap !== 'undefined'
