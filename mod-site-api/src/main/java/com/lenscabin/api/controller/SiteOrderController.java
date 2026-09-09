@@ -18,6 +18,8 @@ public class SiteOrderController {
 
     private static long orderSeq = 1000;
     private final RestTemplate restTemplate = new RestTemplate();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> PAID_ORDERS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final String WX_ORDER_QUERY_URL = "https://api.mch.weixin.qq.com/pay/orderquery";
 
     private static final String WX_APPID = "wx05a588674344ed25";
     private static final String WX_MCH_ID = "1440071102";
@@ -158,12 +160,101 @@ public class SiteOrderController {
     @GetMapping("/pay/query")
     public Map<String, Object> queryPay(@RequestParam("order_no") String orderNo, @RequestParam("type") String type) {
         Map<String, Object> result = new HashMap<>();
-        result.put("paid", false);
+        boolean paid = PAID_ORDERS.getOrDefault(orderNo, false);
+        if (!paid) {
+            if ("wechat".equals(type)) {
+                paid = queryWechatOrder(orderNo);
+            } else if ("alipay".equals(type)) {
+                paid = queryAlipayOrder(orderNo);
+            }
+            if (paid) PAID_ORDERS.put(orderNo, true);
+        }
+        result.put("paid", paid);
         result.put("order_no", orderNo);
         Map<String, Object> resp = new HashMap<>();
         resp.put("code", 0);
         resp.put("data", result);
         return resp;
+    }
+
+    // 微信支付回调
+    @PostMapping("/pay/wechat/notify")
+    public String wechatNotify(@RequestBody byte[] body) {
+        try {
+            Map<String, String> resp = parseXml(new String(body, "UTF-8"));
+            if ("SUCCESS".equals(resp.get("result_code")) && resp.get("out_trade_no") != null) {
+                PAID_ORDERS.put(resp.get("out_trade_no"), true);
+            }
+            return "<xml><return_code><![CDATA[SUCCESS]]></return_code><return_msg><![CDATA[OK]]></return_msg></xml>";
+        } catch (Exception e) {
+            return "<xml><return_code><![CDATA[FAIL]]></return_code><return_msg><![CDATA[" + e.getMessage() + "]]></return_msg></xml>";
+        }
+    }
+
+    // 支付宝回调
+    @PostMapping("/pay/alipay/notify")
+    public String alipayNotify(@RequestParam Map<String, String> params) {
+        String status = params.get("trade_status");
+        if (("TRADE_SUCCESS".equals(status) || "TRADE_FINISHED".equals(status)) && params.get("out_trade_no") != null) {
+            PAID_ORDERS.put(params.get("out_trade_no"), true);
+        }
+        return "success";
+    }
+
+    // 主动查微信订单
+    private boolean queryWechatOrder(String orderNo) {
+        try {
+            String nonceStr = generateNonceStr();
+            SortedMap<String, String> params = new TreeMap<>();
+            params.put("appid", WX_APPID);
+            params.put("mch_id", WX_MCH_ID);
+            params.put("out_trade_no", orderNo);
+            params.put("nonce_str", nonceStr);
+            String sign = generateSign(params, WX_API_KEY);
+            params.put("sign", sign);
+            String xml = toXml(params);
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_XML);
+            HttpEntity<byte[]> req = new HttpEntity<>(xml.getBytes("UTF-8"), headers);
+            byte[] respBytes = restTemplate.postForObject(WX_ORDER_QUERY_URL, req, byte[].class);
+            Map<String, String> qr = parseXml(respBytes != null ? new String(respBytes, "UTF-8") : "");
+            return "SUCCESS".equals(qr.get("trade_state"));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // 主动查支付宝订单
+    private boolean queryAlipayOrder(String orderNo) {
+        try {
+            String timestamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
+            String bizContent = "{\"out_trade_no\":\"" + orderNo + "\"}";
+            SortedMap<String, String> params = new TreeMap<>();
+            params.put("app_id", ALIPAY_APP_ID);
+            params.put("method", "alipay.trade.query");
+            params.put("charset", "utf-8");
+            params.put("sign_type", "RSA2");
+            params.put("timestamp", timestamp);
+            params.put("version", "1.0");
+            params.put("biz_content", bizContent);
+            String sign = generateAlipaySign(params);
+            params.put("sign", sign);
+            StringBuilder formData = new StringBuilder();
+            for (Map.Entry<String, String> entry : params.entrySet()) {
+                if (formData.length() > 0) formData.append("&");
+                formData.append(entry.getKey()).append("=").append(java.net.URLEncoder.encode(entry.getValue(), "UTF-8"));
+            }
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+            HttpEntity<byte[]> req = new HttpEntity<>(formData.toString().getBytes("UTF-8"), headers);
+            byte[] respBytes = restTemplate.postForObject(ALIPAY_GATEWAY, req, byte[].class);
+            if (respBytes == null) return false;
+            com.fasterxml.jackson.databind.JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(new String(respBytes, "UTF-8"));
+            com.fasterxml.jackson.databind.JsonNode respNode = root.path("alipay_trade_query_response");
+            return "TRADE_SUCCESS".equals(respNode.path("trade_status").asText());
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private Map<String, Object> errorResp(String msg) {

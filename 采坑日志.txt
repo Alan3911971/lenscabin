@@ -270,3 +270,12 @@ P39 【2026-09-09 后台测试+支付链路大修】后台整体测试发现并�
 4) 支付链路验证:POST /api/v1/public/orders→订单LC17889261362871004(¥0.01,PENDING)→/pay/wechat二维码生成成功(修复前"微信支付异常:For input string 0.01")。真实支付待用户手机扫码。
 5) 遗留:登录后redirect未生效(login后跳products非redirect);商品10/13仍外链图(200);旧订单total_amount分/元混(显示需兼容);detail加购image空。
 代码位置:线上/www/wwwroot/lenscabin.com/{products,product,cart,checkout,orders,member}.html;修复副本D:\workspace-java\web_fix\
+------------------------------------------------------------
+P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面无反应根因:SiteOrderController为演示版——订单不落库(内存orderSeq),/pay/query写死paid=false,微信回调地址/api/v1/public/pay/wechat/notify无handler(404),支付宝同理。
+修复(mod-site-api SiteOrderController.java):
+1) 新增PAID_ORDERS内存Map记录已支付订单
+2) /pay/wechat/notify XML回调解析置paid + /pay/alipay/notify(参数)置paid
+3) /pay/query真实查询:先查内存,再主动调微信orderquery/支付宝alipay.trade.query查单(微信支付后即使回调丢失也能查到)
+4) 前端checkout.html completeOrder加setTimeout 2.5s跳转/orders.html
+验证:微信NATIVE码/支付宝precreate真实二维码均生成;模拟回调→query paid:true→前端轮询→自动跳转orders.html(实测URL变orders.html);支付宝文案"支支付宝"修正(未命中"支支付宝"字样,前端为拼接,已上传最新)
+遗留:购物车"直接拉收银台"(微信JSAPI/支付宝H5)后端未实现(当前仅扫码NATIVE/precreate);订单仍内存存储未落库;orders.html 401是demo token过期,重新登录正常
