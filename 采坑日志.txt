@@ -432,3 +432,21 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 [验证] id15：开始于 ¥0.01+划线¥3.68、公式 48□16-142、尺寸=中等、颜色=棕色、适用=男女通用、免费配送·预计9月14日周一送达、支付/保险、价格包含+渐进额外付费、客户也购买；id1 一致；功能网格 11 字段完整无 JS 报错
 [产物] product.html md5 8014741c8cbe3dfea864d782c54e50f4；备份 bak-tabs-20260909232453
 [踩坑] 作用域 bug：specItems 原定义在 if(specsGrid){} 内，删除右侧规格卡元素后 attrGrid forEach 直接 ReferenceError 导致功能网格空白——删除 DOM 节点前先查清同作用域变量依赖
+
+========== P47 2026-09-09 前端客户评论改 Zenni 布局 + 后台规格字段补全 ==========
+[需求1] 用户发 Zenni 客户评论参考图（整体评分4.6/评分快照/平均评分(合身紧致品质)/客户照片/已验证客户/有帮助/分页），"按他们的下面做"→ 前端"描述"tab 下客户评论区块改该样式。
+[改动1] product.html（前端，nginx 直出）：
+- HTML：reviews-section 新增 reviews-photos(客户照片)/reviews-summary(三栏：整体评分+撰写评论、评分快照5→1星、平均评分)/reviews-list-head(排序+附图片评论筛选)/reviewList/reviewsPager
+- CSS：新增 Zenni 评论样式（rp-grid/rs-big/rs-snapshot 星级进度条/rs-dims/rv-item/rv-verified 已认证徽标/rv-helpful/分页按钮）
+- JS：loadReviews 重写 + renderReviewsSummary（评分快照分布计算、平均评分按均分推断档位、客户照片收集 images 字段逗号分隔）/renderReviewList（分页 5 条/页 + window.__rvItems 存全量）/helpfulVote（有帮助点赞计数）/relTime（相对时间）
+[需求2] 用户"后台商品一起处理好"→ 后台新增/编辑/商品分析三页补全镜框测量字段（此前 frame_width/bridge_width/temple_length 只靠 SQL 塞进 spec_json，后台无编辑入口）。
+[改动2] mod-merchant 模板：
+- product-form.html 镜架规格区新增 frame_width(框架宽度)/bridge_width(鼻梁宽度)/temple_length(镜腿长度) 三输入框（buildSpecJson 自动收集 .spec-input，无需改 JS）
+- product-detail.html 规格展示区新增 框架宽度/鼻梁宽度/镜腿长度 三项
+[部署] mod-merchant jar 重编译（md5 171d84279e9d2870f8f255153c064c35）→ paramiko SFTP 上传 /tmp → mv 替换 → systemctl restart lenscabin-merchant（PID 1900687，active，login 200）；前端 product.html md5 74d42748d04d0893fe2c582559da5303 备份 bak-tabs-20260909233322
+[验证] 浏览器实测（sjdz 登录）：
+- 编辑页 /merchant/products/edit/15：16 个 spec-input，frame_width=116/bridge_width=16/temple_length=142 回显与 DB 一致
+- 商品分析页 /merchant/products/detail/15：框架宽度116/鼻梁宽度16/镜腿长度142 展示 ✓
+- 新增页 /merchant/products/create：16 字段含新 3 项 ✓
+- 前端客户评论：rsOverall/rsCount/评分快照5行/平均评分/撰写评论按钮/空态"暂无评价" 全部渲染，无 JS 报错（当前 reviews 为空，有数据后自动出星级分布+列表+分页）
+[踩坑] 1) 后台登录被浏览器会话清掉需重新 sjdz/admin321 登录；2) headless 浏览器 smooth scrollTo 仍失效，验证需 bu.scroll 分段滚动（同 P46）；3) 评价接口返回 reviews:[]（空数组），前端按空态渲染，星级分布等有数据才显示——不要误判为 bug
