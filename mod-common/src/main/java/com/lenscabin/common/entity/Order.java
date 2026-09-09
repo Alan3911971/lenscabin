@@ -22,6 +22,9 @@ public class Order {
     @Column(nullable = false)
     private Long userId;
 
+    @Column(length = 20)
+    private String phone; // 下单手机号（网站会员）
+
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;
 
@@ -33,6 +36,23 @@ public class Order {
 
     @Column(length = 50)
     private String paymentMethod;
+
+    @Column(length = 20)
+    private String fulfillmentType = "delivery"; // delivery 快递配送 / self_pickup 到店自提
+
+    @Column(length = 100)
+    private String pickupStore;   // 自提门店
+
+    @Column(length = 30)
+    private String processingStatus = "PENDING"; // PENDING待加工/PROCESSING加工中/QC质检中/SHIPPED已发货/DONE已完成
+
+    @Column(length = 50)
+    private String expressCompany; // 物流公司
+
+    @Column(length = 100)
+    private String expressNo;      // 物流单号
+
+    private LocalDateTime shippedAt; // 发货时间
 
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt = LocalDateTime.now();

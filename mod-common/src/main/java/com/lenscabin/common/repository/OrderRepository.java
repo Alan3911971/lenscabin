@@ -10,6 +10,7 @@ import java.util.Optional;
 @Repository
 public interface OrderRepository extends JpaRepository<Order, Long> {
     Page<Order> findBySiteIdAndUserIdOrderByCreatedAtDesc(Long siteId, Long userId, Pageable pageable);
+    Page<Order> findBySiteIdAndPhoneOrderByCreatedAtDesc(Long siteId, String phone, Pageable pageable);
     Page<Order> findBySiteIdOrderByCreatedAtDesc(Long siteId, Pageable pageable);
     java.util.Optional<Order> findByOrderNo(String orderNo);
 }

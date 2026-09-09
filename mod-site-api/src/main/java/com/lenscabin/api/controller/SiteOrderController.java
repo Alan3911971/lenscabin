@@ -1,9 +1,13 @@
 package com.lenscabin.api.controller;
 
+import com.lenscabin.common.entity.Order;
+import com.lenscabin.common.repository.OrderRepository;
+import com.lenscabin.common.repository.SiteUserRepository;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.http.*;
 
+import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.security.KeyFactory;
@@ -11,6 +15,7 @@ import java.security.PrivateKey;
 import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.*;
+import java.time.LocalDateTime;
 
 @RestController
 @RequestMapping("/api/v1/public")
@@ -18,6 +23,13 @@ public class SiteOrderController {
 
     private static long orderSeq = 1000;
     private final RestTemplate restTemplate = new RestTemplate();
+    private final OrderRepository orderRepo;
+    private final SiteUserRepository userRepo;
+
+    public SiteOrderController(OrderRepository orderRepo, SiteUserRepository userRepo) {
+        this.orderRepo = orderRepo;
+        this.userRepo = userRepo;
+    }
     private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> PAID_ORDERS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final String WX_ORDER_QUERY_URL = "https://api.mch.weixin.qq.com/pay/orderquery";
 
@@ -34,6 +46,36 @@ public class SiteOrderController {
         orderSeq++;
         String orderNo = "LC" + System.currentTimeMillis() + orderSeq;
         Long orderId = orderSeq;
+        try {
+            String phone = data.get("phone") != null ? data.get("phone").toString() : "";
+            String addr = data.get("addr") != null ? data.get("addr").toString() : "";
+            BigDecimal total = new BigDecimal(data.get("total") != null ? data.get("total").toString() : "0");
+            Long userId = 0L;
+            if (!phone.isEmpty()) {
+                var userOpt = userRepo.findBySiteIdAndUsername(1L, phone);
+                if (userOpt.isPresent()) userId = userOpt.get().getId();
+            }
+            Order order = new Order();
+            order.setOrderNo(orderNo);
+            order.setSiteId(1L);
+            order.setUserId(userId);
+            order.setPhone(phone);
+            order.setTotalAmount(total);
+            order.setStatus("PENDING");
+            order.setShippingAddress(addr);
+            String ft = data.get("fulfillmentType") != null ? data.get("fulfillmentType").toString() : "delivery";
+            order.setFulfillmentType(ft);
+            if ("self_pickup".equals(ft) && data.get("pickupStore") != null) {
+                order.setPickupStore(data.get("pickupStore").toString());
+            }
+            order.setProcessingStatus("PENDING");
+            order.setCreatedAt(LocalDateTime.now());
+            order.setUpdatedAt(LocalDateTime.now());
+            orderRepo.save(order);
+        } catch (Exception e) {
+            // 落库失败不阻断下单流程
+            System.out.println("[SiteOrder] 订单落库失败: " + e.getMessage());
+        }
         Map<String, Object> result = new HashMap<>();
         result.put("id", orderId);
         result.put("order_no", orderNo);
@@ -167,7 +209,10 @@ public class SiteOrderController {
             } else if ("alipay".equals(type)) {
                 paid = queryAlipayOrder(orderNo);
             }
-            if (paid) PAID_ORDERS.put(orderNo, true);
+            if (paid) {
+                PAID_ORDERS.put(orderNo, true);
+                markPaidInDb(orderNo);
+            }
         }
         result.put("paid", paid);
         result.put("order_no", orderNo);
@@ -184,6 +229,7 @@ public class SiteOrderController {
             Map<String, String> resp = parseXml(new String(body, "UTF-8"));
             if ("SUCCESS".equals(resp.get("result_code")) && resp.get("out_trade_no") != null) {
                 PAID_ORDERS.put(resp.get("out_trade_no"), true);
+                markPaidInDb(resp.get("out_trade_no"));
             }
             return "<xml><return_code><![CDATA[SUCCESS]]></return_code><return_msg><![CDATA[OK]]></return_msg></xml>";
         } catch (Exception e) {
@@ -197,8 +243,25 @@ public class SiteOrderController {
         String status = params.get("trade_status");
         if (("TRADE_SUCCESS".equals(status) || "TRADE_FINISHED".equals(status)) && params.get("out_trade_no") != null) {
             PAID_ORDERS.put(params.get("out_trade_no"), true);
+            markPaidInDb(params.get("out_trade_no"));
         }
         return "success";
+    }
+
+    // 支付成功后同步订单状态到数据库
+    private void markPaidInDb(String orderNo) {
+        try {
+            var opt = orderRepo.findByOrderNo(orderNo);
+            if (opt.isPresent()) {
+                Order o = opt.get();
+                o.setStatus("PAID");
+                o.setUpdatedAt(LocalDateTime.now());
+                orderRepo.save(o);
+                System.out.println("[SiteOrder] 订单已支付落库: " + orderNo);
+            }
+        } catch (Exception e) {
+            System.out.println("[SiteOrder] 更新订单状态失败: " + e.getMessage());
+        }
     }
 
     // 主动查微信订单

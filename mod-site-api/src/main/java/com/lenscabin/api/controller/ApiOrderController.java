@@ -18,13 +18,16 @@ public class ApiOrderController {
     private final OrderItemRepository itemRepo;
     private final CartItemRepository cartRepo;
     private final ProductRepository productRepo;
+    private final SiteUserRepository userRepo;
 
     public ApiOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo,
-                               CartItemRepository cartRepo, ProductRepository productRepo) {
+                               CartItemRepository cartRepo, ProductRepository productRepo,
+                               SiteUserRepository userRepo) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.cartRepo = cartRepo;
         this.productRepo = productRepo;
+        this.userRepo = userRepo;
     }
 
     @SuppressWarnings("unchecked")
@@ -77,20 +80,27 @@ public class ApiOrderController {
 
     @GetMapping("/list")
     public ResponseEntity<Map<String, Object>> list(@RequestParam(required=false) Long userId,
+                                                    @RequestParam(required=false) String phone,
                                                     @RequestParam(defaultValue="1") int page,
                                                     @RequestParam(defaultValue="20") int limit,
                                                     HttpServletRequest request) {
         Map<String, Object> r = new HashMap<>();
-        // userId可选：优先从token解析
-        if (userId == null) {
-            userId = ApiAuthController.resolveUserId(request);
-        }
-        if (userId == null) {
-            r.put("success", false); r.put("error", "未登录或登录已过期");
-            return ResponseEntity.status(401).body(r);
-        }
         int pageIdx = page > 0 ? page - 1 : 0;
-        var pr = orderRepo.findBySiteIdAndUserIdOrderByCreatedAtDesc(1L, userId, PageRequest.of(pageIdx, limit));
+        org.springframework.data.domain.Page<com.lenscabin.common.entity.Order> pr;
+        // phone 优先：前端登录态下按手机号直接查订单（不依赖 token/userId 解析）
+        if (phone != null && !phone.isEmpty()) {
+            pr = orderRepo.findBySiteIdAndPhoneOrderByCreatedAtDesc(1L, phone, PageRequest.of(pageIdx, limit));
+        } else {
+            // userId可选：优先从token解析
+            if (userId == null) {
+                userId = ApiAuthController.resolveUserId(request);
+            }
+            if (userId == null) {
+                r.put("success", false); r.put("error", "未登录或登录已过期");
+                return ResponseEntity.status(401).body(r);
+            }
+            pr = orderRepo.findBySiteIdAndUserIdOrderByCreatedAtDesc(1L, userId, PageRequest.of(pageIdx, limit));
+        }
         r.put("success", true); r.put("orders", pr.getContent());
         r.put("total", pr.getTotalElements()); r.put("page", page);
         r.put("totalPages", pr.getTotalPages());
