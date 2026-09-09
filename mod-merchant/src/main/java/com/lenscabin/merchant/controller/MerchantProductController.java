@@ -216,6 +216,7 @@ public class MerchantProductController {
         result.put("goodsScope", p.getGoodsScope() != null ? p.getGoodsScope() : "both");
         result.put("categoryId", p.getCategoryId());
         result.put("brand", p.getBrand());
+        result.put("material", p.getMaterial());
         result.put("mainImage", p.getMainImage());
         result.put("images", p.getImages());
         result.put("status", p.getStatus());
@@ -296,6 +297,7 @@ public class MerchantProductController {
                                                 @RequestParam(required = false) Long categoryId,
                                                 @RequestParam(required = false) String productCode,
                                                 @RequestParam(required = false) String brand,
+                                                @RequestParam(required = false) String material,
                                                 @RequestParam(required = false) String description,
                                                 @RequestParam(required = false) String mainImage,
                                                 @RequestParam(required = false) String images,
@@ -324,6 +326,7 @@ public class MerchantProductController {
         if (productCode != null && !productCode.isEmpty()) p.setProductCode(productCode);
         else if (p.getProductCode() == null || p.getProductCode().isEmpty()) p.setProductCode("P" + System.currentTimeMillis());
         if (brand != null) p.setBrand(brand);
+        if (material != null) p.setMaterial(material);
         if (description != null) p.setDescription(description);
         if (mainImage != null) p.setMainImage(mainImage);
         if (images != null) p.setImages(images);
@@ -397,6 +400,7 @@ public class MerchantProductController {
                                            @RequestParam(required = false) String type,
                                            @RequestParam String name,
                                            @RequestParam(required = false) String brand,
+                                           @RequestParam(required = false) String material,
                                            @RequestParam(required = false) BigDecimal price,
                                            @RequestParam(required = false) BigDecimal retailPrice,
                                            @RequestParam(required = false) BigDecimal costPrice,
@@ -437,6 +441,7 @@ public class MerchantProductController {
             p.setType(actualType);
             p.setName(name);
             p.setBrand(brand);
+            p.setMaterial(material);
             p.setRetailPrice(actualRetailPrice);
             p.setCostPrice(actualCostPrice);
             p.setSupplyPrice(actualCostPrice);
@@ -492,6 +497,7 @@ public class MerchantProductController {
                                 @RequestParam String type,
                                 @RequestParam String name,
                                 @RequestParam(required = false) String brand,
+                                @RequestParam(required = false) String material,
                                 @RequestParam(required = false) BigDecimal supplyPrice,
                                 @RequestParam(required = false) BigDecimal retailPrice,
                                 @RequestParam(required = false) Integer stock,
@@ -503,6 +509,7 @@ public class MerchantProductController {
             p.setType(type);
             p.setName(name);
             p.setBrand(brand);
+            p.setMaterial(material);
             p.setSupplyPrice(supplyPrice);
             p.setRetailPrice(retailPrice);
             p.setStock(stock != null ? stock : 0);
