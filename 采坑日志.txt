@@ -402,3 +402,9 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 [验证] 线上 /glasses/frames 返回：id2=45800分¥458 / id7=42800分¥428 / id13=8800分¥88 等全部正确；id1=1分¥0.01 保持；详情 /glasses/7=42800 正确；products.html/product.html 公网 200 正常
 [踩坑] 1) 价格单位三处口径易混：DB/元、/products/元、/glasses/*/分、前端显示转元、购物车存元、pay传分——排查价格问题先 curl 实测接口看 price 字段单位，别信记忆；2) 改价前必须备份（生成了含逐条回滚语句的 SQL 文件）；3) 用户报"显示¥0.00"与实测"¥0.01"有出入，以接口实测为准
 [P44 最终修正 21:30] 用户追加决定：**全部商品统一 0.01 元测试价**（含 id=1），market_price 保留真实标价不变。SQL：UPDATE lc_merchant_product SET retail_price=0.01 WHERE status='ACTIVE'；14 款全部 0.01。备份 market_price 口径 /opt/lenscabin/price_backup_mp_202609092129.sql；之前 market_price 回填备份 price_backup_202609092104.sql 仍保留。线上 /glasses/frames 验证 14 款均 0.01 元 ✓
+
+========== P45 2026-09-09 商品详情参数区字段改造+规格数据补全（收银问题后续） ==========
+[需求] 用户要求详情页参数区改造：镜框宽度→形状、鼻梁间距→颜色、镜腿长度→性别、适用脸型→年龄段，新增 处方/普氏距离/运动或活动；前端详情页+商家后台新增/编辑/商品分析页三处同步显示。
+[改动] ① GlassesController.toGlassesMap 补全 shape/color/gender/age_group/prescription/pd/sports/lens_width/lens_height/weight/material 解析（从 spec_json 读）；② product.html 参数区11字段+tab分区（商品属性表格/包装信息/商品评价/商品详情/热门推荐）；③ product-form.html 新增/编辑表单11字段；④ MerchantProductController.saveProductJson 新增 specJson 参数接收（原缺失）；⑤ product-detail.html 基础信息区11字段。
+[踩坑] 1) 生产仓库同时存在 .ja/.jar 旧坑（P43）；2) **bash 单引号包裹 JSON 写入 spec_json 时双引号被 shell 吃掉，导致存成非法 JSON {shape: 圆框} 接口解析失败——必须用 SFTP 传 .sql 文件或 base64 执行，禁止 shell 内联 JSON 字符串**；3) 商家后台真实域名是 sj.lenscabin.com 不是 saas.lenscabin.com（saas 登录页是旧版），演示/操作一律用 sj；4) 商品分析页/product-form 模板需重新打包 jar 生效，前端 product.html 走 nginx 静态直出不需重启。
+[验证] 14款商品 spec_json 已补全（JSON_VALID=1），接口 /glasses/15 返回形状=圆框/颜色=棕色/性别=unisex/年龄段=成人/镜片48mm/40mm/材质板材/处方平光/普氏63mm/运动日常 全部正确；前端详情页+tab 分区展示正常；后台三页面显示正常。

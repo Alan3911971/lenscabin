@@ -107,21 +107,58 @@ public class GlassesController {
         m.put("isRecommend", p.getIsRecommend());
         m.put("needProcessing", p.getNeedProcessing());
         m.put("categoryId", p.getCategoryId());
-        String material = "";
+        String material = p.getMaterial() != null ? p.getMaterial() : "";
         String shape = "";
         String color = "";
+        String gender = "";
+        String ageGroup = "";
+        String prescription = "";
+        String pd = "";
+        String sports = "";
+        String lensWidth = "";
+        String lensHeight = "";
+        String frameWidth = "";
+        String bridgeWidth = "";
+        String templeLength = "";
+        String faceShapes = "";
         if (p.getSpecJson() != null && !p.getSpecJson().isEmpty()) {
             try {
                 JsonNode spec = objectMapper.readTree(p.getSpecJson());
                 if (spec.has("material")) material = spec.get("material").asText();
                 if (spec.has("shape")) shape = spec.get("shape").asText();
                 if (spec.has("color")) color = spec.get("color").asText();
+                if (spec.has("gender")) gender = spec.get("gender").asText();
+                if (spec.has("age_group")) ageGroup = spec.get("age_group").asText();
+                if (spec.has("ageGroup")) ageGroup = spec.get("ageGroup").asText();
+                if (spec.has("prescription")) prescription = spec.get("prescription").asText();
+                if (spec.has("pd")) pd = spec.get("pd").asText();
+                if (spec.has("pupillary_distance")) pd = spec.get("pupillary_distance").asText();
+                if (spec.has("sports")) sports = spec.get("sports").asText();
+                if (spec.has("activity")) sports = spec.get("activity").asText();
+                if (spec.has("lens_width")) lensWidth = spec.get("lens_width").asText();
+                if (spec.has("lens_height")) lensHeight = spec.get("lens_height").asText();
+                if (spec.has("frame_width")) frameWidth = spec.get("frame_width").asText();
+                if (spec.has("bridge_width")) bridgeWidth = spec.get("bridge_width").asText();
+                if (spec.has("temple_length")) templeLength = spec.get("temple_length").asText();
+                if (spec.has("suitable_face_shapes")) faceShapes = spec.get("suitable_face_shapes").asText();
             } catch (Exception e) {
             }
         }
         m.put("material", material);
         m.put("shape", shape);
         m.put("color", color);
+        m.put("gender", gender);
+        m.put("age_group", ageGroup);
+        m.put("prescription", prescription);
+        m.put("pd", pd);
+        m.put("sports", sports);
+        m.put("lens_width", lensWidth);
+        m.put("lens_height", lensHeight);
+        m.put("frame_width", frameWidth);
+        m.put("bridge_width", bridgeWidth);
+        m.put("temple_length", templeLength);
+        m.put("suitable_face_shapes", faceShapes);
+        m.put("weight", p.getWeight());
         m.put("specJson", p.getSpecJson());
         m.put("lensRefractiveIndex", p.getLensRefractiveIndex());
         m.put("lensFunction", p.getLensFunction());

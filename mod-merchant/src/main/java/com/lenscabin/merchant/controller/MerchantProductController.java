@@ -265,6 +265,7 @@ public class MerchantProductController {
             margin = retail.subtract(cost).divide(retail, 4, BigDecimal.ROUND_HALF_UP).multiply(new BigDecimal("100"));
         }
         model.addAttribute("marginRate", margin.setScale(1, BigDecimal.ROUND_HALF_UP));
+        model.addAttribute("specMap", parseSpecJson(p.getSpecJson()));
 
         return "product-detail";
     }
@@ -310,6 +311,7 @@ public class MerchantProductController {
                                                 @RequestParam(required = false) String keywords,
                                                 @RequestParam(required = false) String barcode,
                                                 @RequestParam(required = false) java.math.BigDecimal weight,
+                                                @RequestParam(required = false) String specJson,
                                                 @RequestParam(required = false) Boolean needProcessing) {
         Map<String, Object> result = new HashMap<>();
         MerchantProduct p;
@@ -340,6 +342,7 @@ public class MerchantProductController {
         if (keywords != null) p.setSeoKeywords(keywords);
         if (barcode != null) p.setBarcode(barcode);
         if (weight != null) p.setWeight(weight);
+        if (specJson != null && !specJson.isEmpty()) p.setSpecJson(specJson);
         if (needProcessing != null) p.setNeedProcessing(needProcessing);
         productRepo.save(p);
         result.put("success", true);
