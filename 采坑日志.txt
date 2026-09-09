@@ -233,3 +233,7 @@ P30 【2026-09-09 加载圈偏红】kiosk/试戴页点"试戴这款"后加载动
 根因：加载圈用 --gilt:#c8a96a（暗金），在黑色/深色模糊背景上色相偏橙红，部分屏幕观感像红色圈。
 修复：.ts-loading-overlay .ring 改 border-top-color:#e6c87c（亮纯金）+ 加粗 4px；ring2 改 #d4af37；bu 验证 getComputedStyle borderTopColor = rgb(230,200,124) 确认纯金。
 代码位置：tryon.html .ts-loading-overlay .ring/.ring2（本地 D:\workspace-java\tryon_server.html，已部署，kiosk_fix9.py）
+------------------------------------------------------------
+P31 【2026-09-09 试戴卡在加载】用户(微信/手机)点"试戴这款"后"AI正在试戴"一直转不结束。后端日志无错误、手动 generate 19.5s 成功 → 定位为前端 fetch 无超时：微信 X5 内核长请求(20-60s)挂起时 fetch 既不 resolve 也不 reject → 一直转圈无提示。
+修复：fetchTryon 用 Promise.race + 75s setTimeout 超时兜底，超时后走 catch（重试一次→throw→startTryon.catch：hideLoading+提示+按钮恢复可重试）。bu 全流程实测 分析→试戴→成功 正常。
+代码位置：tryon.html fetchTryon()（本地 D:\workspace-java\tryon_server.html，已部署，kiosk_fix10.py）
