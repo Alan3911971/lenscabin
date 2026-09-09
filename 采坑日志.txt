@@ -279,3 +279,15 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 4) 前端checkout.html completeOrder加setTimeout 2.5s跳转/orders.html
 验证:微信NATIVE码/支付宝precreate真实二维码均生成;模拟回调→query paid:true→前端轮询→自动跳转orders.html(实测URL变orders.html);支付宝文案"支支付宝"修正(未命中"支支付宝"字样,前端为拼接,已上传最新)
 遗留:购物车"直接拉收银台"(微信JSAPI/支付宝H5)后端未实现(当前仅扫码NATIVE/precreate);订单仍内存存储未落库;orders.html 401是demo token过期,重新登录正常
+
+========================================
+[P41] 2026-09-09 13:50 真实支付全链路验证通过 + 图标确认
+========================================
+【状态】✅ 通过（用户确认打标签）
+【验证】微信真实扫码支付 LC17889328031211005（¥0.03）
+  - 13:47:13 微信官方回调 121.51.30.177 POST /api/v1/public/pay/wechat/notify → 200
+  - 前端轮询 /pay/query 收到 paid:true → 自动跳转 orders.html
+【根因复盘】此前"支付完成未跳转"= 旧 jar 无回调处理（notify 404）；12:11 新 jar（SiteOrderController 含 wechat/alipay notify + 主动查单 + 前端 setTimeout 跳转）已修复
+【图标】checkout 微信/支付宝已换标准 SVG（#07C160 / #1677FF）；线上确认无误，用户看到旧图标是浏览器缓存
+【环境】nginx 实际加载配置 = /www/server/panel/vhost/nginx/lenscabin.com.conf（不是 /www/server/nginx/conf/vhost/！BT面板 include 的是 panel 路径）；已为 443 server 补 access_log（默认格式，main 格式未定义会 reload 失败）
+【遗留】① 订单仍不落库（PAID_ORDERS 内存，重启即丢，订单列表无数据）② 支付宝真实扫码未复测 ③ products 列表页价格显示 ¥0（详情页 ¥0.01 正常，列表 /100 取整问题）
