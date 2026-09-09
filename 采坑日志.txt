@@ -401,3 +401,4 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 [修复] 方案A（用户拍板）：UPDATE lc_merchant_product SET retail_price=market_price WHERE status='ACTIVE' AND market_price IS NOT NULL AND retail_price<>market_price；id=1（market_price=NULL）按用户指定保持 0.01。共更新 13 款；备份 /opt/lenscabin/price_backup_202609092104.sql（含逐条 UPDATE 回滚语句）
 [验证] 线上 /glasses/frames 返回：id2=45800分¥458 / id7=42800分¥428 / id13=8800分¥88 等全部正确；id1=1分¥0.01 保持；详情 /glasses/7=42800 正确；products.html/product.html 公网 200 正常
 [踩坑] 1) 价格单位三处口径易混：DB/元、/products/元、/glasses/*/分、前端显示转元、购物车存元、pay传分——排查价格问题先 curl 实测接口看 price 字段单位，别信记忆；2) 改价前必须备份（生成了含逐条回滚语句的 SQL 文件）；3) 用户报"显示¥0.00"与实测"¥0.01"有出入，以接口实测为准
+[P44 最终修正 21:30] 用户追加决定：**全部商品统一 0.01 元测试价**（含 id=1），market_price 保留真实标价不变。SQL：UPDATE lc_merchant_product SET retail_price=0.01 WHERE status='ACTIVE'；14 款全部 0.01。备份 market_price 口径 /opt/lenscabin/price_backup_mp_202609092129.sql；之前 market_price 回填备份 price_backup_202609092104.sql 仍保留。线上 /glasses/frames 验证 14 款均 0.01 元 ✓

@@ -180,10 +180,11 @@
   "price_fix_20260909": {
     "status": "done",
     "date": "2026-09-09",
-    "desc": "收银问题#1 商品价格显示¥0.01 修复：根因是生产库 lc_merchant_product 全部在售商品 retail_price=0.01（支付测试遗留），非前端 bug",
-    "fix": "方案A（用户拍板）：UPDATE retail_price=market_price WHERE ACTIVE 且 market_price 非空，共 13 款；id=1(market_price=NULL) 用户指定保持 0.01；备份 /opt/lenscabin/price_backup_202609092104.sql",
-    "verified": "线上 /glasses/frames：id2=¥458 id7=¥428 id13=¥88 等全部正确；详情 /glasses/7=¥428；前端换算逻辑本就正确(products.html L234 /100转元)，无需改前端",
-    "pit": "价格单位三口径：DB/元、/products/元、/glasses/*/分(GlassesController*100)、购物车存元、pay传分；排查先 curl 实测接口看 price 单位"
+    "desc": "收银问题#1 商品价格显示修复：先按方案A回填 market_price(13款)，后用户追加决定全部统一 0.01 元测试价（14款 ACTIVE 含 id=1）",
+    "fix": "最终状态：UPDATE lc_merchant_product SET retail_price=0.01 WHERE status='ACTIVE'（14款全部 0.01，测试价）；market_price 保留真实标价不动",
+    "backups": ["/opt/lenscabin/price_backup_mp_202609092129.sql (market_price口径回滚)", "/opt/lenscabin/price_backup_202609092104.sql (初始0.01口径)"],
+    "verified": "线上 /glasses/frames 14款均返回 price=1分=0.01元 ✓；前端换算逻辑本就正确无需改",
+    "pit": "价格单位三口径：DB/元、/products/元、/glasses/*/分(GlassesController*100)、购物车存元、pay传分；排查先 curl 实测接口看 price 单位；用户改价决定以最新指令为准"
   },
   "admin_test_20260909": {
     "backend_systemd": "lenscabin-merchant.service 已配置(Restart=always),8090,启动命令含--spring.config.additional-location=file:/opt/lenscabin/config/application-factory-prod.yml",
