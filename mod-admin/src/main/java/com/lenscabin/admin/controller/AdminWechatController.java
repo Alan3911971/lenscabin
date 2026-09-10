@@ -1,8 +1,8 @@
 package com.lenscabin.admin.controller;
 
-import com.lenscabin.common.entity.CustomerProfile;
+import com.lenscabin.common.entity.User;
 import com.lenscabin.common.entity.StoreWechatConfig;
-import com.lenscabin.common.repository.CustomerProfileRepository;
+import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.StoreWechatConfigRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -27,13 +27,13 @@ import java.util.*;
 public class AdminWechatController {
 
     private final StoreWechatConfigRepository wechatConfigRepo;
-    private final CustomerProfileRepository customerRepo;
+    private final UserRepository customerRepo;
     private final HttpClient httpClient;
 
     private static final String WECHAT_API = "https://api.weixin.qq.com";
 
     public AdminWechatController(StoreWechatConfigRepository wechatConfigRepo,
-                                 CustomerProfileRepository customerRepo) {
+                                 UserRepository customerRepo) {
         this.wechatConfigRepo = wechatConfigRepo;
         this.customerRepo = customerRepo;
         this.httpClient = HttpClient.newBuilder()
@@ -51,7 +51,7 @@ public class AdminWechatController {
         StoreWechatConfig config = wechatConfigRepo.findByStoreId(storeId).orElse(null);
         model.addAttribute("config", config);
 
-        List<CustomerProfile> followers;
+        List<User> followers;
         if (keyword.isBlank()) {
             followers = customerRepo.findByOpenidIsNotNull();
         } else {

@@ -23,7 +23,7 @@ public class AdminHomeController {
 
     private final SiteRepository siteRepository;
     private final ProductRepository productRepository;
-    private final SiteUserRepository userRepository;
+    private final UserRepository userRepository;
     private final StoreRepository storeRepository;
     private final FactoryRepository factoryRepository;
     private final StoreStaffRepository staffRepository;
@@ -32,14 +32,14 @@ public class AdminHomeController {
     private final StorePermissionService permissionService;
     private final BCryptPasswordEncoder passwordEncoder;
     private final LoginFailCheckService loginFailCheckService;
-    private final com.lenscabin.common.repository.SiteUserRepository auditUserRepository;
+    private final com.lenscabin.common.repository.UserRepository auditUserRepository;
     private final SpectacleOrderRepository orderRepository;
     private final StoreFrameInventoryRepository storeFrameInventoryRepository;
 
     public AdminHomeController(SiteRepository siteRepository,
                                ProductRepository productRepository,
                                SpectacleOrderRepository orderRepository,
-                               SiteUserRepository userRepository,
+                               UserRepository userRepository,
                                StoreRepository storeRepository,
                                FactoryRepository factoryRepository,
                                StoreStaffRepository staffRepository,
@@ -48,7 +48,7 @@ public class AdminHomeController {
                                StorePermissionService permissionService,
                                StoreFrameInventoryRepository storeFrameInventoryRepository,
                                LoginFailCheckService loginFailCheckService,
-                               com.lenscabin.common.repository.SiteUserRepository auditUserRepository) {
+                               com.lenscabin.common.repository.UserRepository auditUserRepository) {
         this.siteRepository = siteRepository;
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
@@ -181,9 +181,9 @@ public class AdminHomeController {
 
         if (isSaas) {
             // ===== 软件公司后台(saas.lenscabin.com)：走 SAAS_ADMIN =====
-            Optional<SiteUser> adminOpt = userRepository.findByUsernameAndRole(username, "SAAS_ADMIN");
+            Optional<User> adminOpt = userRepository.findByUsernameAndRole(username, "SAAS_ADMIN");
             if (adminOpt.isPresent()) {
-                SiteUser admin = adminOpt.get();
+                User admin = adminOpt.get();
                 if ("ACTIVE".equals(admin.getStatus()) && passwordEncoder.matches(password, admin.getPassword())) {
                     SessionUser su = SessionUser.of(admin.getId(), admin.getUsername(), "SAAS_ADMIN", null, null);
                     su.setRealName(admin.getUsername());
@@ -204,9 +204,9 @@ public class AdminHomeController {
             if (!siteOpt.isPresent()) siteOpt = siteRepository.findByDomain(domainBare);
             if (siteOpt.isPresent()) {
                 Site site = siteOpt.get();
-                Optional<SiteUser> siteUserOpt = userRepository.findBySiteIdAndUsername(site.getId(), username);
+                Optional<User> siteUserOpt = userRepository.findBySiteIdAndUsername(site.getId(), username);
                 if (siteUserOpt.isPresent()) {
-                    SiteUser u = siteUserOpt.get();
+                    User u = siteUserOpt.get();
                     if ("ACTIVE".equals(u.getStatus()) && passwordEncoder.matches(password, u.getPassword())) {
                         SessionUser su = SessionUser.of(u.getId(), u.getUsername(), "FACTORY_ADMIN", site.getFactoryId(), null);
                         su.setRealName(u.getUsername());
@@ -221,9 +221,9 @@ public class AdminHomeController {
                 }
                 // 2026-08-06 reasonix: 商家管理员(FACTORY_ADMIN)可用自己的商家账号登录本商家门店域名后台
                 if (site.getFactoryId() != null) {
-                    Optional<SiteUser> adminOpt = userRepository.findByUsernameAndRole(username, "FACTORY_ADMIN");
+                    Optional<User> adminOpt = userRepository.findByUsernameAndRole(username, "FACTORY_ADMIN");
                     if (adminOpt.isPresent()) {
-                        SiteUser u = adminOpt.get();
+                        User u = adminOpt.get();
                         Long userFactoryId = siteRepository.findById(u.getSiteId()).map(Site::getFactoryId).orElse(null);
                         if ("ACTIVE".equals(u.getStatus()) && userFactoryId != null
                                 && userFactoryId.equals(site.getFactoryId())

@@ -19,7 +19,7 @@ public class DataInitializer implements CommandLineRunner {
     private final WholesaleQuotaTryonRepository wholesaleTryonRepository;
     private final WholesaleQuotaModelRepository wholesaleModelRepository;
     private final QuotaPurchaseRepository quotaPurchaseRepository;
-    private final SiteUserRepository siteUserRepository;
+    private final UserRepository siteUserRepository;
     private final FactoryRepository factoryRepository;
     private final SiteRepository siteRepository;
     private final TryonDeviceRepository tryonDeviceRepository;
@@ -34,7 +34,7 @@ public class DataInitializer implements CommandLineRunner {
                            WholesaleQuotaTryonRepository wholesaleTryonRepository,
                            WholesaleQuotaModelRepository wholesaleModelRepository,
                            QuotaPurchaseRepository quotaPurchaseRepository,
-                           SiteUserRepository siteUserRepository,
+                           UserRepository siteUserRepository,
                            FactoryRepository factoryRepository,
                            SiteRepository siteRepository,
                            TryonDeviceRepository tryonDeviceRepository) {
@@ -142,10 +142,11 @@ public class DataInitializer implements CommandLineRunner {
     
         // ---- SaaS管理员账号 (admin/admin123) ----
         if (siteUserRepository.count() == 0) {
-            SiteUser admin = new SiteUser();
+            User admin = new User();
             admin.setUsername("admin");
-            admin.setPassword("admin123");
+            admin.setPassword("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy");
             admin.setRole("ADMIN");
+            admin.setStatus("ACTIVE");
             siteUserRepository.save(admin);
         }
 

@@ -30,7 +30,8 @@ public class MerchantTryonMediaController {
     public String list(Model model) {
         List<TryonMedia> list = tryonMediaRepository.findByStoreIdOrderBySortOrderAscCreatedAtDesc(getStoreId());
         model.addAttribute("mediaList", list);
-        return "merchant/tryon-media";
+        model.addAttribute("pageTitle", "试戴屏保媒体");
+        return "tryon-media";
     }
 
     @PostMapping("/upload")
@@ -52,7 +53,7 @@ public class MerchantTryonMediaController {
                 ext = originalFilename.substring(originalFilename.lastIndexOf("."));
             }
             String filename = System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 8) + ext;
-            Path saveDir = Paths.get("/data/lenscabin/uploads/tryon-media", dateDir);
+            Path saveDir = Paths.get("/www/wwwroot/lenscabin.com/uploads/tryon-media", dateDir);
             Files.createDirectories(saveDir);
             Path target = saveDir.resolve(filename);
             file.transferTo(target.toFile());

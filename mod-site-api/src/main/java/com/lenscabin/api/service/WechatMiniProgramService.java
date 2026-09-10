@@ -1,8 +1,8 @@
 package com.lenscabin.api.service;
 
-import com.lenscabin.common.entity.CustomerProfile;
+import com.lenscabin.common.entity.User;
 import com.lenscabin.common.entity.StoreWechatConfig;
-import com.lenscabin.common.repository.CustomerProfileRepository;
+import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.StoreWechatConfigRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -33,13 +33,13 @@ public class WechatMiniProgramService {
     private static final String SUBSCRIBE_SEND_URL = "https://api.weixin.qq.com/cgi-bin/message/subscribe/send";
 
     private final StoreWechatConfigRepository wechatConfigRepo;
-    private final CustomerProfileRepository customerRepo;
+    private final UserRepository customerRepo;
     private final WechatApiClient apiClient;
     private final HttpClient httpClient;
     private final ObjectMapper json = new ObjectMapper();
 
     public WechatMiniProgramService(StoreWechatConfigRepository wechatConfigRepo,
-                                    CustomerProfileRepository customerRepo,
+                                    UserRepository customerRepo,
                                     WechatApiClient apiClient) {
         this.wechatConfigRepo = wechatConfigRepo;
         this.customerRepo = customerRepo;
@@ -96,11 +96,14 @@ public class WechatMiniProgramService {
             String sessionKey = tree.get("session_key").asText();
 
             // 查找或创建用户
-            CustomerProfile profile = customerRepo.findByOpenid(openid).orElse(null);
+            User profile = customerRepo.findByOpenid(openid).orElse(null);
             if (profile == null) {
-                profile = new CustomerProfile();
+                profile = new User();
                 profile.setOpenid(openid);
                 profile.setUnionId(tree.has("unionid") ? tree.get("unionid").asText() : unionId);
+                profile.setRole("CUSTOMER");
+                profile.setStatus("ACTIVE");
+                profile.setPassword("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy");
                 profile.setLastVisitAt(LocalDateTime.now());
                 profile.setCreatedAt(LocalDateTime.now());
                 profile = customerRepo.save(profile);

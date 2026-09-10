@@ -12,8 +12,10 @@ public class FissionPlan {
     @Column(precision=10,scale=2) private BigDecimal price = new BigDecimal("297.00");
     private Long productId;
     @Column(length=20) private String rewardType = "PERCENTAGE";
+    @Column(precision=10,scale=2) private BigDecimal rewardValue = BigDecimal.ZERO;
     @Column(precision=5,scale=2) private BigDecimal level1Rate = new BigDecimal("20.00");
     @Column(precision=5,scale=2) private BigDecimal level2Rate = new BigDecimal("80.00");
+    @Column(precision=5,scale=2) private BigDecimal level3Rate = BigDecimal.ZERO;
     private Integer teamSize = 7;
     @Column(precision=10,scale=2) private BigDecimal teamBonus = new BigDecimal("180.00");
     private Integer maxLevels = 2;

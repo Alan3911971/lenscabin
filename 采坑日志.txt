@@ -495,3 +495,34 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 [验证] mvn validate通过；生产api/merchant active；8080/8081/8089/8090正常；lenscabin.com/tryon/sj后台全部HTTP200；磁盘从71G降到69G
 [git] commit f4f9671，98文件变更4407行删除；三端同步
 [踩坑] 1)删模块前必须查nginx配置/进程/端口/systemd确认生产真不用；2)历史备份分布在多目录需find全盘搜索统一清理；3)删前备份templates(Thymeleaf可能是静态HTML历史源码)
+
+========== P51 2026-09-10 用户表合并（lc_site_user + lc_customer_profile → lc_user） ==========
+[背景] 账号登录功能需要同时支持商家后台用户和C端用户，但两个用户表分开（lc_site_user商家后台、lc_customer_profile C端），账号登录只查了lc_site_user表导致C端用户登录失败。用户决策：合并成一个统一用户表lc_user，合并完毕后删除原两个表。
+[执行步骤]
+1. 数据库备份：mysqldump备份lc_site_user和lc_customer_profile到/tmp/user_tables_backup_20260910_165144.sql（6.8K）
+2. 创建统一用户实体类：User.java（40+字段，合并两个表所有字段）+ UserRepository.java（20+查询方法）
+3. 数据迁移：创建lc_user表，迁移16条用户记录（15个商家后台用户 + 1个C端用户）
+   - 坑1：字段名是下划线命名法（site_id/created_at），不是驼峰（siteId/createdAt）
+   - 坑2：lc_site_user表中有两个admin用户（id=1 ADMIN DISABLED，id=8 FACTORY_ADMIN ACTIVE），username唯一约束冲突，用CASE WHEN给重复username加_id后缀解决
+   - 坑3：ON DUPLICATE KEY UPDATE中phone字段歧义，改为分两步：先插入不重复用户，再用UPDATE JOIN更新重复用户的C端特有字段
+4. 修改所有引用旧表的Java文件（约25个）：
+   - 登录相关：PhoneAuthController、MerchantAuthController、ApiAuthController、AdminAuthInterceptor、AuthService、UserSession
+   - 用户管理：AdminUserController、StoreCustomerController、AdminSiteController、SaasAdminController、AdminHomeController
+   - 微信服务：WechatMpService、WechatMiniProgramService、AdminWechatController
+   - 订单相关：SiteOrderController、ApiOrderController
+   - 商家管理：MerchantStoreController
+   - 设备管理：TryonDeviceApiController、TryonDeviceController
+   - 其他：DataInitializer、FissionPlan（修复已有编译错误）
+5. 编译所有7个模块，修复编译错误：
+   - 坑4：UserRepository中重复定义findBySiteIdAndUsername方法（复制粘贴导致），删除重复
+   - 坑5：UserRepository缺少findFirstByUsernameAndRole、findFirstBySiteIdAndRole、findByOpenidIsNotNull、findByOpenidIsNotNullAndNicknameContaining等方法，逐个添加
+   - 坑6：findBySiteIdAndRole返回List<User>不是Optional<User>，调用ifPresent()会报错，改为先判断isEmpty()再取get(0)
+   - 坑7：FissionPlan实体类缺少rewardValue和level3Rate字段（已有编译错误，与用户表合并无关），添加字段
+6. 部署所有服务：mod-site-api（8081）、mod-merchant（8090）、mod-admin（8089）
+   - 坑8：mod-admin非systemd管理，手动setsid nohup启动；重启时旧进程占用8089端口导致新进程启动失败，需先kill旧进程再启动
+   - 坑9：awk命令在SSH中嵌套时引号转义问题，改用SQL脚本文件方式执行
+7. 删除原来的两个表：DROP TABLE lc_site_user; DROP TABLE lc_customer_profile;
+8. 验证系统正常运行：所有服务正常运行，没有与用户表合并相关的错误
+[关键决策] User表password字段是NOT NULL，创建新用户时必须设置默认密码（$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy）；创建C端用户时设置role=CUSTOMER、status=ACTIVE
+[验证] 数据库中只有lc_user表（16条记录），原两个表已删除；所有服务HTTP 200；API日志中无用户表相关错误
+[踩坑] 1)合并用户表前必须先备份，删除原表前必须确保所有代码已切换到新表并测试通过；2)JPA Repository方法名返回值必须与调用方式匹配（List vs Optional）；3)删除原表是验证合并是否彻底的最有效方式——如果还有代码引用旧表，删除后会立刻报错；4)SSH中执行复杂SQL时用脚本文件方式避免引号转义问题

@@ -20,14 +20,14 @@ public class TryonDeviceController {
 
     private final TryonDeviceRepository deviceRepo;
     private final TryonRecordRepository recordRepo;
-    private final CustomerProfileRepository customerRepo;
+    private final UserRepository customerRepo;
     private final StoreRepository storeRepo;
     private final FrameRepository frameRepo;
     private final TryonStatsService statsService;
 
     public TryonDeviceController(TryonDeviceRepository deviceRepo,
                                   TryonRecordRepository recordRepo,
-                                  CustomerProfileRepository customerRepo,
+                                  UserRepository customerRepo,
                                   StoreRepository storeRepo,
                                   FrameRepository frameRepo,
                                   TryonStatsService statsService) {

@@ -18,7 +18,7 @@ public class TryonDeviceApiController {
 
     private final TryonDeviceRepository deviceRepo;
     private final TryonRecordRepository recordRepo;
-    private final CustomerProfileRepository customerRepo;
+    private final UserRepository customerRepo;
     private final StoreRepository storeRepo;
     private final StoreQuotaTryonRepository tryonQuotaRepo;
     private final QuotaConsumptionRepository consumptionRepo;
@@ -30,7 +30,7 @@ public class TryonDeviceApiController {
 
     public TryonDeviceApiController(TryonDeviceRepository deviceRepo,
                                      TryonRecordRepository recordRepo,
-                                     CustomerProfileRepository customerRepo,
+                                     UserRepository customerRepo,
                                      StoreRepository storeRepo,
                                      StoreQuotaTryonRepository tryonQuotaRepo,
                                      QuotaConsumptionRepository consumptionRepo,
@@ -96,13 +96,16 @@ public class TryonDeviceApiController {
         if (deviceSn == null || openid == null) return ResponseEntity.badRequest().body(Map.of("success", false, "message", "params missing"));
         TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
         if (device == null) return ResponseEntity.status(404).body(Map.of("success", false, "message", "device not found"));
-        CustomerProfile customer = null;
+        User customer = null;
         if (unionId != null) customer = customerRepo.findByUnionId(unionId).orElse(null);
         if (customer == null) customer = customerRepo.findByOpenid(openid).orElse(null);
         if (customer == null) {
-            customer = new CustomerProfile();
+            customer = new User();
             customer.setOpenid(openid);
             customer.setUnionId(unionId);
+            customer.setRole("CUSTOMER");
+            customer.setStatus("ACTIVE");
+            customer.setPassword("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy");
             customer.setLastVisitAt(LocalDateTime.now());
             customer = customerRepo.save(customer);
         }
@@ -223,7 +226,7 @@ public class TryonDeviceApiController {
         }
 
         if (customerId != null) {
-            CustomerProfile cp = customerRepo.findById(customerId).orElse(null);
+            User cp = customerRepo.findById(customerId).orElse(null);
             if (cp != null) {
                 cp.setTotalTryonCount(cp.getTotalTryonCount() + 1);
                 cp.setLastTryonAt(LocalDateTime.now());

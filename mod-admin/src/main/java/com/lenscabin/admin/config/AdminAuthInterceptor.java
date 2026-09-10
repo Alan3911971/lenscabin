@@ -1,8 +1,8 @@
 package com.lenscabin.admin.config;
 
 import com.lenscabin.common.entity.SessionUser;
-import com.lenscabin.common.entity.SiteUser;
-import com.lenscabin.common.repository.SiteUserRepository;
+import com.lenscabin.common.entity.User;
+import com.lenscabin.common.repository.UserRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -50,9 +50,9 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
             "SAAS_ADMIN", "ADMIN", "FACTORY_ADMIN", "STORE_MANAGER"
     ));
 
-    private final SiteUserRepository userRepository;
+    private final UserRepository userRepository;
 
-    public AdminAuthInterceptor(SiteUserRepository userRepository) {
+    public AdminAuthInterceptor(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
 
@@ -147,7 +147,7 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
         String passwordPath = "/admin/store/staff/password";
         if (!passwordPath.equals(uri) && !uri.equals("/admin/logout")) {
             try {
-                SiteUser u = userRepository.findById(user.getUserId()).orElse(null);
+                User u = userRepository.findById(user.getUserId()).orElse(null);
                 if (u != null && Boolean.TRUE.equals(u.getMustChangePassword())) {
                     response.sendRedirect(passwordPath + "?reason=must_change");
                     return false;

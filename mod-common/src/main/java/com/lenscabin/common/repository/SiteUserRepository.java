@@ -14,4 +14,6 @@ public interface SiteUserRepository extends JpaRepository<SiteUser, Long> {
     Optional<SiteUser> findBySiteIdAndRole(Long siteId, String role);
     Optional<SiteUser> findFirstBySiteIdAndRole(Long siteId, String role);
     Optional<SiteUser> findFirstByUsernameAndRole(String username, String role);
+    Optional<SiteUser> findByPhone(String phone);
+    Optional<SiteUser> findByUsername(String username);
 }

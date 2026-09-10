@@ -13,14 +13,14 @@ import java.util.*;
 @RequestMapping("/admin/store/customer")
 public class StoreCustomerController {
 
-    private final CustomerProfileRepository customerRepo;
+    private final UserRepository customerRepo;
     private final TryonRecordRepository recordRepo;
     private final PrescriptionRepository prescriptionRepo;
     private final SpectacleOrderRepository orderRepo;
     private final StoreOnlineShopRepository shopRepo;
     private final FrameRepository frameRepo;
 
-    public StoreCustomerController(CustomerProfileRepository customerRepo,
+    public StoreCustomerController(UserRepository customerRepo,
                                     TryonRecordRepository recordRepo,
                                     PrescriptionRepository prescriptionRepo,
                                     SpectacleOrderRepository orderRepo,
@@ -37,15 +37,15 @@ public class StoreCustomerController {
     @GetMapping
     public String customerList(@RequestParam(required = false) String keyword, Model model) {
         Long storeId = SessionUtils.currentStoreId();
-        List<CustomerProfile> customers;
+        List<User> customers;
         if (keyword != null && !keyword.isEmpty()) {
-            customers = customerRepo.findByStoreIdOrderByCreatedAtDesc(storeId).stream()
+            customers = customerRepo.findBySiteIdOrderByCreatedAtDesc(storeId).stream()
                 .filter(c -> (c.getNickname() != null && c.getNickname().contains(keyword))
                     || (c.getPhone() != null && c.getPhone().contains(keyword))
                     || (c.getRealName() != null && c.getRealName().contains(keyword)))
                 .toList();
         } else {
-            customers = customerRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            customers = customerRepo.findBySiteIdOrderByCreatedAtDesc(storeId);
         }
         model.addAttribute("customers", customers);
         model.addAttribute("keyword", keyword);
@@ -55,7 +55,7 @@ public class StoreCustomerController {
 
     @GetMapping("/detail/{id}")
     public String customerDetail(@PathVariable Long id, Model model) {
-        CustomerProfile c = customerRepo.findById(id).orElse(null);
+        User c = customerRepo.findById(id).orElse(null);
         if (c == null) return "redirect:/admin/store/customer";
 
         List<TryonRecord> tryonRecords = recordRepo.findByCustomerIdOrderByCreatedAtDesc(id);

@@ -2,10 +2,10 @@ package com.lenscabin.admin.controller;
 
 import com.lenscabin.common.entity.Site;
 import com.lenscabin.common.entity.SiteBalance;
-import com.lenscabin.common.entity.SiteUser;
+import com.lenscabin.common.entity.User;
 import com.lenscabin.common.repository.SiteBalanceRepository;
 import com.lenscabin.common.repository.SiteRepository;
-import com.lenscabin.common.repository.SiteUserRepository;
+import com.lenscabin.common.repository.UserRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Controller
 @RequestMapping("/admin/sites")
@@ -20,12 +21,12 @@ public class AdminSiteController {
 
     private final SiteRepository siteRepository;
     private final SiteBalanceRepository balanceRepository;
-    private final SiteUserRepository userRepository;
+    private final UserRepository userRepository;
     private final BCryptPasswordEncoder passwordEncoder;
 
     public AdminSiteController(SiteRepository siteRepository,
                                SiteBalanceRepository balanceRepository,
-                               SiteUserRepository userRepository) {
+                               UserRepository userRepository) {
         this.siteRepository = siteRepository;
         this.balanceRepository = balanceRepository;
         this.userRepository = userRepository;
@@ -66,8 +67,8 @@ public class AdminSiteController {
 
         // 创建/更新商家管理员账号
         if (adminUsername != null && !adminUsername.isBlank()) {
-            SiteUser admin = userRepository.findBySiteIdAndRole(site.getId(), "FACTORY_ADMIN")
-                    .orElse(new SiteUser());
+            List<User> admins = userRepository.findBySiteIdAndRole(site.getId(), "FACTORY_ADMIN");
+            User admin = admins.isEmpty() ? new User() : admins.get(0);
             if (admin.getId() == null) {
                 admin.setSiteId(site.getId());
                 admin.setRole("FACTORY_ADMIN");
@@ -105,8 +106,10 @@ public class AdminSiteController {
             site = siteRepository.findById(id).orElse(new Site());
         }
         model.addAttribute("site", site);
-        userRepository.findBySiteIdAndRole(site.getId(), "FACTORY_ADMIN")
-                .ifPresent(u -> model.addAttribute("adminUsername", u.getUsername()));
+        List<User> admins = userRepository.findBySiteIdAndRole(site.getId(), "FACTORY_ADMIN");
+        if (!admins.isEmpty()) {
+            model.addAttribute("adminUsername", admins.get(0).getUsername());
+        }
         return "admin/site-form";
     }
 

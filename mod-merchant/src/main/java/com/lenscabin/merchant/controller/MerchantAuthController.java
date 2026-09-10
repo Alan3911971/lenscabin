@@ -6,11 +6,11 @@ import com.lenscabin.common.entity.SessionUser;
 import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.repository.StoreStaffRepository;
-import com.lenscabin.common.repository.SiteUserRepository;
+import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.FactoryRepository;
 import com.lenscabin.common.repository.SiteRepository;
 import com.lenscabin.common.repository.StoreRepository;
-import com.lenscabin.common.entity.SiteUser;
+import com.lenscabin.common.entity.User;
 import com.lenscabin.common.entity.Factory;
 import com.lenscabin.common.entity.Site;
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,7 +40,7 @@ import java.util.Optional;
 public class MerchantAuthController {
 
     private final StoreStaffRepository staffRepository;
-    private final SiteUserRepository userRepository;
+    private final UserRepository userRepository;
     private final FactoryRepository factoryRepository;
     private final SiteRepository siteRepository;
     private final StoreRepository storeRepository;
@@ -48,7 +48,7 @@ public class MerchantAuthController {
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public MerchantAuthController(StoreStaffRepository staffRepository,
-                                  SiteUserRepository userRepository,
+                                  UserRepository userRepository,
                                   FactoryRepository factoryRepository,
                                   SiteRepository siteRepository,
                                   StoreRepository storeRepository,
@@ -183,9 +183,9 @@ public class MerchantAuthController {
             storeId = s.getStoreId();
         } else {
             // 2.2 商家管理员（FACTORY_ADMIN，由 SaaS 后台在商家管理中开通）
-            Optional<SiteUser> factoryOpt = userRepository.findByUsernameAndRole(username, "FACTORY_ADMIN");
-            if (factoryOpt.isPresent()) {
-                SiteUser u = factoryOpt.get();
+            Optional<User> factoryOpt = userRepository.findByUsername(username);
+            if (factoryOpt.isPresent() && "FACTORY_ADMIN".equals(factoryOpt.get().getRole())) {
+                User u = factoryOpt.get();
                 if (!"ACTIVE".equals(u.getStatus())) {
                     AuditLogger.audit(AuditLogger.Module.MERCHANT, "user.login", u.getId(), username,
                             AuditLogger.Result.FAIL, "账号已停用", null, null,

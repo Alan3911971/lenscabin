@@ -1,7 +1,7 @@
 package com.lenscabin.saas.service;
 
-import com.lenscabin.common.entity.SiteUser;
-import com.lenscabin.common.repository.SiteUserRepository;
+import com.lenscabin.common.entity.User;
+import com.lenscabin.common.repository.UserRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -11,10 +11,10 @@ import java.util.Optional;
 @Service
 public class AuthService {
 
-    private final SiteUserRepository userRepository;
+    private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public AuthService(SiteUserRepository userRepository) {
+    public AuthService(UserRepository userRepository) {
         this.userRepository = userRepository;
         this.passwordEncoder = new BCryptPasswordEncoder();
     }
@@ -34,12 +34,12 @@ public class AuthService {
             return Result.fail("密码至少6位");
         }
 
-        Optional<SiteUser> existing = userRepository.findBySiteIdAndUsername(siteId, username);
+        Optional<User> existing = userRepository.findByUsername(username);
         if (existing.isPresent()) {
             return Result.fail("用户名已存在");
         }
 
-        SiteUser user = new SiteUser();
+        User user = new User();
         user.setSiteId(siteId);
         user.setUsername(username.trim());
         user.setPassword(passwordEncoder.encode(password));
@@ -57,13 +57,13 @@ public class AuthService {
      * 用户登录
      */
     public Result login(Long siteId, String username, String password) {
-        Optional<SiteUser> userOpt = userRepository.findBySiteIdAndUsername(siteId, username);
+        Optional<User> userOpt = userRepository.findByUsername(username);
 
         if (userOpt.isEmpty()) {
             return Result.fail("用户名或密码错误");
         }
 
-        SiteUser user = userOpt.get();
+        User user = userOpt.get();
         if (!"ACTIVE".equals(user.getStatus())) {
             return Result.fail("账号已被禁用");
         }
@@ -77,8 +77,8 @@ public class AuthService {
 
 
 
-    public SiteUser updateProfile(Long userId, String email, String phone, String avatar) {
-        SiteUser user = userRepository.findById(userId).orElse(null);
+    public User updateProfile(Long userId, String email, String phone, String avatar) {
+        User user = userRepository.findById(userId).orElse(null);
         if (user == null) return null;
         if (email != null) user.setEmail(email);
         if (phone != null) user.setPhone(phone);
@@ -88,7 +88,7 @@ public class AuthService {
     }
 
     public boolean updatePassword(Long userId, String oldPassword, String newPassword) {
-        SiteUser user = userRepository.findById(userId).orElse(null);
+        User user = userRepository.findById(userId).orElse(null);
         if (user == null) return false;
         if (!passwordEncoder.matches(oldPassword, user.getPassword())) return false;
         user.setPassword(passwordEncoder.encode(newPassword));

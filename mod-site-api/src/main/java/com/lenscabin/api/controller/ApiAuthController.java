@@ -2,9 +2,9 @@ package com.lenscabin.api.controller;
 
 import com.lenscabin.common.audit.AuditLogger;
 import com.lenscabin.common.audit.LoginFailCheckService;
-import com.lenscabin.common.entity.SiteUser;
+import com.lenscabin.common.entity.User;
 import com.lenscabin.common.entity.StoreMember;
-import com.lenscabin.common.repository.SiteUserRepository;
+import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
@@ -23,12 +23,12 @@ import java.util.*;
 @RequestMapping("/api/v1/auth")
 public class ApiAuthController {
 
-    private final SiteUserRepository userRepo;
+    private final UserRepository userRepo;
     private final StoreMemberRepository storeMemberRepo;
     private final LoginFailCheckService loginFailCheckService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
-    public ApiAuthController(SiteUserRepository userRepo, StoreMemberRepository storeMemberRepo, LoginFailCheckService loginFailCheckService) {
+    public ApiAuthController(UserRepository userRepo, StoreMemberRepository storeMemberRepo, LoginFailCheckService loginFailCheckService) {
         this.userRepo = userRepo;
         this.storeMemberRepo = storeMemberRepo;
         this.loginFailCheckService = loginFailCheckService;
@@ -59,7 +59,7 @@ public class ApiAuthController {
         }
 
         // 2. 用户不存在
-        var userOpt = userRepo.findBySiteIdAndUsername(1L, username);
+        var userOpt = userRepo.findByUsername(username);
         if (userOpt.isEmpty()) {
             boolean locked = loginFailCheckService.recordFail("SITE", username, ip);
             String reason = locked ? "用户不存在且已触发锁定30分钟" : "用户不存在";
@@ -70,7 +70,7 @@ public class ApiAuthController {
             return ResponseEntity.ok(r);
         }
 
-        SiteUser user = userOpt.get();
+        User user = userOpt.get();
         // 3. 密码校验
         if (!encoder.matches(password, user.getPassword())) {
             boolean locked = loginFailCheckService.recordFail("SITE", username, ip);
@@ -112,13 +112,13 @@ public class ApiAuthController {
             r.put("success", false); r.put("error", "缺少参数");
             return ResponseEntity.badRequest().body(r);
         }
-        if (userRepo.findBySiteIdAndUsername(1L, username).isPresent()) {
+        if (userRepo.findByUsername(username).isPresent()) {
             AuditLogger.audit(AuditLogger.Module.SITE, "user.register", null, username,
                     AuditLogger.Result.FAIL, "用户名已存在", null, null, null, null);
             r.put("success", false); r.put("error", "用户名已存在");
             return ResponseEntity.ok(r);
         }
-        SiteUser user = new SiteUser();
+        User user = new User();
         user.setSiteId(1L); user.setUsername(username);
         user.setPassword(encoder.encode(password));
         user.setPhone(body.get("phone")); user.setRole("USER");
@@ -189,7 +189,7 @@ public class ApiAuthController {
         }
 
         // 3. 用户名存在校验
-        var userOpt = userRepo.findBySiteIdAndUsername(1L, username);
+        var userOpt = userRepo.findByUsername(username);
         if (userOpt.isEmpty()) {
             loginFailCheckService.recordFail("SITE", username, ip);
             AuditLogger.audit(AuditLogger.Module.SITE, "user.reset-password", null, username,
@@ -198,7 +198,7 @@ public class ApiAuthController {
             r.put("error", "用户名或手机号不匹配");
             return ResponseEntity.ok(r);
         }
-        SiteUser user = userOpt.get();
+        User user = userOpt.get();
 
         // 4. 手机号匹配校验（未绑定手机号明确报错）
         String boundPhone = user.getPhone();
@@ -237,7 +237,7 @@ public class ApiAuthController {
         Map<String, Object> r = new HashMap<>();
         var opt = userRepo.findById(userId);
         if (opt.isEmpty()) { r.put("success", false); r.put("error", "用户不存在"); return ResponseEntity.ok(r); }
-        SiteUser u = opt.get();
+        User u = opt.get();
         r.put("success", true); r.put("id", u.getId());
         r.put("username", u.getUsername());
         r.put("phone", u.getPhone() != null ? maskPhone(u.getPhone()) : "");
@@ -262,7 +262,7 @@ public class ApiAuthController {
         }
         var opt = userRepo.findById(userId);
         if (opt.isEmpty()) { r.put("success", false); r.put("error", "用户不存在"); return ResponseEntity.status(401).body(r); }
-        SiteUser u = opt.get();
+        User u = opt.get();
         r.put("success", true); r.put("id", u.getId());
         r.put("username", u.getUsername());
         r.put("phone", u.getPhone() != null ? u.getPhone() : "");

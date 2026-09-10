@@ -1,6 +1,6 @@
 package com.lenscabin.saas.service;
 
-import com.lenscabin.common.entity.SiteUser;
+import com.lenscabin.common.entity.User;
 
 /**
  * 当前登录用户会话（通过 HttpSession 存储）
@@ -15,7 +15,7 @@ public class UserSession {
 
     public UserSession() {}
 
-    public UserSession(SiteUser user) {
+    public UserSession(User user) {
         this.userId = user.getId();
         this.username = user.getUsername();
         this.email = user.getEmail();

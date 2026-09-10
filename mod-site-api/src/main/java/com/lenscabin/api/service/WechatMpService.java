@@ -1,8 +1,8 @@
 package com.lenscabin.api.service;
 
-import com.lenscabin.common.entity.CustomerProfile;
+import com.lenscabin.common.entity.User;
 import com.lenscabin.common.entity.StoreWechatConfig;
-import com.lenscabin.common.repository.CustomerProfileRepository;
+import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.StoreWechatConfigRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -25,12 +25,12 @@ public class WechatMpService {
 
     private final WechatApiClient apiClient;
     private final StoreWechatConfigRepository wechatConfigRepo;
-    private final CustomerProfileRepository customerRepo;
+    private final UserRepository customerRepo;
     private final ObjectMapper json = new ObjectMapper();
 
     public WechatMpService(WechatApiClient apiClient,
                            StoreWechatConfigRepository wechatConfigRepo,
-                           CustomerProfileRepository customerRepo) {
+                           UserRepository customerRepo) {
         this.apiClient = apiClient;
         this.wechatConfigRepo = wechatConfigRepo;
         this.customerRepo = customerRepo;
@@ -250,7 +250,7 @@ public class WechatMpService {
      * 通过消费者 userId 查找 openid 并发送消息
      */
     public boolean sendToCustomer(Long storeId, Long customerId, String text) {
-        Optional<CustomerProfile> opt = customerRepo.findById(customerId);
+        Optional<User> opt = customerRepo.findById(customerId);
         if (opt.isEmpty() || opt.get().getOpenid() == null || opt.get().getOpenid().isBlank()) {
             log.warn("[WechatMp] 用户 {} 未关联微信 openid", customerId);
             return false;

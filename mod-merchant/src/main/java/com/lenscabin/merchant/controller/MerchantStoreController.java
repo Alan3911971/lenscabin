@@ -39,7 +39,7 @@ public class MerchantStoreController {
     private final StoreStaffRepository staffRepository;
     private final SpectacleOrderRepository orderRepo;
     private final TryonRecordRepository tryonRepo;
-    private final SiteUserRepository userRepo;
+    private final UserRepository userRepo;
     private final StoreMemberRepository memberRepo;
     private final PaymentRecordRepository paymentRepo;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
@@ -58,7 +58,7 @@ public class MerchantStoreController {
                                   StoreStaffRepository staffRepository,
                                   SpectacleOrderRepository orderRepo,
                                   TryonRecordRepository tryonRepo,
-                                  SiteUserRepository userRepo,
+                                  UserRepository userRepo,
                                   StoreMemberRepository memberRepo,
                                   PaymentRecordRepository paymentRepo) {
         this.storeRepo = storeRepo;

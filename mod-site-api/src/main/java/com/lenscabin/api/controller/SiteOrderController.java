@@ -4,7 +4,7 @@ import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.OrderItem;
 import com.lenscabin.common.repository.OrderItemRepository;
 import com.lenscabin.common.repository.OrderRepository;
-import com.lenscabin.common.repository.SiteUserRepository;
+import com.lenscabin.common.repository.UserRepository;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.http.*;
@@ -28,9 +28,9 @@ public class SiteOrderController {
     private final RestTemplate restTemplate = new RestTemplate();
     private final OrderRepository orderRepo;
     private final OrderItemRepository itemRepo;
-    private final SiteUserRepository userRepo;
+    private final UserRepository userRepo;
 
-    public SiteOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo, SiteUserRepository userRepo) {
+    public SiteOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo, UserRepository userRepo) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.userRepo = userRepo;

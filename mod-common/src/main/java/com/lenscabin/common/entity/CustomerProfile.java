@@ -36,6 +36,9 @@ public class CustomerProfile {
     @Column(length = 20)
     private String phone;
 
+    @Column(length = 100)
+    private String password;          // 密码（BCrypt加密）
+
     @Column(length = 50)
     private String realName;
 

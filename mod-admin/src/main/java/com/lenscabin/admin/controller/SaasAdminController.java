@@ -29,7 +29,7 @@ public class SaasAdminController {
     private final SysLogRepository sysLogRepo;
     private final AuditLogRepository auditLogRepo;
     private final SiteRepository siteRepo;
-    private final SiteUserRepository userRepo;
+    private final UserRepository userRepo;
     private final EntityManager em;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -41,7 +41,7 @@ public class SaasAdminController {
                                SysLogRepository sysLogRepo,
                                AuditLogRepository auditLogRepo,
                                SiteRepository siteRepo,
-                               SiteUserRepository userRepo,
+                               UserRepository userRepo,
                                EntityManager em) {
         this.factoryRepo = factoryRepo;
         this.storeRepo = storeRepo;
@@ -99,7 +99,7 @@ public class SaasAdminController {
                 if (f.getId().equals(s.getFactoryId())) { facSite = s; break; }
             }
             if (facSite != null) {
-                for (SiteUser u : userRepo.findAll()) {
+                for (User u : userRepo.findAll()) {
                     if (facSite.getId().equals(u.getSiteId()) && "FACTORY_ADMIN".equals(u.getRole())) {
                         item.put("adminUsername", u.getUsername());
                         item.put("adminStatus", u.getStatus());
@@ -172,7 +172,7 @@ public class SaasAdminController {
         siteRepo.save(site);
 
         // 4. 同步 FACTORY_ADMIN 账号
-        SiteUser admin = new SiteUser();
+        User admin = new User();
         admin.setSiteId(site.getId());
         admin.setUsername(acc);
         admin.setPassword(passwordEncoder.encode(pwd));
@@ -247,8 +247,8 @@ public class SaasAdminController {
         }
         Long siteId = sites.isEmpty() ? 1L : sites.get(0).getId();
 
-        SiteUser admin = null;
-        for (SiteUser u : userRepo.findAll()) {
+        User admin = null;
+        for (User u : userRepo.findAll()) {
             if (siteId.equals(u.getSiteId()) && "FACTORY_ADMIN".equals(u.getRole())) {
                 admin = u; break;
             }
@@ -256,7 +256,7 @@ public class SaasAdminController {
         String newPwd = generateRandomPassword(10);
 
         if (admin == null) {
-            admin = new SiteUser();
+            admin = new User();
             admin.setSiteId(siteId);
             admin.setUsername("factory_admin_" + f.getId());
             admin.setRole("FACTORY_ADMIN");

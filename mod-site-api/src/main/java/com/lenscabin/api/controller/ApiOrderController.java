@@ -18,11 +18,11 @@ public class ApiOrderController {
     private final OrderItemRepository itemRepo;
     private final CartItemRepository cartRepo;
     private final ProductRepository productRepo;
-    private final SiteUserRepository userRepo;
+    private final UserRepository userRepo;
 
     public ApiOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo,
                                CartItemRepository cartRepo, ProductRepository productRepo,
-                               SiteUserRepository userRepo) {
+                               UserRepository userRepo) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.cartRepo = cartRepo;
