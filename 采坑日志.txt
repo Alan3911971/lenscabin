@@ -486,3 +486,12 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 - /merchant/products/create：4 个 tab 全部可切换（基本信息/销售信息/详情/高级），点击后 active tab 和 pane 正确切换
 - hasBootstrap=true（之前为 false）
 [踩坑] 1) 浏览器会话频繁过期，验证前需确认 URL 不是 login 页；2) Bootstrap 5 tab 用 data-bs-toggle（不是 data-toggle），CSS 和 JS 必须配套；3) 全局布局缺 JS 是隐蔽 bug——页面能正常渲染（CSS 在），但交互全废，排查时先查 typeof bootstrap !== 'undefined'
+
+========== P50 2026-09-10 删除未使用的 mod-site-frontend 模块 ==========
+[背景] P49 发现 lenscabin.com 是纯静态网站（nginx 直读 /www/wwwroot/lenscabin.com/），mod-site-frontend.jar 在生产上根本没运行。用户要求先删生产 jar 观察，确认无问题后删除其他位置。
+[生产确认] nginx location / 直读静态文件不反代Java；8080端口是lenscabin-mall.jar（另一个项目遗留）不是mod-site-frontend；mod-site-frontend.jar存在但无进程无systemd无lsof；systemd只有api+merchant；实际运行Java：api(8081)/merchant(8090)/admin(8089)/mall(8080遗留)
+[本地确认] 只在根pom作module引用无其他模块dependency；无其他模块import其Java类；15个控制器都是页面路由(Thymeleaf)不是API；API由mod-site-api独立提供
+[删除] 1.先删生产两个jar(135MB)备份到archive/观察无问题；2.备份本地templates到_archived_templates/mod-site-frontend/(60文件)；3.删本地mod-site-frontend/目录(66MB)；4.根pom移除module引用；5.mvn validate通过；6.生产清理47个历史备份(分布在5个目录)释放2.9GB；7.清理生产日志
+[验证] mvn validate通过；生产api/merchant active；8080/8081/8089/8090正常；lenscabin.com/tryon/sj后台全部HTTP200；磁盘从71G降到69G
+[git] commit f4f9671，98文件变更4407行删除；三端同步
+[踩坑] 1)删模块前必须查nginx配置/进程/端口/systemd确认生产真不用；2)历史备份分布在多目录需find全盘搜索统一清理；3)删前备份templates(Thymeleaf可能是静态HTML历史源码)
