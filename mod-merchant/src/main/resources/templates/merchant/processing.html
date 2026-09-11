@@ -7,7 +7,6 @@
     .processing-table td { font-size: 13px; vertical-align: middle; }
     .text-truncate-cell { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .amount-cell { text-align: right; font-variant-numeric: tabular-nums; }
-    .phone-masked { font-variant-numeric: tabular-nums; }
     .empty-state { padding: 60px 20px; text-align: center; color: #999; }
     .empty-state i { font-size: 48px; margin-bottom: 12px; display: block; }
     .status-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 500; display: inline-block; }
@@ -17,11 +16,15 @@
     .status-completed, .status-COMPLETED { background: #2e7d32; color: #fff; }
     .status-refunded, .status-REFUNDED { background: #f44336; color: #fff; }
     .status-delivery, .status-PENDING_DELIVERY { background: #9c27b0; color: #fff; }
-    .processing-pending { background: #9e9e9e; color: #fff; }
-    .processing-prescription { background: #ff9800; color: #fff; }
-    .processing-processing { background: #2196f3; color: #fff; }
-    .processing-qc { background: #9c27b0; color: #fff; }
-    .processing-ready { background: #4caf50; color: #fff; }
+    .processing-status-PRESCRIPTION_PENDING { background: #ff9800; color: #fff; }
+    .processing-status-PENDING { background: #ffc107; color: #333; }
+    .processing-status-PROCESSING { background: #2196f3; color: #fff; }
+    .processing-status-QC { background: #00bcd4; color: #fff; }
+    .processing-status-READY { background: #4caf50; color: #fff; }
+    .progress-bar { height: 6px; background: #e0e0e0; border-radius: 3px; overflow: hidden; }
+    .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #2196f3, #4caf50); transition: width 0.3s; }
+    .filter-card { margin-bottom: 16px; }
+    .action-btn { padding: 2px 8px; font-size: 12px; }
   </style>
 </head>
 <body>
@@ -30,14 +33,24 @@
   <div th:replace="~{layout :: header(${pageTitle})}"></div>
   <div class="merchant-content">
 
+    <!-- 成功/错误提示 -->
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+      <span th:text="${success}"></span>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+      <span th:text="${error}"></span>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+
     <!-- 筛选栏 -->
-    <div class="card border-0 shadow-sm mb-3">
+    <div class="card border-0 shadow-sm filter-card">
       <div class="card-body">
         <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/processing}">
           <div class="col-md-2">
             <label class="form-label small">加工状态</label>
             <select name="processingStatus" class="form-select form-select-sm">
-              <option value="">全部</option>
+              <option value="">全部状态</option>
               <option value="PRESCRIPTION_PENDING" th:selected="${processingStatus == 'PRESCRIPTION_PENDING'}">待确认处方</option>
               <option value="PENDING" th:selected="${processingStatus == 'PENDING'}">待加工</option>
               <option value="PROCESSING" th:selected="${processingStatus == 'PROCESSING'}">加工中</option>
@@ -48,16 +61,18 @@
           <div class="col-md-2">
             <label class="form-label small">订单状态</label>
             <select name="status" class="form-select form-select-sm">
-              <option value="">全部</option>
-              <option value="PAID" th:selected="${status == 'PAID'}">已支付</option>
+              <option value="">全部状态</option>
+              <option value="PAID" th:selected="${status == 'PAID'}">已支付待加工</option>
               <option value="PENDING_PROCESS" th:selected="${status == 'PENDING_PROCESS'}">待加工</option>
               <option value="PROCESSING" th:selected="${status == 'PROCESSING'}">加工中</option>
-              <option value="PENDING_DELIVERY" th:selected="${status == 'PENDING_DELIVERY'}">待发货</option>
+              <option value="PENDING_DELIVERY" th:selected="${status == 'PENDING_DELIVERY'}">待交付</option>
+              <option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option>
+              <option value="REFUNDED" th:selected="${status == 'REFUNDED'}">已退款</option>
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small">搜索（订单号/手机号）</label>
-            <input type="text" name="keyword" class="form-control form-control-sm" th:value="${keyword}" placeholder="输入订单号或手机号">
+            <label class="form-label small">关键词搜索</label>
+            <input type="text" name="keyword" class="form-control form-control-sm" placeholder="订单号/客户姓名/手机号/镜架/镜片" th:value="${keyword}">
           </div>
           <div class="col-md-2">
             <label class="form-label small">开始日期</label>
@@ -74,7 +89,51 @@
       </div>
     </div>
 
-    <!-- 加工订单列表 -->
+    <!-- 统计卡片 -->
+    <div class="row g-3 mb-3">
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">总订单数</div>
+            <div class="fs-4 fw-bold text-primary" th:text="${total}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">待加工</div>
+            <div class="fs-4 fw-bold text-warning" th:text="${orders?.stream()?.filter(o -> o.processingStatus == 'PENDING')?.count() ?: 0}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">加工中</div>
+            <div class="fs-4 fw-bold text-info" th:text="${orders?.stream()?.filter(o -> o.processingStatus == 'PROCESSING')?.count() ?: 0}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">质检完成</div>
+            <div class="fs-4 fw-bold text-secondary" th:text="${orders?.stream()?.filter(o -> o.processingStatus == 'QC')?.count() ?: 0}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">待取货</div>
+            <div class="fs-4 fw-bold text-success" th:text="${orders?.stream()?.filter(o -> o.processingStatus == 'READY')?.count() ?: 0}">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 订单列表 -->
     <div class="card border-0 shadow-sm">
       <div class="card-body">
         <div class="table-responsive">
@@ -82,143 +141,156 @@
             <thead>
               <tr>
                 <th>订单号</th>
-                <th>客户</th>
-                <th>商品摘要</th>
-                <th class="amount-cell">金额</th>
-                <th>订单状态</th>
+                <th>客户信息</th>
+                <th>镜架</th>
+                <th>镜片</th>
+                <th>度数</th>
                 <th>加工状态</th>
                 <th>加工进度</th>
+                <th>订单状态</th>
+                <th>下单时间</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody>
-              <tr th:if="${#lists.isEmpty(orders)}">
-                <td colspan="8">
-                  <div class="empty-state">
-                    <i class="fas fa-inbox"></i>
-                    <h6>暂无加工订单</h6>
-                    <p class="text-muted small mb-0">没有符合条件的加工订单，请调整筛选条件</p>
+              <tr th:each="order : ${orders}">
+                <td>
+                  <a th:href="@{/merchant/orders/{id}(id=${order.id})}" class="text-decoration-none" th:text="${order.orderNo}">订单号</a>
+                </td>
+                <td>
+                  <div th:text="${order.consumerName}">客户姓名</div>
+                  <small class="text-muted" th:text="${order.consumerPhone}">手机号</small>
+                </td>
+                <td class="text-truncate-cell" th:text="${order.frameName}">镜架</td>
+                <td class="text-truncate-cell" th:text="${order.lensName}">镜片</td>
+                <td>
+                  <small class="text-muted">
+                    <span th:if="${order.leftSph != null}">左:[[${order.leftSph}]]</span>
+                    <span th:if="${order.rightSph != null}"> 右:[[${order.rightSph}]]</span>
+                    <span th:if="${order.leftSph == null and order.rightSph == null}">-</span>
+                  </small>
+                </td>
+                <td>
+                  <span class="status-badge" th:classappend="'processing-status-' + ${order.processingStatus}" 
+                        th:text="${order.processingStatus == 'PRESCRIPTION_PENDING' ? '待确认处方' : 
+                                  order.processingStatus == 'PENDING' ? '待加工' : 
+                                  order.processingStatus == 'PROCESSING' ? '加工中' : 
+                                  order.processingStatus == 'QC' ? '质检完成' : 
+                                  order.processingStatus == 'READY' ? '待取货' : 
+                                  order.processingStatus ?: '未设置'}">加工状态</span>
+                </td>
+                <td style="min-width: 100px;">
+                  <div class="progress-bar">
+                    <div class="progress-bar-fill" th:style="'width: ' + (${order.processingProgress ?: 0}) + '%'"></div>
                   </div>
+                  <small class="text-muted" th:text="${order.processingProgress ?: 0} + '%'">0%</small>
+                </td>
+                <td>
+                  <span class="status-badge" th:classappend="'status-' + ${order.status}"
+                        th:text="${order.status == 'PAID' ? '已支付' : 
+                                  order.status == 'PENDING_PROCESS' ? '待加工' : 
+                                  order.status == 'PROCESSING' ? '加工中' : 
+                                  order.status == 'PENDING_DELIVERY' ? '待交付' : 
+                                  order.status == 'COMPLETED' ? '已完成' : 
+                                  order.status == 'REFUNDED' ? '已退款' : 
+                                  order.status ?: '未知'}">订单状态</span>
+                </td>
+                <td>
+                  <small class="text-muted" th:text="${order.createdAt != null ? #temporals.format(order.createdAt, 'MM-dd HH:mm') : '-'}">下单时间</small>
+                </td>
+                <td>
+                  <button type="button" class="btn btn-primary btn-sm action-btn" 
+                          data-bs-toggle="modal" 
+                          th:data-bs-target="'#updateStatusModal' + ${order.id}"
+                          th:data-order-id="${order.id}"
+                          th:data-current-status="${order.processingStatus}">
+                    更新状态
+                  </button>
                 </td>
               </tr>
-              <tr th:each="o : ${orders}">
-                <td class="text-truncate-cell" th:text="${o.orderNo}">ORD-20260901-001</td>
-                <td>
-                  <div th:text="${o.consumerName}">张三</div>
-                  <small class="text-muted phone-masked" th:text="${o.consumerPhone}">138****8888</small>
-                </td>
-                <td class="text-truncate-cell">
-                  <div th:text="${o.frameName}">镜架名称</div>
-                  <small class="text-muted" th:text="${o.lensName}">镜片名称</small>
-                </td>
-                <td class="amount-cell" th:text="'¥' + ${#numbers.formatDecimal(o.totalAmount, 1, 2)}">¥0.00</td>
-                <td>
-                  <span class="status-badge" th:classappend="'status-' + ${o.status}" th:text="${o.status}">PAID</span>
-                </td>
-                <td>
-                  <span class="status-badge processing-pending" th:if="${o.processingStatus == null || o.processingStatus == 'PENDING'}" th:text="待加工">待加工</span>
-                  <span class="status-badge processing-prescription" th:if="${o.processingStatus == 'PRESCRIPTION_PENDING'}" th:text="待确认处方">待确认处方</span>
-                  <span class="status-badge processing-processing" th:if="${o.processingStatus == 'PROCESSING'}" th:text="加工中">加工中</span>
-                  <span class="status-badge processing-qc" th:if="${o.processingStatus == 'QC'}" th:text="质检完成">质检完成</span>
-                  <span class="status-badge processing-ready" th:if="${o.processingStatus == 'READY'}" th:text="待取货">待取货</span>
-                </td>
-                <td>
-                  <div class="progress" style="height: 6px;">
-                    <div class="progress-bar" role="progressbar" th:style="'width: ' + ${o.processingProgress != null ? o.processingProgress : 0} + '%'" th:aria-valuenow="${o.processingProgress != null ? o.processingProgress : 0}" aria-valuemin="0" aria-valuemax="100"></div>
-                  </div>
-                  <small class="text-muted" th:text="${o.processingProgress != null ? o.processingProgress : 0} + '%'">0%</small>
-                </td>
-                <td>
-                  <a th:href="@{/merchant/orders/{id}(id=${o.id})}" class="btn btn-sm btn-outline-primary me-1">详情</a>
-                  <button type="button" class="btn btn-sm btn-outline-secondary" th:onclick="'updateProcessingStatus(' + ${o.id} + ', \'' + ${o.processingStatus} + '\')'">更新状态</button>
+              <tr th:if="${orders == null or #lists.isEmpty(orders)}">
+                <td colspan="10" class="empty-state">
+                  <i class="bi bi-inbox"></i>
+                  <div>暂无加工订单</div>
                 </td>
               </tr>
             </tbody>
           </table>
+        </div>
+
+        <!-- 分页 -->
+        <nav th:if="${totalPages > 1}" aria-label="Page navigation">
+          <ul class="pagination justify-content-center">
+            <li class="page-item" th:classappend="${page == 1 ? 'disabled' : ''}">
+              <a class="page-link" th:href="@{/merchant/processing(page=${page - 1}, processingStatus=${processingStatus}, status=${status}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">上一页</a>
+            </li>
+            <li class="page-item active" th:if="${totalPages <= 7}">
+              <span class="page-link" th:text="${page} + ' / ' + ${totalPages}">1 / 10</span>
+            </li>
+            <li class="page-item" th:classappend="${page == totalPages ? 'disabled' : ''}">
+              <a class="page-link" th:href="@{/merchant/processing(page=${page + 1}, processingStatus=${processingStatus}, status=${status}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">下一页</a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+    </div>
+
+    <!-- 更新加工状态弹窗（每个订单一个） -->
+    <div th:each="order : ${orders}" class="modal fade" th:id="'updateStatusModal' + ${order.id}" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">更新加工状态</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <form method="post" th:action="@{/merchant/processing/update-status}">
+            <div class="modal-body">
+              <input type="hidden" name="orderId" th:value="${order.id}">
+              <div class="mb-3">
+                <label class="form-label">订单号</label>
+                <input type="text" class="form-control" th:value="${order.orderNo}" readonly>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">客户</label>
+                <input type="text" class="form-control" th:value="${order.consumerName + ' (' + order.consumerPhone + ')'}" readonly>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">当前加工状态</label>
+                <input type="text" class="form-control" 
+                       th:value="${order.processingStatus == 'PRESCRIPTION_PENDING' ? '待确认处方' : 
+                                 order.processingStatus == 'PENDING' ? '待加工' : 
+                                 order.processingStatus == 'PROCESSING' ? '加工中' : 
+                                 order.processingStatus == 'QC' ? '质检完成' : 
+                                 order.processingStatus == 'READY' ? '待取货' : 
+                                 order.processingStatus ?: '未设置'}" readonly>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">新加工状态 <span class="text-danger">*</span></label>
+                <select name="processingStatus" class="form-select" required>
+                  <option value="">请选择加工状态</option>
+                  <option value="PRESCRIPTION_PENDING" th:selected="${order.processingStatus == 'PRESCRIPTION_PENDING'}">待确认处方 (10%)</option>
+                  <option value="PENDING" th:selected="${order.processingStatus == 'PENDING'}">待加工 (20%)</option>
+                  <option value="PROCESSING" th:selected="${order.processingStatus == 'PROCESSING'}">加工中 (50%)</option>
+                  <option value="QC" th:selected="${order.processingStatus == 'QC'}">质检完成 (80%)</option>
+                  <option value="READY" th:selected="${order.processingStatus == 'READY'}">待取货 (100%)</option>
+                </select>
+                <div class="form-text">状态变为"待取货"时，订单状态将自动更新为"待交付"</div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">备注</label>
+                <textarea name="processingNote" class="form-control" rows="2" placeholder="可选，填写加工备注信息"></textarea>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+              <button type="submit" class="btn btn-primary">确认更新</button>
+            </div>
+          </form>
         </div>
       </div>
     </div>
 
   </div>
 </div>
-
-<!-- 更新加工状态弹窗 -->
-<div class="modal fade" id="processingStatusModal" tabindex="-1" aria-labelledby="processingStatusModalLabel" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title" id="processingStatusModalLabel">更新加工状态</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body">
-        <form id="processingStatusForm">
-          <input type="hidden" id="orderId" name="orderId">
-          <div class="mb-3">
-            <label class="form-label">加工状态</label>
-            <select name="processingStatus" id="processingStatusSelect" class="form-select">
-              <option value="PRESCRIPTION_PENDING">待确认处方</option>
-              <option value="PENDING">待加工</option>
-              <option value="PROCESSING">加工中</option>
-              <option value="QC">质检完成</option>
-              <option value="READY">待取货</option>
-            </select>
-          </div>
-          <div class="mb-3">
-            <label class="form-label">备注</label>
-            <textarea name="remark" id="processingRemark" class="form-control" rows="3" placeholder="请输入备注信息（可选）"></textarea>
-          </div>
-        </form>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
-        <button type="button" class="btn btn-primary" onclick="submitProcessingStatus()">确认更新</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<script>
-function updateProcessingStatus(orderId, currentStatus) {
-  document.getElementById('orderId').value = orderId;
-  document.getElementById('processingStatusSelect').value = currentStatus || 'PENDING';
-  document.getElementById('processingRemark').value = '';
-  var modal = new bootstrap.Modal(document.getElementById('processingStatusModal'));
-  modal.show();
-}
-
-function submitProcessingStatus() {
-  var orderId = document.getElementById('orderId').value;
-  var processingStatus = document.getElementById('processingStatusSelect').value;
-  var remark = document.getElementById('processingRemark').value;
-  
-  // 调用后端API更新加工状态
-  fetch('/merchant/processing/update-status', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: 'orderId=' + encodeURIComponent(orderId) + 
-          '&processingStatus=' + encodeURIComponent(processingStatus) +
-          '&remark=' + encodeURIComponent(remark || '')
-  })
-  .then(response => response.json())
-  .then(data => {
-    if (data.success) {
-      alert('加工状态更新成功！');
-      var modal = bootstrap.Modal.getInstance(document.getElementById('processingStatusModal'));
-      modal.hide();
-      // 刷新页面
-      setTimeout(function() {
-        location.reload();
-      }, 500);
-    } else {
-      alert('更新失败：' + (data.message || '未知错误'));
-    }
-  })
-  .catch(error => {
-    alert('请求失败：' + error.message);
-  });
-}
-</script>
 </body>
 </html>
