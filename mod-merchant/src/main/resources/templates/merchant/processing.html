@@ -191,11 +191,33 @@ function submitProcessingStatus() {
   var processingStatus = document.getElementById('processingStatusSelect').value;
   var remark = document.getElementById('processingRemark').value;
   
-  // TODO: 调用后端API更新加工状态
-  alert('更新加工状态功能正在开发中，订单ID：' + orderId + '，加工状态：' + processingStatus);
-  
-  var modal = bootstrap.Modal.getInstance(document.getElementById('processingStatusModal'));
-  modal.hide();
+  // 调用后端API更新加工状态
+  fetch('/merchant/processing/update-status', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: 'orderId=' + encodeURIComponent(orderId) + 
+          '&processingStatus=' + encodeURIComponent(processingStatus) +
+          '&remark=' + encodeURIComponent(remark || '')
+  })
+  .then(response => response.json())
+  .then(data => {
+    if (data.success) {
+      alert('加工状态更新成功！');
+      var modal = bootstrap.Modal.getInstance(document.getElementById('processingStatusModal'));
+      modal.hide();
+      // 刷新页面
+      setTimeout(function() {
+        location.reload();
+      }, 500);
+    } else {
+      alert('更新失败：' + (data.message || '未知错误'));
+    }
+  })
+  .catch(error => {
+    alert('请求失败：' + error.message);
+  });
 }
 </script>
 </body>
