@@ -554,6 +554,9 @@ public class MerchantStoreController {
         return switch (src) {
             case "ONLINE" -> "线上试戴";
             case "DEVICE" -> "AI试戴机";
+            case "KIOSK" -> "试戴舱";
+            case "MOBILE" -> "手机试戴";
+            case "PC" -> "电脑试戴";
             default -> src;
         };
     }

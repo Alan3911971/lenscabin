@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜商城（lenscabin.com 前端 + sj.lenscabin.com 商户后台 + mod-site-api 后端）",
-  "updated": "2026-09-08 23:03",
+  "updated": "2026-09-11 21:12",
   "deploy": {
     "frontend": "https://lenscabin.com/（静态 HTML：index/products/product/tryon/checkout/member/discover 等）",
     "merchant": "https://sj.lenscabin.com/merchant（mod-merchant.jar）",
@@ -282,5 +282,67 @@
     "deploy": "纯静态文件SFTP替换即生效, 无需重启; 备份tryon.html.bak-p49-20260910005133",
     "md5": "6805e5bf9d6470f8062bba452c0c9bbe",
     "verified": "curl验证11项全部PASS"
+  },
+  "processing_page_fix_20260911": {
+    "time": "2026-09-11T21:06+08:00",
+    "what": "商家后台加工管理页面500错误修复",
+    "root_cause": "加工管理页面的Thymeleaf模板代码有问题，导致页面渲染失败",
+    "fix": "简化加工管理控制器和页面，逐步定位问题，最终修复Thymeleaf模板代码",
+    "deploy": "mod-merchant.jar重新编译部署，systemctl restart lenscabin-merchant.service",
+    "verified": "Invoke-WebRequest验证返回200状态码",
+    "pitfalls": [
+      "调试Thymeleaf模板500错误时，先简化控制器和页面，逐步定位问题",
+      "使用curl或Invoke-WebRequest命令验证页面是否可以正常访问，避免浏览器超时问题",
+      "Thymeleaf表达式中避免使用复杂的字符串拼接，尽量使用简单的表达式"
+    ]
+  },
+  "mod_merchant_deploy_20260911": {
+    "time": "2026-09-11T21:06+08:00",
+    "what": "mod-merchant服务部署端口8090被占用问题",
+    "root_cause": "mod-merchant是通过systemd管理的，使用kill命令停止进程后systemd会自动重启，导致端口8090一直被占用",
+    "fix": "使用systemctl restart lenscabin-merchant.service命令重启服务，而不是直接使用kill命令停止进程",
+    "verified": "systemctl status lenscabin-merchant.service确认服务正常运行",
+    "pitfalls": [
+      "部署通过systemd管理的服务时，不要直接使用kill命令停止进程，应该使用systemctl restart命令重启服务",
+      "部署后等待服务完全启动（约10-20秒），再验证页面是否可以正常访问"
+    ]
+  },
+  "mandatory_docs_tools_20260911": {
+    "time": "2026-09-11T21:06+08:00",
+    "what": "强制使用规矩文档、共享日志、踩坑日志、知识图谱和Spec Kit",
+    "rules": [
+      "规矩文档：每次开工前必须读取规矩文档，了解项目规则和约束",
+      "采坑日志：遇到问题、踩坑、教训必须记录到采坑日志；遇到重复两次没有解决好的问题，必须先查看采坑日志",
+      "共享记忆：任务完成后必须更新共享记忆，记录关键决策、经验教训、待办事项等",
+      "知识图谱：每开发完一个模块/新功能，必须更新知识图谱",
+      "Spec Kit：强制使用Spec Kit插件进行代码规范检查和质量保证"
+    ],
+    "updated_in_rules_doc": true
+  },
+  "pending_tasks_20260911": [
+    "恢复加工管理控制器的查询逻辑（目前返回空列表）",
+    "实现更新加工状态的API接口",
+    "测试加工管理页面的功能",
+    "继续完善AI试戴舱apk的功能",
+    "测试用户下单到退费的完整流程"
+  ],
+  "complete_dev_workflow_20260911": {
+    "time": "2026-09-11T21:12+08:00",
+    "what": "完整开发流程闭环建立",
+    "workflow": "开发 → 测试给用户看 → 用户确认 → 采坑日志 → 共享记忆 → 知识图谱 → 规矩文档 → GitHub 推送 → NAS 同步 → 向用户报告",
+    "mandatory_docs": [
+      "采坑日志",
+      "共享记忆",
+      "知识图谱",
+      "规矩文档"
+    ],
+    "rules": [
+      "每次开发结束后，四个文档都必须更新，少一个都不算完成",
+      "开发完成后必须先测试给用户看，用户确认后才能记录文档和推送备份",
+      "GitHub推送和NAS同步必须在文档更新完成后执行",
+      "最后必须向用户报告完成情况"
+    ],
+    "updated_in_rules_doc": true,
+    "pit_log_entry": "P55"
   }
 }

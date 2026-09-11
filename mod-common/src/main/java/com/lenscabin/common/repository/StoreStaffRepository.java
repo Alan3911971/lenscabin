@@ -8,5 +8,6 @@ import java.util.Optional;
 public interface StoreStaffRepository extends JpaRepository<StoreStaff, Long> {
     Optional<StoreStaff> findByUsernameAndStoreId(String username, Long storeId);
     Optional<StoreStaff> findByUsername(String username);
+    Optional<StoreStaff> findByPhone(String phone);
     List<StoreStaff> findByStoreIdOrderByCreatedAtDesc(Long storeId);
 }

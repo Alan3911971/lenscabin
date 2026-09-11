@@ -212,9 +212,46 @@ var kiosk = {
   // ─── Heartbeat ───
   startHeartbeat: function(){
     var self=this;
+    // 通过userAgent解析设备型号
+    var ua = navigator.userAgent;
+    var model = 'Unknown';
+    var hardwareVersion = navigator.platform || 'unknown';
+    
+    // 解析华为设备
+    if (/HUAWEI|HarmonyOS|HMSCore/i.test(ua)) {
+      model = 'Huawei Device';
+      // 尝试提取具体型号
+      var modelMatch = ua.match(/;\s*([A-Z]{2,}-\w+)\s*\)/);
+      if (modelMatch) {
+        model = 'Huawei ' + modelMatch[1];
+      }
+    } else if (/Android/i.test(ua)) {
+      model = 'Android Device';
+      var androidMatch = ua.match(/;\s*([^;]+)\s+Build\//);
+      if (androidMatch) {
+        model = 'Android ' + androidMatch[1].trim();
+      }
+    } else if (/iPad|iPhone|iPod/i.test(ua)) {
+      model = 'Apple ' + (ua.match(/iPad|iPhone|iPod/)[0]);
+    } else if (/Windows/i.test(ua)) {
+      model = 'Windows PC';
+    } else if (/Mac/i.test(ua)) {
+      model = 'Mac PC';
+    } else if (/Linux/i.test(ua)) {
+      model = 'Linux PC';
+    }
+    
+    // 收集设备信息
+    var deviceInfo = {
+      deviceSn: self.config.deviceSn,
+      model: model,
+      hardwareVersion: hardwareVersion,
+      softwareVersion: '1.0.0',
+      deviceName: self.config.deviceName || ''
+    };
     this.state.heartbeatTimer=setInterval(function(){
       fetch(self.API+'/heartbeat',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({deviceSn:self.config.deviceSn})}).catch(function(){})
+        body:JSON.stringify(deviceInfo)}).catch(function(){})
     },30000)
   },
 

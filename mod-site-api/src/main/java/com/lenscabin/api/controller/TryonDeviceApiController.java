@@ -81,9 +81,44 @@ public class TryonDeviceApiController {
         String deviceSn = body.get("deviceSn");
         if (deviceSn == null) return ResponseEntity.badRequest().body(Map.of("success", false, "message", "missing deviceSn"));
         TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
-        if (device == null) return ResponseEntity.status(404).body(Map.of("success", false, "message", "not found"));
+        
+        // 如果设备不存在，自动创建设备
+        if (device == null) {
+            device = new TryonDevice();
+            device.setDeviceSn(deviceSn);
+            device.setStoreId(1L); // 默认门店
+            device.setStatus("ONLINE");
+            device.setTotalTryonCount(0);
+            
+            String deviceName = body.get("deviceName");
+            if (deviceName != null && !deviceName.isBlank()) {
+                device.setDeviceName(deviceName);
+            } else {
+                device.setDeviceName("自动注册设备-" + deviceSn);
+            }
+        }
+        
         device.setLastHeartbeat(LocalDateTime.now());
         if (!"ONLINE".equals(device.getStatus())) device.setStatus("ONLINE");
+        
+        // 自动上报和更新设备型号、硬件版本、软件版本等信息
+        String model = body.get("model");
+        if (model != null && !model.isBlank()) {
+            device.setModel(model);
+        }
+        String hardwareVersion = body.get("hardwareVersion");
+        if (hardwareVersion != null && !hardwareVersion.isBlank()) {
+            device.setHardwareVersion(hardwareVersion);
+        }
+        String softwareVersion = body.get("softwareVersion");
+        if (softwareVersion != null && !softwareVersion.isBlank()) {
+            device.setSoftwareVersion(softwareVersion);
+        }
+        String deviceName = body.get("deviceName");
+        if (deviceName != null && !deviceName.isBlank() && (device.getDeviceName() == null || device.getDeviceName().isBlank())) {
+            device.setDeviceName(deviceName);
+        }
+        
         deviceRepo.save(device);
         return ResponseEntity.ok(Map.of("success", true, "serverTime", LocalDateTime.now().toString()));
     }

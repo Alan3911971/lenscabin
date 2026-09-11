@@ -220,6 +220,13 @@ public class MerchantAuthController {
             session.setAttribute("factoryId", realFactoryId);
             session.setAttribute("storeId", storeId);
             session.setAttribute("merchantRole", role);
+            
+            // 设置门店名称
+            if (storeId != null) {
+                storeRepository.findById(storeId).ifPresent(store -> {
+                    session.setAttribute("storeName", store.getStoreName());
+                });
+            }
 
             SessionUser su = SessionUser.of(userId, username, role, realFactoryId, storeId);
             session.setAttribute("sessionUser", su);

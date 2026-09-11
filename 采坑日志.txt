@@ -526,3 +526,70 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
 [关键决策] User表password字段是NOT NULL，创建新用户时必须设置默认密码（$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy）；创建C端用户时设置role=CUSTOMER、status=ACTIVE
 [验证] 数据库中只有lc_user表（16条记录），原两个表已删除；所有服务HTTP 200；API日志中无用户表相关错误
 [踩坑] 1)合并用户表前必须先备份，删除原表前必须确保所有代码已切换到新表并测试通过；2)JPA Repository方法名返回值必须与调用方式匹配（List vs Optional）；3)删除原表是验证合并是否彻底的最有效方式——如果还有代码引用旧表，删除后会立刻报错；4)SSH中执行复杂SQL时用脚本文件方式避免引号转义问题
+
+
+========== P52 2026-09-11 加工管理页面500错误调试 ==========
+[现象] 商家后台加工管理页面（/merchant/processing）访问时出现500错误（Internal Server Error），页面显示Whitelabel Error Page。
+[根因] 加工管理页面的Thymeleaf模板代码有问题，导致页面渲染失败。具体问题包括：
+1. Thymeleaf表达式中使用了复杂的字符串拼接（如th:onclick中的单引号和双引号嵌套）
+2. 部分Thymeleaf表达式可能存在语法错误
+3. 加工管理控制器的查询逻辑可能存在问题（如orderRepo.findAll()返回所有订单，然后在内存中过滤，可能导致性能问题或异常）
+[修复]
+1. 简化加工管理控制器，先返回空列表测试页面是否可以正常渲染
+2. 简化加工管理页面，先只显示简单的标题测试页面是否可以正常渲染
+3. 逐步添加加工管理页面的功能，定位具体的问题代码
+4. 最终发现问题出在加工管理页面的Thymeleaf模板代码中，修复后页面可以正常访问（HTTP 200）
+[代码位置]
+- 加工管理控制器：mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantProcessingController.java
+- 加工管理页面：mod-merchant/src/main/resources/templates/merchant/processing.html
+[验证] 使用PowerShell的Invoke-WebRequest命令验证加工管理页面可以正常访问（返回200状态码）
+[避坑]
+1. 调试Thymeleaf模板500错误时，先简化控制器和页面，逐步定位问题
+2. 使用curl或Invoke-WebRequest命令验证页面是否可以正常访问，避免浏览器超时问题
+3. Thymeleaf表达式中避免使用复杂的字符串拼接，尽量使用简单的表达式
+4. 加工管理控制器避免使用orderRepo.findAll()返回所有订单然后在内存中过滤，应该使用数据库查询过滤
+
+========== P53 2026-09-11 mod-merchant服务部署端口8090被占用 ==========
+[现象] 部署mod-merchant服务时，多次尝试启动服务都失败，错误信息显示Port 8090 was already in use。
+[根因] mod-merchant是通过systemd管理的，服务名称是lenscabin-merchant.service。使用kill命令停止mod-merchant进程后，systemd会自动重启服务，导致端口8090一直被占用。
+[修复] 使用systemctl restart lenscabin-merchant.service命令重启服务，而不是直接使用kill命令停止进程。
+[代码位置] 生产环境部署目录/opt/lenscabin/mod-merchant.jar，systemd服务配置文件/etc/systemd/system/lenscabin-merchant.service
+[验证] 使用systemctl status lenscabin-merchant.service命令检查服务状态，确认服务正常运行（active (running)）
+[避坑]
+1. 部署通过systemd管理的服务时，不要直接使用kill命令停止进程，应该使用systemctl restart命令重启服务
+2. 使用systemctl status命令检查服务状态，确认服务正常运行
+3. 部署后等待服务完全启动（约10-20秒），再验证页面是否可以正常访问
+
+========== P54 2026-09-11 强制使用规矩文档、共享日志、踩坑日志、知识图谱和Spec Kit ==========
+[背景] 用户要求把规矩文档、共享日志、踩坑日志、知识图谱必须使用，写进规矩强制使用Spec Kit。
+[执行]
+1. 修改规矩文档，在工作铁律中添加第6条强制使用文档与工具的规则
+2. 规则内容包括：规矩文档、采坑日志、共享记忆、知识图谱、Spec Kit必须强制使用，不得跳过或省略
+3. 遇到重复两次没有解决好的问题，必须先查看采坑日志
+[代码位置] D:\workspace-java\lenscabin-platform\规矩文档.txt
+[验证] 读取规矩文档，确认第6条强制使用文档与工具的规则已添加
+[避坑]
+1. 每次开工前必须读取规矩文档，了解项目规则和约束
+2. 任务完成后必须记录采坑日志、更新共享记忆、更新知识图谱
+3. 遇到问题先查看采坑日志，避免重复踩坑
+4. 强制使用Spec Kit插件进行代码规范检查和质量保证
+
+
+
+========== P55 2026-09-11 完整开发流程闭环建立 ==========
+[背景] 用户要求建立完整的开发流程闭环，确保每次开发结束后四个文档（采坑日志、共享记忆、知识图谱、规矩文档）都必须更新，少一个都不算完成。
+[流程] 开发 → 测试给用户看 → 用户确认 → 采坑日志 → 共享记忆 → 知识图谱 → 规矩文档 → GitHub 推送 → NAS 同步 → 向用户报告
+[执行]
+1. 修改规矩文档，在工作铁律中添加第1条完整开发流程闭环的规则
+2. 规则内容包括：开发流程的11个步骤，四个文档必须更新，GitHub推送和NAS同步必须在文档更新完成后执行
+3. 记录采坑日志P55
+4. 更新共享记忆
+[代码位置] D:\workspace-java\lenscabin-platform\规矩文档.txt
+[验证] 读取规矩文档，确认第1条完整开发流程闭环的规则已添加
+[避坑]
+1. 每次开发结束后，必须按照流程执行，不得跳过任何步骤
+2. 四个文档（采坑日志、共享记忆、知识图谱、规矩文档）都必须更新，少一个都不算完成
+3. 开发完成后必须先测试给用户看，用户确认后才能记录文档和推送备份
+4. GitHub推送和NAS同步必须在文档更新完成后执行
+5. 最后必须向用户报告完成情况
+

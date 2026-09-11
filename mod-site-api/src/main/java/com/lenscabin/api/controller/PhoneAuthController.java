@@ -1,24 +1,28 @@
 package com.lenscabin.api.controller;
 
 import com.lenscabin.common.entity.User;
+import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.repository.UserRepository;
+import com.lenscabin.common.repository.StoreStaffRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 手机号验证码登录 + 账号密码登录（使用统一用户表lc_user）
+ * 手机号验证码登录 + 账号密码登录（使用统一用户表lc_user + 门店员工表lc_store_staff）
  */
 @RestController
 @RequestMapping("/api/v1/auth")
 public class PhoneAuthController {
 
     private final UserRepository userRepository;
+    private final StoreStaffRepository storeStaffRepository;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    public PhoneAuthController(UserRepository userRepository) {
+    public PhoneAuthController(UserRepository userRepository, StoreStaffRepository storeStaffRepository) {
         this.userRepository = userRepository;
+        this.storeStaffRepository = storeStaffRepository;
     }
 
     // 内存存储验证码（手机号 -> 验证码+过期时间）
@@ -144,7 +148,7 @@ public class PhoneAuthController {
                 return r;
             }
 
-            // 查询用户（先按username查，再按phone查）
+            // 查询用户（先按username查lc_user，再按phone查lc_user，最后查lc_store_staff）
             User user = null;
             Optional<User> byUsername = userRepository.findByUsername(account);
             if (byUsername.isPresent()) {
@@ -157,44 +161,184 @@ public class PhoneAuthController {
                 }
             }
 
+            // 如果lc_user表中找不到用户，查询lc_store_staff表（门店员工）
+            StoreStaff staff = null;
             if (user == null) {
+                Optional<StoreStaff> staffOpt = storeStaffRepository.findByUsername(account);
+                if (staffOpt.isPresent()) {
+                    staff = staffOpt.get();
+                }
+            }
+
+            if (user == null && staff == null) {
                 r.put("success", false);
                 r.put("message", "账号不存在，请先注册或使用验证码登录");
                 return r;
             }
 
-            // 检查状态
-            if (!"ACTIVE".equals(user.getStatus())) {
-                r.put("success", false);
-                r.put("message", "账号已被禁用，请联系管理员");
+            // 处理lc_user用户
+            if (user != null) {
+                // 检查状态
+                if (!"ACTIVE".equals(user.getStatus())) {
+                    r.put("success", false);
+                    r.put("message", "账号已被禁用，请联系管理员");
+                    return r;
+                }
+
+                // 用BCrypt验证密码
+                if (!passwordEncoder.matches(password, user.getPassword())) {
+                    r.put("success", false);
+                    r.put("message", "密码错误");
+                    return r;
+                }
+
+                // 构建用户信息
+                Map<String, Object> userInfo = buildUserInfo(user);
+                userInfo.put("username", user.getUsername() != null ? user.getUsername() : "");
+                userInfo.put("email", user.getEmail() != null ? user.getEmail() : "");
+                userInfo.put("role", user.getRole());
+                userInfo.put("siteId", user.getSiteId());
+                userInfo.put("userType", "UNIFIED_USER");
+
+                String userToken = UUID.randomUUID().toString().replace("-", "");
+
+                r.put("success", true);
+                r.put("userToken", userToken);
+                r.put("userInfo", userInfo);
+                r.put("message", "登录成功");
                 return r;
             }
 
-            // 用BCrypt验证密码
-            if (!passwordEncoder.matches(password, user.getPassword())) {
-                r.put("success", false);
-                r.put("message", "密码错误");
+            // 处理lc_store_staff用户（门店员工）
+            if (staff != null) {
+                // 检查状态
+                if (!"ACTIVE".equals(staff.getStatus())) {
+                    r.put("success", false);
+                    r.put("message", "账号已被禁用，请联系管理员");
+                    return r;
+                }
+
+                // 用BCrypt验证密码
+                if (!passwordEncoder.matches(password, staff.getPassword())) {
+                    r.put("success", false);
+                    r.put("message", "密码错误");
+                    return r;
+                }
+
+                // 构建用户信息
+                Map<String, Object> userInfo = new LinkedHashMap<>();
+                userInfo.put("id", staff.getId());
+                userInfo.put("username", staff.getUsername() != null ? staff.getUsername() : "");
+                userInfo.put("nickname", staff.getRealName() != null ? staff.getRealName() : staff.getUsername());
+                userInfo.put("phone", staff.getPhone() != null ? staff.getPhone() : "");
+                userInfo.put("avatar", "");
+                userInfo.put("role", staff.getRole() != null ? staff.getRole() : "STAFF");
+                userInfo.put("storeId", staff.getStoreId());
+                userInfo.put("userType", "STORE_STAFF");
+                userInfo.put("loginTime", System.currentTimeMillis());
+
+                String userToken = UUID.randomUUID().toString().replace("-", "");
+
+                r.put("success", true);
+                r.put("userToken", userToken);
+                r.put("userInfo", userInfo);
+                r.put("message", "登录成功");
                 return r;
             }
-
-            // 构建用户信息
-            Map<String, Object> userInfo = buildUserInfo(user);
-            userInfo.put("username", user.getUsername() != null ? user.getUsername() : "");
-            userInfo.put("email", user.getEmail() != null ? user.getEmail() : "");
-            userInfo.put("role", user.getRole());
-            userInfo.put("siteId", user.getSiteId());
-            userInfo.put("userType", "UNIFIED_USER");
-
-            String userToken = UUID.randomUUID().toString().replace("-", "");
-
-            r.put("success", true);
-            r.put("userToken", userToken);
-            r.put("userInfo", userInfo);
-            r.put("message", "登录成功");
         } catch (Exception e) {
             e.printStackTrace();
             r.put("success", false);
             r.put("message", "登录失败: " + e.getMessage());
+        }
+        return r;
+    }
+
+    /**
+     * 重置密码（通过手机号验证码）
+     */
+    @PostMapping("/password/reset")
+    public Map<String, Object> resetPassword(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        try {
+            String phone = body.get("phone") != null ? body.get("phone").toString() : "";
+            String code = body.get("code") != null ? body.get("code").toString() : "";
+            String newPassword = body.get("newPassword") != null ? body.get("newPassword").toString() : "";
+
+            if (phone.isEmpty() || !phone.matches("^1[3-9]\\d{9}$")) {
+                r.put("success", false);
+                r.put("message", "请输入正确的手机号");
+                return r;
+            }
+            if (code.isEmpty()) {
+                r.put("success", false);
+                r.put("message", "请输入验证码");
+                return r;
+            }
+            if (newPassword.isEmpty() || newPassword.length() < 6) {
+                r.put("success", false);
+                r.put("message", "密码长度不能少于6位");
+                return r;
+            }
+
+            // 验证验证码
+            Map<String, Object> codeData = smsCodeStore.get(phone);
+            if (codeData == null) {
+                r.put("success", false);
+                r.put("message", "请先获取验证码");
+                return r;
+            }
+            long expireTime = (Long) codeData.get("expireTime");
+            if (System.currentTimeMillis() > expireTime) {
+                r.put("success", false);
+                r.put("message", "验证码已过期，请重新获取");
+                return r;
+            }
+            String savedCode = (String) codeData.get("code");
+            if (!savedCode.equals(code)) {
+                r.put("success", false);
+                r.put("message", "验证码错误");
+                return r;
+            }
+
+            // 加密新密码
+            String encodedPassword = passwordEncoder.encode(newPassword);
+
+            // 查询用户（先查lc_user表，再查lc_store_staff表）
+            boolean updated = false;
+            Optional<User> userOpt = userRepository.findByPhone(phone);
+            if (userOpt.isPresent()) {
+                User user = userOpt.get();
+                user.setPassword(encodedPassword);
+                user.setUpdatedAt(java.time.LocalDateTime.now());
+                userRepository.save(user);
+                updated = true;
+            }
+
+            if (!updated) {
+                Optional<StoreStaff> staffOpt = storeStaffRepository.findByPhone(phone);
+                if (staffOpt.isPresent()) {
+                    StoreStaff staff = staffOpt.get();
+                    staff.setPassword(encodedPassword);
+                    storeStaffRepository.save(staff);
+                    updated = true;
+                }
+            }
+
+            if (!updated) {
+                r.put("success", false);
+                r.put("message", "该手机号未注册，请先使用验证码登录注册");
+                return r;
+            }
+
+            // 删除已使用的验证码
+            smsCodeStore.remove(phone);
+
+            r.put("success", true);
+            r.put("message", "密码重置成功，请使用新密码登录");
+        } catch (Exception e) {
+            e.printStackTrace();
+            r.put("success", false);
+            r.put("message", "重置密码失败: " + e.getMessage());
         }
         return r;
     }
