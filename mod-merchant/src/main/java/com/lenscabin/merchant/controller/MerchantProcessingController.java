@@ -6,6 +6,7 @@ import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
@@ -140,6 +141,7 @@ public class MerchantProcessingController {
      * 更新加工状态
      */
     @PostMapping("/processing/update-status")
+    @Transactional
     public String updateProcessingStatus(@RequestParam Long orderId,
                                          @RequestParam String processingStatus,
                                          @RequestParam(required = false) String processingNote,

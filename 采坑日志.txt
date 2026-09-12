@@ -648,3 +648,38 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
   - mod-merchant部署：直接kill进程会被systemd自动重启，必须用systemctl restart
   - Windows PowerShell：scp/ssh命令需要使用完整路径C:\Windows\System32\OpenSSH\
   - 生产日志：使用journalctl -u lenscabin-merchant.service而非日志文件（日志文件可能已轮转）
+
+## P58 (2026-09-12) 加工管理页面弹窗关闭按钮修复和NoClassDefFoundError错误修复
+- 现象1：更新状态弹窗的关闭、取消按钮无法使用，点击后弹窗不关闭
+- 根因1：
+  - layout.html中有自定义的modal处理逻辑，但是选择器有问题
+  - 自定义的modal处理逻辑只在DOMContentLoaded时执行一次，可能导致关闭按钮无法正常工作
+  - 自定义的modal处理逻辑与Bootstrap的原生modal功能冲突
+- 修复1：
+  - 在processing.html页面中添加自定义的关闭弹窗的JavaScript代码
+  - 包括：为所有关闭按钮绑定点击事件、点击弹窗背景关闭弹窗、Esc键关闭弹窗、移除背景遮罩和body的modal-open类
+- 现象2：点击确认更新按钮后报错，页面显示500错误
+- 根因2：
+  - 错误信息：java.lang.NoClassDefFoundError: org/hibernate/Hibernate
+  - 错误位置：MerchantProcessingController.java:169（orderRepo.save(order)）
+  - 原因：在保存订单时，需要使用org.hibernate.Hibernate类，但是这个类没有找到
+  - 可能是因为触发了某些Hibernate的特殊功能（如懒加载、级联保存等）
+- 修复2：
+  - 在updateProcessingStatus方法中添加@Transactional注解
+  - 确保事务的一致性，避免Hibernate的特殊功能导致的类找不到错误
+- 代码位置：
+  - 控制器：D:\workspace-java\lenscabin-platform\mod-merchant\src\main\java\com\lenscabin\merchant\controller\MerchantProcessingController.java
+  - 页面：D:\workspace-java\lenscabin-platform\mod-merchant\src\main\resources\templates\merchant\processing.html
+- 部署：mod-merchant.jar重新编译部署，systemctl restart lenscabin-merchant.service
+- 验证：
+  - 加工管理页面可以正常访问，不出现500错误
+  - 点击更新状态按钮可以弹出弹窗
+  - 弹窗的关闭、取消按钮可以正常使用
+  - 选择加工状态后点击确认更新按钮，可以正常更新加工状态
+  - 页面显示成功提示，加工状态和加工进度正确更新
+  - 统计卡片数据正确更新
+- 避坑：
+  - Bootstrap modal：尽量使用Bootstrap的原生modal功能，避免自定义的modal处理逻辑与原生功能冲突
+  - @Transactional注解：在保存或更新数据库实体时，尽量添加@Transactional注解，确保事务的一致性
+  - Hibernate类找不到：如果出现NoClassDefFoundError: org/hibernate/Hibernate错误，可以尝试添加@Transactional注解，或者检查Hibernate依赖是否正确引入
+  - 弹窗关闭按钮：如果弹窗的关闭按钮无法正常使用，可以在页面中添加自定义的关闭弹窗的JavaScript代码，确保关闭按钮可以正常工作
