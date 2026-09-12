@@ -48,11 +48,17 @@ public class PrintTemplateService {
             Map.of("key", "customerPhone", "label", "客户电话"),
             Map.of("key", "productName", "label", "商品名称"),
             Map.of("key", "frameName", "label", "镜架名称"),
+            Map.of("key", "lensBrand", "label", "镜片品牌"),
+            Map.of("key", "lensSpec", "label", "镜片规格"),
             Map.of("key", "lensType", "label", "镜片类型"),
             Map.of("key", "sphLeft", "label", "左眼球镜(SPH)"),
             Map.of("key", "sphRight", "label", "右眼球镜(SPH)"),
             Map.of("key", "cylLeft", "label", "左眼散光(CYL)"),
             Map.of("key", "cylRight", "label", "右眼散光(CYL)"),
+            Map.of("key", "axisLeft", "label", "左眼轴位(AXIS)"),
+            Map.of("key", "axisRight", "label", "右眼轴位(AXIS)"),
+            Map.of("key", "hasAstigmatism", "label", "是否散光"),
+            Map.of("key", "pd", "label", "瞳距(PD)"),
             Map.of("key", "totalAmount", "label", "总金额"),
             Map.of("key", "deposit", "label", "定金"),
             Map.of("key", "createdAt", "label", "下单日期"),
@@ -204,14 +210,18 @@ public class PrintTemplateService {
                     <table class="info-table">
                         <tr><td class="label">客户姓名</td><td>{{customerName}}</td><td class="label">电话</td><td>{{customerPhone}}</td></tr>
                         <tr><td class="label">商品</td><td>{{productName}}</td><td class="label">镜架</td><td>{{frameName}}</td></tr>
+                        <tr><td class="label">镜片品牌</td><td>{{lensBrand}}</td><td class="label">镜片规格</td><td>{{lensSpec}}</td></tr>
                         <tr><td class="label">镜片类型</td><td colspan="3">{{lensType}}</td></tr>
                     </table>
                     <table class="prescription-table">
-                        <thead><tr><th></th><th>球镜(SPH)</th><th>散光(CYL)</th></tr></thead>
+                        <thead><tr><th></th><th>球镜(SPH)</th><th>散光(CYL)</th><th>轴位(AXIS)</th></tr></thead>
                         <tbody>
-                            <tr><td class="label">左眼</td><td>{{sphLeft}}</td><td>{{cylLeft}}</td></tr>
-                            <tr><td class="label">右眼</td><td>{{sphRight}}</td><td>{{cylRight}}</td></tr>
+                            <tr><td class="label">左眼</td><td>{{sphLeft}}</td><td>{{cylLeft}}</td><td>{{axisLeft}}</td></tr>
+                            <tr><td class="label">右眼</td><td>{{sphRight}}</td><td>{{cylRight}}</td><td>{{axisRight}}</td></tr>
                         </tbody>
+                    </table>
+                    <table class="info-table">
+                        <tr><td class="label">是否散光</td><td>{{hasAstigmatism}}</td><td class="label">瞳距(PD)</td><td>{{pd}}</td></tr>
                     </table>
                     <table class="amount-table">
                         <tr><td class="label">总金额</td><td class="value">{{totalAmount}}</td></tr>

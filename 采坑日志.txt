@@ -1,4 +1,4 @@
-LensCabin 项目采坑日志
+﻿LensCabin 项目采坑日志
 ============================================================
 说明：每条含【日期】【现象】【根因】【修复】【代码位置】。NAS(Z盘)数据丢失后于 D:\workspace-java\lenscabin-platform\ 重建，早期条目按记忆补录，P21 起为逐条实测记录。
 
@@ -683,3 +683,25 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
   - @Transactional注解：在保存或更新数据库实体时，尽量添加@Transactional注解，确保事务的一致性
   - Hibernate类找不到：如果出现NoClassDefFoundError: org/hibernate/Hibernate错误，可以尝试添加@Transactional注解，或者检查Hibernate依赖是否正确引入
   - 弹窗关闭按钮：如果弹窗的关闭按钮无法正常使用，可以在页面中添加自定义的关闭弹窗的JavaScript代码，确保关闭按钮可以正常工作
+
+
+------------------------------------------------------------
+## P59 (2026-09-12) 配镜订单镜片信息字段添加和打印模板修改
+- 现象：用户要求购买提交页面和收费打印小票添加镜片品牌、规格、左眼度数、右眼度数、是否散光等字段
+- 根因：checkout.html页面和PrintTemplateService.java打印模板缺少这些字段
+- 修复：
+  - checkout.html：添加镜片信息区块（镜片品牌、镜片规格），添加是否散光下拉选择框，修改提交订单JavaScript代码
+  - PrintTemplateService.java：在DOC_VARIABLES和默认模板HTML中添加镜片品牌、镜片规格、左眼轴位、右眼轴位、是否散光、瞳距等字段
+- 代码位置：
+  - 前端：D:\workspace-java\lenscabin-platform\checkout.html
+  - 后端：D:\workspace-java\lenscabin-platform\mod-saas-core\src\main\java\com\lenscabin\saas\service\PrintTemplateService.java
+- 部署：mod-merchant.jar重新编译部署，systemctl restart lenscabin-merchant.service；checkout.html直接scp上传到生产服务器
+- 验证：
+  - checkout.html页面正常显示镜片品牌、镜片规格、是否散光等新字段
+  - 服务正常启动，HTTP状态码200
+  - 商家后台正常登录
+- 避坑：
+  - C端商城是纯静态HTML，不在Java项目中，需要直接修改生产服务器上的文件或本地修改后scp上传
+  - PowerShell中-Dmaven.test.skip=true参数需要用引号括起来，否则会被解析成两个参数
+  - 编译时如果测试文件有语法错误，需要使用-Dmaven.test.skip=true跳过测试文件的编译
+
