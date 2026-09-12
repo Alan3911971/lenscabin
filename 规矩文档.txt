@@ -1,6 +1,6 @@
 LensCabin 项目规矩文档
 ============================================================
-（NAS Z盘数据丢失后重建于 \\192.168.31.206\workspace-java\lenscabin-platform\，本机路径 D:\workspace-java\lenscabin-platform\，网络访问亦可使用 \\DESKTOP-GGR22BK\workspace-java\lenscabin-platform\）
+（NAS Z盘数据丢失后重建于 D:\workspace-java\lenscabin-platform\）
 
 一、工作铁律
 1. **完整开发流程闭环（2026-09-11 建立，强制执行）**：
@@ -43,7 +43,7 @@ LensCabin 项目规矩文档
      - 测试是否通过并覆盖关键场景？
      - 操作演示是否完成并得到用户确认？
      - 记录交付是否完成（四个文档+双端备份+用户报告）？
-     - 以上7项全部满足才算完整闭环，缺一项都不算完成。
+     - 以上7项全部满足才算完整闭环，缺一项都不算完成
    - **完整闭环的适用范围**：
      - 所有代码开发、bug修复、功能优化、服务器更新、配置修改
      - 所有文档编写、数据整理、问题排查、方案设计
@@ -57,63 +57,57 @@ LensCabin 项目规矩文档
 二、部署与运维
 - 前端静态页：/www/wwwroot/lenscabin.com/*.html（scp 部署）
 - 后端 API：mod-site-api.jar，systemd 服务 lenscabin-api，WorkingDirectory=/opt/lenscabin，配置 /opt/lenscabin/config/application-prod.yml
-  - 注意：/opt/lenscabin 与 /www/wwwroot/lenscabin.com 各有一份 jar，必须保证 /opt 是最新版（9-7 起已同步）
-- 商户后台：mod-merchant.jar
-- 试戴独立服务（旧）：lenscabin-tryon.service 端口 8092（已停用，统一走 mod-site-api 8081 /api/v1/tryon/studio/*）
+- 商户后台：mod-merchant.jar，systemd 服务 lenscabin-merchant.service，端口8090
 - 数据库：localhost:3306 lenscabin_com / lenscabin_com / 3jDKD2z5Y8j6yEcS
+- 编译部署：必须整个项目mvn -P prod "-Dmaven.test.skip=true" clean package，不能只编译单模块（会导致NoClassDefFoundError）
+- 部署流程：备份当前jar→scp上传新jar→systemctl restart→sleep 25→curl验证HTTP 200
 
 三、配置管理
-- 支付/百度AI/ARK 等所有配置集中在数据库 lc_saas_config / lc_store_config，后台"店铺配置"可动态增删（用户要求以后很多配置要可动态添加）。
-- 店铺配置页面应保留并展示微信/支付宝/百度AI 等已有配置。
-- 微信公众号（JSAPI支付用）：
-  - 名称：试镜舱
-  - AppID：wx05a588674344ed25
-  - AppSecret：2be90047bfbc6c393464191c8f52117a
-  - 商户号：1440071102
-- 微信小程序：
-  - 名称：LensCabin试镜舱
-  - AppID：wx9f54c7127b829f57
-- 支付宝：
-  - AppID：2021006180608782
+- 支付/百度AI/ARK 等所有配置集中在数据库 lc_saas_config / lc_store_config，后台"店铺配置"可动态增删。
+- 微信公众号（JSAPI支付用）：AppID wx05a588674344ed25，AppSecret 2be90047bfbc6c393464191c8f52117a，商户号 1440071102
+- 微信小程序：AppID wx9f54c7127b829f57
+- 支付宝：AppID 2021006180608782
 
 四、试戴链路（重点维护）
 - 前端 tryon.html 必须用 face-api 自托管版（/js/face-api.min.js + /models/），禁止回退国外 CDN。
 - 后端 generate 必须把商品主图（纯白底镜框图最佳）以 base64 dataURL 传给 ARK（http URL 不被 ARK 接受）。
-- 商品主图建议统一为纯白底镜框图（用户已提供 8 款真实镜框图）。
+- 商品主图建议统一为纯白底镜框图。
 
 五、文档位置
-- 采坑日志：\\192.168.31.206\workspace-java\lenscabin-platform\采坑日志.txt（本机 D:\workspace-java\lenscabin-platform\采坑日志.txt）
-- 共享记忆：\\192.168.31.206\workspace-java\lenscabin-platform\shared-memory.json（本机 D:\workspace-java\lenscabin-platform\shared-memory.json）
-- 知识图谱：\\192.168.31.206\workspace-java\lenscabin-platform\docs\知识图谱.md（本机 D:\workspace-java\lenscabin-platform\docs\知识图谱.md）
+- 采坑日志：D:\workspace-java\lenscabin-platform\采坑日志.txt
+- 共享记忆：D:\workspace-java\lenscabin-platform\shared-memory.json
+- 知识图谱：D:\workspace-java\lenscabin-platform\docs\知识图谱.md
+- 规矩文档：D:\workspace-java\lenscabin-platform\规矩文档.txt
 
 六、双向备份规矩（2026-09-08 建立）
-- 本地仓库：D:\workspace-java\lenscabin-platform（git init 于 2026-09-08，分支 main），网络路径 \\192.168.31.206\workspace-java\lenscabin-platform\（或 \\DESKTOP-GGR22BK\workspace-java\lenscabin-platform\）
+- 本地仓库：D:\workspace-java\lenscabin-platform（分支 main）
 - 双 remote：
   - origin → https://github.com/Alan3911971/lenscabin-platform.git（GitHub 远程）
-  - nas → ssh://Alan@192.168.31.228/volume1/homes/alan/lenscabin-platform.git（NAS 群晖，SSH 免密，本机 ed25519 公钥已入 NAS authorized_keys）
-- 备份时机：每个模块开发完 + 测试通过 + 用户确认后，必须推送双端；文档（采坑日志 / 共享记忆 / 知识图谱 / 规矩文档）每次更新后同样推送
+  - nas → ssh://Alan@192.168.31.228/volume1/homes/alan/lenscabin-platform.git（NAS 群晖，SSH 免密）
+- 备份时机：每个模块开发完 + 测试通过 + 用户确认后，必须推送双端；文档每次更新后同样推送
 - 标准命令：git add -A && git commit -m "说明" && git push origin main && git push nas main
-- 推送后必须验证：git ls-remote origin 与 git ls-remote nas 的 HEAD 均等于 git rev-parse HEAD（三端一致）
-- GitHub token：由用户提供（长期有效），推送 origin 时以一次性 URL 形式传入（https://Alan3911971:<token>@github.com/...），禁止把 token 明文写入文档/配置文件
-- NAS 免密：ssh Alan@192.168.31.228 无需密码（authorized_keys 已有本机公钥）；仓库为裸仓库，禁止在其上直接 checkout
-- 本地必须保持为 git 仓库，禁止删除 .git；任一服务器可从双端 git pull 恢复代码
-- 注意：git push 时 stderr 出现的 libcrypto/id_rsa 或 post-quantum 警告为无害提示，以 "main -> main" / "up-to-date" / "forced update" 判断真实结果
+- GitHub token：由用户提供（长期有效），推送 origin 时以一次性 URL 形式传入，禁止把 token 明文写入文档/配置文件
 
-七、反迎合型沟通规则（2026-09-10 建立，前半段核心规则）
+七、反迎合型沟通规则（2026-09-10 建立）
 1. 先检查问题有没有错误前提、逻辑跳跃和信息缺失；
 2. 不要迎合用户，要独立判断；
 3. 区分事实、推测和主观观点；
 4. 涉及数字、人物和结论时尽量核实来源；
 5. 不同意就直接指出，并给出依据、风险和替代解。
 6. 主动补位：主动提醒用户忽略的变量、成本和偏差。
-（后半段规则待补充）
 
 八、数据模型规范（2026-09-10 建立）
-- 统一用户表：lc_user（已合并原 lc_site_user 和 lc_customer_profile，原表已删除）
+- 统一用户表：lc_user（已合并原 lc_site_user 和 lc_customer_profile）
   - 实体类：com.lenscabin.common.entity.User
-  - Repository：com.lenscabin.common.repository.UserRepository
   - 角色字段：role（CUSTOMER/ADMIN/MANAGER/STAFF/OPTICIAN/GUIDE/FACTORY_ADMIN/SAAS_ADMIN/STORE_ADMIN/STORE_STAFF/USER）
-  - 密码字段：password（NOT NULL，BCrypt加密，新用户默认密码 $2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy）
-  - 数据迁移：2026-09-10 完成，共16条用户记录（15个商家后台用户 + 1个C端用户）
-  - 备份文件：/tmp/user_tables_backup_20260910_165144.sql（6.8K）
+  - 密码字段：password（NOT NULL，BCrypt加密）
 - 禁止再创建新的用户表，所有用户相关操作统一使用 lc_user 表
+
+九、商家后台开发规范（2026-09-12 建立）
+- Thymeleaf模板路径：控制器返回视图名称不能带merchant/前缀，因为模板解析器前缀已包含
+- Thymeleaf SpringEL：不支持lambda表达式o -> ...和Elvis运算符?:的组合使用，统计数据应在控制器中计算
+- Bootstrap交互：layout.html必须引入Bootstrap JS（bootstrap.bundle.min.js），否则所有tab/modal/dropdown交互全废
+- 弹窗关闭：尽量使用Bootstrap的原生modal功能，避免自定义的modal处理逻辑与原生功能冲突
+- 数据库操作：保存或更新数据库实体时，尽量添加@Transactional注解，确保事务的一致性
+- 编译部署：必须整个项目mvn clean package，不能只编译单模块（会导致NoClassDefFoundError: SpringApplication）
+- 服务重启：mod-merchant通过systemd管理，重启时使用systemctl restart lenscabin-merchant.service，不要直接kill进程（会被自动重启）
