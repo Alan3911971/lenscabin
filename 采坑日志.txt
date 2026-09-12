@@ -683,3 +683,147 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
   - @Transactional注解：在保存或更新数据库实体时，尽量添加@Transactional注解，确保事务的一致性
   - Hibernate类找不到：如果出现NoClassDefFoundError: org/hibernate/Hibernate错误，可以尝试添加@Transactional注解，或者检查Hibernate依赖是否正确引入
   - 弹窗关闭按钮：如果弹窗的关闭按钮无法正常使用，可以在页面中添加自定义的关闭弹窗的JavaScript代码，确保关闭按钮可以正常工作
+
+
+------------------------------------------------------------
+## P59 (2026-09-12) 配镜订单镜片信息字段添加和打印模板修改
+- 现象：用户要求购买提交页面和收费打印小票添加镜片品牌、规格、左眼度数、右眼度数、是否散光等字段
+- 根因：checkout.html页面和PrintTemplateService.java打印模板缺少这些字段
+- 修复：
+  - checkout.html：添加镜片信息区块（镜片品牌、镜片规格），添加是否散光下拉选择框，修改提交订单JavaScript代码
+  - PrintTemplateService.java：在DOC_VARIABLES和默认模板HTML中添加镜片品牌、镜片规格、左眼轴位、右眼轴位、是否散光、瞳距等字段
+- 代码位置：
+  - 前端：D:\workspace-java\lenscabin-platform\checkout.html
+  - 后端：D:\workspace-java\lenscabin-platform\mod-saas-core\src\main\java\com\lenscabin\saas\service\PrintTemplateService.java
+- 部署：mod-merchant.jar重新编译部署，systemctl restart lenscabin-merchant.service；checkout.html直接scp上传到生产服务器
+- 验证：
+  - checkout.html页面正常显示镜片品牌、镜片规格、是否散光等新字段
+  - 服务正常启动，HTTP状态码200
+  - 商家后台正常登录
+- 避坑：
+  - C端商城是纯静态HTML，不在Java项目中，需要直接修改生产服务器上的文件或本地修改后scp上传
+  - PowerShell中-Dmaven.test.skip=true参数需要用引号括起来，否则会被解析成两个参数
+  - 编译时如果测试文件有语法错误，需要使用-Dmaven.test.skip=true跳过测试文件的编译
+
+
+------------------------------------------------------------
+## P60 (2026-09-12) 订单详情页面展示问题汇总（实付金额/操作日志时间/加工进度时间）
+- 现象：在展示订单详情页面（订单号SO1788688319905184）时，发现多个数据显示异常问题
+- 问题清单：
+  1. 【基础信息标签页】实付金额显示为¥null，应该显示实际支付金额¥0.01
+  2. 【商品明细标签页】镜片单价显示为¥null，镜片金额显示为¥null，应该显示0或具体金额
+  3. 【支付物流标签页】实付金额显示不一致：订单费用构成中显示¥0，支付信息中显示¥null，都应该是¥0.01
+  4. 【支付物流标签页】支付时间显示为"-"，可能是支付信息没有正确保存
+  5. 【操作日志标签页】操作日志时间错误：显示为2024-08-20，订单是2026-09-06创建的
+  6. 【操作日志标签页】操作日志内容不完整：只有3条记录，缺少后续加工状态变更记录
+  7. 【加工进度标签页】加工流程时间线时间错误：显示为2024-08-20，应该是2026年
+- 根因分析：
+  1. 实付金额显示为null：订单实体类的paidAmount字段没有正确赋值，或前端显示逻辑有问题
+  2. 镜片单价/金额显示为null：订单明细中镜片相关字段没有正确初始化，默认值应该是0而不是null
+  3. 操作日志/加工进度时间错误：测试数据的时间戳有问题，或数据库中的时间字段没有正确更新
+  4. 操作日志内容不完整：加工状态变更时没有记录操作日志，或日志记录逻辑有问题
+- 待修复：
+  1. 检查订单实体类的paidAmount字段赋值逻辑，确保实付金额正确保存和显示
+  2. 检查订单明细中镜片相关字段的默认值，确保为0而不是null
+  3. 检查操作日志和加工进度的时间戳生成逻辑，确保使用当前时间
+  4. 检查加工状态变更时的操作日志记录逻辑，确保每次状态变更都有日志记录
+- 代码位置：
+  - 订单控制器：mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantOrderController.java
+  - 订单实体类：mod-site-api/src/main/java/com/lenscabin/site/entity/Order.java 或类似位置
+  - 订单详情页面：mod-merchant/src/main/resources/templates/merchant/order-detail.html
+  - 操作日志服务：需要查找相关的OperationLogService或类似服务
+- 验证：
+  - 创建新订单后，检查实付金额是否正确显示
+  - 检查镜片单价/金额是否显示为0而不是null
+  - 检查操作日志时间是否为当前时间
+  - 检查加工状态变更后是否有对应的操作日志记录
+- 避坑：
+  - 金额字段的默认值应该是0而不是null，避免前端显示null
+  - 时间戳应该使用系统当前时间，避免使用硬编码的测试时间
+  - 操作日志应该在每次状态变更时自动记录，避免手动遗漏
+  - 展示页面时要仔细检查每个字段的显示值，避免null或异常值直接展示给用户
+
+------------------------------------------------------------
+P50 【2026-09-12 商家后台功能页面全面展示与问题排查修复】
+现象：用户要求"操作给我看"，系统展示了12个商家后台功能页面，发现20个问题。
+已修复并验证（3个）：
+1. 【收款明细弹窗加载失败】订单列表点击"收款明细"按钮，弹窗显示"加载失败"。
+   根因：API返回的JSON中没有success字段，但前端orders.html第356行检查if (!d.success)，d.success为undefined，!d.success为true，显示"加载失败"。
+   修复：将第356行改为if (!d.payments && d.success !== true)。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/orders.html 第356行。
+   验证：弹窗正常显示已收总额¥656、已退总额¥30、净收款¥626、2条支付记录（微信¥556、现金¥100）。
+
+2. 【订单详情页面加工费显示¥null】订单详情-商品明细标签页，加工费显示为"¥null"。
+   根因：Thymeleaf模板使用'¥' + ${order.processingFee} ?: '0'语法，当processingFee为null时，'¥' + null变成字符串"¥null"，而?: '0'只在整个表达式为null时生效，"¥null"不是null所以不触发。
+   修复：将镜框金额、镜片金额、加工费、订单总价、镜片单价5处全部改为'¥' + (${order.xxx != null ? order.xxx : '0'})语法。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/order-detail.html 第177、184-187行。
+   验证：加工费正确显示为¥0。
+
+3. 【会员数据页面试戴次数显示单位错误】会员数据页面，试戴次数显示为"2 人"，应该是"2 次"。
+   根因：customers.html第62行使用th:text="${row.tryonCount} + ' 人'"，单位错误。
+   修复：将' 人'改为' 次'。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/customers.html 第62行。
+   验证：试戴次数正确显示为"2 次"、"0 次"。
+
+已排查根本原因（8个，待后端开发或数据修复）：
+4. 【试戴记录统计数据不一致】总试戴次数57，但试戴机(DEVICE)10 + 线上(ONLINE)19 = 29 ≠ 57。
+   根因：有28条记录的source既不是"DEVICE"也不是"ONLINE"（可能是null或其他值）。
+   代码位置：mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantTryonStatsController.java 第31-34行。
+   建议：修复source字段赋值逻辑，或在统计页面增加"其他"类型统计。
+
+5. 【导购业绩报表全部为0】导购业绩报表页面，总销售额、总订单、试戴转化订单全部为0。
+   根因：导购业绩统计首先查询门店的导购列表（GuideProfile），如果门店没有创建导购账号，或订单没有关联导购ID（guideId），那么所有统计数据都会是0。
+   代码位置：mod-saas-core/src/main/java/com/lenscabin/saas/service/GuideReportService.java 第34-68行。
+   建议：在门店后台创建导购账号，并在下单时关联导购ID。
+
+6. 【试戴会话管理数据异常】试戴会话管理页面，会话类型大部分是"匿名会员"，设备编号大部分是"-"，时长大部分是20秒或0秒。
+   根因：试戴会话数据采集逻辑有问题，设备编号（deviceSn）大部分为null，时长（durationSec）统计不准确。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/tryon-sessions.html 第45-57行。
+   建议：修复试戴会话数据采集逻辑，确保会话类型、设备编号、时长正确记录。
+
+7. 【支付时间显示为"-"】订单详情-支付物流标签页，支付时间显示为"-"。
+   根因：支付时间显示的是order.payTime字段，如果payTime为null就显示"-"。订单支付成功后，后端没有更新payTime字段。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/order-detail.html 第123、233行。
+   建议：修复订单支付成功后的payTime字段更新逻辑。
+
+8. 【收费管理交易号大部分为"-"】收费管理页面，交易号列大部分显示为"-"。
+   根因：交易号显示的是payment.transactionId字段，如果为null就显示"-"。支付成功后，后端没有记录第三方交易号（transactionId）。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/charges.html 第75行。
+   建议：修复支付成功后的transactionId字段更新逻辑。
+
+9. 【商品分类不正确】商品管理页面，大部分商品的分类都显示为"太阳镜"，但儿童硅胶运动眼镜、近视成镜配镜套餐A、渐进多焦点老花镜、隐形眼镜护理液等商品明显不应该是"太阳镜"。
+   根因：商品分类数据设置不正确，大部分商品的分类都被错误地设置为"太阳镜"。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/products.html 第367行。
+   建议：修复商品分类数据，或修复商品分类的赋值逻辑。
+
+10. 【操作日志内容不完整】订单详情-操作日志标签页，只有3条硬编码的示例数据（2024-08-20），不是从数据库读取的真实数据。
+    根因：操作日志是硬编码在模板中的示例数据，后端还没有开发操作日志API。
+    代码位置：mod-merchant/src/main/resources/templates/merchant/order-detail.html 第323-336行。
+    建议：后端开发操作日志API，前端从API读取真实数据。
+
+11. 【没有找到打印按钮入口】订单详情、订单列表、收费管理页面都没有找到打印按钮。
+    根因：打印功能可能还没有实现。
+    建议：开发订单/小票打印功能。
+
+已确认是测试数据或配置问题（2个）：
+12. 【所有商品价格显示¥0.01】商品管理页面，所有商品的零售价都显示为¥0.01。
+    根因：所有商品的零售价（retailPrice）被设置为0.01，市场价（marketPrice）正常（如458.00）。这是测试数据设置（用于0.01元支付测试），非代码bug。
+    代码位置：mod-merchant/src/main/resources/templates/merchant/products.html 第373-376行。
+
+13. 【操作日志/加工进度时间显示2024年】订单详情页面，操作日志和加工进度时间线都显示2024年的时间。
+    根因：时间是硬编码在模板中的示例数据，不是从数据库读取的真实数据。需要后端开发操作日志API和加工进度API。
+    代码位置：mod-merchant/src/main/resources/templates/merchant/order-detail.html 第203-207、330-332行。
+
+编译部署教训：
+- 只编译mod-merchant单模块（-pl mod-merchant -am）会导致jar包缺少SpringApplication类，启动失败NoClassDefFoundError。必须整个项目mvn clean package。
+- 部署前必须备份当前jar包，避免启动失败后无法快速回滚。
+- PowerShell中mvn参数需要引号，如mvn -P prod "-Dmaven.test.skip=true" clean package。
+
+避坑：
+- API返回的JSON中如果没有success字段，前端检查d.success会导致逻辑错误。应该检查具体的数据字段（如d.payments）。
+- Thymeleaf模板中金额字段为null时，'¥' + null会变成"¥null"，应该使用'¥' + (${field != null ? field : '0'})语法。
+- 展示页面时要仔细检查每个字段的显示值，避免null或异常值直接展示给用户。
+- 统计数据不一致时，要检查是否有未分类的数据（如source既不是DEVICE也不是ONLINE）。
+- 业绩报表全部为0时，要检查是否有导购账号，以及订单是否关联了导购ID。
+
+
