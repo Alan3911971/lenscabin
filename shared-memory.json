@@ -403,5 +403,31 @@
     "pit": "matHtml is not defined：材质变量被插到 showOrderDetail（订单详情弹窗）而非 renderOrders map 循环内，导致卡片引用时 not defined；必须插到 container.innerHTML=filtered.map 内的 expHtml 前",
     "verified": "后台商品编辑页品牌旁出现材质框；保存后 lc_merchant_product.material 落库；新下单带出到订单卡片",
     "merchant_frontend_note": "merchant 前端是 jar 内 Thymeleaf 模板（resources/templates/merchant/），不是静态 html；/www/wwwroot/sj.lenscabin.com/ 目录为空"
+  },
+  "processing_page_fix_20260912": {
+    "date": "2026-09-12",
+    "what": "加工管理页面500错误修复和SpringEL表达式错误修复",
+    "issue1": "Thymeleaf模板路径错误：控制器返回视图名称merchant/processing，但模板解析器前缀已包含merchant/，导致路径变成merchant/merchant/processing.html",
+    "fix1": "控制器返回视图名称改为processing（不带merchant/前缀），参考MerchantOrderController返回orders",
+    "issue2": "SpringEL表达式错误：统计卡片使用orders?.stream()?.filter(o -> o.processingStatus == 'PENDING')?.count() ?: 0，Thymeleaf不支持lambda表达式和Elvis运算符组合",
+    "fix2": "在控制器中计算统计数据（pendingCount、processingCount、qcCount、readyCount），作为model属性传递给页面",
+    "controller": "D:\\workspace-java\\lenscabin-platform\\mod-merchant\\src\\main\\java\\com\\lenscabin\\merchant\\controller\\MerchantProcessingController.java",
+    "page": "D:\\workspace-java\\lenscabin-platform\\mod-merchant\\src\\main\\resources\\templates\\merchant\\processing.html",
+    "deploy": "mod-merchant.jar重新编译部署，systemctl restart lenscabin-merchant.service",
+    "verified": "页面可以正常访问，统计卡片显示正确（总订单数28、待加工1、加工中4、质检完成0、待取货3），订单列表显示正确，点击更新状态按钮可以弹出弹窗",
+    "pits": [
+      "Thymeleaf模板路径：控制器返回视图名称不能带merchant/前缀，因为模板解析器前缀已包含",
+      "Thymeleaf SpringEL：不支持lambda表达式o -> ...和Elvis运算符?:的组合使用，统计数据应在控制器中计算",
+      "mod-merchant部署：直接kill进程会被systemd自动重启，必须用systemctl restart",
+      "Windows PowerShell：scp/ssh命令需要使用完整路径C:\\Windows\\System32\\OpenSSH\\",
+      "生产日志：使用journalctl -u lenscabin-merchant.service而非日志文件（日志文件可能已轮转）"
+    ]
+  },
+  "mandatory_demo_rule_20260912": {
+    "date": "2026-09-12",
+    "what": "修改bug、更新服务器后必须操作给用户看，过程中有bug主动解决",
+    "rule": "每次修改bug、更新服务器代码后，必须操作给用户看，展示修改后的效果和功能。操作过程中如果发现新的bug或问题，必须主动解决，不得隐瞒或跳过。",
+    "scope": "适用于所有代码修改、bug修复、服务器更新、功能开发等场景",
+    "added_to_rules": "规矩文档工作铁律第8条"
   }
 }

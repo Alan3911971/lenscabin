@@ -616,3 +616,35 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
   - 加工状态与加工进度的映射关系需要明确，避免状态和进度不一致
   - 更新加工状态时需要考虑订单状态的联动（如待取货时自动改为待发货）
   - 前端调用后端API时需要使用正确的Content-Type和参数格式
+
+
+## P57 (2026-09-12) 加工管理页面500错误修复和SpringEL表达式错误修复
+- 现象：加工管理页面访问时出现500错误，页面无法正常加载
+- 根因1（Thymeleaf模板路径错误）：
+  - 控制器中返回的视图名称是"merchant/processing"，但Thymeleaf的模板解析器配置的前缀已经包含了merchant/目录
+  - 导致模板路径变成了merchant/merchant/processing.html，无法找到模板文件
+  - 错误信息：Error resolving template [merchant/processing], template might not exist or might not be accessible by any of the configured Template Resolvers
+- 修复1：将控制器中返回的视图名称改为"processing"（不带merchant/前缀）
+  - 参考：MerchantOrderController返回"orders"而非"merchant/orders"
+- 根因2（SpringEL表达式错误）：
+  - 统计卡片中使用了orders?.stream()?.filter(o -> o.processingStatus == 'PENDING')?.count() ?: 0
+  - Thymeleaf的SpringEL不支持lambda表达式o -> ...和Elvis运算符?:的组合使用
+  - 错误信息：SpelParseException: EL1042E: Problem parsing right operand
+- 修复2：在控制器中计算好统计数据（待加工、加工中、质检完成、待取货的订单数量），然后传递给模板
+  - pendingCount、processingCount、qcCount、readyCount作为model属性传递
+  - 页面统计卡片直接使用这些预计算值，不使用Stream API
+- 代码位置：
+  - 控制器：D:\workspace-java\lenscabin-platform\mod-merchant\src\main\java\com\lenscabin\merchant\controller\MerchantProcessingController.java
+  - 页面：D:\workspace-java\lenscabin-platform\mod-merchant\src\main\resources\templates\merchant\processing.html
+- 部署：mod-merchant.jar重新编译部署，systemctl restart lenscabin-merchant.service
+- 验证：
+  - 页面可以正常访问，不出现500错误
+  - 统计卡片显示正确（总订单数28、待加工1、加工中4、质检完成0、待取货3）
+  - 订单列表显示正确（28条订单，分页显示）
+  - 点击更新状态按钮可以弹出弹窗
+- 避坑：
+  - Thymeleaf模板路径：控制器返回视图名称不能带merchant/前缀，因为模板解析器前缀已包含
+  - Thymeleaf SpringEL：不支持lambda表达式o -> ...和Elvis运算符?:的组合使用，统计数据应在控制器中计算
+  - mod-merchant部署：直接kill进程会被systemd自动重启，必须用systemctl restart
+  - Windows PowerShell：scp/ssh命令需要使用完整路径C:\Windows\System32\OpenSSH\
+  - 生产日志：使用journalctl -u lenscabin-merchant.service而非日志文件（日志文件可能已轮转）

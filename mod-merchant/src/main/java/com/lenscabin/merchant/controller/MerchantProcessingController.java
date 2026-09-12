@@ -104,6 +104,12 @@ public class MerchantProcessingController {
             return b.getCreatedAt().compareTo(a.getCreatedAt());
         });
 
+        // 计算统计数据
+        long pendingCount = list.stream().filter(o -> "PENDING".equals(o.getProcessingStatus())).count();
+        long processingCount = list.stream().filter(o -> "PROCESSING".equals(o.getProcessingStatus())).count();
+        long qcCount = list.stream().filter(o -> "QC".equals(o.getProcessingStatus())).count();
+        long readyCount = list.stream().filter(o -> "READY".equals(o.getProcessingStatus())).count();
+
         // 分页
         long total = list.size();
         int fromIndex = (page - 1) * size;
@@ -112,6 +118,10 @@ public class MerchantProcessingController {
 
         model.addAttribute("orders", pageList);
         model.addAttribute("total", total);
+        model.addAttribute("pendingCount", pendingCount);
+        model.addAttribute("processingCount", processingCount);
+        model.addAttribute("qcCount", qcCount);
+        model.addAttribute("readyCount", readyCount);
         model.addAttribute("page", page);
         model.addAttribute("size", size);
         model.addAttribute("totalPages", (int) Math.ceil((double) total / size));
