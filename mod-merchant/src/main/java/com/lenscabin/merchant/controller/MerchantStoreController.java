@@ -116,6 +116,7 @@ public class MerchantStoreController {
         model.addAttribute("stores", stores);
         model.addAttribute("managerAccounts", managerAccounts);
         model.addAttribute("siteMap", siteMap);
+        model.addAttribute("pageTitle", "门店管理");
         return "stores";
     }
 
