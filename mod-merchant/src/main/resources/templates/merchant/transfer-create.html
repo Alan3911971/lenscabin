@@ -11,7 +11,10 @@
 
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3">
-                <h6 class="mb-0 fw-bold"><i class="fas fa-arrow-up-from-bracket me-2 text-primary"></i>创建调拨出库</h6>
+                <h6 class="mb-0 fw-bold">
+                    <i class="fas fa-truck-loading me-2 text-primary"></i>
+                    <span th:text="${factoryAdmin ? '总仓出库 - 新建出库单' : '创建调拨出库'}">新建出库</span>
+                </h6>
             </div>
             <div class="card-body">
                 <form id="transferForm" th:action="@{/merchant/inventory/transfers/save}" method="post">
@@ -20,23 +23,39 @@
                     <!-- 基本信息 -->
                     <div class="row g-3 mb-4">
                         <div class="col-md-6">
-                            <label class="form-label">调出门店（当前）</label>
-                            <input type="text" class="form-control" th:value="${fromStoreId}" disabled>
-                            <small class="text-muted">从当前门店库存出库</small>
+                            <label class="form-label">
+                                <span th:text="${factoryAdmin ? '出库门店' : '调出门店（当前）'}">出库门店</span>
+                                <span class="text-danger">*</span>
+                            </label>
+                            <!-- 商家后台：可选择出库门店 -->
+                            <select th:if="${factoryAdmin}" name="fromStoreId" class="form-select" required>
+                                <option value="">请选择出库门店</option>
+                                <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}"
+                                    th:selected="${fromStoreId == s.id}"></option>
+                            </select>
+                            <!-- 门店后台：固定当前门店 -->
+                            <input th:unless="${factoryAdmin}" type="text" class="form-control" th:value="${fromStoreId}" disabled>
+                            <input th:unless="${factoryAdmin}" type="hidden" name="fromStoreId" th:value="${fromStoreId}">
+                            <small class="text-muted" th:if="${factoryAdmin}">每个门店都是一个仓库，从所选门店库存出库</small>
+                            <small class="text-muted" th:unless="${factoryAdmin}">从当前门店库存出库</small>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">调入门店 <span class="text-danger">*</span></label>
+                            <label class="form-label">
+                                <span th:text="${factoryAdmin ? '目标门店' : '调入门店'}">目标门店</span>
+                                <span class="text-danger">*</span>
+                            </label>
                             <select name="toStoreId" class="form-select" required>
-                                <option value="">请选择调入门店</option>
+                                <option value="">请选择目标门店</option>
                                 <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}"></option>
                             </select>
+                            <small class="text-muted">目标门店确认后自动入库</small>
                         </div>
                     </div>
 
                     <!-- 商品选择 -->
                     <div class="mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <label class="form-label mb-0">调拨商品</label>
+                            <label class="form-label mb-0">出库商品</label>
                             <button type="button" class="btn btn-sm btn-outline-primary" onclick="addItem()">
                                 <i class="fas fa-plus me-1"></i>添加商品
                             </button>
@@ -44,27 +63,28 @@
                         <div id="itemsContainer">
                             <!-- 商品行动态添加 -->
                         </div>
-                        <small class="text-muted">从当前门店库存中选择商品，输入调拨数量</small>
+                        <small class="text-muted">从出库门店库存中选择商品，输入出库数量</small>
                     </div>
 
                     <!-- 备注 -->
                     <div class="mb-4">
                         <label class="form-label">备注</label>
-                        <textarea name="remark" class="form-control" rows="2" placeholder="可选：调拨原因、物流信息等"></textarea>
+                        <textarea name="remark" class="form-control" rows="2" placeholder="可选：出库原因、物流信息等"></textarea>
                     </div>
 
                     <!-- 汇总 -->
                     <div class="alert alert-info">
                         <div class="d-flex justify-content-between">
-                            <span>调拨总数量：<strong id="totalQty">0</strong> 件</span>
-                            <span>调拨成本金额：<strong id="totalAmount">¥0.00</strong></span>
+                            <span>出库总数量：<strong id="totalQty">0</strong> 件</span>
+                            <span>出库成本金额：<strong id="totalAmount">¥0.00</strong></span>
                         </div>
                     </div>
 
                     <!-- 提交按钮 -->
                     <div class="d-flex gap-2">
                         <button type="submit" class="btn btn-primary">
-                            <i class="fas fa-paper-plane me-1"></i>确认调拨出库
+                            <i class="fas fa-paper-plane me-1"></i>
+                            <span th:text="${factoryAdmin ? '确认总仓出库' : '确认调拨出库'}">确认出库</span>
                         </button>
                         <a th:href="@{/merchant/inventory/transfers}" class="btn btn-outline-secondary">
                             <i class="fas fa-arrow-left me-1"></i>返回
@@ -78,8 +98,6 @@
 </div>
 
 <script th:inline="javascript">
-// 从后端获取当前门店的商品列表（用于下拉选择）
-// 这里简化处理，用户手动输入商品ID和名称
 var itemIndex = 0;
 
 function addItem() {
@@ -133,7 +151,7 @@ document.getElementById('transferForm').addEventListener('submit', function(e) {
     var rows = document.querySelectorAll('.item-row');
     if (rows.length === 0) {
         e.preventDefault();
-        alert('请至少添加一个调拨商品');
+        alert('请至少添加一个出库商品');
         return;
     }
     var items = [];

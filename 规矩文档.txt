@@ -385,3 +385,39 @@
 6. **详细使用说明**：参见MULTI_AI_COLLABORATION.md文档。
 
 
+============================================================
+【2026-09-16 新增规矩】商家后台与门店后台分离规范（强制执行）
+============================================================
+1. **系统三层结构**：
+   - SaaS平台（SAAS_ADMIN）：授权商家，管理所有商家
+   - 商家后台（FACTORY_ADMIN）：管理多个门店，有总仓，独立控制台和侧边栏
+   - 门店后台（MANAGER/STAFF等）：管理单门店业务，登录后进入门店大屏
+
+2. **商家后台（FACTORY_ADMIN）规范**：
+   - 登录后必须跳转到 /merchant/dashboard（商家控制台），不能跳转到门店大屏
+   - 侧边栏必须是商家后台独立菜单：控制台、总仓出库、额度管理、门店采购、生产ERP、系统设置（含门店管理）
+   - 独立的"总仓出库"功能：/merchant/warehouse/outbound，可选择出库到哪个门店
+   - 每个门店就是一个仓库，新创建的门店就是一个仓库
+   - 商家后台是独立的，跟门店后台没有关系，不能混入门店后台菜单
+
+3. **门店后台（MANAGER/STAFF）规范**：
+   - 登录后跳转到 /merchant/stores/{id}/fullscreen（门店大屏）
+   - 侧边栏是门店业务菜单：交易管理、会员管理、试戴管理、商品管理、进销存管理等
+   - 进销存管理下有"待确认入库"菜单：/merchant/inventory/transfers?direction=inbound
+   - 门店确认入库后自动增加本店库存，库存日志自动记录
+   - 原来的入库管理/出库管理保持不变
+
+4. **Thymeleaf模板开发规范（重要踩坑记录）**：
+   - 模板中使用实体字段前，必须先确认实体类中的字段名，不能凭猜测
+   - 例如：SpectacleOrder实体中是 consumerName，不是 customerName
+   - 金额表达式：`th:text="${'¥' + (o.totalAmount != null ? o.totalAmount : 0)}"`，不能在${}内嵌套${}
+   - 日期格式化：LocalDateTime类型使用 `#temporals.format(o.createdAt, 'MM-dd HH:mm')`
+   - 模板渲染异常会导致页面被截断（无</html>结束标签），浏览器报ERR_HTTP2_PROTOCOL_ERROR
+   - 排查方法：用curl获取页面内容，检查是否有</html>结束标签；查看服务器日志中的Thymeleaf异常
+
+5. **编译部署规范**：
+   - 必须整个项目 mvn -P prod "-Dmaven.test.skip=true" package，不能只-pl单模块
+   - 部署后必须验证：HTTP 200 + 页面有</html>结束标签 + 浏览器实际加载成功
+   - 服务重启后session失效，需要重新登录测试
+
+

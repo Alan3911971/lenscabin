@@ -21,16 +21,9 @@ public class MerchantHomeController {
     @GetMapping("")
     public String rootRedirect(jakarta.servlet.http.HttpSession session) {
         if (session.getAttribute("merchantUser") != null) {
-            // 默认进全渠道运营控制大屏: FACTORY_ADMIN 取首家门店; 门店员工取所属门店
+            // FACTORY_ADMIN 进商家后台控制台; 门店员工进所属门店大屏
             String role = (String) session.getAttribute("merchantRole");
             if ("FACTORY_ADMIN".equals(role)) {
-                Long factoryId = MerchantSessionUtils.currentFactoryId();
-                if (factoryId != null) {
-                    List<Store> stores = storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId);
-                    if (stores != null && !stores.isEmpty()) {
-                        return "redirect:/merchant/stores/" + stores.get(0).getId() + "/fullscreen";
-                    }
-                }
                 return "redirect:/merchant/dashboard";
             } else {
                 Long sid = (Long) session.getAttribute("storeId");
@@ -160,7 +153,7 @@ public class MerchantHomeController {
         model.addAttribute("totalStock", totalStock);
         model.addAttribute("quotingCount", quotingCount);
         model.addAttribute("inProductionCount", inProductionCount);
-        model.addAttribute("pageTitle", "控制台");
-        return "dashboard";
+        model.addAttribute("pageTitle", "商家控制台");
+        return "merchant-dashboard";
     }
 }

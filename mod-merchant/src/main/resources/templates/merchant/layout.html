@@ -11,8 +11,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&display=swap" rel="stylesheet">
-    <!-- 前端监控系统 -->
-    <script th:src="@{/static/js/monitor.js}" defer></script>
+    <!-- 前端监控系统（临时禁用排查） -->
+    <!-- <script th:src="@{/static/js/monitor.js}" defer></script> -->
 </head>
 <body>
 <!-- ===== 侧边栏 fragment ===== -->
@@ -28,7 +28,7 @@
         </div>
         <nav>
             <!-- 门店后台 + 商家后台：店长/店员/配镜师/导购/商家管理员都能看到完整业务菜单 -->
-            <div th:if="${session.merchantRole == 'MANAGER' or session.merchantRole == 'STAFF' or session.merchantRole == 'OPTICIAN' or session.merchantRole == 'GUIDE' or session.merchantRole == 'FACTORY_ADMIN' or session.merchantRole == null}">
+            <div th:if="${session.merchantRole == 'MANAGER' or session.merchantRole == 'STAFF' or session.merchantRole == 'OPTICIAN' or session.merchantRole == 'GUIDE'}">
                 <div class="menu-group">
                     <a class="nav-link nav-link-top" th:href="@{/merchant/stores/{id}/fullscreen(id=${session.storeId})}" title="全渠道运营控制大屏">
                         <i class="fas fa-expand me-2"></i><span>全渠道运营控制大屏</span>
@@ -81,7 +81,7 @@
                         <a class="nav-link" th:href="@{/merchant/inventory/outbounds}"><i class="fas fa-truck-loading me-2"></i><span>出库管理</span></a>
                         <a class="nav-link" th:href="@{/merchant/inventory/stocktakes}"><i class="fas fa-clipboard-check me-2"></i><span>盘点管理</span></a>
                         <a class="nav-link" th:href="@{/merchant/inventory/overview}"><i class="fas fa-boxes me-2"></i><span>库存总览</span></a>
-                        <a class="nav-link" th:href="@{/merchant/inventory/transfers}"><i class="fas fa-exchange-alt me-2"></i><span>库存调拨</span></a>
+                        <a class="nav-link" th:href="@{/merchant/inventory/transfers(direction='inbound')}"><i class="fas fa-clipboard-check me-2"></i><span>待确认入库</span></a>
                     </div>
                 </div>
                 <div class="menu-group">
@@ -126,26 +126,14 @@
                         <a class="nav-link" th:href="@{/merchant/distributes}"><i class="fas fa-sitemap me-2"></i><span>分发管理</span></a>
                     </div>
                 </div>
-                <div class="menu-group">
-                    <a class="nav-link" th:href="@{/merchant/ai/workbench}"><i class="fas fa-robot me-2"></i><span>AI 工作台</span></a>
-                </div>
-                <div class="menu-group">
-                    <button type="button" class="menu-toggle"><span><i class="fas fa-cog me-2"></i>系统设置</span><i class="fas fa-chevron-down"></i></button>
-                    <div class="menu-sub">
-                        <a class="nav-link" th:href="@{/merchant/staff}"><i class="fas fa-user-tie me-2"></i><span>员工管理</span></a>
-                        <a class="nav-link" th:href="@{/merchant/roles}"><i class="fas fa-user-shield me-2"></i><span>角色权限管理</span></a>
-                        <a class="nav-link" th:href="@{/merchant/shipping-zones}"><i class="fas fa-store me-2"></i><span>门店管理</span></a>
-                        <a class="nav-link" th:href="@{/merchant/devices}"><i class="fas fa-tablet-alt me-2"></i><span>设备管理</span></a>
-                        <a class="nav-link" th:href="@{/merchant/dict-config}"><i class="fas fa-book me-2"></i><span>字典配置</span></a>
-                        <a class="nav-link" th:href="@{/merchant/sys-logs}"><i class="fas fa-sliders-h me-2"></i><span>系统参数</span></a>
-                        <a class="nav-link" th:href="@{/merchant/monitor}"><i class="fas fa-bug me-2"></i><span>监控日志</span></a>
-                    </div>
-                </div>
             </div>
             <!-- 商家后台特有：额度管理、门店采购、生产ERP -->
             <div th:if="${session.merchantRole == 'FACTORY_ADMIN' or session.merchantRole == null}">
                 <div class="menu-group">
                     <a class="nav-link" th:href="@{/merchant/dashboard}"><i class="fas fa-tachometer-alt me-2"></i><span>控制台</span></a>
+                </div>
+                <div class="menu-group">
+                    <a class="nav-link" th:href="@{/merchant/warehouse/outbound}"><i class="fas fa-truck-loading me-2"></i><span>总仓出库</span></a>
                 </div>
                 <div class="menu-group">
                     <button type="button" class="menu-toggle"><span><i class="fas fa-coins me-2"></i>额度管理</span><i class="fas fa-chevron-down"></i></button>
@@ -176,6 +164,21 @@
                         <a class="nav-link" th:href="@{/merchant/erp/wages}"><i class="fas fa-money-bill me-2"></i><span>计件工资</span></a>
                         <a class="nav-link" th:href="@{/merchant/erp/analytics}"><i class="fas fa-chart-bar me-2"></i><span>数据分析</span></a>
                         <a class="nav-link" th:href="@{/merchant/erp/agent}"><i class="fas fa-robot me-2"></i><span>AI助手</span></a>
+                    </div>
+                </div>
+            </div>
+            <!-- 通用：系统设置（门店后台和商家后台都可见） -->
+            <div th:if="${session.merchantRole == 'MANAGER' or session.merchantRole == 'STAFF' or session.merchantRole == 'OPTICIAN' or session.merchantRole == 'GUIDE' or session.merchantRole == 'FACTORY_ADMIN'}">
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-cog me-2"></i>系统设置</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" th:href="@{/merchant/staff}"><i class="fas fa-user-tie me-2"></i><span>员工管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/roles}"><i class="fas fa-user-shield me-2"></i><span>角色权限管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/shipping-zones}"><i class="fas fa-store me-2"></i><span>门店管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/devices}"><i class="fas fa-tablet-alt me-2"></i><span>设备管理</span></a>
+                        <a class="nav-link" th:href="@{/merchant/dict-config}"><i class="fas fa-book me-2"></i><span>字典配置</span></a>
+                        <a class="nav-link" th:href="@{/merchant/sys-logs}"><i class="fas fa-sliders-h me-2"></i><span>系统参数</span></a>
+                        <a class="nav-link" th:href="@{/merchant/monitor}"><i class="fas fa-bug me-2"></i><span>监控日志</span></a>
                     </div>
                 </div>
             </div>

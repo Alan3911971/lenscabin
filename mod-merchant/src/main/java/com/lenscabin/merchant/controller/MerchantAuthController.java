@@ -63,17 +63,10 @@ public class MerchantAuthController {
 
     @GetMapping("/login")
     public String loginPage(HttpServletRequest request, HttpSession session, Model model) {
-        // 已登录: 默认进全渠道运营控制大屏(FACTORY_ADMIN 取首家门店; 门店员工取所属门店)
+        // 已登录: FACTORY_ADMIN 进商家后台控制台; 门店员工进所属门店大屏
         if (session.getAttribute("merchantUser") != null) {
             String role = (String) session.getAttribute("merchantRole");
             if ("FACTORY_ADMIN".equals(role)) {
-                Long fid = (Long) session.getAttribute("factoryId");
-                if (fid != null) {
-                    List<Store> stores = storeRepository.findByFactoryIdOrderByStoreNameAsc(fid);
-                    if (stores != null && !stores.isEmpty()) {
-                        return "redirect:/merchant/stores/" + stores.get(0).getId() + "/fullscreen";
-                    }
-                }
                 return "redirect:/merchant/dashboard";
             } else {
                 Long sid = (Long) session.getAttribute("storeId");
@@ -234,12 +227,8 @@ public class MerchantAuthController {
             AuditLogger.audit(AuditLogger.Module.MERCHANT, "user.login", userId, username,
                     AuditLogger.Result.SUCCESS, null, "user", String.valueOf(userId),
                     (int) (System.currentTimeMillis() - startMs), null);
-            // 按角色分流: FACTORY_ADMIN 默认进全渠道运营控制大屏(商家旗下第一家门店); 门店员工进所属门店大屏; 无门店回退 dashboard
+            // 按角色分流: FACTORY_ADMIN 进商家后台控制台; 门店员工进所属门店大屏
             if ("FACTORY_ADMIN".equals(role)) {
-                List<Store> stores = storeRepository.findByFactoryIdOrderByStoreNameAsc(realFactoryId);
-                if (stores != null && !stores.isEmpty()) {
-                    return "redirect:/merchant/stores/" + stores.get(0).getId() + "/fullscreen";
-                }
                 return "redirect:/merchant/dashboard";
             } else {
                 return "redirect:/merchant/stores/" + storeId + "/fullscreen";

@@ -1149,3 +1149,29 @@ P61 【裂变订单详情页marketing标签页不渲染】订单ID=12，marketin
 根因：order-detail.html第350-352行使用了连续的Elvis运算符${order.receiverName} ?:  ?: '-'，Thymeleaf 3.1不支持连续?:，导致整个模板解析失败（TemplateProcessingException: Could not parse as expression），页面返回错误页但HTTP 200。
 修复：将所有连续?:改为嵌套三元运算符${a != null} ?  : ( ?  : '-')；同时清理模板中残留的旧裂变内容（活动编号/活动ID重复行）；添加FissionMemberRepository.findByUserId方法；修改MerchantOrderController查询逻辑支持按orderNo和userId两种方式关联裂变会员；添加无关联裂变会员时的提示信息。
 代码位置：mod-merchant/templates/merchant/order-detail.html（第350-352、410行）、mod-common/repository/FissionMemberRepository.java、mod-merchant/controller/MerchantOrderController.java（第246-265行）。
+
+------------------------------------------------------------
+P62 【商家后台dashboard页面加载失败ERR_HTTP2_PROTOCOL_ERROR】商家控制台页面在浏览器中一直loading，报ERR_HTTP2_PROTOCOL_ERROR，但curl测试服务器端返回HTTP 200。
+根因：两个Thymeleaf模板渲染错误导致页面被截断（无</html>结束标签），浏览器无法解析HTTP2响应：
+  1. 金额表达式语法错误：`th:text="'¥' + (${o.totalAmount != null ? o.totalAmount : 0})"`，${}内嵌套了${}，Thymeleaf解析失败
+  2. 实体字段名错误：模板中使用`o.customerName`，但SpectacleOrder实体中字段名为`consumerName`（第25行），导致SpEL解析异常
+修复：
+  1. 金额表达式改为：`th:text="${'¥' + (o.totalAmount != null ? o.totalAmount : 0)}"`
+  2. customerName改为consumerName
+排查方法（重要）：
+  - 用curl获取页面完整内容，检查是否有</html>和</body>结束标签
+  - 查看服务器日志journalctl，搜索Thymeleaf/TemplateProcessingException/SpEL
+  - 服务器日志会显示HttpMessageNotWritableException: No converter for [class java.util.LinkedHashMap]，这是异常处理器本身也失败了，根本原因是模板渲染异常
+代码位置：mod-merchant/templates/merchant/merchant-dashboard.html（第150-151行）
+
+P63 【商家后台与门店后台侧边栏混淆】FACTORY_ADMIN登录后跳转到门店大屏，侧边栏显示门店业务菜单，不是商家后台独立菜单。
+根因：
+  1. MerchantAuthController登录跳转逻辑没有区分角色，FACTORY_ADMIN也跳转到门店大屏
+  2. layout.html侧边栏菜单没有按角色严格区分，商家后台和门店后台共用菜单
+修复：
+  1. MerchantAuthController：FACTORY_ADMIN登录跳转到/merchant/dashboard
+  2. layout.html：门店后台菜单条件去掉FACTORY_ADMIN；商家后台特有菜单添加总仓出库；系统设置移到通用区域
+  3. 新建merchant-dashboard.html：带侧边栏的商家控制台，含统计卡片、快捷入口、最近订单、门店列表
+  4. 新建MerchantWarehouseController：商家后台独立总仓出库（/merchant/warehouse/outbound）
+  5. 门店后台进销存管理下添加"待确认入库"菜单（/merchant/inventory/transfers?direction=inbound）
+代码位置：mod-merchant/controller/MerchantAuthController.java、mod-merchant/controller/MerchantHomeController.java、mod-merchant/controller/MerchantWarehouseController.java、mod-merchant/templates/merchant/layout.html、mod-merchant/templates/merchant/merchant-dashboard.html、mod-merchant/templates/merchant/warehouse-outbound*.html

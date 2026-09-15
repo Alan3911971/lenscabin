@@ -259,4 +259,9 @@ public class TransferService {
     public List<TransferOrder> getInboundTransfers(Long storeId) {
         return transferRepo.findByToStoreIdOrderByCreatedAtDesc(storeId);
     }
+
+    /** 查询所有调拨单（商家后台） */
+    public List<TransferOrder> getAllTransfers() {
+        return transferRepo.findAllByOrderByCreatedAtDesc();
+    }
 }

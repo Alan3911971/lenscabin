@@ -23,4 +23,7 @@ public interface TransferOrderRepository extends JpaRepository<TransferOrder, Lo
 
     /** 根据调拨单号查询 */
     TransferOrder findByTransferNo(String transferNo);
+
+    /** 查询所有调拨单（商家后台） */
+    List<TransferOrder> findAllByOrderByCreatedAtDesc();
 }
