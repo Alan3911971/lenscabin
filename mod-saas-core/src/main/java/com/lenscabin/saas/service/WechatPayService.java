@@ -60,13 +60,31 @@ public class WechatPayService {
                 return null;
             }
 
-            logger.info("创建Native支付订单，订单号：{}，金额：{}分", orderNo, amount);
+            logger.info("创建Native支付订单，订单号：{}，金额：{}分，商户号：{}", orderNo, amount, config.getMchId());
+            logger.info("微信支付配置：apiPrivateKey长度={}，apiCert长度={}，apiV3Key长度={}",
+                    config.getApiPrivateKey() != null ? config.getApiPrivateKey().length() : 0,
+                    config.getApiCert() != null ? config.getApiCert().length() : 0,
+                    config.getApiV3Key() != null ? config.getApiV3Key().length() : 0);
 
             // 构建微信支付配置
+            PrivateKey privateKey = getPrivateKey(config.getApiPrivateKey());
+            if (privateKey == null) {
+                logger.error("从商户API私钥中提取PrivateKey对象失败");
+                return null;
+            }
+
+            String merchantSerialNumber = getMerchantSerialNumber(config.getApiCert());
+            if (merchantSerialNumber == null) {
+                logger.error("从商户API证书中提取商户序列号失败");
+                return null;
+            }
+
+            logger.info("商户序列号：{}", merchantSerialNumber);
+
             Config payConfig = new RSAAutoCertificateConfig.Builder()
                     .merchantId(config.getMchId())
-                    .privateKey(getPrivateKey(config.getApiPrivateKey()))
-                    .merchantSerialNumber(getMerchantSerialNumber(config.getApiCert()))
+                    .privateKey(privateKey)
+                    .merchantSerialNumber(merchantSerialNumber)
                     .apiV3Key(config.getApiV3Key())
                     .build();
 
@@ -84,6 +102,9 @@ public class WechatPayService {
             payAmount.setCurrency("CNY");
             request.setAmount(payAmount);
 
+            logger.info("调用微信支付统一下单接口，请求参数：outTradeNo={}, description={}, notifyUrl={}, amount={}",
+                    orderNo, description, notifyUrl, amount);
+
             // 调用统一下单接口
             PrepayResponse response = nativePayService.prepay(request);
 
@@ -92,6 +113,10 @@ public class WechatPayService {
             return response.getCodeUrl();
         } catch (Exception e) {
             logger.error("创建Native支付订单失败，订单号：{}", orderNo, e);
+            logger.error("异常类型：{}，异常信息：{}", e.getClass().getName(), e.getMessage());
+            if (e.getCause() != null) {
+                logger.error("根本原因：{}，根本原因信息：{}", e.getCause().getClass().getName(), e.getCause().getMessage());
+            }
             return null;
         }
     }

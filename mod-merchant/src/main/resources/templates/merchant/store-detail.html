@@ -58,31 +58,97 @@ function showPaymentModal() {
     var totalPrice = (amount * price).toFixed(2);
     var productName = quotaType === 'TRYON' ? ('AI试戴额度 - ' + amount + '次') : ('模型Token - ' + amount + 'token');
     var storeId = document.querySelector('input[name=storeId]').value;
-    var orderNo = 'FACTORY_' + storeId + '_' + Date.now();
 
-    document.getElementById('paymentOrderNo').textContent = orderNo;
     document.getElementById('paymentProductName').textContent = productName;
     document.getElementById('paymentAmount').textContent = '¥' + totalPrice;
-
     document.getElementById('paymentModal').style.display = 'flex';
 
-    // 生成二维码
-    if (qrcode) {
-        document.getElementById('qrcode').innerHTML = '';
-    }
-    qrcode = new QRCode(document.getElementById('qrcode'), {
-        text: 'weixin://wxpay/bizpayurl?pr=' + orderNo,
-        width: 200,
-        height: 200,
-        colorDark: '#000000',
-        colorLight: '#ffffff',
-        correctLevel: QRCode.CorrectLevel.H
+    // 显示加载状态
+    var statusEl = document.getElementById('paymentStatus');
+    statusEl.style.display = 'block';
+    statusEl.className = 'alert alert-warning';
+    statusEl.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>正在生成支付二维码...';
+
+    // 调用真实的微信支付API生成支付二维码
+    fetch('/merchant/wechat-pay/create-native-order', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: 'storeId=' + storeId + '&amount=' + totalPrice + '&quantity=' + amount
+    })
+    .then(function(response) { return response.json(); })
+    .then(function(data) {
+        if (data.success && data.codeUrl) {
+            // 显示订单号
+            document.getElementById('paymentOrderNo').textContent = data.orderNo;
+
+            // 生成真实的支付二维码
+            if (qrcode) {
+                document.getElementById('qrcode').innerHTML = '';
+            }
+            qrcode = new QRCode(document.getElementById('qrcode'), {
+                text: data.codeUrl,
+                width: 200,
+                height: 200,
+                colorDark: '#000000',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.H
+            });
+
+            // 隐藏加载状态
+            statusEl.style.display = 'none';
+
+            // 开始倒计时
+            startCountdown(15 * 60);
+
+            // 开始轮询支付状态
+            startPaymentPolling(data.orderNo);
+        } else {
+            statusEl.className = 'alert alert-danger';
+            statusEl.innerHTML = '<i class="fas fa-times-circle me-1"></i>生成支付二维码失败：' + (data.message || '未知错误');
+        }
+    })
+    .catch(function(error) {
+        statusEl.className = 'alert alert-danger';
+        statusEl.innerHTML = '<i class="fas fa-times-circle me-1"></i>生成支付二维码失败：' + error.message;
     });
 
-    // 开始倒计时
-    startCountdown(15 * 60);
-
     return false;
+}
+
+var paymentPollingTimer = null;
+
+function startPaymentPolling(orderNo) {
+    if (paymentPollingTimer) {
+        clearInterval(paymentPollingTimer);
+    }
+
+    paymentPollingTimer = setInterval(function() {
+        fetch('/merchant/wechat-pay/query-order/' + orderNo)
+        .then(function(response) { return response.json(); })
+        .then(function(data) {
+            if (data.success && data.paymentStatus === 'PAID') {
+                // 支付成功
+                clearInterval(paymentPollingTimer);
+                if (countdownTimer) {
+                    clearInterval(countdownTimer);
+                }
+
+                var statusEl = document.getElementById('paymentStatus');
+                statusEl.style.display = 'block';
+                statusEl.className = 'alert alert-success';
+                statusEl.innerHTML = '<i class="fas fa-check-circle me-1"></i>支付成功！额度已自动到账，正在刷新页面...';
+
+                setTimeout(function() {
+                    location.reload();
+                }, 1500);
+            }
+        })
+        .catch(function(error) {
+            console.error('查询支付状态失败：', error);
+        });
+    }, 3000);
 }
 
 function closePaymentModal() {
@@ -90,6 +156,10 @@ function closePaymentModal() {
     if (countdownTimer) {
         clearInterval(countdownTimer);
         countdownTimer = null;
+    }
+    if (paymentPollingTimer) {
+        clearInterval(paymentPollingTimer);
+        paymentPollingTimer = null;
     }
 }
 

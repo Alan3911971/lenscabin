@@ -41,7 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * - 签名生成/验证
  * - 回调处理
  */
-@Service
+@Service("siteWechatPayService")
 public class WechatPayService {
     private static final Logger log = LoggerFactory.getLogger(WechatPayService.class);
     private static final String WX_API = "https://api.mch.weixin.qq.com";

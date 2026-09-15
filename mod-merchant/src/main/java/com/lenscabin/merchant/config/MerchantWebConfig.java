@@ -18,6 +18,7 @@ public class MerchantWebConfig implements WebMvcConfigurer {
                 .excludePathPatterns(
                 "/merchant/login", "/merchant/merchant.css", "/merchant/merchant/**",
                 "/merchant/css/**", "/merchant/js/**",
+                "/merchant/wechat-pay/**",
                 "/static/**", "/favicon.ico");
     }
 

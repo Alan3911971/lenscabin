@@ -1120,3 +1120,26 @@ P59 【PowerShell中$(...)变量替换在本地执行】
 根因：PowerShell中$(...)是子表达式运算符，会在本地执行并替换结果。
 修复：将需要在远程执行的命令全部写入服务器端脚本，或使用单引号包裹避免本地解析。
 代码位置：SSH远程命令执行规范
+
+## P60: 库存调拨功能开发踩坑（2026-09-15）
+
+### 问题1：库存表用错
+- **现象**：调拨单创建失败，报错"调出门店库存中不存在"
+- **根因**：TransferService最初使用 StoreProductRepository（lc_store_product表），但该表为空
+- **正确表**：系统实际使用 StoreFrameInventoryRepository（lc_store_frame_inventory表）管理镜架库存
+- **解决**：将TransferService中的StoreProductRepository替换为StoreFrameInventoryRepository，库存字段从availableStock/totalStock改为quantity
+
+### 问题2：Windows jar文件锁定
+- **现象**：mvn package失败，报错"Unable to rename ...jar to ...jar.original"
+- **根因**：旧的jar文件被Java进程占用或Windows文件锁定
+- **解决**：先删除target目录中的旧jar文件，再重新编译
+
+### 问题3：8090端口被旧进程占用
+- **现象**：服务启动失败，报错"Port 8090 was already in use"
+- **根因**：systemctl stop后旧的java进程没有完全退出
+- **解决**：使用 fuser -k 8090/tcp 杀掉占用端口的进程，再启动服务
+
+### 问题4：浏览器表单JS错误
+- **现象**：点击提交按钮无反应，表单未提交
+- **根因**：页面有"Uncaught SyntaxError: Unexpected token '<'"错误，导致JS事件监听器未绑定
+- **解决**：使用JavaScript直接设置表单值并调用form.submit()提交

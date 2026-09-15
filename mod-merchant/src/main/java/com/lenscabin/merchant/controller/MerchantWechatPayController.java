@@ -46,30 +46,38 @@ public class MerchantWechatPayController {
             @RequestParam Integer quantity) {
         Map<String, Object> result = new HashMap<>();
         try {
-            logger.info("创建Native支付订单，门店ID：{}，金额：{}元，数量：{}", storeId, amount, quantity);
+            logger.info("收到创建Native支付订单请求，门店ID：{}，金额：{}元，数量：{}", storeId, amount, quantity);
 
             // 生成订单号
             String orderNo = "LC" + System.currentTimeMillis() + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+            logger.info("生成订单号：{}", orderNo);
 
             // 计算金额（分）
             int amountFen = (int) (amount * 100);
+            logger.info("计算金额（分）：{}", amountFen);
 
             // 商品描述
             String description = "AI试戴额充值" + quantity + "次";
+            logger.info("商品描述：{}", description);
 
             // 回调地址
             String notifyUrl = "https://saas.lenscabin.com/api/wechat-pay/callback";
+            logger.info("回调地址：{}", notifyUrl);
 
             // 调用微信支付API创建Native支付订单
+            logger.info("开始调用微信支付API创建Native支付订单");
             String codeUrl = wechatPayService.createNativePayOrder(orderNo, description, amountFen, notifyUrl);
+            logger.info("微信支付API返回结果：codeUrl={}", codeUrl);
 
             if (codeUrl == null) {
+                logger.error("微信支付API返回codeUrl为null，创建支付订单失败");
                 result.put("success", false);
                 result.put("message", "创建支付订单失败");
                 return result;
             }
 
             // 保存购买记录
+            logger.info("开始保存购买记录");
             StoreQuotaPurchase purchase = new StoreQuotaPurchase();
             purchase.setStoreId(storeId);
             purchase.setFactoryId(1L); // 默认为第一个商家
@@ -81,6 +89,7 @@ public class MerchantWechatPayController {
             purchase.setPaymentMethod("WECHAT");
             purchase.setRemark("微信支付订单号：" + orderNo);
             storeQuotaPurchaseRepository.save(purchase);
+            logger.info("购买记录保存成功，购买记录ID：{}", purchase.getId());
 
             result.put("success", true);
             result.put("orderNo", orderNo);
@@ -91,7 +100,11 @@ public class MerchantWechatPayController {
             logger.info("Native支付订单创建成功，订单号：{}，code_url：{}", orderNo, codeUrl);
 
         } catch (Exception e) {
-            logger.error("创建Native支付订单失败", e);
+            logger.error("创建Native支付订单失败，门店ID：{}，金额：{}元，数量：{}", storeId, amount, quantity, e);
+            logger.error("异常类型：{}，异常信息：{}", e.getClass().getName(), e.getMessage());
+            if (e.getCause() != null) {
+                logger.error("根本原因：{}，根本原因信息：{}", e.getCause().getClass().getName(), e.getCause().getMessage());
+            }
             result.put("success", false);
             result.put("message", "创建支付订单失败：" + e.getMessage());
         }
