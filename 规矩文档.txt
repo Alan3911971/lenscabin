@@ -388,26 +388,93 @@
 ============================================================
 【2026-09-16 新增规矩】商家后台与门店后台分离规范（强制执行）
 ============================================================
-1. **系统三层结构**：
-   - SaaS平台（SAAS_ADMIN）：授权商家，管理所有商家
-   - 商家后台（FACTORY_ADMIN）：管理多个门店，有总仓，独立控制台和侧边栏
-   - 门店后台（MANAGER/STAFF等）：管理单门店业务，登录后进入门店大屏
 
-2. **商家后台（FACTORY_ADMIN）规范**：
-   - 登录后必须跳转到 /merchant/dashboard（商家控制台），不能跳转到门店大屏
-   - 侧边栏必须是商家后台独立菜单：控制台、总仓出库、额度管理、门店采购、生产ERP、系统设置（含门店管理）
-   - 独立的"总仓出库"功能：/merchant/warehouse/outbound，可选择出库到哪个门店
-   - 每个门店就是一个仓库，新创建的门店就是一个仓库
-   - 商家后台是独立的，跟门店后台没有关系，不能混入门店后台菜单
+⚠️ **重要：三个后台是独立的，不能混用，不能瞎改！**
 
-3. **门店后台（MANAGER/STAFF）规范**：
-   - 登录后跳转到 /merchant/stores/{id}/fullscreen（门店大屏）
-   - 侧边栏是门店业务菜单：交易管理、会员管理、试戴管理、商品管理、进销存管理等
-   - 进销存管理下有"待确认入库"菜单：/merchant/inventory/transfers?direction=inbound
-   - 门店确认入库后自动增加本店库存，库存日志自动记录
-   - 原来的入库管理/出库管理保持不变
+### 一、三个后台的完整定义（必须严格区分）
 
-4. **Thymeleaf模板开发规范（重要踩坑记录）**：
+| 后台名称 | 角色 | 模块 | 登录地址 | 登录后跳转 | 用途说明 |
+|---------|------|------|---------|-----------|---------|
+| **SaaS后台** | SAAS_ADMIN | mod-admin | saas.lenscabin.com | /admin/saas/factories | 软件公司后台，授权和管理所有商家 |
+| **商家后台** | FACTORY_ADMIN | mod-merchant | sj.lenscabin.com/merchant/login | /merchant/dashboard | 商家管理多个门店，有总仓，独立控制台 |
+| **门店后台** | MANAGER/STAFF/OPTICIAN/GUIDE | mod-merchant | sj.lenscabin.com/merchant/login | /merchant/stores/{id}/fullscreen | 单门店业务管理，登录后进入门店大屏 |
+
+### 二、SaaS后台（SAAS_ADMIN）- 不能动！
+
+- **模块**：mod-admin（独立模块，与mod-merchant分开）
+- **登录地址**：saas.lenscabin.com
+- **路由前缀**：/admin/saas/*、/admin/sites/*
+- **核心Controller**：
+  - SaasAdminController.java（商家管理：/admin/saas/factories）
+  - SaasConfigController.java（配置管理：/admin/saas/config）
+  - AdminHomeController.java（登录和首页）
+- **权限拦截**：AdminAuthInterceptor.java（SAAS_ADMIN_ROLES = SAAS_ADMIN, ADMIN）
+- **说明**：这是软件公司的总后台，用来开通和管理商家账号，**商家后台和门店后台的开发不能修改这个模块**
+
+### 三、商家后台（FACTORY_ADMIN）- 独立控制台，不能混入门店后台菜单！
+
+- **模块**：mod-merchant
+- **登录地址**：sj.lenscabin.com/merchant/login
+- **登录后跳转**：/merchant/dashboard（商家控制台，**不是门店大屏**）
+- **核心Controller**：
+  - MerchantAuthController.java（登录认证，按角色分流）
+  - MerchantHomeController.java（/merchant/dashboard 商家控制台）
+  - MerchantStoreController.java（/merchant/stores 门店管理列表）
+  - MerchantWarehouseController.java（/merchant/warehouse/outbound 总仓出库）
+  - MerchantQuotaController.java（额度管理）
+  - MerchantPurchaseController.java（门店采购）
+  - MerchantErpController.java（生产ERP）
+- **核心模板文件**：
+  - merchant-dashboard.html（商家控制台首页，**独立页面，不能用门店大屏**）
+  - layout.html（侧边栏，**必须按角色区分菜单**）
+  - stores.html（门店管理列表）
+  - warehouse-outbound.html（总仓出库列表）
+  - warehouse-outbound-create.html（创建出库单）
+  - warehouse-outbound-detail.html（出库单详情）
+- **侧边栏菜单（必须是这些，不能混入门店后台菜单）**：
+  控制台、总仓出库、额度管理、向SaaS采购、采购记录、门店定价、门店购买、门店采购、采购看板、付款管理、生产ERP、客户管理、数据分析、AI助手、系统设置（含门店管理）
+- **测试账号**：admin / admin123（lc_user表，id=8，role=FACTORY_ADMIN）
+- **重要约束**：
+  - 商家后台是独立的，跟门店后台没有关系
+  - 不能把门店后台的菜单（交易管理、会员管理、试戴管理等）放到商家后台
+  - 门店管理菜单链接必须是 /merchant/stores，**不能是 /merchant/shipping-zones（运费模板）**
+
+### 四、门店后台（MANAGER/STAFF/OPTICIAN/GUIDE）- 门店业务，不能混入商家后台菜单！
+
+- **模块**：mod-merchant
+- **登录地址**：sj.lenscabin.com/merchant/login
+- **登录后跳转**：/merchant/stores/{id}/fullscreen（门店大屏，**不是商家控制台**）
+- **核心Controller**：
+  - MerchantAuthController.java（登录认证，按角色分流）
+  - MerchantStoreController.java（/merchant/stores/{id} 门店详情、/merchant/stores/{id}/fullscreen 门店大屏）
+  - MerchantOrderController.java（订单管理）
+  - MerchantTransferController.java（/merchant/inventory/transfers 库存调拨/待确认入库）
+  - MerchantInboundController.java（入库管理）
+  - MerchantOutboundController.java（出库管理）
+- **核心模板文件**：
+  - layout.html（侧边栏，**必须按角色区分菜单**）
+  - store-detail.html（门店详情）
+  - fullscreen.html（门店大屏）
+  - transfers.html（库存调拨/待确认入库列表）
+  - transfer-create.html（创建调拨单）
+  - transfer-detail.html（调拨单详情）
+- **侧边栏菜单（必须是这些，不能混入商家后台菜单）**：
+  全渠道运营控制大屏、交易管理（订单/加工/评论/退款）、会员管理、试戴管理、商品管理、进销存管理（入库/出库/盘点/库存总览/待确认入库）、店铺装修、营销管理、财务管理、系统设置
+- **测试账号**：sjdz / admin321（lc_store_staff表，id=1，store_id=1，role=MANAGER）
+- **重要约束**：
+  - 门店后台登录后必须进入门店大屏，不能进入商家控制台
+  - 进销存管理下必须有"待确认入库"菜单：/merchant/inventory/transfers?direction=inbound
+  - 原来的入库管理/出库管理保持不变
+
+### 五、layout.html侧边栏菜单区分规则（强制执行）
+
+- layout.html是商家后台和门店后台共用的模板，**必须按角色严格区分菜单**
+- FACTORY_ADMIN只能看到商家后台菜单，不能看到门店后台菜单
+- MANAGER/STAFF等只能看到门店后台菜单，不能看到商家后台菜单
+- 系统设置（含门店管理）对两种角色都可见
+- **修改layout.html时必须同时测试两种角色登录后的侧边栏显示是否正确**
+
+### 六、Thymeleaf模板开发规范（重要踩坑记录）
    - 模板中使用实体字段前，必须先确认实体类中的字段名，不能凭猜测
    - 例如：SpectacleOrder实体中是 consumerName，不是 customerName
    - 金额表达式：`th:text="${'¥' + (o.totalAmount != null ? o.totalAmount : 0)}"`，不能在${}内嵌套${}
