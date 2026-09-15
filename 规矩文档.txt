@@ -488,3 +488,93 @@
    - 服务重启后session失效，需要重新登录测试
 
 
+============================================================
+【2026-09-16 新增规矩】jar文件部署完整性验证规范（强制执行）
+============================================================
+
+1. **大文件上传后必须验证MD5一致性**：
+   - 上传前计算本地jar文件MD5：`(Get-FileHash "jar路径" -Algorithm MD5).Hash`
+   - 上传后计算远程jar文件MD5：`md5sum /tmp/mod-merchant.jar.new`
+   - 本地和远程MD5必须完全一致（不区分大小写），不一致说明传输损坏，必须重新上传
+   - 禁止在未验证MD5的情况下替换正式jar文件
+
+2. **部署失败后必须立即从备份恢复**：
+   - 部署前必须备份当前正式jar：`cp /opt/lenscabin/mod-merchant.jar /opt/lenscabin/mod-merchant.jar.bak_YYYYMMDD_HHMM`
+   - 部署后服务启动失败（systemctl is-active 返回 failed/activating 超过30秒），必须立即从备份恢复
+   - 恢复命令：`cp /opt/lenscabin/mod-merchant.jar.bak_YYYYMMDD_HHMM /opt/lenscabin/mod-merchant.jar && systemctl reset-failed lenscabin-merchant.service && systemctl restart lenscabin-merchant.service`
+   - 禁止在服务启动失败的情况下继续操作，必须先恢复服务
+
+3. **大文件上传推荐使用scp而非paramiko SFTP**：
+   - paramiko SFTP在传输大文件（>50MB）时，由于网络波动或服务器超时，容易在传输中途断开（EOFError）
+   - paramiko管道传输方式（channel.sendall）同样不稳定，在60MB左右容易断开
+   - 推荐使用Windows自带的scp命令：`C:\Windows\System32\OpenSSH\scp.exe -o StrictHostKeyChecking=no -i 密钥路径 -P 端口 本地文件 root@服务器:/tmp/`
+   - scp对大文件传输更稳定，且支持断点续传（如果服务器支持）
+
+4. **PowerShell命令语法注意事项**：
+   - PowerShell 5.x不支持`&&`作为语句分隔符（PowerShell 7+才支持），会报错"标记&&不是此版本中的有效语句分隔符"
+   - 需要条件执行的命令必须拆分为两次独立的Bash调用，或者使用分号`;`分隔（但分号不会在前一个命令失败时停止）
+   - PowerShell中执行mysql -e带双引号参数时，容易解析失败，推荐使用SQL文件方式：先写.sql文件，scp上传到服务器，然后`mysql -u用户 -p密码 数据库 < 文件.sql`
+   - PowerShell中`$(...)`变量替换会在本地执行，不会传递到远程SSH命令中
+
+5. **部署验证完整流程**：
+   - 第一步：本地编译成功（BUILD SUCCESS）
+   - 第二步：计算本地jar MD5
+   - 第三步：scp上传到服务器/tmp目录
+   - 第四步：计算远程jar MD5，对比一致
+   - 第五步：备份当前正式jar
+   - 第六步：替换正式jar
+   - 第七步：`systemctl reset-failed` + `systemctl restart`
+   - 第八步：等待15秒，验证`systemctl is-active`返回active
+   - 第九步：验证登录页HTTP 200
+   - 第十步：验证关键页面有`</html>`结束标签
+   - 第十一步：查看服务日志确认无异常
+   - 以上11步全部完成才算部署成功，缺一步都不算完成
+
+
+============================================================
+【2026-09-16 新增规矩】AI Agent 平台开发规范（强制执行）
+============================================================
+
+1. **模块结构**：
+   - AI Agent 代码统一放在 mod-ai-agent 模块，与 mod-merchant/mod-site-api 并列
+   - mod-merchant 依赖 mod-ai-agent，MerchantApplication 必须扫描 com.lenscabin.ai 包的 Entity 和 Repository
+   - 禁止把 AI Agent 代码散落到其他模块
+
+2. **Agent 插件框架**：
+   - 所有 Agent 必须实现 AgentPlugin 接口，继承 BaseAgentPlugin 抽象类
+   - Agent 必须硬编码边界校验（checkBoundary），禁止自动生成正式订单/直接收款/改价等操作
+   - Agent 只出草稿，写入 ai_ 前缀草稿表，禁止直接读写正式业务表
+   - 草稿必须经过 PC 后台人工审核确认后，由基座执行生效
+
+3. **数据库规范**：
+   - AI Agent 相关表全部合并到 lenscabin_com 库，表名加 ai_ 前缀
+   - 禁止单独建 lenscabin_ai 库
+   - 草稿表必须包含通用字段：store_id, factory_id, agent_type, draft_status, created_by, created_at, updated_at
+
+4. **AI 模型调用**：
+   - 统一通过 ModelRouterService（mod-saas-core）调用 AI 模型，禁止 Agent 直接调 HTTP
+   - ModelRouterService 负责：OmniRoute API 调用、配额预扣/实扣/失败退还、调用日志记录
+   - 配置统一从 lc_saas_config 表读取（ai.omniroute.api_url / model / api_key / timeout）
+   - 配额扣费复用现有 StoreQuotaModel + QuotaConsumption，禁止新建配额表
+
+5. **安全边界（双层防护）**：
+   - 第一层：Agent 插件内部硬编码边界校验（checkBoundary）
+   - 第二层：BoundaryInterceptor 网关二次拦截（全局禁止关键词/小程序拦截/权限校验）
+   - 越界请求直接拦截，不进入审批流程，写入审计日志
+
+6. **一期 Agent 优先级**：
+   - 开单辅助Agent（ORDER_ASSIST）→ 商品录入Agent → 仓管Agent → 客服Agent
+   - 必须按优先级顺序开发，禁止跳序
+
+7. **前端集成**：
+   - AI 工作台独立入口：/merchant/ai/workbench
+   - 各业务模块快捷入口：订单/商品/营销等页面的 AI 浮动按钮（后续实现）
+   - 门店后台侧边栏必须有「AI 工作台」菜单项
+
+8. **OmniRoute 配置**：
+   - API 地址：http://lingdie.com:20128/v1/chat/completions
+   - 模型：high-availability（自动负载均衡+故障转移，聚合多家模型）
+   - API Key 来源：NAS \\192.168.31.228\docker\omniroute\OmniRoute-main\data\storage.sqlite，api_keys 表，选择 cc-connect-full（权限最完整）
+   - 禁止把 API Key 硬编码到代码中，必须从数据库配置读取
+
+

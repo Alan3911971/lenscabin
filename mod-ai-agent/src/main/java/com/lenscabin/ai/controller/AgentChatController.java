@@ -3,6 +3,8 @@ package com.lenscabin.ai.controller;
 import com.lenscabin.ai.core.AgentRequest;
 import com.lenscabin.ai.core.AgentResponse;
 import com.lenscabin.ai.core.AgentRouter;
+import com.lenscabin.ai.core.AgentPlugin;
+import com.lenscabin.ai.core.AgentPluginRegistry;
 import com.lenscabin.ai.core.ChatMessage;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -30,10 +32,12 @@ public class AgentChatController {
     private static final Logger log = LoggerFactory.getLogger(AgentChatController.class);
 
     private final AgentRouter agentRouter;
+    private final AgentPluginRegistry pluginRegistry;
 
     @Autowired
-    public AgentChatController(AgentRouter agentRouter) {
+    public AgentChatController(AgentRouter agentRouter, AgentPluginRegistry pluginRegistry) {
         this.agentRouter = agentRouter;
+        this.pluginRegistry = pluginRegistry;
     }
 
     /**
@@ -141,9 +145,19 @@ public class AgentChatController {
     @GetMapping("/agents")
     public ResponseEntity<Map<String, Object>> getAgents(HttpServletRequest request) {
         Map<String, Object> result = new HashMap<>();
-        // TODO: 返回已注册的 Agent 列表
+        List<Map<String, Object>> agents = new ArrayList<>();
+        for (AgentPlugin plugin : pluginRegistry.getAllPlugins()) {
+            Map<String, Object> agentInfo = new HashMap<>();
+            agentInfo.put("type", plugin.getAgentType());
+            agentInfo.put("name", plugin.getAgentName());
+            agentInfo.put("description", plugin.getDescription());
+            agentInfo.put("capabilities", plugin.getAllowedCapabilities());
+            agentInfo.put("draftTable", plugin.getDraftTableName());
+            agents.add(agentInfo);
+        }
         result.put("success", true);
-        result.put("agents", new ArrayList<>());
+        result.put("agents", agents);
+        result.put("total", agents.size());
         return ResponseEntity.ok(result);
     }
 

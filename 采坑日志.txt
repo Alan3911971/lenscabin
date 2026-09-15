@@ -1175,3 +1175,38 @@ P63 【商家后台与门店后台侧边栏混淆】FACTORY_ADMIN登录后跳转
   4. 新建MerchantWarehouseController：商家后台独立总仓出库（/merchant/warehouse/outbound）
   5. 门店后台进销存管理下添加"待确认入库"菜单（/merchant/inventory/transfers?direction=inbound）
 代码位置：mod-merchant/controller/MerchantAuthController.java、mod-merchant/controller/MerchantHomeController.java、mod-merchant/controller/MerchantWarehouseController.java、mod-merchant/templates/merchant/layout.html、mod-merchant/templates/merchant/merchant-dashboard.html、mod-merchant/templates/merchant/warehouse-outbound*.html
+
+------------------------------------------------------------
+P64 【jar文件传输损坏导致服务启动失败】上传mod-merchant.jar后服务启动失败，报ClassNotFoundException: MerchantApplication，Caused by: java.io.IOException: Zip 'Local File Header Record' not found at position 473462。
+根因：
+  1. scp/paramiko传输大文件（71MB）时网络不稳定，导致jar文件zip结构损坏
+  2. 备份文件mod-merchant.jar.bak也被损坏的文件覆盖（因为先cp备份再上传新文件，但上传失败后没有恢复）
+修复：
+  1. 从历史备份mod-merchant.jar.bak_20260915_194801恢复（这个是阶段一部署成功后的完整备份）
+  2. systemctl reset-failed清除失败状态后重启
+  3. 上传后必须验证文件完整性（md5sum对比本地和远程）
+预防：
+  - 上传大文件后必须验证md5或文件大小
+  - 部署前备份，部署失败后立即从备份恢复
+  - 使用scp而非paramiko SFTP（SFTP大文件容易断）
+代码位置：部署流程，/opt/lenscabin/mod-merchant.jar
+
+P65 【MerchantOrderController引用不存在的Member类导致编译失败】新增mod-ai-agent模块后整个项目编译失败，mod-merchant模块报cannot find symbol: class Member和MemberRepository。
+根因：MerchantOrderController中遗留了未使用的import和成员变量：import com.lenscabin.common.entity.Member、import com.lenscabin.common.repository.MemberRepository、private final MemberRepository memberRepo，但这两个类在项目中不存在（可能是早期重构时遗留的）。之前单模块编译时因为某些原因没有暴露这个问题，整个项目编译时才发现。
+修复：移除MerchantOrderController中所有Member和MemberRepository的引用（import、成员变量、构造函数参数、赋值），这些代码从未被使用。
+代码位置：mod-merchant/controller/MerchantOrderController.java（第8、16、42、50、57行）
+
+P66 【ModelRouterService中chatCompletionNoQuota方法未捕获throws Exception导致编译失败】mod-saas-core编译失败，报错"未报告的异常错误java.lang.Exception; 必须被捕获或声明为抛出"。
+根因：callOmniRouteApi方法声明了throws Exception，但chatCompletionNoQuota方法直接调用它而没有try-catch，也没有声明throws Exception。
+修复：给chatCompletionNoQuota方法添加try-catch，将异常包装成ModelCallException抛出。
+代码位置：mod-saas-core/service/ModelRouterService.java（第179-182行）
+
+P67 【paramiko SFTP大文件上传连接断开EOFError】使用paramiko SFTP上传71MB的jar文件时，在60MB左右频繁断开，报EOFError和Socket exception: 远程主机强迫关闭了一个现有的连接。
+根因：paramiko SFTP在传输大文件时，由于网络波动或服务器超时，容易在传输中途断开。尝试了管道传输方式（channel.sendall），同样在60MB左右断开。
+修复：改用Windows自带的scp命令（C:\Windows\System32\OpenSSH\scp.exe）上传，scp对大文件传输更稳定。注意PowerShell中不能用&&连接命令，需要分两步执行。
+代码位置：部署流程
+
+P68 【PowerShell中&&不是有效语句分隔符】在PowerShell中执行"scp ... && ssh ..."命令时报错"标记&&不是此版本中的有效语句分隔符"。
+根因：PowerShell不支持&&作为语句分隔符（PowerShell 7+才支持，但Windows默认PowerShell 5.x不支持）。
+修复：将命令拆分为两次独立的Bash调用，或者使用分号;分隔（但分号不会在前一个命令失败时停止）。对于需要条件执行的场景，分两次调用更安全。
+代码位置：部署流程
