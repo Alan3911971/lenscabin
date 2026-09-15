@@ -7,8 +7,10 @@ import java.util.List;
 import java.util.Optional;
 
 public interface SpectacleOrderRepository extends JpaRepository<SpectacleOrder, Long> {
+    Optional<SpectacleOrder> findByOrderNo(String orderNo);
     List<SpectacleOrder> findByStoreIdOrderByCreatedAtDesc(Long storeId);
     List<SpectacleOrder> findByMemberIdOrderByCreatedAtDesc(Long memberId);
+    List<SpectacleOrder> findByStoreIdAndConsumerPhoneOrderByCreatedAtDesc(Long storeId, String consumerPhone);
     long countByStoreIdAndStatus(Long storeId, String status);
     Optional<SpectacleOrder> findByPickupCode(String pickupCode);
     List<SpectacleOrder> findByStoreIdAndStatusOrderByCreatedAtDesc(Long storeId, String status);

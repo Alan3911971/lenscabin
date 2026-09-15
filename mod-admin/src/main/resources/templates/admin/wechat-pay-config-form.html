@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title>微信支付配置表单 - LensCabin SaaS</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <style>
+        .wechat-form-page { padding: 0; }
+        .wechat-form-page .page-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+        .wechat-form-page .page-toolbar h1 { font-size:20px; font-weight:700; color:var(--text); margin:0; }
+        .wechat-form-page .page-toolbar .sub { color:var(--text-secondary); font-size:13px; margin-top:2px; }
+        .wechat-form-page .data-card { background:#fff; border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow); }
+        .wechat-form-page .data-card .data-head { display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--border); }
+        .wechat-form-page .data-card .data-head h2 { font-size:15px; font-weight:700; margin:0; }
+        .wechat-form-page .form-card-body { padding:24px; }
+        .wechat-form-page .form-row { display:grid; grid-template-columns:1fr 1fr; gap:14px 18px; margin-bottom:16px; }
+        .wechat-form-page .form-group { display:flex; flex-direction:column; gap:6px; }
+        .wechat-form-page .form-group .label { font-size:13px; color:var(--text); font-weight:600; display:flex; align-items:center; gap:4px; }
+        .wechat-form-page .form-group .label .req { color:#ef4444; }
+        .wechat-form-page .form-group .hint { font-size:12px; color:var(--text-secondary); margin-top:2px; }
+        .wechat-form-page .form-control { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:8px; font-size:14px; background:#fff; color:var(--text); }
+        .wechat-form-page .form-control:focus { outline:none; border-color:#2563eb; box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+        .wechat-form-page textarea.form-control { min-height:120px; font-family:monospace; font-size:12px; }
+        .wechat-form-page .form-check { display:flex; align-items:center; gap:8px; }
+        .wechat-form-page .form-check input { width:18px; height:18px; }
+        .wechat-form-page .form-check label { font-size:14px; color:var(--text); margin:0; }
+        .wechat-form-page .btn { padding:10px 20px; border-radius:8px; font-size:14px; font-weight:600; border:none; cursor:pointer; display:inline-flex; align-items:center; gap:6px; text-decoration:none; }
+        .wechat-form-page .btn-primary { background:#2563eb; color:#fff; }
+        .wechat-form-page .btn-primary:hover { background:#1d4ed8; }
+        .wechat-form-page .btn-secondary { background:#fff; color:var(--text); border:1px solid var(--border); }
+        .wechat-form-page .btn-secondary:hover { background:#f9fafb; }
+        .wechat-form-page .actions { display:flex; gap:10px; justify-content:flex-end; margin-top:20px; }
+        .wechat-form-page .alert-banner { display:flex; gap:10px; align-items:flex-start; padding:14px 18px; border-radius:12px; background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; margin-bottom:18px; }
+        .wechat-form-page .alert-banner i { margin-top:2px; }
+        @media (max-width: 992px) { .wechat-form-page .form-row { grid-template-columns:1fr; } }
+    </style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('微信支付配置')}"></div>
+        <div class="admin-content wechat-form-page">
+
+            <div class="page-toolbar">
+                <div>
+                    <h1 th:text="${config.id != null ? '编辑微信支付配置' : '新增微信支付配置'}">微信支付配置</h1>
+                    <div class="sub">配置微信支付商户号信息，用于商家和门店购买额度时的微信支付</div>
+                </div>
+                <div class="toolbar-actions">
+                    <a class="btn btn-secondary" th:href="@{/admin/wechat-pay}"><i class="fas fa-arrow-left"></i>返回列表</a>
+                </div>
+            </div>
+
+            <div class="alert-banner">
+                <i class="fas fa-info-circle"></i>
+                <div>
+                    <div style="font-weight:600;margin-bottom:2px;">微信支付配置说明</div>
+                    <div style="font-size:13px;">请准确填写微信支付商户号信息，配置完成后商家和门店即可在后台使用微信支付购买试戴额度。</div>
+                </div>
+            </div>
+
+            <form method="post" th:action="@{/admin/wechat-pay/save}" th:object="${config}">
+                <input type="hidden" th:field="*{id}" />
+                <div class="data-card">
+                    <div class="data-head">
+                        <h2><i class="fab fa-weixin" style="color:#07c160;"></i> 基本信息</h2>
+                    </div>
+                    <div class="form-card-body">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <span class="label"><span class="req">*</span> 商户号</span>
+                                <input type="text" th:field="*{mchId}" class="form-control" placeholder="请输入微信支付商户号" required>
+                                <div class="hint">微信支付商户号，例如：10129098</div>
+                            </div>
+                            <div class="form-group">
+                                <span class="label">公钥ID</span>
+                                <input type="text" th:field="*{pubKeyId}" class="form-control" placeholder="请输入公钥ID">
+                                <div class="hint">微信支付公钥ID，例如：PUB_KEY_ID_01...</div>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <span class="label">商户APIv2密钥</span>
+                                <input type="password" th:field="*{apiV2Key}" class="form-control" placeholder="请输入商户APIv2密钥">
+                                <div class="hint">用于APIv2接口签名验证</div>
+                            </div>
+                            <div class="form-group">
+                                <span class="label">商户解密APIv3密钥</span>
+                                <input type="password" th:field="*{apiV3Key}" class="form-control" placeholder="请输入商户解密APIv3密钥">
+                                <div class="hint">用于APIv3接口回调解密</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="data-card" style="margin-top:20px;">
+                    <div class="data-head">
+                        <h2><i class="fas fa-certificate" style="color:#2563eb;"></i> 证书信息</h2>
+                    </div>
+                    <div class="form-card-body">
+                        <div class="form-row">
+                            <div class="form-group" style="grid-column: 1 / -1;">
+                                <span class="label">商户API证书请求</span>
+                                <textarea th:field="*{apiCertRequest}" class="form-control" placeholder="请粘贴商户API证书请求（-----BEGIN CERTIFICATE REQUEST-----）"></textarea>
+                                <div class="hint">证书请求文件内容，以-----BEGIN CERTIFICATE REQUEST-----开头</div>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group" style="grid-column: 1 / -1;">
+                                <span class="label">商户API证书</span>
+                                <textarea th:field="*{apiCert}" class="form-control" placeholder="请粘贴商户API证书（-----BEGIN CERTIFICATE-----）"></textarea>
+                                <div class="hint">证书文件内容，以-----BEGIN CERTIFICATE-----开头</div>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group" style="grid-column: 1 / -1;">
+                                <span class="label"><span class="req">*</span> 商户API私钥</span>
+                                <textarea th:field="*{apiPrivateKey}" class="form-control" placeholder="请粘贴商户API私钥（-----BEGIN PRIVATE KEY-----）"></textarea>
+                                <div class="hint">私钥文件内容，以-----BEGIN PRIVATE KEY-----开头，用于APIv3接口签名</div>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group" style="grid-column: 1 / -1;">
+                                <span class="label">微信支付公钥</span>
+                                <textarea th:field="*{wechatPayPublicKey}" class="form-control" placeholder="请粘贴微信支付公钥（-----BEGIN PUBLIC KEY-----）"></textarea>
+                                <div class="hint">微信支付平台公钥，以-----BEGIN PUBLIC KEY-----开头</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="data-card" style="margin-top:20px;">
+                    <div class="data-head">
+                        <h2><i class="fas fa-cog" style="color:#6b7280;"></i> 其他配置</h2>
+                    </div>
+                    <div class="form-card-body">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <div class="form-check">
+                                    <input type="checkbox" th:field="*{enabled}" id="enabled" class="form-check-input">
+                                    <label for="enabled" class="form-check-label">启用此配置</label>
+                                </div>
+                                <div class="hint">启用后，商家和门店购买额度时将使用此微信支付配置</div>
+                            </div>
+                            <div class="form-group">
+                                <span class="label">备注</span>
+                                <input type="text" th:field="*{remark}" class="form-control" placeholder="选填，备注信息">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="actions">
+                    <a class="btn btn-secondary" th:href="@{/admin/wechat-pay}">取消</a>
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i>保存配置</button>
+                </div>
+            </form>
+
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

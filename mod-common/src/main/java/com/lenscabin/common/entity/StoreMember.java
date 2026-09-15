@@ -50,6 +50,9 @@ public class StoreMember {
 
     private Long userId;                    // 关联 lc_site_user.id (可空)
 
+    @Column(length = 500)
+    private String shippingAddress;         // 发货地址
+
     private LocalDateTime lastVisitAt;      // 最后到店时间
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt = LocalDateTime.now();

@@ -3,8 +3,10 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.entity.TryonRecord;
+import com.lenscabin.common.entity.OrderLog;
 import com.lenscabin.common.repository.TryonRecordRepository;
 import com.lenscabin.common.repository.PaymentRecordRepository;
+import com.lenscabin.common.repository.OrderLogRepository;
 import com.lenscabin.common.entity.PaymentRecord;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreRepository;
@@ -15,7 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.PrintWriter;
-
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -31,15 +33,18 @@ public class MerchantOrderController {
     private final StoreRepository storeRepo;
     private final TryonRecordRepository tryonRepo;
     private final PaymentRecordRepository paymentRepo;
+    private final OrderLogRepository orderLogRepo;
 
     public MerchantOrderController(SpectacleOrderRepository orderRepo,
                                   StoreRepository storeRepo,
                                   TryonRecordRepository tryonRepo,
-                                  PaymentRecordRepository paymentRepo) {
+                                  PaymentRecordRepository paymentRepo,
+                                  OrderLogRepository orderLogRepo) {
         this.orderRepo = orderRepo;
         this.storeRepo = storeRepo;
         this.tryonRepo = tryonRepo;
         this.paymentRepo = paymentRepo;
+        this.orderLogRepo = orderLogRepo;
     }
     /**
      * Shared filter logic for order list (used by orders() and exportOrders())
@@ -124,6 +129,29 @@ public class MerchantOrderController {
         if (fromIndex < 0) fromIndex = 0;
         List<SpectacleOrder> pageList = fromIndex >= list.size() ? Collections.emptyList() : list.subList(fromIndex, Math.min(fromIndex + size, list.size()));
 
+        // 销售统计数据
+        LocalDateTime todayStart = LocalDateTime.now().toLocalDate().atStartOfDay();
+        LocalDateTime weekStart = todayStart.minusDays(todayStart.getDayOfWeek().getValue() - 1);
+        LocalDateTime monthStart = todayStart.withDayOfMonth(1);
+
+        long todayCount = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(todayStart)).count();
+        java.math.BigDecimal todayAmount = list.stream()
+                .filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(todayStart) && o.getActualPayAmount() != null)
+                .map(SpectacleOrder::getActualPayAmount)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+
+        long weekCount = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(weekStart)).count();
+        java.math.BigDecimal weekAmount = list.stream()
+                .filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(weekStart) && o.getActualPayAmount() != null)
+                .map(SpectacleOrder::getActualPayAmount)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+
+        long monthCount = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(monthStart)).count();
+        java.math.BigDecimal monthAmount = list.stream()
+                .filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(monthStart) && o.getActualPayAmount() != null)
+                .map(SpectacleOrder::getActualPayAmount)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+
         // Compute receiveStatus for each order
         for (SpectacleOrder o : pageList) {
             List<PaymentRecord> payments = paymentRepo.findByOrderIdOrderByCreatedAtDesc(o.getId());
@@ -148,6 +176,12 @@ public class MerchantOrderController {
         }
         model.addAttribute("orders", pageList);
         model.addAttribute("total", total);
+        model.addAttribute("todayCount", todayCount);
+        model.addAttribute("todayAmount", todayAmount);
+        model.addAttribute("weekCount", weekCount);
+        model.addAttribute("weekAmount", weekAmount);
+        model.addAttribute("monthCount", monthCount);
+        model.addAttribute("monthAmount", monthAmount);
         model.addAttribute("page", page);
         model.addAttribute("size", size);
         model.addAttribute("totalPages", (int) Math.ceil((double) total / size));
@@ -194,6 +228,11 @@ public class MerchantOrderController {
         }
         model.addAttribute("order", order);
         model.addAttribute("pageTitle", "订单详情");
+        // 查询订单操作日志
+        if (order != null) {
+            List<OrderLog> orderLogs = orderLogRepo.findByOrderIdOrderByCreatedAtAsc(order.getId());
+            model.addAttribute("orderLogs", orderLogs);
+        }
         return "order-detail";
     }
 
@@ -259,6 +298,67 @@ public class MerchantOrderController {
         }
         ra.addFlashAttribute("success", "订单状态已更新");
         return "redirect:/merchant/orders";
+    }
+
+    /**
+     * 发货 - 填写快递公司和快递单号
+     */
+    @PostMapping("/orders/ship/{id}")
+    public String shipOrder(@PathVariable Long id,
+                            @RequestParam String expressCompany,
+                            @RequestParam String expressNo,
+                            @RequestParam(required = false) String shipRemark,
+                            RedirectAttributes ra) {
+        SpectacleOrder o = orderRepo.findById(id).orElse(null);
+        if (o != null) {
+            o.setExpressCompany(expressCompany);
+            o.setExpressNo(expressNo);
+            o.setStatus("SHIPPED");
+            if (o.getArrivedAt() == null) {
+                o.setArrivedAt(LocalDateTime.now());
+            }
+            orderRepo.save(o);
+            ra.addFlashAttribute("success", "发货成功！快递公司：" + expressCompany + "，快递单号：" + expressNo);
+        } else {
+            ra.addFlashAttribute("error", "订单不存在");
+        }
+        return "redirect:/merchant/orders/" + id;
+    }
+
+    /**
+     * 更新订单信息（验光数据、镜片规格、品牌等）
+     */
+    @PostMapping("/orders/update-info/{id}")
+    public String updateOrderInfo(@PathVariable Long id,
+                                  @RequestParam(required = false) BigDecimal leftSph,
+                                  @RequestParam(required = false) BigDecimal leftCyl,
+                                  @RequestParam(required = false) Integer leftAxis,
+                                  @RequestParam(required = false) BigDecimal leftPd,
+                                  @RequestParam(required = false) BigDecimal rightSph,
+                                  @RequestParam(required = false) BigDecimal rightCyl,
+                                  @RequestParam(required = false) Integer rightAxis,
+                                  @RequestParam(required = false) BigDecimal rightPd,
+                                  @RequestParam(required = false) String lensSpecs,
+                                  @RequestParam(required = false) String lensBrand,
+                                  RedirectAttributes ra) {
+        SpectacleOrder o = orderRepo.findById(id).orElse(null);
+        if (o != null) {
+            if (leftSph != null) o.setLeftSph(leftSph);
+            if (leftCyl != null) o.setLeftCyl(leftCyl);
+            if (leftAxis != null) o.setLeftAxis(leftAxis);
+            if (leftPd != null) o.setLeftPd(leftPd);
+            if (rightSph != null) o.setRightSph(rightSph);
+            if (rightCyl != null) o.setRightCyl(rightCyl);
+            if (rightAxis != null) o.setRightAxis(rightAxis);
+            if (rightPd != null) o.setRightPd(rightPd);
+            if (lensSpecs != null) o.setLensSpecs(lensSpecs);
+            if (lensBrand != null) o.setLensBrand(lensBrand);
+            orderRepo.save(o);
+            ra.addFlashAttribute("success", "订单信息已更新");
+        } else {
+            ra.addFlashAttribute("error", "订单不存在");
+        }
+        return "redirect:/merchant/orders/" + id;
     }
 
     // ====== 生产管理 ======
@@ -388,6 +488,30 @@ public class MerchantOrderController {
             case "CANCELLED" -> "已取消";
             default -> status;
         };
+    }
+
+    /**
+     * 删除订单（只能删除未收费的订单）
+     */
+    @PostMapping("/orders/delete/{id}")
+    public String deleteOrder(@PathVariable Long id, RedirectAttributes ra) {
+        Optional<SpectacleOrder> opt = orderRepo.findById(id);
+        if (opt.isEmpty()) {
+            ra.addFlashAttribute("error", "订单不存在");
+            return "redirect:/merchant/guide-orders";
+        }
+        SpectacleOrder order = opt.get();
+        // 只能删除未收费的订单
+        String status = order.getStatus();
+        if ("PAID".equals(status) || "PENDING_PROCESS".equals(status) || 
+            "PROCESSING".equals(status) || "PENDING_DELIVERY".equals(status) || 
+            "COMPLETED".equals(status)) {
+            ra.addFlashAttribute("error", "已收费的订单不能删除");
+            return "redirect:/merchant/guide-orders";
+        }
+        orderRepo.delete(order);
+        ra.addFlashAttribute("success", "订单删除成功");
+        return "redirect:/merchant/guide-orders";
     }
 }
 

@@ -21,6 +21,9 @@ public class StoreRefund {
 
     private Long orderId;
 
+    @Transient
+    private String orderNo;  // 关联订单号（非数据库字段，查询时填充）
+
     /** C端申请人姓名（MEMBER-CENTER-DB-003 新增） */
     private String customerName;
 
@@ -59,6 +62,22 @@ public class StoreRefund {
     private String oldPrescription; // 原处方 JSON
     @Column(columnDefinition = "TEXT")
     private String newPrescription;   // 新处方 JSON
+
+    // 退货物流信息
+    @Column(length = 50)
+    private String returnExpressCompany;  // 退货快递公司
+    @Column(length = 100)
+    private String returnExpressNo;       // 退货快递单号
+    private LocalDateTime returnShippedAt;  // 退货发货时间
+    private LocalDateTime returnReceivedAt; // 商家确认收货时间
+
+    // 支付对账信息
+    @Column(length = 32)
+    private String platform;            // 支付平台 WECHAT / ALIPAY
+    @Column(length = 64)
+    private String transactionId;         // 支付单号
+    @Column(length = 64)
+    private String refundTransactionId;   // 退款单号
 
     @PreUpdate
     public void preUpdate() { this.updatedAt = LocalDateTime.now(); }

@@ -5,6 +5,8 @@ import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.PrintWriter;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
@@ -111,6 +113,33 @@ public class MerchantProcessingController {
         long qcCount = list.stream().filter(o -> "QC".equals(o.getProcessingStatus())).count();
         long readyCount = list.stream().filter(o -> "READY".equals(o.getProcessingStatus())).count();
 
+        // 加工工时统计（已完成加工的订单）
+        List<SpectacleOrder> completedProcessing = list.stream()
+                .filter(o -> o.getProcessingStartAt() != null && o.getProcessingEndAt() != null)
+                .collect(Collectors.toList());
+        long totalProcessingMinutes = 0;
+        for (SpectacleOrder o : completedProcessing) {
+            long minutes = java.time.Duration.between(o.getProcessingStartAt(), o.getProcessingEndAt()).toMinutes();
+            totalProcessingMinutes += minutes;
+        }
+        long avgProcessingMinutes = completedProcessing.isEmpty() ? 0 : totalProcessingMinutes / completedProcessing.size();
+        long avgProcessingHours = avgProcessingMinutes / 60;
+        long avgProcessingRemainMinutes = avgProcessingMinutes % 60;
+
+        // 加工人员绩效统计
+        Map<String, Long> processorCountMap = new HashMap<>();
+        Map<String, Long> processorMinutesMap = new HashMap<>();
+        for (SpectacleOrder o : completedProcessing) {
+            String processor = o.getProcessorName() != null ? o.getProcessorName() : "未分配";
+            processorCountMap.merge(processor, 1L, Long::sum);
+            long minutes = java.time.Duration.between(o.getProcessingStartAt(), o.getProcessingEndAt()).toMinutes();
+            processorMinutesMap.merge(processor, minutes, Long::sum);
+        }
+        // 按加工数量排序
+        List<Map.Entry<String, Long>> processorRanking = processorCountMap.entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                .collect(Collectors.toList());
+
         // 分页
         long total = list.size();
         int fromIndex = (page - 1) * size;
@@ -123,6 +152,12 @@ public class MerchantProcessingController {
         model.addAttribute("processingCount", processingCount);
         model.addAttribute("qcCount", qcCount);
         model.addAttribute("readyCount", readyCount);
+        model.addAttribute("completedProcessingCount", completedProcessing.size());
+        model.addAttribute("totalProcessingMinutes", totalProcessingMinutes);
+        model.addAttribute("avgProcessingHours", avgProcessingHours);
+        model.addAttribute("avgProcessingRemainMinutes", avgProcessingRemainMinutes);
+        model.addAttribute("processorRanking", processorRanking);
+        model.addAttribute("processorMinutesMap", processorMinutesMap);
         model.addAttribute("page", page);
         model.addAttribute("size", size);
         model.addAttribute("totalPages", (int) Math.ceil((double) total / size));
@@ -135,6 +170,86 @@ public class MerchantProcessingController {
         model.addAttribute("pageTitle", "加工管理");
 
         return "processing";
+    }
+
+    /**
+     * 导出加工订单数据 Excel(CSV), 遵循当前全部筛选条件
+     */
+    @GetMapping("/processing/export")
+    public void exportProcessing(@RequestParam(required = false) String processingStatus,
+                                 @RequestParam(required = false) String status,
+                                 @RequestParam(required = false) String keyword,
+                                 @RequestParam(required = false) String startDate,
+                                 @RequestParam(required = false) String endDate,
+                                 HttpServletResponse response) throws Exception {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        Set<Long> storeIds = factoryId != null
+                ? storeRepo.findByFactoryId(factoryId).stream().map(Store::getId).collect(Collectors.toSet())
+                : Collections.emptySet();
+
+        List<SpectacleOrder> list = orderRepo.findAll().stream()
+                .filter(o -> o.getStoreId() != null && storeIds.contains(o.getStoreId()))
+                .collect(Collectors.toList());
+
+        // 按加工状态筛选
+        if (processingStatus != null && !processingStatus.isEmpty() && !"ALL".equals(processingStatus)) {
+            list = list.stream().filter(o -> processingStatus.equals(o.getProcessingStatus())).collect(Collectors.toList());
+        }
+        // 按订单状态筛选
+        if (status != null && !status.isEmpty() && !"ALL".equals(status)) {
+            list = list.stream().filter(o -> status.equals(o.getStatus())).collect(Collectors.toList());
+        }
+        // 关键词搜索
+        if (keyword != null && !keyword.isEmpty()) {
+            String kw = keyword.trim().toLowerCase();
+            list = list.stream().filter(o ->
+                    (o.getOrderNo() != null && o.getOrderNo().toLowerCase().contains(kw)) ||
+                    (o.getConsumerName() != null && o.getConsumerName().toLowerCase().contains(kw)) ||
+                    (o.getConsumerPhone() != null && o.getConsumerPhone().toLowerCase().contains(kw)) ||
+                    (o.getFrameName() != null && o.getFrameName().toLowerCase().contains(kw)) ||
+                    (o.getLensName() != null && o.getLensName().toLowerCase().contains(kw)))
+                    .collect(Collectors.toList());
+        }
+        // 日期范围筛选
+        if (startDate != null && !startDate.isEmpty()) {
+            LocalDateTime s = LocalDateTime.parse(startDate + "T00:00:00");
+            list = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(s)).collect(Collectors.toList());
+        }
+        if (endDate != null && !endDate.isEmpty()) {
+            LocalDateTime e = LocalDateTime.parse(endDate + "T23:59:59");
+            list = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isAfter(e)).collect(Collectors.toList());
+        }
+        // 按创建时间倒序排序
+        list.sort((a, b) -> {
+            if (a.getCreatedAt() == null && b.getCreatedAt() == null) return 0;
+            if (a.getCreatedAt() == null) return 1;
+            if (b.getCreatedAt() == null) return -1;
+            return b.getCreatedAt().compareTo(a.getCreatedAt());
+        });
+
+        response.setContentType("text/csv; charset=UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=processing_export.csv");
+        PrintWriter writer = new PrintWriter(new java.io.OutputStreamWriter(response.getOutputStream(), "UTF-8"));
+        writer.write("\uFEFF");
+        writer.write("订单号,客户姓名,客户电话,镜框,镜片,左眼度数,右眼度数,加工状态,加工进度,订单状态,加工师,开始时间,完成时间,下单时间\n");
+
+        for (SpectacleOrder o : list) {
+            writer.write(String.valueOf(o.getOrderNo() != null ? o.getOrderNo() : "") + ",");
+            writer.write(String.valueOf(o.getConsumerName() != null ? o.getConsumerName() : "") + ",");
+            writer.write(String.valueOf(o.getConsumerPhone() != null ? o.getConsumerPhone() : "") + ",");
+            writer.write(String.valueOf(o.getFrameName() != null ? o.getFrameName() : "") + ",");
+            writer.write(String.valueOf(o.getLensName() != null ? o.getLensName() : "") + ",");
+            writer.write(String.valueOf(o.getLeftSph() != null ? o.getLeftSph() : "") + ",");
+            writer.write(String.valueOf(o.getRightSph() != null ? o.getRightSph() : "") + ",");
+            writer.write(String.valueOf(o.getProcessingStatus() != null ? o.getProcessingStatus() : "") + ",");
+            writer.write(String.valueOf(o.getProcessingProgress() != null ? o.getProcessingProgress() : "0") + ",");
+            writer.write(String.valueOf(o.getStatus() != null ? o.getStatus() : "") + ",");
+            writer.write(String.valueOf(o.getProcessorName() != null ? o.getProcessorName() : "") + ",");
+            writer.write(String.valueOf(o.getProcessingStartAt() != null ? o.getProcessingStartAt() : "") + ",");
+            writer.write(String.valueOf(o.getProcessingEndAt() != null ? o.getProcessingEndAt() : "") + ",");
+            writer.write(String.valueOf(o.getCreatedAt() != null ? o.getCreatedAt() : "") + "\n");
+        }
+        writer.flush();
     }
 
     /**

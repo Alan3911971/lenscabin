@@ -10,9 +10,11 @@ import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 /** 商家后台 — 库存总览 */
@@ -67,5 +69,40 @@ public class MerchantInventoryOverviewController {
         model.addAttribute("outbounds", outbounds.stream().limit(5).toList());
         model.addAttribute("pageTitle", "库存总览");
         return "inventory-overview";
+    }
+
+    /** 商品库存详情：显示该商品的所有入库、出库明细 */
+    @GetMapping("/product/{id}")
+    public String productDetail(@PathVariable Long id, Model model) {
+        StoreProduct product = storeProductRepo.findById(id).orElse(null);
+        if (product == null) {
+            return "redirect:/merchant/inventory/overview";
+        }
+
+        Long storeId = MerchantSessionUtils.currentStoreId();
+
+        // 查找包含该商品的入库单
+        List<InboundOrder> allInbounds = storeId != null ? inboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        List<InboundOrder> productInbounds = new ArrayList<>();
+        for (InboundOrder o : allInbounds) {
+            if (o.getItemsJson() != null && o.getItemsJson().contains("\"id\":" + product.getMerchantProductId())) {
+                productInbounds.add(o);
+            }
+        }
+
+        // 查找包含该商品的出库单
+        List<OutboundOrder> allOutbounds = storeId != null ? outboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        List<OutboundOrder> productOutbounds = new ArrayList<>();
+        for (OutboundOrder o : allOutbounds) {
+            if (o.getItemsJson() != null && o.getItemsJson().contains("\"id\":" + product.getMerchantProductId())) {
+                productOutbounds.add(o);
+            }
+        }
+
+        model.addAttribute("product", product);
+        model.addAttribute("inbounds", productInbounds);
+        model.addAttribute("outbounds", productOutbounds);
+        model.addAttribute("pageTitle", "商品库存详情 - " + product.getProductName());
+        return "inventory-product-detail";
     }
 }

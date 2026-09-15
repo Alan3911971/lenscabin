@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lenscabin.common.entity.QuotaConsumption;
 import com.lenscabin.common.entity.StoreQuotaTryon;
+import com.lenscabin.common.entity.VolcAccount;
 import com.lenscabin.common.repository.QuotaConsumptionRepository;
 import com.lenscabin.common.repository.StoreQuotaTryonRepository;
 import org.slf4j.Logger;
@@ -58,12 +59,150 @@ public class HuoshanTryonService {
     private final HttpClient httpClient;
     private final StoreQuotaTryonRepository storeQuotaRepo;
     private final QuotaConsumptionRepository consumptionRepo;
+    private VolcAccountService volcAccountService;
+
+    // 自动切换配置
+    private static final double BALANCE_THRESHOLD = 5.0; // 余额阈值（元），低于此值自动切换
+    private static final int MAX_SWITCH_RETRIES = 3; // 最大切换重试次数
 
     public HuoshanTryonService(StoreQuotaTryonRepository storeQuotaRepo,
                                QuotaConsumptionRepository consumptionRepo) {
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build();
         this.storeQuotaRepo = storeQuotaRepo;
         this.consumptionRepo = consumptionRepo;
+    }
+
+    /**
+     * 设置VolcAccountService（用于自动切换账号）
+     */
+    public void setVolcAccountService(VolcAccountService volcAccountService) {
+        this.volcAccountService = volcAccountService;
+    }
+
+    /**
+     * 检查当前账号余额并自动切换（如果余额不足）
+     * @return true=当前账号有余额或切换成功, false=所有账号余额都不足
+     */
+    private boolean checkAndSwitchAccountIfNeeded() {
+        if (volcAccountService == null) {
+            return true; // 未配置自动切换服务时，不检查
+        }
+
+        try {
+            // 获取当前激活账号
+            var activeAccountOpt = volcAccountService.findActiveAccount();
+            if (activeAccountOpt.isEmpty()) {
+                return true; // 没有激活账号时，不检查
+            }
+
+            var activeAccount = activeAccountOpt.get();
+            String balance = activeAccount.getBalance();
+
+            // 如果余额为空或"--"，先刷新余额
+            if (balance == null || balance.equals("--")) {
+                try {
+                    activeAccount = volcAccountService.refreshBalance(activeAccount.getId());
+                    balance = activeAccount.getBalance();
+                } catch (Exception e) {
+                    log.warn("刷新账号余额失败: {}", e.getMessage());
+                    return true; // 刷新失败时，不切换，继续使用当前账号
+                }
+            }
+
+            // 检查余额是否低于阈值
+            if (balance != null && !balance.equals("--")) {
+                try {
+                    // 移除可能的单位符号，转换为数字
+                    String balanceNum = balance.replace("¥", "").replace("元", "").replace("K", "").replace("M", "").trim();
+                    double balanceValue = Double.parseDouble(balanceNum);
+                    if (balanceValue >= BALANCE_THRESHOLD) {
+                        return true; // 余额充足，不需要切换
+                    }
+                } catch (NumberFormatException e) {
+                    log.warn("解析余额失败: {}", balance);
+                    return true; // 解析失败时，不切换，继续使用当前账号
+                }
+            }
+
+            // 余额不足，尝试切换到另一个有余额的账号
+            log.info("当前账号余额不足，尝试自动切换账号: balance={}", balance);
+            return switchToAvailableAccount();
+
+        } catch (Exception e) {
+            log.error("检查并切换账号失败", e);
+            return true; // 检查失败时，不切换，继续使用当前账号
+        }
+    }
+
+    /**
+     * 切换到另一个有余额的账号
+     * @return true=切换成功, false=没有可用账号
+     */
+    private boolean switchToAvailableAccount() {
+        if (volcAccountService == null) {
+            return false;
+        }
+
+        try {
+            var allAccounts = volcAccountService.findAll();
+            var activeAccountOpt = volcAccountService.findActiveAccount();
+            Long activeAccountId = activeAccountOpt.map(VolcAccount::getId).orElse(null);
+
+            // 遍历所有账号，找到第一个有余额的账号
+            for (var account : allAccounts) {
+                // 跳过当前激活账号和禁用账号
+                if (account.getId().equals(activeAccountId) || !"ACTIVE".equals(account.getStatus())) {
+                    continue;
+                }
+
+                // 刷新该账号的余额
+                try {
+                    var refreshedAccount = volcAccountService.refreshBalance(account.getId());
+                    String balance = refreshedAccount.getBalance();
+
+                    if (balance != null && !balance.equals("--")) {
+                        try {
+                            String balanceNum = balance.replace("¥", "").replace("元", "").replace("K", "").replace("M", "").trim();
+                            double balanceValue = Double.parseDouble(balanceNum);
+                            if (balanceValue >= BALANCE_THRESHOLD) {
+                                // 找到有余额的账号，切换到该账号
+                                log.info("切换到有余额的账号: name={}, balance={}", refreshedAccount.getAccountName(), balance);
+                                volcAccountService.switchAccount(refreshedAccount.getId());
+                                return true;
+                            }
+                        } catch (NumberFormatException e) {
+                            log.warn("解析余额失败: {}", balance);
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("刷新账号余额失败: name={}, error={}", account.getAccountName(), e.getMessage());
+                }
+            }
+
+            log.warn("没有找到有余额的账号");
+            return false;
+
+        } catch (Exception e) {
+            log.error("切换到可用账号失败", e);
+            return false;
+        }
+    }
+
+    /**
+     * 检查API调用是否因为余额不足而失败
+     */
+    private boolean isBalanceInsufficientError(String errorMessage) {
+        if (errorMessage == null) {
+            return false;
+        }
+        String lowerMsg = errorMessage.toLowerCase();
+        return lowerMsg.contains("余额不足") ||
+               lowerMsg.contains("insufficient balance") ||
+               lowerMsg.contains("quota exceeded") ||
+               lowerMsg.contains("额度不足") ||
+               lowerMsg.contains("no enough balance") ||
+               lowerMsg.contains("429") ||
+               lowerMsg.contains("rate limit");
     }
 
     /**
@@ -144,20 +283,26 @@ public class HuoshanTryonService {
             return new HuoshanResult(false, null, null, "AI试戴服务未配置，请联系管理员");
         }
 
+        // 2. 检查当前账号余额并自动切换（如果余额不足）
+        if (!checkAndSwitchAccountIfNeeded()) {
+            log.error("所有火山账号余额都不足");
+            return new HuoshanResult(false, null, null, "AI试戴服务余额不足，请联系管理员充值");
+        }
+
         // Ark Bearer Token 模式（同步）优先
         if (!arkApiKey.isBlank()) {
-            return tryOnArk(userPhotoBase64, frameImageUrl, frameImageBase64, frameName, frameColor, frameMaterial, storeId);
+            return tryOnArkWithRetry(userPhotoBase64, frameImageUrl, frameImageBase64, frameName, frameColor, frameMaterial, storeId, 0);
         }
 
         try {
-            // 2. 构建 prompt
+            // 3. 构建 prompt
             String prompt = buildPrompt(frameName, frameColor, frameMaterial);
 
-            // 3. 构建提交任务请求体
+            // 4. 构建提交任务请求体
             String submitBody = buildSubmitRequest(userPhotoBase64, prompt);
             String submitQuery = "Action=CVSync2AsyncSubmitTask&Version=" + API_VERSION;
 
-            // 4. 签名并提交任务
+            // 5. 签名并提交任务
             String submitResp = signedRequest(submitQuery, submitBody);
             if (submitResp == null) {
                 log.error("Huoshan tryOn submit returned empty response");
@@ -168,6 +313,30 @@ public class HuoshanTryonService {
             if (submitRoot.get("code").asInt() != 10000) {
                 String errMsg = extractErrorMessage(submitResp, 400);
                 log.warn("Submit task failed: {}", errMsg);
+
+                // 如果是余额不足错误，尝试自动切换账号并重试
+                if (isBalanceInsufficientError(errMsg)) {
+                    log.info("检测到余额不足错误，尝试自动切换账号并重试");
+                    if (switchToAvailableAccount()) {
+                        // 切换成功，重新提交任务
+                        submitResp = signedRequest(submitQuery, submitBody);
+                        if (submitResp != null) {
+                            submitRoot = JSON.readTree(submitResp);
+                            if (submitRoot.get("code").asInt() == 10000) {
+                                String taskId = submitRoot.at("/data/task_id").asText();
+                                if (taskId != null && !taskId.isEmpty()) {
+                                    log.info("Tryon task submitted after switch: {} for store {}", taskId, storeId);
+                                    HuoshanResult result = pollResult(taskId);
+                                    if (result.isSuccess() && storeId != null) {
+                                        deductStoreQuota(storeId);
+                                    }
+                                    return result;
+                                }
+                            }
+                        }
+                    }
+                }
+
                 return new HuoshanResult(false, null, null, errMsg);
             }
 
@@ -178,10 +347,10 @@ public class HuoshanTryonService {
             }
             log.info("Tryon task submitted: {} for store {}", taskId, storeId);
 
-            // 5. 轮询结果
+            // 6. 轮询结果
             HuoshanResult result = pollResult(taskId);
 
-            // 6. 成功后扣除门店额度
+            // 7. 成功后扣除门店额度
             if (result.isSuccess() && storeId != null) {
                 deductStoreQuota(storeId);
             }
@@ -192,6 +361,29 @@ public class HuoshanTryonService {
             log.error("Huoshan tryOn failed", e);
             return new HuoshanResult(false, null, null, "试戴服务异常，请稍后重试");
         }
+    }
+
+    /**
+     * ARK模式试戴（带自动切换重试）
+     */
+    private HuoshanResult tryOnArkWithRetry(String userPhotoBase64, String frameImageUrl,
+                                              String frameImageBase64, String frameName,
+                                              String frameColor, String frameMaterial,
+                                              Long storeId, int retryCount) {
+        HuoshanResult result = tryOnArk(userPhotoBase64, frameImageUrl, frameImageBase64,
+                frameName, frameColor, frameMaterial, storeId);
+
+        // 如果失败且是余额不足错误，尝试自动切换账号并重试
+        if (!result.isSuccess() && retryCount < MAX_SWITCH_RETRIES &&
+                isBalanceInsufficientError(result.getError())) {
+            log.info("ARK模式检测到余额不足错误，尝试自动切换账号并重试 (retryCount={})", retryCount);
+            if (switchToAvailableAccount()) {
+                return tryOnArkWithRetry(userPhotoBase64, frameImageUrl, frameImageBase64,
+                        frameName, frameColor, frameMaterial, storeId, retryCount + 1);
+            }
+        }
+
+        return result;
     }
 
     /**

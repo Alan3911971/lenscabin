@@ -705,3 +705,418 @@ P40 【2026-09-09 支付回调+自动跳转修复】用户扫码支付后界面�
   - PowerShell中-Dmaven.test.skip=true参数需要用引号括起来，否则会被解析成两个参数
   - 编译时如果测试文件有语法错误，需要使用-Dmaven.test.skip=true跳过测试文件的编译
 
+
+------------------------------------------------------------
+## P60 (2026-09-12) 订单详情页面展示问题汇总（实付金额/操作日志时间/加工进度时间）
+- 现象：在展示订单详情页面（订单号SO1788688319905184）时，发现多个数据显示异常问题
+- 问题清单：
+  1. 【基础信息标签页】实付金额显示为¥null，应该显示实际支付金额¥0.01
+  2. 【商品明细标签页】镜片单价显示为¥null，镜片金额显示为¥null，应该显示0或具体金额
+  3. 【支付物流标签页】实付金额显示不一致：订单费用构成中显示¥0，支付信息中显示¥null，都应该是¥0.01
+  4. 【支付物流标签页】支付时间显示为"-"，可能是支付信息没有正确保存
+  5. 【操作日志标签页】操作日志时间错误：显示为2024-08-20，订单是2026-09-06创建的
+  6. 【操作日志标签页】操作日志内容不完整：只有3条记录，缺少后续加工状态变更记录
+  7. 【加工进度标签页】加工流程时间线时间错误：显示为2024-08-20，应该是2026年
+- 根因分析：
+  1. 实付金额显示为null：订单实体类的paidAmount字段没有正确赋值，或前端显示逻辑有问题
+  2. 镜片单价/金额显示为null：订单明细中镜片相关字段没有正确初始化，默认值应该是0而不是null
+  3. 操作日志/加工进度时间错误：测试数据的时间戳有问题，或数据库中的时间字段没有正确更新
+  4. 操作日志内容不完整：加工状态变更时没有记录操作日志，或日志记录逻辑有问题
+- 待修复：
+  1. 检查订单实体类的paidAmount字段赋值逻辑，确保实付金额正确保存和显示
+  2. 检查订单明细中镜片相关字段的默认值，确保为0而不是null
+  3. 检查操作日志和加工进度的时间戳生成逻辑，确保使用当前时间
+  4. 检查加工状态变更时的操作日志记录逻辑，确保每次状态变更都有日志记录
+- 代码位置：
+  - 订单控制器：mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantOrderController.java
+  - 订单实体类：mod-site-api/src/main/java/com/lenscabin/site/entity/Order.java 或类似位置
+  - 订单详情页面：mod-merchant/src/main/resources/templates/merchant/order-detail.html
+  - 操作日志服务：需要查找相关的OperationLogService或类似服务
+- 验证：
+  - 创建新订单后，检查实付金额是否正确显示
+  - 检查镜片单价/金额是否显示为0而不是null
+  - 检查操作日志时间是否为当前时间
+  - 检查加工状态变更后是否有对应的操作日志记录
+- 避坑：
+  - 金额字段的默认值应该是0而不是null，避免前端显示null
+  - 时间戳应该使用系统当前时间，避免使用硬编码的测试时间
+  - 操作日志应该在每次状态变更时自动记录，避免手动遗漏
+  - 展示页面时要仔细检查每个字段的显示值，避免null或异常值直接展示给用户
+
+------------------------------------------------------------
+P50 【2026-09-12 商家后台功能页面全面展示与问题排查修复】
+现象：用户要求"操作给我看"，系统展示了12个商家后台功能页面，发现20个问题。
+已修复并验证（3个）：
+1. 【收款明细弹窗加载失败】订单列表点击"收款明细"按钮，弹窗显示"加载失败"。
+   根因：API返回的JSON中没有success字段，但前端orders.html第356行检查if (!d.success)，d.success为undefined，!d.success为true，显示"加载失败"。
+   修复：将第356行改为if (!d.payments && d.success !== true)。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/orders.html 第356行。
+   验证：弹窗正常显示已收总额¥656、已退总额¥30、净收款¥626、2条支付记录（微信¥556、现金¥100）。
+
+2. 【订单详情页面加工费显示¥null】订单详情-商品明细标签页，加工费显示为"¥null"。
+   根因：Thymeleaf模板使用'¥' + ${order.processingFee} ?: '0'语法，当processingFee为null时，'¥' + null变成字符串"¥null"，而?: '0'只在整个表达式为null时生效，"¥null"不是null所以不触发。
+   修复：将镜框金额、镜片金额、加工费、订单总价、镜片单价5处全部改为'¥' + (${order.xxx != null ? order.xxx : '0'})语法。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/order-detail.html 第177、184-187行。
+   验证：加工费正确显示为¥0。
+
+3. 【会员数据页面试戴次数显示单位错误】会员数据页面，试戴次数显示为"2 人"，应该是"2 次"。
+   根因：customers.html第62行使用th:text="${row.tryonCount} + ' 人'"，单位错误。
+   修复：将' 人'改为' 次'。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/customers.html 第62行。
+   验证：试戴次数正确显示为"2 次"、"0 次"。
+
+已排查根本原因（8个，待后端开发或数据修复）：
+4. 【试戴记录统计数据不一致】总试戴次数57，但试戴机(DEVICE)10 + 线上(ONLINE)19 = 29 ≠ 57。
+   根因：有28条记录的source既不是"DEVICE"也不是"ONLINE"（可能是null或其他值）。
+   代码位置：mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantTryonStatsController.java 第31-34行。
+   建议：修复source字段赋值逻辑，或在统计页面增加"其他"类型统计。
+
+5. 【导购业绩报表全部为0】导购业绩报表页面，总销售额、总订单、试戴转化订单全部为0。
+   根因：导购业绩统计首先查询门店的导购列表（GuideProfile），如果门店没有创建导购账号，或订单没有关联导购ID（guideId），那么所有统计数据都会是0。
+   代码位置：mod-saas-core/src/main/java/com/lenscabin/saas/service/GuideReportService.java 第34-68行。
+   建议：在门店后台创建导购账号，并在下单时关联导购ID。
+
+6. 【试戴会话管理数据异常】试戴会话管理页面，会话类型大部分是"匿名会员"，设备编号大部分是"-"，时长大部分是20秒或0秒。
+   根因：试戴会话数据采集逻辑有问题，设备编号（deviceSn）大部分为null，时长（durationSec）统计不准确。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/tryon-sessions.html 第45-57行。
+   建议：修复试戴会话数据采集逻辑，确保会话类型、设备编号、时长正确记录。
+
+7. 【支付时间显示为"-"】订单详情-支付物流标签页，支付时间显示为"-"。
+   根因：支付时间显示的是order.payTime字段，如果payTime为null就显示"-"。订单支付成功后，后端没有更新payTime字段。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/order-detail.html 第123、233行。
+   建议：修复订单支付成功后的payTime字段更新逻辑。
+
+8. 【收费管理交易号大部分为"-"】收费管理页面，交易号列大部分显示为"-"。
+   根因：交易号显示的是payment.transactionId字段，如果为null就显示"-"。支付成功后，后端没有记录第三方交易号（transactionId）。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/charges.html 第75行。
+   建议：修复支付成功后的transactionId字段更新逻辑。
+
+9. 【商品分类不正确】商品管理页面，大部分商品的分类都显示为"太阳镜"，但儿童硅胶运动眼镜、近视成镜配镜套餐A、渐进多焦点老花镜、隐形眼镜护理液等商品明显不应该是"太阳镜"。
+   根因：商品分类数据设置不正确，大部分商品的分类都被错误地设置为"太阳镜"。
+   代码位置：mod-merchant/src/main/resources/templates/merchant/products.html 第367行。
+   建议：修复商品分类数据，或修复商品分类的赋值逻辑。
+
+10. 【操作日志内容不完整】订单详情-操作日志标签页，只有3条硬编码的示例数据（2024-08-20），不是从数据库读取的真实数据。
+    根因：操作日志是硬编码在模板中的示例数据，后端还没有开发操作日志API。
+    代码位置：mod-merchant/src/main/resources/templates/merchant/order-detail.html 第323-336行。
+    建议：后端开发操作日志API，前端从API读取真实数据。
+
+11. 【没有找到打印按钮入口】订单详情、订单列表、收费管理页面都没有找到打印按钮。
+    根因：打印功能可能还没有实现。
+    建议：开发订单/小票打印功能。
+
+已确认是测试数据或配置问题（2个）：
+12. 【所有商品价格显示¥0.01】商品管理页面，所有商品的零售价都显示为¥0.01。
+    根因：所有商品的零售价（retailPrice）被设置为0.01，市场价（marketPrice）正常（如458.00）。这是测试数据设置（用于0.01元支付测试），非代码bug。
+    代码位置：mod-merchant/src/main/resources/templates/merchant/products.html 第373-376行。
+
+13. 【操作日志/加工进度时间显示2024年】订单详情页面，操作日志和加工进度时间线都显示2024年的时间。
+    根因：时间是硬编码在模板中的示例数据，不是从数据库读取的真实数据。需要后端开发操作日志API和加工进度API。
+    代码位置：mod-merchant/src/main/resources/templates/merchant/order-detail.html 第203-207、330-332行。
+
+编译部署教训：
+- 只编译mod-merchant单模块（-pl mod-merchant -am）会导致jar包缺少SpringApplication类，启动失败NoClassDefFoundError。必须整个项目mvn clean package。
+- 部署前必须备份当前jar包，避免启动失败后无法快速回滚。
+- PowerShell中mvn参数需要引号，如mvn -P prod "-Dmaven.test.skip=true" clean package。
+
+避坑：
+- API返回的JSON中如果没有success字段，前端检查d.success会导致逻辑错误。应该检查具体的数据字段（如d.payments）。
+- Thymeleaf模板中金额字段为null时，'¥' + null会变成"¥null"，应该使用'¥' + (${field != null ? field : '0'})语法。
+- 展示页面时要仔细检查每个字段的显示值，避免null或异常值直接展示给用户。
+- 统计数据不一致时，要检查是否有未分类的数据（如source既不是DEVICE也不是ONLINE）。
+- 业绩报表全部为0时，要检查是否有导购账号，以及订单是否关联了导购ID。
+
+
+============================================================
+【2026-09-12 新增踩坑记录】打印功能与导购业绩报表修复
+
+14. 【打印页面数据为空】订单打印页面（/merchant/erp/print/{id}）返回空Map，所有字段都不显示。
+    根因：MerchantErpController.printOrder方法使用MerchantSalesOrder表查询，而订单详情/列表使用的是SpectacleOrder表，ID不匹配导致返回空Map。
+    修复：修改MerchantErpController，注入SpectacleOrderRepository和StoreRepository，printOrder方法直接从SpectacleOrder获取数据。
+    代码位置：mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantErpController.java
+
+15. 【打印格式预览宽度看不出变化】80mm和58mm小票预览时，宽度变化看不出来。
+    根因：body没有边框或背景色，在白色页面背景上预览时宽度变化看不出来。
+    修复：html添加浅灰色背景（#f5f5f5），body添加白色背景、1px灰色边框、box-shadow阴影、min-height:100vh；@media print中自动去掉背景色、边框和阴影。
+    代码位置：mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantErpController.java printOrder方法的HTML模板
+
+16. 【导购业绩报表数据对不上】导购业绩报表显示的数据与实际订单数据不一致，包含未收费的测试订单。
+    根因：GuideReportService统计所有关联导购的订单，没有过滤未收费（actual_pay_amount为NULL或0）和已退款（REFUNDED）的订单，销售额使用total_amount而不是actual_pay_amount。
+    修复：修改GuideReportService的getOverview和getGuideDetail方法，添加过滤条件：只统计actual_pay_amount不为NULL且大于0的订单，排除status为REFUNDED的已退款订单，销售额使用actual_pay_amount（实收金额）。
+    代码位置：mod-saas-core/src/main/java/com/lenscabin/saas/service/GuideReportService.java
+    修复后数据：总销售额¥4599.00，总订单11，导购小王6单¥2375.00，李导购5单¥2224.00
+
+17. 【退款管理页面标题显示????】退款管理页面标题显示"????"，中文乱码。
+    根因：MerchantRefundController.java文件编码问题，中文字符（pageTitle、注释、成功消息）都显示为"????"。
+    修复：修改MerchantRefundController.java，将3处乱码修复为正确中文（pageTitle="退款管理"，注释="退款管理 - 售后/退款处理"，成功消息="退款处理成功"）；同时修复MerchantStoreController.java中的1处注释乱码。
+    代码位置：mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantRefundController.java, MerchantStoreController.java
+
+18. 【模块URL用错导致跳转大屏】测试评论管理、试戴记录统计、秒杀、入库管理、出库管理、店铺模板时，页面都跳转到全渠道运营控制大屏。
+    根因：测试时使用了错误的URL，这些模块的实际路由与猜测的URL不一致。
+    正确URL对照表：
+    - 评论管理：/merchant/comments（不是/reviews）
+    - 试戴记录统计：/merchant/tryon-stats（不是/tryon-records）
+    - 秒杀：/merchant/flash-sale（不是/seckills）
+    - 入库管理：/merchant/inventory/inbounds（不是/inbound）
+    - 出库管理：/merchant/inventory/outbounds（不是/outbound）
+    - 店铺模板：/merchant/shop-templates（不是/store-templates）
+    教训：测试模块前，先通过Grep检查Controller的@RequestMapping注解，确认正确的URL，不要凭猜测。
+
+编译部署教训（补充）：
+- SCP子系统在生产服务器不可用，使用Python脚本通过stdin管道传输二进制数据（D:\workspace-java\upload_jar_pipe.py）
+- 商家后台会话频繁过期，操作前需确认登录状态，登录账号sjdz/admin321
+- 浏览器操作频繁超时，需要bu.resync()重新同步后重试，或通过bu.page_info()确认页面状态
+
+避坑（补充）：
+- 测试模块URL前，必须先Grep Controller的@RequestMapping确认正确URL，不要凭猜测
+- 中文乱码问题要检查Controller文件的编码，特别是pageTitle变量
+- 业绩报表统计必须过滤未收费和已退款订单，使用实收金额（actual_pay_amount）而不是订单金额（total_amount）
+- 打印页面预览要添加背景色和边框，否则不同格式的宽度变化看不出来
+
+============================================================
+【2026-09-12 新增踩坑记录】商家后台25个模块深度测试问题
+
+19. 【收费管理页面跳转到大屏】收费管理页面（/merchant/payments）跳转到全渠道运营控制大屏，而不是收费管理页面。
+    根因：Controller路由或模板返回错误，可能是PaymentsController没有正确实现，或者@RequestMapping注解配置错误。
+    建议：检查MerchantPaymentController的@RequestMapping注解，确保返回正确的收费管理页面模板。
+
+20. 【财务对账页面内容不正确】财务对账页面（/merchant/finance）显示图生图额度和模型Token额度，而不是财务对账数据。
+    根因：Controller返回的数据不正确，可能是FinanceController实现有误，或者模板使用了错误的数据源。
+    建议：检查MerchantFinanceController，修改为显示订单收款、退款、手续费等财务数据。
+
+21. 【订单状态显示英文】订单详情页面订单状态显示"COMPLETED"（英文），应该显示中文"已完成"。
+    根因：Controller或模板中没有添加状态枚举的中文映射。
+    建议：在Controller或模板中添加状态枚举的中文映射（COMPLETED→已完成，PAID→已支付，PENDING→待支付等）。
+
+22. 【退款售后状态显示英文】退款管理页面售后状态显示"APPROVED"（英文），应该显示中文"已通过"。
+    根因：Controller或模板中没有添加售后状态枚举的中文映射。
+    建议：添加售后状态枚举的中文映射（APPROVED→已通过，PENDING→待审核，REJECTED→已驳回等）。
+
+23. 【评论总数显示null条】评论管理页面评论总数显示"null 条"，应该显示具体数字。
+    根因：Controller返回的统计数据中total字段为null。
+    建议：检查MerchantCommentController的统计逻辑，确保total字段不为null。
+
+24. 【操作日志金额数据不一致】订单详情页面操作日志显示"订单金额: ¥0.01"，但实际订单金额是¥456.00。
+    根因：操作日志记录时使用了错误的金额字段，可能是测试数据残留或记录逻辑有误。
+    建议：检查操作日志记录时的金额字段，确保使用正确的订单金额（totalAmount或actualPayAmount）。
+
+25. 【新增订单按钮无反应】订单列表页面新增订单按钮点击后页面URL没有变化，可能是弹出模态框或按钮未绑定事件。
+    根因：按钮的onclick事件未正确绑定，或者模态框未正确显示。
+    建议：检查新增订单按钮的onclick事件绑定，确保弹出新增订单模态框或跳转到新增页面。
+
+26. 【批量关闭无确认对话框】订单列表页面批量关闭按钮点击后，订单被勾选，但没有看到确认对话框。
+    根因：批量关闭按钮的点击事件中没有添加确认对话框。
+    建议：添加确认对话框（confirm），用户确认后再执行批量关闭操作。
+
+27. 【加工状态显示未设置】加工管理页面加工状态显示"未设置"，应该有默认状态。
+    根因：新创建的加工订单没有设置默认加工状态。
+    建议：设置默认加工状态为"待加工"，确保新订单有默认状态。
+
+28. 【试戴会话类型为空】试戴会话管理页面会话类型列大部分为空，操作列没有按钮。
+    根因：会话类型字段未正确保存，操作列未添加按钮。
+    建议：确保会话类型字段正确保存（线上试戴会话/AI试戴机会话），添加查看详情等操作按钮。
+
+29. 【试戴记录统计数据不一致】试戴记录统计页面数据不一致：试戴机10 + 线上19 = 29，但总试戴次数是57，差28。
+    根因：统计逻辑有误，可能有未分类的数据（source既不是DEVICE也不是ONLINE）。
+    建议：检查统计逻辑，确保各分类之和等于总数，添加未分类数据的统计或修复数据分类。
+
+30. 【会员数据不完整】会员数据页面部分会员没有手机号、试戴来源、试戴次数等数据。
+    根因：手动添加的会员可能没有完整信息，试戴数据未正确关联。
+    建议：确保手动添加的会员也有完整信息，检查试戴数据与会员的关联逻辑。
+
+------------------------------------------------------------
+P31 【收费管理页面跳转到大屏】点击收费管理菜单跳转到全渠道运营控制大屏，没有对应页面。
+根因：MerchantStoreController中没有/payments路由方法，layout.html中的链接指向了不存在的路由。
+修复：创建payments.html模板（统计卡片+筛选条件+支付记录列表），在MerchantStoreController中添加/payments路由方法，注入PaymentRecordRepository，支持按平台/状态/关键词筛选和统计。
+代码位置：mod-merchant/templates/merchant/payments.html + MerchantStoreController.java
+
+P32 【财务对账页面内容不正确】财务对账页面显示图生图额度和模型Token额度，不是财务对账数据。
+根因：finance.html模板内容不正确，Controller方法没有查询订单和财务数据。
+修复：修改finance.html模板，添加财务统计卡片（订单总金额/实收金额/退款金额/订单总数）和订单收款明细表格；修改MerchantStoreController的finance方法，添加订单数据查询和财务统计。
+代码位置：mod-merchant/templates/merchant/finance.html + MerchantStoreController.java
+
+P33 【订单详情页面订单状态显示英文】订单详情页面订单状态显示"COMPLETED"等英文，应该显示中文。
+根因：order-detail.html模板直接显示${order.status}，没有中文映射。
+修复：在order-detail.html模板中添加Thymeleaf条件判断的中文映射（COMPLETED→已完成、PAID→已支付、PENDING→待支付、REFUNDED→已退款、CANCELLED→已取消、SHIPPED→已发货、DELIVERED→已送达）。
+代码位置：mod-merchant/templates/merchant/order-detail.html
+
+P34 【退款管理页面售后状态显示英文】退款管理页面售后状态显示"APPROVED"等英文，应该显示中文。
+根因：refunds.html模板直接显示${r.status}，没有中文映射。
+修复：在refunds.html模板中添加Thymeleaf条件判断的中文映射（SUBMITTED→待审核、APPROVED→已通过、COMPLETED→已完成、REJECTED→已驳回、PROCESSING→处理中）。
+代码位置：mod-merchant/templates/merchant/refunds.html
+
+P35 【评论管理页面评论总数显示null条】评论管理页面评论总数显示"null 条"，应该显示实际数量。
+根因：MerchantCommentController没有设置total字段，模板使用${total}显示为null；同时模板使用eviews变量名，但Controller设置的是comments。
+修复：修改MerchantCommentController的list方法，添加total字段（list.size()），同时设置reviews和comments两个变量名以兼容模板。
+代码位置：mod-merchant/controller/MerchantCommentController.java
+
+------------------------------------------------------------
+P36 【加工状态显示"未设置"】加工管理页面加工状态显示"未设置"，应该有默认状态。
+根因：新创建的加工订单没有设置默认加工状态，processingStatus字段为null。
+修复：修改processing.html模板，将默认显示从"未设置"改成"待加工"，更友好。
+代码位置：mod-merchant/templates/merchant/processing.html
+
+------------------------------------------------------------
+P37 【新增订单按钮无反应】订单列表页面新增订单按钮点击后只弹出alert提示"功能开发中"。
+根因：按钮的onclick事件只是alert提示，没有实际功能。
+修复：将按钮改为链接，跳转到导购开单页面（/merchant/guide-orders），实现完整的开单流程。
+代码位置：mod-merchant/templates/merchant/orders.html
+
+P38 【批量关闭无实际API调用】订单列表页面批量关闭按钮有确认对话框，但只alert提示，没有实际调用后端API。
+根因：JavaScript代码中只有TODO注释，没有实际调用后端API。
+修复：修改JavaScript代码，循环调用单个订单状态更新API（/merchant/orders/status/{id}），将订单状态设置为CANCELLED。
+代码位置：mod-merchant/templates/merchant/orders.html
+
+P39 【导购开单功能不完整】导购开单页面只有导购、顾客姓名、顾客电话三个字段，没有商品选择和收费功能。
+根因：初始版本只实现了基本的订单创建，没有完整的开单和收费流程。
+修复：重新设计导购开单页面，实现顾客资料+验光度数+商品选择+收费一次完成：
+  - 顾客资料：导购、顾客姓名、顾客电话
+  - 验光度数：左眼/右眼度数、左眼/右眼散光
+  - 商品选择：镜框名称/价格、镜片名称/价格、加工费、总金额自动计算
+  - 收费：支付方式选择（微信/支付宝/现金/银行卡），选择后自动标记为已支付
+  - Controller：添加frameName、framePrice、lensName、lensPrice、processingFee、paymentMethod等参数，自动计算总金额，选择支付方式后标记为PAID并设置实付金额和支付时间
+代码位置：mod-merchant/templates/merchant/guide-orders.html + MerchantGuideOrderController.java
+
+------------------------------------------------------------
+P40 【guide-orders.html JavaScript语法错误】导购开单页面所有功能不生效，包括已有会员手机号查询、配镜套餐选择等。
+根因：guide-orders.html第589-590行有两个重复的'}, 300);'，导致整个script块解析失败（Unexpected token ','），所有函数均未定义。
+修复：删除多余的第590行'}, 300);'。
+代码位置：mod-merchant/templates/merchant/guide-orders.html
+
+P41 【Thymeleaf内联JS语法错误】packagesJson数据传递导致整个script块语法错误。
+根因：使用Thymeleaf内联JS /*[[]]*/ 传递JSON数据时，JSON中的特殊字符可能导致语法错误。
+修复：改用隐藏input元素（id="packagesData"）存储JSON数据，JS中通过document.getElementById读取并JSON.parse解析。
+代码位置：mod-merchant/templates/merchant/guide-orders.html
+
+P42 【单模块编译导致NoClassDefFoundError】只编译mod-merchant模块会导致运行时NoClassDefFoundError。
+根因：mod-merchant依赖mod-common等其他模块，只编译单模块会导致依赖类找不到。
+修复：必须整个项目编译：cd D:\workspace-java\lenscabin-platform; mvn -P prod "-Dmaven.test.skip=true" package
+代码位置：项目根目录pom.xml
+
+P43 【浏览器缓存旧版本页面】部署后页面没有变化，功能不生效。
+根因：浏览器缓存了旧版本的HTML页面，没有加载最新部署的版本。
+修复：部署后在URL加随机参数（如?v=时间戳）或Ctrl+F5强制刷新。
+代码位置：浏览器端
+
+P44 【jar上传不完整】上传jar后服务启动失败，NoClassDefFoundError。
+根因：上传过程中网络中断或管道传输不完整，导致jar文件只有9MB（正常约66MB）。
+修复：上传后验证文件大小，正常约66MB；如果大小不对，重新上传。
+代码位置：D:\workspace-java\upload_jar_pipe.py
+
+P45 【入库单itemsJson未正确保存】通过浏览器页面创建入库单后，入库单列表显示数量和金额都是0。
+根因：inbound-create.html页面中的表单提交时，itemsJson隐藏字段可能没有正确更新，或者selectedProducts中的字段格式与后端期望的不一致。
+修复：1. 确保renderSelectedProducts函数中更新itemsJson隐藏字段的值；2. 修改complete方法，使其同时支持productId/qty和id/quantity两种字段格式。
+代码位置：mod-merchant/templates/merchant/inbound-create.html + MerchantInboundController.java
+
+P46 【complete方法字段不匹配】入库单complete方法无法正确解析itemsJson。
+根因：complete方法期望的字段是productId/qty/price，但是selectedProducts中的字段是id/name/price/image/quantity。
+修复：修改complete方法，使其同时支持两种字段格式：productId/qty和id/quantity。
+代码位置：MerchantInboundController.java
+
+P47 【/fission-orders路由被误注释】侧边菜单中的"裂变"菜单项点击后无法访问裂变订单页面。
+根因：MerchantFissionOrderController.java中@GetMapping("/fission-orders")被注释掉了，注释说明"removed: conflicts with MerchantOrderController"，但实际上MerchantOrderController中并没有/fission-orders路由，不存在冲突。
+修复：恢复@GetMapping("/fission-orders")路由注解。
+代码位置：MerchantFissionOrderController.java
+
+------------------------------------------------------------
+P48 【火山引擎管控面API签名InvalidAuthorization】火山账号配置页面的余额查询功能持续报InvalidAuthorization错误（400 Bad Request），已尝试7种修复方案均未成功。
+根因：可能是AK/SK不正确或已过期，或者火山引擎API的签名流程有特殊要求，或者火山引擎API的端点或参数不正确。
+已尝试的修复方案：
+  1. 修复X-Date时间戳不一致问题：添加getLastXDate()方法返回签名时使用的时间戳
+  2. 修复canonicalRequest多空行问题：去掉signedHeadersStr后面的多余"\n"
+  3. 修复AK/SK前缀问题：尝试了保留和去掉"ak_"/"sk_"前缀两种方式
+  4. 修复x-content-sha256头缺失问题：添加getLastContentSha256()方法，实际发送请求时设置该头
+  5. 修复GET请求content-type头问题：根据火山引擎官方文档，SignedHeaders必须包含content-type，即使是GET请求
+  6. 修复签名密钥派生问题：尝试了添加和去掉"VOLC"前缀两种方式
+  7. 修复请求方法问题：尝试了GET和POST两种方式，WithFreeUsage参数分别放在查询参数和请求体中
+修复：待用户确认AK/SK是否正确，或者提供新的AK/SK后继续调试。
+代码位置：mod-saas-core/src/main/java/com/lenscabin/saas/service/VolcSignerV4.java + VolcAccountService.java
+
+------------------------------------------------------------
+P49 【火山引擎数据面API没有/usage和/balance端点】最初尝试使用数据面API（https://ark.cn-beijing.volces.com/api/v3/usage和/balance）查询余额，都返回404。
+根因：火山引擎数据面API没有/usage和/balance端点，余额查询需要使用管控面API（GetModelActivation，AK/SK签名）。
+修复：改用管控面API（https://ark.cn-beijing.volcengineapi.com/?Action=ListModelActivations&Version=2024-01-01&WithFreeUsage=true），使用AK/SK签名认证。
+代码位置：mod-saas-core/src/main/java/com/lenscabin/saas/service/VolcAccountService.java
+
+------------------------------------------------------------
+P50 【VolcSignerV4硬编码host为visual.volcengineapi.com】最初VolcSignerV4硬编码host为visual.volcengineapi.com，不支持ARK管控面API的host（ark.cn-beijing.volcengineapi.com）。
+根因：VolcSignerV4最初是为CV模式（视觉API）设计的，硬编码了host为visual.volcengineapi.com。
+修复：1. 添加host字段，根据service自动设置host（ark模式使用ark.cn-beijing.volcengineapi.com，其他使用visual.volcengineapi.com）；2. 添加自定义host的构造函数。
+代码位置：mod-saas-core/src/main/java/com/lenscabin/saas/service/VolcSignerV4.java
+
+------------------------------------------------------------
+P45 【订单详情点击无反应/退款按钮点击无反应】
+现象：orders.html 点击订单卡片不弹出详情弹窗；订单详情中点击"申请退款"按钮无反应；退款表单中点击"提交申请"无反应。
+根因：onclick 属性中直接拼接 encodeURIComponent(JSON.stringify(o)) 结果，生成的 HTML 为 onclick="showOrderDetail(%7B%22...%7D)"，参数没有用引号包裹，导致 JavaScript 语法错误 Uncaught SyntaxError: Unexpected token '%'，整个 script 块解析失败，后续代码不执行。
+修复：
+1. 去掉所有有问题的 onclick 属性（订单卡片、申请退款按钮、提交申请按钮）
+2. 改用事件委托/addEventListener 绑定点击事件
+3. 订单卡片：在 renderOrders 的 .join('') 后遍历 .order-card 元素添加 click 监听器
+4. 申请退款按钮：在 showOrderDetail 中 modal 显示后通过 getElementById('refundBtn') 绑定
+5. 提交申请按钮：在 openRefundForm 中 modal 显示后通过 getElementById('submitRefundBtn') 绑定
+注意：事件委托代码必须加在 renderOrders 函数的 .join('') 后面（约391行），不能加在 showOrderDetail 函数的 .join('') 后面（约200行），否则不生效。
+代码位置：D:\workspace-java\web_fix\orders.html（已部署到 /www/wwwroot/lenscabin.com/orders.html）
+验证：2026-09-14 端到端测试通过，退款申请成功写入 lc_store_refund 表（id=3, status=SUBMITTED）
+
+------------------------------------------------------------
+P51 【微信支付APIv3退款需要双向TLS认证】
+现象：调用微信退款API返回400或SSL握手失败，无法完成退款。
+根因：微信支付APIv3退款接口（/v3/refund/domestic/refunds）需要双向TLS认证，必须使用商户API证书（apiclient_cert.p12）进行客户端认证。最初使用RestTemplate匿名内部类方式设置SSLSocketFactory不生效。
+修复：改用HttpsURLConnection直接设置SSLSocketFactory，从PKCS12证书中加载KeyManager和TrustManager，建立双向TLS连接。
+代码位置：mod-merchant/src/main/java/com/lenscabin/merchant/service/RefundService.java（wechatRefund方法）
+
+------------------------------------------------------------
+P52 【微信退款证书序列号不匹配导致401 SIGN_ERROR】
+现象：微信退款API返回401 SIGN_ERROR，签名验证失败。
+根因：数据库配置的wx_serial_no（598230E1...）与证书实际序列号（5D73457D...）不匹配，且签名私钥与证书不匹配。
+修复：1. 从PKCS12证书中直接提取证书序列号，不依赖数据库配置；2. 从PKCS12证书中直接提取私钥进行签名，确保私钥与证书匹配；3. 更新数据库wx_serial_no为正确值5D73457D99D5BD23D86C2AFCD73AD0FD08A1DBDA。
+代码位置：mod-merchant/src/main/java/com/lenscabin/merchant/service/RefundService.java（loadCertInfo方法）+ 数据库lc_site_pay_config表
+
+------------------------------------------------------------
+P53 【支付宝退款使用错误的out_trade_no导致ACQ.TRADE_NOT_EXIST】
+现象：支付宝退款返回ACQ.TRADE_NOT_EXIST（交易不存在）。
+根因：退款时使用的是订单order_no（LC...），但支付宝支付时使用的out_trade_no是支付流水表中的PAY-xxx格式，两者不一致导致支付宝找不到交易。
+修复：修改MerchantRefundController，注入PaymentRecordRepository，从支付流水表按platform匹配获取正确的out_trade_no，再调用支付宝退款API。
+代码位置：mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantRefundController.java（receiveReturn方法）
+
+------------------------------------------------------------
+P54 【微信支付回调只更新SpectacleOrder不更新Order】
+现象：退款详情页支付单号显示为"-"，订单管理页面支付时间显示"-"。
+根因：微信支付APIv3回调（handleNotify）只更新了lc_spectacle_order表的状态和transaction_id，没有同步更新lc_order表的transaction_id和payTime。
+修复：修改WechatPayService.handleNotify方法，支付成功后同时更新Order和SpectacleOrder的status、transaction_id、payTime。
+代码位置：mod-site-api/src/main/java/com/lenscabin/api/service/WechatPayService.java（handleNotify方法）
+
+------------------------------------------------------------
+P55 【bean名称冲突导致ConflictingBeanDefinitionException】
+现象：mod-merchant启动失败，报错ConflictingBeanDefinitionException: Annotation-specified bean name 'wechatPayService' conflicts with existing bean definition。
+根因：mod-merchant和mod-saas-core中都有WechatPayService类，且都使用@Service默认bean名称，导致Spring容器中bean名称冲突。
+修复：1. 给mod-merchant的WechatPayService添加@Service("merchantWechatPayService")指定bean名称；2. MerchantWechatController添加@Qualifier("merchantWechatPayService")指定注入的bean。
+代码位置：mod-merchant/src/main/java/com/lenscabin/merchant/service/WechatPayService.java + MerchantWechatController.java
+
+------------------------------------------------------------
+P56 【旧进程占用端口导致新进程启动失败】
+现象：部署mod-merchant后服务启动失败，端口8090被占用。
+根因：旧的java进程没有被正确停止，systemctl stop后进程仍然存在，占用8090端口。
+修复：1. systemctl stop lenscabin-merchant；2. 检查netstat -tlnp | grep 8090，如有旧进程先kill；3. 上传新jar；4. systemctl start lenscabin-merchant；5. 验证服务状态active。
+代码位置：部署流程规范
+
+------------------------------------------------------------
+P57 【前台下单同步后台订单时支付方式硬编码】
+现象：前台支付宝支付的订单同步到后台后，付款方式显示为微信支付。
+根因：SiteOrderController中同步创建lc_spectacle_order记录时，paymentMethod硬编码为"WECHAT"，没有根据用户实际选择的支付方式设置。
+修复：修改SiteOrderController，从请求data中获取paymentMethod参数，设置到Order和SpectacleOrder，确保支付方式正确同步。
+代码位置：mod-site-api/src/main/java/com/lenscabin/api/controller/SiteOrderController.java（createOrder方法）
+
+------------------------------------------------------------
+P58 【PowerShell中mysql -e带双引号参数解析失败】
+现象：在PowerShell中执行mysql -e "SQL语句"时，SQL语句中的双引号被PowerShell解析，导致SQL语法错误。
+根因：PowerShell对双引号的处理与Linux shell不同，双引号内的变量和特殊字符会被解析。
+修复：将SQL语句写入文件，scp到服务器/tmp/目录，再用mysql -u... -p... dbname < /tmp/xxx.sql执行。
+代码位置：数据库操作流程规范
+
+------------------------------------------------------------
+P59 【PowerShell中$(...)变量替换在本地执行】
+现象：SSH远程执行命令时，$(...)中的命令在本地PowerShell执行，而不是在远程服务器执行。
+根因：PowerShell中$(...)是子表达式运算符，会在本地执行并替换结果。
+修复：将需要在远程执行的命令全部写入服务器端脚本，或使用单引号包裹避免本地解析。
+代码位置：SSH远程命令执行规范

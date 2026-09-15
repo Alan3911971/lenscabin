@@ -35,6 +35,7 @@ public class AdminHomeController {
     private final com.lenscabin.common.repository.UserRepository auditUserRepository;
     private final SpectacleOrderRepository orderRepository;
     private final StoreFrameInventoryRepository storeFrameInventoryRepository;
+    private final com.lenscabin.saas.service.VolcAccountService volcAccountService;
 
     public AdminHomeController(SiteRepository siteRepository,
                                ProductRepository productRepository,
@@ -48,7 +49,8 @@ public class AdminHomeController {
                                StorePermissionService permissionService,
                                StoreFrameInventoryRepository storeFrameInventoryRepository,
                                LoginFailCheckService loginFailCheckService,
-                               com.lenscabin.common.repository.UserRepository auditUserRepository) {
+                               com.lenscabin.common.repository.UserRepository auditUserRepository,
+                               com.lenscabin.saas.service.VolcAccountService volcAccountService) {
         this.siteRepository = siteRepository;
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
@@ -63,6 +65,7 @@ public class AdminHomeController {
         this.passwordEncoder = new BCryptPasswordEncoder();
         this.loginFailCheckService = loginFailCheckService;
         this.auditUserRepository = auditUserRepository;
+        this.volcAccountService = volcAccountService;
     }
 
     @GetMapping({"/", "/dashboard"})
@@ -285,5 +288,23 @@ public class AdminHomeController {
         AuditLogger.audit(AuditLogger.Module.SAAS, "user.logout", uid, uname,
                 AuditLogger.Result.SUCCESS, null, null, null, null, null);
         return "redirect:/admin/login";
+    }
+
+    /**
+     * 测试接口：触发火山账号余额查询（不需要登录，用于调试签名问题）
+     */
+    @GetMapping("/admin.admin.test-balance")
+    @ResponseBody
+    public String testVolcBalance() {
+        try {
+            System.out.println("=== 测试接口：开始触发火山账号余额查询 ===");
+            volcAccountService.refreshAllBalances();
+            System.out.println("=== 测试接口：火山账号余额查询完成 ===");
+            return "火山账号余额查询已触发，请查看日志";
+        } catch (Exception e) {
+            System.out.println("=== 测试接口：火山账号余额查询失败 ===");
+            e.printStackTrace();
+            return "火山账号余额查询失败：" + e.getMessage();
+        }
     }
 }

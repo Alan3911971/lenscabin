@@ -43,28 +43,34 @@ public class GuideReportService {
 
         for (GuideProfile g : guides) {
             List<SpectacleOrder> orders = orderRepo.findByGuideIdOrderByCreatedAtDesc(g.getId());
-            BigDecimal guideSales = orders.stream()
-                    .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
+            // 只统计已收费的订单（实收金额不为空且大于0），排除已退款订单
+            List<SpectacleOrder> paidOrders = orders.stream()
+                    .filter(o -> o.getActualPayAmount() != null 
+                            && o.getActualPayAmount().compareTo(BigDecimal.ZERO) > 0
+                            && !"REFUNDED".equals(o.getStatus()))
+                    .collect(Collectors.toList());
+            BigDecimal guideSales = paidOrders.stream()
+                    .map(o -> o.getActualPayAmount() != null ? o.getActualPayAmount() : BigDecimal.ZERO)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-            long guideTryon = orders.stream()
+            long guideTryon = paidOrders.stream()
                     .filter(o -> "GUIDE".equals(o.getOrderSource()) || "AGENT".equals(o.getOrderSource())).count();
 
             Map<String, Object> stat = new HashMap<>();
             stat.put("guideId", g.getId());
             stat.put("staffId", g.getStaffId());
             stat.put("guideType", g.getGuideType());
-            stat.put("orderCount", orders.size());
+            stat.put("orderCount", paidOrders.size());
             stat.put("totalSales", guideSales);
             stat.put("tryonOrders", guideTryon);
-            stat.put("walkinOrders", orders.size() - guideTryon);
-            stat.put("avgOrderValue", orders.isEmpty() ? BigDecimal.ZERO :
-                    guideSales.divide(BigDecimal.valueOf(orders.size()), 2, RoundingMode.HALF_UP));
+            stat.put("walkinOrders", paidOrders.size() - (int) guideTryon);
+            stat.put("avgOrderValue", paidOrders.isEmpty() ? BigDecimal.ZERO :
+                    guideSales.divide(BigDecimal.valueOf(paidOrders.size()), 2, RoundingMode.HALF_UP));
             guideStats.add(stat);
 
             totalSales = totalSales.add(guideSales);
-            totalOrders += orders.size();
+            totalOrders += paidOrders.size();
             tryonOrders += (int) guideTryon;
-            walkinOrders += orders.size() - (int) guideTryon;
+            walkinOrders += paidOrders.size() - (int) guideTryon;
         }
 
         // 填充导购姓名
@@ -93,21 +99,27 @@ public class GuideReportService {
         if (guide == null) return result;
 
         List<SpectacleOrder> orders = orderRepo.findByGuideIdOrderByCreatedAtDesc(guideId);
-        BigDecimal totalSales = orders.stream()
-                .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
+        // 只统计已收费的订单（实收金额不为空且大于0），排除已退款订单
+        List<SpectacleOrder> paidOrders = orders.stream()
+                .filter(o -> o.getActualPayAmount() != null 
+                        && o.getActualPayAmount().compareTo(BigDecimal.ZERO) > 0
+                        && !"REFUNDED".equals(o.getStatus()))
+                .collect(Collectors.toList());
+        BigDecimal totalSales = paidOrders.stream()
+                .map(o -> o.getActualPayAmount() != null ? o.getActualPayAmount() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         staffRepo.findById(guide.getStaffId()).ifPresent(s -> result.put("guideName", s.getRealName()));
         result.put("guide", guide);
-        result.put("orders", orders);
-        result.put("orderCount", orders.size());
+        result.put("orders", paidOrders);
+        result.put("orderCount", paidOrders.size());
         result.put("totalSales", totalSales);
-        result.put("avgOrderValue", orders.isEmpty() ? BigDecimal.ZERO :
-                totalSales.divide(BigDecimal.valueOf(orders.size()), 2, RoundingMode.HALF_UP));
+        result.put("avgOrderValue", paidOrders.isEmpty() ? BigDecimal.ZERO :
+                totalSales.divide(BigDecimal.valueOf(paidOrders.size()), 2, RoundingMode.HALF_UP));
 
-        long tryonCount = orders.stream().filter(o -> "GUIDE".equals(o.getOrderSource()) || "AGENT".equals(o.getOrderSource())).count();
+        long tryonCount = paidOrders.stream().filter(o -> "GUIDE".equals(o.getOrderSource()) || "AGENT".equals(o.getOrderSource())).count();
         result.put("tryonOrders", tryonCount);
-        result.put("walkinOrders", orders.size() - tryonCount);
+        result.put("walkinOrders", paidOrders.size() - tryonCount);
         return result;
     }
 

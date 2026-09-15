@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{admin/layout :: head(~{::title})}">
+    <title th:text="|${pageTitle} - SaaS后台|">页面</title>
+</head>
+<body>
+<div class="admin-wrapper">
+<div th:replace="~{admin/layout :: sidebar}"></div>
+<div class="admin-main">
+    <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+    <div class="admin-content">
+
+        <div class="page-header">
+            <div>
+                <h4>火山引擎账号配置</h4>
+                <div class="page-desc">管理多个火山引擎账号，支持一键切换调用</div>
+            </div>
+            <div class="d-flex gap-2">
+                <a class="btn btn-primary btn-sm" href="/admin/volc-accounts/create">
+                    <i class="fas fa-plus me-1"></i>新增账号
+                </a>
+            </div>
+        </div>
+
+        <!-- Flash消息显示 -->
+        <div th:if="${success}" class="alert alert-success alert-dismissible fade show" role="alert">
+            <span th:text="${success}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" role="alert">
+            <span th:text="${error}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+
+        <!-- 当前激活账号卡片 -->
+        <div class="card border-0 shadow-sm mb-3" th:if="${activeAccount != null}">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <span class="text-muted small">当前激活账号</span>
+                        <div class="h5 mt-1 mb-0">
+                            <i class="fas fa-check-circle text-success me-2"></i>
+                            <span th:text="${activeAccount.accountName}">账号名称</span>
+                            <span class="badge bg-info ms-2" th:text="${activeAccount.accountType}">ARK</span>
+                        </div>
+                    </div>
+                    <div class="text-end">
+                        <div class="text-muted small">最后使用时间</div>
+                        <div class="fw-bold" th:text="${activeAccount.lastUsedAt != null ? #temporals.format(activeAccount.lastUsedAt, 'yyyy-MM-dd HH:mm:ss') : '未使用'}">-</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 账号列表 -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>账号手机号</th>
+                                <th>账号名称</th>
+                                <th>类型</th>
+                                <th>模型/区域</th>
+                                <th>余额</th>
+                                <th>状态</th>
+                                <th>当前激活</th>
+                                <th>创建时间</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="account : ${accounts}">
+                                <td th:text="${account.accountPhone}">-</td>
+                                <td class="fw-bold" th:text="${account.accountName}">账号名称</td>
+                                <td>
+                                    <span class="badge" th:classappend="${account.accountType == 'ARK' ? 'bg-info' : 'bg-warning'}" th:text="${account.accountType}">ARK</span>
+                                </td>
+                                <td>
+                                    <span th:if="${account.accountType == 'ARK'}" th:text="${account.arkModel}">模型名称</span>
+                                    <span th:if="${account.accountType == 'CV'}" th:text="${account.region}">区域</span>
+                                </td>
+                                <td>
+                                    <div class="text-center">
+                                        <div class="fw-bold text-primary" th:if="${account.balance != null && account.balance != '--'}" th:text="'¥' + ${account.balance}">--</div>
+                                        <div class="text-muted small" th:if="${account.balance == null || account.balance == '--'}">--</div>
+                                        <div class="text-muted small mt-1" th:if="${account.balanceUpdatedAt != null}">
+                                            <i class="fas fa-clock"></i>
+                                            <span th:text="${#temporals.format(account.balanceUpdatedAt, 'MM-dd HH:mm')}"></span>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge" th:classappend="${account.status == 'ACTIVE' ? 'bg-success' : 'bg-secondary'}"
+                                          th:text="${account.status == 'ACTIVE' ? '启用' : '禁用'}">启用</span>
+                                </td>
+                                <td>
+                                    <span th:if="${account.active}" class="text-success">
+                                        <i class="fas fa-check-circle"></i> 是
+                                    </span>
+                                    <span th:unless="${account.active}" class="text-muted">-</span>
+                                </td>
+                                <td class="text-muted small" th:text="${#temporals.format(account.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        <!-- 切换激活账号 -->
+                                        <form th:action="@{'/admin/volc-accounts/switch/' + ${account.id}}" method="post" style="display:inline;"
+                                              onsubmit="return confirmSwitch(this)"
+                                              th:data-account-name="${account.accountName}">
+                                            <button type="submit" class="btn btn-outline-primary btn-sm"
+                                                    th:disabled="${account.active || account.status != 'ACTIVE'}"
+                                                    th:title="${account.active ? '当前激活账号' : '切换到此账号'}">
+                                                <i class="fas fa-exchange-alt"></i> 切换
+                                            </button>
+                                        </form>
+                                        <!-- 编辑 -->
+                                        <a class="btn btn-outline-secondary btn-sm" th:href="@{'/admin/volc-accounts/edit/' + ${account.id}}">
+                                            <i class="fas fa-edit"></i> 编辑
+                                        </a>
+                                        <!-- 启用/禁用 -->
+                                        <form th:if="${account.status == 'ACTIVE'}" th:action="@{'/admin/volc-accounts/disable/' + ${account.id}}" method="post" style="display:inline;"
+                                              onsubmit="return confirmDisable(this)"
+                                              th:data-account-name="${account.accountName}">
+                                            <button type="submit" class="btn btn-outline-warning btn-sm" th:disabled="${account.active}">
+                                                <i class="fas fa-ban"></i> 禁用
+                                            </button>
+                                        </form>
+                                        <form th:if="${account.status == 'DISABLED'}" th:action="@{'/admin/volc-accounts/enable/' + ${account.id}}" method="post" style="display:inline;">
+                                            <button type="submit" class="btn btn-outline-success btn-sm">
+                                                <i class="fas fa-check"></i> 启用
+                                            </button>
+                                        </form>
+                                        <!-- 删除 -->
+                                        <form th:action="@{'/admin/volc-accounts/delete/' + ${account.id}}" method="post" style="display:inline;"
+                                              onsubmit="return confirmDelete(this)"
+                                              th:data-account-name="${account.accountName}">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm" th:disabled="${account.active}">
+                                                <i class="fas fa-trash"></i> 删除
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr th:if="${accounts.isEmpty()}">
+                                <td colspan="9" class="text-center text-muted py-4">
+                                    <i class="fas fa-inbox fa-2x mb-2"></i>
+                                    <div>暂无火山账号配置，点击右上角"新增账号"开始配置</div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 使用说明 -->
+        <div class="card border-0 shadow-sm mt-3">
+            <div class="card-body">
+                <h6 class="fw-bold mb-3"><i class="fas fa-info-circle text-info me-2"></i>使用说明</h6>
+                <ul class="text-muted small mb-0" style="line-height: 1.8;">
+                    <li><strong>ARK模式</strong>：使用火山方舟Bearer Token方式调用，需要配置Ark API Key和模型名称</li>
+                    <li><strong>CV模式</strong>：使用火山视觉AK/SK方式调用，需要配置Access Key、Secret Key和区域</li>
+                    <li><strong>切换账号</strong>：点击"切换"按钮即可切换当前激活账号，切换后立即生效，所有火山调用将使用新账号</li>
+                    <li><strong>当前激活账号</strong>：只能有一个账号处于激活状态，切换新账号后旧账号自动取消激活</li>
+                    <li><strong>删除限制</strong>：不能删除当前激活的账号，请先切换到其他账号后再删除</li>
+                </ul>
+            </div>
+        </div>
+
+    </div>
+</div>
+</div>
+
+<script>
+    function confirmSwitch(form) {
+        var accountName = form.getAttribute('data-account-name');
+        return confirm('确定切换到账号 ' + accountName + ' 吗？');
+    }
+
+    function confirmDisable(form) {
+        var accountName = form.getAttribute('data-account-name');
+        return confirm('确定禁用账号 ' + accountName + ' 吗？');
+    }
+
+    function confirmDelete(form) {
+        var accountName = form.getAttribute('data-account-name');
+        return confirm('确定删除账号 ' + accountName + ' 吗？此操作不可恢复！');
+    }
+
+    function confirmRefreshBalance(form) {
+        var accountName = form.getAttribute('data-account-name');
+        return confirm('确定刷新账号 ' + accountName + ' 的余额吗？');
+    }
+</script>
+</body>
+</html>

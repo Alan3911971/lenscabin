@@ -164,6 +164,14 @@ public class SpectacleOrder {
     @Column(length = 100)
     private String lensSpecs;
 
+    @Column(length = 100)
+    private String lensBrand;
+
+    private LocalDateTime orderDate;
+
+    @Column(length = 500)
+    private String shippingAddress;
+
     @Column(length = 20)
     private String hasPrescriptionService = "NO";
 
@@ -184,6 +192,12 @@ public class SpectacleOrder {
 
     @Column(precision = 10, scale = 2)
     private BigDecimal discountAmount;    // 活动优惠金额
+
+    @Column(precision = 5, scale = 2)
+    private BigDecimal discountRate;      // 折扣比例（1=100%，0.8=8折）
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal actualAmount;      // 实收金额
 
     @Column(length = 20)
     private String groupRole;             // OWNER(团长) / MEMBER(团员)

@@ -26,6 +26,12 @@ public class SitePayConfig {
     @Column(length = 64)
     private String wxSerialNo;         // 证书序列号
 
+    @Column(length = 255)
+    private String wxCertPath;         // 微信支付商户证书路径(PEM)
+
+    @Column(length = 255)
+    private String wxCertKeyPath;      // 微信支付商户证书私钥路径(PEM)
+
     @Column(columnDefinition = "TEXT")
     private String wxPrivateKey;       // 商户私钥(PEM)
 

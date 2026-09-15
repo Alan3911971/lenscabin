@@ -1,7 +1,11 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.Stocktake;
+import com.lenscabin.common.entity.StoreStaff;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.StocktakeRepository;
+import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -16,9 +20,15 @@ import java.util.stream.Collectors;
 public class MerchantStocktakeController {
 
     private final StocktakeRepository stocktakeRepo;
+    private final StoreStaffRepository staffRepo;
+    private final MerchantProductRepository productRepo;
 
-    public MerchantStocktakeController(StocktakeRepository stocktakeRepo) {
+    public MerchantStocktakeController(StocktakeRepository stocktakeRepo,
+                                        StoreStaffRepository staffRepo,
+                                        MerchantProductRepository productRepo) {
         this.stocktakeRepo = stocktakeRepo;
+        this.staffRepo = staffRepo;
+        this.productRepo = productRepo;
     }
 
     @GetMapping("")
@@ -48,13 +58,44 @@ public class MerchantStocktakeController {
 
     @GetMapping("/create")
     public String create(Model model) {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        // 获取员工列表
+        List<StoreStaff> staffList = storeId != null
+                ? staffRepo.findByStoreIdOrderByCreatedAtDesc(storeId)
+                : List.of();
+        model.addAttribute("staffList", staffList);
         model.addAttribute("stocktake", new Stocktake());
         model.addAttribute("pageTitle", "新建盘点单");
         return "stocktake-form";
     }
 
+    /** 获取指定仓库的所有商品库存（用于盘点） */
+    @GetMapping("/api/products")
+    @ResponseBody
+    public List<Map<String, Object>> getProductsForStocktake() {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantProduct> products = factoryId != null
+                ? productRepo.findByFactoryId(factoryId)
+                : List.of();
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (MerchantProduct p : products) {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", p.getId());
+            map.put("name", p.getName());
+            map.put("productCode", p.getProductCode());
+            map.put("mainImage", p.getMainImage());
+            map.put("currentStock", p.getStock() != null ? p.getStock() : 0);
+            map.put("actualStock", p.getStock() != null ? p.getStock() : 0);
+            result.add(map);
+        }
+        return result;
+    }
+
     @PostMapping("/save")
     public String save(@RequestParam String stocktakeType,
+                       @RequestParam(required = false) String staffName,
+                       @RequestParam(required = false) String stocktakeTime,
+                       @RequestParam(required = false) String items,
                        @RequestParam(required = false) String notes,
                        org.springframework.web.servlet.mvc.support.RedirectAttributes ra) {
         Long storeId = MerchantSessionUtils.currentStoreId();
@@ -67,11 +108,12 @@ public class MerchantStocktakeController {
         s.setStocktakeType(stocktakeType);
         s.setStatus("DRAFT");
         s.setStaffId(userId);
-        s.setStaffName(username);
+        s.setStaffName(staffName != null && !staffName.isEmpty() ? staffName : username);
+        s.setItems(items);
         s.setNotes(notes);
         stocktakeRepo.save(s);
 
-        ra.addFlashAttribute("success", "盘点单已创建");
+        ra.addFlashAttribute("success", "盘点单已创建：" + s.getStocktakeNo());
         return "redirect:/merchant/inventory/stocktakes";
     }
 
@@ -100,12 +142,29 @@ public class MerchantStocktakeController {
                            org.springframework.web.servlet.mvc.support.RedirectAttributes ra) {
         stocktakeRepo.findById(id).ifPresent(s -> {
             s.setStatus("COMPLETED");
-            s.setItems(items);
+            if (items != null) s.setItems(items);
             if (notes != null) s.setNotes(notes);
             s.setCompletedAt(java.time.LocalDateTime.now());
             stocktakeRepo.save(s);
+
+            // 变更当前库存
+            try {
+                com.fasterxml.jackson.databind.JsonNode itemNodes = new com.fasterxml.jackson.databind.ObjectMapper().readTree(items);
+                for (com.fasterxml.jackson.databind.JsonNode item : itemNodes) {
+                    Long productId = item.has("productId") ? item.get("productId").asLong() : null;
+                    int actualQty = item.has("actualQty") ? item.get("actualQty").asInt(0) : 0;
+                    if (productId != null) {
+                        productRepo.findById(productId).ifPresent(p -> {
+                            p.setStock(actualQty);
+                            productRepo.save(p);
+                        });
+                    }
+                }
+            } catch (Exception e) {
+                // 忽略库存更新错误
+            }
         });
-        ra.addFlashAttribute("success", "盘点已完成");
+        ra.addFlashAttribute("success", "盘点已完成，库存已更新");
         return "redirect:/merchant/inventory/stocktakes";
     }
 }

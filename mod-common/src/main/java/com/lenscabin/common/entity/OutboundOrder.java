@@ -43,6 +43,9 @@ public class OutboundOrder {
     @Column(length = 200)
     private String remark;
 
+    @Column(columnDefinition = "TEXT")
+    private String itemsJson;       // 出库商品列表JSON
+
     @Column(length = 50)
     private String createdBy;
 

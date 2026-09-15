@@ -35,6 +35,7 @@ public class MerchantOpticalPackageController {
                        @RequestParam String packageName,
                        @RequestParam(required = false) String description,
                        @RequestParam BigDecimal price,
+                       @RequestParam(required = false) String productIds,
                        RedirectAttributes ra) {
         Long storeId = MerchantSessionUtils.currentStoreId();
         PrescriptionPackage p = id != null ? pkgRepo.findById(id).orElse(new PrescriptionPackage()) : new PrescriptionPackage();
@@ -42,6 +43,7 @@ public class MerchantOpticalPackageController {
         p.setPackageName(packageName);
         p.setDescription(description);
         p.setPrice(price);
+        p.setProductIds(productIds);
         if (p.getStatus() == null) p.setStatus("ACTIVE");
         pkgRepo.save(p);
         ra.addFlashAttribute("success", "配镜套餐已保存：" + packageName);

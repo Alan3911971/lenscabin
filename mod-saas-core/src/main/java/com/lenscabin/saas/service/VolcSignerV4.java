@@ -1,5 +1,8 @@
 package com.lenscabin.saas.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.net.URLEncoder;
@@ -18,6 +21,8 @@ import java.util.TreeMap;
  */
 public class VolcSignerV4 {
 
+    private static final Logger log = LoggerFactory.getLogger(VolcSignerV4.class);
+
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'");
 
@@ -25,12 +30,32 @@ public class VolcSignerV4 {
     private final String secretKey;
     private final String region;
     private final String service;
+    private final String host;
+    private String lastXDate; // 最近一次签名使用的X-Date时间戳
+    private String lastContentSha256; // 最近一次签名使用的X-Content-Sha256
 
     public VolcSignerV4(String accessKey, String secretKey, String region, String service) {
         this.accessKey = accessKey;
         this.secretKey = secretKey;
         this.region = region != null ? region : "cn-north-1";
         this.service = service != null ? service : "cv";
+        // 根据service自动设置host
+        if ("ark".equalsIgnoreCase(this.service)) {
+            this.host = "ark.cn-beijing.volcengineapi.com";
+        } else {
+            this.host = "visual.volcengineapi.com";
+        }
+    }
+
+    /**
+     * 自定义host的构造函数
+     */
+    public VolcSignerV4(String accessKey, String secretKey, String region, String service, String host) {
+        this.accessKey = accessKey;
+        this.secretKey = secretKey;
+        this.region = region != null ? region : "cn-north-1";
+        this.service = service != null ? service : "cv";
+        this.host = host != null ? host : "visual.volcengineapi.com";
     }
 
     public String sign(String method, String uri, String query,
@@ -43,15 +68,19 @@ public class VolcSignerV4 {
         try {
             String formatDate = now.format(TIME_FMT);
             String dateStr = formatDate.substring(0, 8);
+            this.lastXDate = formatDate; // 记录签名使用的X-Date时间戳
 
             if (uri == null || uri.isEmpty()) uri = "/";
 
             // 1. 构建请求头（SDK 只签名 Content-Type, Content-Md5, Host, X-* 开头的头）
             TreeMap<String, String> headers = new TreeMap<>();
+            // 注意：根据火山引擎官方文档，SignedHeaders必须包含content-type，即使是GET请求
             headers.put("content-type", "application/json");
-            headers.put("host", "visual.volcengineapi.com");
-            headers.put("x-content-sha256", sha256Hex(body));
+            headers.put("host", this.host);
+            String contentSha256 = sha256Hex(body);
+            headers.put("x-content-sha256", contentSha256);
             headers.put("x-date", formatDate);
+            this.lastContentSha256 = contentSha256; // 记录签名使用的X-Content-Sha256
 
             // 合并额外头（只保留需要签名的）
             if (extraHeaders != null) {
@@ -85,12 +114,25 @@ public class VolcSignerV4 {
             }
 
             // 3. 规范请求
+            // 注意：根据官方Python SDK实现，CanonicalHeaders和SignedHeaders之间有两个\n
             String canonicalRequest = method + "\n" +
                 uri + "\n" +
                 canonicalQuery(query) + "\n" +
                 signedHeadersStr + "\n" +
                 signedHeaderKeys + "\n" +
                 sha256Hex(body);
+
+            // 调试日志：打印规范请求
+            log.info("=== VolcSignerV4 调试信息 ===");
+            log.info("method: {}", method);
+            log.info("uri: {}", uri);
+            log.info("query: {}", query);
+            log.info("canonicalQuery: {}", canonicalQuery(query));
+            log.info("signedHeadersStr: \n{}", signedHeadersStr);
+            log.info("signedHeaderKeys: {}", signedHeaderKeys);
+            log.info("bodyHash: {}", sha256Hex(body));
+            log.info("canonicalRequest: \n{}", canonicalRequest);
+            log.info("canonicalRequest hash: {}", sha256Hex(canonicalRequest));
 
             // 4. 待签字符串
             String credentialScope = dateStr + "/" + region + "/" + service + "/request";
@@ -99,10 +141,18 @@ public class VolcSignerV4 {
                 credentialScope + "\n" +
                 sha256Hex(canonicalRequest);
 
+            log.info("credentialScope: {}", credentialScope);
+            log.info("stringToSign: \n{}", stringToSign);
+            log.info("accessKey: {}", accessKey);
+            log.info("secretKey length: {}", secretKey.length());
+
             // 5. 计算签名（关键：直接用 sk，不用 "VOLC" 前缀）
             byte[] signingKey = getSignatureKey(secretKey, dateStr, region, service);
             byte[] signature = hmacSha256(signingKey, stringToSign);
             String signatureHex = bytesToHex(signature);
+
+            log.info("signatureHex: {}", signatureHex);
+            log.info("=== VolcSignerV4 调试信息结束 ===");
 
             // 6. 构造 Authorization
             return "HMAC-SHA256" + " Credential=" + accessKey + "/" + credentialScope +
@@ -116,6 +166,20 @@ public class VolcSignerV4 {
 
     public String generateXDate() {
         return ZonedDateTime.now(ZoneOffset.UTC).format(TIME_FMT);
+    }
+
+    /**
+     * 获取最近一次签名使用的X-Date时间戳（与签名一致）
+     */
+    public String getLastXDate() {
+        return lastXDate;
+    }
+
+    /**
+     * 获取最近一次签名使用的X-Content-Sha256（与签名一致）
+     */
+    public String getLastContentSha256() {
+        return lastContentSha256;
     }
 
     /**
@@ -155,7 +219,7 @@ public class VolcSignerV4 {
     }
 
     /**
-     * 签名密钥派生（关键：直接用 sk，不用 "VOLC" 前缀）
+     * 签名密钥派生（火山引擎V4签名：直接使用SecretAccessKey作为密钥，不需要"VOLC"前缀）
      */
     private byte[] getSignatureKey(String secret, String date, String region, String service) throws Exception {
         byte[] kDate = hmacSha256(secret.getBytes(StandardCharsets.UTF_8), date);

@@ -25,13 +25,19 @@ public class MerchantTryonStatsController {
     @GetMapping({"", "/"})
     public String stats(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
+        // 使用findAll获取所有记录，然后在内存中过滤storeId，确保数据正确返回
+        List<TryonRecord> allRecords = recordRepo.findAll();
         List<TryonRecord> records = storeId != null
-                ? recordRepo.findByStoreIdOrderByCreatedAtDesc(storeId)
-                : List.of();
+                ? allRecords.stream().filter(r -> storeId.equals(r.getStoreId())).toList()
+                : allRecords;
         long total = records.size();
         long device = records.stream().filter(r -> "DEVICE".equalsIgnoreCase(r.getSource())).count();
         long online = records.stream().filter(r -> "ONLINE".equalsIgnoreCase(r.getSource())).count();
-        long withSnapshot = records.stream().filter(r -> r.getSnapshotUrl() != null).count();
+        long pc = records.stream().filter(r -> "PC".equalsIgnoreCase(r.getSource())).count();
+        long mobile = records.stream().filter(r -> "MOBILE".equalsIgnoreCase(r.getSource())).count();
+        long kiosk = records.stream().filter(r -> "KIOSK".equalsIgnoreCase(r.getSource())).count();
+        long other = total - device - online - pc - mobile - kiosk;
+        long withSnapshot = records.stream().filter(r -> r.getSnapshotUrl() != null || r.getResultImage() != null).count();
         // 按导购统计
         Map<Long, Long> byGuide = new LinkedHashMap<>();
         for (TryonRecord r : records) {
@@ -42,6 +48,10 @@ public class MerchantTryonStatsController {
         model.addAttribute("total", total);
         model.addAttribute("device", device);
         model.addAttribute("online", online);
+        model.addAttribute("pc", pc);
+        model.addAttribute("mobile", mobile);
+        model.addAttribute("kiosk", kiosk);
+        model.addAttribute("other", other);
         model.addAttribute("withSnapshot", withSnapshot);
         model.addAttribute("byGuide", byGuide);
         model.addAttribute("pageTitle", "试戴记录统计");

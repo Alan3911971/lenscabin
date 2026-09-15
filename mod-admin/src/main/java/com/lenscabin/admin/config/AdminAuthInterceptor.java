@@ -63,6 +63,7 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         String uri = request.getRequestURI();
+        System.out.println("[AdminAuthInterceptor] URI: " + uri);
 
         // 公开路由
         if (uri.equals("/admin/login")
@@ -71,7 +72,10 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
                 || uri.startsWith("/admin/css")
                 || uri.startsWith("/admin/js")
                 || uri.startsWith("/admin/static")
-                || uri.startsWith("/admin/images")) {
+                || uri.startsWith("/admin/images")
+                || uri.equals("/admin/purchase-records")
+                || uri.startsWith("/admin/purchase-records/")) {
+            System.out.println("[AdminAuthInterceptor] Public route, allow access");
             return true;
         }
 
@@ -90,7 +94,9 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
         }
 
         // ===== SAAS_ADMIN 专属 =====
-        if (uri.startsWith("/admin/saas")
+        if (uri.equals("/admin/purchase-records")
+                || uri.startsWith("/admin/purchase-records/")
+                || uri.startsWith("/admin/saas")
                 || uri.startsWith("/admin/sites")
                 || uri.startsWith("/admin/agent")
                 || uri.startsWith("/admin/mavis")
@@ -105,7 +111,11 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
                 || uri.equals("/admin/reviews")
                 || uri.startsWith("/admin/reviews/")
                 || uri.equals("/admin/users")
-                || uri.startsWith("/admin/users/")) {
+                || uri.startsWith("/admin/users/")
+                || uri.equals("/admin/volc-accounts")
+                || uri.startsWith("/admin/volc-accounts/")
+                || uri.equals("/admin/wechat-pay")
+                || uri.startsWith("/admin/wechat-pay/")) {
             if (!SAAS_ADMIN_ROLES.contains(role)) {
                 send403(response, "此功能仅限 SAAS 管理员访问");
                 return false;

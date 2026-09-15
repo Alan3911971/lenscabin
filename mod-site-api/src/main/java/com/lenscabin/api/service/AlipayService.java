@@ -209,6 +209,59 @@ public class AlipayService {
         return resp.getBody();
     }
 
+    /**
+     * 支付宝退款
+     * @param siteId 站点ID
+     * @param outTradeNo 商户订单号
+     * @param refundAmount 退款金额（元）
+     * @param refundReason 退款原因
+     * @param outRequestNo 退款请求号（唯一标识一次退款）
+     * @return 支付宝退款响应
+     */
+    public String refund(Long siteId, String outTradeNo, BigDecimal refundAmount, String refundReason, String outRequestNo) throws Exception {
+        SitePayConfig cfg = payConfigRepo.findBySiteId(siteId)
+                .orElseThrow(() -> new RuntimeException("站点未配置支付参数 siteId=" + siteId));
+
+        if (cfg.getAliPrivateKey() == null || cfg.getAliPrivateKey().isBlank()) {
+            throw new RuntimeException("支付宝应用私钥未配置");
+        }
+
+        ObjectNode bizContent = mapper.createObjectNode();
+        bizContent.put("out_trade_no", outTradeNo);
+        bizContent.put("refund_amount", refundAmount.setScale(2, java.math.RoundingMode.HALF_UP).toString());
+        if (refundReason != null && !refundReason.isBlank()) {
+            bizContent.put("refund_reason", refundReason);
+        }
+        bizContent.put("out_request_no", outRequestNo);
+
+        Map<String, String> params = new TreeMap<>();
+        params.put("app_id", cfg.getAliAppId() != null ? cfg.getAliAppId() : "");
+        params.put("method", "alipay.trade.refund");
+        params.put("format", FORMAT);
+        params.put("charset", CHARSET);
+        params.put("sign_type", SIGN_TYPE);
+        params.put("timestamp", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        params.put("version", "1.0");
+        params.put("biz_content", mapper.writeValueAsString(bizContent));
+
+        String signContent = buildSignString(params);
+        params.put("sign", signWithRSA2(signContent, cfg.getAliPrivateKey()));
+
+        StringBuilder formBody = new StringBuilder();
+        for (Map.Entry<String, String> e : params.entrySet()) {
+            if (formBody.length() > 0) formBody.append("&");
+            formBody.append(e.getKey()).append("=").append(urlEncode(e.getValue()));
+        }
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+        ResponseEntity<String> resp = rest.exchange(ALIPAY_GATEWAY, HttpMethod.POST,
+                new HttpEntity<>(formBody.toString(), headers), String.class);
+        
+        log.info("支付宝退款请求 outTradeNo={} amount={} response={}", outTradeNo, refundAmount, resp.getBody());
+        return resp.getBody();
+    }
+
     // ====== RSA2 签名 ======
 
     private String signWithRSA2(String content, String privateKeyPEM) throws Exception {

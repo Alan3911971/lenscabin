@@ -128,6 +128,50 @@
       </div>
     </div>
 
+    <div class="card border-0 shadow-sm mb-3">
+      <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h6 class="mb-0"><i class="fas fa-warehouse me-2 text-primary"></i>仓库库存</h6>
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge bg-primary"><i class="fas fa-warehouse me-1"></i>当前门店仓库</span>
+          <div class="input-group input-group-sm" style="width:250px">
+            <span class="input-group-text"><i class="fas fa-search"></i></span>
+            <input type="text" class="form-control" placeholder="搜索商品名称/编码..." id="productSearchInput" onkeyup="filterProducts(this.value)">
+          </div>
+        </div>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive" style="max-height:500px;overflow-y:auto;">
+          <table class="table table-hover admin-table mb-0">
+            <thead class="sticky-top">
+              <tr><th>商品编码</th><th>商品名称</th><th>总库存</th><th>可用库存</th><th>锁定库存</th><th>安全库存</th><th>成本价</th><th>状态</th><th>操作</th></tr>
+            </thead>
+            <tbody id="productsBody">
+              <tr th:each="sp : ${products}">
+                <td class="small font-monospace" th:text="${sp.productCode} ?: '-'">-</td>
+                <td>
+                  <a th:href="@{/merchant/inventory/overview/product/{id}(id=${sp.id})}" class="text-decoration-none" th:text="${sp.productName} ?: '-'">-</a>
+                </td>
+                <td th:text="${sp.totalStock} ?: '0'">0</td>
+                <td th:text="${sp.availableStock} ?: '0'">0</td>
+                <td th:text="${sp.lockedStock} ?: '0'">0</td>
+                <td th:text="${sp.safetyStock} ?: '0'">0</td>
+                <td th:text="${sp.costPrice} ?: '-'">-</td>
+                <td>
+                  <span th:if="${(sp.availableStock != null ? sp.availableStock : 0) <= (sp.safetyStock != null ? sp.safetyStock : 10)}" class="badge bg-danger">预警</span>
+                  <span th:if="${(sp.availableStock != null ? sp.availableStock : 0) > (sp.safetyStock != null ? sp.safetyStock : 10) && (sp.availableStock != null ? sp.availableStock : 0) == 0}" class="badge bg-secondary">缺货</span>
+                  <span th:if="${(sp.availableStock != null ? sp.availableStock : 0) > (sp.safetyStock != null ? sp.safetyStock : 10) && (sp.availableStock != null ? sp.availableStock : 0) > 0}" class="badge bg-success">正常</span>
+                </td>
+                <td>
+                  <a th:href="@{/merchant/inventory/overview/product/{id}(id=${sp.id})}" class="btn btn-sm btn-outline-primary">查看明细</a>
+                </td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(products)}"><td colspan="9" class="text-center text-muted py-4">暂无商品库存</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <div class="card border-0 shadow-sm">
       <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-boxes me-2 text-primary"></i>库存预警商品</h6></div>
       <div class="card-body p-0">

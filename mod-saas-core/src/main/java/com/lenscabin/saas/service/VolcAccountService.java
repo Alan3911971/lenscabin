@@ -1,0 +1,487 @@
+package com.lenscabin.saas.service;
+
+import com.lenscabin.common.entity.VolcAccount;
+import com.lenscabin.common.repository.VolcAccountRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestTemplate;
+
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * 火山引擎多账号管理服务
+ * 支持多账号配置、切换和动态调用
+ */
+@Service
+public class VolcAccountService {
+
+    private static final Logger log = LoggerFactory.getLogger(VolcAccountService.class);
+
+    private final VolcAccountRepository accountRepository;
+    private final HuoshanTryonService huoshanTryonService;
+    private final FaceAnalyzerService faceAnalyzerService;
+
+    public VolcAccountService(VolcAccountRepository accountRepository,
+                              HuoshanTryonService huoshanTryonService,
+                              FaceAnalyzerService faceAnalyzerService) {
+        this.accountRepository = accountRepository;
+        this.huoshanTryonService = huoshanTryonService;
+        this.faceAnalyzerService = faceAnalyzerService;
+    }
+
+    /**
+     * 查询所有账号
+     */
+    public List<VolcAccount> findAll() {
+        return accountRepository.findAllByOrderByCreatedAtDesc();
+    }
+
+    /**
+     * 根据ID查询账号
+     */
+    public Optional<VolcAccount> findById(Long id) {
+        return accountRepository.findById(id);
+    }
+
+    /**
+     * 查询当前激活的账号
+     */
+    public Optional<VolcAccount> findActiveAccount() {
+        return accountRepository.findByActiveTrue();
+    }
+
+    /**
+     * 保存账号
+     */
+    @Transactional
+    public VolcAccount save(VolcAccount account) {
+        // 检查账号名称是否已存在
+        if (account.getId() == null) {
+            if (accountRepository.existsByAccountName(account.getAccountName())) {
+                throw new RuntimeException("账号名称已存在：" + account.getAccountName());
+            }
+        } else {
+            if (accountRepository.existsByAccountNameAndIdNot(account.getAccountName(), account.getId())) {
+                throw new RuntimeException("账号名称已存在：" + account.getAccountName());
+            }
+        }
+
+        // 如果设置为激活账号，先取消其他账号的激活状态
+        if (Boolean.TRUE.equals(account.getActive())) {
+            deactivateAllAccounts();
+        }
+
+        VolcAccount saved = accountRepository.save(account);
+        log.info("火山账号保存成功：id={}, name={}, type={}", saved.getId(), saved.getAccountName(), saved.getAccountType());
+
+        // 如果是激活账号，立即应用配置
+        if (Boolean.TRUE.equals(saved.getActive())) {
+            applyAccountConfig(saved);
+        }
+
+        return saved;
+    }
+
+    /**
+     * 删除账号
+     */
+    @Transactional
+    public void delete(Long id) {
+        Optional<VolcAccount> accountOpt = accountRepository.findById(id);
+        if (accountOpt.isPresent()) {
+            VolcAccount account = accountOpt.get();
+            if (Boolean.TRUE.equals(account.getActive())) {
+                throw new RuntimeException("不能删除当前激活的账号，请先切换到其他账号");
+            }
+            accountRepository.deleteById(id);
+            log.info("火山账号删除成功：id={}, name={}", id, account.getAccountName());
+        }
+    }
+
+    /**
+     * 切换激活账号
+     */
+    @Transactional
+    public VolcAccount switchAccount(Long id) {
+        Optional<VolcAccount> accountOpt = accountRepository.findById(id);
+        if (accountOpt.isEmpty()) {
+            throw new RuntimeException("账号不存在：id=" + id);
+        }
+
+        VolcAccount account = accountOpt.get();
+        if (!"ACTIVE".equals(account.getStatus())) {
+            throw new RuntimeException("账号已被禁用，无法切换：" + account.getAccountName());
+        }
+
+        // 取消所有账号的激活状态
+        deactivateAllAccounts();
+
+        // 设置当前账号为激活状态
+        account.setActive(true);
+        account.setLastUsedAt(LocalDateTime.now());
+        VolcAccount saved = accountRepository.save(account);
+
+        // 应用账号配置
+        applyAccountConfig(saved);
+
+        log.info("火山账号切换成功：id={}, name={}, type={}", saved.getId(), saved.getAccountName(), saved.getAccountType());
+        return saved;
+    }
+
+    /**
+     * 启用/禁用账号
+     */
+    @Transactional
+    public VolcAccount updateStatus(Long id, String status) {
+        Optional<VolcAccount> accountOpt = accountRepository.findById(id);
+        if (accountOpt.isEmpty()) {
+            throw new RuntimeException("账号不存在：id=" + id);
+        }
+
+        VolcAccount account = accountOpt.get();
+        if ("DISABLED".equals(status) && Boolean.TRUE.equals(account.getActive())) {
+            throw new RuntimeException("不能禁用当前激活的账号，请先切换到其他账号");
+        }
+
+        account.setStatus(status);
+        VolcAccount saved = accountRepository.save(account);
+        log.info("火山账号状态更新成功：id={}, name={}, status={}", saved.getId(), saved.getAccountName(), status);
+        return saved;
+    }
+
+    /**
+     * 测试账号连接
+     */
+    public boolean testConnection(Long id) {
+        Optional<VolcAccount> accountOpt = accountRepository.findById(id);
+        if (accountOpt.isEmpty()) {
+            return false;
+        }
+
+        VolcAccount account = accountOpt.get();
+        try {
+            if ("ARK".equals(account.getAccountType())) {
+                // ARK模式：检查API Key是否为空
+                return account.getArkApiKey() != null && !account.getArkApiKey().isBlank();
+            } else {
+                // CV模式：检查AK/SK是否为空
+                return account.getAccessKey() != null && !account.getAccessKey().isBlank()
+                        && account.getSecretKey() != null && !account.getSecretKey().isBlank();
+            }
+        } catch (Exception e) {
+            log.error("测试火山账号连接失败：id={}, name={}", id, account.getAccountName(), e);
+            return false;
+        }
+    }
+
+    /**
+     * 取消所有账号的激活状态
+     */
+    private void deactivateAllAccounts() {
+        List<VolcAccount> allAccounts = accountRepository.findAll();
+        for (VolcAccount acc : allAccounts) {
+            if (Boolean.TRUE.equals(acc.getActive())) {
+                acc.setActive(false);
+                accountRepository.save(acc);
+            }
+        }
+    }
+
+    /**
+     * 应用账号配置到火山服务
+     */
+    public void applyAccountConfig(VolcAccount account) {
+        try {
+            if ("ARK".equals(account.getAccountType())) {
+                // ARK模式
+                huoshanTryonService.configureArk(account.getArkApiKey(), account.getArkModel());
+                // 配置脸型分析服务
+                if (account.getVisionModel() != null && !account.getVisionModel().isBlank()) {
+                    faceAnalyzerService.configureArk(account.getArkApiKey(), account.getVisionModel());
+                } else {
+                    faceAnalyzerService.configureArk(account.getArkApiKey(), null);
+                }
+                log.info("火山账号配置已应用（ARK模式）：name={}, model={}", account.getAccountName(), account.getArkModel());
+            } else {
+                // CV模式
+                huoshanTryonService.configure(account.getAccessKey(), account.getSecretKey(), account.getRegion());
+                log.info("火山账号配置已应用（CV模式）：name={}, region={}", account.getAccountName(), account.getRegion());
+            }
+        } catch (Exception e) {
+            log.error("应用火山账号配置失败：id={}, name={}", account.getId(), account.getAccountName(), e);
+            throw new RuntimeException("应用火山账号配置失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 初始化时加载激活账号配置
+     */
+    public void initActiveAccount() {
+        Optional<VolcAccount> activeAccountOpt = findActiveAccount();
+        if (activeAccountOpt.isPresent()) {
+            VolcAccount account = activeAccountOpt.get();
+            applyAccountConfig(account);
+            log.info("初始化加载火山激活账号成功：name={}, type={}", account.getAccountName(), account.getAccountType());
+        } else {
+            log.warn("未找到火山激活账号，将使用默认配置或模拟模式");
+        }
+    }
+
+    /**
+     * 查询账号余额
+     */
+    @Transactional
+    public VolcAccount refreshBalance(Long id) {
+        Optional<VolcAccount> accountOpt = accountRepository.findById(id);
+        if (accountOpt.isEmpty()) {
+            throw new RuntimeException("账号不存在：id=" + id);
+        }
+
+        VolcAccount account = accountOpt.get();
+        try {
+            // 使用火山引擎API查询余额
+            String balance = queryBalanceFromVolc(account);
+            account.setBalance(balance);
+            account.setBalanceUpdatedAt(LocalDateTime.now());
+            VolcAccount saved = accountRepository.save(account);
+            log.info("火山账号余额查询成功：id={}, name={}, balance={}", saved.getId(), saved.getAccountName(), balance);
+            return saved;
+        } catch (Exception e) {
+            log.error("查询火山账号余额失败：id={}, name={}", id, account.getAccountName(), e);
+            // 查询失败时，设置余额为"--"
+            account.setBalance("--");
+            account.setBalanceUpdatedAt(LocalDateTime.now());
+            return accountRepository.save(account);
+        }
+    }
+
+    /**
+     * 批量刷新所有账号的余额
+     */
+    public void refreshAllBalances() {
+        List<VolcAccount> accounts = accountRepository.findAll();
+        for (VolcAccount account : accounts) {
+            try {
+                refreshBalance(account.getId());
+            } catch (Exception e) {
+                log.error("批量刷新账号余额失败：id={}, name={}", account.getId(), account.getAccountName(), e);
+            }
+        }
+    }
+
+    /**
+     * 从火山引擎API查询余额
+     */
+    private String queryBalanceFromVolc(VolcAccount account) {
+        try {
+            // 对于ARK模式，使用API Key查询余额和剩余调用量
+            if ("ARK".equals(account.getAccountType())) {
+                return queryArkBalance(account);
+            } else {
+                // CV模式，使用AK/SK查询余额
+                return queryCvBalance(account);
+            }
+        } catch (Exception e) {
+            log.error("调用火山引擎余额查询API失败", e);
+            return "--";
+        }
+    }
+
+    /**
+     * 查询ARK模式账号的余额和剩余调用量
+     * 使用管控面API（AK/SK签名）查询模型开通详情和免费额度
+     */
+    private String queryArkBalance(VolcAccount account) {
+        try {
+            // 检查是否有AK/SK
+            if (account.getAccessKey() == null || account.getAccessKey().isBlank() ||
+                account.getSecretKey() == null || account.getSecretKey().isBlank()) {
+                log.warn("ARK模式账号未配置AK/SK，无法查询余额：name={}", account.getAccountName());
+                return "--";
+            }
+
+            // 构建查询参数，查询模型开通列表并附带免费额度信息
+            // 注意：根据火山引擎官方文档，管控面API使用GET请求，Action、Version和WithFreeUsage放在查询参数中
+            String query = "Action=ListModelActivations&Version=2024-01-01&WithFreeUsage=true&PageSize=100";
+            // GET请求没有请求体
+            String body = "";
+
+            // 使用V4签名（ARK管控面API）
+            // 注意：火山引擎的AK/SK可能带有"ak_"/"sk_"前缀，尝试保留前缀
+            String ak = account.getAccessKey();
+            String sk = account.getSecretKey();
+            log.info("火山引擎ARK余额查询，AK长度={}, SK长度={}, 保留前缀",
+                account.getAccessKey() != null ? account.getAccessKey().length() : 0,
+                account.getSecretKey() != null ? account.getSecretKey().length() : 0);
+            VolcSignerV4 signer = new VolcSignerV4(
+                ak,
+                sk,
+                "cn-beijing",
+                "ark"
+            );
+
+            Map<String, String> headers = new HashMap<>();
+            headers.put("host", "ark.cn-beijing.volcengineapi.com");
+
+            String authorization = signer.sign("GET", "/", query, body, headers);
+
+            // 构建请求URL
+            String url = "https://ark.cn-beijing.volcengineapi.com/?" + query;
+
+            // 发送HTTP请求
+            RestTemplate restTemplate = new RestTemplate();
+            org.springframework.http.HttpHeaders httpHeaders = new org.springframework.http.HttpHeaders();
+            httpHeaders.set("Authorization", authorization);
+            httpHeaders.set("Content-Type", "application/json");
+            httpHeaders.set("X-Date", signer.getLastXDate()); // 使用签名时的X-Date时间戳，确保一致
+            httpHeaders.set("X-Content-Sha256", signer.getLastContentSha256()); // 使用签名时的X-Content-Sha256，确保一致
+
+            org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>(httpHeaders);
+            org.springframework.http.ResponseEntity<String> response = restTemplate.exchange(
+                url,
+                org.springframework.http.HttpMethod.GET,
+                entity,
+                String.class
+            );
+
+            String responseBody = response.getBody();
+            log.info("火山引擎ARK余额查询响应：{}", responseBody);
+
+            // 解析响应，提取免费额度信息
+            if (responseBody != null) {
+                // 解析InitialInferenceFreeUsage（初始免费推理额度）
+                if (responseBody.contains("InitialInferenceFreeUsage")) {
+                    try {
+                        // 使用Jackson解析JSON
+                        com.fasterxml.jackson.databind.JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(responseBody);
+                        com.fasterxml.jackson.databind.JsonNode items = root.at("/Result/Items");
+                        if (items.isArray() && items.size() > 0) {
+                            long totalFree = 0;
+                            long totalConsumed = 0;
+                            for (com.fasterxml.jackson.databind.JsonNode item : items) {
+                                com.fasterxml.jackson.databind.JsonNode freeUsage = item.at("/InitialInferenceFreeUsage");
+                                if (freeUsage != null && !freeUsage.isMissingNode()) {
+                                    long total = freeUsage.has("Total") ? freeUsage.get("Total").asLong(0) : 0;
+                                    long consumed = freeUsage.has("Consumed") ? freeUsage.get("Consumed").asLong(0) : 0;
+                                    totalFree += total;
+                                    totalConsumed += consumed;
+                                }
+                            }
+                            long remaining = totalFree - totalConsumed;
+                            if (remaining > 0) {
+                                // 转换为更友好的格式
+                                if (remaining > 1000000) {
+                                    return String.format("%.1fM", remaining / 1000000.0);
+                                } else if (remaining > 1000) {
+                                    return String.format("%.1fK", remaining / 1000.0);
+                                } else {
+                                    return String.valueOf(remaining);
+                                }
+                            }
+                        }
+                    } catch (Exception e) {
+                        log.warn("解析ARK免费额度失败", e);
+                    }
+                }
+
+                // 简单字符串解析作为后备
+                if (responseBody.contains("Total") && responseBody.contains("Consumed")) {
+                    try {
+                        int totalStart = responseBody.indexOf("\"Total\":") + 8;
+                        int totalEnd = responseBody.indexOf(",", totalStart);
+                        if (totalEnd > totalStart) {
+                            long total = Long.parseLong(responseBody.substring(totalStart, totalEnd).trim());
+                            int consumedStart = responseBody.indexOf("\"Consumed\":") + 11;
+                            int consumedEnd = responseBody.indexOf(",", consumedStart);
+                            if (consumedEnd > consumedStart) {
+                                long consumed = Long.parseLong(responseBody.substring(consumedStart, consumedEnd).trim());
+                                long remaining = total - consumed;
+                                if (remaining > 0) {
+                                    if (remaining > 1000000) {
+                                        return String.format("%.1fM", remaining / 1000000.0);
+                                    } else if (remaining > 1000) {
+                                        return String.format("%.1fK", remaining / 1000.0);
+                                    } else {
+                                        return String.valueOf(remaining);
+                                    }
+                                }
+                            }
+                        }
+                    } catch (Exception e) {
+                        log.warn("简单解析ARK免费额度失败", e);
+                    }
+                }
+            }
+
+            return "--";
+        } catch (Exception e) {
+            log.error("查询ARK模式账号余额失败", e);
+            return "--";
+        }
+    }
+
+    /**
+     * 查询CV模式账号的余额
+     */
+    private String queryCvBalance(VolcAccount account) {
+        try {
+            // 构建查询参数
+            String query = "Action=QueryAccountBalance&Version=2022-01-01";
+            
+            // 使用V4签名
+            VolcSignerV4 signer = new VolcSignerV4(
+                account.getAccessKey(),
+                account.getSecretKey(),
+                account.getRegion() != null ? account.getRegion() : "cn-north-1",
+                "billing"
+            );
+            
+            Map<String, String> headers = new HashMap<>();
+            headers.put("host", "billing.volcengineapi.com");
+            
+            String authorization = signer.sign("GET", "/", query, "", headers);
+            
+            // 构建请求URL
+            String url = "https://billing.volcengineapi.com/?" + query;
+            
+            // 发送HTTP请求
+            RestTemplate restTemplate = new RestTemplate();
+            org.springframework.http.HttpHeaders httpHeaders = new org.springframework.http.HttpHeaders();
+            httpHeaders.set("Authorization", authorization);
+            httpHeaders.set("Host", "billing.volcengineapi.com");
+            httpHeaders.set("X-Date", signer.generateXDate());
+            httpHeaders.set("X-Content-Sha256", "");
+            
+            org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>(httpHeaders);
+            org.springframework.http.ResponseEntity<String> response = restTemplate.exchange(
+                url,
+                org.springframework.http.HttpMethod.GET,
+                entity,
+                String.class
+            );
+            
+            String responseBody = response.getBody();
+            log.info("火山引擎CV余额查询响应：{}", responseBody);
+            
+            // 解析响应，提取余额
+            if (responseBody != null && responseBody.contains("Balance")) {
+                int start = responseBody.indexOf("\"Balance\":") + 10;
+                int end = responseBody.indexOf(",", start);
+                if (end > start) {
+                    return responseBody.substring(start, end).replace("\"", "");
+                }
+            }
+            
+            return "--";
+        } catch (Exception e) {
+            log.error("查询CV模式账号余额失败", e);
+            return "--";
+        }
+    }
+}

@@ -12,6 +12,8 @@ import com.lenscabin.common.repository.StoreProductRepository;
 import com.lenscabin.common.repository.CategoryRepository;
 import com.lenscabin.common.entity.Category;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.PrintWriter;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import com.lenscabin.common.audit.AuditLogger;
@@ -80,6 +82,7 @@ public class MerchantProductController {
                          @RequestParam(required = false) String scope,
                          @RequestParam(required = false) Long categoryId,
                          @RequestParam(required = false, defaultValue = "1") int page,
+                         @RequestParam(required = false, defaultValue = "20") int size,
                          Model model) {
         Long factoryId = MerchantSessionUtils.currentFactoryId();
         Long storeId = MerchantSessionUtils.currentStoreId();
@@ -120,7 +123,24 @@ public class MerchantProductController {
 
         // pagination
         int total = products.size();
-        int pageSize = 20;
+
+        // 商品统计数据
+        long onSaleCount = products.stream().filter(p -> "ON_SALE".equals(p.getStatus())).count();
+        long offSaleCount = products.stream().filter(p -> "OFF_SALE".equals(p.getStatus())).count();
+        long totalStock = products.stream()
+                .filter(p -> p.getStock() != null)
+                .mapToLong(MerchantProduct::getStock)
+                .sum();
+        long lowStockCount = products.stream()
+                .filter(p -> p.getStock() != null && p.getStock() < 10)
+                .count();
+        long categoryCount = products.stream()
+                .filter(p -> p.getCategoryId() != null)
+                .map(MerchantProduct::getCategoryId)
+                .distinct()
+                .count();
+
+        int pageSize = size;
         int totalPages = (total + pageSize - 1) / pageSize;
         if (totalPages < 1) totalPages = 1;
         if (page < 1) page = 1;
@@ -130,6 +150,8 @@ public class MerchantProductController {
         if (fromIndex < total) {
             products = products.subList(fromIndex, toIndex);
         }
+
+        model.addAttribute("size", size);
 
         // categories for dropdown
         List<com.lenscabin.common.entity.Category> categories = categoryRepo.findAll();
@@ -163,10 +185,71 @@ public class MerchantProductController {
         model.addAttribute("categories", categories);
         model.addAttribute("categoriesJson", categoriesJson);
         model.addAttribute("totalCount", total);
+        model.addAttribute("onSaleCount", onSaleCount);
+        model.addAttribute("offSaleCount", offSaleCount);
+        model.addAttribute("totalStock", totalStock);
+        model.addAttribute("lowStockCount", lowStockCount);
+        model.addAttribute("categoryCount", categoryCount);
         model.addAttribute("currentPage", page);
         model.addAttribute("totalPages", totalPages);
         model.addAttribute("pageTitle", "商品管理");
         return "products";
+    }
+
+    /**
+     * 导出商品数据 Excel(CSV), 遵循当前全部筛选条件
+     */
+    @GetMapping("/products/export")
+    public void exportProducts(@RequestParam(required = false) String type,
+                               @RequestParam(required = false) String status,
+                               @RequestParam(required = false) String keyword,
+                               @RequestParam(required = false) String scope,
+                               @RequestParam(required = false) Long categoryId,
+                               HttpServletResponse response) throws Exception {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantProduct> products = productRepo.findByFactoryId(factoryId);
+
+        // 筛选
+        final String fScope = (scope != null && !scope.isEmpty()) ? scope : null;
+        final String fStatus = (status != null && !status.isEmpty()) ? status : null;
+        final String fKeyword = (keyword != null && !keyword.isEmpty()) ? keyword.trim().toLowerCase() : null;
+        if (fScope != null || categoryId != null || fStatus != null || fKeyword != null) {
+            products = products.stream()
+                .filter(p -> (fScope == null || fScope.equals(p.getGoodsScope() != null ? p.getGoodsScope() : "both")))
+                .filter(p -> (categoryId == null || categoryId.equals(p.getCategoryId())))
+                .filter(p -> (fStatus == null || fStatus.equals(p.getStatus())))
+                .filter(p -> (fKeyword == null ||
+                    (p.getName() != null && p.getName().toLowerCase().contains(fKeyword)) ||
+                    (p.getProductCode() != null && p.getProductCode().toLowerCase().contains(fKeyword))))
+                .collect(java.util.stream.Collectors.toList());
+        }
+
+        // 分类名称
+        List<com.lenscabin.common.entity.Category> categories = categoryRepo.findAll();
+        Map<Long, String> catMap = new HashMap<>();
+        for (com.lenscabin.common.entity.Category c : categories) {
+            catMap.put(c.getId(), c.getName());
+        }
+
+        response.setContentType("text/csv; charset=UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=products_export.csv");
+        PrintWriter writer = new PrintWriter(new java.io.OutputStreamWriter(response.getOutputStream(), "UTF-8"));
+        writer.write("\uFEFF");
+        writer.write("商品编码,商品名称,商品类型,分类,销售价,市场价,库存,状态,上架范围,创建时间\n");
+
+        for (MerchantProduct p : products) {
+            writer.write(String.valueOf(p.getProductCode() != null ? p.getProductCode() : "") + ",");
+            writer.write(String.valueOf(p.getName() != null ? p.getName() : "") + ",");
+            writer.write(String.valueOf(p.getType() != null ? p.getType() : "") + ",");
+            writer.write(String.valueOf(p.getCategoryId() != null ? catMap.getOrDefault(p.getCategoryId(), "") : "") + ",");
+            writer.write(String.valueOf(p.getRetailPrice() != null ? p.getRetailPrice() : "0") + ",");
+            writer.write(String.valueOf(p.getMarketPrice() != null ? p.getMarketPrice() : "0") + ",");
+            writer.write(String.valueOf(p.getStock() != null ? p.getStock() : "0") + ",");
+            writer.write(String.valueOf(p.getStatus() != null ? p.getStatus() : "") + ",");
+            writer.write(String.valueOf(p.getGoodsScope() != null ? p.getGoodsScope() : "") + ",");
+            writer.write(String.valueOf(p.getCreatedAt() != null ? p.getCreatedAt() : "") + "\n");
+        }
+        writer.flush();
     }
 
     @GetMapping("/products/search-json")
@@ -196,6 +279,7 @@ public class MerchantProductController {
             m.put("mainImage", p.getMainImage());
             m.put("goodsScope", p.getGoodsScope() != null ? p.getGoodsScope() : "both");
             m.put("status", p.getStatus());
+            m.put("notDiscountable", p.getNotDiscountable() != null && p.getNotDiscountable());
             result.add(m);
         }
         return result;

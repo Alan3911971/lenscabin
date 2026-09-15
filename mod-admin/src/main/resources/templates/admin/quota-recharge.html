@@ -81,7 +81,7 @@
             <div class="page-toolbar">
                 <div>
                     <h1>手动充值</h1>
-                    <div class="sub">SaaS 端直接给商家批发额度充值，提交即入账</div>
+                    <div class="sub">SaaS 端直接给商家或门店充值，提交即入账</div>
                 </div>
                 <div class="toolbar-actions">
                     <a class="btn btn-secondary" th:href="@{/admin/quota/purchases}"><i class="fas fa-list"></i>采购记录</a>
@@ -93,7 +93,19 @@
                 <i class="fas fa-info-circle"></i>
                 <div>
                     <div style="font-weight:600;margin-bottom:2px;">手动充值即时到账</div>
-                    <div style="font-size:13px;">提交后额度直接入账商家批发额度，采购记录标记为「已到账」。请确认商家、额度类型与金额无误。</div>
+                    <div style="font-size:13px;">提交后额度直接入账商家或门店额度，采购记录标记为「已到账」。请确认充值对象、额度类型与金额无误。</div>
+                </div>
+            </div>
+
+            <!-- 充值对象选择 -->
+            <div class="data-card" style="margin-bottom:18px;padding:16px 20px;">
+                <div style="display:flex;align-items:center;gap:16px;">
+                    <span style="font-size:14px;font-weight:600;color:var(--text);">充值对象：</span>
+                    <div class="tab-bar" id="targetTabBar">
+                        <button type="button" class="tab" th:classappend="${targetType == 'FACTORY' ? 'active' : ''}" data-target="FACTORY"><i class="fas fa-building"></i> 商家</button>
+                        <button type="button" class="tab" th:classappend="${targetType == 'STORE' ? 'active' : ''}" data-target="STORE"><i class="fas fa-store"></i> 门店</button>
+                    </div>
+                    <input type="hidden" name="targetType" id="targetType" th:value="${targetType}">
                 </div>
             </div>
 
@@ -122,9 +134,9 @@
                     <div class="data-card stat-card">
                         <div class="icon used"><i class="fas fa-store"></i></div>
                         <div>
-                            <div class="label">当前商家</div>
-                            <div class="value" style="font-size:16px;line-height:1.3;" id="statFactory" th:text="${currentFactoryName != null and currentFactoryName != '' ? currentFactoryName : '请选择商家'}">请选择商家</div>
-                            <div class="label" style="font-weight:400;margin-top:2px;">ID: <span id="statFactoryId" th:text="${selectedFactoryId != null ? selectedFactoryId : '-'}">-</span></div>
+                            <div class="label">当前充值对象</div>
+                            <div class="value" style="font-size:16px;line-height:1.3;" id="statTarget" th:text="${currentTargetName != null and currentTargetName != '' ? currentTargetName : '请选择'}">请选择</div>
+                            <div class="label" style="font-weight:400;margin-top:2px;" id="statTargetType">类型: <span id="statTargetTypeText">商家</span></div>
                         </div>
                     </div>
                 </div>
@@ -148,11 +160,18 @@
                             </div>
                             <div class="form-card-body">
                                 <div class="form-row">
-                                    <div class="form-group">
+                                    <div class="form-group" id="factoryGroup">
                                         <span class="label"><span class="req">*</span>商家</span>
-                                        <select name="factoryId" id="factoryId" class="form-control" required>
+                                        <select name="factoryId" id="factoryId" class="form-control">
                                             <option value="" th:selected="${selectedFactoryId == null}">请选择商家</option>
                                             <option th:each="f : ${factories}" th:value="${f.id}" th:text="${f.factoryName}" th:selected="${selectedFactoryId != null and f.id == selectedFactoryId}">商家</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group" id="storeGroup" style="display:none;">
+                                        <span class="label"><span class="req">*</span>门店</span>
+                                        <select name="storeId" id="storeId" class="form-control">
+                                            <option value="" th:selected="${selectedStoreId == null}">请选择门店</option>
+                                            <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}" th:selected="${selectedStoreId != null and s.id == selectedStoreId}">门店</option>
                                         </select>
                                     </div>
                                     <div class="form-group">
@@ -232,10 +251,11 @@
                         </div>
                         <div class="data-card">
                             <div class="data-head">
-                                <h2><i class="fas fa-building" style="color:#2563eb;"></i>全部商家余额</h2>
-                                <span style="font-size:12px;color:var(--text-secondary);" th:text="${#lists.size(factoryBalances)} + ' 家'">0 家</span>
+                                <h2><i class="fas fa-building" style="color:#2563eb;"></i><span id="listTitle">全部商家余额</span></h2>
+                                <span style="font-size:12px;color:var(--text-secondary);" id="listCount" th:text="${#lists.size(factoryBalances)} + ' 家'">0 家</span>
                             </div>
-                            <div class="factory-list">
+                            <!-- 商家列表 -->
+                            <div class="factory-list" id="factoryList">
                                 <div class="fitem" th:each="fb : ${factoryBalances}" th:data-fid="${fb.factoryId}" th:data-tryon="${fb.tryonBalance}" th:data-model="${fb.modelBalance}" th:data-name="${fb.factoryName}" th:classappend="${selectedFactoryId != null and fb.factoryId == selectedFactoryId ? 'active' : ''}">
                                     <div>
                                         <div class="fname" th:text="${fb.factoryName}">商家</div>
@@ -244,6 +264,17 @@
                                     <div class="fid" th:text="'ID:' + ${fb.factoryId}">ID:0</div>
                                 </div>
                                 <div class="empty-state" th:if="${#lists.isEmpty(factoryBalances)}">暂无商家</div>
+                            </div>
+                            <!-- 门店列表 -->
+                            <div class="factory-list" id="storeList" style="display:none;">
+                                <div class="fitem" th:each="sb : ${storeBalances}" th:data-sid="${sb.storeId}" th:data-tryon="${sb.tryonBalance}" th:data-model="${sb.modelBalance}" th:data-name="${sb.storeName}" th:classappend="${selectedStoreId != null and sb.storeId == selectedStoreId ? 'active' : ''}">
+                                    <div>
+                                        <div class="fname" th:text="${sb.storeName}">门店</div>
+                                        <div class="fbal">图生图 <span th:text="${sb.tryonBalance}">0</span> · Token <span th:text="${sb.modelBalance}">0</span></div>
+                                    </div>
+                                    <div class="fid" th:text="'ID:' + ${sb.storeId}">ID:0</div>
+                                </div>
+                                <div class="empty-state" th:if="${#lists.isEmpty(storeBalances)}">暂无门店</div>
                             </div>
                         </div>
                     </div>
@@ -257,6 +288,7 @@
 var TRYON_PRICE = /*[[${tryonPrice}]]*/ '0.05';
 var MODEL_PRICE = /*[[${modelPrice}]]*/ '0.0001';
 var factoryBalances = /*[[${factoryBalances}]]*/ [];
+var storeBalances = /*[[${storeBalances}]]*/ [];
 
 function fmt(n) {
     n = Number(n) || 0;
@@ -268,6 +300,9 @@ function cur(n) {
 }
 function currentType() {
     return document.getElementById('quotaType').value;
+}
+function currentTarget() {
+    return document.getElementById('targetType').value;
 }
 function calc() {
     var t = currentType();
@@ -286,7 +321,31 @@ function setType(type) {
     document.getElementById('unitPrice').value = type === 'TRYON' ? TRYON_PRICE : MODEL_PRICE;
     calc();
 }
-function applyBalances(fid) {
+function setTarget(target) {
+    document.getElementById('targetType').value = target;
+    var tabs = document.querySelectorAll('#targetTabBar .tab');
+    tabs.forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-target') === target); });
+    // 显示/隐藏对应的下拉框
+    document.getElementById('factoryGroup').style.display = target === 'FACTORY' ? '' : 'none';
+    document.getElementById('storeGroup').style.display = target === 'STORE' ? '' : 'none';
+    // 显示/隐藏对应的列表
+    document.getElementById('factoryList').style.display = target === 'FACTORY' ? '' : 'none';
+    document.getElementById('storeList').style.display = target === 'STORE' ? '' : 'none';
+    // 更新标题和计数
+    document.getElementById('listTitle').textContent = target === 'FACTORY' ? '全部商家余额' : '全部门店余额';
+    document.getElementById('listCount').textContent = target === 'FACTORY' ? (factoryBalances.length + ' 家') : (storeBalances.length + ' 家');
+    // 更新目标类型显示
+    document.getElementById('statTargetTypeText').textContent = target === 'FACTORY' ? '商家' : '门店';
+    // 应用当前选中的额度
+    if (target === 'FACTORY') {
+        var fid = document.getElementById('factoryId').value;
+        if (fid) applyFactoryBalances(fid);
+    } else {
+        var sid = document.getElementById('storeId').value;
+        if (sid) applyStoreBalances(sid);
+    }
+}
+function applyFactoryBalances(fid) {
     var item = null;
     for (var i = 0; i < factoryBalances.length; i++) {
         if (Number(factoryBalances[i].factoryId) === Number(fid)) { item = factoryBalances[i]; break; }
@@ -298,21 +357,47 @@ function applyBalances(fid) {
     document.getElementById('statModel').textContent = fmt(m);
     document.getElementById('qTryon').textContent = fmt(t);
     document.getElementById('qModel').textContent = fmt(m);
-    document.getElementById('statFactory').textContent = item.factoryName;
-    document.getElementById('statFactoryId').textContent = fid;
-    document.querySelectorAll('.factory-list .fitem').forEach(function (el) {
+    document.getElementById('statTarget').textContent = item.factoryName;
+    document.querySelectorAll('#factoryList .fitem').forEach(function (el) {
         el.classList.toggle('active', Number(el.getAttribute('data-fid')) === Number(fid));
     });
 }
+function applyStoreBalances(sid) {
+    var item = null;
+    for (var i = 0; i < storeBalances.length; i++) {
+        if (Number(storeBalances[i].storeId) === Number(sid)) { item = storeBalances[i]; break; }
+    }
+    if (!item) return;
+    var t = Number(item.tryonBalance) || 0;
+    var m = Number(item.modelBalance) || 0;
+    document.getElementById('statTryon').textContent = fmt(t);
+    document.getElementById('statModel').textContent = fmt(m);
+    document.getElementById('qTryon').textContent = fmt(t);
+    document.getElementById('qModel').textContent = fmt(m);
+    document.getElementById('statTarget').textContent = item.storeName;
+    document.querySelectorAll('#storeList .fitem').forEach(function (el) {
+        el.classList.toggle('active', Number(el.getAttribute('data-sid')) === Number(sid));
+    });
+}
 function init() {
+    // 额度类型切换
     document.querySelectorAll('#typeTabBar .tab').forEach(function (b) {
         b.addEventListener('click', function () { setType(b.getAttribute('data-type')); });
+    });
+    // 充值对象切换
+    document.querySelectorAll('#targetTabBar .tab').forEach(function (b) {
+        b.addEventListener('click', function () { setTarget(b.getAttribute('data-target')); });
     });
     document.getElementById('tryonAmount').addEventListener('input', calc);
     document.getElementById('modelAmount').addEventListener('input', calc);
     document.getElementById('unitPrice').addEventListener('input', calc);
+    // 商家选择
     document.getElementById('factoryId').addEventListener('change', function (e) {
-        applyBalances(e.target.value);
+        applyFactoryBalances(e.target.value);
+    });
+    // 门店选择
+    document.getElementById('storeId').addEventListener('change', function (e) {
+        applyStoreBalances(e.target.value);
     });
     document.querySelectorAll('.quick-amount .chip').forEach(function (c) {
         c.addEventListener('click', function () {
@@ -324,15 +409,25 @@ function init() {
             calc();
         });
     });
-    document.querySelectorAll('.factory-list .fitem').forEach(function (el) {
+    // 商家列表点击
+    document.querySelectorAll('#factoryList .fitem').forEach(function (el) {
         el.addEventListener('click', function () {
             var fid = el.getAttribute('data-fid');
             document.getElementById('factoryId').value = fid;
-            applyBalances(fid);
+            applyFactoryBalances(fid);
         });
     });
-    var sel = document.getElementById('factoryId');
-    if (sel.value) applyBalances(sel.value);
+    // 门店列表点击
+    document.querySelectorAll('#storeList .fitem').forEach(function (el) {
+        el.addEventListener('click', function () {
+            var sid = el.getAttribute('data-sid');
+            document.getElementById('storeId').value = sid;
+            applyStoreBalances(sid);
+        });
+    });
+    // 初始化充值对象
+    var initTarget = currentTarget();
+    setTarget(initTarget);
     calc();
 }
 document.addEventListener('DOMContentLoaded', init);

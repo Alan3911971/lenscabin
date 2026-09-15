@@ -57,7 +57,16 @@
         </div>
         <div class="col-md-2">
           <div class="od-label">订单状态</div>
-          <div class="od-value" th:text="${order.status} ?: '-'">-</div>
+          <div class="od-value">
+            <span th:if="${order.status == 'COMPLETED'}" class="badge bg-success">已完成</span>
+            <span th:if="${order.status == 'PAID'}" class="badge bg-primary">已支付</span>
+            <span th:if="${order.status == 'PENDING'}" class="badge bg-warning">待支付</span>
+            <span th:if="${order.status == 'REFUNDED'}" class="badge bg-danger">已退款</span>
+            <span th:if="${order.status == 'CANCELLED'}" class="badge bg-secondary">已取消</span>
+            <span th:if="${order.status == 'SHIPPED'}" class="badge bg-info">已发货</span>
+            <span th:if="${order.status == 'DELIVERED'}" class="badge bg-success">已送达</span>
+            <span th:if="${order.status == null or order.status == ''}" class="text-muted">-</span>
+          </div>
         </div>
         <div class="col-md-2">
           <div class="od-label">订单来源</div>
@@ -66,8 +75,15 @@
             <span th:if="${orderSourceLabel == null}" class="badge bg-light text-dark">-</span>
           </div>
         </div>
-        <div class="col-md-1 text-end">
-          <a href="/merchant/orders" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-1"></i>返回</a>
+        <div class="col-md-4 text-end">
+          <div class="d-inline-flex align-items-center">
+            <!-- 快捷操作按钮 -->
+            <button th:if="${order.status == 'PAID' or order.status == 'PENDING_PROCESS'}" onclick="updateOrderStatus('PROCESSING')" class="btn btn-warning btn-sm me-2"><i class="fas fa-cogs me-1"></i>开始加工</button>
+            <button th:if="${order.status == 'PROCESSING'}" onclick="updateOrderStatus('PENDING_DELIVERY')" class="btn btn-info btn-sm me-2"><i class="fas fa-check-double me-1"></i>完成质检</button>
+            <button th:if="${order.status == 'SHIPPED'}" onclick="updateOrderStatus('COMPLETED')" class="btn btn-success btn-sm me-2"><i class="fas fa-check me-1"></i>确认完成</button>
+            <button th:if="${order.status != 'COMPLETED' and order.status != 'CANCELLED' and order.status != 'REFUNDED'}" onclick="confirmCloseOrder()" class="btn btn-outline-danger btn-sm me-2"><i class="fas fa-times me-1"></i>关闭订单</button>
+            <a href="/merchant/orders" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-1"></i>返回</a>
+          </div>
         </div>
       </div>
     </div>
@@ -133,30 +149,69 @@
       <!-- 处方信息 -->
       <div class="tab-pane fade" id="prescription">
         <div class="od-card">
-          <div class="od-section-title">验光处方</div>
-          <div class="row g-3">
-            <div class="col-md-6">
-              <div class="prescription-eye">
-                <h6><i class="fas fa-eye me-2"></i>左眼 (OS)</h6>
-                <div class="row g-3">
-                  <div class="col-6"><div class="od-label">球镜 (SPH)</div><div class="od-value" th:text="${order.leftSph} ?: '-'">-</div></div>
-                  <div class="col-6"><div class="od-label">柱镜 (CYL)</div><div class="od-value" th:text="${order.leftCyl} ?: '-'">-</div></div>
-                  <div class="col-6"><div class="od-label">轴位 (AXIS)</div><div class="od-value" th:text="${order.leftAxis} ?: '-'">-</div></div>
-                  <div class="col-6"><div class="od-label">瞳距 (PD)</div><div class="od-value" th:text="${order.leftPd} ?: '-'">-</div></div>
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="od-section-title mb-0">验光处方</div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="togglePrescriptionEdit()"><i class="fas fa-edit me-1"></i>修改</button>
+          </div>
+          <!-- 只读显示 -->
+          <div id="prescriptionView">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <div class="prescription-eye">
+                  <h6><i class="fas fa-eye me-2"></i>左眼 (OS)</h6>
+                  <div class="row g-3">
+                    <div class="col-6"><div class="od-label">球镜 (SPH)</div><div class="od-value" th:text="${order.leftSph} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">柱镜 (CYL)</div><div class="od-value" th:text="${order.leftCyl} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">轴位 (AXIS)</div><div class="od-value" th:text="${order.leftAxis} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">瞳距 (PD)</div><div class="od-value" th:text="${order.leftPd} ?: '-'">-</div></div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="prescription-eye">
+                  <h6><i class="fas fa-eye me-2"></i>右眼 (OD)</h6>
+                  <div class="row g-3">
+                    <div class="col-6"><div class="od-label">球镜 (SPH)</div><div class="od-value" th:text="${order.rightSph} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">柱镜 (CYL)</div><div class="od-value" th:text="${order.rightCyl} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">轴位 (AXIS)</div><div class="od-value" th:text="${order.rightAxis} ?: '-'">-</div></div>
+                    <div class="col-6"><div class="od-label">瞳距 (PD)</div><div class="od-value" th:text="${order.rightPd} ?: '-'">-</div></div>
+                  </div>
                 </div>
               </div>
             </div>
-            <div class="col-md-6">
-              <div class="prescription-eye">
-                <h6><i class="fas fa-eye me-2"></i>右眼 (OD)</h6>
-                <div class="row g-3">
-                  <div class="col-6"><div class="od-label">球镜 (SPH)</div><div class="od-value" th:text="${order.rightSph} ?: '-'">-</div></div>
-                  <div class="col-6"><div class="od-label">柱镜 (CYL)</div><div class="od-value" th:text="${order.rightCyl} ?: '-'">-</div></div>
-                  <div class="col-6"><div class="od-label">轴位 (AXIS)</div><div class="od-value" th:text="${order.rightAxis} ?: '-'">-</div></div>
-                  <div class="col-6"><div class="od-label">瞳距 (PD)</div><div class="od-value" th:text="${order.rightPd} ?: '-'">-</div></div>
+          </div>
+          <!-- 编辑表单 -->
+          <div id="prescriptionEdit" style="display:none;">
+            <form th:action="@{/merchant/orders/update-info/{id}(id=${order.id})}" method="post">
+              <div class="row g-3">
+                <div class="col-md-6">
+                  <div class="prescription-eye">
+                    <h6><i class="fas fa-eye me-2"></i>左眼 (OS)</h6>
+                    <div class="row g-3">
+                      <div class="col-6"><div class="od-label">球镜 (SPH)</div><input type="number" step="0.01" name="leftSph" class="form-control form-control-sm" th:value="${order.leftSph}"></div>
+                      <div class="col-6"><div class="od-label">柱镜 (CYL)</div><input type="number" step="0.01" name="leftCyl" class="form-control form-control-sm" th:value="${order.leftCyl}"></div>
+                      <div class="col-6"><div class="od-label">轴位 (AXIS)</div><input type="number" name="leftAxis" class="form-control form-control-sm" th:value="${order.leftAxis}"></div>
+                      <div class="col-6"><div class="od-label">瞳距 (PD)</div><input type="number" step="0.01" name="leftPd" class="form-control form-control-sm" th:value="${order.leftPd}"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-md-6">
+                  <div class="prescription-eye">
+                    <h6><i class="fas fa-eye me-2"></i>右眼 (OD)</h6>
+                    <div class="row g-3">
+                      <div class="col-6"><div class="od-label">球镜 (SPH)</div><input type="number" step="0.01" name="rightSph" class="form-control form-control-sm" th:value="${order.rightSph}"></div>
+                      <div class="col-6"><div class="od-label">柱镜 (CYL)</div><input type="number" step="0.01" name="rightCyl" class="form-control form-control-sm" th:value="${order.rightCyl}"></div>
+                      <div class="col-6"><div class="od-label">轴位 (AXIS)</div><input type="number" name="rightAxis" class="form-control form-control-sm" th:value="${order.rightAxis}"></div>
+                      <div class="col-6"><div class="od-label">瞳距 (PD)</div><input type="number" step="0.01" name="rightPd" class="form-control form-control-sm" th:value="${order.rightPd}"></div>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
+              <div class="mt-3 text-end">
+                <button type="button" class="btn btn-outline-secondary btn-sm me-2" onclick="togglePrescriptionEdit()">取消</button>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i>保存</button>
+              </div>
+            </form>
           </div>
         </div>
       </div>
@@ -171,20 +226,42 @@
           </div>
         </div>
         <div class="od-card">
-          <div class="od-section-title">镜片</div>
-          <div class="row g-3">
-            <div class="col-md-4"><div class="od-label">镜片名称</div><div class="od-value" th:text="${order.lensName} ?: '-'">-</div></div>
-            <div class="col-md-2"><div class="od-label">镜片单价</div><div class="od-value" th:text="'¥' + ${order.lensPrice} ?: '0'">0</div></div>
-            <div class="col-md-6"><div class="od-label">镜片规格</div><div class="od-value" th:text="${order.lensSpecs} ?: '-'">-</div></div>
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="od-section-title mb-0">镜片</div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="toggleLensEdit()"><i class="fas fa-edit me-1"></i>修改</button>
+          </div>
+          <!-- 只读显示 -->
+          <div id="lensView">
+            <div class="row g-3">
+              <div class="col-md-4"><div class="od-label">镜片名称</div><div class="od-value" th:text="${order.lensName} ?: '-'">-</div></div>
+              <div class="col-md-2"><div class="od-label">镜片单价</div><div class="od-value" th:text="'¥' + (${order.lensPrice != null ? order.lensPrice : '0'})">0</div></div>
+              <div class="col-md-3"><div class="od-label">镜片规格</div><div class="od-value" th:text="${order.lensSpecs} ?: '-'">-</div></div>
+              <div class="col-md-3"><div class="od-label">镜片品牌</div><div class="od-value" th:text="${order.lensBrand} ?: '-'">-</div></div>
+            </div>
+          </div>
+          <!-- 编辑表单 -->
+          <div id="lensEdit" style="display:none;">
+            <form th:action="@{/merchant/orders/update-info/{id}(id=${order.id})}" method="post">
+              <div class="row g-3">
+                <div class="col-md-4"><div class="od-label">镜片名称</div><input type="text" name="lensName" class="form-control form-control-sm" th:value="${order.lensName}"></div>
+                <div class="col-md-2"><div class="od-label">镜片单价</div><input type="number" step="0.01" name="lensPrice" class="form-control form-control-sm" th:value="${order.lensPrice}"></div>
+                <div class="col-md-3"><div class="od-label">镜片规格</div><input type="text" name="lensSpecs" class="form-control form-control-sm" th:value="${order.lensSpecs}" placeholder="如：1.67非球面"></div>
+                <div class="col-md-3"><div class="od-label">镜片品牌</div><input type="text" name="lensBrand" class="form-control form-control-sm" th:value="${order.lensBrand}" placeholder="如：蔡司、依视路"></div>
+              </div>
+              <div class="mt-3 text-end">
+                <button type="button" class="btn btn-outline-secondary btn-sm me-2" onclick="toggleLensEdit()">取消</button>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i>保存</button>
+              </div>
+            </form>
           </div>
         </div>
         <div class="od-card">
           <div class="od-section-title">费用汇总</div>
           <div class="row g-3">
-            <div class="col-md-3"><div class="od-label">镜框金额</div><div class="od-value" th:text="'¥' + ${order.framePrice} ?: '0'">0</div></div>
-            <div class="col-md-3"><div class="od-label">镜片金额</div><div class="od-value" th:text="'¥' + ${order.lensPrice} ?: '0'">0</div></div>
-            <div class="col-md-3"><div class="od-label">加工费</div><div class="od-value" th:text="'¥' + ${order.processingFee} ?: '0'">0</div></div>
-            <div class="col-md-3"><div class="od-label">订单总价</div><div class="od-value text-danger" th:text="'¥' + ${order.totalAmount} ?: '0'">0</div></div>
+            <div class="col-md-3"><div class="od-label">镜框金额</div><div class="od-value" th:text="'¥' + (${order.framePrice != null ? order.framePrice : '0'})">0</div></div>
+            <div class="col-md-3"><div class="od-label">镜片金额</div><div class="od-value" th:text="'¥' + (${order.lensPrice != null ? order.lensPrice : '0'})">0</div></div>
+            <div class="col-md-3"><div class="od-label">加工费</div><div class="od-value" th:text="'¥' + (${order.processingFee != null ? order.processingFee : '0'})">0</div></div>
+            <div class="col-md-3"><div class="od-label">订单总价</div><div class="od-value text-danger" th:text="'¥' + (${order.totalAmount != null ? order.totalAmount : '0'})">0</div></div>
           </div>
         </div>
       </div>
@@ -200,11 +277,41 @@
             <div class="col-md-3"><div class="od-label">完成时间</div><div class="od-value" th:text="${order.processingEndAt != null} ? ${#temporals.format(order.processingEndAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
           </div>
           <div class="timeline">
-            <div class="timeline-item active"><div class="timeline-title">处方确认</div><div class="timeline-time">2024-08-20 10:00</div><div class="timeline-desc">处方已确认</div></div>
-            <div class="timeline-item active"><div class="timeline-title">待加工</div><div class="timeline-time">2024-08-20 11:30</div><div class="timeline-desc">订单进入加工队列</div></div>
-            <div class="timeline-item active"><div class="timeline-title">加工中</div><div class="timeline-time">2024-08-20 14:00</div><div class="timeline-desc">镜片加工中</div></div>
-            <div class="timeline-item pending"><div class="timeline-title">质检完成</div><div class="timeline-time">-</div><div class="timeline-desc">等待质检</div></div>
-            <div class="timeline-item pending"><div class="timeline-title">待取货/已发货</div><div class="timeline-time">-</div><div class="timeline-desc">等待交付</div></div>
+            <div class="timeline-item" th:classappend="${order.status != null and (order.status == 'PAID' or order.status == 'PENDING_PROCESS' or order.status == 'PROCESSING' or order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'COMPLETED') ? 'active' : 'pending'}">
+              <div class="timeline-title">订单创建</div>
+              <div class="timeline-time" th:text="${order.createdAt != null} ? ${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc">订单已创建</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'PAID' or order.status == 'PENDING_PROCESS' or order.status == 'PROCESSING' or order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">支付完成</div>
+              <div class="timeline-time" th:text="${order.payTime != null} ? ${#temporals.format(order.payTime, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc" th:text="${order.paymentMethod != null} ? '支付方式：' + ${order.paymentMethod} : '等待支付'">等待支付</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'PENDING_PROCESS' or order.status == 'PROCESSING' or order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">待加工</div>
+              <div class="timeline-time" th:text="${order.submittedAt != null} ? ${#temporals.format(order.submittedAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc">订单进入加工队列</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'PROCESSING' or order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">加工中</div>
+              <div class="timeline-time" th:text="${order.processingStartAt != null} ? ${#temporals.format(order.processingStartAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc" th:text="${order.processorName != null} ? '加工师：' + ${order.processorName} : '等待加工'">等待加工</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">质检完成</div>
+              <div class="timeline-time" th:text="${order.processingEndAt != null} ? ${#temporals.format(order.processingEndAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc">等待质检</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'SHIPPED' or order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">待取货/已发货</div>
+              <div class="timeline-time" th:text="${order.arrivedAt != null} ? ${#temporals.format(order.arrivedAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc" th:text="${order.deliveryMode != null} ? '配送方式：' + ${order.deliveryMode} : '等待交付'">等待交付</div>
+            </div>
+            <div class="timeline-item" th:classappend="${order.status == 'COMPLETED' ? 'active' : 'pending'}">
+              <div class="timeline-title">已完成</div>
+              <div class="timeline-time" th:text="${order.pickedUpAt != null} ? ${#temporals.format(order.pickedUpAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div>
+              <div class="timeline-desc">订单已完成</div>
+            </div>
           </div>
         </div>
       </div>
@@ -240,9 +347,9 @@
             <div class="col-md-3"><div class="od-label">快递公司</div><div class="od-value" th:text="${order.expressCompany} ?: '-'">-</div></div>
             <div class="col-md-3"><div class="od-label">快递单号</div><div class="od-value font-monospace" th:text="${order.expressNo} ?: '-'">-</div></div>
             <div class="col-md-3"><div class="od-label">取镜码</div><div class="od-value font-monospace" th:text="${order.pickupCode} ?: '-'">-</div></div>
-            <div class="col-md-4"><div class="od-label">收件人</div><div class="od-value" th:text="${order.receiverName} ?: '-'">-</div></div>
-            <div class="col-md-4"><div class="od-label">收件电话</div><div class="od-value" th:text="${order.receiverPhone} ?: '-'">-</div></div>
-            <div class="col-md-4"><div class="od-label">收件地址</div><div class="od-value" th:text="${order.receiverAddress} ?: '-'">-</div></div>
+            <div class="col-md-4"><div class="od-label">收件人</div><div class="od-value" th:text="${order.receiverName} ?: ${order.consumerName} ?: '-'">-</div></div>
+            <div class="col-md-4"><div class="od-label">收件电话</div><div class="od-value" th:text="${order.receiverPhone} ?: ${order.consumerPhone} ?: ${order.phone} ?: '-'">-</div></div>
+            <div class="col-md-4"><div class="od-label">收件地址</div><div class="od-value" th:text="${order.receiverAddress} ?: ${order.shippingAddress} ?: '-'">-</div></div>
           </div>
         </div>
       </div>
@@ -327,9 +434,12 @@
           <table class="table admin-table">
             <thead><tr><th>时间</th><th>操作人</th><th>操作内容</th></tr></thead>
             <tbody>
-              <tr><td>2024-08-20 10:00</td><td>系统</td><td>订单创建</td></tr>
-              <tr><td>2024-08-20 10:05</td><td>用户</td><td>支付成功</td></tr>
-              <tr><td>2024-08-20 11:30</td><td>店员</td><td>确认处方</td></tr>
+              <tr th:each="log : ${orderLogs}">
+                <td th:text="${log.createdAt != null} ? ${#temporals.format(log.createdAt, 'yyyy-MM-dd HH:mm')} : '-'">-</td>
+                <td th:text="${log.operator} ?: '系统'">系统</td>
+                <td><span th:text="${log.action}">操作</span> <span class="text-muted small" th:if="${log.detail}" th:text="' - ' + ${log.detail}"></span></td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(orderLogs)}"><td colspan="3" class="text-center text-muted py-3">暂无操作日志</td></tr>
             </tbody>
           </table>
         </div>
@@ -338,6 +448,70 @@
 
   </div>
 </div>
+
+<script>
+function togglePrescriptionEdit() {
+    var view = document.getElementById('prescriptionView');
+    var edit = document.getElementById('prescriptionEdit');
+    if (view.style.display === 'none') {
+        view.style.display = 'block';
+        edit.style.display = 'none';
+    } else {
+        view.style.display = 'none';
+        edit.style.display = 'block';
+    }
+}
+
+function toggleLensEdit() {
+    var view = document.getElementById('lensView');
+    var edit = document.getElementById('lensEdit');
+    if (view.style.display === 'none') {
+        view.style.display = 'block';
+        edit.style.display = 'none';
+    } else {
+        view.style.display = 'none';
+        edit.style.display = 'block';
+    }
+}
+
+function updateOrderStatus(status) {
+    var orderId = [[${order.id}]];
+    var statusNames = {
+        'PROCESSING': '开始加工',
+        'PENDING_DELIVERY': '完成质检',
+        'SHIPPED': '发货',
+        'COMPLETED': '确认完成'
+    };
+    if (!confirm('确认要执行"' + (statusNames[status] || status) + '"操作吗？')) return;
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/merchant/orders/status/' + orderId;
+    var input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'status';
+    input.value = status;
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+}
+
+function confirmCloseOrder() {
+    var orderId = [[${order.id}]];
+    if (!confirm('确认要关闭此订单吗？此操作不可逆！')) return;
+    var reason = prompt('请输入关闭原因：');
+    if (!reason) return;
+    var form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/merchant/orders/status/' + orderId;
+    var input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'status';
+    input.value = 'CANCELLED';
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+}
+</script>
 <div th:replace="~{layout :: scripts}"></div>
 </body>
 </html>

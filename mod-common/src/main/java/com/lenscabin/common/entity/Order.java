@@ -25,14 +25,22 @@ public class Order {
     @Column(length = 20)
     private String phone; // 下单手机号（网站会员）
 
+    @Column(length = 50)
+    private String receiverName; // 收件人姓名
+
+    @Column(length = 255)
+    private String shippingAddress;
+
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;
 
     @Column(length = 20)
     private String status = "PENDING"; // PENDING, PAID, SHIPPED, DELIVERED, CANCELLED
 
-    @Column(length = 255)
-    private String shippingAddress;
+    private LocalDateTime payTime; // 支付时间
+
+    @Column(length = 64)
+    private String transactionId; // 支付交易号
 
     @Column(length = 50)
     private String paymentMethod;

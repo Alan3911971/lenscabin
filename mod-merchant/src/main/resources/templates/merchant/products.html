@@ -105,6 +105,57 @@
 
   <div class="merchant-content">
 
+    <!-- 商品统计卡片 -->
+    <div class="row g-3 mb-3">
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">商品总数</div>
+            <div class="fs-4 fw-bold text-primary" th:text="${totalCount}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">上架商品</div>
+            <div class="fs-4 fw-bold text-success" th:text="${onSaleCount}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">下架商品</div>
+            <div class="fs-4 fw-bold text-secondary" th:text="${offSaleCount}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">库存总量</div>
+            <div class="fs-4 fw-bold text-info" th:text="${totalStock}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">库存预警</div>
+            <div class="fs-4 fw-bold text-warning" th:text="${lowStockCount}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">商品分类</div>
+            <div class="fs-4 fw-bold text-purple" th:text="${categoryCount}">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- 筛选栏 -->
 
@@ -245,7 +296,7 @@
 
 
         <div class="d-flex gap-2">
-
+          <a class="btn btn-outline-secondary btn-sm" th:href="@{/merchant/products/export(type=${selectedType}, status=${status}, keyword=${keyword}, scope=${scope}, categoryId=${categoryId})}"><i class="fas fa-download me-1"></i>导出Excel</a>
 
           <button class="btn btn-primary btn-sm" onclick="openAddDrawer()"><i class="fas fa-plus me-1"></i>新增商品</button>
 
@@ -296,6 +347,9 @@
 
 
                 <th>归属</th>
+
+
+                <th>品牌</th>
 
 
                 <th>分类</th>
@@ -362,6 +416,9 @@
 
 
                 </td>
+
+
+                <td class="small" th:text="${p.brand}">-</td>
 
 
                 <td class="small" th:text="${p.categoryName}">-</td>
@@ -445,31 +502,35 @@
         </div>
 
 
-        <div class="card-footer d-flex justify-content-between align-items-center" th:if="${totalPages > 1}">
-
-
-          <span class="small text-muted" th:text="'第 ' + ${currentPage} + ' / ' + ${totalPages} + ' 页'">第 1 / 1 页</span>
-
-
+        <div class="card-footer d-flex justify-content-end align-items-center" th:if="${totalPages > 1}">
+          <span class="small text-muted me-3" th:text="'第 ' + ${currentPage} + ' / ' + ${totalPages} + ' 页'">第 1 / 1 页</span>
+          <div class="d-flex align-items-center gap-2 me-3">
+            <span class="small text-muted">每页显示：</span>
+            <select class="form-select form-select-sm" style="width: 100px;" onchange="changePageSize(this.value)">
+              <option value="10" th:selected="${size == 10}">10条</option>
+              <option value="20" th:selected="${size == 20}">20条</option>
+              <option value="50" th:selected="${size == 50}">50条</option>
+              <option value="100" th:selected="${size == 100}">100条</option>
+              <option value="200" th:selected="${size == 200}">200条</option>
+              <option value="500" th:selected="${size == 500}">500条</option>
+              <option value="1000" th:selected="${size == 1000}">1000条</option>
+            </select>
+          </div>
           <nav>
-
-
             <ul class="pagination pagination-sm mb-0">
-
-
-              <li class="page-item" th:classappend="${currentPage <= 1} ? 'disabled'"><a class="page-link" th:href="@{/merchant/products(page=${currentPage - 1},scope=${scope},categoryId=${categoryId},status=${status},keyword=${keyword})}">上一页</a></li>
-
-
-              <li class="page-item" th:classappend="${currentPage >= totalPages} ? 'disabled'"><a class="page-link" th:href="@{/merchant/products(page=${currentPage + 1},scope=${scope},categoryId=${categoryId},status=${status},keyword=${keyword})}">下一页</a></li>
-
-
+              <li class="page-item" th:classappend="${currentPage <= 1} ? 'disabled'"><a class="page-link" th:href="@{/merchant/products(page=${currentPage - 1},size=${size},scope=${scope},categoryId=${categoryId},status=${status},keyword=${keyword})}">上一页</a></li>
+              <li class="page-item" th:classappend="${currentPage >= totalPages} ? 'disabled'"><a class="page-link" th:href="@{/merchant/products(page=${currentPage + 1},size=${size},scope=${scope},categoryId=${categoryId},status=${status},keyword=${keyword})}">下一页</a></li>
             </ul>
-
-
           </nav>
-
-
         </div>
+        <script>
+        function changePageSize(size) {
+          var url = new URL(window.location.href);
+          url.searchParams.set('size', size);
+          url.searchParams.set('page', '1');
+          window.location.href = url.toString();
+        }
+        </script>
 
 
       </div>

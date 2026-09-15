@@ -2,8 +2,10 @@ package com.lenscabin.api.controller;
 
 import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.OrderItem;
+import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.repository.OrderItemRepository;
 import com.lenscabin.common.repository.OrderRepository;
+import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.UserRepository;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
@@ -29,11 +31,13 @@ public class SiteOrderController {
     private final OrderRepository orderRepo;
     private final OrderItemRepository itemRepo;
     private final UserRepository userRepo;
+    private final SpectacleOrderRepository spectacleOrderRepo;
 
-    public SiteOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo, UserRepository userRepo) {
+    public SiteOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo, UserRepository userRepo, SpectacleOrderRepository spectacleOrderRepo) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.userRepo = userRepo;
+        this.spectacleOrderRepo = spectacleOrderRepo;
     }
     private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> PAID_ORDERS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final String WX_ORDER_QUERY_URL = "https://api.mch.weixin.qq.com/pay/orderquery";
@@ -83,8 +87,12 @@ public class SiteOrderController {
             order.setTotalAmount(total);
             order.setStatus("PENDING");
             order.setShippingAddress(addr);
+            String recipient = data.get("recipient") != null ? data.get("recipient").toString() : "";
+            order.setReceiverName(recipient);
             String ft = data.get("fulfillmentType") != null ? data.get("fulfillmentType").toString() : "delivery";
+            String payMethod = data.get("paymentMethod") != null ? data.get("paymentMethod").toString() : "WECHAT";
             order.setFulfillmentType(ft);
+            order.setPaymentMethod(payMethod);
             if ("self_pickup".equals(ft) && data.get("pickupStore") != null) {
                 order.setPickupStore(data.get("pickupStore").toString());
             }
@@ -126,6 +134,58 @@ public class SiteOrderController {
                         System.out.println("[SiteOrder] 明细落库失败: " + ie.getMessage());
                     }
                 }
+            }
+            // 同步创建商家后台订单(lc_spectacle_order)，使前台订单在后台可见并可走加工流程
+            try {
+                SpectacleOrder so = new SpectacleOrder();
+                so.setOrderNo(orderNo);
+                so.setStoreId(1L);
+                so.setMemberId(userId > 0 ? userId : null);
+                so.setConsumerName(data.get("recipient") != null ? data.get("recipient").toString() : "线上用户");
+                so.setConsumerPhone(phone);
+                so.setTotalAmount(total);
+                so.setActualPayAmount(total);
+                so.setStatus("PENDING");
+                so.setProcessingStatus("PENDING");
+                so.setOrderSource("ONLINE");
+                so.setOrderType("NORMAL");
+                so.setMarketingType("NONE");
+                so.setChannelType("ONLINE");
+                so.setDeliveryMode("self_pickup".equals(ft) ? "PICKUP" : "EXPRESS");
+                so.setReceiverName(data.get("recipient") != null ? data.get("recipient").toString() : "");
+                so.setReceiverPhone(phone);
+                so.setReceiverAddress(addr);
+                so.setPaymentMethod(payMethod != null ? payMethod.toUpperCase() : "WECHAT");
+                so.setPayTime(null); // 支付回调时更新
+                so.setNotes("前台线上下单，关联订单号: " + orderNo);
+                so.setCreatedAt(LocalDateTime.now());
+                so.setUpdatedAt(LocalDateTime.now());
+                // 取第一个商品作为镜架信息
+                if (saved.getId() != null && itemsObj instanceof List) {
+                    List<?> items = (List<?>) itemsObj;
+                    if (!items.isEmpty() && items.get(0) instanceof Map) {
+                        Map<?, ?> first = (Map<?, ?>) items.get(0);
+                        if (first.get("id") != null) so.setFrameId(Long.valueOf(first.get("id").toString()));
+                        so.setFrameName(first.get("name") != null ? first.get("name").toString() : "眼镜");
+                        if (first.get("price") != null) so.setFramePrice(new BigDecimal(first.get("price").toString()));
+                    }
+                }
+                // 验光信息
+                if (rxObj instanceof Map) {
+                    Map<?, ?> rx = (Map<?, ?>) rxObj;
+                    if (rx.get("rSph") != null) so.setRightSph(new BigDecimal(rx.get("rSph").toString()));
+                    if (rx.get("rCyl") != null) so.setRightCyl(new BigDecimal(rx.get("rCyl").toString()));
+                    if (rx.get("rAxis") != null) so.setRightAxis(Integer.valueOf(rx.get("rAxis").toString()));
+                    if (rx.get("lSph") != null) so.setLeftSph(new BigDecimal(rx.get("lSph").toString()));
+                    if (rx.get("lCyl") != null) so.setLeftCyl(new BigDecimal(rx.get("lCyl").toString()));
+                    if (rx.get("lAxis") != null) so.setLeftAxis(Integer.valueOf(rx.get("lAxis").toString()));
+                    if (rx.get("pd") != null) so.setLeftPd(new BigDecimal(rx.get("pd").toString()));
+                }
+                spectacleOrderRepo.save(so);
+                System.out.println("[SiteOrder] 同步创建后台订单成功: " + orderNo);
+            } catch (Exception soe) {
+                System.out.println("[SiteOrder] 同步创建后台订单失败: " + soe.getMessage());
+                soe.printStackTrace();
             }
         } catch (Exception e) {
             // 落库失败不阻断下单流程
@@ -446,32 +506,6 @@ public class SiteOrderController {
         resp.put("code", 0);
         resp.put("data", result);
         return resp;
-    }
-
-    // 微信支付回调
-    @PostMapping("/pay/wechat/notify")
-    public String wechatNotify(@RequestBody byte[] body) {
-        try {
-            Map<String, String> resp = parseXml(new String(body, "UTF-8"));
-            if ("SUCCESS".equals(resp.get("result_code")) && resp.get("out_trade_no") != null) {
-                PAID_ORDERS.put(resp.get("out_trade_no"), true);
-                markPaidInDb(resp.get("out_trade_no"));
-            }
-            return "<xml><return_code><![CDATA[SUCCESS]]></return_code><return_msg><![CDATA[OK]]></return_msg></xml>";
-        } catch (Exception e) {
-            return "<xml><return_code><![CDATA[FAIL]]></return_code><return_msg><![CDATA[" + e.getMessage() + "]]></return_msg></xml>";
-        }
-    }
-
-    // 支付宝回调
-    @PostMapping("/pay/alipay/notify")
-    public String alipayNotify(@RequestParam Map<String, String> params) {
-        String status = params.get("trade_status");
-        if (("TRADE_SUCCESS".equals(status) || "TRADE_FINISHED".equals(status)) && params.get("out_trade_no") != null) {
-            PAID_ORDERS.put(params.get("out_trade_no"), true);
-            markPaidInDb(params.get("out_trade_no"));
-        }
-        return "success";
     }
 
     // 支付成功后同步订单状态到数据库

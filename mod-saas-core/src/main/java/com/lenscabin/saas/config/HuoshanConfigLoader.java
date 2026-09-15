@@ -1,9 +1,12 @@
 package com.lenscabin.saas.config;
 
 import com.lenscabin.common.entity.SaasConfig;
+import com.lenscabin.common.entity.VolcAccount;
 import com.lenscabin.common.repository.SaasConfigRepository;
+import com.lenscabin.common.repository.VolcAccountRepository;
 import com.lenscabin.saas.service.FaceAnalyzerService;
 import com.lenscabin.saas.service.HuoshanTryonService;
+import com.lenscabin.saas.service.VolcAccountService;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +18,7 @@ import java.util.Optional;
  * 火山引擎配置加载器
  *
  * 启动时自动配置 HuoshanTryonService 和 FaceAnalyzerService。
- * Key 优先级: 环境变量 > application.yml > SaasConfig 数据库表
+ * Key 优先级: 数据库激活账号 > 环境变量 > application.yml > SaasConfig 数据库表
  */
 @Component
 public class HuoshanConfigLoader {
@@ -25,6 +28,8 @@ public class HuoshanConfigLoader {
     private final HuoshanTryonService huoshanTryonService;
     private final FaceAnalyzerService faceAnalyzerService;
     private final SaasConfigRepository configRepo;
+    private final VolcAccountRepository volcAccountRepository;
+    private final VolcAccountService volcAccountService;
 
     @Value("${volcengine.access-key:}")
     private String accessKey;
@@ -43,14 +48,49 @@ public class HuoshanConfigLoader {
 
     public HuoshanConfigLoader(HuoshanTryonService huoshanTryonService,
                                 FaceAnalyzerService faceAnalyzerService,
-                                SaasConfigRepository configRepo) {
+                                SaasConfigRepository configRepo,
+                                VolcAccountRepository volcAccountRepository,
+                                VolcAccountService volcAccountService) {
         this.huoshanTryonService = huoshanTryonService;
         this.faceAnalyzerService = faceAnalyzerService;
         this.configRepo = configRepo;
+        this.volcAccountRepository = volcAccountRepository;
+        this.volcAccountService = volcAccountService;
     }
 
     @PostConstruct
     public void init() {
+        // 设置VolcAccountService到HuoshanTryonService，用于自动切换账号
+        huoshanTryonService.setVolcAccountService(volcAccountService);
+        log.info("HuoshanTryonService已设置VolcAccountService，启用自动切换账号功能");
+
+        // 0. 优先从数据库加载激活的火山账号配置
+        Optional<VolcAccount> activeAccountOpt = volcAccountRepository.findByActiveTrue();
+        if (activeAccountOpt.isPresent()) {
+            VolcAccount account = activeAccountOpt.get();
+            log.info("从数据库加载激活的火山账号配置：name={}, type={}", account.getAccountName(), account.getAccountType());
+
+            if ("ARK".equals(account.getAccountType())) {
+                // ARK模式
+                huoshanTryonService.configureArk(account.getArkApiKey(), account.getArkModel());
+                log.info("HuoshanTryonService configured via db active account (ARK mode, model={})", account.getArkModel());
+                // 配置脸型分析服务
+                if (account.getVisionModel() != null && !account.getVisionModel().isBlank()) {
+                    faceAnalyzerService.configureArk(account.getArkApiKey(), account.getVisionModel());
+                } else {
+                    faceAnalyzerService.configureArk(account.getArkApiKey(), null);
+                }
+                log.info("FaceAnalyzerService configured via db active account (vision model={})",
+                        account.getVisionModel() != null && !account.getVisionModel().isBlank() ? account.getVisionModel() : "default");
+                return;
+            } else {
+                // CV模式
+                huoshanTryonService.configure(account.getAccessKey(), account.getSecretKey(), account.getRegion());
+                log.info("HuoshanTryonService configured via db active account (CV mode, region={})", account.getRegion());
+                return;
+            }
+        }
+
         // 1. 优先环境变量
         String ak = System.getenv("VOLC_ACCESS_KEY");
         String sk = System.getenv("VOLC_SECRET_KEY");
@@ -134,7 +174,7 @@ public class HuoshanConfigLoader {
         } else {
             log.warn("HuoshanTryonService NOT configured - running in SIMULATION mode. " +
                      "Set VOLC_ACCESS_KEY / VOLC_SECRET_KEY env vars, or volcengine.* in application.yml, " +
-                     "or huoshan.access_key/secret_key in SaaS Backend");
+                     "or huoshan.access_key/secret_key in SaaS Backend, or configure active account in 火山账号配置");
         }
     }
 }

@@ -32,10 +32,10 @@
 <div><button class="btn btn-light btn-sm" onclick="exportList()"><i class="fas fa-file-export me-1"></i>导出评论</button></div>
 </div>
 <div class="row g-3">
-<div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-list me-1"></i>评论总数</div><div class="v" th:text="${total}">0</div></div></div>
+<div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-list me-1"></i>评论总数</div><div class="v" th:text="${totalComments}">0</div></div></div>
 <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-star me-1"></i>平均评分</div><div class="v" id="kpiRating">-</div></div></div>
-<div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-eye me-1"></i>已展示</div><div class="v" id="kpiShow">0</div></div></div>
-<div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-eye-slash me-1"></i>已隐藏</div><div class="v" id="kpiHidden">0</div></div></div>
+<div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-eye me-1"></i>已展示</div><div class="v" th:text="${showCount}">0</div></div></div>
+<div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-eye-slash me-1"></i>已隐藏</div><div class="v" th:text="${hiddenCount}">0</div></div></div>
 </div>
 </div>
 
@@ -124,8 +124,8 @@
 <td class="text-truncate" style="max-width:300px" th:text="${r.content}">评论内容</td>
 <td><img th:each="img : ${r.images != null ? #strings.arraySplit(r.images, ',') : null}" th:src="${img}" class="review-image" onclick="preview(this)"></td>
 <td class="small">
-  <span class="badge bg-light text-dark" th:if="${r.lensType}" th:text="${r.lensType}">镜片</span>
-  <span class="badge bg-light text-dark" th:if="${r.refractiveIndex}" th:text="${r.refractiveIndex}">折射率</span>
+  <span class="badge bg-primary text-white" th:if="${r.lensType}" th:text="${r.lensType}">镜片</span>
+  <span class="badge bg-success text-white" th:if="${r.refractiveIndex}" th:text="${r.refractiveIndex}">折射率</span>
   <span class="badge bg-info" th:if="${r.hasPrescriptionService != null and r.hasPrescriptionService}">含验光</span>
 </td>
 <td><span class="status-tag" th:classappend="'st-' + ${r.status}" th:text="${r.status == 'SHOW' ? '已展示' : '已隐藏'}">SHOW</span></td>
@@ -140,7 +140,20 @@
 </tbody>
 </table>
 </div>
-<div class="card-footer d-flex justify-content-between align-items-center" th:if="${pages > 1}">
+<div class="card-footer d-flex justify-content-end align-items-center" th:if="${pages > 1}">
+<span class="small text-muted me-3" th:text="'共 ' + ${total} + ' 条，第 ' + ${page} + ' / ' + ${pages} + ' 页'">-</span>
+<div class="d-flex align-items-center gap-2 me-3">
+<span class="small text-muted">每页显示：</span>
+<select class="form-select form-select-sm" style="width: 100px;" onchange="changePageSize(this.value)">
+<option value="10" th:selected="${size == 10}">10条</option>
+<option value="20" th:selected="${size == 20}">20条</option>
+<option value="50" th:selected="${size == 50}">50条</option>
+<option value="100" th:selected="${size == 100}">100条</option>
+<option value="200" th:selected="${size == 200}">200条</option>
+<option value="500" th:selected="${size == 500}">500条</option>
+<option value="1000" th:selected="${size == 1000}">1000条</option>
+</select>
+</div>
 <nav>
 <ul class="pagination pagination-sm mb-0">
 <li th:each="i : ${#numbers.sequence(1, pages)}" class="page-item" th:classappend="${i == page} ? 'active'">
@@ -148,8 +161,15 @@
 </li>
 </ul>
 </nav>
-<span class="small text-muted" th:text="'第 ' + ${page} + ' / ' + ${pages} + ' 页，共 ' + ${total} + ' 条'">-</span>
 </div>
+<script>
+function changePageSize(size) {
+  var url = new URL(window.location.href);
+  url.searchParams.set('size', size);
+  url.searchParams.set('page', '1');
+  window.location.href = url.toString();
+}
+</script>
 </div>
 </div>
 </div>

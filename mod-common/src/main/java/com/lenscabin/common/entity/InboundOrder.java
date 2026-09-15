@@ -43,6 +43,9 @@ public class InboundOrder {
     @Column(length = 200)
     private String remark;
 
+    @Column(columnDefinition = "TEXT")
+    private String itemsJson;       // 入库商品列表（JSON格式）
+
     @Column(length = 50)
     private String createdBy;
 

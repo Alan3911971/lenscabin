@@ -3,12 +3,15 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.OrderSyncService;
 import org.springframework.stereotype.Controller;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import com.lenscabin.common.audit.AuditLogger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.PrintWriter;
 import java.util.*;
 import java.time.LocalDateTime;
 import java.util.stream.Collectors;
@@ -42,6 +45,7 @@ public class MerchantStoreController {
     private final UserRepository userRepo;
     private final StoreMemberRepository memberRepo;
     private final PaymentRecordRepository paymentRepo;
+    private final OrderSyncService orderSyncService;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public MerchantStoreController(StoreRepository storeRepo,
@@ -60,7 +64,8 @@ public class MerchantStoreController {
                                   TryonRecordRepository tryonRepo,
                                   UserRepository userRepo,
                                   StoreMemberRepository memberRepo,
-                                  PaymentRecordRepository paymentRepo) {
+                                  PaymentRecordRepository paymentRepo,
+                                  OrderSyncService orderSyncService) {
         this.storeRepo = storeRepo;
         this.wTryonRepo = wTryonRepo;
         this.wModelRepo = wModelRepo;
@@ -78,6 +83,7 @@ public class MerchantStoreController {
         this.userRepo = userRepo;
         this.memberRepo = memberRepo;
         this.paymentRepo = paymentRepo;
+        this.orderSyncService = orderSyncService;
     }
 
     // ─── 门店管理 ───
@@ -455,7 +461,10 @@ public class MerchantStoreController {
      */
     @GetMapping("/stores/{id}/customers")
     public String storeCustomers(@PathVariable Long id, @RequestParam(required = false) String channel,
-                                @RequestParam(required = false) String tryonSource, Model model) {
+                                @RequestParam(required = false) String tryonSource,
+                                @RequestParam(required = false, defaultValue = "1") int page,
+                                @RequestParam(required = false, defaultValue = "10") int size,
+                                Model model) {
         Store store = storeRepo.findById(id).orElse(null);
         if (store == null) {
             String role = MerchantSessionUtils.currentRole();
@@ -509,13 +518,101 @@ public class MerchantStoreController {
         if (tryonSource != null && !tryonSource.isEmpty()) {
             rows = rows.stream().filter(r -> tryonSource.equals(r.get("tryonSource"))).collect(java.util.stream.Collectors.toList());
         }
+
+        // 分页
+        int total = rows.size();
+        int totalPages = (total + size - 1) / size;
+        if (totalPages < 1) totalPages = 1;
+        if (page < 1) page = 1;
+        if (page > totalPages) page = totalPages;
+        int fromIndex = (page - 1) * size;
+        int toIndex = Math.min(fromIndex + size, total);
+        List<Map<String, Object>> pageRows = fromIndex >= total ? List.of() : rows.subList(fromIndex, toIndex);
+
+        // 会员统计数据
+        long totalMembers = rows.size();
+        LocalDateTime todayStart = LocalDateTime.now().toLocalDate().atStartOfDay();
+        LocalDateTime weekStart = todayStart.minusDays(todayStart.getDayOfWeek().getValue() - 1);
+        LocalDateTime monthStart = todayStart.withDayOfMonth(1);
+
+        long todayNew = members.stream().filter(m -> m.getCreatedAt() != null && !m.getCreatedAt().isBefore(todayStart)).count();
+        long weekNew = members.stream().filter(m -> m.getCreatedAt() != null && !m.getCreatedAt().isBefore(weekStart)).count();
+        long monthNew = members.stream().filter(m -> m.getCreatedAt() != null && !m.getCreatedAt().isBefore(monthStart)).count();
+        long totalTryonCount = tryonCountMap.values().stream().mapToLong(Long::longValue).sum();
+        long membersWithTryon = tryonCountMap.size();
+
         model.addAttribute("store", store);
-        model.addAttribute("customerRows", rows);
+        model.addAttribute("customerRows", pageRows);
+        model.addAttribute("total", total);
+        model.addAttribute("page", page);
+        model.addAttribute("size", size);
+        model.addAttribute("totalPages", totalPages);
+        model.addAttribute("totalMembers", totalMembers);
+        model.addAttribute("todayNew", todayNew);
+        model.addAttribute("weekNew", weekNew);
+        model.addAttribute("monthNew", monthNew);
+        model.addAttribute("totalTryonCount", totalTryonCount);
+        model.addAttribute("membersWithTryon", membersWithTryon);
         model.addAttribute("selectedChannel", channel);
         model.addAttribute("selectedTryonSource", tryonSource);
         model.addAttribute("isFactoryAdmin", "FACTORY_ADMIN".equals(role));
         model.addAttribute("pageTitle", "会员数据 - " + store.getStoreName());
         return "customers";
+    }
+
+    /**
+     * 导出会员数据 Excel(CSV), 遵循当前全部筛选条件
+     */
+    @GetMapping("/stores/{id}/customers/export")
+    public void exportCustomers(@PathVariable Long id,
+                                @RequestParam(required = false) String channel,
+                                @RequestParam(required = false) String tryonSource,
+                                HttpServletResponse response) throws Exception {
+        Store store = storeRepo.findById(id).orElse(null);
+        if (store == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, "门店不存在");
+            return;
+        }
+        response.setContentType("text/csv; charset=UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=customers_export.csv");
+        PrintWriter writer = new PrintWriter(new java.io.OutputStreamWriter(response.getOutputStream(), "UTF-8"));
+        writer.write("\uFEFF");
+        writer.write("会员姓名,手机号,渠道,试戴来源,试戴次数,最近试戴时间,最后到店时间,用户ID\n");
+
+        // 全渠道会员: 从 lc_store_member 读取
+        List<StoreMember> members = (channel != null && !channel.isBlank())
+                ? memberRepo.findByStoreIdAndChannel(id, channel)
+                : memberRepo.findByStoreId(id);
+        // 批量取试戴次数
+        Map<Long, Long> tryonCountMap = new HashMap<>();
+        Map<Long, LocalDateTime> lastTryonMap = new HashMap<>();
+        Map<Long, String> tryonSourceMap = new HashMap<>();
+        List<Long> userIds = members.stream().map(StoreMember::getUserId).filter(Objects::nonNull).toList();
+        if (!userIds.isEmpty()) {
+            for (TryonRecord tr : tryonRepo.findByCustomerIdInOrderByCreatedAtDesc(userIds)) {
+                tryonCountMap.merge(tr.getCustomerId(), 1L, Long::sum);
+                lastTryonMap.putIfAbsent(tr.getCustomerId(), tr.getCreatedAt());
+                if (!tryonSourceMap.containsKey(tr.getCustomerId())) {
+                    tryonSourceMap.put(tr.getCustomerId(), tr.getSource());
+                }
+            }
+        }
+        for (StoreMember m : members) {
+            String memberTryonSource = tryonSourceMap.get(m.getUserId());
+            // 试戴来源过滤
+            if (tryonSource != null && !tryonSource.isEmpty() && !tryonSource.equals(memberTryonSource)) {
+                continue;
+            }
+            writer.write(String.valueOf(m.getName() != null ? m.getName() : "") + ",");
+            writer.write(String.valueOf(m.getPhone() != null ? m.getPhone() : "") + ",");
+            writer.write(channelName(m.getChannel()) + ",");
+            writer.write(tryonSourceName(memberTryonSource) + ",");
+            writer.write(String.valueOf(tryonCountMap.getOrDefault(m.getUserId(), 0L)) + ",");
+            writer.write(String.valueOf(lastTryonMap.get(m.getUserId()) != null ? lastTryonMap.get(m.getUserId()) : "") + ",");
+            writer.write(String.valueOf(m.getLastVisitAt() != null ? m.getLastVisitAt() : "") + ",");
+            writer.write(String.valueOf(m.getUserId() != null ? m.getUserId() : "") + "\n");
+        }
+        writer.flush();
     }
 
     /**
@@ -676,6 +773,8 @@ public class MerchantStoreController {
         if (order.getStaffName() == null) order.setStaffName(staffName);
         order.setSubmittedAt(LocalDateTime.now());
         orderRepo.save(order);
+        // 同步到前台订单表（线下订单）
+        orderSyncService.syncToSiteOrder(order, null);
         // 更新会员最后到店时间
         member.setLastVisitAt(LocalDateTime.now());
         memberRepo.save(member);
@@ -759,6 +858,15 @@ public class MerchantStoreController {
         order.setStaffName(MerchantSessionUtils.currentUsername());
         order.setSubmittedAt(LocalDateTime.now());
         orderRepo.save(order);
+        // 同步到前台订单表（线下订单）
+        try {
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            List<Map<String, Object>> syncItems = itemsJson != null ? mapper.readValue(itemsJson,
+                new com.fasterxml.jackson.core.type.TypeReference<List<Map<String, Object>>>() {}) : null;
+            orderSyncService.syncToSiteOrder(order, syncItems);
+        } catch (Exception e) {
+            orderSyncService.syncToSiteOrder(order, null);
+        }
         member.setLastVisitAt(LocalDateTime.now());
         memberRepo.save(member);
 
@@ -862,7 +970,7 @@ public class MerchantStoreController {
 
     
     /**
-     * ??????5??????
+     * 门店员工控制台
      */
     @GetMapping("/stores/{id}/staff-console")
     public String staffConsole(@PathVariable Long id, Model model) {
@@ -1056,10 +1164,94 @@ public class MerchantStoreController {
             storeQuotas.add(sq);
         }
 
+        // 获取财务对账数据 - 订单收款明细
+        List<SpectacleOrder> allOrders = orderRepo.findAll().stream()
+                .sorted(Comparator.comparing(SpectacleOrder::getCreatedAt).reversed())
+                .limit(50)
+                .collect(Collectors.toList());
+
+        // 财务统计
+        java.math.BigDecimal totalOrderAmount = allOrders.stream()
+                .map(SpectacleOrder::getTotalAmount)
+                .filter(Objects::nonNull)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        java.math.BigDecimal totalPaidAmount = allOrders.stream()
+                .map(SpectacleOrder::getActualPayAmount)
+                .filter(Objects::nonNull)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        java.math.BigDecimal totalRefundAmount = allOrders.stream()
+                .filter(o -> "REFUNDED".equals(o.getStatus()))
+                .map(SpectacleOrder::getActualPayAmount)
+                .filter(Objects::nonNull)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        long totalOrderCount = allOrders.size();
+
         model.addAttribute("tryon", wqt);
         model.addAttribute("quotaModel", wqm);
         model.addAttribute("storeQuotas", storeQuotas);
+        model.addAttribute("orders", allOrders);
+        model.addAttribute("totalOrderAmount", totalOrderAmount);
+        model.addAttribute("totalPaidAmount", totalPaidAmount);
+        model.addAttribute("totalRefundAmount", totalRefundAmount);
+        model.addAttribute("totalOrderCount", totalOrderCount);
+        model.addAttribute("pageTitle", "财务对账");
         return "finance";
+    }
+
+    // ─── 收费管理 ───
+
+    @GetMapping("/payments")
+    public String payments(Model model,
+                           @RequestParam(required = false) String platform,
+                           @RequestParam(required = false) String status,
+                           @RequestParam(required = false) String keyword) {
+        // 获取所有支付记录
+        List<PaymentRecord> allPayments = paymentRepo.findAll().stream()
+                .sorted(Comparator.comparing(PaymentRecord::getCreatedAt).reversed())
+                .collect(Collectors.toList());
+
+        // 筛选
+        List<PaymentRecord> filtered = allPayments;
+        if (platform != null && !platform.isEmpty()) {
+            filtered = filtered.stream().filter(p -> platform.equals(p.getPlatform())).collect(Collectors.toList());
+        }
+        if (status != null && !status.isEmpty()) {
+            filtered = filtered.stream().filter(p -> status.equals(p.getStatus())).collect(Collectors.toList());
+        }
+        if (keyword != null && !keyword.isEmpty()) {
+            final String kw = keyword;
+            filtered = filtered.stream()
+                    .filter(p -> (p.getOutTradeNo() != null && p.getOutTradeNo().contains(kw))
+                              || (p.getTransactionId() != null && p.getTransactionId().contains(kw))
+                              || String.valueOf(p.getOrderId()).contains(kw))
+                    .collect(Collectors.toList());
+        }
+
+        // 统计
+        java.math.BigDecimal totalAmount = filtered.stream()
+                .filter(p -> "PAID".equals(p.getStatus()))
+                .map(PaymentRecord::getAmount)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        long totalCount = filtered.stream().filter(p -> "PAID".equals(p.getStatus())).count();
+        java.math.BigDecimal wechatAmount = filtered.stream()
+                .filter(p -> "PAID".equals(p.getStatus()) && "WECHAT".equals(p.getPlatform()))
+                .map(PaymentRecord::getAmount)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        java.math.BigDecimal alipayAmount = filtered.stream()
+                .filter(p -> "PAID".equals(p.getStatus()) && "ALIPAY".equals(p.getPlatform()))
+                .map(PaymentRecord::getAmount)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+
+        model.addAttribute("payments", filtered);
+        model.addAttribute("totalAmount", totalAmount);
+        model.addAttribute("totalCount", totalCount);
+        model.addAttribute("wechatAmount", wechatAmount);
+        model.addAttribute("alipayAmount", alipayAmount);
+        model.addAttribute("platform", platform);
+        model.addAttribute("status", status);
+        model.addAttribute("keyword", keyword);
+        model.addAttribute("pageTitle", "收费管理");
+        return "payments";
     }
 
     // ─── 采购记录 ───

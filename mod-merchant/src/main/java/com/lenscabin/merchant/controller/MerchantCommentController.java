@@ -23,7 +23,18 @@ public class MerchantCommentController {
     @GetMapping({"", "/"})
     public String list(@RequestParam(defaultValue = "REVIEW") String targetType, Model model) {
         List<SocialComment> list = commentRepo.findByTargetTypeOrderByCreatedAtDesc(targetType);
+
+        // 评论统计数据
+        long totalComments = list.size();
+        long showCount = list.stream().filter(c -> "SHOW".equals(c.getStatus())).count();
+        long hiddenCount = list.stream().filter(c -> "HIDDEN".equals(c.getStatus())).count();
+
+        model.addAttribute("reviews", list);
         model.addAttribute("comments", list);
+        model.addAttribute("total", list.size());
+        model.addAttribute("totalComments", totalComments);
+        model.addAttribute("showCount", showCount);
+        model.addAttribute("hiddenCount", hiddenCount);
         model.addAttribute("currentType", targetType);
         model.addAttribute("pageTitle", "评论管理");
         return "comments";

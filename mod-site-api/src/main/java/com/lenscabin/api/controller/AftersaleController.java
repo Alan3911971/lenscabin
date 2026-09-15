@@ -2,15 +2,18 @@ package com.lenscabin.api.controller;
 
 import com.lenscabin.common.entity.StoreRefund;
 import com.lenscabin.common.entity.StoreRepair;
+import com.lenscabin.common.entity.PaymentRecord;
 import com.lenscabin.common.repository.StoreRefundRepository;
 import com.lenscabin.common.repository.StoreRepairRepository;
+import com.lenscabin.common.repository.PaymentRecordRepository;
+import com.lenscabin.common.entity.Order;
+import com.lenscabin.common.repository.OrderRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-
 /**
  * 会员中心 - 售后服务（C 端）
  * <ul>
@@ -27,10 +30,14 @@ public class AftersaleController {
 
     private final StoreRepairRepository repairRepo;
     private final StoreRefundRepository refundRepo;
+    private final PaymentRecordRepository paymentRepo;
+    private final OrderRepository orderRepo;
 
-    public AftersaleController(StoreRepairRepository repairRepo, StoreRefundRepository refundRepo) {
+    public AftersaleController(StoreRepairRepository repairRepo, StoreRefundRepository refundRepo, PaymentRecordRepository paymentRepo, OrderRepository orderRepo) {
         this.repairRepo = repairRepo;
         this.refundRepo = refundRepo;
+        this.paymentRepo = paymentRepo;
+        this.orderRepo = orderRepo;
     }
 
     /** 我的售后列表（按手机号）：{repairs:[...], refunds:[...]} */
@@ -106,6 +113,18 @@ public class AftersaleController {
             refund.setCustomerName(customerName);
             refund.setCustomerPhone(customerPhone);
             refund.setStatus("SUBMITTED");
+            // 自动获取微信支付单号（通过订单号查询，因为支付记录orderId存的是配镜单ID）
+            if (orderId != null) {
+                try {
+                    Order order = orderRepo.findById(orderId).orElse(null);
+                    if (order != null && order.getOrderNo() != null) {
+                        PaymentRecord pr = paymentRepo.findByOutTradeNo(order.getOrderNo()).orElse(null);
+                        if (pr != null && pr.getTransactionId() != null) {
+                            refund.setTransactionId(pr.getTransactionId());
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
             refundRepo.save(refund);
             r.put("success", true);
             r.put("id", refund.getId());
@@ -126,5 +145,43 @@ public class AftersaleController {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /**
+     * 顾客填写退货物流单号
+     * POST /api/v1/aftersale/return-ship/{id}
+     * body: {returnExpressCompany, returnExpressNo}
+     */
+    @PostMapping("/return-ship/{id}")
+    public ResponseEntity<Map<String, Object>> returnShip(@PathVariable Long id,
+                                                          @RequestBody Map<String, String> body) {
+        Map<String, Object> r = new HashMap<>();
+        StoreRefund refund = refundRepo.findById(id).orElse(null);
+        if (refund == null) {
+            r.put("success", false);
+            r.put("error", "售后记录不存在");
+            return ResponseEntity.badRequest().body(r);
+        }
+        if (!"APPROVED".equals(refund.getStatus())) {
+            r.put("success", false);
+            r.put("error", "当前状态不允许填写退货物流（需审核通过后）");
+            return ResponseEntity.badRequest().body(r);
+        }
+        String company = body.get("returnExpressCompany");
+        String expressNo = body.get("returnExpressNo");
+        if (company == null || company.isBlank() || expressNo == null || expressNo.isBlank()) {
+            r.put("success", false);
+            r.put("error", "退货快递公司和单号必填");
+            return ResponseEntity.badRequest().body(r);
+        }
+        refund.setReturnExpressCompany(company.trim());
+        refund.setReturnExpressNo(expressNo.trim());
+        refund.setReturnShippedAt(java.time.LocalDateTime.now());
+        refund.setStatus("RETURN_SHIPPED");
+        refundRepo.save(refund);
+        r.put("success", true);
+        r.put("message", "退货物流已提交，等待商家收货");
+        r.put("status", "RETURN_SHIPPED");
+        return ResponseEntity.ok(r);
     }
 }

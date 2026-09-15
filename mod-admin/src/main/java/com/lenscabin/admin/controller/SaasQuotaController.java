@@ -20,30 +20,45 @@ import java.util.stream.Collectors;
 public class SaasQuotaController {
 
     private final FactoryRepository factoryRepository;
+    private final StoreRepository storeRepository;
     private final WholesaleQuotaTryonRepository wTryonRepo;
     private final WholesaleQuotaModelRepository wModelRepo;
+    private final StoreQuotaTryonRepository sTryonRepo;
+    private final StoreQuotaModelRepository sModelRepo;
     private final QuotaPurchaseRepository purchaseRepo;
     private final QuotaConsumptionRepository consumptionRepo;
     private final SaasConfigRepository configRepo;
 
     public SaasQuotaController(FactoryRepository factoryRepository,
+                               StoreRepository storeRepository,
                                WholesaleQuotaTryonRepository wTryonRepo,
                                WholesaleQuotaModelRepository wModelRepo,
+                               StoreQuotaTryonRepository sTryonRepo,
+                               StoreQuotaModelRepository sModelRepo,
                                QuotaPurchaseRepository purchaseRepo,
                                QuotaConsumptionRepository consumptionRepo,
                                SaasConfigRepository configRepo) {
         this.factoryRepository = factoryRepository;
+        this.storeRepository = storeRepository;
         this.wTryonRepo = wTryonRepo;
         this.wModelRepo = wModelRepo;
+        this.sTryonRepo = sTryonRepo;
+        this.sModelRepo = sModelRepo;
         this.purchaseRepo = purchaseRepo;
         this.consumptionRepo = consumptionRepo;
         this.configRepo = configRepo;
     }
-    // ─── 手动充值页（SaaS直接给商家充值，即录即到账） ───
+    // ─── 手动充值页（SaaS直接给商家或门店充值，即录即到账） ───
     @GetMapping("/recharge")
-    public String rechargePage(@RequestParam(required = false) Long factoryId, Model model) {
+    public String rechargePage(@RequestParam(required = false) Long factoryId,
+                               @RequestParam(required = false) Long storeId,
+                               @RequestParam(required = false, defaultValue = "FACTORY") String targetType,
+                               Model model) {
         List<Factory> factories = factoryRepository.findAll();
+        List<Store> stores = storeRepository.findAll();
         model.addAttribute("factories", factories);
+        model.addAttribute("stores", stores);
+        model.addAttribute("targetType", targetType);
 
         // 当前选中商家（默认第一个）
         Long currentFactoryId = factoryId;
@@ -52,20 +67,48 @@ public class SaasQuotaController {
         }
         model.addAttribute("selectedFactoryId", currentFactoryId);
 
+        // 当前选中门店（默认第一个）
+        Long currentStoreId = storeId;
+        if (currentStoreId == null && !stores.isEmpty()) {
+            currentStoreId = stores.get(0).getId();
+        }
+        model.addAttribute("selectedStoreId", currentStoreId);
+
         // 单价配置
         BigDecimal tryonPrice = new BigDecimal(configRepo.findByConfigKey("quota.tryon.price").map(SaasConfig::getConfigValue).orElse("0.05"));
         BigDecimal modelPrice = new BigDecimal(configRepo.findByConfigKey("quota.model.price").map(SaasConfig::getConfigValue).orElse("0.0001"));
         model.addAttribute("tryonPrice", tryonPrice.toPlainString());
         model.addAttribute("modelPrice", modelPrice.toPlainString());
 
-        // 当前商家额度概览
+        // 当前额度概览（根据目标类型显示商家或门店额度）
         long tryonBalance = 0L, tryonPurchased = 0L, tryonDistributed = 0L;
         long modelBalance = 0L, modelPurchased = 0L, modelDistributed = 0L;
-        String currentFactoryName = "";
-        if (currentFactoryId != null) {
+        String currentTargetName = "";
+        if ("STORE".equals(targetType) && currentStoreId != null) {
+            // 门店额度
+            for (Store s : stores) {
+                if (s.getId().equals(currentStoreId)) {
+                    currentTargetName = s.getStoreName();
+                    break;
+                }
+            }
+            StoreQuotaTryon tq = sTryonRepo.findByStoreId(currentStoreId).orElse(null);
+            if (tq != null) {
+                tryonBalance = tq.getBalance();
+                tryonPurchased = tq.getTotalRecharged();
+                tryonDistributed = tq.getTotalConsumed();
+            }
+            StoreQuotaModel mq = sModelRepo.findByStoreId(currentStoreId).orElse(null);
+            if (mq != null) {
+                modelBalance = mq.getBalance();
+                modelPurchased = mq.getTotalRecharged();
+                modelDistributed = mq.getTotalConsumed();
+            }
+        } else if (currentFactoryId != null) {
+            // 商家额度
             for (Factory f : factories) {
                 if (f.getId().equals(currentFactoryId)) {
-                    currentFactoryName = f.getFactoryName();
+                    currentTargetName = f.getFactoryName();
                     break;
                 }
             }
@@ -82,7 +125,7 @@ public class SaasQuotaController {
                 modelDistributed = mq.getTotalDistributed();
             }
         }
-        model.addAttribute("currentFactoryName", currentFactoryName);
+        model.addAttribute("currentTargetName", currentTargetName);
         model.addAttribute("currentTryonBalance", tryonBalance);
         model.addAttribute("currentTryonPurchased", tryonPurchased);
         model.addAttribute("currentTryonDistributed", tryonDistributed);
@@ -103,6 +146,20 @@ public class SaasQuotaController {
             factoryBalances.add(item);
         }
         model.addAttribute("factoryBalances", factoryBalances);
+
+        // 全部门店余额概览（右侧列表）
+        List<Map<String, Object>> storeBalances = new ArrayList<>();
+        for (Store s : stores) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("storeId", s.getId());
+            item.put("storeName", s.getStoreName());
+            StoreQuotaTryon tq2 = sTryonRepo.findByStoreId(s.getId()).orElse(null);
+            StoreQuotaModel mq2 = sModelRepo.findByStoreId(s.getId()).orElse(null);
+            item.put("tryonBalance", tq2 != null ? tq2.getBalance() : 0L);
+            item.put("modelBalance", mq2 != null ? mq2.getBalance() : 0L);
+            storeBalances.add(item);
+        }
+        model.addAttribute("storeBalances", storeBalances);
 
         model.addAttribute("pageTitle", "手动充值");
         return "admin/quota-recharge";
@@ -226,7 +283,9 @@ public class SaasQuotaController {
     }
 
     @PostMapping("/purchases/create")
-    public String createPurchase(@RequestParam Long factoryId,
+    public String createPurchase(@RequestParam(required = false) Long factoryId,
+                                 @RequestParam(required = false) Long storeId,
+                                 @RequestParam(required = false, defaultValue = "FACTORY") String targetType,
                                  @RequestParam String quotaType,
                                  @RequestParam(required = false) Integer tryonAmount,
                                  @RequestParam(required = false) Long modelAmount,
@@ -243,27 +302,58 @@ public class SaasQuotaController {
         }
         BigDecimal total = unitPrice.multiply(amount);
 
-        QuotaPurchase p = new QuotaPurchase();
-        p.setFactoryId(factoryId);
-        p.setQuotaType(quotaType);
-        if ("TRYON".equals(quotaType)) {
-            p.setTryonAmount(tryonAmount != null ? tryonAmount : 0);
-            p.setModelAmount(0L);
+        if ("STORE".equals(targetType) && storeId != null) {
+            // 给门店充值
+            if ("TRYON".equals(quotaType)) {
+                StoreQuotaTryon q = sTryonRepo.findByStoreId(storeId)
+                        .orElseGet(() -> {
+                            StoreQuotaTryon n = new StoreQuotaTryon();
+                            n.setStoreId(storeId);
+                            return n;
+                        });
+                q.setTotalRecharged(q.getTotalRecharged() + (tryonAmount != null ? tryonAmount : 0));
+                q.setBalance(q.getBalance() + (tryonAmount != null ? tryonAmount : 0));
+                sTryonRepo.save(q);
+            } else {
+                StoreQuotaModel q = sModelRepo.findByStoreId(storeId)
+                        .orElseGet(() -> {
+                            StoreQuotaModel n = new StoreQuotaModel();
+                            n.setStoreId(storeId);
+                            return n;
+                        });
+                q.setTotalRecharged(q.getTotalRecharged() + (modelAmount != null ? modelAmount : 0L));
+                q.setBalance(q.getBalance() + (modelAmount != null ? modelAmount : 0L));
+                sModelRepo.save(q);
+            }
+            ra.addFlashAttribute("success", "门店充值成功，额度已入账");
+            return "redirect:/admin/quota/recharge?targetType=STORE&storeId=" + storeId;
+        } else if (factoryId != null) {
+            // 给商家充值
+            QuotaPurchase p = new QuotaPurchase();
+            p.setFactoryId(factoryId);
+            p.setQuotaType(quotaType);
+            if ("TRYON".equals(quotaType)) {
+                p.setTryonAmount(tryonAmount != null ? tryonAmount : 0);
+                p.setModelAmount(0L);
+            } else {
+                p.setModelAmount(modelAmount != null ? modelAmount : 0L);
+                p.setTryonAmount(0);
+            }
+            p.setUnitPrice(unitPrice);
+            p.setTotalAmount(total);
+            p.setRemark(remark);
+            p.setOperator("SaaS管理员");
+            purchaseRepo.save(p);
+
+            // SaaS手工录入视为已到账，直接入账批发额度
+            creditQuota(p);
+
+            ra.addFlashAttribute("success", "采购记录创建成功");
+            return "redirect:/admin/quota/purchases?type=" + quotaType;
         } else {
-            p.setModelAmount(modelAmount != null ? modelAmount : 0L);
-            p.setTryonAmount(0);
+            ra.addFlashAttribute("error", "请选择充值对象");
+            return "redirect:/admin/quota/recharge";
         }
-        p.setUnitPrice(unitPrice);
-        p.setTotalAmount(total);
-        p.setRemark(remark);
-        p.setOperator("SaaS管理员");
-        purchaseRepo.save(p);
-
-        // SaaS手工录入视为已到账，直接入账批发额度
-        creditQuota(p);
-
-        ra.addFlashAttribute("success", "采购记录创建成功");
-        return "redirect:/admin/quota/purchases?type=" + quotaType;
     }
 
     // ─── 确认到账（商家自助充值 UNPAID → PAID + 入账批发额度） ───

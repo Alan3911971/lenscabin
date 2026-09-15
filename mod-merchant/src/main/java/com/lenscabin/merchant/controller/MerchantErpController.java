@@ -6,6 +6,8 @@ import com.lenscabin.common.repository.MerchantCustomerRepository;
 import com.lenscabin.common.repository.MerchantMaterialRepository;
 import com.lenscabin.common.repository.MerchantWorkOrderProcessRepository;
 import com.lenscabin.common.repository.MerchantWorkOrderRepository;
+import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.saas.service.ErpAiAgentService;
 import com.lenscabin.saas.service.MerchantErpService;
@@ -14,6 +16,9 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,6 +33,8 @@ public class MerchantErpController {
     private final MerchantBomItemRepository bomRepo;
     private final MerchantCustomerRepository customerRepo;
     private final ErpAiAgentService aiAgent;
+    private final SpectacleOrderRepository orderRepo;
+    private final StoreRepository storeRepo;
 
     public MerchantErpController(MerchantErpService erpService,
                                   MerchantWorkOrderRepository woRepo,
@@ -35,7 +42,9 @@ public class MerchantErpController {
                                   MerchantMaterialRepository materialRepo,
                                   MerchantBomItemRepository bomRepo,
                                   MerchantCustomerRepository customerRepo,
-                                  ErpAiAgentService aiAgent) {
+                                  ErpAiAgentService aiAgent,
+                                  SpectacleOrderRepository orderRepo,
+                                  StoreRepository storeRepo) {
         this.erpService = erpService;
         this.woRepo = woRepo;
         this.processRepo = processRepo;
@@ -43,6 +52,8 @@ public class MerchantErpController {
         this.bomRepo = bomRepo;
         this.customerRepo = customerRepo;
         this.aiAgent = aiAgent;
+        this.orderRepo = orderRepo;
+        this.storeRepo = storeRepo;
     }
 
     // ===== 物料库存 =====
@@ -397,18 +408,245 @@ public class MerchantErpController {
     // ===== 打印 =====
     @GetMapping("/print/{orderId}")
     @ResponseBody
-    public String printOrder(@PathVariable Long orderId) {
-        var data = erpService.getOrderPrintData(orderId);
+    public String printOrder(@PathVariable Long orderId,
+                             @RequestParam(required = false, defaultValue = "A4") String format) {
+        // 从SpectacleOrder获取订单数据
+        SpectacleOrder order = orderRepo.findById(orderId).orElse(null);
+        Map<String, String> data = new LinkedHashMap<>();
+        if (order != null) {
+            data.put("订单号", order.getOrderNo() != null ? order.getOrderNo() : "-");
+            data.put("客户姓名", order.getConsumerName() != null ? order.getConsumerName() : "-");
+            data.put("联系电话", order.getConsumerPhone() != null ? order.getConsumerPhone() : "-");
+            data.put("订单状态", order.getStatus() != null ? order.getStatus() : "-");
+            data.put("订单来源", order.getOrderSource() != null ? order.getOrderSource() : "-");
+            if (order.getFrameName() != null) data.put("镜架", order.getFrameName());
+            if (order.getLensName() != null) data.put("镜片", order.getLensName());
+            if (order.getFramePrice() != null) data.put("镜架价格", "¥" + order.getFramePrice());
+            if (order.getLensPrice() != null) data.put("镜片价格", "¥" + order.getLensPrice());
+            if (order.getProcessingFee() != null) data.put("加工费", "¥" + order.getProcessingFee());
+            data.put("订单金额", "¥" + (order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO));
+            if (order.getActualPayAmount() != null) data.put("实付金额", "¥" + order.getActualPayAmount());
+            if (order.getPaymentMethod() != null) data.put("支付方式", order.getPaymentMethod());
+            if (order.getPayTime() != null) data.put("支付时间", order.getPayTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+            if (order.getCreatedAt() != null) data.put("下单时间", order.getCreatedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+            // 处方信息
+            if (order.getRightSph() != null || order.getLeftSph() != null) {
+                data.put("右眼(SPH/CYL/AXIS)", 
+                    (order.getRightSph() != null ? order.getRightSph() : "-") + " / " +
+                    (order.getRightCyl() != null ? order.getRightCyl() : "-") + " / " +
+                    (order.getRightAxis() != null ? order.getRightAxis() : "-"));
+                data.put("左眼(SPH/CYL/AXIS)", 
+                    (order.getLeftSph() != null ? order.getLeftSph() : "-") + " / " +
+                    (order.getLeftCyl() != null ? order.getLeftCyl() : "-") + " / " +
+                    (order.getLeftAxis() != null ? order.getLeftAxis() : "-"));
+                if (order.getLeftPd() != null) data.put("瞳距(PD)", order.getLeftPd().toString());
+            }
+            // 门店信息
+            if (order.getStoreId() != null) {
+                Store store = storeRepo.findById(order.getStoreId()).orElse(null);
+                if (store != null) {
+                    data.put("门店", store.getStoreName() != null ? store.getStoreName() : "-");
+                }
+            }
+            if (order.getNotes() != null && !order.getNotes().isEmpty()) data.put("备注", order.getNotes());
+        }
+
+        // 根据格式设置参数
+        int pageWidth;
+        String fontSize;
+        String padding;
+        String titleSize;
+        String borderStyle;
+        String formatName;
+
+        switch (format.toUpperCase()) {
+            case "58" -> {
+                pageWidth = 58;
+                fontSize = "10px";
+                padding = "5px";
+                titleSize = "14px";
+                borderStyle = "border-bottom: 1px dashed #333";
+                formatName = "58mm小票";
+            }
+            case "80" -> {
+                pageWidth = 80;
+                fontSize = "12px";
+                padding = "8px";
+                titleSize = "16px";
+                borderStyle = "border-bottom: 1px solid #333";
+                formatName = "80mm小票";
+            }
+            default -> {
+                pageWidth = 210;
+                fontSize = "14px";
+                padding = "20px";
+                titleSize = "20px";
+                borderStyle = "border: 1px solid #333";
+                formatName = "A4";
+            }
+        }
+
         StringBuilder html = new StringBuilder();
         html.append("<!DOCTYPE html><html><head><meta charset='UTF-8'>");
-        html.append("<style>body{font-family:sans-serif;padding:20px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #333;padding:8px}.title{text-align:center;font-size:20px;font-weight:bold;margin-bottom:20px}</style>");
+        html.append("<script src='https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js'></script>");
+        html.append("<style>");
+        html.append("*{box-sizing:border-box;margin:0;padding:0}");
+        html.append("html{background:#f5f5f5;min-height:100%}");
+        html.append("body{font-family:'Helvetica Neue',Arial,'Microsoft YaHei',sans-serif;font-size:").append(fontSize).append(";padding:").append(padding).append(";width:").append(pageWidth).append("mm;min-height:100vh;margin:0 auto;background:#fff;border:1px solid #ddd;box-shadow:0 0 10px rgba(0,0,0,0.1);color:#000;line-height:1.4}");
+        html.append(".receipt-header{text-align:center;margin-bottom:12px;padding-bottom:10px;border-bottom:2px solid #000}");
+        html.append(".store-name{font-size:").append(titleSize).append(";font-weight:bold;letter-spacing:1px}");
+        html.append(".store-name-en{font-size:").append(fontSize).append(";color:#333;font-weight:normal;letter-spacing:0.5px}");
+        html.append(".store-info{font-size:").append(fontSize).append(";color:#555;margin-top:6px;line-height:1.5}");
+        html.append(".receipt-title{text-align:center;font-size:").append(fontSize).append(";font-weight:bold;margin:10px 0;padding:6px 0;border-top:1px dashed #000;border-bottom:1px dashed #000;letter-spacing:2px}");
+        html.append(".order-meta{display:flex;justify-content:space-between;margin:8px 0;font-size:").append(fontSize).append("}");
+        html.append(".order-meta .label{color:#555}");
+        html.append(".order-meta .value{font-weight:bold}");
+        html.append(".items-table{width:100%;border-collapse:collapse;margin:10px 0;font-size:").append(fontSize).append("}");
+        html.append(".items-table th{border-bottom:1px solid #000;padding:6px 4px;text-align:left;font-weight:bold}");
+        html.append(".items-table td{padding:5px 4px;border-bottom:1px dotted #ccc}");
+        html.append(".items-table .qty{text-align:center;width:12%}");
+        html.append(".items-table .price{text-align:right;width:18%}");
+        html.append(".items-table .subtotal{text-align:right;width:18%;font-weight:bold}");
+        html.append(".items-table .item-name{font-weight:bold}");
+        html.append(".items-table .item-name-en{font-size:").append(fontSize).append(";color:#666;font-weight:normal}");
+        html.append(".totals{margin:10px 0;font-size:").append(fontSize).append("}");
+        html.append(".total-row{display:flex;justify-content:space-between;padding:3px 0}");
+        html.append(".total-row.grand{border-top:2px solid #000;border-bottom:2px solid #000;padding:8px 0;font-size:").append(titleSize).append(";font-weight:bold}");
+        html.append(".total-row .label{color:#333}");
+        html.append(".total-row .value{font-weight:bold}");
+        html.append(".payment-info{margin:10px 0;padding:8px 0;border-top:1px dashed #000;font-size:").append(fontSize).append("}");
+        html.append(".payment-row{display:flex;justify-content:space-between;padding:2px 0}");
+        html.append(".footer{text-align:center;margin-top:12px;padding-top:10px;border-top:2px solid #000;font-size:").append(fontSize).append("}");
+        html.append(".footer .thanks{font-weight:bold;margin-bottom:4px}");
+        html.append(".footer .thanks-en{color:#555;margin-bottom:6px}");
+        html.append(".footer .policy{font-size:").append(fontSize).append(";color:#666;line-height:1.5}");
+        html.append(".barcode{text-align:center;margin:10px 0;font-family:'Courier New',monospace;letter-spacing:2px}");
+        html.append(".no-print{display:block}");
+        html.append("@media print{html{background:#fff}body{margin:0;padding:5mm;border:none;box-shadow:none;min-height:auto}.no-print{display:none}@page{size:").append(pageWidth).append("mm auto;margin:0}}");
+        html.append("</style>");
         html.append("</head><body>");
-        html.append("<div class='title'>销售订单 - ").append(data.getOrDefault("orderNo", "")).append("</div>");
-        html.append("<table>");
-        for (var e : data.entrySet()) {
-            html.append("<tr><td style='font-weight:bold;width:120px'>").append(e.getKey()).append("</td><td>").append(e.getValue()).append("</td></tr>");
+
+        // 店铺头部
+        html.append("<div class='receipt-header'>");
+        html.append("<div class='store-name'>LensCabin 眼镜</div>");
+        html.append("<div class='store-name-en'>LensCabin Eyewear</div>");
+        html.append("<div class='store-info'>");
+        html.append("Demo门店-旗舰店<br>");
+        html.append("Demo Flagship Store<br>");
+        html.append("电话 Tel: 400-888-8888<br>");
+        html.append("地址 Address: 上海市浦东新区");
+        html.append("</div>");
+        html.append("</div>");
+
+        // 收据标题
+        html.append("<div class='receipt-title'>销售收据 / SALES RECEIPT</div>");
+
+        // 订单元信息
+        html.append("<div class='order-meta'>");
+        html.append("<span><span class='label'>订单号 Order#:</span> <span class='value'>").append(data.getOrDefault("订单号", "-")).append("</span></span>");
+        html.append("<span><span class='label'>日期 Date:</span> <span class='value'>").append(data.getOrDefault("下单时间", "-")).append("</span></span>");
+        html.append("</div>");
+        html.append("<div class='order-meta'>");
+        html.append("<span><span class='label'>收银员 Cashier:</span> <span class='value'>Admin</span></span>");
+        html.append("<span><span class='label'>门店 Store:</span> <span class='value'>").append(data.getOrDefault("门店", "-")).append("</span></span>");
+        html.append("</div>");
+
+        // 商品明细
+        html.append("<table class='items-table'>");
+        html.append("<thead><tr><th>商品 Item</th><th class='qty'>数量 Qty</th><th class='price'>单价 Price</th><th class='subtotal'>小计 Amount</th></tr></thead>");
+        html.append("<tbody>");
+
+        // 镜架
+        if (data.containsKey("镜架")) {
+            html.append("<tr>");
+            html.append("<td><div class='item-name'>").append(data.get("镜架")).append("</div><div class='item-name-en'>Frame</div></td>");
+            html.append("<td class='qty'>1</td>");
+            html.append("<td class='price'>").append(data.getOrDefault("镜架价格", "-")).append("</td>");
+            html.append("<td class='subtotal'>").append(data.getOrDefault("镜架价格", "-")).append("</td>");
+            html.append("</tr>");
         }
-        html.append("</table></body></html>");
+
+        // 镜片
+        if (data.containsKey("镜片")) {
+            html.append("<tr>");
+            html.append("<td><div class='item-name'>").append(data.get("镜片")).append("</div><div class='item-name-en'>Lens</div></td>");
+            html.append("<td class='qty'>1</td>");
+            html.append("<td class='price'>").append(data.getOrDefault("镜片价格", "-")).append("</td>");
+            html.append("<td class='subtotal'>").append(data.getOrDefault("镜片价格", "-")).append("</td>");
+            html.append("</tr>");
+        }
+
+        // 加工费
+        if (data.containsKey("加工费")) {
+            html.append("<tr>");
+            html.append("<td><div class='item-name'>加工费</div><div class='item-name-en'>Processing Fee</div></td>");
+            html.append("<td class='qty'>1</td>");
+            html.append("<td class='price'>").append(data.get("加工费")).append("</td>");
+            html.append("<td class='subtotal'>").append(data.get("加工费")).append("</td>");
+            html.append("</tr>");
+        }
+
+        html.append("</tbody></table>");
+
+        // 金额汇总
+        html.append("<div class='totals'>");
+        html.append("<div class='total-row'><span class='label'>小计 Subtotal</span><span class='value'>").append(data.getOrDefault("订单金额", "-")).append("</span></div>");
+        html.append("<div class='total-row'><span class='label'>折扣 Discount</span><span class='value'>¥0.00</span></div>");
+        html.append("<div class='total-row'><span class='label'>税费 Tax</span><span class='value'>¥0.00</span></div>");
+        html.append("<div class='total-row grand'><span class='label'>总计 TOTAL</span><span class='value'>").append(data.getOrDefault("实付金额", data.getOrDefault("订单金额", "-"))).append("</span></div>");
+        html.append("</div>");
+
+        // 支付信息
+        html.append("<div class='payment-info'>");
+        html.append("<div class='payment-row'><span>支付方式 Payment:</span><span>").append(data.getOrDefault("支付方式", "现金 Cash")).append("</span></div>");
+        html.append("<div class='payment-row'><span>支付时间 Paid:</span><span>").append(data.getOrDefault("支付时间", "-")).append("</span></div>");
+        html.append("<div class='payment-row'><span>订单状态 Status:</span><span>").append(data.getOrDefault("订单状态", "-")).append("</span></div>");
+        html.append("</div>");
+
+        // 客户信息
+        html.append("<div class='payment-info'>");
+        html.append("<div class='payment-row'><span>客户 Customer:</span><span>").append(data.getOrDefault("客户姓名", "-")).append("</span></div>");
+        html.append("<div class='payment-row'><span>电话 Phone:</span><span>").append(data.getOrDefault("联系电话", "-")).append("</span></div>");
+        html.append("</div>");
+
+        // 条形码
+        html.append("<div class='barcode'>");
+        html.append("<svg id='barcode'></svg>");
+        html.append("<div style='font-family:monospace;letter-spacing:2px;margin-top:4px;font-size:").append(fontSize).append("'>").append(data.getOrDefault("订单号", "000000")).append("</div>");
+        html.append("</div>");
+
+        // 底部
+        html.append("<div class='footer'>");
+        html.append("<div class='thanks'>感谢您的惠顾！</div>");
+        html.append("<div class='thanks-en'>Thank you for your purchase!</div>");
+        html.append("<div class='policy'>");
+        html.append("退换货政策：7天内凭此收据可退换<br>");
+        html.append("Return Policy: 7-day return with this receipt<br>");
+        html.append("客服热线 Hotline: 400-888-8888<br>");
+        html.append("官网 Website: www.lenscabin.com");
+        html.append("</div>");
+        html.append("</div>");
+
+        // 打印按钮（非打印时显示）
+        html.append("<div style='text-align:center;margin-top:20px' class='no-print'>");
+        html.append("<button onclick='window.print()' style='padding:10px 30px;font-size:14px;cursor:pointer;background:#000;color:#fff;border:none;border-radius:4px'>打印 Print</button>");
+        html.append("</div>");
+
+        // 生成条形码的JavaScript
+        html.append("<script>");
+        html.append("window.onload = function() {");
+        html.append("  var orderNo = '").append(data.getOrDefault("订单号", "000000")).append("';");
+        html.append("  JsBarcode('#barcode', orderNo, {");
+        html.append("    format: 'CODE128',");
+        html.append("    width: 2,");
+        html.append("    height: 50,");
+        html.append("    displayValue: false,");
+        html.append("    margin: 0");
+        html.append("  });");
+        html.append("};");
+        html.append("</script>");
+
+        html.append("</body></html>");
         return html.toString();
     }
 

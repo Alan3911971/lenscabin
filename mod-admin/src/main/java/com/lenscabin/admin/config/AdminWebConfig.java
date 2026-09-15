@@ -19,7 +19,8 @@ public class AdminWebConfig implements WebMvcConfigurer {
                     .addPathPatterns("/admin/**")
                     .excludePathPatterns(
                             "/admin/store/pos/ai-parse",        // AI 自然语言解析 (login-safe)
-                            "/admin/login", "/admin/logout", "/admin/do-login"
+                            "/admin/login", "/admin/logout", "/admin/do-login",
+                            "/admin/purchase-records", "/admin/purchase-records/**"
                     );
         }
 

@@ -107,6 +107,7 @@ public class MerchantProduct {
     private String goodsScope = "both";  // shop_only / mall_only / both
 
     private Boolean needProcessing = true;  // 是否需要加工
+    private Boolean notDiscountable = false;  // 是否限制打折（不参与折扣）
     @Transient private String categoryName;
     @Transient private Integer storeTotalStock;
     @Transient private Integer storeLockedStock;

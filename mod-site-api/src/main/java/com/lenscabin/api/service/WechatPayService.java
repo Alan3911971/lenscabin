@@ -2,9 +2,11 @@ package com.lenscabin.api.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.PaymentRecord;
 import com.lenscabin.common.entity.SitePayConfig;
 import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.PaymentRecordRepository;
 import com.lenscabin.common.repository.SitePayConfigRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
@@ -49,13 +51,16 @@ public class WechatPayService {
     private final SitePayConfigRepository payConfigRepo;
     private final PaymentRecordRepository payRecordRepo;
     private final SpectacleOrderRepository orderRepo;
+    private final OrderRepository siteOrderRepo;
 
     public WechatPayService(SitePayConfigRepository payConfigRepo,
                            PaymentRecordRepository payRecordRepo,
-                           SpectacleOrderRepository orderRepo) {
+                           SpectacleOrderRepository orderRepo,
+                           OrderRepository siteOrderRepo) {
         this.payConfigRepo = payConfigRepo;
         this.payRecordRepo = payRecordRepo;
         this.orderRepo = orderRepo;
+        this.siteOrderRepo = siteOrderRepo;
     }
 
     /**
@@ -156,11 +161,22 @@ public class WechatPayService {
                 record.setNotifyRaw(plainText);
                 payRecordRepo.save(record);
 
+                // 更新后台订单（SpectacleOrder）
                 orderRepo.findById(record.getOrderId()).ifPresent(order -> {
                     order.setStatus("PAID");
+                    order.setPayTime(java.time.LocalDateTime.now());
                     orderRepo.save(order);
+                    log.info("微信支付回调: 后台订单{}已支付", order.getOrderNo());
+
+                    // 同步更新前台订单（Order），通过orderNo关联
+                    siteOrderRepo.findByOrderNo(order.getOrderNo()).ifPresent(siteOrder -> {
+                        siteOrder.setStatus("PAID");
+                        siteOrder.setTransactionId(transactionId);
+                        siteOrder.setPayTime(java.time.LocalDateTime.now());
+                        siteOrderRepo.save(siteOrder);
+                        log.info("微信支付回调: 前台订单{}已支付 transactionId={}", siteOrder.getOrderNo(), transactionId);
+                    });
                 });
-                log.info("微信支付回调: 订单{}已支付 transactionId={}", record.getOrderId(), transactionId);
             }
         }
     }
@@ -170,6 +186,44 @@ public class WechatPayService {
         String path = "/v3/pay/transactions/out-trade-no/" + outTradeNo + "?mchid=" + cfg.getWxMchid();
         HttpHeaders headers = buildHeaders(cfg, "GET", path, "");
         ResponseEntity<String> resp = rest.exchange(WX_API + path, HttpMethod.GET, new HttpEntity<>(null, headers), String.class);
+        return resp.getBody();
+    }
+
+    /**
+     * 微信支付退款（APIv3）
+     * 注意：微信支付退款接口需要商户证书双向TLS认证，需确保SSLContext已配置商户证书
+     * @param siteId 站点ID
+     * @param outTradeNo 商户订单号
+     * @param outRefundNo 商户退款单号
+     * @param reason 退款原因
+     * @param refundAmount 退款金额（分）
+     * @param totalAmount 订单总金额（分）
+     * @return 微信退款响应
+     */
+    public String refund(Long siteId, String outTradeNo, String outRefundNo, String reason, int refundAmount, int totalAmount) throws Exception {
+        SitePayConfig cfg = payConfigRepo.findBySiteId(siteId)
+                .orElseThrow(() -> new RuntimeException("站点未配置支付参数 siteId=" + siteId));
+
+        String path = "/v3/refund/domestic/refunds";
+        ObjectNode body = mapper.createObjectNode();
+        body.put("out_trade_no", outTradeNo);
+        body.put("out_refund_no", outRefundNo);
+        if (reason != null && !reason.isBlank()) {
+            body.put("reason", reason);
+        }
+        ObjectNode amount = body.putObject("amount");
+        amount.put("refund", refundAmount);
+        amount.put("total", totalAmount);
+        amount.put("currency", "CNY");
+
+        String bodyStr = mapper.writeValueAsString(body);
+        HttpHeaders headers = buildHeaders(cfg, "POST", path, bodyStr);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        ResponseEntity<String> resp = rest.exchange(WX_API + path, HttpMethod.POST,
+                new HttpEntity<>(bodyStr, headers), String.class);
+        
+        log.info("微信退款请求 outTradeNo={} outRefundNo={} amount={} response={}", outTradeNo, outRefundNo, refundAmount, resp.getBody());
         return resp.getBody();
     }
 

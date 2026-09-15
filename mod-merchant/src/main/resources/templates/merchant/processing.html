@@ -114,6 +114,9 @@
           <div class="col-md-1 col-12">
             <button type="submit" class="btn btn-primary btn-sm w-100">筛选</button>
           </div>
+          <div class="col-md-1 col-12">
+            <a th:href="@{/merchant/processing/export(processingStatus=${processingStatus}, status=${status}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}" class="btn btn-outline-secondary btn-sm w-100"><i class="fas fa-download me-1"></i>导出</a>
+          </div>
         </form>
       </div>
     </div>
@@ -158,6 +161,66 @@
             <div class="text-muted small">待取货</div>
             <div class="fs-4 fw-bold text-success" th:text="${readyCount}">0</div>
           </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">已完成加工</div>
+            <div class="fs-4 fw-bold text-primary" th:text="${completedProcessingCount}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">平均加工时长</div>
+            <div class="fs-4 fw-bold text-info">
+              <span th:text="${avgProcessingHours}">0</span>h<span th:text="${avgProcessingRemainMinutes}">0</span>m
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 加工人员绩效排行榜 -->
+    <div class="card border-0 shadow-sm mb-3" th:if="${!#lists.isEmpty(processorRanking)}">
+      <div class="card-header bg-white py-3">
+        <h6 class="mb-0"><i class="fas fa-trophy me-2 text-warning"></i>加工人员绩效排行榜</h6>
+      </div>
+      <div class="card-body">
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>排名</th>
+                <th>加工人员</th>
+                <th>加工数量</th>
+                <th>总加工时长</th>
+                <th>平均加工时长</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr th:each="entry, stat : ${processorRanking}">
+                <td>
+                  <span th:if="${stat.index == 0}" class="badge bg-warning">🥇 第1名</span>
+                  <span th:if="${stat.index == 1}" class="badge bg-secondary">🥈 第2名</span>
+                  <span th:if="${stat.index == 2}" class="badge bg-info">🥉 第3名</span>
+                  <span th:if="${stat.index > 2}" class="text-muted" th:text="'第' + (stat.index + 1) + '名'">第4名</span>
+                </td>
+                <td class="fw-bold" th:text="${entry.key}">加工人员</td>
+                <td><span class="badge bg-primary" th:text="${entry.value} + ' 副'">0 副</span></td>
+                <td>
+                  <span th:text="${processorMinutesMap[entry.key] / 60}">0</span>h
+                  <span th:text="${processorMinutesMap[entry.key] % 60}">0</span>m
+                </td>
+                <td>
+                  <span th:text="${(processorMinutesMap[entry.key] / entry.value) / 60}">0</span>h
+                  <span th:text="${(processorMinutesMap[entry.key] / entry.value) % 60}">0</span>m
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -209,7 +272,7 @@
                                   order.processingStatus == 'PROCESSING' ? '加工中' : 
                                   order.processingStatus == 'QC' ? '质检完成' : 
                                   order.processingStatus == 'READY' ? '待取货' : 
-                                  order.processingStatus ?: '未设置'}">加工状态</span>
+                                  order.processingStatus ?: '待加工'}">加工状态</span>
                 </td>
                 <td style="min-width: 100px;">
                   <div class="progress-bar">
@@ -248,19 +311,42 @@
         </div>
 
         <!-- 分页 -->
-        <nav th:if="${totalPages > 1}" aria-label="Page navigation">
-          <ul class="pagination justify-content-center">
-            <li class="page-item" th:classappend="${page == 1 ? 'disabled' : ''}">
-              <a class="page-link" th:href="@{/merchant/processing(page=${page - 1}, processingStatus=${processingStatus}, status=${status}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">上一页</a>
-            </li>
-            <li class="page-item active" th:if="${totalPages <= 7}">
-              <span class="page-link" th:text="${page} + ' / ' + ${totalPages}">1 / 10</span>
-            </li>
-            <li class="page-item" th:classappend="${page == totalPages ? 'disabled' : ''}">
-              <a class="page-link" th:href="@{/merchant/processing(page=${page + 1}, processingStatus=${processingStatus}, status=${status}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">下一页</a>
-            </li>
-          </ul>
-        </nav>
+        <div class="d-flex justify-content-end align-items-center mt-3" th:if="${totalPages > 1}">
+          <span class="small text-muted me-3" th:text="'共 ' + ${total} + ' 条，第 ' + ${page} + ' / ' + ${totalPages} + ' 页'">-</span>
+          <div class="d-flex align-items-center gap-2 me-3">
+            <span class="small text-muted">每页显示：</span>
+            <select class="form-select form-select-sm" style="width: 100px;" onchange="changePageSize(this.value)">
+              <option value="10" th:selected="${size == 10}">10条</option>
+              <option value="20" th:selected="${size == 20}">20条</option>
+              <option value="50" th:selected="${size == 50}">50条</option>
+              <option value="100" th:selected="${size == 100}">100条</option>
+              <option value="200" th:selected="${size == 200}">200条</option>
+              <option value="500" th:selected="${size == 500}">500条</option>
+              <option value="1000" th:selected="${size == 1000}">1000条</option>
+            </select>
+          </div>
+          <nav aria-label="Page navigation">
+            <ul class="pagination pagination-sm mb-0">
+              <li class="page-item" th:classappend="${page == 1 ? 'disabled' : ''}">
+                <a class="page-link" th:href="@{/merchant/processing(page=${page - 1}, size=${size}, processingStatus=${processingStatus}, status=${status}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">上一页</a>
+              </li>
+              <li class="page-item active">
+                <span class="page-link" th:text="${page} + ' / ' + ${totalPages}">1 / 10</span>
+              </li>
+              <li class="page-item" th:classappend="${page == totalPages ? 'disabled' : ''}">
+                <a class="page-link" th:href="@{/merchant/processing(page=${page + 1}, size=${size}, processingStatus=${processingStatus}, status=${status}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">下一页</a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+        <script>
+        function changePageSize(size) {
+          var url = new URL(window.location.href);
+          url.searchParams.set('size', size);
+          url.searchParams.set('page', '1');
+          window.location.href = url.toString();
+        }
+        </script>
       </div>
     </div>
 

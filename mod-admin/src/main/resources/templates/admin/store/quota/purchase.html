@@ -2,6 +2,10 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{admin/layout :: head(~{::title})}">
     <title>购买额度</title>
+    <style>
+        .package-btn { transition: all 0.2s; }
+        .package-btn.active { background: #2563eb !important; color: #fff !important; border-color: #2563eb !important; }
+    </style>
 </head>
 <body>
 <div class="admin-wrapper">
@@ -12,6 +16,11 @@
 
             <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
             <div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+
+            <div class="alert alert-info">
+                <i class="fas fa-info-circle me-2"></i>
+                选择充值套餐或自定义次数，通过微信支付完成付款后，额度自动到账，可立即使用。
+            </div>
 
             <!-- 当前余额 -->
             <div class="row mb-4">
@@ -51,7 +60,7 @@
                     <form th:unless="${#lists.isEmpty(pricings)}" method="post" action="/admin/store/quota/purchase/create">
                         <div class="row mb-3">
                             <div class="col-md-4">
-                                <label class="form-label">额度类型</label>
+                                <label class="form-label fw-bold">额度类型</label>
                                 <select name="quotaType" class="form-select" id="quotaType" onchange="updatePrice()">
                                     <option th:each="p : ${pricings}" th:value="${p.quotaType}"
                                             th:text="${p.quotaType == 'TRYON' ? 'AI试戴（按次）' : '模型Token'}"
@@ -60,38 +69,63 @@
                                 </select>
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label">购买数量</label>
-                                <input type="number" name="amount" class="form-control" min="1" value="100"
-                                       oninput="updateTotal()" id="amountInput">
+                                <label class="form-label fw-bold">单价</label>
+                                <div class="form-control-plaintext fw-bold text-primary" id="unitPriceDisplay">-</div>
                             </div>
-                            <div class="col-md-2">
-                                <label class="form-label">单价</label>
-                                <div class="form-control-plaintext fw-bold" id="unitPriceDisplay">-</div>
-                            </div>
-                            <div class="col-md-3">
-                                <label class="form-label">总价</label>
-                                <div class="form-control-plaintext fs-5 fw-bold text-danger" id="totalDisplay">-</div>
+                            <div class="col-md-5">
+                                <label class="form-label fw-bold">应付金额</label>
+                                <div class="form-control-plaintext fs-4 fw-bold text-danger" id="totalDisplay">-</div>
                             </div>
                         </div>
-                        <div class="row mb-3">
-                            <div class="col-md-4">
-                                <label class="form-label">支付方式</label>
-                                <select name="paymentMethod" class="form-select">
-                                    <option value="WECHAT">微信转账</option>
-                                    <option value="ALIPAY">支付宝转账</option>
-                                    <option value="BANK">银行转账</option>
-                                    <option value="CASH">现金</option>
-                                </select>
+
+                        <!-- 快捷套餐选择 -->
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">选择套餐</label>
+                            <div class="row g-2">
+                                <div class="col-3">
+                                    <button type="button" class="btn btn-outline-primary w-100 package-btn" data-amount="1000">
+                                        <div class="fw-bold">1000次</div>
+                                        <div class="small" id="pkg1000">¥0.00</div>
+                                    </button>
+                                </div>
+                                <div class="col-3">
+                                    <button type="button" class="btn btn-outline-primary w-100 package-btn" data-amount="5000">
+                                        <div class="fw-bold">5000次</div>
+                                        <div class="small" id="pkg5000">¥0.00</div>
+                                    </button>
+                                </div>
+                                <div class="col-3">
+                                    <button type="button" class="btn btn-outline-primary w-100 package-btn" data-amount="10000">
+                                        <div class="fw-bold">10000次</div>
+                                        <div class="small" id="pkg10000">¥0.00</div>
+                                    </button>
+                                </div>
+                                <div class="col-3">
+                                    <button type="button" class="btn btn-outline-secondary w-100 package-btn" data-amount="custom">
+                                        <div class="fw-bold">自定义</div>
+                                        <div class="small">手动输入</div>
+                                    </button>
+                                </div>
                             </div>
-                            <div class="col-md-8">
+                        </div>
+
+                        <!-- 自定义数量 -->
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">购买数量</label>
+                                <input type="number" name="amount" class="form-control" min="1" value="1000"
+                                       oninput="updateTotal()" id="amountInput">
+                            </div>
+                            <div class="col-md-6">
                                 <label class="form-label">备注</label>
                                 <input type="text" name="remark" class="form-control" placeholder="可选：备注信息">
                             </div>
                         </div>
-                        <button type="submit" class="btn btn-primary">
-                            <i class="fas fa-paper-plane me-2"></i>提交购买申请
+
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            <i class="fab fa-weixin me-2"></i>微信支付并购买
                         </button>
-                        <small class="text-muted ms-2">提交后请联系商家确认到账，到账后余额自动增加</small>
+                        <small class="text-muted ms-2">支付成功后额度自动到账，可立即使用</small>
                     </form>
                 </div>
             </div>
@@ -145,21 +179,51 @@
 </div>
 <div th:replace="~{admin/layout :: scripts}"></div>
 <script>
-function updatePrice() {
+function getCurrentPrice() {
     var sel = document.getElementById('quotaType');
     var opt = sel.options[sel.selectedIndex];
-    var price = opt.getAttribute('data-price') || '0';
+    return parseFloat(opt.getAttribute('data-price') || '0');
+}
+
+function updatePrice() {
+    var price = getCurrentPrice();
     document.getElementById('unitPriceDisplay').textContent = '¥' + price;
+    // 更新套餐价格
+    document.getElementById('pkg1000').textContent = '¥' + (price * 1000).toFixed(2);
+    document.getElementById('pkg5000').textContent = '¥' + (price * 5000).toFixed(2);
+    document.getElementById('pkg10000').textContent = '¥' + (price * 10000).toFixed(2);
     updateTotal();
 }
+
 function updateTotal() {
-    var sel = document.getElementById('quotaType');
-    var opt = sel.options[sel.selectedIndex];
-    var price = parseFloat(opt.getAttribute('data-price') || '0');
+    var price = getCurrentPrice();
     var amount = parseInt(document.getElementById('amountInput').value || '0');
     document.getElementById('totalDisplay').textContent = '¥' + (price * amount).toFixed(2);
 }
-updatePrice();
+
+document.addEventListener('DOMContentLoaded', function() {
+    // 套餐按钮点击
+    document.querySelectorAll('.package-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var amount = btn.getAttribute('data-amount');
+            if (amount !== 'custom') {
+                document.getElementById('amountInput').value = amount;
+                updateTotal();
+            }
+            // 高亮选中
+            document.querySelectorAll('.package-btn').forEach(function(b) {
+                b.classList.remove('active');
+            });
+            btn.classList.add('active');
+        });
+    });
+
+    // 初始化
+    updatePrice();
+    // 默认选中1000次
+    var firstPkg = document.querySelector('.package-btn[data-amount="1000"]');
+    if (firstPkg) firstPkg.classList.add('active');
+});
 </script>
 </body>
 </html>

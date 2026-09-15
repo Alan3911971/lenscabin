@@ -30,6 +30,58 @@
   <div th:replace="~{layout :: header(${pageTitle})}"></div>
   <div class="merchant-content">
 
+    <!-- 销售统计卡片 -->
+    <div class="row g-3 mb-3">
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">今日订单</div>
+            <div class="fs-4 fw-bold text-primary" th:text="${todayCount}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">今日销售额</div>
+            <div class="fs-4 fw-bold text-success" th:text="'¥' + ${todayAmount}">¥0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">本周订单</div>
+            <div class="fs-4 fw-bold text-info" th:text="${weekCount}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">本周销售额</div>
+            <div class="fs-4 fw-bold text-warning" th:text="'¥' + ${weekAmount}">¥0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">本月订单</div>
+            <div class="fs-4 fw-bold text-purple" th:text="${monthCount}">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center">
+            <div class="text-muted small">本月销售额</div>
+            <div class="fs-4 fw-bold text-danger" th:text="'¥' + ${monthAmount}">¥0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 筛选栏（去重） -->
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-body">
@@ -124,7 +176,7 @@
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-body py-2 d-flex justify-content-between align-items-center">
         <div>
-          <button type="button" class="btn btn-primary btn-sm me-2" onclick="alert('新增订单功能开发中')"><i class="fas fa-plus me-1"></i>新增订单</button>
+          <a th:href="@{/merchant/guide-orders}" class="btn btn-primary btn-sm me-2"><i class="fas fa-plus me-1"></i>新增订单</a>
           <a th:href="@{/merchant/orders/export(orderType=${orderType},status=${status},orderSource=${orderSource},keyword=${keyword},startDate=${startDate},endDate=${endDate})}" class="btn btn-outline-secondary btn-sm me-2"><i class="fas fa-download me-1"></i>导出Excel</a>
           <button type="button" class="btn btn-outline-danger btn-sm" id="batchCloseBtn"><i class="fas fa-times-circle me-1"></i>批量关闭</button>
         </div>
@@ -140,6 +192,7 @@
               <tr>
                 <th style="width:30px"><input type="checkbox" class="form-check-input" id="selectAll"></th>
                 <th>订单号</th>
+                <th>下单日期</th>
                 <th>类型</th>
                 <th>来源</th>
                 <th>客户</th>
@@ -147,7 +200,8 @@
                 <th class="amount-cell">金额</th>
                 <th class="amount-cell">实收金额</th>
                 <th>订单状态</th>
-                <th>收款状态</th>
+                <th>付款方式</th>
+                <th>支付时间</th>
                 <th>加工进度</th>
                 <th id="th-group" class="d-none">团号</th>
                 <th id="th-group-progress" class="d-none">成团进度</th>
@@ -164,6 +218,10 @@
                 <td><input type="checkbox" class="form-check-input order-checkbox" th:value="${o.id}"></td>
                 <td class="small font-monospace">
                   <a th:href="@{/merchant/orders/{id}(id=${o.id})}" class="text-primary fw-bold" th:text="${o.orderNo}">#</a>
+                </td>
+                <td class="small">
+                  <span th:if="${o.createdAt != null}" th:text="${#temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm')}">-</span>
+                  <span th:if="${o.createdAt == null}" class="text-muted">-</span>
                 </td>
                 <td>
                   <span th:if="${o.marketingType == null or o.marketingType == '' or o.marketingType == 'NONE'}" class="status-badge" style="background:#9e9e9e;color:#fff">普通</span>
@@ -198,12 +256,15 @@
                   <span th:if="${o.status == 'CANCELLED'}" class="status-badge" style="background:#9e9e9e;color:#fff">已取消</span>
                 </td>
                 <td>
-                  <span th:if="${o.receiveStatus == 'pending'}" class="status-badge receive-pending">待收款</span>
-                  <span th:if="${o.receiveStatus == 'partial'}" class="status-badge receive-partial">部分收款</span>
-                  <span th:if="${o.receiveStatus == 'paid'}" class="status-badge receive-paid">已全款</span>
-                  <span th:if="${o.receiveStatus == 'partial_refund'}" class="status-badge receive-partial_refund">部分退款</span>
-                  <span th:if="${o.receiveStatus == 'full_refund'}" class="status-badge receive-full_refund">全部退款</span>
-                  <span th:if="${o.receiveStatus == null or o.receiveStatus == ''}" class="text-muted small">-</span>
+                  <span th:if="${o.paymentMethod == 'WECHAT' or o.paymentMethod == 'wechat'}" class="status-badge" style="background:#07c160;color:#fff">微信支付</span>
+                  <span th:if="${o.paymentMethod == 'ALIPAY' or o.paymentMethod == 'alipay'}" class="status-badge" style="background:#1677ff;color:#fff">支付宝</span>
+                  <span th:if="${o.paymentMethod == 'CASH' or o.paymentMethod == 'cash'}" class="status-badge" style="background:#ff9800;color:#fff">现金</span>
+                  <span th:if="${o.paymentMethod == 'CARD' or o.paymentMethod == 'card'}" class="status-badge" style="background:#9c27b0;color:#fff">银行卡</span>
+                  <span th:if="${o.paymentMethod == null or o.paymentMethod == ''}" class="text-muted small">-</span>
+                </td>
+                <td class="small">
+                  <span th:if="${o.payTime != null}" th:text="${#temporals.format(o.payTime, 'yyyy-MM-dd HH:mm')}">-</span>
+                  <span th:if="${o.payTime == null}" class="text-muted">-</span>
                 </td>
                 <td>
                   <div class="progress" style="height:6px;width:80px;">
@@ -221,7 +282,9 @@
                 <td class="td-fission-level d-none small" th:text="${o.fissionLevel} ?: '-'">-</td>
                 <td>
                   <a th:href="@{/merchant/orders/{id}(id=${o.id})}" class="btn btn-sm btn-outline-primary" title="详情"><i class="fas fa-eye"></i></a>
+                  <button type="button" class="btn btn-sm btn-outline-success" th:onclick="'showPrintDialog(' + ${o.id} + ')'" title="打印"><i class="fas fa-print"></i></button>
                   <button type="button" class="btn btn-sm btn-outline-secondary" th:onclick="'viewOrderPayments(' + ${o.id} + ')'" title="收款明细"><i class="fas fa-receipt"></i></button>
+                  <button type="button" class="btn btn-sm btn-outline-info" th:if="${o.status == 'PENDING_DELIVERY'}" th:onclick="'showShipForm(' + ${o.id} + ')'" title="发货"><i class="fas fa-truck"></i></button>
                   <button type="button" class="btn btn-sm btn-outline-danger" th:onclick="'confirmCloseOrder(' + ${o.id} + ')'" title="关闭订单" th:if="${o.status != 'COMPLETED' and o.status != 'CANCELLED'}"><i class="fas fa-times"></i></button>
                 </td>
               </tr>
@@ -239,6 +302,56 @@
         </div>
       </div>
     </div>
+
+    <!-- 分页控件 -->
+    <div class="d-flex justify-content-end align-items-center mt-3 p-2 bg-light rounded" th:if="${totalPages > 1}">
+      <!-- 记录信息 -->
+      <div class="text-muted small me-3">
+        共 <strong th:text="${total}">0</strong> 条记录，第 <strong th:text="${page}">1</strong> / <strong th:text="${totalPages}">1</strong> 页
+      </div>
+      <!-- 分页大小选择 -->
+      <div class="d-flex align-items-center gap-2 me-3">
+        <span class="text-muted small">每页显示：</span>
+        <select class="form-select form-select-sm" style="width: 100px;" onchange="changePageSize(this.value)">
+          <option value="10" th:selected="${size == 10}">10条</option>
+          <option value="20" th:selected="${size == 20}">20条</option>
+          <option value="50" th:selected="${size == 50}">50条</option>
+          <option value="100" th:selected="${size == 100}">100条</option>
+          <option value="200" th:selected="${size == 200}">200条</option>
+          <option value="500" th:selected="${size == 500}">500条</option>
+          <option value="1000" th:selected="${size == 1000}">1000条</option>
+        </select>
+      </div>
+      <!-- 分页按钮 -->
+      <nav>
+        <ul class="pagination pagination-sm mb-0">
+          <li class="page-item" th:classappend="${page == 1} ? 'disabled'">
+            <a class="page-link" th:href="@{/merchant/orders(page=${page - 1}, size=${size}, orderType=${orderType}, orderSource=${orderSource}, status=${status}, processingStatus=${processingStatus}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">上一页</a>
+          </li>
+          <li class="page-item active" th:if="${page > 1}">
+            <a class="page-link" th:href="@{/merchant/orders(page=${page - 1}, size=${size}, orderType=${orderType}, orderSource=${orderSource}, status=${status}, processingStatus=${processingStatus}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}" th:text="${page - 1}">1</a>
+          </li>
+          <li class="page-item active">
+            <span class="page-link" th:text="${page}">1</span>
+          </li>
+          <li class="page-item" th:if="${page < totalPages}">
+            <a class="page-link" th:href="@{/merchant/orders(page=${page + 1}, size=${size}, orderType=${orderType}, orderSource=${orderSource}, status=${status}, processingStatus=${processingStatus}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}" th:text="${page + 1}">2</a>
+          </li>
+          <li class="page-item" th:classappend="${page == totalPages} ? 'disabled'">
+            <a class="page-link" th:href="@{/merchant/orders(page=${page + 1}, size=${size}, orderType=${orderType}, orderSource=${orderSource}, status=${status}, processingStatus=${processingStatus}, keyword=${keyword}, startDate=${startDate}, endDate=${endDate})}">下一页</a>
+          </li>
+        </ul>
+      </nav>
+    </div>
+
+    <script>
+    function changePageSize(size) {
+      var url = new URL(window.location.href);
+      url.searchParams.set('size', size);
+      url.searchParams.set('page', '1');
+      window.location.href = url.toString();
+    }
+    </script>
 
   </div>
 </div>
@@ -305,8 +418,25 @@
     var reason = prompt('请输入关闭原因：');
     if (!reason) return;
     var ids = Array.from(checked).map(function(cb) { return cb.value; });
-    alert('已提交关闭请求，订单ID: ' + ids.join(', ') + '\n原因: ' + reason);
-    // TODO: 调用后端批量关闭API
+    var btn = this;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>关闭中...';
+    // 循环调用单个订单关闭API
+    var promises = ids.map(function(id) {
+      return fetch('/merchant/orders/status/' + id, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: 'status=CANCELLED'
+      });
+    });
+    Promise.all(promises).then(function() {
+      alert('已成功关闭 ' + ids.length + ' 个订单');
+      location.reload();
+    }).catch(function(e) {
+      alert('批量关闭失败：' + e.message);
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-times-circle me-1"></i>批量关闭';
+    });
   });
 
   // 关闭订单确认弹窗
@@ -353,7 +483,7 @@
     fetch('/merchant/charges/order-payments?orderId=' + orderId)
       .then(function(r) { return r.json(); })
       .then(function(d) {
-        if (!d.success) { body.innerHTML = '<div class="alert alert-danger">加载失败</div>'; return; }
+        if (!d.payments && d.success !== true) { body.innerHTML = '<div class="alert alert-danger">加载失败</div>'; return; }
         var html = '<div class="row mb-3"><div class="col-4"><div class="card bg-success bg-opacity-10"><div class="card-body py-2"><div class="small text-muted">已收总额</div><div class="fw-bold text-success">¥' + d.totalPaid + '</div></div></div><div class="col-4"><div class="card bg-danger bg-opacity-10"><div class="card-body py-2"><div class="small text-muted">已退总额</div><div class="fw-bold text-danger">¥' + d.totalRefund + '</div></div></div><div class="col-4"><div class="card bg-primary bg-opacity-10"><div class="card-body py-2"><div class="small text-muted">净收款</div><div class="fw-bold text-primary">¥' + d.netPaid + '</div></div></div></div>';
         html += '<table class="table table-sm"><thead><tr><th>支付方式</th><th>金额</th><th>状态</th><th>票据号</th><th>时间</th></tr></thead><tbody>';
         (d.payments||[]).forEach(function(p) {
@@ -388,6 +518,128 @@
     show('#th-fission-level', t === 'FISSION');
     show('.td-fission-level', t === 'FISSION');
   })();
+
+  // ===== 打印功能 =====
+  var currentPrintOrderId = null;
+
+  function showPrintDialog(orderId) {
+    currentPrintOrderId = orderId;
+    var modal = new bootstrap.Modal(document.getElementById('printFormatModal'));
+    modal.show();
+  }
+
+  function doPrint() {
+    var format = document.querySelector('input[name="printFormat"]:checked').value;
+    if (currentPrintOrderId) {
+      window.open('/merchant/erp/print/' + currentPrintOrderId + '?format=' + format, '_blank');
+    }
+    var modal = bootstrap.Modal.getInstance(document.getElementById('printFormatModal'));
+    modal.hide();
+  }
+
+  var currentShipOrderId = null;
+  function showShipForm(orderId) {
+    currentShipOrderId = orderId;
+    document.getElementById('shipExpressCompany').value = '';
+    document.getElementById('shipExpressNo').value = '';
+    document.getElementById('shipRemark').value = '';
+    var modal = new bootstrap.Modal(document.getElementById('shipModal'));
+    modal.show();
+  }
+
+  function submitShipForm() {
+    var company = document.getElementById('shipExpressCompany').value;
+    var expressNo = document.getElementById('shipExpressNo').value.trim();
+    if (!company) { alert('请选择快递公司'); return; }
+    if (!expressNo) { alert('请输入快递单号'); return; }
+    if (!confirm('确认发货吗？\n快递公司：' + company + '\n快递单号：' + expressNo)) return;
+    var form = document.getElementById('shipForm');
+    form.action = '/merchant/orders/ship/' + currentShipOrderId;
+    form.submit();
+  }
 </script>
+
+<!-- 打印格式选择模态框 -->
+<div class="modal fade" id="printFormatModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fas fa-print me-2"></i>选择打印格式</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="d-flex flex-column gap-3">
+          <label class="d-flex align-items-center p-3 border rounded cursor-pointer hover-bg-light">
+            <input type="radio" name="printFormat" value="A4" class="me-3" checked>
+            <div>
+              <div class="fw-bold">A4纸</div>
+              <div class="text-muted small">标准A4格式，适合激光打印机</div>
+            </div>
+          </label>
+          <label class="d-flex align-items-center p-3 border rounded cursor-pointer hover-bg-light">
+            <input type="radio" name="printFormat" value="80" class="me-3">
+            <div>
+              <div class="fw-bold">80mm小票</div>
+              <div class="text-muted small">宽幅热敏小票，字体适中</div>
+            </div>
+          </label>
+          <label class="d-flex align-items-center p-3 border rounded cursor-pointer hover-bg-light">
+            <input type="radio" name="printFormat" value="58" class="me-3">
+            <div>
+              <div class="fw-bold">58mm小票</div>
+              <div class="text-muted small">窄幅热敏小票，字体紧凑</div>
+            </div>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+        <button type="button" class="btn btn-primary" onclick="doPrint()"><i class="fas fa-print me-1"></i>打印预览</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 发货表单弹窗 -->
+<div class="modal fade" id="shipModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fas fa-truck me-2"></i>发货信息</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="shipForm" method="post">
+          <div class="mb-3">
+            <label class="form-label">快递公司</label>
+            <select name="expressCompany" id="shipExpressCompany" class="form-select" required>
+              <option value="">请选择快递公司</option>
+              <option value="顺丰速运">顺丰速运</option>
+              <option value="京东物流">京东物流</option>
+              <option value="中通快递">中通快递</option>
+              <option value="圆通速递">圆通速递</option>
+              <option value="申通快递">申通快递</option>
+              <option value="韵达快递">韵达快递</option>
+              <option value="极兔速递">极兔速递</option>
+              <option value="邮政EMS">邮政EMS</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">快递单号</label>
+            <input type="text" name="expressNo" id="shipExpressNo" class="form-control" placeholder="请输入快递单号" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">发货备注（可选）</label>
+            <textarea name="shipRemark" id="shipRemark" class="form-control" rows="2" placeholder="如：已通知顾客注意查收"></textarea>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+        <button type="button" class="btn btn-primary" onclick="submitShipForm()"><i class="fas fa-check me-1"></i>确认发货</button>
+      </div>
+    </div>
+  </div>
+</div>
 </body>
 </html>

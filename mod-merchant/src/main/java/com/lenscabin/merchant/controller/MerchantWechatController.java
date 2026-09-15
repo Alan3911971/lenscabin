@@ -5,6 +5,7 @@ import com.lenscabin.common.repository.StoreWechatConfigRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.WechatPayService;
 import com.lenscabin.merchant.service.AlipayService;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -21,7 +22,7 @@ public class MerchantWechatController {
     private final WechatPayService wechatPayService;
     private final AlipayService alipayService;
 
-    public MerchantWechatController(StoreWechatConfigRepository wechatRepo, WechatPayService wechatPayService, AlipayService alipayService) {
+    public MerchantWechatController(StoreWechatConfigRepository wechatRepo, @Qualifier("merchantWechatPayService") WechatPayService wechatPayService, AlipayService alipayService) {
         this.wechatRepo = wechatRepo;
         this.wechatPayService = wechatPayService;
         this.alipayService = alipayService;

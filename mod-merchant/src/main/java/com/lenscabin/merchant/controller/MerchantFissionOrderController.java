@@ -22,7 +22,7 @@ public class MerchantFissionOrderController {
         this.orderRepo = orderRepo;
     }
 
-    // @GetMapping("/fission-orders") -- removed: conflicts with MerchantOrderController
+    @GetMapping("/fission-orders")
     public String list(@RequestParam(required = false) String status,
                        @RequestParam(required = false) String fissionLevel,
                        @RequestParam(required = false) String channelType,
