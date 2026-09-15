@@ -15,8 +15,15 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
+import java.util.UUID;
 
 /**
  * 火山引擎 SeedEdit 3.0 图生图试戴服务
@@ -464,10 +471,12 @@ public class HuoshanTryonService {
                     if (img != null && !img.isEmpty()) img = "data:image/png;base64," + img;
                 }
                 if (img != null && !img.isEmpty()) {
+                    // 下载图片并保存到本地服务器，解决TOS签名URL过期问题
+                    String localImgUrl = downloadAndSaveImage(img);
                     if (storeId != null) deductStoreQuota(storeId);
                     String rid = respRoot.path("id").asText("ark-" + System.currentTimeMillis());
-                    log.info("Ark tryon success for store {} (image len={})", storeId, img.length());
-                    return new HuoshanResult(true, img, rid, null);
+                    log.info("Ark tryon success for store {} (image len={}, localUrl={})", storeId, localImgUrl.length(), localImgUrl);
+                    return new HuoshanResult(true, localImgUrl, rid, null);
                 }
             }
             log.warn("Ark tryon: no image in response: {}", resp.body().length() > 200 ? resp.body().substring(0, 200) : resp.body());
@@ -504,6 +513,66 @@ public class HuoshanTryonService {
             log.warn("urlToBase64 error for {}: {}", url, e.getMessage());
         }
         return null;
+    }
+
+    /**
+     * 下载图片并保存到本地服务器，返回本地访问URL
+     * 解决火山引擎TOS签名URL过期导致图片无法访问的问题
+     * @param imageUrl 原始图片URL（火山引擎TOS签名URL）
+     * @return 本地访问URL，如果下载失败则返回原始URL
+     */
+    private String downloadAndSaveImage(String imageUrl) {
+        if (imageUrl == null || imageUrl.isEmpty() || imageUrl.startsWith("data:")) {
+            return imageUrl; // base64数据不需要下载
+        }
+
+        try {
+            // 下载图片
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(imageUrl))
+                    .timeout(Duration.ofSeconds(30))
+                    .GET()
+                    .build();
+            HttpResponse<byte[]> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
+
+            if (resp.statusCode() != 200 || resp.body() == null || resp.body().length == 0) {
+                log.warn("downloadAndSaveImage failed: HTTP {} for {}", resp.statusCode(), imageUrl);
+                return imageUrl; // 下载失败，返回原始URL
+            }
+
+            // 确定文件扩展名
+            String extension = "jpg";
+            if (resp.headers().firstValue("Content-Type").isPresent()) {
+                String contentType = resp.headers().firstValue("Content-Type").get();
+                if (contentType.contains("png")) {
+                    extension = "png";
+                } else if (contentType.contains("webp")) {
+                    extension = "webp";
+                } else if (contentType.contains("gif")) {
+                    extension = "gif";
+                }
+            }
+
+            // 生成文件名：日期/UUID.extension
+            String dateStr = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+            String uuid = UUID.randomUUID().toString().replace("-", "");
+            String fileName = uuid + "." + extension;
+            String relativePath = "tryon/" + dateStr + "/" + fileName;
+
+            // 保存文件到本地
+            String uploadDir = System.getProperty("lenscabin.upload.dir", "./uploads");
+            Path targetPath = Paths.get(uploadDir, relativePath);
+            Files.createDirectories(targetPath.getParent());
+            Files.write(targetPath, resp.body());
+
+            log.info("downloadAndSaveImage success: saved to {}, size={} bytes", targetPath, resp.body().length);
+
+            // 返回本地访问URL
+            return "/uploads/" + relativePath;
+        } catch (Exception e) {
+            log.error("downloadAndSaveImage error for {}: {}", imageUrl, e.getMessage());
+            return imageUrl; // 保存失败，返回原始URL
+        }
     }
 
     private String buildPrompt(String frameName, String frameColor, String frameMaterial) {
@@ -558,8 +627,10 @@ public class HuoshanTryonService {
                 String img = parseImage(resp);
                 String rid = extractReqId(resp);
                 if (img != null) {
-                    log.info("Tryon task done: {}, image length: {}", taskId, img.length());
-                    return new HuoshanResult(true, img, rid, null);
+                    // 下载图片并保存到本地服务器，解决TOS签名URL过期问题
+                    String localImgUrl = downloadAndSaveImage(img);
+                    log.info("Tryon task done: {}, image length: {}, localUrl: {}", taskId, localImgUrl.length(), localImgUrl);
+                    return new HuoshanResult(true, localImgUrl, rid, null);
                 } else {
                     log.warn("Task done but no image in response");
                     return new HuoshanResult(false, null, rid, "生成完成但未返回图片");

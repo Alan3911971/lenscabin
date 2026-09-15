@@ -639,9 +639,12 @@ public class MerchantStoreController {
         List<TryonRecord> records = member.getUserId() != null
                 ? tryonRepo.findByCustomerIdOrderByCreatedAtDesc(member.getUserId())
                 : new ArrayList<>();
+        // 查询会员的全部订单（2026-09-16 添加）
+        List<SpectacleOrder> orders = orderRepo.findByMemberIdOrderByCreatedAtDesc(memberId);
         model.addAttribute("store", store);
         model.addAttribute("member", member);
         model.addAttribute("records", records);
+        model.addAttribute("orders", orders);
         model.addAttribute("pageTitle", "会员档案 - " + (member.getName() != null ? member.getName() : "会员" + memberId));
         return "customer-profile";
     }
