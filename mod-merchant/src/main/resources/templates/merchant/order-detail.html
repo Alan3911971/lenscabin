@@ -347,9 +347,9 @@
             <div class="col-md-3"><div class="od-label">快递公司</div><div class="od-value" th:text="${order.expressCompany} ?: '-'">-</div></div>
             <div class="col-md-3"><div class="od-label">快递单号</div><div class="od-value font-monospace" th:text="${order.expressNo} ?: '-'">-</div></div>
             <div class="col-md-3"><div class="od-label">取镜码</div><div class="od-value font-monospace" th:text="${order.pickupCode} ?: '-'">-</div></div>
-            <div class="col-md-4"><div class="od-label">收件人</div><div class="od-value" th:text="${order.receiverName} ?: ${order.consumerName} ?: '-'">-</div></div>
-            <div class="col-md-4"><div class="od-label">收件电话</div><div class="od-value" th:text="${order.receiverPhone} ?: ${order.consumerPhone} ?: ${order.phone} ?: '-'">-</div></div>
-            <div class="col-md-4"><div class="od-label">收件地址</div><div class="od-value" th:text="${order.receiverAddress} ?: ${order.shippingAddress} ?: '-'">-</div></div>
+            <div class="col-md-4"><div class="od-label">收件人</div><div class="od-value" th:text="${order.receiverName != null} ? ${order.receiverName} : (${order.consumerName != null} ? ${order.consumerName} : '-')">-</div></div>
+            <div class="col-md-4"><div class="od-label">收件电话</div><div class="od-value" th:text="${order.receiverPhone != null} ? ${order.receiverPhone} : (${order.consumerPhone != null} ? ${order.consumerPhone} : (${order.phone != null} ? ${order.phone} : '-'))">-</div></div>
+            <div class="col-md-4"><div class="od-label">收件地址</div><div class="od-value" th:text="${order.receiverAddress != null} ? ${order.receiverAddress} : (${order.shippingAddress != null} ? ${order.shippingAddress} : '-')">-</div></div>
           </div>
         </div>
       </div>
@@ -387,11 +387,34 @@
         </div>
         <div class="od-card" th:if="${order.marketingType} == 'FISSION'">
           <div class="od-section-title">裂变佣金</div>
-          <div class="row g-3">
-            <div class="col-md-3"><div class="od-label">活动名称</div><div class="od-value" th:text="${order.marketingName} ?: '-'">-</div></div>
-            <div class="col-md-3"><div class="od-label">裂变层级</div><div class="od-value" th:text="${order.fissionLevel} ?: '-'">-</div></div>
+                    <div class="row g-3 mb-3">
+            <div class="col-md-3"><div class="od-label">活动名称</div><div class="od-value" th:text="${order.marketingName} ?: '知遇会员297裂变'">知遇会员297裂变</div></div>
+            <div class="col-md-3"><div class="od-label">裂变层级</div><div class="od-value"><span th:if="${order.fissionLevel != null}" th:text="${order.fissionLevel}">-</span><span th:if="${order.fissionLevel == null and fissionMember != null}" th:text="'L' + ${fissionMember.dividendLevel}">-</span><span th:if="${order.fissionLevel == null and fissionMember == null}">-</span></div></div>
             <div class="col-md-3"><div class="od-label">活动编号</div><div class="od-value font-monospace" th:text="${order.marketingCode} ?: '-'">-</div></div>
             <div class="col-md-3"><div class="od-label">活动ID</div><div class="od-value" th:text="${order.marketingId} ?: '-'">-</div></div>
+          </div>
+          <div class="row g-3" th:if="${fissionMember != null}">
+            <div class="col-12"><div class="od-subtitle">会员信息</div></div>
+            <div class="col-md-3"><div class="od-label">会员ID</div><div class="od-value" th:text="${fissionMember.id}">-</div></div>
+            <div class="col-md-3"><div class="od-label">入会时间</div><div class="od-value" th:text="${fissionMember.joinedAt != null} ? ${#temporals.format(fissionMember.joinedAt, 'yyyy-MM-dd HH:mm')} : '-'">-</div></div>
+            <div class="col-md-3"><div class="od-label">会员状态</div><div class="od-value"><span class="badge bg-success" th:if="${fissionMember.status == 'ACTIVE'}">正常</span><span class="badge bg-secondary" th:unless="${fissionMember.status == 'ACTIVE'}" th:text="${fissionMember.status}">-</span></div></div>
+            <div class="col-md-3"><div class="od-label">分红等级</div><div class="od-value" th:text="'L' + ${fissionMember.dividendLevel}">-</div></div>
+            <div class="col-md-3"><div class="od-label">直推人数</div><div class="od-value" th:text="${fissionMember.directCount}">0</div></div>
+            <div class="col-md-3"><div class="od-label">团队人数</div><div class="od-value" th:text="${fissionMember.teamCount}">0</div></div>
+            <div class="col-md-3"><div class="od-label">累计收益</div><div class="od-value text-success" th:text="'¥' + ${fissionMember.totalEarned}">¥0.00</div></div>
+            <div class="col-md-3"><div class="od-label">可提现余额</div><div class="od-value text-primary" th:text="'¥' + ${fissionMember.balance}">¥0.00</div></div>
+          </div>
+          <div class="row g-3 mt-2" th:if="${fissionPromoter != null}">
+            <div class="col-12"><div class="od-subtitle">推荐人</div></div>
+            <div class="col-md-3"><div class="od-label">推荐人ID</div><div class="od-value" th:text="${fissionPromoter.id}">-</div></div>
+            <div class="col-md-3"><div class="od-label">推荐人姓名</div><div class="od-value" th:text="${fissionPromoter.nickname != null} ? ${fissionPromoter.nickname} : (${fissionPromoter.realName != null} ? ${fissionPromoter.realName} : '-')">-</div></div>
+            <div class="col-md-3"><div class="od-label">推荐人手机</div><div class="od-value" th:text="${fissionPromoter.phone} ?: '-'">-</div></div>
+          </div>
+          <div class="row g-3 mt-2" th:if="${fissionMember != null and fissionMember.promoterId == null}">
+            <div class="col-12"><div class="text-muted small">该会员为创始会员，无推荐人</div></div>
+          </div>
+          <div class="row g-3 mt-2" th:if="${fissionMember == null}">
+            <div class="col-12"><div class="alert alert-warning mb-0"><i class="fas fa-info-circle me-2"></i>该订单暂未关联裂变会员（消费者未注册或未通过裂变链接下单）</div></div>
           </div>
         </div>
       </div>

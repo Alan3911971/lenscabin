@@ -4,12 +4,16 @@ import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.entity.OrderLog;
+import com.lenscabin.common.entity.FissionMember;
+import com.lenscabin.common.entity.User;
 import com.lenscabin.common.repository.TryonRecordRepository;
 import com.lenscabin.common.repository.PaymentRecordRepository;
 import com.lenscabin.common.repository.OrderLogRepository;
 import com.lenscabin.common.entity.PaymentRecord;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreRepository;
+import com.lenscabin.common.repository.FissionMemberRepository;
+import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -34,17 +38,23 @@ public class MerchantOrderController {
     private final TryonRecordRepository tryonRepo;
     private final PaymentRecordRepository paymentRepo;
     private final OrderLogRepository orderLogRepo;
+    private final FissionMemberRepository fissionMemberRepo;
+    private final UserRepository userRepo;
 
     public MerchantOrderController(SpectacleOrderRepository orderRepo,
                                   StoreRepository storeRepo,
                                   TryonRecordRepository tryonRepo,
                                   PaymentRecordRepository paymentRepo,
-                                  OrderLogRepository orderLogRepo) {
+                                  OrderLogRepository orderLogRepo,
+                                  FissionMemberRepository fissionMemberRepo,
+                                  UserRepository userRepo) {
         this.orderRepo = orderRepo;
         this.storeRepo = storeRepo;
         this.tryonRepo = tryonRepo;
         this.paymentRepo = paymentRepo;
         this.orderLogRepo = orderLogRepo;
+        this.fissionMemberRepo = fissionMemberRepo;
+        this.userRepo = userRepo;
     }
     /**
      * Shared filter logic for order list (used by orders() and exportOrders())
@@ -232,6 +242,34 @@ public class MerchantOrderController {
         if (order != null) {
             List<OrderLog> orderLogs = orderLogRepo.findByOrderIdOrderByCreatedAtAsc(order.getId());
             model.addAttribute("orderLogs", orderLogs);
+        }
+        // 裂变订单：查询裂变会员和推荐人信息
+        if (order != null && "FISSION".equals(order.getMarketingType())) {
+            FissionMember fm = fissionMemberRepo.findByOrderNo(order.getOrderNo()).orElse(null);
+            // order_no为空时，通过消费者手机号/会员ID关联User，再查FissionMember
+            if (fm == null) {
+                Long userId = null;
+                if (order.getConsumerPhone() != null && !order.getConsumerPhone().isEmpty()) {
+                    userId = userRepo.findByPhone(order.getConsumerPhone()).map(User::getId).orElse(null);
+                }
+                if (userId == null && order.getMemberId() != null) {
+                    userId = order.getMemberId();
+                }
+                if (userId != null) {
+                    fm = fissionMemberRepo.findByUserId(userId).orElse(null);
+                }
+            }
+            if (fm != null) {
+                model.addAttribute("fissionMember", fm);
+                // 查询推荐人信息
+                if (fm.getPromoterId() != null) {
+                    userRepo.findById(fm.getPromoterId()).ifPresent(promoter ->
+                            model.addAttribute("fissionPromoter", promoter));
+                }
+                // 查询直推下级数量
+                List<FissionMember> downlines = fissionMemberRepo.findByPromoterIdOrderByJoinedAtDesc(fm.getUserId());
+                model.addAttribute("fissionDownlineCount", downlines.size());
+            }
         }
         return "order-detail";
     }

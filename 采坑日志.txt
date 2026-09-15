@@ -1143,3 +1143,9 @@ P59 【PowerShell中$(...)变量替换在本地执行】
 - **现象**：点击提交按钮无反应，表单未提交
 - **根因**：页面有"Uncaught SyntaxError: Unexpected token '<'"错误，导致JS事件监听器未绑定
 - **解决**：使用JavaScript直接设置表单值并调用form.submit()提交
+
+------------------------------------------------------------
+P61 【裂变订单详情页marketing标签页不渲染】订单ID=12，marketing_type=FISSION，"裂变佣金"导航按钮显示但id="marketing"的tab-pane内容不渲染。
+根因：order-detail.html第350-352行使用了连续的Elvis运算符${order.receiverName} ?:  ?: '-'，Thymeleaf 3.1不支持连续?:，导致整个模板解析失败（TemplateProcessingException: Could not parse as expression），页面返回错误页但HTTP 200。
+修复：将所有连续?:改为嵌套三元运算符${a != null} ?  : ( ?  : '-')；同时清理模板中残留的旧裂变内容（活动编号/活动ID重复行）；添加FissionMemberRepository.findByUserId方法；修改MerchantOrderController查询逻辑支持按orderNo和userId两种方式关联裂变会员；添加无关联裂变会员时的提示信息。
+代码位置：mod-merchant/templates/merchant/order-detail.html（第350-352、410行）、mod-common/repository/FissionMemberRepository.java、mod-merchant/controller/MerchantOrderController.java（第246-265行）。

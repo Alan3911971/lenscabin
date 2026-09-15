@@ -71,6 +71,7 @@ public class MerchantWechatPayController {
 
             if (codeUrl == null) {
                 logger.error("微信支付API返回codeUrl为null，创建支付订单失败");
+                logger.error("检查微信支付配置是否正确");
                 result.put("success", false);
                 result.put("message", "创建支付订单失败");
                 return result;
