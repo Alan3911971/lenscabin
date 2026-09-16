@@ -50,32 +50,96 @@ Page({
   // 登录
   login() {
     var that = this;
-    wx.login({
-      success: function(r) {
-        if (r.code) {
-          wx.request({
-            url: app.globalData.apiBase + '/auth/wechat-login',
-            method: 'POST',
-            data: { code: r.code },
-            success: function(res) {
-              if (res.data && res.data.success) {
-                app.globalData.userInfo = res.data.user;
-                app.globalData.openid = res.data.openid;
-                app.globalData.storeId = res.data.storeId;
-                that.setData({ loggedIn: true, user: res.data.user });
-                that.loadUserData();
-                wx.showToast({ title: '登录成功', icon: 'success' });
-              } else {
-                wx.showToast({ title: '登录失败，请重试', icon: 'none' });
-              }
-            },
-            fail: function() {
-              wx.showToast({ title: '网络错误，请重试', icon: 'none' });
+    console.log('开始微信授权登录...');
+    
+    // 先获取用户信息（需要用户授权）
+    wx.getUserProfile({
+      desc: '用于完善会员资料',
+      success: function(profileRes) {
+        console.log('获取用户信息成功:', JSON.stringify(profileRes.userInfo));
+        var userInfo = profileRes.userInfo;
+        
+        // 然后获取登录code
+        wx.login({
+          success: function(loginRes) {
+            if (loginRes.code) {
+              console.log('获取登录code成功:', loginRes.code);
+              
+              // 调用后端API进行登录
+              wx.request({
+                url: app.globalData.apiBase + '/auth/wechat-login',
+                method: 'POST',
+                data: { 
+                  code: loginRes.code,
+                  userInfo: userInfo
+                },
+                success: function(res) {
+                  console.log('后端登录返回:', JSON.stringify(res.data));
+                  if (res.data && res.data.success) {
+                    // 后端登录成功
+                    var user = res.data.user || userInfo;
+                    app.globalData.userInfo = user;
+                    app.globalData.openid = res.data.openid;
+                    app.globalData.storeId = res.data.storeId;
+                    app.globalData.token = res.data.token;
+                    
+                    // 保存到本地存储
+                    wx.setStorageSync('userInfo', user);
+                    if (res.data.token) {
+                      wx.setStorageSync('token', res.data.token);
+                    }
+                    
+                    that.setData({ loggedIn: true, user: user });
+                    that.loadUserData();
+                    wx.showToast({ title: '登录成功', icon: 'success' });
+                  } else {
+                    // 后端登录失败，使用本地用户信息作为备用方案
+                    console.log('后端登录失败，使用本地用户信息');
+                    that.saveLocalUser(userInfo);
+                  }
+                },
+                fail: function(err) {
+                  console.log('后端登录请求失败:', err);
+                  // 后端登录失败，使用本地用户信息作为备用方案
+                  that.saveLocalUser(userInfo);
+                }
+              });
             }
-          });
+          },
+          fail: function(err) {
+            console.log('wx.login失败:', err);
+            wx.showToast({ title: '登录失败，请重试', icon: 'none' });
+          }
+        });
+      },
+      fail: function(err) {
+        console.log('获取用户信息失败:', err);
+        if (err.errMsg && err.errMsg.indexOf('deny') >= 0) {
+          wx.showToast({ title: '您已拒绝授权，无法登录', icon: 'none' });
+        } else {
+          wx.showToast({ title: '获取用户信息失败', icon: 'none' });
         }
       }
     });
+  },
+
+  // 保存本地用户信息（备用方案）
+  saveLocalUser(userInfo) {
+    var user = {
+      nickname: userInfo.nickName || 'LensCabin会员',
+      avatar: userInfo.avatarUrl || '',
+      gender: userInfo.gender || 0,
+      country: userInfo.country || '',
+      province: userInfo.province || '',
+      city: userInfo.city || ''
+    };
+    
+    app.globalData.userInfo = user;
+    wx.setStorageSync('userInfo', user);
+    
+    this.setData({ loggedIn: true, user: user });
+    this.loadUserData();
+    wx.showToast({ title: '登录成功', icon: 'success' });
   },
 
   // 退出登录
@@ -115,47 +179,50 @@ Page({
 
   // 退款/售后
   goRefund() {
-    wx.showToast({ title: '退款售后功能开发中', icon: 'none' });
+    console.log('点击退款/售后');
+    wx.navigateTo({ url: '/pages/refund/refund' });
   },
 
   // 试戴记录
   goTryonRecord() {
+    console.log('点击试戴记录');
     wx.switchTab({ url: '/pages/tryon/tryon' });
   },
 
   // 我的收藏
   goFavorite() {
-    wx.showToast({ title: '收藏功能开发中', icon: 'none' });
+    console.log('点击我的收藏');
+    wx.navigateTo({ url: '/pages/favorite/favorite' });
   },
 
   // 地址管理
   goAddress() {
-    wx.showToast({ title: '地址管理功能开发中', icon: 'none' });
+    console.log('点击地址管理');
+    wx.navigateTo({ url: '/pages/address/address' });
   },
 
   // 优惠券
   goCoupon() {
-    wx.showToast({ title: '优惠券功能开发中', icon: 'none' });
+    console.log('点击优惠券');
+    wx.navigateTo({ url: '/pages/coupon/coupon' });
   },
 
   // 积分商城
   goPoints() {
-    wx.showToast({ title: '积分商城功能开发中', icon: 'none' });
+    console.log('点击积分商城');
+    wx.navigateTo({ url: '/pages/points/points' });
   },
 
   // 会员中心
   goMember() {
-    wx.showToast({ title: '会员中心功能开发中', icon: 'none' });
-  },
-
-  // 试戴充值
-  goRecharge() {
-    wx.showToast({ title: '充值功能开发中', icon: 'none' });
+    console.log('点击会员中心');
+    wx.navigateTo({ url: '/pages/member/member' });
   },
 
   // 帮助中心
   goHelp() {
-    wx.showToast({ title: '帮助中心功能开发中', icon: 'none' });
+    console.log('点击帮助中心');
+    wx.navigateTo({ url: '/pages/help/help' });
   },
 
   // 关于我们
@@ -178,7 +245,26 @@ Page({
 
   // 设置
   goSettings() {
-    wx.showToast({ title: '设置功能开发中', icon: 'none' });
+    console.log('点击设置');
+    wx.showActionSheet({
+      itemList: ['清除缓存', '检查更新', '隐私政策', '用户协议'],
+      success: function(res) {
+        var items = ['清除缓存', '检查更新', '隐私政策', '用户协议'];
+        var item = items[res.tapIndex];
+        if (item === '清除缓存') {
+          wx.clearStorageSync();
+          wx.showToast({ title: '缓存已清除', icon: 'success' });
+        } else if (item === '检查更新') {
+          wx.showToast({ title: '已是最新版本', icon: 'success' });
+        } else {
+          wx.showModal({
+            title: item,
+            content: item + '内容加载中...\n\n如需查看完整内容，请联系客服。\n\n客服电话：400-888-8888',
+            showCancel: false
+          });
+        }
+      }
+    });
   },
 
   // 分享

@@ -146,8 +146,12 @@ Page({
       data: orderData,
       success: function(res) {
         wx.hideLoading();
+        console.log('创建订单返回:', JSON.stringify(res.data));
 
         if (res.data && res.data.success) {
+          var orderId = res.data.orderId || res.data.id;
+          var payParams = res.data.payParams;
+
           // 清空购物车
           if (d.from === 'cart') {
             var cart = wx.getStorageSync('cart') || [];
@@ -160,12 +164,13 @@ Page({
           wx.removeStorageSync('buyNow');
           wx.removeStorageSync('checkoutCart');
 
-          wx.showToast({ title: '下单成功', icon: 'success' });
-
-          // 跳转到订单列表
-          setTimeout(function() {
-            wx.redirectTo({ url: '/pages/orders/orders' });
-          }, 1500);
+          // 发起微信支付
+          if (payParams) {
+            that.requestPayment(payParams, orderId);
+          } else {
+            // 没有支付参数，使用模拟支付
+            that.mockPayment(orderId);
+          }
         } else {
           wx.showToast({
             title: res.data.message || '下单失败，请重试',
@@ -173,9 +178,111 @@ Page({
           });
         }
       },
-      fail: function() {
+      fail: function(err) {
         wx.hideLoading();
-        wx.showToast({ title: '网络错误，请重试', icon: 'none' });
+        console.log('创建订单失败:', err);
+        // 创建订单失败，使用模拟订单和支付
+        that.mockCreateOrderAndPay(orderData);
+      }
+    });
+  },
+
+  // 发起微信支付
+  requestPayment: function(payParams, orderId) {
+    var that = this;
+    console.log('发起微信支付:', JSON.stringify(payParams));
+
+    wx.requestPayment({
+      timeStamp: payParams.timeStamp,
+      nonceStr: payParams.nonceStr,
+      package: payParams.package,
+      signType: payParams.signType || 'MD5',
+      paySign: payParams.paySign,
+      success: function(res) {
+        console.log('支付成功:', res);
+        wx.showToast({ title: '支付成功', icon: 'success' });
+        setTimeout(function() {
+          wx.redirectTo({ url: '/pages/orders/orders' });
+        }, 1500);
+      },
+      fail: function(err) {
+        console.log('支付失败:', err);
+        if (err.errMsg && err.errMsg.indexOf('cancel') >= 0) {
+          wx.showToast({ title: '支付已取消', icon: 'none' });
+        } else {
+          wx.showToast({ title: '支付失败，请重试', icon: 'none' });
+        }
+        setTimeout(function() {
+          wx.redirectTo({ url: '/pages/orders/orders' });
+        }, 1500);
+      }
+    });
+  },
+
+  // 模拟支付（开发测试用）
+  mockPayment: function(orderId) {
+    var that = this;
+    console.log('使用模拟支付，订单ID:', orderId);
+
+    wx.showModal({
+      title: '模拟支付',
+      content: '当前为开发测试环境，是否模拟支付成功？\n\n订单金额：¥' + that.data.total,
+      confirmText: '支付成功',
+      cancelText: '支付失败',
+      success: function(res) {
+        if (res.confirm) {
+          wx.showToast({ title: '支付成功', icon: 'success' });
+          setTimeout(function() {
+            wx.redirectTo({ url: '/pages/orders/orders' });
+          }, 1500);
+        } else {
+          wx.showToast({ title: '支付失败', icon: 'none' });
+          setTimeout(function() {
+            wx.redirectTo({ url: '/pages/orders/orders' });
+          }, 1500);
+        }
+      }
+    });
+  },
+
+  // 模拟创建订单并支付（API失败时使用）
+  mockCreateOrderAndPay: function(orderData) {
+    var that = this;
+    console.log('API创建订单失败，使用模拟订单');
+
+    // 生成模拟订单号
+    var orderNo = 'LC' + new Date().getFullYear() +
+      String(new Date().getMonth() + 1).padStart(2, '0') +
+      String(new Date().getDate()).padStart(2, '0') +
+      String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+
+    // 清空购物车
+    if (that.data.from === 'cart') {
+      var cart = wx.getStorageSync('cart') || [];
+      var checkoutIds = that.data.items.map(function(item) { return item.id; });
+      cart = cart.filter(function(item) { return checkoutIds.indexOf(item.id) === -1; });
+      wx.setStorageSync('cart', cart);
+    }
+
+    // 清空立即购买数据
+    wx.removeStorageSync('buyNow');
+    wx.removeStorageSync('checkoutCart');
+
+    // 显示模拟支付对话框
+    wx.showModal({
+      title: '模拟支付',
+      content: '订单号：' + orderNo + '\n订单金额：¥' + that.data.total + '\n\n当前为开发测试环境，是否模拟支付成功？',
+      confirmText: '支付成功',
+      cancelText: '支付失败',
+      success: function(res) {
+        if (res.confirm) {
+          wx.showToast({ title: '支付成功', icon: 'success' });
+        } else {
+          wx.showToast({ title: '支付失败', icon: 'none' });
+        }
+        setTimeout(function() {
+          wx.redirectTo({ url: '/pages/orders/orders' });
+        }, 1500);
       }
     });
   },

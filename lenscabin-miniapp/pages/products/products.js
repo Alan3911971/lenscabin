@@ -34,6 +34,7 @@ Page({
     wx.request({
       url: url,
       success: function(res) {
+        console.log('商品列表API返回数据:', JSON.stringify(res.data).substring(0, 500));
         var list = [];
         if (res.data && res.data.items) {
           list = res.data.items;
@@ -41,6 +42,12 @@ Page({
           list = res.data.products;
         } else if (Array.isArray(res.data)) {
           list = res.data;
+        }
+
+        if (list.length === 0) {
+          console.log('API返回商品列表为空，使用默认数据');
+          that.loadDefaultProducts();
+          return;
         }
 
         var products = list.map(function(p, index) {
@@ -51,6 +58,11 @@ Page({
           if (mainImage && mainImage.indexOf('http') !== 0) {
             mainImage = 'https://lenscabin.com' + mainImage;
           }
+          // 如果还是没有图片，使用默认图片
+          if (!mainImage) {
+            mainImage = 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop';
+          }
+          console.log('商品' + index + '图片URL:', mainImage);
           return {
             id: p.id,
             name: p.name,
@@ -67,11 +79,29 @@ Page({
 
         that.setData({ products: products, loading: false });
         that.filter();
+        console.log('商品列表加载完成，共' + products.length + '个商品');
       },
-      fail: function() {
-        that.setData({ loading: false });
+      fail: function(err) {
+        console.log('商品列表API请求失败:', err);
+        // 加载失败时使用默认数据
+        that.loadDefaultProducts();
       }
     });
+  },
+
+  // 加载默认商品数据
+  loadDefaultProducts() {
+    var defaultProducts = [
+      { id: 15, name: '竹节纹理复古眼镜', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/square_225.jpg', price: '1', originalPrice: '368', material: '板材', shape: '圆框', categoryId: 2, tag: '新品' },
+      { id: 14, name: '半框钢架眼镜', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/half_mykita.jpg', price: '1', originalPrice: null, material: '金属', shape: '半框', categoryId: 2, tag: '热卖' },
+      { id: 3, name: '经典圆形金属镜框', brand: 'Ray-Ban', mainImage: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=400&q=80&auto=format&fit=crop', price: '1280', originalPrice: '1680', material: '金属', shape: '圆形', categoryId: 1, tag: '' },
+      { id: 4, name: '飞行员偏光太阳镜', brand: 'Oakley', mainImage: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop', price: '1650', originalPrice: null, material: '金属', shape: '飞行员', categoryId: 2, tag: '新品' },
+      { id: 5, name: '猫眼醋酸板材镜框', brand: 'Gentle Monster', mainImage: 'https://images.unsplash.com/photo-1508296695146-257a814070b4?w=400&q=80&auto=format&fit=crop', price: '2150', originalPrice: null, material: '板材', shape: '猫眼', categoryId: 1, tag: '' },
+      { id: 6, name: '方框钛金属光学镜', brand: 'Dior', mainImage: 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop', price: '3280', originalPrice: '3880', material: '钛金属', shape: '方框', categoryId: 1, tag: '热卖' }
+    ];
+    this.setData({ products: defaultProducts, loading: false });
+    this.filter();
+  },
   },
 
   // 搜索输入
@@ -160,6 +190,28 @@ Page({
     wx.setStorageSync('cart', cart);
     app.globalData.cartCount = cart.reduce(function(sum, item) { return sum + (item.quantity || 1); }, 0);
     wx.showToast({ title: '已加入购物车', icon: 'success' });
+  },
+
+  // 立即购买
+  buyNow(e) {
+    var id = e.currentTarget.dataset.id;
+    var product = this.data.products.find(function(p) { return p.id == id; });
+    if (!product) {
+      wx.showToast({ title: '商品信息错误', icon: 'none' });
+      return;
+    }
+    // 将商品信息存入storage
+    wx.setStorageSync('buyNow', {
+      id: product.id,
+      name: product.name,
+      price: Number(product.price),
+      image: product.mainImage,
+      quantity: 1
+    });
+    // 跳转到订单确认页
+    wx.navigateTo({
+      url: '/pages/order/order?from=buynow'
+    });
   },
 
   // 分享

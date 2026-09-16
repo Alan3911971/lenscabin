@@ -40,40 +40,14 @@ App({
       that.globalData.storeId = userInfo.storeId || null;
     }
 
-    // 微信登录
-    wx.login({
-      success: function(res) {
-        if (res.code) {
-          wx.request({
-            url: that.globalData.apiBase + '/auth/wechat-login',
-            method: 'POST',
-            data: { code: res.code },
-            success: function(r) {
-              if (r.data && r.data.success) {
-                that.globalData.openid = r.data.openid;
-                that.globalData.userInfo = r.data.user;
-                that.globalData.storeId = r.data.storeId;
-                that.globalData.token = r.data.token || null;
-
-                // 保存到本地
-                if (r.data.user) {
-                  wx.setStorageSync('userInfo', r.data.user);
-                }
-                if (r.data.token) {
-                  wx.setStorageSync('token', r.data.token);
-                }
-              }
-            },
-            fail: function() {
-              console.log('微信登录请求失败');
-            }
-          });
-        }
-      },
-      fail: function() {
-        console.log('微信登录失败');
-      }
-    });
+    // 检查本地登录状态（不自动发起授权，需要用户主动点击登录）
+    var localUserInfo = wx.getStorageSync('userInfo');
+    var localToken = wx.getStorageSync('token');
+    if (localUserInfo) {
+      that.globalData.userInfo = localUserInfo;
+      that.globalData.token = localToken || null;
+      console.log('恢复本地登录状态:', localUserInfo.nickname || '未知用户');
+    }
 
     // 更新购物车数量
     that.updateCartCount();
