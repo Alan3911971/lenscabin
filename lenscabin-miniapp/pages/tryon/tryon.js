@@ -1,5 +1,5 @@
 var app = getApp();
-var API_BASE = 'http://192.168.31.228:8081/api/v1/device';
+var API_BASE = 'https://lenscabin.com/api/v1/device';
 
 Page({
   data: {
@@ -56,14 +56,21 @@ Page({
         that.setData({ analyzing: false });
         if (res.data && res.data.success) {
           var recs = res.data.recommendations || [];
-          var frames = recs.map(function(r) { return {
-            id: r.frameId,
-            name: r.frameName,
-            image: r.mainImage || '',
-            shape: r.frameShape || '',
-            score: Math.round((r.score || 0) / 1.2),
-            price: r.retailPrice || ''
-          };});
+          var frames = recs.map(function(r) {
+            var image = r.mainImage || '';
+            // 将相对路径转换为完整的URL
+            if (image && image.indexOf('http') !== 0) {
+              image = 'https://lenscabin.com' + image;
+            }
+            return {
+              id: r.frameId,
+              name: r.frameName,
+              image: image,
+              shape: r.frameShape || '',
+              score: Math.round((r.score || 0) / 1.2),
+              price: r.retailPrice || ''
+            };
+          });
           that.setData({
             faceResult: { faceShape: res.data.faceShape, faceName: res.data.faceName, advice: res.data.advice, confidence: Math.round((res.data.confidence || 0) * 100) },
             frames: frames,

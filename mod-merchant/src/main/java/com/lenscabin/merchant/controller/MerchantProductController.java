@@ -81,6 +81,7 @@ public class MerchantProductController {
                          @RequestParam(required = false) String keyword,
                          @RequestParam(required = false) String scope,
                          @RequestParam(required = false) Long categoryId,
+                         @RequestParam(required = false) String style,
                          @RequestParam(required = false, defaultValue = "1") int page,
                          @RequestParam(required = false, defaultValue = "20") int size,
                          Model model) {
@@ -88,11 +89,12 @@ public class MerchantProductController {
         Long storeId = MerchantSessionUtils.currentStoreId();
         List<MerchantProduct> products = productRepo.findByFactoryId(factoryId);
 
-        // Combined filter: scope + categoryId + status + keyword in a single pass
+        // Combined filter: scope + categoryId + status + keyword + style in a single pass
         final String fScope = (scope != null && !scope.isEmpty()) ? scope : null;
         final String fStatus = (status != null && !status.isEmpty()) ? status : null;
         final String fKeyword = (keyword != null && !keyword.isEmpty()) ? keyword.trim().toLowerCase() : null;
-        if (fScope != null || categoryId != null || fStatus != null || fKeyword != null) {
+        final String fStyle = (style != null && !style.isEmpty()) ? style.trim() : null;
+        if (fScope != null || categoryId != null || fStatus != null || fKeyword != null || fStyle != null) {
             products = products.stream()
                 .filter(p -> (fScope == null || fScope.equals(p.getGoodsScope() != null ? p.getGoodsScope() : "both")))
                 .filter(p -> (categoryId == null || categoryId.equals(p.getCategoryId())))
@@ -101,6 +103,18 @@ public class MerchantProductController {
                     (p.getName() != null && p.getName().toLowerCase().contains(fKeyword)) ||
                     (p.getProductCode() != null && p.getProductCode().toLowerCase().contains(fKeyword)) ||
                     (p.getSeoKeywords() != null && p.getSeoKeywords().toLowerCase().contains(fKeyword))))
+                .filter(p -> {
+                    if (fStyle == null) return true;
+                    String name = p.getName() != null ? p.getName() : "";
+                    String mat = p.getMaterial() != null ? p.getMaterial() : "";
+                    String spec = p.getSpecJson() != null ? p.getSpecJson() : "";
+                    // 材质类风格直接匹配material字段
+                    if ("金属".equals(fStyle) || "板材".equals(fStyle) || "TR90".equals(fStyle) || "钛合金".equals(fStyle)) {
+                        return mat.contains(fStyle) || name.contains(fStyle) || spec.contains(fStyle);
+                    }
+                    // 框型/风格类匹配名称或specJson
+                    return name.contains(fStyle) || spec.contains(fStyle);
+                })
                 .collect(java.util.stream.Collectors.toList());
         }
 
@@ -182,6 +196,7 @@ public class MerchantProductController {
         model.addAttribute("keyword", keyword);
         model.addAttribute("scope", scope);
         model.addAttribute("categoryId", categoryId);
+        model.addAttribute("style", style);
         model.addAttribute("categories", categories);
         model.addAttribute("categoriesJson", categoriesJson);
         model.addAttribute("totalCount", total);

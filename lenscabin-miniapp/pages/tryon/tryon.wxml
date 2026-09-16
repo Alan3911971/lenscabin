@@ -1,79 +1,133 @@
+<!--pages/tryon/tryon.wxml-->
 <view class="page">
-  <!-- Header -->
+  <!-- 头部 -->
   <view class="header">
-    <text class="header-title">AI Try-On Studio</text>
-    <text class="header-sub">Upload a photo to try on glasses</text>
+    <text class="header-title">✨ AI 智能试戴</text>
+    <text class="header-sub">上传自拍，即时预览佩戴效果</text>
   </view>
 
-  <!-- Step 1: Upload / Photo -->
+  <!-- 剩余次数 -->
+  <view class="quota-bar" wx:if="{{quota !== null}}">
+    <text class="quota-icon">🎫</text>
+    <text class="quota-text">剩余试戴次数：{{quota}} 次</text>
+    <view class="quota-btn" bindtap="goRecharge">充值</view>
+  </view>
+
+  <!-- 步骤1：上传照片 -->
   <view class="section" wx:if="{{!photoUrl}}">
+    <view class="step-indicator">
+      <view class="step active"><text>1</text></view>
+      <view class="step-line"></view>
+      <view class="step"><text>2</text></view>
+      <view class="step-line"></view>
+      <view class="step"><text>3</text></view>
+    </view>
+    <text class="step-text">上传照片 → 分析脸型 → 选择镜框试戴</text>
+
     <view class="upload-area" bindtap="chooseImage">
       <view class="upload-box">
-        <text class="upload-icon">+</text>
-        <text class="upload-text">Upload your photo</text>
-        <text class="upload-hint">Front-facing, well-lit</text>
+        <text class="upload-icon">📷</text>
+        <text class="upload-text">上传你的照片</text>
+        <text class="upload-hint">正面、光线充足的照片效果最佳</text>
+        <view class="upload-btn">选择照片</view>
+      </view>
+    </view>
+
+    <!-- 试戴技巧 -->
+    <view class="tips-section">
+      <text class="tips-title">💡 试戴小技巧</text>
+      <view class="tip-item">
+        <text class="tip-num">1</text>
+        <text class="tip-text">选择正面、清晰的照片</text>
+      </view>
+      <view class="tip-item">
+        <text class="tip-num">2</text>
+        <text class="tip-text">光线充足，避免阴影遮挡面部</text>
+      </view>
+      <view class="tip-item">
+        <text class="tip-num">3</text>
+        <text class="tip-text">头发不要遮挡眉毛和眼睛</text>
       </view>
     </view>
   </view>
 
-  <!-- Step 2: Photo taken + face analysis -->
+  <!-- 步骤2：照片预览 + 脸型分析 -->
   <view wx:if="{{photoUrl}}" class="section">
     <view class="photo-wrapper">
       <image src="{{photoUrl}}" mode="aspectFill" class="photo-preview"></image>
       <view wx:if="{{analyzing}}" class="analyzing-overlay">
-        <text class="analyzing-text">Analyzing face shape...</text>
+        <view class="spinner"></view>
+        <text class="analyzing-text">正在分析脸型...</text>
       </view>
     </view>
 
-    <!-- Face result -->
+    <!-- 重新上传 -->
+    <view class="retake-btn" bindtap="retake">
+      <text>🔄 重新上传照片</text>
+    </view>
+
+    <!-- 脸型分析结果 -->
     <view wx:if="{{faceResult}}" class="face-result">
-      <text class="face-label">Face: {{faceResult.faceName}} ({{faceResult.faceShape}})</text>
+      <view class="face-header">
+        <text class="face-icon">👤</text>
+        <view class="face-info">
+          <text class="face-label">{{faceResult.faceName}} ({{faceResult.faceShape}})</text>
+          <text class="face-match">匹配度 {{faceResult.confidence}}%</text>
+        </view>
+      </view>
       <text class="face-advice">{{faceResult.advice}}</text>
-      <text class="face-match">Match: {{faceResult.confidence}}%</text>
     </view>
   </view>
 
-  <!-- Step 3: Recommendations -->
+  <!-- 步骤3：推荐镜框 -->
   <view wx:if="{{frames.length > 0}}" class="section">
     <view class="rec-header">
-      <text class="rec-title">Recommended Frames</text>
-      <text class="rec-count">{{recommendationCount}} suitable</text>
+      <view>
+        <text class="rec-title">为你推荐</text>
+        <text class="rec-sub">根据你的脸型智能匹配</text>
+      </view>
+      <text class="rec-count">{{recommendationCount}} 款适合</text>
     </view>
-    <scroll-view scroll-x class="frame-scroll">
-      <view wx:for="{{frames}}" wx:key="id" class="frame-card {{item.id===selectedFrame?'selected':''}} {{submitted[item.id]?'done':''}}" data-id="{{item.id}}" bindtap="selectFrame">
-        <view class="frame-img">
-          <image wx:if="{{item.image}}" src="{{item.image}}" mode="aspectFit"></image>
-          <text wx:else class="frame-placeholder">LC</text>
-        </view>
-        <view class="frame-info">
-          <text class="frame-name">{{item.name}}</text>
-          <text class="frame-shape">{{item.shape || ''}}</text>
-          <text wx:if="{{item.score}}" class="frame-score">Match {{item.score}}%</text>
-          <text wx:if="{{submitted[item.id]}}" class="frame-done">Done</text>
+
+    <scroll-view scroll-x class="frame-scroll" enhanced show-scrollbar="{{false}}">
+      <view class="frame-inner">
+        <view wx:for="{{frames}}" wx:key="id" class="frame-card {{item.id===selectedFrame?'selected':''}} {{submitted[item.id]?'done':''}}" data-id="{{item.id}}" bindtap="selectFrame">
+          <view class="frame-img">
+            <image wx:if="{{item.image}}" src="{{item.image}}" mode="aspectFit"></image>
+            <text wx:else class="frame-placeholder">LC</text>
+          </view>
+          <view class="frame-info">
+            <text class="frame-name">{{item.name}}</text>
+            <text class="frame-shape">{{item.shape || ''}}</text>
+            <text wx:if="{{item.score}}" class="frame-score">匹配 {{item.score}}%</text>
+            <text wx:if="{{submitted[item.id]}}" class="frame-done">✓ 已试戴</text>
+          </view>
         </view>
       </view>
     </scroll-view>
   </view>
 
-  <!-- Submit button -->
-  <button wx:if="{{photoUrl && selectedFrame && !submitted[selectedFrame]}}" class="btn-primary" bindtap="submitTryon" disabled="{{submitting}}">
-    <text wx:if="{{!submitting}}">Try On This Pair</text>
-    <text wx:if="{{submitting}}">Processing...</text>
-  </button>
-
-  <!-- Quota -->
-  <view wx:if="{{quota !== null}}" class="quota-bar">
-    <text>Quota: {{quota}} remaining</text>
+  <!-- 试戴按钮 -->
+  <view wx:if="{{photoUrl && selectedFrame && !submitted[selectedFrame]}}" class="submit-section">
+    <view class="btn-primary {{submitting ? 'disabled' : ''}}" bindtap="submitTryon">
+      <text wx:if="{{!submitting}}">✨ 试戴这副</text>
+      <text wx:if="{{submitting}}">处理中...</text>
+    </view>
   </view>
 
-  <!-- Result overlay -->
+  <!-- 结果弹窗 -->
   <view wx:if="{{resultImage}}" class="result-overlay" bindtap="clearResult">
-    <view class="result-card">
-      <text class="result-label">Try-On Result</text>
+    <view class="result-card" catchtap="">
+      <text class="result-label">✨ 试戴效果</text>
       <image src="{{resultImage}}" mode="aspectFit" class="result-img"></image>
       <view class="result-actions">
-        <button class="btn-secondary" bindtap="clearResult">Try Another</button>
-        <button class="btn-secondary" bindtap="retake">Retake Photo</button>
+        <view class="btn-secondary" bindtap="saveResult">💾 保存图片</view>
+        <view class="btn-secondary" bindtap="clearResult">试戴另一副</view>
+      </view>
+      <view class="result-buy" wx:if="{{selectedFrameProduct}}">
+        <text class="buy-name">{{selectedFrameProduct.name}}</text>
+        <text class="buy-price">¥{{selectedFrameProduct.price}}</text>
+        <view class="buy-btn" bindtap="goBuy">立即购买</view>
       </view>
     </view>
   </view>

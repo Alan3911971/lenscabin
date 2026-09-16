@@ -103,6 +103,14 @@ public class MerchantQuotaController {
         return "redirect:/merchant/purchases";
     }
 
+    @GetMapping("/purchases")
+    public String purchases(Model model) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        model.addAttribute("purchases", purchaseRepo.findByFactoryIdOrderByCreatedAtDesc(factoryId));
+        model.addAttribute("pageTitle", "采购记录");
+        return "purchases";
+    }
+
     // ═══════════════════════════════════════════════
     // 2. 商家设定门店购买单价
     // ═══════════════════════════════════════════════

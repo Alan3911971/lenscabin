@@ -2,6 +2,7 @@ package com.lenscabin.ai.controller;
 
 import com.lenscabin.ai.core.AgentPlugin;
 import com.lenscabin.ai.core.AgentPluginRegistry;
+import com.lenscabin.ai.service.DraftService;
 import com.lenscabin.common.entity.SessionUser;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -13,8 +14,10 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * AI 工作台 Controller
@@ -30,10 +33,12 @@ public class AiWorkbenchController {
     private static final Logger log = LoggerFactory.getLogger(AiWorkbenchController.class);
 
     private final AgentPluginRegistry pluginRegistry;
+    private final DraftService draftService;
 
     @Autowired
-    public AiWorkbenchController(AgentPluginRegistry pluginRegistry) {
+    public AiWorkbenchController(AgentPluginRegistry pluginRegistry, DraftService draftService) {
         this.pluginRegistry = pluginRegistry;
+        this.draftService = draftService;
     }
 
     /**
@@ -116,7 +121,8 @@ public class AiWorkbenchController {
      * 草稿待办列表
      */
     @GetMapping("/drafts")
-    public String draftList(HttpServletRequest request, Model model) {
+    public String draftList(@RequestParam(required = false) String status,
+                            HttpServletRequest request, Model model) {
         HttpSession session = request.getSession();
         Object merchantUser = session.getAttribute("merchantUser");
         if (merchantUser == null) {
@@ -124,11 +130,29 @@ public class AiWorkbenchController {
         }
 
         Long storeId = (Long) session.getAttribute("storeId");
+        Long userId = (Long) session.getAttribute("merchantUserId");
+
+        // 查询草稿列表
+        List<Map<String, Object>> drafts = draftService.getDraftList(storeId, status);
+
+        // 统计各状态数量
+        long pendingCount = drafts.stream().filter(d -> "PENDING".equals(d.get("status")) || "PENDING".equals(d.get("status"))).count();
+        long approvedCount = drafts.stream().filter(d -> "APPROVED".equals(d.get("status"))).count();
+        long rejectedCount = drafts.stream().filter(d -> "REJECTED".equals(d.get("status"))).count();
+
+        model.addAttribute("drafts", drafts);
+        model.addAttribute("totalCount", drafts.size());
+        model.addAttribute("pendingCount", pendingCount);
+        model.addAttribute("approvedCount", approvedCount);
+        model.addAttribute("rejectedCount", rejectedCount);
+        model.addAttribute("currentStatus", status);
         model.addAttribute("storeId", storeId);
+        model.addAttribute("userId", userId);
         model.addAttribute("pageTitle", "草稿待办");
         model.addAttribute("activeMenu", "ai_drafts");
 
-        // TODO: 查询草稿列表（阶段四实现）
+        log.info("草稿待办访问: storeId={}, status={}, total={}", storeId, status, drafts.size());
+
         return "ai/draft-todo";
     }
 
@@ -144,12 +168,27 @@ public class AiWorkbenchController {
             return "redirect:/merchant/login";
         }
 
+        Long storeId = (Long) session.getAttribute("storeId");
+        Long userId = (Long) session.getAttribute("merchantUserId");
+        String username = (String) session.getAttribute("merchantUsername");
+
+        // 查询草稿详情
+        Map<String, Object> draftDetail = draftService.getDraftDetail(draftType, draftId);
+        Object draft = draftDetail.get("draft");
+        Object items = draftDetail.get("items");
+
         model.addAttribute("draftType", draftType);
         model.addAttribute("draftId", draftId);
+        model.addAttribute("draft", draft);
+        model.addAttribute("items", items);
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("userId", userId);
+        model.addAttribute("username", username);
         model.addAttribute("pageTitle", "草稿审核");
         model.addAttribute("activeMenu", "ai_drafts");
 
-        // TODO: 查询草稿详情（阶段四实现）
+        log.info("草稿审核页访问: draftType={}, draftId={}, storeId={}", draftType, draftId, storeId);
+
         return "ai/draft-review";
     }
 }

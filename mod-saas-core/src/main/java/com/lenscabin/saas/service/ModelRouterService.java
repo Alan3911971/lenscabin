@@ -78,6 +78,94 @@ public class ModelRouterService {
     }
 
     /**
+     * 对话补全（带配额扣费，支持多模态图片）
+     */
+    @Transactional
+    public String chatCompletionWithImages(Long storeId, String agentType, String systemPrompt,
+                                             String userInput, List<String> imageUrls,
+                                             List<ChatMessage> history, int maxTokens) {
+        if (imageUrls == null || imageUrls.isEmpty()) {
+            return chatCompletion(storeId, agentType, systemPrompt, userInput, history, maxTokens);
+        }
+
+        log.info("多模态调用: storeId={}, agentType={}, imageCount={}", storeId, agentType, imageUrls.size());
+
+        StoreQuotaModel quota = quotaRepo.findByStoreId(storeId).orElse(null);
+        if (quota == null) {
+            quota = new StoreQuotaModel();
+            quota.setStoreId(storeId);
+            quota.setTotalRecharged(0L);
+            quota.setTotalConsumed(0L);
+            quota.setBalance(0L);
+            quota = quotaRepo.save(quota);
+        }
+
+        if (quota.getBalance() == null || quota.getBalance() < maxTokens) {
+            throw new QuotaInsufficientException("模型额度不足，当前剩余: "
+                    + (quota.getBalance() != null ? quota.getBalance() : 0) + " token，需要: " + maxTokens);
+        }
+
+        quota.setBalance(quota.getBalance() - maxTokens);
+        quota.setTotalConsumed(quota.getTotalConsumed() != null ? quota.getTotalConsumed() + maxTokens : maxTokens);
+        quotaRepo.save(quota);
+
+        long actualTokens = 0;
+        boolean success = false;
+        String errorMsg = null;
+        String resultContent = null;
+
+        try {
+            resultContent = callOmniRouteApiWithImages(systemPrompt, userInput, imageUrls, history, maxTokens);
+            actualTokens = estimateTokens(resultContent, userInput, systemPrompt);
+            actualTokens += imageUrls.size() * 200;
+            success = true;
+        } catch (Exception e) {
+            log.error("OmniRoute多模态API调用失败: agentType={}, storeId={}", agentType, storeId, e);
+            errorMsg = e.getMessage();
+        }
+
+        long diff = maxTokens - actualTokens;
+        if (diff > 0 && success) {
+            quota.setBalance(quota.getBalance() + diff);
+            quota.setTotalConsumed(quota.getTotalConsumed() - diff);
+            quotaRepo.save(quota);
+        } else if (!success) {
+            quota.setBalance(quota.getBalance() + maxTokens);
+            quota.setTotalConsumed(quota.getTotalConsumed() - maxTokens);
+            quotaRepo.save(quota);
+        }
+
+        if (success && actualTokens > 0) {
+            QuotaConsumption consumption = new QuotaConsumption();
+            consumption.setStoreId(storeId);
+            consumption.setQuotaType("MODEL");
+            consumption.setAgentType(agentType);
+            consumption.setModelTokens(actualTokens);
+            consumption.setRemark("AI多模态模型调用 - " + agentType);
+            consumption.setSource("AGENT");
+            consumption.setCreatedAt(LocalDateTime.now());
+            consumptionRepo.save(consumption);
+        }
+
+        AiCallLog callLog = new AiCallLog();
+        callLog.setSiteId(storeId != null ? storeId : 0L);
+        callLog.setModelName(getModel());
+        callLog.setCallType("chat_multimodal_" + agentType);
+        callLog.setCost(new java.math.BigDecimal(actualTokens));
+        callLog.setRequestBody(abbrev(systemPrompt + " | " + userInput + " | images:" + imageUrls.size(), 500));
+        callLog.setResponseBody(abbrev(resultContent != null ? resultContent : errorMsg, 500));
+        callLog.setStatus(success ? "SUCCESS" : "FAILED");
+        callLog.setCreatedAt(LocalDateTime.now());
+        aiCallLogRepo.save(callLog);
+
+        if (!success) {
+            throw new ModelCallException("模型调用失败: " + errorMsg);
+        }
+
+        return resultContent;
+    }
+
+    /**
      * 对话补全（带配额扣费）
      * @param storeId 门店ID（用于扣费）
      * @param agentType Agent类型（用于日志）
@@ -225,7 +313,47 @@ public class ModelRouterService {
     }
 
     /**
-     * 构建 OpenAI 兼容请求体
+     * 调用 OmniRoute API（多模态，带图片）
+     */
+    private String callOmniRouteApiWithImages(String systemPrompt, String userInput,
+                                                List<String> imageUrls, List<ChatMessage> history,
+                                                int maxTokens) throws Exception {
+        List<ChatMessage> messages = new ArrayList<>();
+        if (systemPrompt != null && !systemPrompt.isEmpty()) {
+            messages.add(ChatMessage.system(systemPrompt));
+        }
+        if (history != null) {
+            messages.addAll(history);
+        }
+        // 用户消息带图片
+        messages.add(ChatMessage.userWithImages(userInput, imageUrls));
+
+        String requestBody = buildRequestBody(messages, maxTokens);
+
+        log.info("多模态请求体: {}", abbrev(requestBody, 300));
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(getApiUrl()))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + getApiKey())
+                .timeout(Duration.ofSeconds(getTimeout()))
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() == 200) {
+            return extractContent(response.body());
+        } else {
+            log.error("OmniRoute多模态API返回错误: status={}, body={}", response.statusCode(),
+                    abbrev(response.body(), 200));
+            throw new RuntimeException("OmniRoute API HTTP " + response.statusCode() + ": "
+                    + abbrev(response.body(), 200));
+        }
+    }
+
+    /**
+     * 构建 OpenAI 兼容请求体（支持多模态）
      */
     private String buildRequestBody(List<ChatMessage> messages, int maxTokens) {
         try {
@@ -236,7 +364,24 @@ public class ModelRouterService {
                 ChatMessage msg = messages.get(i);
                 if (i > 0) sb.append(",");
                 sb.append("{\"role\":\"").append(escapeJson(msg.getRole())).append("\",");
-                sb.append("\"content\":\"").append(escapeJson(msg.getContent())).append("\"}");
+
+                if (msg.hasImages()) {
+                    // 多模态格式：content 为数组
+                    sb.append("\"content\":[");
+                    // 文本内容
+                    sb.append("{\"type\":\"text\",\"text\":\"").append(escapeJson(msg.getContent() != null ? msg.getContent() : "")).append("\"},");
+                    // 图片内容
+                    List<String> urls = msg.getImageUrls();
+                    for (int j = 0; j < urls.size(); j++) {
+                        if (j > 0) sb.append(",");
+                        sb.append("{\"type\":\"image_url\",\"image_url\":{\"url\":\"").append(escapeJson(urls.get(j))).append("\"}}");
+                    }
+                    sb.append("]");
+                } else {
+                    // 普通文本格式
+                    sb.append("\"content\":\"").append(escapeJson(msg.getContent())).append("\"");
+                }
+                sb.append("}");
             }
             sb.append("],");
             sb.append("\"max_tokens\":").append(maxTokens).append(",");
@@ -352,6 +497,7 @@ public class ModelRouterService {
     public static class ChatMessage {
         private String role;
         private String content;
+        private List<String> imageUrls; // 多模态：图片URL列表
 
         public ChatMessage() {}
 
@@ -368,6 +514,12 @@ public class ModelRouterService {
             return new ChatMessage("user", content);
         }
 
+        public static ChatMessage userWithImages(String content, List<String> imageUrls) {
+            ChatMessage msg = new ChatMessage("user", content);
+            msg.imageUrls = imageUrls;
+            return msg;
+        }
+
         public static ChatMessage assistant(String content) {
             return new ChatMessage("assistant", content);
         }
@@ -376,5 +528,8 @@ public class ModelRouterService {
         public void setRole(String role) { this.role = role; }
         public String getContent() { return content; }
         public void setContent(String content) { this.content = content; }
+        public List<String> getImageUrls() { return imageUrls; }
+        public void setImageUrls(List<String> imageUrls) { this.imageUrls = imageUrls; }
+        public boolean hasImages() { return imageUrls != null && !imageUrls.isEmpty(); }
     }
 }

@@ -85,4 +85,19 @@ public class AgentResponse {
         this.suggestions.add(suggestion);
         return this;
     }
+
+    // ========== 手动 setter（确保 Lombok 失效时也能编译） ==========
+
+    public void setSuccess(boolean success) { this.success = success; }
+    public void setMessage(String message) { this.message = message; }
+    public void setDraftType(String draftType) { this.draftType = draftType; }
+    public void setDraftId(Long draftId) { this.draftId = draftId; }
+    public void setDraftData(Map<String, Object> draftData) { this.draftData = draftData; }
+    public void setSuggestions(List<String> suggestions) { this.suggestions = suggestions; }
+    public void setErrorCode(String errorCode) { this.errorCode = errorCode; }
+    public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
+    public void setTokensUsed(long tokensUsed) { this.tokensUsed = tokensUsed; }
+    public void setRawAiReply(String rawAiReply) { this.rawAiReply = rawAiReply; }
+    public void setBlocked(boolean blocked) { this.blocked = blocked; }
+    public void setBlockReason(String blockReason) { this.blockReason = blockReason; }
 }

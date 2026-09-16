@@ -1,24 +1,75 @@
+<!--pages/products/products.wxml-->
 <view class="page">
-  <view class="header">商品列表</view>
+  <!-- 搜索栏 -->
   <view class="search-bar">
-    <input class="search-input" placeholder="搜索商品名称..." value="{{searchValue}}" bindinput="onSearchInput" />
+    <view class="search-input-wrap">
+      <text class="search-icon">🔍</text>
+      <input class="search-input" placeholder="搜索镜框名称、材质..." value="{{searchValue}}" bindinput="onSearchInput" confirm-type="search" />
+      <view class="clear-btn" wx:if="{{searchValue}}" bindtap="clearSearch">✕</view>
+    </view>
   </view>
-  <scroll-view class="cat-scroll" scroll-x wx:if="{{categories.length > 0}}">
-    <view class="cat-item {{activeCat === null ? 'active' : ''}}" data-id="{{0}}" bindtap="filterByCategory">全部</view>
-    <view wx:for="{{categories}}" wx:key="id" class="cat-item {{activeCat === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="filterByCategory">{{item.name}}</view>
+
+  <!-- 分类筛选 -->
+  <scroll-view class="cat-scroll" scroll-x enhanced show-scrollbar="{{false}}" wx:if="{{categories.length > 0}}">
+    <view class="cat-inner">
+      <view class="cat-item {{activeCat === null ? 'active' : ''}}" data-id="{{0}}" bindtap="filterByCategory">全部</view>
+      <view wx:for="{{categories}}" wx:key="id" class="cat-item {{activeCat === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="filterByCategory">{{item.name}}</view>
+    </view>
   </scroll-view>
-  <view class="product-grid">
-    <block wx:if="{{loading}}">
-      <view class="loading">加载中...</view>
-    </block>
-    <block wx:elif="{{filtered.length === 0}}">
-      <view class="empty">没有找到商品</view>
-    </block>
-    <navigator wx:for="{{filtered}}" wx:key="id" url="/pages/detail/detail?id={{item.id}}" class="product-card" wx:else>
-      <image src="{{item.mainImage}}" mode="aspectFit"></image>
-      <text class="p-name">{{item.name}}</text>
-      <text class="p-price">¥{{item.price}}</text>
-      <button class="add-cart" data-id="{{item.id}}" catchtap="addToCart">+</button>
-    </navigator>
+
+  <!-- 结果信息 -->
+  <view class="result-info" wx:if="{{!loading}}">
+    <text>共 {{filtered.length}} 款镜框</text>
   </view>
+
+  <!-- 商品网格 -->
+  <view class="products-grid">
+    <!-- 加载状态 -->
+    <block wx:if="{{loading}}">
+      <view class="loading-state">
+        <view class="spinner"></view>
+        <text>正在加载商品...</text>
+      </view>
+    </block>
+
+    <!-- 空状态 -->
+    <block wx:elif="{{filtered.length === 0}}">
+      <view class="empty-state">
+        <text class="empty-icon">🔍</text>
+        <text class="empty-title">没有找到符合条件的镜框</text>
+        <text class="empty-desc">试试其他关键词或分类吧</text>
+        <view class="empty-btn" bindtap="clearFilters">清除筛选</view>
+      </view>
+    </block>
+
+    <!-- 商品列表 -->
+    <block wx:else>
+      <view class="product-card" wx:for="{{filtered}}" wx:key="id" data-id="{{item.id}}" bindtap="goDetail">
+        <view class="product-image">
+          <image src="{{item.mainImage}}" mode="aspectFit"></image>
+          <view class="product-tag" wx:if="{{item.tag}}">{{item.tag}}</view>
+        </view>
+        <view class="product-info">
+          <text class="product-brand">{{item.brand || 'LensCabin'}}</text>
+          <text class="product-name">{{item.name}}</text>
+          <view class="product-meta" wx:if="{{item.material || item.shape}}">
+            <text>{{item.material || ''}}</text>
+            <text wx:if="{{item.material && item.shape}}"> · </text>
+            <text>{{item.shape || ''}}</text>
+          </view>
+          <view class="product-price">
+            <text class="current">¥{{item.price}}</text>
+            <text class="original" wx:if="{{item.originalPrice}}">¥{{item.originalPrice}}</text>
+          </view>
+          <view class="product-actions">
+            <view class="action-btn tryon" catchtap="goTryon" data-id="{{item.id}}">✨ 试戴</view>
+            <view class="action-btn cart" catchtap="addToCart" data-id="{{item.id}}">🛒 加购</view>
+          </view>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 底部留白 -->
+  <view class="bottom-space"></view>
 </view>

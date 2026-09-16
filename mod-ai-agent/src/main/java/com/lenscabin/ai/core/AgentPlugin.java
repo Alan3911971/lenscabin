@@ -37,6 +37,13 @@ public interface AgentPlugin {
     }
 
     /**
+     * Agent 分类（如"营销技能"、"客服技能"等）
+     */
+    default String getCategory() {
+        return "通用";
+    }
+
+    /**
      * 允许的能力列表（硬编码，用于边界校验和前端展示）
      */
     List<String> getAllowedCapabilities();

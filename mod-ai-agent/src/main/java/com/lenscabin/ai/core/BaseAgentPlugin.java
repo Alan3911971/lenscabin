@@ -2,6 +2,7 @@ package com.lenscabin.ai.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lenscabin.ai.service.MediaParseService;
 import com.lenscabin.saas.service.ModelRouterService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -9,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -34,6 +36,9 @@ public abstract class BaseAgentPlugin implements AgentPlugin {
 
     @Autowired(required = false)
     protected DraftWriter draftWriter;
+
+    @Autowired(required = false)
+    protected MediaParseService mediaParseService;
 
     public BaseAgentPlugin() {
     }
@@ -62,14 +67,32 @@ public abstract class BaseAgentPlugin implements AgentPlugin {
                         .collect(Collectors.toList());
             }
 
-            return modelRouterService.chatCompletion(
-                    request.getStoreId(),
-                    getAgentType(),
-                    systemPrompt,
-                    userInput,
-                    history,
-                    maxTokens
-            );
+            // 判断是否有图片，有图片走多模态调用
+            if (request.getImageUrls() != null && !request.getImageUrls().isEmpty()) {
+                log.info("使用多模态调用: imageCount={}", request.getImageUrls().size());
+                // PDF 信息拼接到文本中
+                String enhancedInput = enhanceInputWithPdf(request, userInput);
+                return modelRouterService.chatCompletionWithImages(
+                        request.getStoreId(),
+                        getAgentType(),
+                        systemPrompt,
+                        enhancedInput,
+                        request.getImageUrls(),
+                        history,
+                        maxTokens
+                );
+            } else {
+                // 无图片，普通调用，把所有多媒体信息拼接到文本中
+                String enhancedInput = enhanceInputWithMedia(request, userInput);
+                return modelRouterService.chatCompletion(
+                        request.getStoreId(),
+                        getAgentType(),
+                        systemPrompt,
+                        enhancedInput,
+                        history,
+                        maxTokens
+                );
+            }
         } catch (ModelRouterService.QuotaInsufficientException e) {
             log.warn("配额不足: storeId={}, agentType={}", request.getStoreId(), getAgentType());
             throw e;
@@ -79,6 +102,170 @@ public abstract class BaseAgentPlugin implements AgentPlugin {
         } catch (Exception e) {
             log.error("AI模型调用异常: agentType={}", getAgentType(), e);
             return null;
+        }
+    }
+
+    /**
+     * 把多媒体信息（图片/PDF/Excel）拼接到用户输入中
+     * PDF 和 Excel 会先解析提取文本内容，再拼接到输入中
+     */
+    protected String enhanceInputWithMedia(AgentRequest request, String userInput) {
+        StringBuilder sb = new StringBuilder();
+
+        if (userInput != null && !userInput.isEmpty()) {
+            sb.append(userInput);
+        }
+
+        // 添加图片信息（图片走多模态，这里只在无图片多模态时作为备用）
+        if (request.getImageUrls() != null && !request.getImageUrls().isEmpty()) {
+            sb.append("\n\n【附件图片】\n");
+            for (int i = 0; i < request.getImageUrls().size(); i++) {
+                sb.append("图片").append(i + 1).append(": ").append(request.getImageUrls().get(i)).append("\n");
+            }
+            sb.append("请根据图片内容识别相关信息。");
+        }
+
+        // 添加PDF文本内容（先解析提取文本）
+        if (request.getPdfUrls() != null && !request.getPdfUrls().isEmpty()) {
+            for (int i = 0; i < request.getPdfUrls().size(); i++) {
+                String pdfUrl = request.getPdfUrls().get(i);
+                String localPath = urlToLocalPath(pdfUrl);
+                String pdfText = extractPdfText(localPath);
+
+                sb.append("\n\n【附件PDF文档").append(i + 1).append("内容】\n");
+                if (pdfText != null && !pdfText.isEmpty()) {
+                    sb.append(pdfText);
+                } else {
+                    sb.append("（PDF解析失败或为空，URL: ").append(pdfUrl).append("）");
+                }
+            }
+        }
+
+        // 添加Excel数据内容（先解析提取表格）
+        if (request.getExcelUrls() != null && !request.getExcelUrls().isEmpty()) {
+            for (int i = 0; i < request.getExcelUrls().size(); i++) {
+                String excelUrl = request.getExcelUrls().get(i);
+                String localPath = urlToLocalPath(excelUrl);
+                String excelText = parseExcelText(localPath);
+
+                sb.append("\n\n【附件Excel文件").append(i + 1).append("内容】\n");
+                if (excelText != null && !excelText.isEmpty()) {
+                    sb.append(excelText);
+                } else {
+                    sb.append("（Excel解析失败或为空，URL: ").append(excelUrl).append("）");
+                }
+            }
+        }
+
+        // 添加附件名称信息
+        if (request.getAttachments() != null && !request.getAttachments().isEmpty()) {
+            sb.append("\n\n【附件列表】\n");
+            for (Map<String, Object> att : request.getAttachments()) {
+                sb.append("- ").append(att.get("name"));
+                if (att.get("type") != null) {
+                    sb.append(" (").append(att.get("type")).append(")");
+                }
+                sb.append("\n");
+            }
+        }
+
+        return sb.toString();
+    }
+
+    /**
+     * 仅把PDF信息拼接到用户输入中（图片走多模态时使用）
+     */
+    protected String enhanceInputWithPdf(AgentRequest request, String userInput) {
+        StringBuilder sb = new StringBuilder();
+
+        if (userInput != null && !userInput.isEmpty()) {
+            sb.append(userInput);
+        }
+
+        // 添加PDF文本内容（先解析提取文本）
+        if (request.getPdfUrls() != null && !request.getPdfUrls().isEmpty()) {
+            for (int i = 0; i < request.getPdfUrls().size(); i++) {
+                String pdfUrl = request.getPdfUrls().get(i);
+                String localPath = urlToLocalPath(pdfUrl);
+                String pdfText = extractPdfText(localPath);
+
+                sb.append("\n\n【附件PDF文档").append(i + 1).append("内容】\n");
+                if (pdfText != null && !pdfText.isEmpty()) {
+                    sb.append(pdfText);
+                } else {
+                    sb.append("（PDF解析失败或为空，URL: ").append(pdfUrl).append("）");
+                }
+            }
+        }
+
+        // 添加Excel数据内容
+        if (request.getExcelUrls() != null && !request.getExcelUrls().isEmpty()) {
+            for (int i = 0; i < request.getExcelUrls().size(); i++) {
+                String excelUrl = request.getExcelUrls().get(i);
+                String localPath = urlToLocalPath(excelUrl);
+                String excelText = parseExcelText(localPath);
+
+                sb.append("\n\n【附件Excel文件").append(i + 1).append("内容】\n");
+                if (excelText != null && !excelText.isEmpty()) {
+                    sb.append(excelText);
+                } else {
+                    sb.append("（Excel解析失败或为空，URL: ").append(excelUrl).append("）");
+                }
+            }
+        }
+
+        return sb.toString();
+    }
+
+    /**
+     * URL 转换为本地文件路径
+     */
+    protected String urlToLocalPath(String url) {
+        if (url == null) return null;
+        // URL 前缀 /merchant/ai-files/ 对应本地目录 /opt/lenscabin/uploads/ai/
+        String urlPrefix = "/merchant/ai-files/";
+        String uploadDir = "/opt/lenscabin/uploads/ai/";
+
+        if (url.startsWith(urlPrefix)) {
+            return uploadDir + url.substring(urlPrefix.length());
+        }
+        // 如果是完整URL，提取文件名
+        if (url.startsWith("http")) {
+            int lastSlash = url.lastIndexOf('/');
+            if (lastSlash >= 0) {
+                return uploadDir + url.substring(lastSlash + 1);
+            }
+        }
+        return url;
+    }
+
+    /**
+     * 提取 PDF 文本
+     */
+    protected String extractPdfText(String localPath) {
+        if (mediaParseService == null || localPath == null) {
+            return "";
+        }
+        try {
+            return mediaParseService.extractPdfText(localPath, 8000);
+        } catch (Exception e) {
+            log.error("PDF文本提取异常: {}", localPath, e);
+            return "[PDF解析异常: " + e.getMessage() + "]";
+        }
+    }
+
+    /**
+     * 解析 Excel 文本
+     */
+    protected String parseExcelText(String localPath) {
+        if (mediaParseService == null || localPath == null) {
+            return "";
+        }
+        try {
+            return mediaParseService.parseExcelToText(localPath, 100, 20);
+        } catch (Exception e) {
+            log.error("Excel解析异常: {}", localPath, e);
+            return "[Excel解析异常: " + e.getMessage() + "]";
         }
     }
 

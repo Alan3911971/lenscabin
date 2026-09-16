@@ -1,18 +1,181 @@
+// pages/index/index.js
+var app = getApp();
+
 Page({
-  data: { storeName: "LensCabin", banners: [], categories: [], products: [] },
+  data: {
+    storeName: "LensCabin",
+    banners: [],
+    brands: [
+      'Ray-Ban', 'Oakley', 'Prada', 'Gucci', 'Dior',
+      'Gentle Monster', 'Warby Parker', 'Moscot', 'Lindberg', 'Mykita'
+    ],
+    categories: [
+      { id: 1, name: '光学镜架', count: 246, image: 'https://images.unsplash.com/photo-1591076482161-42ce6da69f67?w=400&q=80&auto=format&fit=crop' },
+      { id: 2, name: '太阳镜', count: 183, image: 'https://images.unsplash.com/photo-1508296695146-257a814070b4?w=400&q=80&auto=format&fit=crop' },
+      { id: 3, name: '蓝光防护', count: 97, image: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop' },
+      { id: 4, name: '儿童眼镜', count: 64, image: 'https://images.unsplash.com/photo-1615485290382-441e4d049cb5?w=400&q=80&auto=format&fit=crop' }
+    ],
+    hotProducts: [],
+    features: [
+      { icon: '🔍', title: '专业验光合作', desc: '与全国200+家专业验光机构合作' },
+      { icon: '🚚', title: '免费配送', desc: '全场免运费，30天无理由退换' },
+      { icon: '🛡️', title: '正品保障', desc: '品牌直供正品，附赠两年质保' }
+    ],
+    reviews: [
+      {
+        name: '陈小雅',
+        product: 'Classic Round',
+        text: 'AI试戴功能太方便了！试了好几款最后选了个完全没想到的风格，收到实物比预览效果还要好。',
+        avatar: 'https://images.unsplash.com/photo-1605993439219-9d09d2020fa5?w=80&q=80&auto=format&fit=crop'
+      },
+      {
+        name: '张明远',
+        product: 'Blue Light Shield',
+        text: '第二次在LensCabin买了，品质一如既往的好。这次选了蓝光防护镜，办公一整天眼睛舒服多了。',
+        avatar: 'https://images.unsplash.com/photo-1599661046289-e31897846e41?w=80&q=80&auto=format&fit=crop'
+      },
+      {
+        name: '李安妮',
+        product: 'Aviator Sunglasses',
+        text: '从下单到收到货不到48小时，包装非常精美，还有手写感谢卡。这个体验比线下配镜还要好。',
+        avatar: 'https://images.unsplash.com/photo-1595853035070-59a39fe84de3?w=80&q=80&auto=format&fit=crop'
+      }
+    ]
+  },
+
   onLoad() {
-    var app = getApp();
+    this.loadHotProducts();
+  },
+
+  onShow() {
+    // 页面显示时刷新购物车数量
+    this.updateCartCount();
+  },
+
+  // 加载热门商品
+  loadHotProducts() {
+    var that = this;
     wx.request({
-      url: app.globalData.siteBase + "/api/v1/products?page=0&size=20",
-      success: (res) => {
-        if (res.data && res.data.products) {
-          this.setData({ products: res.data.products.map(p => ({
-            id: p.id, name: p.name, mainImage: p.mainImage,
-            price: p.price || p.retailPrice
-          })) });
+      url: app.globalData.apiBase + '/glasses/frames?page=1&limit=4',
+      success: function(res) {
+        if (res.data && res.data.items) {
+          var products = res.data.items.map(function(p, index) {
+            var tags = ['新品', '热卖', '', '新品'];
+            var brands = ['Ray-Ban', 'Oakley', 'Gentle Monster', 'Dior'];
+            var colors = [
+              ['#1a1a1a', '#8b7355', '#c0c0c0'],
+              ['#1a1a1a', '#2c3e50'],
+              ['#8b4513', '#1a1a1a', '#d4a574'],
+              ['#c0c0c0', '#1a1a1a']
+            ];
+            var mainImage = p.main_image || '';
+            // 将相对路径转换为完整的URL
+            if (mainImage && mainImage.indexOf('http') !== 0) {
+              mainImage = 'https://lenscabin.com' + mainImage;
+            }
+            return {
+              id: p.id,
+              name: p.name,
+              brand: brands[index] || 'LensCabin',
+              mainImage: mainImage,
+              price: p.price ? Number(p.price).toFixed(0) : (p.retailPrice ? Number(p.retailPrice).toFixed(0) : '0'),
+              originalPrice: p.original_price ? Number(p.original_price).toFixed(0) : (p.marketPrice ? Number(p.marketPrice).toFixed(0) : null),
+              tag: tags[index] || '',
+              colors: colors[index] || ['#1a1a1a']
+            };
+          });
+          that.setData({ hotProducts: products });
         }
+      },
+      fail: function() {
+        // 加载失败时使用默认数据
+        that.setData({
+          hotProducts: [
+            { id: 1, name: '经典圆形金属镜框', brand: 'Ray-Ban', mainImage: '', price: '1280', originalPrice: '1680', tag: '新品', colors: ['#1a1a1a', '#8b7355', '#c0c0c0'] },
+            { id: 2, name: '飞行员偏光太阳镜', brand: 'Oakley', mainImage: '', price: '1650', originalPrice: null, tag: '热卖', colors: ['#1a1a1a', '#2c3e50'] },
+            { id: 3, name: '猫眼醋酸板材镜框', brand: 'Gentle Monster', mainImage: '', price: '2150', originalPrice: null, tag: '', colors: ['#8b4513', '#1a1a1a', '#d4a574'] },
+            { id: 4, name: '方框钛金属光学镜', brand: 'Dior', mainImage: '', price: '3280', originalPrice: '3880', tag: '新品', colors: ['#c0c0c0', '#1a1a1a'] }
+          ]
+        });
       }
     });
   },
-  goCategory(e) { wx.navigateTo({ url: "/pages/products/products?categoryId=" + e.currentTarget.dataset.id }); }
+
+  // 更新购物车数量
+  updateCartCount() {
+    var cart = wx.getStorageSync('cart') || [];
+    var count = 0;
+    for (var i = 0; i < cart.length; i++) {
+      count += cart[i].quantity || 1;
+    }
+    app.globalData.cartCount = count;
+  },
+
+  // 跳转到搜索页
+  goSearch() {
+    wx.navigateTo({ url: '/pages/products/products' });
+  },
+
+  // 跳转到商品列表
+  goProducts() {
+    wx.switchTab({ url: '/pages/products/products' });
+  },
+
+  // 跳转到分类商品
+  goCategory(e) {
+    var id = e.currentTarget.dataset.id;
+    wx.navigateTo({ url: '/pages/products/products?categoryId=' + id });
+  },
+
+  // 跳转到商品详情
+  goDetail(e) {
+    var id = e.currentTarget.dataset.id;
+    wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
+  },
+
+  // 跳转到AI试戴
+  goTryon() {
+    wx.switchTab({ url: '/pages/tryon/tryon' });
+  },
+
+  // 带商品跳转到AI试戴
+  goTryonWithProduct(e) {
+    var id = e.currentTarget.dataset.id;
+    wx.navigateTo({ url: '/pages/tryon/tryon?productId=' + id });
+  },
+
+  // 加入购物车
+  addToCart(e) {
+    var id = e.currentTarget.dataset.id;
+    var product = this.data.hotProducts.find(function(p) { return p.id == id; });
+    if (!product) {
+      wx.showToast({ title: '商品信息错误', icon: 'none' });
+      return;
+    }
+
+    var cart = wx.getStorageSync('cart') || [];
+    var idx = cart.findIndex(function(i) { return i.id == id; });
+    if (idx >= 0) {
+      cart[idx].quantity += 1;
+    } else {
+      cart.push({
+        id: product.id,
+        name: product.name,
+        price: Number(product.price),
+        image: product.mainImage,
+        quantity: 1
+      });
+    }
+    wx.setStorageSync('cart', cart);
+    this.updateCartCount();
+    wx.showToast({ title: '已加入购物车', icon: 'success' });
+  },
+
+  // 分享
+  onShareAppMessage() {
+    return {
+      title: 'LensCabin 试镜舱 - 精选眼镜商城',
+      path: '/pages/index/index'
+    };
+  }
 });

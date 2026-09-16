@@ -1221,3 +1221,24 @@ P最新2 【Edit工具修改layout.html失败】多次使用Edit工具修改layo
 根因：可能是文件编码或缩进空格问题导致字符串匹配失败。
 修复：改用PowerShell的IndexOf定位+Substring插入方式，成功添加菜单。
 代码位置：mod-merchant/templates/merchant/layout.html
+
+------------------------------------------------------------
+P69 【商家数据大屏侧边栏文字看不见】商家数据大屏页面侧边栏只有图标没有文字，检查发现文字元素存在且display正常，但颜色为rgb(10,10,10)深黑色，与深色背景融为一体。
+根因：商家数据大屏模板复制自门店大屏，深色主题与layout.html侧边栏默认浅色文字样式冲突，侧边栏背景被覆盖为深色但文字颜色仍为默认深色。
+修复：在merchant-board-fullscreen.html的style部分添加CSS覆盖，将.admin-sidebar/.merchant-sidebar背景设为rgb(10,22,40)，文字颜色设为rgb(200,214,229)。
+代码位置：mod-merchant/templates/merchant/merchant-board-fullscreen.html
+
+P70 【采购记录页面500模板解析错误】/merchant/purchases返回500，日志显示"Error resolving template [merchant/purchases]"。
+根因：Controller返回"merchant/purchases"，但mod-merchant模块的Thymeleaf模板前缀已包含"merchant/"，实际模板路径应为"purchases"。参考同模块其他Controller（如storePricing返回"quota/store-pricing"），不需要加"merchant/"前缀。
+修复：将MerchantQuotaController.purchases()方法的返回值从"merchant/purchases"改为"purchases"。
+代码位置：mod-merchant/controller/MerchantQuotaController.java
+
+P71 【mod-ai-agent编译错误：getCategory方法@Override注解失败】MarketingBaseAgent.java第151行getCategory()方法编译报错"方法不是抽象的，必须重写超类的方法"。
+根因：AgentPlugin接口中没有定义getCategory()方法，但MarketingBaseAgent中使用了@Override注解重写该方法。
+修复：在AgentPlugin接口中添加default String getCategory()方法，返回"通用"，这样所有实现类可以选择是否重写。
+代码位置：mod-ai-agent/core/AgentPlugin.java
+
+P72 【scp上传jar包反复损坏】多次部署遇到jar包损坏，错误"Zip 'Local File Header Record' not found at position 479868"和ClassNotFoundException: MerchantApplication。
+根因：scp上传大文件（约92MB）时可能因网络波动导致文件损坏。即使上传成功，ZIP结构也可能被破坏。
+修复：必须先systemctl stop服务，rm删除旧jar，再scp上传，上传后用unzip -t验证ZIP完整性，确认大小一致且ZIP OK后再启动服务。不要在服务运行时覆盖jar文件。
+代码位置：部署流程

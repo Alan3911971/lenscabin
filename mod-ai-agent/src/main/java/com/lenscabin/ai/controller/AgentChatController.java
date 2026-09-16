@@ -6,6 +6,7 @@ import com.lenscabin.ai.core.AgentRouter;
 import com.lenscabin.ai.core.AgentPlugin;
 import com.lenscabin.ai.core.AgentPluginRegistry;
 import com.lenscabin.ai.core.ChatMessage;
+import com.lenscabin.ai.service.DraftService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
@@ -33,11 +34,14 @@ public class AgentChatController {
 
     private final AgentRouter agentRouter;
     private final AgentPluginRegistry pluginRegistry;
+    private final DraftService draftService;
 
     @Autowired
-    public AgentChatController(AgentRouter agentRouter, AgentPluginRegistry pluginRegistry) {
+    public AgentChatController(AgentRouter agentRouter, AgentPluginRegistry pluginRegistry,
+                                DraftService draftService) {
         this.agentRouter = agentRouter;
         this.pluginRegistry = pluginRegistry;
+        this.draftService = draftService;
     }
 
     /**
@@ -109,6 +113,46 @@ public class AgentChatController {
             agentRequest.setHistory(history);
             agentRequest.setMaxTokens(maxTokens);
 
+            // 解析图片URL
+            Object imageUrlsObj = requestBody.get("imageUrls");
+            if (imageUrlsObj instanceof List) {
+                for (Object url : (List<?>) imageUrlsObj) {
+                    if (url != null) {
+                        agentRequest.getImageUrls().add(url.toString());
+                    }
+                }
+            }
+
+            // 解析PDF URL
+            Object pdfUrlsObj = requestBody.get("pdfUrls");
+            if (pdfUrlsObj instanceof List) {
+                for (Object url : (List<?>) pdfUrlsObj) {
+                    if (url != null) {
+                        agentRequest.getPdfUrls().add(url.toString());
+                    }
+                }
+            }
+
+            // 解析Excel URL
+            Object excelUrlsObj = requestBody.get("excelUrls");
+            if (excelUrlsObj instanceof List) {
+                for (Object url : (List<?>) excelUrlsObj) {
+                    if (url != null) {
+                        agentRequest.getExcelUrls().add(url.toString());
+                    }
+                }
+            }
+
+            // 解析附件信息
+            Object attachmentsObj = requestBody.get("attachments");
+            if (attachmentsObj instanceof List) {
+                for (Object item : (List<?>) attachmentsObj) {
+                    if (item instanceof Map) {
+                        agentRequest.getAttachments().add((Map<String, Object>) item);
+                    }
+                }
+            }
+
             // 路由执行
             AgentResponse response = agentRouter.route(agentRequest);
 
@@ -159,6 +203,63 @@ public class AgentChatController {
         result.put("agents", agents);
         result.put("total", agents.size());
         return ResponseEntity.ok(result);
+    }
+
+    /**
+     * 审核草稿（通过/驳回）
+     */
+    @PostMapping("/drafts/audit")
+    public ResponseEntity<Map<String, Object>> auditDraft(@RequestBody Map<String, Object> requestBody,
+                                                            HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+
+        try {
+            // 获取登录态
+            HttpSession session = request.getSession();
+            Object merchantUser = session.getAttribute("merchantUser");
+            if (merchantUser == null) {
+                result.put("success", false);
+                result.put("message", "未登录，请先登录");
+                return ResponseEntity.status(401).body(result);
+            }
+
+            Long adminId = (Long) session.getAttribute("merchantUserId");
+            String adminName = (String) session.getAttribute("merchantUsername");
+
+            // 解析参数
+            String draftType = (String) requestBody.get("draftType");
+            Long draftId = requestBody.get("draftId") != null
+                    ? Long.valueOf(requestBody.get("draftId").toString()) : null;
+            String action = (String) requestBody.get("action"); // APPROVE / REJECT
+            String remark = (String) requestBody.get("remark");
+
+            if (draftType == null || draftId == null || action == null) {
+                result.put("success", false);
+                result.put("message", "参数不完整");
+                return ResponseEntity.badRequest().body(result);
+            }
+
+            // 执行审核
+            boolean success = draftService.auditDraft(draftType, draftId, action, remark, adminId);
+
+            if (success) {
+                result.put("success", true);
+                result.put("message", "审核成功：" + ("APPROVE".equals(action) ? "已通过" : "已驳回"));
+                log.info("草稿审核成功: draftType={}, draftId={}, action={}, admin={}",
+                        draftType, draftId, action, adminName);
+            } else {
+                result.put("success", false);
+                result.put("message", "审核失败，草稿不存在或已被处理");
+            }
+
+            return ResponseEntity.ok(result);
+
+        } catch (Exception e) {
+            log.error("草稿审核接口异常", e);
+            result.put("success", false);
+            result.put("message", "系统异常: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
     }
 
     /**

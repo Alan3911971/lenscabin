@@ -1259,8 +1259,9 @@ public class MerchantStoreController {
     }
 
     // ─── 采购记录 ───
+    // 注意：原 /purchases 路径与 MerchantQuotaController.purchases() 冲突，已改为 /purchases-old
 
-    @GetMapping("/purchases")
+    @GetMapping("/purchases-old")
     public String purchases(Model model) {
         List<QuotaPurchase> list = purchaseRepo.findByFactoryIdOrderByCreatedAtDesc(
                 MerchantSessionUtils.currentFactoryId());
