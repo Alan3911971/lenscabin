@@ -73,6 +73,7 @@ public class ModelRouterService {
         this.aiCallLogRepo = aiCallLogRepo;
         this.configRepo = configRepo;
         this.httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(30))
                 .build();
     }
@@ -291,6 +292,8 @@ public class ModelRouterService {
 
         // 构建请求体
         String requestBody = buildRequestBody(messages, maxTokens);
+        log.info("OmniRoute请求: url={}, model={}, bodySize={}bytes",
+                getApiUrl(), getModel(), requestBody.length());
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(getApiUrl()))
@@ -300,16 +303,34 @@ public class ModelRouterService {
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                 .build();
 
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        // 最多重试5次，指数退避（2s, 4s, 8s, 16s）
+        Exception lastException = null;
+        int maxAttempts = 5;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
-        if (response.statusCode() == 200) {
-            return extractContent(response.body());
-        } else {
-            log.error("OmniRoute API返回错误: status={}, body={}", response.statusCode(),
-                    abbrev(response.body(), 200));
-            throw new RuntimeException("OmniRoute API HTTP " + response.statusCode() + ": "
-                    + abbrev(response.body(), 200));
+                if (response.statusCode() == 200) {
+                    log.info("OmniRoute API调用成功, attempt={}", attempt);
+                    return extractContent(response.body());
+                } else {
+                    log.error("OmniRoute API返回错误: attempt={}, status={}, body={}",
+                            attempt, response.statusCode(), abbrev(response.body(), 200));
+                    throw new RuntimeException("OmniRoute API HTTP " + response.statusCode() + ": "
+                            + abbrev(response.body(), 200));
+                }
+            } catch (Exception e) {
+                lastException = e;
+                log.warn("OmniRoute API调用失败(attempt={}/{}): {}", attempt, maxAttempts, e.getMessage());
+                if (attempt < maxAttempts) {
+                    // 指数退避：2s, 4s, 8s, 16s
+                    long waitMs = (long) Math.pow(2, attempt) * 1000;
+                    log.info("等待{}ms后重试...", waitMs);
+                    Thread.sleep(waitMs);
+                }
+            }
         }
+        throw lastException;
     }
 
     /**

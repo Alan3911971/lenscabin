@@ -1,9 +1,39 @@
 <!--pages/tryon/tryon.wxml-->
 <view class="page">
-  <!-- 头部 -->
-  <view class="header">
-    <text class="header-title">✨ AI 智能试戴</text>
-    <text class="header-sub">上传自拍，即时预览佩戴效果</text>
+  <!-- 头部 - 网页版风格（只在没有上传照片时显示） -->
+  <view class="header web-style" wx:if="{{!photoUrl}}">
+    <text class="header-atelier">— ATELIER · 试戴工作室 —</text>
+    <text class="header-title">找到属于你的<text class="highlight">那一副</text></text>
+    <text class="header-sub">上传一张正面照片，AI 识别你的脸型，从设计师眼镜库智能匹配最适合的眼镜类型</text>
+    
+    <!-- 三个步骤指示 -->
+    <view class="steps-indicator web-style" wx:if="{{!directTryon}}">
+      <view class="step-item {{currentStep >= 1 ? 'active' : ''}}">
+        <text class="step-num">I.</text>
+        <text class="step-text">上传照片</text>
+      </view>
+      <view class="step-item {{currentStep >= 2 ? 'active' : ''}}">
+        <text class="step-num">II.</text>
+        <text class="step-text">AI 识别脸型</text>
+      </view>
+      <view class="step-item {{currentStep >= 3 ? 'active' : ''}}">
+        <text class="step-num">III.</text>
+        <text class="step-text">分类推荐眼镜</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 直接试戴模式：显示商品信息 -->
+  <view class="direct-product-card" wx:if="{{directTryon && productInfo}}">
+    <image src="{{productInfo.image}}" mode="aspectFit" class="direct-product-image"></image>
+    <view class="direct-product-info">
+      <text class="direct-product-brand">{{productInfo.brand}}</text>
+      <text class="direct-product-name">{{productInfo.name}}</text>
+      <text class="direct-product-price">¥{{productInfo.price}}</text>
+    </view>
+    <view class="direct-product-tag">
+      <text>当前试戴商品</text>
+    </view>
   </view>
 
   <!-- 剩余次数 -->
@@ -13,121 +43,249 @@
     <view class="quota-btn" bindtap="goRecharge">充值</view>
   </view>
 
-  <!-- 步骤1：上传照片 -->
-  <view class="section" wx:if="{{!photoUrl}}">
-    <view class="step-indicator">
-      <view class="step active"><text>1</text></view>
-      <view class="step-line"></view>
-      <view class="step"><text>2</text></view>
-      <view class="step-line"></view>
-      <view class="step"><text>3</text></view>
+  <!-- 摄像头预览界面 -->
+  <view class="camera-container" wx:if="{{showCamera}}">
+    <camera device-position="front" flash="off" class="camera-preview"></camera>
+    
+    <!-- 倒计时显示 -->
+    <view class="countdown-overlay" wx:if="{{countdown > 0}}">
+      <text class="countdown-number">{{countdown}}</text>
+      <text class="countdown-text">保持微笑，即将拍照...</text>
     </view>
-    <text class="step-text">上传照片 → 分析脸型 → 选择镜框试戴</text>
-
-    <view class="upload-area" bindtap="chooseImage">
-      <view class="upload-box">
-        <text class="upload-icon">📷</text>
-        <text class="upload-text">上传你的照片</text>
-        <text class="upload-hint">正面、光线充足的照片效果最佳</text>
-        <view class="upload-btn">选择照片</view>
+    
+    <!-- 摄像头操作按钮 - 开始拍照在中间 -->
+    <view class="camera-capture-center">
+      <view class="camera-btn capture {{isCounting ? 'disabled' : ''}}" bindtap="startCountdown">
+        <text wx:if="{{!isCounting}}">📷 开始拍照</text>
+        <text wx:else>倒计时中...</text>
       </view>
     </view>
 
-    <!-- 试戴技巧 -->
-    <view class="tips-section">
-      <text class="tips-title">💡 试戴小技巧</text>
-      <view class="tip-item">
-        <text class="tip-num">1</text>
-        <text class="tip-text">选择正面、清晰的照片</text>
+    <!-- 下面的两个按钮左右各一个 -->
+    <view class="camera-bottom-actions">
+      <view class="camera-btn close" bindtap="closeCamera">
+        <text>✕ 关闭</text>
       </view>
-      <view class="tip-item">
-        <text class="tip-num">2</text>
-        <text class="tip-text">光线充足，避免阴影遮挡面部</text>
+      <view class="camera-btn album" bindtap="chooseFromAlbum">
+        <text>🖼️ 相册</text>
       </view>
-      <view class="tip-item">
-        <text class="tip-num">3</text>
-        <text class="tip-text">头发不要遮挡眉毛和眼睛</text>
-      </view>
+    </view>
+    
+    <!-- 提示文字 -->
+    <view class="camera-tip">
+      <text>点击"开始拍照"倒计时5秒自动拍摄，或从相册选择照片</text>
     </view>
   </view>
 
-  <!-- 步骤2：照片预览 + 脸型分析 -->
-  <view wx:if="{{photoUrl}}" class="section">
-    <view class="photo-wrapper">
-      <image src="{{photoUrl}}" mode="aspectFill" class="photo-preview"></image>
-      <view wx:if="{{analyzing}}" class="analyzing-overlay">
-        <view class="spinner"></view>
-        <text class="analyzing-text">正在分析脸型...</text>
-      </view>
-    </view>
-
-    <!-- 重新上传 -->
-    <view class="retake-btn" bindtap="retake">
-      <text>🔄 重新上传照片</text>
-    </view>
-
-    <!-- 脸型分析结果 -->
-    <view wx:if="{{faceResult}}" class="face-result">
-      <view class="face-header">
-        <text class="face-icon">👤</text>
-        <view class="face-info">
-          <text class="face-label">{{faceResult.faceName}} ({{faceResult.faceShape}})</text>
-          <text class="face-match">匹配度 {{faceResult.confidence}}%</text>
+  <!-- 步骤1：试戴舞台 -->
+  <view class="section" wx:if="{{!photoUrl && !showCamera}}">
+    <!-- 试戴舞台 - 网页版风格 -->
+    <view class="tryon-stage-box">
+      <!-- 舞台头部 -->
+      <view class="stage-box-header">
+        <text class="stage-box-title">🎭 试戴舞台</text>
+        <view class="stage-box-actions">
+          <view class="stage-box-btn active">脸部</view>
+          <view class="stage-box-btn">适屏</view>
         </view>
       </view>
-      <text class="face-advice">{{faceResult.advice}}</text>
+      
+      <!-- 舞台内容 -->
+      <view class="stage-box-content">
+        <!-- 上传照片提示区域 -->
+        <view class="stage-upload-area">
+          <view class="stage-upload-placeholder">
+            <text class="upload-placeholder-icon">📷</text>
+            <text class="upload-placeholder-text">点击下方按钮拍照或选择照片</text>
+          </view>
+        </view>
+        
+        <!-- 选择试戴参数 - 白色卡片（重叠在上传区域上面） -->
+        <view class="tryon-params-card overlap" wx:if="{{!directTryon}}">
+          <text class="params-card-title">选择试戴参数</text>
+          
+          <!-- 性别 -->
+          <view class="param-group-card">
+            <text class="param-label-card">性别</text>
+            <view class="param-options-card">
+              <view class="param-option-card {{tryonParams.gender === 'male' ? 'active' : ''}}" bindtap="setParam" data-param="gender" data-value="male">男</view>
+              <view class="param-option-card {{tryonParams.gender === 'female' ? 'active' : ''}}" bindtap="setParam" data-param="gender" data-value="female">女</view>
+            </view>
+          </view>
+          
+          <!-- 年龄段 -->
+          <view class="param-group-card">
+            <text class="param-label-card">年龄段</text>
+            <view class="param-options-card">
+              <view class="param-option-card {{tryonParams.age === 'child' ? 'active' : ''}}" bindtap="setParam" data-param="age" data-value="child">儿童</view>
+              <view class="param-option-card {{tryonParams.age === 'young' ? 'active' : ''}}" bindtap="setParam" data-param="age" data-value="young">青年</view>
+              <view class="param-option-card {{tryonParams.age === 'middle' ? 'active' : ''}}" bindtap="setParam" data-param="age" data-value="middle">中年</view>
+              <view class="param-option-card {{tryonParams.age === 'old' ? 'active' : ''}}" bindtap="setParam" data-param="age" data-value="old">老年</view>
+            </view>
+          </view>
+          
+          <!-- 眼镜类型 -->
+          <view class="param-group-card">
+            <text class="param-label-card">眼镜类型</text>
+            <view class="param-options-card">
+              <view class="param-option-card {{tryonParams.glassesType === 'myopia' ? 'active' : ''}}" bindtap="setParam" data-param="glassesType" data-value="myopia">近视镜</view>
+              <view class="param-option-card {{tryonParams.glassesType === 'sunglasses' ? 'active' : ''}}" bindtap="setParam" data-param="glassesType" data-value="sunglasses">太阳镜</view>
+              <view class="param-option-card {{tryonParams.glassesType === 'swimming' ? 'active' : ''}}" bindtap="setParam" data-param="glassesType" data-value="swimming">泳镜</view>
+              <view class="param-option-card {{tryonParams.glassesType === 'kids' ? 'active' : ''}}" bindtap="setParam" data-param="glassesType" data-value="kids">儿童镜</view>
+            </view>
+          </view>
+        </view>
+      </view>
+      
+      <!-- 舞台底部 - 拍照试戴按钮 -->
+      <view class="stage-box-footer">
+        <view class="stage-capture-btn" bindtap="startTryonWithParams">
+          <text class="capture-btn-icon">📷</text>
+          <text class="capture-btn-text">拍照试戴</text>
+        </view>
+        <text class="stage-footer-tip">右侧选择眼镜试戴 →</text>
+      </view>
+    </view>
+
+    <!-- 试戴技巧 - 简化版 -->
+    <view class="tips-section" style="margin: 16rpx 20rpx; padding: 16rpx 20rpx;">
+      <text class="tips-title" style="font-size: 22rpx;">💡 拍照小贴士</text>
+      <view class="tip-item" style="margin-top: 8rpx;">
+        <text class="tip-text" style="font-size: 22rpx;">正面免冠、摘掉眼镜，面部占画面 60% 以上</text>
+      </view>
     </view>
   </view>
 
-  <!-- 步骤3：推荐镜框 -->
-  <view wx:if="{{frames.length > 0}}" class="section">
+  <!-- 步骤2：脸型分析 + 试戴舞台（网页版风格） -->
+  <view wx:if="{{photoUrl}}" class="tryon-stage-section">
+    <!-- 综合指数得分（试戴后显示） -->
+    <view wx:if="{{tryonScore}}" class="tryon-score-section top">
+      <view class="score-header">
+        <text class="score-label">综合匹配指数</text>
+        <view class="score-circle">
+          <text class="score-number">{{tryonScore}}</text>
+          <text class="score-unit">分</text>
+        </view>
+      </view>
+      <view class="score-level">
+        <text class="level-text">{{tryonScore >= 90 ? '非常适合' : tryonScore >= 75 ? '适合' : tryonScore >= 60 ? '一般' : '不太适合'}}</text>
+      </view>
+      <view class="score-bars">
+        <view class="score-bar-item">
+          <text class="bar-label">脸型匹配</text>
+          <view class="bar-bg">
+            <view class="bar-fill" style="width: {{faceMatchScore}}%"></view>
+          </view>
+          <text class="bar-value">{{faceMatchScore}}%</text>
+        </view>
+        <view class="score-bar-item">
+          <text class="bar-label">风格协调</text>
+          <view class="bar-bg">
+            <view class="bar-fill" style="width: {{styleMatchScore}}%"></view>
+          </view>
+          <text class="bar-value">{{styleMatchScore}}%</text>
+        </view>
+        <view class="score-bar-item">
+          <text class="bar-label">佩戴舒适</text>
+          <view class="bar-bg">
+            <view class="bar-fill" style="width: {{comfortScore}}%"></view>
+          </view>
+          <text class="bar-value">{{comfortScore}}%</text>
+        </view>
+      </view>
+    </view>
+    
+    <!-- 脸型分析结果（始终显示，包含明星同款、热门数据等） -->
+    <view wx:if="{{faceResult && faceResult.faceShape !== 'direct'}}" class="face-result-web">
+      <!-- 左侧：推荐镜框类型 -->
+      <view class="face-left">
+        <text class="face-frame-type">{{faceResult.recommendTypeShort || '方形镜框'}}</text>
+        <text class="face-frame-desc">适合{{faceResult.faceName}}脸型</text>
+      </view>
+      
+      <!-- 右侧：详细信息 -->
+      <view class="face-right">
+        <!-- 详细建议 -->
+        <text class="face-advice-web">{{faceResult.advice}}</text>
+        
+        <!-- 明星同款 -->
+        <view class="face-stars-web" wx:if="{{faceResult.stars}}">
+          <text class="stars-label-web">明星同款</text>
+          <text class="stars-text-web">{{faceResult.stars}}</text>
+        </view>
+        
+        <!-- 热门数据 -->
+        <view class="face-hot-web" wx:if="{{faceResult.hotData}}">
+          <text class="hot-text-web">{{faceResult.hotData}}</text>
+        </view>
+        
+        <!-- 搭配建议 -->
+        <view class="face-style-web" wx:if="{{faceResult.styleTip}}">
+          <text class="style-text-web">{{faceResult.styleTip}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 试戴舞台 -->
+    <view class="tryon-stage">
+      <view class="stage-header">
+        <text class="stage-title">🎭 试戴舞台</text>
+        <view class="stage-actions">
+          <view class="stage-btn {{viewMode==='face'?'active':''}}" bindtap="setViewMode" data-mode="face">脸部</view>
+          <view class="stage-btn {{viewMode==='full'?'active':''}}" bindtap="setViewMode" data-mode="full">适屏</view>
+        </view>
+      </view>
+      
+      <view class="stage-content">
+        <!-- 照片框 - 圈起来 -->
+        <view class="stage-photo-frame">
+          <!-- 显示试戴结果或原始照片 -->
+          <image wx:if="{{resultImage}}" src="{{resultImage}}" mode="aspectFill" class="stage-image"></image>
+          <image wx:else src="{{photoUrl}}" mode="aspectFill" class="stage-image"></image>
+          
+          <!-- 分析中遮罩 -->
+          <view wx:if="{{analyzing}}" class="analyzing-overlay">
+            <view class="spinner"></view>
+            <text class="analyzing-text">正在分析脸型...</text>
+          </view>
+          
+          <!-- 试戴中遮罩 -->
+          <view wx:if="{{submitting}}" class="analyzing-overlay">
+            <view class="spinner"></view>
+            <text class="analyzing-text">正在试戴...</text>
+          </view>
+        </view>
+        
+      </view>
+    </view>
+  </view>
+
+  <!-- 步骤3：推荐镜框列表（网页版风格，点击直接试戴） -->
+  <view wx:if="{{frames.length > 0 && !directTryon}}" class="frames-section">
     <view class="rec-header">
       <view>
-        <text class="rec-title">为你推荐</text>
-        <text class="rec-sub">根据你的脸型智能匹配</text>
+        <text class="rec-title">✨ 为你甄选</text>
+        <text class="rec-sub">根据你的脸型智能匹配，点击即可试戴</text>
       </view>
-      <text class="rec-count">{{recommendationCount}} 款适合</text>
+      <text class="rec-count">{{recommendationCount}} 款眼镜</text>
     </view>
 
-    <scroll-view scroll-x class="frame-scroll" enhanced show-scrollbar="{{false}}">
-      <view class="frame-inner">
-        <view wx:for="{{frames}}" wx:key="id" class="frame-card {{item.id===selectedFrame?'selected':''}} {{submitted[item.id]?'done':''}}" data-id="{{item.id}}" bindtap="selectFrame">
-          <view class="frame-img">
-            <image wx:if="{{item.image}}" src="{{item.image}}" mode="aspectFit"></image>
-            <text wx:else class="frame-placeholder">LC</text>
-          </view>
-          <view class="frame-info">
-            <text class="frame-name">{{item.name}}</text>
-            <text class="frame-shape">{{item.shape || ''}}</text>
-            <text wx:if="{{item.score}}" class="frame-score">匹配 {{item.score}}%</text>
-            <text wx:if="{{submitted[item.id]}}" class="frame-done">✓ 已试戴</text>
-          </view>
+    <view class="frames-grid">
+      <view wx:for="{{frames}}" wx:key="id" class="frame-item {{item.id===selectedFrame?'active':''}}" data-id="{{item.id}}" bindtap="tryonFrame">
+        <view class="frame-item-img">
+          <image wx:if="{{item.image}}" src="{{item.image}}" mode="aspectFit"></image>
+          <text wx:else class="frame-placeholder">LC</text>
+          <view wx:if="{{item.id===selectedFrame}}" class="frame-item-badge">✓ 试戴中</view>
         </view>
-      </view>
-    </scroll-view>
-  </view>
-
-  <!-- 试戴按钮 -->
-  <view wx:if="{{photoUrl && selectedFrame && !submitted[selectedFrame]}}" class="submit-section">
-    <view class="btn-primary {{submitting ? 'disabled' : ''}}" bindtap="submitTryon">
-      <text wx:if="{{!submitting}}">✨ 试戴这副</text>
-      <text wx:if="{{submitting}}">处理中...</text>
-    </view>
-  </view>
-
-  <!-- 结果弹窗 -->
-  <view wx:if="{{resultImage}}" class="result-overlay" bindtap="clearResult">
-    <view class="result-card" catchtap="">
-      <text class="result-label">✨ 试戴效果</text>
-      <image src="{{resultImage}}" mode="aspectFit" class="result-img"></image>
-      <view class="result-actions">
-        <view class="btn-secondary" bindtap="saveResult">💾 保存图片</view>
-        <view class="btn-secondary" bindtap="clearResult">试戴另一副</view>
-      </view>
-      <view class="result-buy" wx:if="{{selectedFrameProduct}}">
-        <text class="buy-name">{{selectedFrameProduct.name}}</text>
-        <text class="buy-price">¥{{selectedFrameProduct.price}}</text>
-        <view class="buy-btn" bindtap="goBuy">立即购买</view>
+        <view class="frame-item-info">
+          <text class="frame-item-name">{{item.name}}</text>
+          <text class="frame-item-shape">{{item.shape || ''}}</text>
+          <view class="frame-item-bottom">
+            <text wx:if="{{item.score}}" class="frame-item-score">匹配 {{item.score}}%</text>
+            <text class="frame-item-price">¥{{item.price || ''}}</text>
+          </view>
+          <view class="tryon-this-btn">✨ 试戴这款</view>
+        </view>
       </view>
     </view>
   </view>

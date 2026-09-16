@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>内容生产流水线 - AI 工作台</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; min-height: 100vh; }
+
+        .topbar { height: 56px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; display: flex; align-items: center; padding: 0 24px; }
+        .topbar a { color: #fff; text-decoration: none; margin-right: 16px; opacity: 0.9; }
+        .topbar h1 { font-size: 18px; font-weight: 600; margin: 0; flex: 1; }
+
+        .container { max-width: 1200px; margin: 24px auto; padding: 0 20px; }
+
+        .card { background: #fff; border-radius: 12px; padding: 24px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+
+        .mode-selector { display: flex; gap: 16px; margin: 16px 0; }
+        .mode-card { flex: 1; padding: 20px; border: 2px solid #e8e8e8; border-radius: 10px; cursor: pointer; transition: all 0.2s; }
+        .mode-card:hover { border-color: #667eea; }
+        .mode-card.active { border-color: #667eea; background: #f0f2ff; }
+        .mode-card .mode-icon { font-size: 32px; margin-bottom: 8px; }
+        .mode-card .mode-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+        .mode-card .mode-desc { font-size: 12px; color: #999; }
+
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #333; }
+        .form-group textarea { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; resize: vertical; min-height: 100px; }
+        .form-group textarea:focus { outline: none; border-color: #667eea; }
+
+        .btn { padding: 10px 24px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .btn-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; }
+        .btn-primary:hover { opacity: 0.9; }
+        .btn-success { background: #52c41a; color: #fff; }
+        .btn-danger { background: #ff4d4f; color: #fff; }
+        .btn-default { background: #f0f0f0; color: #333; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .task-item { padding: 16px; border: 1px solid #e8e8e8; border-radius: 10px; margin-bottom: 12px; cursor: pointer; transition: all 0.2s; }
+        .task-item:hover { border-color: #667eea; box-shadow: 0 2px 8px rgba(102,126,234,0.1); }
+        .task-item .task-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+        .task-item .task-meta { display: flex; gap: 16px; font-size: 12px; color: #999; }
+        .task-item .task-status { padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+
+        .status-PENDING { background: #f0f0f0; color: #666; }
+        .status-RUNNING { background: #e6f7ff; color: #1890ff; }
+        .status-REVIEW { background: #fff7e6; color: #fa8c16; }
+        .status-COMPLETED { background: #f6ffed; color: #52c41a; }
+        .status-FAILED { background: #fff1f0; color: #ff4d4f; }
+        .status-PUBLISHED { background: #f0f5ff; color: #2f54eb; }
+
+        .step-timeline { display: flex; align-items: center; margin: 20px 0; }
+        .step-node { flex: 1; text-align: center; position: relative; }
+        .step-node .step-icon { width: 40px; height: 40px; border-radius: 50%; background: #f0f0f0; color: #999; display: flex; align-items: center; justify-content: center; margin: 0 auto 8px; font-size: 16px; }
+        .step-node.done .step-icon { background: #52c41a; color: #fff; }
+        .step-node.current .step-icon { background: #667eea; color: #fff; animation: pulse 1.5s infinite; }
+        .step-node.review .step-icon { background: #fa8c16; color: #fff; }
+        .step-node .step-name { font-size: 12px; color: #666; }
+        .step-node.current .step-name { color: #667eea; font-weight: 600; }
+        .step-connector { flex: 0.5; height: 2px; background: #e8e8e8; margin-top: -20px; }
+        .step-connector.done { background: #52c41a; }
+
+        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+
+        .content-box { background: #fafafa; border: 1px solid #e8e8e8; border-radius: 8px; padding: 16px; margin: 12px 0; white-space: pre-wrap; font-size: 14px; line-height: 1.8; max-height: 400px; overflow-y: auto; }
+
+        .action-bar { display: flex; gap: 12px; margin-top: 16px; }
+
+        .empty-state { text-align: center; padding: 60px 20px; color: #999; }
+        .empty-state i { font-size: 64px; margin-bottom: 16px; opacity: 0.3; }
+
+        .loading { text-align: center; padding: 40px; color: #667eea; }
+        .loading i { font-size: 32px; animation: spin 1s linear infinite; }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <a href="/merchant/ai/workbench"><i class="fas fa-arrow-left"></i> 返回工作台</a>
+        <h1><i class="fas fa-stream"></i> 内容生产流水线</h1>
+    </div>
+
+    <div class="container">
+        <!-- 创建任务 -->
+        <div class="card" id="createCard">
+            <h3 style="margin-bottom: 16px;"><i class="fas fa-magic"></i> 创建内容生产任务</h3>
+            <div class="form-group">
+                <label>选择生产模式</label>
+                <div class="mode-selector">
+                    <div class="mode-card active" data-mode="STEP_REVIEW" onclick="selectMode(this)">
+                        <div class="mode-icon">🔍</div>
+                        <div class="mode-title">分步审核模式</div>
+                        <div class="mode-desc">每步生成后暂停，人工审核通过后进入下一步</div>
+                    </div>
+                    <div class="mode-card" data-mode="FINAL_REVIEW" onclick="selectMode(this)">
+                        <div class="mode-icon">⚡</div>
+                        <div class="mode-title">最后审核模式</div>
+                        <div class="mode-desc">全自动跑完5步，最后统一审核发布</div>
+                    </div>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>描述您的内容需求</label>
+                <textarea id="taskTitle" placeholder="例如：新款防蓝光眼镜，适合长时间使用电脑的上班族，主打护眼和时尚"></textarea>
+            </div>
+            <div class="form-group">
+                <label><i class="fas fa-images"></i> 产品图（可选，最多5张，视频生成时作为视觉参考，让产品外观更真实）</label>
+                <div id="imagePreview" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;"></div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <input type="file" id="productImageInput" accept="image/*" multiple style="display: none;" onchange="uploadProductImages(this)">
+                    <button class="btn btn-default" type="button" onclick="document.getElementById('productImageInput').click()">
+                        <i class="fas fa-upload"></i> 上传产品图
+                    </button>
+                    <span id="imageUploadTip" style="font-size: 12px; color: #999;"></span>
+                </div>
+            </div>
+            <button class="btn btn-primary" onclick="createTask()"><i class="fas fa-rocket"></i> 开始生产</button>
+        </div>
+
+        <!-- 任务列表 -->
+        <div class="card">
+            <h3 style="margin-bottom: 16px;"><i class="fas fa-list"></i> 我的任务</h3>
+            <div id="taskList">
+                <div class="loading"><i class="fas fa-spinner"></i><p style="margin-top: 8px;">加载中...</p></div>
+            </div>
+        </div>
+
+        <!-- 任务详情（默认隐藏） -->
+        <div class="card" id="detailCard" style="display: none;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h3 id="detailTitle" style="margin: 0;"></h3>
+                <button class="btn btn-default" onclick="showList()"><i class="fas fa-list"></i> 返回列表</button>
+            </div>
+            <div id="detailContent"></div>
+        </div>
+    </div>
+
+    <script>
+        let currentMode = 'STEP_REVIEW';
+        let currentTaskId = null;
+        let currentTask = null;
+        let uploadedImages = [];
+
+        function uploadProductImages(input) {
+            const files = Array.from(input.files);
+            if (!files.length) return;
+            const tip = document.getElementById('imageUploadTip');
+            const remaining = 5 - uploadedImages.length;
+            if (files.length > remaining) {
+                alert(`最多上传5张产品图，还能上传${remaining}张`);
+                input.value = '';
+                return;
+            }
+            let done = 0;
+            files.forEach(file => {
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('storeId', '1');
+                tip.textContent = `上传中 ${file.name}...`;
+                fetch('/merchant/api/ai/upload', { method: 'POST', body: formData })
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        uploadedImages.push(data.data.url);
+                    } else {
+                        alert(`上传失败 ${file.name}: ${data.message}`);
+                    }
+                })
+                .catch(e => alert(`上传失败 ${file.name}: ${e.message}`))
+                .finally(() => {
+                    done++;
+                    if (done === files.length) {
+                        tip.textContent = '';
+                        renderImagePreview();
+                    }
+                });
+            });
+            input.value = '';
+        }
+
+        function renderImagePreview() {
+            const box = document.getElementById('imagePreview');
+            box.innerHTML = uploadedImages.map((url, i) => `
+                <div style="position: relative; width: 80px; height: 80px; border-radius: 8px; overflow: hidden; border: 1px solid #e8e8e8;">
+                    <img src="${url}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'">
+                    <span onclick="removeImage(${i})" style="position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; background: rgba(0,0,0,0.6); color: #fff; border-radius: 50%; cursor: pointer; font-size: 11px; line-height: 18px; text-align: center;">✕</span>
+                </div>
+            `).join('');
+        }
+
+        function removeImage(index) {
+            uploadedImages.splice(index, 1);
+            renderImagePreview();
+        }
+
+        function selectMode(el) {
+            document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('active'));
+            el.classList.add('active');
+            currentMode = el.dataset.mode;
+        }
+
+        function createTask() {
+            const title = document.getElementById('taskTitle').value.trim();
+            if (!title) { alert('请输入内容需求'); return; }
+
+            fetch('/merchant/api/ai/pipeline/create', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, mode: currentMode, imageUrls: uploadedImages })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    currentTaskId = data.data.taskId;
+                    document.getElementById('taskTitle').value = '';
+                    uploadedImages = [];
+                    renderImagePreview();
+                    startTask();
+                } else {
+                    alert('创建失败: ' + data.message);
+                }
+            });
+        }
+
+        function startTask() {
+            // 发起请求但不阻塞等待（即使Nginx 504，后端仍在执行）
+            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/start`, { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success && data.data) {
+                    showDetail(data.data);
+                }
+            })
+            .catch(() => {});
+            // 立即开始轮询任务状态
+            pollTask();
+        }
+
+        function pollTask() {
+            setTimeout(() => {
+                fetch(`/merchant/api/ai/pipeline/${currentTaskId}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success && data.data) {
+                        showDetail(data.data);
+                        // 执行中或待执行则继续轮询
+                        if (data.data.status === 'RUNNING' || data.data.status === 'PENDING') {
+                            pollTask();
+                        }
+                        // REVIEW（分步审核待审）或COMPLETED/FAILED则停止轮询
+                    }
+                })
+                .catch(() => pollTask());
+            }, 4000);
+        }
+
+        function nextStep() {
+            // 发起请求但不阻塞等待
+            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/next`, { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success && data.data) {
+                    showDetail(data.data);
+                }
+            })
+            .catch(() => {});
+            // 轮询任务状态
+            pollTask();
+        }
+
+        function approveStep() {
+            const note = prompt('审核意见（可选）：');
+            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/approve`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reviewNote: note })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    showDetail(data.data);
+                    // 如果还有下一步，自动执行
+                    if (data.data.status === 'PENDING' && data.data.currentStep < 5) {
+                        nextStep();
+                    }
+                } else {
+                    alert('审核失败: ' + data.message);
+                }
+            });
+        }
+
+        function rejectStep() {
+            const note = prompt('驳回原因（可选）：');
+            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/reject`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reviewNote: note })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    showDetail(data.data);
+                } else {
+                    alert('驳回失败: ' + data.message);
+                }
+            });
+        }
+
+        function publishTask() {
+            if (!confirm('确认审核通过并发布？')) return;
+            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/publish`, { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    showDetail(data.data);
+                    alert('发布成功！');
+                } else {
+                    alert('发布失败: ' + data.message);
+                }
+            });
+        }
+
+        function loadList() {
+            document.getElementById('detailCard').style.display = 'none';
+            document.getElementById('createCard').style.display = 'block';
+            fetch('/merchant/api/ai/pipeline/list')
+            .then(r => r.json())
+            .then(data => {
+                const list = document.getElementById('taskList');
+                if (!data.success || !data.data || data.data.length === 0) {
+                    list.innerHTML = '<div class="empty-state"><i class="fas fa-inbox"></i><p>暂无任务，创建一个开始生产吧</p></div>';
+                    return;
+                }
+                list.innerHTML = data.data.map(t => `
+                    <div class="task-item" onclick="openTask('${t.taskId}')">
+                        <div class="task-title">${t.title}</div>
+                        <div class="task-meta">
+                            <span><i class="fas fa-hashtag"></i> ${t.taskId}</span>
+                            <span><i class="fas fa-clock"></i> ${new Date(t.createdAt).toLocaleString()}</span>
+                            <span><i class="fas fa-cogs"></i> ${t.mode === 'STEP_REVIEW' ? '分步审核' : '最后审核'}</span>
+                            <span class="task-status status-${t.status}">${getStatusText(t.status)}</span>
+                        </div>
+                    </div>
+                `).join('');
+            });
+        }
+
+        function openTask(taskId) {
+            currentTaskId = taskId;
+            fetch(`/merchant/api/ai/pipeline/${taskId}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    showDetail(data.data);
+                }
+            });
+        }
+
+        function showList() {
+            document.getElementById('detailCard').style.display = 'none';
+            document.getElementById('createCard').style.display = 'block';
+            loadList();
+        }
+
+        function showDetail(task) {
+            currentTask = task;
+            document.getElementById('createCard').style.display = 'none';
+            document.getElementById('detailCard').style.display = 'block';
+            document.getElementById('detailTitle').textContent = task.title + ' (' + task.taskId + ')';
+
+            const steps = ['选题策划', '标题生成', '正文创作', '视频脚本', '发布优化'];
+            const stepOutputs = [task.step1Output, task.step2Output, task.step3Output, task.step4Output, task.step5Output];
+            const stepStatuses = [task.step1Status, task.step2Status, task.step3Status, task.step4Status, task.step5Status];
+
+            let html = '<div class="task-meta" style="margin-bottom: 16px;">';
+            html += `<span><i class="fas fa-cogs"></i> ${task.mode === 'STEP_REVIEW' ? '分步审核模式' : '最后审核模式'}</span>`;
+            html += `<span class="task-status status-${task.status}">${getStatusText(task.status)}</span>`;
+            html += '</div>';
+
+            // 产品图展示
+            if (task.imageUrls) {
+                const imgs = task.imageUrls.split(',').filter(u => u && u.trim());
+                if (imgs.length > 0) {
+                    html += '<div style="margin-bottom: 16px;">';
+                    html += '<div style="font-size: 13px; color: #666; margin-bottom: 8px;"><i class="fas fa-images"></i> 产品图（视频生成视觉参考）</div>';
+                    html += '<div style="display: flex; flex-wrap: wrap; gap: 8px;">';
+                    imgs.forEach(u => {
+                        html += `<img src="${u.trim()}" style="width: 90px; height: 90px; object-fit: cover; border-radius: 8px; border: 1px solid #e8e8e8;" onerror="this.style.display='none'">`;
+                    });
+                    html += '</div></div>';
+                }
+            }
+
+            // 步骤时间线
+            html += '<div class="step-timeline">';
+            for (let i = 0; i < 5; i++) {
+                const isDone = stepStatuses[i] === 'APPROVED' || stepStatuses[i] === 'AUTO_APPROVED';
+                const isCurrent = task.currentStep === i + 1 && task.status === 'REVIEW';
+                const isRunning = task.currentStep === i + 1 && task.status === 'RUNNING';
+                let cls = '';
+                if (isDone) cls = 'done';
+                else if (isCurrent) cls = 'review';
+                else if (isRunning) cls = 'current';
+
+                html += `<div class="step-node ${cls}">
+                    <div class="step-icon">${isDone ? '<i class="fas fa-check"></i>' : (i + 1)}</div>
+                    <div class="step-name">${steps[i]}</div>
+                </div>`;
+                if (i < 3) {
+                    html += `<div class="step-connector ${isDone ? 'done' : ''}"></div>`;
+                }
+            }
+            html += '</div>';
+
+            // 各步骤内容
+            for (let i = 0; i < 5; i++) {
+                if (stepOutputs[i]) {
+                    // 清理think标签后展示
+                    const cleanOutput = stepOutputs[i].replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+                    html += `<div style="margin-top: 20px;">
+                        <h5><i class="fas fa-check-circle" style="color: #52c41a;"></i> 步骤${i + 1}：${steps[i]}</h5>
+                        <div class="content-box">${cleanOutput}</div>
+                    </div>`;
+                    // 步骤1完成后，展示5个选题卡片供用户选择
+                    if (i === 0 && task.status === 'REVIEW' && task.currentStep === 1) {
+                        html += renderTopicSelector(stepOutputs[0]);
+                    }
+                    // 显示用户已选择的选题
+                    if (i === 0 && task.selectedTopic && task.step1Status === 'APPROVED') {
+                        html += `<div style="margin-top: 8px; padding: 10px 16px; background: #f6ffed; border: 1px solid #b7eb8f; border-radius: 8px; font-size: 13px;">
+                            <i class="fas fa-check-circle" style="color: #52c41a;"></i> 您已选择：<strong>${task.selectedTopic}</strong>
+                        </div>`;
+                    }
+                }
+            }
+
+            // 最终内容
+            if (task.finalContent && task.status === 'COMPLETED') {
+                html += `<div style="margin-top: 20px;">
+                    <h5><i class="fas fa-file-alt" style="color: #667eea;"></i> 最终内容（待发布）</h5>
+                    <div class="content-box">${task.finalContent}</div>
+                </div>`;
+            }
+
+            // 操作按钮
+            html += '<div class="action-bar">';
+            if (task.status === 'REVIEW') {
+                html += '<button class="btn btn-success" onclick="approveStep()"><i class="fas fa-check"></i> 审核通过</button>';
+                html += '<button class="btn btn-danger" onclick="rejectStep()"><i class="fas fa-times"></i> 驳回重写</button>';
+            }
+            if (task.status === 'PENDING' && task.currentStep > 0 && task.currentStep < 5) {
+                html += '<button class="btn btn-primary" onclick="nextStep()"><i class="fas fa-play"></i> 执行下一步</button>';
+            }
+            if (task.status === 'COMPLETED') {
+                html += '<button class="btn btn-primary" onclick="publishTask()"><i class="fas fa-paper-plane"></i> 审核通过并发布</button>';
+            }
+            if (task.status === 'PUBLISHED') {
+                html += '<span class="task-status status-PUBLISHED" style="padding: 8px 16px;"><i class="fas fa-check"></i> 已发布</span>';
+            }
+            if (task.status === 'RUNNING') {
+                html += '<span style="color: #667eea;"><i class="fas fa-spinner fa-spin"></i> AI正在生成中，请稍候...</span>';
+            }
+            html += '</div>';
+
+            document.getElementById('detailContent').innerHTML = html;
+        }
+
+        function getStatusText(status) {
+            const map = {
+                'PENDING': '待执行',
+                'RUNNING': '执行中',
+                'REVIEW': '待审核',
+                'COMPLETED': '已完成',
+                'FAILED': '失败',
+                'PUBLISHED': '已发布'
+            };
+            return map[status] || status;
+        }
+
+        // 从AI输出的选题中提取5个选题（按"选题1"等标记切分，支持：:、.｜|等多种分隔符）
+        function extractTopics(output) {
+            if (!output) return [];
+            // 移除think标签
+            const clean = output.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+            // 按"选题1："、"选题一、"、"选题1｜"、"选题1"等标记切分
+            const parts = clean.split(/选题\s*[一二三四五12345]\s*[：:、.｜|]/);
+            if (parts.length >= 2) {
+                // 去掉第一部分（可能是引言）
+                const topics = parts.slice(1).map((p, i) => {
+                    // 清理多余标记
+                    const text = p.replace(/^[#*\s]+/, '').replace(/\*\*/g, '').trim();
+                    // 截断到合理长度
+                    return { index: i + 1, title: '选题' + (i + 1), content: text.substring(0, 300) };
+                });
+                // 只保留前5个
+                return topics.slice(0, 5);
+            }
+            // 兜底：如果无法切分，返回空
+            return [];
+        }
+
+        function renderTopicSelector(output) {
+            const topics = extractTopics(output);
+            if (topics.length === 0) return '';
+            let html = '<div style="margin-top: 20px; padding: 16px; background: #f0f2ff; border: 2px solid #667eea; border-radius: 12px;">';
+            html += '<h5 style="color: #667eea; margin-bottom: 12px;"><i class="fas fa-hand-pointer"></i> 请选择一个选题继续生产</h5>';
+            html += '<div style="display: flex; flex-direction: column; gap: 10px;">';
+            topics.forEach(t => {
+                html += `<div onclick="selectTopic(${t.index}, this)" style="padding: 12px 16px; background: #fff; border: 1px solid #e8e8e8; border-radius: 8px; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.borderColor='#667eea'" onmouseout="this.style.borderColor='#e8e8e8'">
+                    <div style="font-weight: 600; color: #333; margin-bottom: 4px;"><span style="background: #667eea; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 12px; margin-right: 8px;">${t.index}</span>${t.title}</div>
+                    <div style="font-size: 13px; color: #666; line-height: 1.6;">${t.content}</div>
+                </div>`;
+            });
+            html += '</div></div>';
+            return html;
+        }
+
+        function selectTopic(index, el) {
+            // 获取步骤1输出的选题文本
+            const output = currentTask.step1Output;
+            if (!output) return;
+            const clean = output.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+            const parts = clean.split(/选题\s*[一二三四五12345]\s*[：:、.｜|]/);
+            if (parts.length < index + 1) return;
+            const selected = '选题' + index + '：' + parts[index].replace(/^[#*\s]+/, '').replace(/\*\*/g, '').trim().substring(0, 500);
+
+            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/select`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ selectedTopic: selected })
+            }).then(r => r.json()).then(data => {
+                if (data.success) {
+                    showDetail(data.data);
+                    nextStep();
+                } else {
+                    alert('选择失败: ' + data.message);
+                }
+            });
+        }
+
+        // 页面加载时获取任务列表
+        loadList();
+    </script>
+</body>
+</html>

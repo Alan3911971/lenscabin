@@ -1,0 +1,104 @@
+package com.lenscabin.common.entity;
+
+import jakarta.persistence.*;
+import lombok.Data;
+import java.time.LocalDateTime;
+
+/**
+ * AI内容生产流水线任务
+ */
+@Data
+@Entity
+@Table(name = "lc_ai_content_pipeline")
+public class ContentPipeline {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "task_id", length = 64, unique = true, nullable = false)
+    private String taskId;
+
+    @Column(name = "store_id")
+    private Long storeId;
+
+    @Column(name = "user_id")
+    private Long userId;
+
+    @Column(length = 256)
+    private String title;
+
+    @Column(length = 20)
+    private String mode = "STEP_REVIEW";
+
+    @Column(name = "current_step")
+    private Integer currentStep = 0;
+
+    @Column(length = 20)
+    private String status = "PENDING";
+
+    @Column(name = "step1_input", columnDefinition = "TEXT")
+    private String step1Input;
+    @Column(name = "step1_output", columnDefinition = "TEXT")
+    private String step1Output;
+    @Column(name = "step1_status", length = 20)
+    private String step1Status = "PENDING";
+    @Column(name = "step1_review_note", columnDefinition = "TEXT")
+    private String step1ReviewNote;
+
+    @Column(name = "selected_topic", columnDefinition = "TEXT")
+    private String selectedTopic;
+
+    @Column(name = "image_urls", columnDefinition = "TEXT")
+    private String imageUrls;
+
+    @Column(name = "step2_input", columnDefinition = "TEXT")
+    private String step2Input;
+    @Column(name = "step2_output", columnDefinition = "TEXT")
+    private String step2Output;
+    @Column(name = "step2_status", length = 20)
+    private String step2Status = "PENDING";
+    @Column(name = "step2_review_note", columnDefinition = "TEXT")
+    private String step2ReviewNote;
+
+    @Column(name = "step3_input", columnDefinition = "TEXT")
+    private String step3Input;
+    @Column(name = "step3_output", columnDefinition = "TEXT")
+    private String step3Output;
+    @Column(name = "step3_status", length = 20)
+    private String step3Status = "PENDING";
+    @Column(name = "step3_review_note", columnDefinition = "TEXT")
+    private String step3ReviewNote;
+
+    @Column(name = "step4_input", columnDefinition = "TEXT")
+    private String step4Input;
+    @Column(name = "step4_output", columnDefinition = "TEXT")
+    private String step4Output;
+    @Column(name = "step4_status", length = 20)
+    private String step4Status = "PENDING";
+    @Column(name = "step4_review_note", columnDefinition = "TEXT")
+    private String step4ReviewNote;
+
+    @Column(name = "step5_input", columnDefinition = "TEXT")
+    private String step5Input;
+    @Column(name = "step5_output", columnDefinition = "TEXT")
+    private String step5Output;
+    @Column(name = "step5_status", length = 20)
+    private String step5Status = "PENDING";
+    @Column(name = "step5_review_note", columnDefinition = "TEXT")
+    private String step5ReviewNote;
+
+    @Column(name = "final_content", columnDefinition = "TEXT")
+    private String finalContent;
+
+    @Column(name = "publish_status", length = 20)
+    private String publishStatus = "DRAFT";
+
+    @Column(name = "created_at")
+    private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt = LocalDateTime.now();
+
+    @PreUpdate
+    public void preUpdate() { this.updatedAt = LocalDateTime.now(); }
+}

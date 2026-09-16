@@ -48,6 +48,13 @@ public class AgentRequest {
     /** 温度参数 */
     private double temperature = 0.7;
 
+    /** 是否跳过边界校验（流水线步骤间传递AI输出时使用，用户直接输入仍校验） */
+    private boolean skipBoundaryCheck = false;
+
+    /** 是否跳过边界校验 */
+    public boolean isSkipBoundaryCheck() { return skipBoundaryCheck; }
+    public void setSkipBoundaryCheck(boolean skipBoundaryCheck) { this.skipBoundaryCheck = skipBoundaryCheck; }
+
     // ========== 多媒体输入 ==========
 
     /** 图片URL列表 */

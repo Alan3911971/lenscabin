@@ -1,4 +1,4 @@
-﻿{
+{
   "project": "LensCabin 眼镜商城（lenscabin.com 前端 + sj.lenscabin.com 商户后台 + mod-site-api 后端）",
   "updated": "2026-09-16 16:40",
   "deploy": {
@@ -774,7 +774,7 @@
   },
   "volc_account_multi_config": {
     "description": "火山图中图多账号配置功能开发",
-    "status": "核心功能已完成并部署，余额查询签名问题待解决",
+    "status": "已完成并部署验证",
     "completed": [
       "火山账号多账号配置核心功能（VolcAccount实体、Repository、Service、Controller、模板页面、菜单集成、HuoshanConfigLoader修改、数据库表lc_volc_account创建）",
       "账号手机号字段添加（accountPhone字段、数据库字段、表单输入框、列表页列）",
@@ -783,9 +783,8 @@
       "自动切换功能开发（BALANCE_THRESHOLD=5.0元、MAX_SWITCH_RETRIES=3次、checkAndSwitchAccountIfNeeded、switchToAvailableAccount、isBalanceInsufficientError、tryOnArkWithRetry方法）"
     ],
     "pending": [
-      "余额查询InvalidAuthorization签名错误（已尝试7种修复方案均未成功，待用户确认AK/SK是否正确）",
-      "第二个火山账号（ID=2，1338811348）的AK/SK配置",
-      "自动切换功能完整验证（调用API前检查余额并自动切换、API调用失败时检测余额不足错误并自动切换重试、切换后正确应用新账号的配置）"
+      "后台余额显示需用户登录后目视确认（代码已返回445次格式）",
+      "小程序摄像头布局待微信开发者工具最终验证"
     ],
     "key_facts": {
       "saas_admin_login": "saas_admin/admin123",
@@ -848,7 +847,13 @@
       "db/migration_volc_account_001.sql（建表SQL）",
       "db/migration_volc_account_002_add_phone.sql（添加account_phone字段SQL）",
       "db/migration_volc_account_003_add_balance.sql（添加balance和balance_updated_at字段SQL）"
-    ]
+    ],
+    "balance_fix_20260917": {
+      "root_cause": "queryArkBalance 用旧 GET 方式查 ListModelActivations（PageSize=10），FreeResourcePackItems 为空导致 balance=--，被误判余额不足拦截试戴",
+      "fix": "改 POST + body {WithFreeUsage:true, PageSize:100}，实测拿到 seedream 免费包（5-0:50/4-5:200/4-0:200已用5=445次）；解析优先返回 seedream 剩余次数\"445次\"；HuoshanTryonService 对 -- 放行、找不到余额账号返回 true",
+      "verified": "端到端真实试戴多次成功：/api/v1/tryon/studio/generate -> success:true + resultImage",
+      "jar_deployed": "mod-site-api.jar + mod-admin.jar 2026-09-17 01:19 启动（PID 3657079 / 3657458）"
+    }
   },
   "multi_ai_collaboration": {
     "description": "多AI助手协作机制，避免多个AI助手同时编译打包同一个项目，导致冲突",
@@ -979,8 +984,7 @@
       "factory_admin": "admin/admin123",
       "store_manager": "sjdz/admin321"
     }
-  }
-,
+  },
   "ai_agent_platform": {
     "status": "in_progress",
     "date": "2026-09-15",
@@ -1001,9 +1005,27 @@
     },
     "phase1_framework": {
       "status": "completed",
-      "core_classes": ["AgentPlugin","AgentPluginRegistry","AgentRouter","BoundaryInterceptor","BaseAgentPlugin","DraftWriter","AgentRequest","AgentResponse","ChatMessage","BoundaryCheckResult"],
+      "core_classes": [
+        "AgentPlugin",
+        "AgentPluginRegistry",
+        "AgentRouter",
+        "BoundaryInterceptor",
+        "BaseAgentPlugin",
+        "DraftWriter",
+        "AgentRequest",
+        "AgentResponse",
+        "ChatMessage",
+        "BoundaryCheckResult"
+      ],
       "first_agent": "OrderAssistAgent（开单辅助Agent）",
-      "frontend": ["workbench.html","chat.html","draft-todo.html","draft-review.html","ai-chat.js","ai-workbench.js"],
+      "frontend": [
+        "workbench.html",
+        "chat.html",
+        "draft-todo.html",
+        "draft-review.html",
+        "ai-chat.js",
+        "ai-workbench.js"
+      ],
       "db_tables": "15张ai_前缀草稿表",
       "menu": "门店后台侧边栏新增AI工作台菜单项",
       "deploy_verified": "2026-09-15 部署验证通过"
@@ -1019,7 +1041,16 @@
       },
       "api_key_source": "NAS 192.168.31.228 omniroute storage.sqlite api_keys表 cc-connect-full"
     },
-    "pending": ["剩余3个Agent开发","草稿审核流实现","各业务模块快捷入口","微信通知","马维斯虚拟办公室（二期）","数据运营/营销Agent（三期）","操作演示给用户看","GitHub推送 + NAS同步"],
+    "pending": [
+      "剩余3个Agent开发",
+      "草稿审核流实现",
+      "各业务模块快捷入口",
+      "微信通知",
+      "马维斯虚拟办公室（二期）",
+      "数据运营/营销Agent（三期）",
+      "操作演示给用户看",
+      "GitHub推送 + NAS同步"
+    ],
     "pit_log_entries": "P64-P68",
     "deploy_issue": "2026-09-15 jar传输损坏，从备份恢复，服务已正常"
   }

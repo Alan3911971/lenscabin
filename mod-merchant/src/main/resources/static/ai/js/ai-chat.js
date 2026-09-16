@@ -30,6 +30,13 @@ function initChatInput() {
             sendMessage();
         }
     });
+
+    // 发送按钮点击事件
+    if (sendBtn) {
+        sendBtn.addEventListener('click', function() {
+            sendMessage();
+        });
+    }
 }
 
 // 加载 Token 余额

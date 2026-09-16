@@ -168,8 +168,17 @@ public class TryonDeviceApiController {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "missing deviceSn or userPhoto"));
 
         TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
-        if (device == null)
-            return ResponseEntity.status(404).body(Map.of("success", false, "message", "device not found: " + deviceSn));
+        // 如果设备不存在，自动创建设备（小程序任何人都可以使用）
+        if (device == null) {
+            device = new TryonDevice();
+            device.setDeviceSn(deviceSn);
+            device.setStoreId(1L); // 默认门店
+            device.setStatus("ONLINE");
+            device.setTotalTryonCount(0);
+            device.setDeviceName("小程序用户-" + deviceSn);
+            device.setDeviceKey("auto-generated");
+            deviceRepo.save(device);
+        }
         // 设备状态校验: 故障/维护中拒绝上报
         if ("ERROR".equals(device.getStatus()) || "MAINTENANCE".equals(device.getStatus())) {
             return ResponseEntity.status(403).body(Map.of("success", false, "message",

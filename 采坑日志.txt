@@ -1261,3 +1261,21 @@ P73 【PowerShell Set-Content -Encoding UTF8添加BOM导致Java编译失败】�
 【根因】Z盘网络驱动器断开，系统Project Directory仍指向Z盘
 【修复】用户在客户端将项目目录改为D:\workspace-java\lenscabin-platform，完全重启客户端后生效
 【代码位置】客户端项目目录设置
+
+------------------------------------------------------------
+【P76】2026-09-17 火山AI试戴"余额不足"误拦截（ListModelActivations 查询方式选型错误）
+【现象】小程序/网页试戴报"AI试戴服务未配置"/"余额不足"，用户坚称两个火山账号都有余额和图中图免费余量；后台余额显示"--"
+【根因】VolcAccountService.queryArkBalance() 用管控面 ListModelActivations 的旧 GET 方式（PageSize=10）查询，响应中 FreeResourcePackItems 全部为空、无 InitialInferenceFreeUsage 字段，balance 解析为"--"；HuoshanTryonService.checkAndSwitchAccountIfNeeded() 把"查询不可知(--)"误判为"余额不足"直接拦截 tryOn
+【修复】
+1. queryArkBalance() 改 POST + body {"WithFreeUsage":true,"PageSize":100}（V4签名 service=ark），实测拿到真实字段：所有模型 InitialInferenceFreeUsage{Total:500000,Consumed:0}，seedream 系列 FreeResourcePackItems（doubao-seedream-5-0:50/0、4-5:200/0、4-0:200/5）
+2. 解析逻辑优先汇总 seedream 系免费资源包剩余次数，返回"445次"格式（50+200+(200-5)），满足后台"余额+图中图剩余调用量"显示需求；无 seedream 时回退全模型 token 累加（31.2M格式）
+3. HuoshanTryonService 两处余额解析兼容去"次"；balance="--"时跳过检查放行；switchToAvailableAccount() 找不到明确余额账号时返回 true 继续用当前账号（不误拦截）
+4. 端到端验证：真实人脸图调 /api/v1/tryon/studio/generate 返回 success:true + resultImage（多次成功）
+【代码位置】mod-saas-core/src/main/java/com/lenscabin/saas/service/VolcAccountService.java, HuoshanTryonService.java
+【教训】火山管控面 ListModelActivations 必须 POST+WithFreeUsage:true+PageSize:100 才能返回免费资源包；旧 GET 方式 PageSize=10 返回空包导致余额误判。改动后必须实测试戴接口确认请求真实到达火山。
+------------------------------------------------------------
+【P77】2026-09-17 部署脚本 paramiko 启动命令管道超时
+【现象】deploy_all.py 执行启动命令时 paramiko stdout.read() 抛 PipeTimeout，后续命令（admin启动/验证）中断
+【根因】paramiko exec_command 等待管道 EOF，后台 java 进程持有 stdout/stderr 引用导致通道不关闭
+【修复】启动命令改用 ssh 分步执行（pkill -9 → nohup java ... >> logs 2>&1 < /dev/null & echo STARTED），PowerShell 前台超时自动移后台但命令实际已执行；验证用独立 ssh 调用 curl localhost 状态码
+【代码位置】deploy_all.py / 部署流程

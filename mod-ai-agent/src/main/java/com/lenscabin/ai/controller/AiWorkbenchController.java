@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -59,8 +61,10 @@ public class AiWorkbenchController {
 
         // 获取所有已注册的 Agent
         List<AgentPlugin> agents = pluginRegistry.getAllPlugins();
+        Map<String, List<AgentPlugin>> groupedAgents = groupAgentsByCategory(agents);
 
         model.addAttribute("agents", agents);
+        model.addAttribute("groupedAgents", groupedAgents);
         model.addAttribute("agentCount", agents.size());
         model.addAttribute("storeId", storeId);
         model.addAttribute("factoryId", factoryId);
@@ -100,10 +104,12 @@ public class AiWorkbenchController {
 
         // 获取所有 Agent（用于侧边栏）
         List<AgentPlugin> agents = pluginRegistry.getAllPlugins();
+        Map<String, List<AgentPlugin>> groupedAgents = groupAgentsByCategory(agents);
 
         model.addAttribute("agent", agent);
         model.addAttribute("agentType", agentType);
         model.addAttribute("agents", agents);
+        model.addAttribute("groupedAgents", groupedAgents);
         model.addAttribute("storeId", storeId);
         model.addAttribute("factoryId", factoryId);
         model.addAttribute("merchantRole", merchantRole);
@@ -115,6 +121,30 @@ public class AiWorkbenchController {
         log.info("Agent对话页访问: agentType={}, storeId={}, userId={}", agentType, storeId, userId);
 
         return "ai/chat";
+    }
+
+    /**
+     * 内容生产流水线页面
+     */
+    @GetMapping("/pipeline")
+    public String pipeline(HttpServletRequest request, Model model) {
+        HttpSession session = request.getSession();
+        Object merchantUser = session.getAttribute("merchantUser");
+        if (merchantUser == null) {
+            return "redirect:/merchant/login";
+        }
+
+        Long storeId = (Long) session.getAttribute("storeId");
+        Long userId = (Long) session.getAttribute("merchantUserId");
+
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("userId", userId);
+        model.addAttribute("pageTitle", "内容生产流水线");
+        model.addAttribute("activeMenu", "ai_workbench");
+
+        log.info("内容生产流水线页面访问: storeId={}, userId={}", storeId, userId);
+
+        return "ai/pipeline";
     }
 
     /**
@@ -190,5 +220,43 @@ public class AiWorkbenchController {
         log.info("草稿审核页访问: draftType={}, draftId={}, storeId={}", draftType, draftId, storeId);
 
         return "ai/draft-review";
+    }
+
+    /**
+     * 按分类分组Agent
+     * 业务Agent和营销Agent（按8大领域分组）
+     */
+    private Map<String, List<AgentPlugin>> groupAgentsByCategory(List<AgentPlugin> agents) {
+        Map<String, List<AgentPlugin>> grouped = new LinkedHashMap<>();
+        // 预设分类顺序
+        List<String> businessCategories = new ArrayList<>();
+        List<String> marketingCategories = new ArrayList<>();
+
+        for (AgentPlugin agent : agents) {
+            String category = agent.getCategory();
+            if (category == null) {
+                category = "其他";
+            }
+            // 营销技能按子分类分组
+            String displayCategory;
+            if (category.startsWith("营销技能-")) {
+                displayCategory = category;
+                if (!marketingCategories.contains(displayCategory)) {
+                    marketingCategories.add(displayCategory);
+                }
+            } else if (category.contains("营销")) {
+                displayCategory = "营销技能-其他";
+                if (!marketingCategories.contains(displayCategory)) {
+                    marketingCategories.add(displayCategory);
+                }
+            } else {
+                displayCategory = "业务Agent";
+                if (!businessCategories.contains(displayCategory)) {
+                    businessCategories.add(displayCategory);
+                }
+            }
+            grouped.computeIfAbsent(displayCategory, k -> new ArrayList<>()).add(agent);
+        }
+        return grouped;
     }
 }

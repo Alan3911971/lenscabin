@@ -307,10 +307,9 @@ public class VolcAccountService {
             }
 
             // 构建查询参数，查询模型开通列表并附带免费额度信息
-            // 注意：根据火山引擎官方文档，管控面API使用GET请求，Action、Version和WithFreeUsage放在查询参数中
-            String query = "Action=ListModelActivations&Version=2024-01-01&WithFreeUsage=true&PageSize=100";
-            // GET请求没有请求体
-            String body = "";
+            // 火山引擎管控面API：Action/Version 放在URL查询参数中，业务参数（WithFreeUsage等）放在POST body中
+            String query = "Action=ListModelActivations&Version=2024-01-01";
+            String body = "{\"WithFreeUsage\":true,\"PageSize\":100}";
 
             // 使用V4签名（ARK管控面API）
             // 注意：火山引擎的AK/SK可能带有"ak_"/"sk_"前缀，尝试保留前缀
@@ -329,12 +328,12 @@ public class VolcAccountService {
             Map<String, String> headers = new HashMap<>();
             headers.put("host", "ark.cn-beijing.volcengineapi.com");
 
-            String authorization = signer.sign("GET", "/", query, body, headers);
+            String authorization = signer.sign("POST", "/", query, body, headers);
 
             // 构建请求URL
             String url = "https://ark.cn-beijing.volcengineapi.com/?" + query;
 
-            // 发送HTTP请求
+            // 发送HTTP请求（POST，body中携带WithFreeUsage=true以获取免费资源包剩余量）
             RestTemplate restTemplate = new RestTemplate();
             org.springframework.http.HttpHeaders httpHeaders = new org.springframework.http.HttpHeaders();
             httpHeaders.set("Authorization", authorization);
@@ -342,10 +341,10 @@ public class VolcAccountService {
             httpHeaders.set("X-Date", signer.getLastXDate()); // 使用签名时的X-Date时间戳，确保一致
             httpHeaders.set("X-Content-Sha256", signer.getLastContentSha256()); // 使用签名时的X-Content-Sha256，确保一致
 
-            org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>(httpHeaders);
+            org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>(body, httpHeaders);
             org.springframework.http.ResponseEntity<String> response = restTemplate.exchange(
                 url,
-                org.springframework.http.HttpMethod.GET,
+                org.springframework.http.HttpMethod.POST,
                 entity,
                 String.class
             );
@@ -355,16 +354,45 @@ public class VolcAccountService {
 
             // 解析响应，提取免费额度信息
             if (responseBody != null) {
-                // 解析InitialInferenceFreeUsage（初始免费推理额度）
-                if (responseBody.contains("InitialInferenceFreeUsage")) {
+                // 解析FreeResourcePackItems（免费资源包剩余量）和InitialInferenceFreeUsage（初始免费推理额度）
+                if (responseBody.contains("FreeResourcePackItems") || responseBody.contains("InitialInferenceFreeUsage")) {
                     try {
                         // 使用Jackson解析JSON
                         com.fasterxml.jackson.databind.JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(responseBody);
                         com.fasterxml.jackson.databind.JsonNode items = root.at("/Result/Items");
                         if (items.isArray() && items.size() > 0) {
-                            long totalFree = 0;
+                            long seedreamFree = 0;    // 图中图（doubao-seedream系列）免费资源包剩余次数
+                            long seedreamConsumed = 0;
+                            long totalFree = 0;       // 全模型免费额度（token）
                             long totalConsumed = 0;
                             for (com.fasterxml.jackson.databind.JsonNode item : items) {
+                                String modelName = item.has("FoundationModelName") ? item.get("FoundationModelName").asText("") : "";
+                                boolean isSeedream = modelName.startsWith("doubao-seedream");
+                                // 优先解析 FreeResourcePackItems（免费资源包：图中图次数）
+                                com.fasterxml.jackson.databind.JsonNode packs = item.at("/FreeResourcePackItems");
+                                if (packs != null && packs.isArray() && packs.size() > 0) {
+                                    for (com.fasterxml.jackson.databind.JsonNode pack : packs) {
+                                        long total = pack.has("Total") ? pack.get("Total").asLong(0) : 0;
+                                        long consumed = pack.has("Consumed") ? pack.get("Consumed").asLong(0) : 0;
+                                        if (pack.has("Remaining")) {
+                                            long rem = pack.get("Remaining").asLong(0);
+                                            if (isSeedream) {
+                                                seedreamFree += rem;
+                                            } else {
+                                                totalFree += rem;
+                                            }
+                                        } else {
+                                            if (isSeedream) {
+                                                seedreamFree += total;
+                                                seedreamConsumed += consumed;
+                                            } else {
+                                                totalFree += total;
+                                                totalConsumed += consumed;
+                                            }
+                                        }
+                                    }
+                                }
+                                // 再解析 InitialInferenceFreeUsage（初始免费推理额度，token数）
                                 com.fasterxml.jackson.databind.JsonNode freeUsage = item.at("/InitialInferenceFreeUsage");
                                 if (freeUsage != null && !freeUsage.isMissingNode()) {
                                     long total = freeUsage.has("Total") ? freeUsage.get("Total").asLong(0) : 0;
@@ -372,6 +400,11 @@ public class VolcAccountService {
                                     totalFree += total;
                                     totalConsumed += consumed;
                                 }
+                            }
+                            // 优先返回图中图（seedream）免费剩余次数，让后台直接显示剩余调用量
+                            long seedreamRemaining = seedreamFree - seedreamConsumed;
+                            if (seedreamRemaining > 0) {
+                                return seedreamRemaining + "次";
                             }
                             long remaining = totalFree - totalConsumed;
                             if (remaining > 0) {

@@ -42,10 +42,12 @@ public abstract class MarketingBaseAgent extends BaseAgentPlugin {
         log.info("营销技能[{}]开始处理: storeId={}, userInput={}",
                 getSkillName(), request.getStoreId(), request.getUserInput());
 
-        // 1. 边界校验
-        AgentResponse boundaryCheck = checkInternalBoundary(request);
-        if (boundaryCheck != null) {
-            return boundaryCheck;
+        // 1. 边界校验（流水线步骤间传递跳过校验，避免AI输出的否定句等被误拦）
+        if (!request.isSkipBoundaryCheck()) {
+            AgentResponse boundaryCheck = checkInternalBoundary(request);
+            if (boundaryCheck != null) {
+                return boundaryCheck;
+            }
         }
 
         // 2. 构建系统提示词
@@ -54,8 +56,8 @@ public abstract class MarketingBaseAgent extends BaseAgentPlugin {
         // 3. 构建用户输入
         String userInput = buildUserInput(request);
 
-        // 4. 调用 AI 模型
-        String aiReply = callAiModel(request, systemPrompt, userInput, 3000);
+        // 4. 调用 AI 模型（max_tokens=600，规避OmniRoute对长生成的15秒限流）
+        String aiReply = callAiModel(request, systemPrompt, userInput, 600);
 
         if (aiReply == null || aiReply.isEmpty()) {
             return AgentResponse.error("AI_EMPTY", "AI模型返回为空，请稍后重试");

@@ -120,7 +120,7 @@ public class HuoshanTryonService {
             if (balance != null && !balance.equals("--")) {
                 try {
                     // 移除可能的单位符号，转换为数字
-                    String balanceNum = balance.replace("¥", "").replace("元", "").replace("K", "").replace("M", "").trim();
+                    String balanceNum = balance.replace("¥", "").replace("元", "").replace("K", "").replace("M", "").replace("次", "").trim();
                     double balanceValue = Double.parseDouble(balanceNum);
                     if (balanceValue >= BALANCE_THRESHOLD) {
                         return true; // 余额充足，不需要切换
@@ -131,7 +131,14 @@ public class HuoshanTryonService {
                 }
             }
 
-            // 余额不足，尝试切换到另一个有余额的账号
+            // 余额无法确定（"--"或null，通常是因为火山余额查询接口暂不可用）时，
+            // 不能据此判定余额不足，应放行调用（真实余额不足时火山API会返回错误，届时再提示）
+            if (balance == null || balance.equals("--")) {
+                log.warn("当前账号余额无法确定({})，跳过余额检查，继续使用当前账号: name={}", balance, activeAccount.getAccountName());
+                return true;
+            }
+
+            // 到这里说明余额是数字且低于阈值，才尝试切换到另一个有余额的账号
             log.info("当前账号余额不足，尝试自动切换账号: balance={}", balance);
             return switchToAvailableAccount();
 
@@ -169,7 +176,7 @@ public class HuoshanTryonService {
 
                     if (balance != null && !balance.equals("--")) {
                         try {
-                            String balanceNum = balance.replace("¥", "").replace("元", "").replace("K", "").replace("M", "").trim();
+                            String balanceNum = balance.replace("¥", "").replace("元", "").replace("K", "").replace("M", "").replace("次", "").trim();
                             double balanceValue = Double.parseDouble(balanceNum);
                             if (balanceValue >= BALANCE_THRESHOLD) {
                                 // 找到有余额的账号，切换到该账号
@@ -186,8 +193,10 @@ public class HuoshanTryonService {
                 }
             }
 
-            log.warn("没有找到有余额的账号");
-            return false;
+            // 遍历所有账号后没有找到明确有余额的账号（可能是余额查询接口暂不可用），
+            // 不能据此拦截，继续使用当前账号调用（真实余额不足由火山API返回错误）
+            log.warn("没有找到明确有余额的账号（余额查询可能失败），继续使用当前账号");
+            return true;
 
         } catch (Exception e) {
             log.error("切换到可用账号失败", e);
@@ -216,18 +225,29 @@ public class HuoshanTryonService {
      * 配置火山方舟 Ark Bearer Token 模式（优先于 CV AK/SK）
      */
     public void configureArk(String arkKey, String model) {
-        this.arkApiKey = arkKey != null ? arkKey : "";
+        // 只有当 arkKey 不为空时才更新，避免被空值重置
+        if (arkKey != null && !arkKey.isBlank()) {
+            this.arkApiKey = arkKey;
+            log.info("HuoshanTryonService ARK mode configured (model={}, keyLength={})", this.arkModel, arkKey.length());
+        } else {
+            log.warn("HuoshanTryonService configureArk called with empty key, keeping current config (currentKeyLength={})", this.arkApiKey != null ? this.arkApiKey.length() : 0);
+        }
         if (model != null && !model.isBlank()) this.arkModel = model;
-        log.info("HuoshanTryonService ARK mode configured (model={})", this.arkModel);
     }
 
     public void configure(String ak, String sk, String rg) {
-        this.accessKey = ak; this.secretKey = sk;
-        this.region = rg != null ? rg : "cn-north-1";
+        // 只有当 ak 和 sk 不为空时才更新，避免被空值重置
+        if (ak != null && !ak.isBlank() && sk != null && !sk.isBlank()) {
+            this.accessKey = ak; this.secretKey = sk;
+            this.region = rg != null ? rg : "cn-north-1";
+            log.info("HuoshanTryonService CV mode configured (region={})", this.region);
+        } else {
+            log.warn("HuoshanTryonService configure called with empty keys, keeping current config");
+        }
     }
 
     public boolean isConfigured() {
-        if (!arkApiKey.isBlank()) return true;
+        if (arkApiKey != null && !arkApiKey.isBlank()) return true;
         return accessKey != null && !accessKey.isBlank() && secretKey != null && !secretKey.isBlank();
     }
 
@@ -285,9 +305,22 @@ public class HuoshanTryonService {
         }
 
         if (!isConfigured()) {
-            // 未配置 API 时明确失败，不再返回原图假装成功，也不扣额度
-            log.error("Huoshan tryOn aborted: API keys not configured");
-            return new HuoshanResult(false, null, null, "AI试戴服务未配置，请联系管理员");
+            // 未配置 API 时，尝试从数据库重新加载配置
+            log.warn("Huoshan tryOn: API keys not configured, attempting to reload from database...");
+            try {
+                if (volcAccountService != null) {
+                    volcAccountService.initActiveAccount();
+                    log.info("Huoshan tryOn: reloaded config from database, isConfigured={}", isConfigured());
+                }
+            } catch (Exception e) {
+                log.error("Huoshan tryOn: failed to reload config from database", e);
+            }
+
+            // 重新加载后再次检查
+            if (!isConfigured()) {
+                log.error("Huoshan tryOn aborted: API keys still not configured after reload");
+                return new HuoshanResult(false, null, null, "AI试戴服务未配置，请联系管理员");
+            }
         }
 
         // 2. 检查当前账号余额并自动切换（如果余额不足）
@@ -297,7 +330,7 @@ public class HuoshanTryonService {
         }
 
         // Ark Bearer Token 模式（同步）优先
-        if (!arkApiKey.isBlank()) {
+        if (arkApiKey != null && !arkApiKey.isBlank()) {
             return tryOnArkWithRetry(userPhotoBase64, frameImageUrl, frameImageBase64, frameName, frameColor, frameMaterial, storeId, 0);
         }
 

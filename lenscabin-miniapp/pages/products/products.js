@@ -40,9 +40,17 @@ Page({
           list = res.data.items;
         } else if (res.data && res.data.products) {
           list = res.data.products;
+        } else if (res.data && res.data.data) {
+          list = res.data.data;
+        } else if (res.data && res.data.list) {
+          list = res.data.list;
+        } else if (res.data && res.data.result) {
+          list = res.data.result;
         } else if (Array.isArray(res.data)) {
           list = res.data;
         }
+
+        console.log('解析到商品列表，共' + list.length + '个商品');
 
         if (list.length === 0) {
           console.log('API返回商品列表为空，使用默认数据');
@@ -53,7 +61,7 @@ Page({
         var products = list.map(function(p, index) {
           var brands = ['Ray-Ban', 'Oakley', 'Gentle Monster', 'Dior', 'Prada', 'Gucci'];
           var tags = ['新品', '热卖', '', '新品', '', '热卖'];
-          var mainImage = p.main_image || p.mainImage || '';
+          var mainImage = p.main_image || p.mainImage || p.image || p.img || p.photo || '';
           // 将相对路径转换为完整的URL
           if (mainImage && mainImage.indexOf('http') !== 0) {
             mainImage = 'https://lenscabin.com' + mainImage;
@@ -64,15 +72,15 @@ Page({
           }
           console.log('商品' + index + '图片URL:', mainImage);
           return {
-            id: p.id,
-            name: p.name,
-            brand: p.brand || brands[index % brands.length] || 'LensCabin',
+            id: p.id || p.frameId || (index + 1),
+            name: p.name || p.title || p.frameName || '精选眼镜',
+            brand: p.brand || p.brandName || brands[index % brands.length] || 'LensCabin',
             mainImage: mainImage,
-            price: p.price ? Number(p.price).toFixed(0) : (p.retailPrice ? Number(p.retailPrice).toFixed(0) : '0'),
-            originalPrice: p.original_price ? Number(p.original_price).toFixed(0) : (p.marketPrice ? Number(p.marketPrice).toFixed(0) : null),
-            material: p.material || '',
-            shape: p.shape || '',
-            categoryId: p.categoryId,
+            price: p.price ? Number(p.price).toFixed(0) : (p.retailPrice ? Number(p.retailPrice).toFixed(0) : (p.salePrice ? Number(p.salePrice).toFixed(0) : '0')),
+            originalPrice: p.original_price ? Number(p.original_price).toFixed(0) : (p.marketPrice ? Number(p.marketPrice).toFixed(0) : (p.originalPrice ? Number(p.originalPrice).toFixed(0) : null)),
+            material: p.material || p.materialName || '',
+            shape: p.shape || p.shapeName || '',
+            categoryId: p.categoryId || p.category_id || null,
             tag: tags[index % tags.length] || ''
           };
         });
@@ -101,7 +109,6 @@ Page({
     ];
     this.setData({ products: defaultProducts, loading: false });
     this.filter();
-  },
   },
 
   // 搜索输入

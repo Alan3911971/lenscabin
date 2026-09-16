@@ -186,7 +186,7 @@ Page({
   // 试戴记录
   goTryonRecord() {
     console.log('点击试戴记录');
-    wx.switchTab({ url: '/pages/tryon/tryon' });
+    wx.navigateTo({ url: '/pages/tryon-record/tryon-record' });
   },
 
   // 我的收藏
