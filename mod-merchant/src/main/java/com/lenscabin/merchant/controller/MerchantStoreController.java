@@ -327,12 +327,12 @@ public class MerchantStoreController {
             String role = MerchantSessionUtils.currentRole();
             if ("FACTORY_ADMIN".equals(role)) return "redirect:/merchant/stores";
             Long sid = MerchantSessionUtils.currentStoreId();
-            return sid != null ? "redirect:/merchant/stores/" + sid : "redirect:/merchant/dashboard";
+            return sid != null ? "redirect:/merchant/stores/" + sid : "redirect:/merchant/board/fullscreen";
         }
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
         if (!"FACTORY_ADMIN".equals(role) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
-            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/fullscreen" : "redirect:/merchant/dashboard";
+            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/fullscreen" : "redirect:/merchant/board/fullscreen";
         }
         model.addAttribute("storeId", id);
         model.addAttribute("storeName", store.getStoreName());
@@ -349,13 +349,13 @@ public class MerchantStoreController {
             String role = MerchantSessionUtils.currentRole();
             if ("FACTORY_ADMIN".equals(role)) return "redirect:/merchant/stores";
             Long sid = MerchantSessionUtils.currentStoreId();
-            return sid != null ? "redirect:/merchant/stores/" + sid : "redirect:/merchant/dashboard";
+            return sid != null ? "redirect:/merchant/stores/" + sid : "redirect:/merchant/board/fullscreen";
         }
         // 越权防护: 门店员工只能看自己门店
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
         if (!"FACTORY_ADMIN".equals(role) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
-            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/board" : "redirect:/merchant/dashboard";
+            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/board" : "redirect:/merchant/board/fullscreen";
         }
         // ── 经营统计 ──
         List<SpectacleOrder> orders = orderRepo.findByStoreIdOrderByCreatedAtDesc(id);
@@ -424,7 +424,7 @@ public class MerchantStoreController {
                 return "redirect:/merchant/stores";
             }
             Long sid = MerchantSessionUtils.currentStoreId();
-            return sid != null ? "redirect:/merchant/stores/" + sid : "redirect:/merchant/dashboard";
+            return sid != null ? "redirect:/merchant/stores/" + sid : "redirect:/merchant/board/fullscreen";
         }
         // 越权防护: StoreStaff(MANAGER/STAFF/OPTICIAN/GUIDE) 只能访问自己的门店
         String role = MerchantSessionUtils.currentRole();
@@ -435,7 +435,7 @@ public class MerchantStoreController {
                 if (sessionStoreId != null) {
                     return "redirect:/merchant/stores/" + sessionStoreId;
                 }
-                return "redirect:/merchant/dashboard";
+                return "redirect:/merchant/board/fullscreen";
             }
         }
         StoreQuotaTryon t = sTryonRepo.findByStoreId(id).orElse(new StoreQuotaTryon());
@@ -471,12 +471,12 @@ public class MerchantStoreController {
             String role = MerchantSessionUtils.currentRole();
             if ("FACTORY_ADMIN".equals(role)) return "redirect:/merchant/stores";
             Long sid = MerchantSessionUtils.currentStoreId();
-            return sid != null ? "redirect:/merchant/stores/" + sid + "/customers" : "redirect:/merchant/dashboard";
+            return sid != null ? "redirect:/merchant/stores/" + sid + "/customers" : "redirect:/merchant/board/fullscreen";
         }
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
         if (!"FACTORY_ADMIN".equals(role) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
-            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/customers" : "redirect:/merchant/dashboard";
+            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/customers" : "redirect:/merchant/board/fullscreen";
         }
         // 全渠道会员: 从 lc_store_member 读取 (ONLINE/TRYON/MANUAL/OFFLINE)
         List<StoreMember> members = (channel != null && !channel.isBlank())
@@ -625,12 +625,12 @@ public class MerchantStoreController {
     public String customerProfile(@PathVariable Long id, @PathVariable Long memberId, Model model) {
         Store store = storeRepo.findById(id).orElse(null);
         if (store == null) {
-            return "redirect:/merchant/dashboard";
+            return "redirect:/merchant/board/fullscreen";
         }
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
         if (!"FACTORY_ADMIN".equals(role) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
-            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/customers" : "redirect:/merchant/dashboard";
+            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/customers" : "redirect:/merchant/board/fullscreen";
         }
         StoreMember member = memberRepo.findById(memberId).orElse(null);
         if (member == null) {
@@ -684,7 +684,7 @@ public class MerchantStoreController {
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
         if (!"FACTORY_ADMIN".equals(role) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
-            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/customers" : "redirect:/merchant/dashboard";
+            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/customers" : "redirect:/merchant/board/fullscreen";
         }
         StoreMember m = new StoreMember();
         m.setStoreId(id);
@@ -727,7 +727,7 @@ public class MerchantStoreController {
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
         if (!"FACTORY_ADMIN".equals(role) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
-            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/customers" : "redirect:/merchant/dashboard";
+            return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/customers" : "redirect:/merchant/board/fullscreen";
         }
         StoreMember member = memberRepo.findById(memberId).orElse(null);
         if (member == null || !member.getStoreId().equals(id)) {

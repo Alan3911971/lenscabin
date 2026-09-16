@@ -1242,3 +1242,9 @@ P72 【scp上传jar包反复损坏】多次部署遇到jar包损坏，错误"Zip
 根因：scp上传大文件（约92MB）时可能因网络波动导致文件损坏。即使上传成功，ZIP结构也可能被破坏。
 修复：必须先systemctl stop服务，rm删除旧jar，再scp上传，上传后用unzip -t验证ZIP完整性，确认大小一致且ZIP OK后再启动服务。不要在服务运行时覆盖jar文件。
 代码位置：部署流程
+
+------------------------------------------------------------
+P73 【PowerShell Set-Content -Encoding UTF8添加BOM导致Java编译失败】使用PowerShell Set-Content -Encoding UTF8保存Java文件后，编译报错"非法字符: '\ufeff'"和"需要class, interface, enum或record"。
+根因：PowerShell的-Encoding UTF8会在文件开头添加BOM（Byte Order Mark, 0xFEFF），Java编译器不识别BOM。
+修复：使用[System.IO.File]::WriteAllText(, , (New-Object System.Text.UTF8Encoding(False)))保存无BOM的UTF8文件，或先读取内容检查并移除BOM。
+代码位置：所有用PowerShell修改Java文件的场景

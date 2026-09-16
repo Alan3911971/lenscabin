@@ -63,17 +63,17 @@ public class MerchantAuthController {
 
     @GetMapping("/login")
     public String loginPage(HttpServletRequest request, HttpSession session, Model model) {
-        // 已登录: FACTORY_ADMIN 进商家后台控制台; 门店员工进所属门店大屏
+        // 已登录: FACTORY_ADMIN 进商家数据大屏; 门店员工进所属门店大屏
         if (session.getAttribute("merchantUser") != null) {
             String role = (String) session.getAttribute("merchantRole");
             if ("FACTORY_ADMIN".equals(role)) {
-                return "redirect:/merchant/dashboard";
+                return "redirect:/merchant/board/fullscreen";
             } else {
                 Long sid = (Long) session.getAttribute("storeId");
                 if (sid != null) {
                     return "redirect:/merchant/stores/" + sid + "/fullscreen";
                 }
-                return "redirect:/merchant/dashboard";
+                return "redirect:/merchant/board/fullscreen";
             }
         }
         // 按 Host 域名解析绑定商家(自定义域名直接访问对应商家后台)
@@ -227,9 +227,9 @@ public class MerchantAuthController {
             AuditLogger.audit(AuditLogger.Module.MERCHANT, "user.login", userId, username,
                     AuditLogger.Result.SUCCESS, null, "user", String.valueOf(userId),
                     (int) (System.currentTimeMillis() - startMs), null);
-            // 按角色分流: FACTORY_ADMIN 进商家后台控制台; 门店员工进所属门店大屏
+            // 按角色分流: FACTORY_ADMIN 进商家数据大屏; 门店员工进所属门店大屏
             if ("FACTORY_ADMIN".equals(role)) {
-                return "redirect:/merchant/dashboard";
+                return "redirect:/merchant/board/fullscreen";
             } else {
                 return "redirect:/merchant/stores/" + storeId + "/fullscreen";
             }

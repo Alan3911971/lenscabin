@@ -88,7 +88,7 @@ public class MerchantStaffController {
     public String createForm(@RequestParam(required = false) Long storeId, Model model) {
         String userRole = MerchantSessionUtils.currentRole();
         if (!"FACTORY_ADMIN".equals(userRole) && !"MANAGER".equals(userRole)) {
-            return "redirect:/merchant/dashboard";
+            return "redirect:/merchant/board/fullscreen";
         }
         StoreStaff staff = new StoreStaff();
         // 从 /merchant/stores 列表点授权店长过来: ?storeId=X 自动预填门店 + 角色 MANAGER
