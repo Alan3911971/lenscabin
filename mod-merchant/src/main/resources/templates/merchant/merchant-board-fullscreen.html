@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}"><title>商家数据大屏 - 商家</title></head>
+<body>
+<div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="merchant-main">
+<div th:replace="~{layout :: header('商家数据大屏')}"></div>
+<div class="merchant-content" style="padding:0;overflow:auto">
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
+<style>
+.fs-board{
+  --bg:#070e1a;--panel:#0d1829;--panel2:#11203a;--border:#1e3a5f;--border-light:#2a4a6f;
+  --gold:#d4a853;--gold-dim:#8a6d3b;--cyan:#4a9eff;--cyan-dim:#2a5a9f;
+  --green:#2ecc71;--orange:#f39c12;--red:#e74c3c;--purple:#9b59b6;
+  --text:#e8edf5;--text-dim:#8a9bb5;--text-mute:#5a6b85;
+  --font:'Noto Sans SC',system-ui,sans-serif;--mono:'JetBrains Mono',monospace;
+}
+.fs-board *{margin:0;padding:0;box-sizing:border-box}
+.fs-board{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px;line-height:1.5;min-height:calc(100vh - 60px)}
+.fs-board{background:radial-gradient(ellipse at top,#0f1f38 0%,#070e1a 60%)}
+
+/* 顶部通栏 */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:10px 24px;border-bottom:1px solid var(--border);background:rgba(13,24,41,.8);backdrop-filter:blur(8px);position:sticky;top:0;z-index:100}
+.topbar-left{display:flex;align-items:center;gap:16px}
+.logo{width:32px;height:32px;border:1.5px solid var(--gold);border-radius:4px;display:flex;align-items:center;justify-content:center;color:var(--gold);font-weight:700;font-size:14px;letter-spacing:-1px}
+.title{font-size:18px;font-weight:700;letter-spacing:2px;color:var(--text)}
+.title span{color:var(--gold)}
+.topbar-right{display:flex;align-items:center;gap:24px}
+.clock{font-family:var(--mono);font-size:15px;color:var(--gold);letter-spacing:1px}
+.date-info{font-size:12px;color:var(--text-dim);text-align:right}
+.status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* 内容区 */
+.content{padding:16px 24px 32px}
+
+/* KPI条 */
+.kpi-row{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;margin-bottom:16px}
+.kpi-card{background:var(--panel);border:1px solid var(--border);border-radius:4px;padding:14px 16px;position:relative;overflow:hidden}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;background:var(--gold)}
+.kpi-card.cyan::before{background:var(--cyan)}
+.kpi-card.green::before{background:var(--green)}
+.kpi-card.orange::before{background:var(--orange)}
+.kpi-card.red::before{background:var(--red)}
+.kpi-card.purple::before{background:var(--purple)}
+.kpi-label{font-size:11px;color:var(--text-dim);margin-bottom:6px;letter-spacing:.5px}
+.kpi-value{font-family:var(--mono);font-size:24px;font-weight:700;color:var(--text);line-height:1.1}
+.kpi-value .unit{font-size:12px;color:var(--text-dim);font-weight:400;margin-left:3px}
+.kpi-sub{font-size:11px;color:var(--text-mute);margin-top:4px}
+
+/* 网格布局 */
+.grid{display:grid;gap:12px}
+.grid-2{grid-template-columns:1fr 1fr}
+.grid-3{grid-template-columns:repeat(3,1fr)}
+.grid-23{grid-template-columns:2fr 1fr}
+.grid-32{grid-template-columns:1fr 2fr}
+
+/* 面板卡片 */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:4px;overflow:hidden}
+.panel-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);background:rgba(30,58,95,.15)}
+.panel-title{font-size:13px;font-weight:500;color:var(--text);display:flex;align-items:center;gap:8px}
+.panel-title::before{content:'';width:3px;height:14px;background:var(--gold);border-radius:1px}
+.panel-extra{font-size:11px;color:var(--text-mute)}
+.panel-body{padding:12px 14px}
+.chart-box{width:100%;height:280px}
+
+/* 表格 */
+.data-table{width:100%;border-collapse:collapse;font-size:12px}
+.data-table th{text-align:left;padding:8px 10px;color:var(--text-dim);font-weight:500;border-bottom:1px solid var(--border);white-space:nowrap}
+.data-table td{padding:8px 10px;border-bottom:1px solid rgba(30,58,95,.3);color:var(--text)}
+.data-table tr:last-child td{border-bottom:none}
+.data-table .num{text-align:right;font-family:var(--mono)}
+.data-table .rank{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;border-radius:3px;font-size:11px;font-weight:700;background:var(--panel2);color:var(--text-dim)}
+.data-table .rank.top1{background:var(--gold);color:#000}
+.data-table .rank.top2{background:#c0c0c0;color:#000}
+.data-table .rank.top3{background:#cd7f32;color:#000}
+.badge{display:inline-block;padding:2px 8px;border-radius:3px;font-size:11px;font-weight:500}
+.badge-green{background:rgba(46,204,113,.15);color:var(--green)}
+.badge-orange{background:rgba(243,156,18,.15);color:var(--orange)}
+.badge-red{background:rgba(231,76,60,.15);color:var(--red)}
+.badge-cyan{background:rgba(74,158,255,.15);color:var(--cyan)}
+</style>
+
+<div class="fs-board">
+  <!-- 顶部通栏 -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="logo">LC</div>
+      <div class="title">商家<span>数据大屏</span></div>
+    </div>
+    <div class="topbar-right">
+      <div class="date-info">
+        <div><span class="status-dot"></span>系统运行中</div>
+      </div>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- KPI卡片 -->
+    <div class="kpi-row">
+      <div class="kpi-card cyan">
+        <div class="kpi-label">门店数量</div>
+        <div class="kpi-value" th:text="${storeCount}">0<span class="unit">家</span></div>
+        <div class="kpi-sub">全部门店</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">总订单数</div>
+        <div class="kpi-value" th:text="${totalOrders}">0<span class="unit">单</span></div>
+        <div class="kpi-sub">累计订单</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">总销售额</div>
+        <div class="kpi-value" th:text="'¥' + ${totalSales}">¥0</div>
+        <div class="kpi-sub">累计金额</div>
+      </div>
+      <div class="kpi-card orange">
+        <div class="kpi-label">今日订单</div>
+        <div class="kpi-value" th:text="${todayOrders}">0<span class="unit">单</span></div>
+        <div class="kpi-sub">今日新增</div>
+      </div>
+      <div class="kpi-card purple">
+        <div class="kpi-label">今日销售额</div>
+        <div class="kpi-value" th:text="'¥' + ${todaySales}">¥0</div>
+        <div class="kpi-sub">今日金额</div>
+      </div>
+      <div class="kpi-card green">
+        <div class="kpi-label">已支付</div>
+        <div class="kpi-value" th:text="${paidOrders}">0<span class="unit">单</span></div>
+        <div class="kpi-sub">支付成功</div>
+      </div>
+      <div class="kpi-card red">
+        <div class="kpi-label">待支付</div>
+        <div class="kpi-value" th:text="${pendingOrders}">0<span class="unit">单</span></div>
+        <div class="kpi-sub">等待支付</div>
+      </div>
+    </div>
+
+    <!-- 图表区 -->
+    <div class="grid grid-23" style="margin-bottom:12px">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">门店业绩排名</div>
+          <div class="panel-extra">按销售额排序</div>
+        </div>
+        <div class="panel-body">
+          <table class="data-table">
+            <thead>
+              <tr><th style="width:40px">排名</th><th>门店名称</th><th class="num">订单数</th><th class="num">销售额</th><th class="num">占比</th></tr>
+            </thead>
+            <tbody>
+              <tr th:each="stat, iter : ${storeStats}">
+                <td><span class="rank" th:classappend="${iter.index == 0} ? 'top1' : (${iter.index == 1} ? 'top2' : (${iter.index == 2} ? 'top3' : ''))" th:text="${iter.index + 1}">1</span></td>
+                <td th:text="${stat.name}">门店</td>
+                <td class="num" th:text="${stat.orders}">0</td>
+                <td class="num" th:text="'¥' + ${stat.sales}">¥0</td>
+                <td class="num" th:text="${stat.percentage}">0%</td>
+              </tr>
+              <tr th:if="${#lists.isEmpty(storeStats)}">
+                <td colspan="5" style="text-align:center;color:var(--text-mute);padding:20px">暂无门店数据</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">订单状态分布</div>
+        </div>
+        <div class="panel-body">
+          <div id="statusChart" class="chart-box"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 销售趋势 -->
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">近7日销售趋势</div>
+        <div class="panel-extra">订单数 & 销售额</div>
+      </div>
+      <div class="panel-body">
+        <div id="trendChart" class="chart-box" style="height:240px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// 时钟
+function updateClock(){
+  var now = new Date();
+  var h = String(now.getHours()).padStart(2,'0');
+  var m = String(now.getMinutes()).padStart(2,'0');
+  var s = String(now.getSeconds()).padStart(2,'0');
+  document.getElementById('clock').textContent = h + ':' + m + ':' + s;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// 订单状态分布饼图
+var statusChart = echarts.init(document.getElementById('statusChart'));
+var statusData = [
+  {value: [[${paidOrders}]], name: '已支付', itemStyle:{color:'#2ecc71'}},
+  {value: [[${pendingOrders}]], name: '待支付', itemStyle:{color:'#e74c3c'}},
+  {value: [[${totalOrders - paidOrders - pendingOrders}]], name: '其他', itemStyle:{color:'#8a9bb5'}}
+];
+statusChart.setOption({
+  tooltip: {trigger: 'item', formatter: '{b}: {c}单 ({d}%)'},
+  legend: {bottom: 0, textStyle:{color:'#8a9bb5', fontSize:11}},
+  series: [{
+    type: 'pie',
+    radius: ['40%', '65%'],
+    center: ['50%', '42%'],
+    avoidLabelOverlap: false,
+    label: {show: true, color: '#e8edf5', fontSize: 11, formatter: '{b}\n{c}单'},
+    data: statusData
+  }]
+});
+
+// 近7日趋势图（模拟数据，实际应从后端获取）
+var trendChart = echarts.init(document.getElementById('trendChart'));
+var days = [];
+var now = new Date();
+for(var i=6;i>=0;i--){
+  var d = new Date(now);
+  d.setDate(d.getDate()-i);
+  days.push((d.getMonth()+1)+'/'+d.getDate());
+}
+trendChart.setOption({
+  tooltip: {trigger: 'axis'},
+  legend: {data: ['订单数','销售额'], textStyle:{color:'#8a9bb5'}, top:0},
+  grid: {left: '3%', right: '4%', bottom: '3%', top: '15%', containLabel: true},
+  xAxis: {type: 'category', data: days, axisLine:{lineStyle:{color:'#1e3a5f'}}, axisLabel:{color:'#8a9bb5'}},
+  yAxis: [
+    {type: 'value', name: '订单数', axisLine:{lineStyle:{color:'#1e3a5f'}}, axisLabel:{color:'#8a9bb5'}, splitLine:{lineStyle:{color:'rgba(30,58,95,.3)'}}},
+    {type: 'value', name: '销售额(元)', axisLine:{lineStyle:{color:'#1e3a5f'}}, axisLabel:{color:'#8a9bb5'}, splitLine:{show:false}}
+  ],
+  series: [
+    {name: '订单数', type: 'bar', data: [12,19,15,25,22,18,[[${todayOrders}]]], itemStyle:{color:'#4a9eff'}, barWidth: '30%'},
+    {name: '销售额', type: 'line', yAxisIndex: 1, data: [1200,1900,1500,2500,2200,1800,[[${todaySales}]]], itemStyle:{color:'#d4a853'}, smooth: true}
+  ]
+});
+
+window.addEventListener('resize', function(){
+  statusChart.resize();
+  trendChart.resize();
+});
+</script>
+</div>
+</div>
+</body>
+</html>

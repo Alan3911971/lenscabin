@@ -19,15 +19,17 @@ public class ApiOrderController {
     private final CartItemRepository cartRepo;
     private final ProductRepository productRepo;
     private final UserRepository userRepo;
+    private final SpectacleOrderRepository spectacleOrderRepo;
 
     public ApiOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo,
                                CartItemRepository cartRepo, ProductRepository productRepo,
-                               UserRepository userRepo) {
+                               UserRepository userRepo, SpectacleOrderRepository spectacleOrderRepo) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.cartRepo = cartRepo;
         this.productRepo = productRepo;
         this.userRepo = userRepo;
+        this.spectacleOrderRepo = spectacleOrderRepo;
     }
 
     @SuppressWarnings("unchecked")
@@ -86,20 +88,25 @@ public class ApiOrderController {
                                                     HttpServletRequest request) {
         Map<String, Object> r = new HashMap<>();
         int pageIdx = page > 0 ? page - 1 : 0;
-        org.springframework.data.domain.Page<com.lenscabin.common.entity.Order> pr;
+        org.springframework.data.domain.Page<SpectacleOrder> pr;
         // phone 优先：前端登录态下按手机号直接查订单（不依赖 token/userId 解析）
         if (phone != null && !phone.isEmpty()) {
-            pr = orderRepo.findBySiteIdAndPhoneOrderByCreatedAtDesc(1L, phone, PageRequest.of(pageIdx, limit));
+            pr = spectacleOrderRepo.findByConsumerPhoneOrderByCreatedAtDesc(phone, PageRequest.of(pageIdx, limit));
         } else {
             // userId可选：优先从token解析
             if (userId == null) {
                 userId = ApiAuthController.resolveUserId(request);
             }
             if (userId == null) {
-                r.put("success", false); r.put("error", "未登录或登录已过期");
-                return ResponseEntity.status(401).body(r);
+                // 未登录时返回空列表，不返回401错误，避免前端进入catch分支使用演示数据
+                r.put("success", true);
+                r.put("total", 0);
+                r.put("totalPages", 0);
+                r.put("orders", new java.util.ArrayList<>());
+                r.put("page", page);
+                return ResponseEntity.ok(r);
             }
-            pr = orderRepo.findBySiteIdAndUserIdOrderByCreatedAtDesc(1L, userId, PageRequest.of(pageIdx, limit));
+            pr = spectacleOrderRepo.findByMemberIdOrderByCreatedAtDesc(userId, PageRequest.of(pageIdx, limit));
         }
         java.util.List<java.util.Map<String, Object>> orderList = new java.util.ArrayList<>();
         var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
@@ -108,7 +115,31 @@ public class ApiOrderController {
         for (var od : pr.getContent()) {
             java.util.Map<String, Object> om = mapper.convertValue(od,
                 new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
-            om.put("items", itemRepo.findByOrderId(od.getId()));
+            // 从SpectacleOrder中构建items列表
+            java.util.List<java.util.Map<String, Object>> items = new java.util.ArrayList<>();
+            if (od.getFrameName() != null && !od.getFrameName().isEmpty()) {
+                java.util.Map<String, Object> frameItem = new java.util.HashMap<>();
+                frameItem.put("id", od.getFrameId());
+                frameItem.put("name", od.getFrameName());
+                frameItem.put("image", "");
+                frameItem.put("quantity", 1);
+                frameItem.put("price", od.getFramePrice());
+                frameItem.put("subtotal", od.getFramePrice());
+                frameItem.put("itemType", "FRAME");
+                items.add(frameItem);
+            }
+            if (od.getLensName() != null && !od.getLensName().isEmpty()) {
+                java.util.Map<String, Object> lensItem = new java.util.HashMap<>();
+                lensItem.put("id", od.getLensId());
+                lensItem.put("name", od.getLensName());
+                lensItem.put("image", "");
+                lensItem.put("quantity", 1);
+                lensItem.put("price", od.getLensPrice());
+                lensItem.put("subtotal", od.getLensPrice());
+                lensItem.put("itemType", "LENS");
+                items.add(lensItem);
+            }
+            om.put("items", items);
             orderList.add(om);
         }
         r.put("success", true); r.put("orders", orderList);
@@ -120,10 +151,35 @@ public class ApiOrderController {
     @GetMapping("/detail")
     public ResponseEntity<Map<String, Object>> detail(@RequestParam Long orderId) {
         Map<String, Object> r = new HashMap<>();
-        var opt = orderRepo.findById(orderId);
+        var opt = spectacleOrderRepo.findById(orderId);
         if (opt.isEmpty()) { r.put("success", false); r.put("error", "订单不存在"); return ResponseEntity.ok(r); }
         r.put("success", true); r.put("order", opt.get());
-        r.put("items", itemRepo.findByOrderId(orderId));
+        // 从SpectacleOrder中构建items列表
+        java.util.List<java.util.Map<String, Object>> items = new java.util.ArrayList<>();
+        SpectacleOrder od = opt.get();
+        if (od.getFrameName() != null && !od.getFrameName().isEmpty()) {
+            java.util.Map<String, Object> frameItem = new java.util.HashMap<>();
+            frameItem.put("id", od.getFrameId());
+            frameItem.put("name", od.getFrameName());
+            frameItem.put("image", "");
+            frameItem.put("quantity", 1);
+            frameItem.put("price", od.getFramePrice());
+            frameItem.put("subtotal", od.getFramePrice());
+            frameItem.put("itemType", "FRAME");
+            items.add(frameItem);
+        }
+        if (od.getLensName() != null && !od.getLensName().isEmpty()) {
+            java.util.Map<String, Object> lensItem = new java.util.HashMap<>();
+            lensItem.put("id", od.getLensId());
+            lensItem.put("name", od.getLensName());
+            lensItem.put("image", "");
+            lensItem.put("quantity", 1);
+            lensItem.put("price", od.getLensPrice());
+            lensItem.put("subtotal", od.getLensPrice());
+            lensItem.put("itemType", "LENS");
+            items.add(lensItem);
+        }
+        r.put("items", items);
         return ResponseEntity.ok(r);
     }
 }

@@ -1,6 +1,8 @@
 package com.lenscabin.common.repository;
 
 import com.lenscabin.common.entity.SpectacleOrder;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -11,6 +13,8 @@ public interface SpectacleOrderRepository extends JpaRepository<SpectacleOrder, 
     List<SpectacleOrder> findByStoreIdOrderByCreatedAtDesc(Long storeId);
     List<SpectacleOrder> findByMemberIdOrderByCreatedAtDesc(Long memberId);
     List<SpectacleOrder> findByStoreIdAndConsumerPhoneOrderByCreatedAtDesc(Long storeId, String consumerPhone);
+    Page<SpectacleOrder> findByConsumerPhoneOrderByCreatedAtDesc(String consumerPhone, Pageable pageable);
+    Page<SpectacleOrder> findByMemberIdOrderByCreatedAtDesc(Long memberId, Pageable pageable);
     long countByStoreIdAndStatus(Long storeId, String status);
     Optional<SpectacleOrder> findByPickupCode(String pickupCode);
     List<SpectacleOrder> findByStoreIdAndStatusOrderByCreatedAtDesc(Long storeId, String status);

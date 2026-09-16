@@ -156,4 +156,67 @@ public class MerchantHomeController {
         model.addAttribute("pageTitle", "商家控制台");
         return "merchant-dashboard";
     }
+
+    // ===== 商家数据大屏（所有门店汇总）2026-09-16 =====
+    @GetMapping("/board/fullscreen")
+    public String boardFullscreen(Model model) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        List<Store> stores = storeRepo.findByFactoryId(factoryId);
+        List<SpectacleOrder> allOrders = orderRepo.findAll();
+
+        // 总览统计
+        long totalOrders = allOrders.size();
+        java.math.BigDecimal totalSales = allOrders.stream()
+                .map(SpectacleOrder::getTotalAmount)
+                .filter(Objects::nonNull)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        long paidOrders = allOrders.stream().filter(o -> "PAID".equals(o.getStatus())).count();
+        long pendingOrders = allOrders.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+
+        // 今日统计
+        java.time.LocalDateTime todayStart = java.time.LocalDate.now().atStartOfDay();
+        long todayOrders = allOrders.stream()
+                .filter(o -> o.getCreatedAt() != null && o.getCreatedAt().isAfter(todayStart))
+                .count();
+        java.math.BigDecimal todaySales = allOrders.stream()
+                .filter(o -> o.getCreatedAt() != null && o.getCreatedAt().isAfter(todayStart))
+                .map(SpectacleOrder::getTotalAmount)
+                .filter(Objects::nonNull)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+
+        // 各门店业绩
+        List<Map<String, Object>> storeStats = new ArrayList<>();
+        for (Store store : stores) {
+            List<SpectacleOrder> storeOrders = allOrders.stream()
+                    .filter(o -> store.getId().equals(o.getStoreId()))
+                    .collect(Collectors.toList());
+            java.math.BigDecimal storeSales = storeOrders.stream()
+                    .map(SpectacleOrder::getTotalAmount)
+                    .filter(Objects::nonNull)
+                    .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            String percentage = "0%";
+            if (totalSales != null && totalSales.compareTo(java.math.BigDecimal.ZERO) > 0) {
+                double pct = storeSales.doubleValue() / totalSales.doubleValue() * 100;
+                percentage = String.format("%.1f%%", pct);
+            }
+            Map<String, Object> stat = new LinkedHashMap<>();
+            stat.put("name", store.getStoreName());
+            stat.put("orders", storeOrders.size());
+            stat.put("sales", storeSales);
+            stat.put("percentage", percentage);
+            storeStats.add(stat);
+        }
+        storeStats.sort((a, b) -> ((java.math.BigDecimal) b.get("sales")).compareTo((java.math.BigDecimal) a.get("sales")));
+
+        model.addAttribute("storeCount", stores.size());
+        model.addAttribute("totalOrders", totalOrders);
+        model.addAttribute("totalSales", totalSales);
+        model.addAttribute("paidOrders", paidOrders);
+        model.addAttribute("pendingOrders", pendingOrders);
+        model.addAttribute("todayOrders", todayOrders);
+        model.addAttribute("todaySales", todaySales);
+        model.addAttribute("storeStats", storeStats);
+        model.addAttribute("pageTitle", "商家数据大屏");
+        return "merchant-board-fullscreen";
+    }
 }

@@ -1210,3 +1210,14 @@ P68 【PowerShell中&&不是有效语句分隔符】在PowerShell中执行"scp .
 根因：PowerShell不支持&&作为语句分隔符（PowerShell 7+才支持，但Windows默认PowerShell 5.x不支持）。
 修复：将命令拆分为两次独立的Bash调用，或者使用分号;分隔（但分号不会在前一个命令失败时停止）。对于需要条件执行的场景，分两次调用更安全。
 代码位置：部署流程
+------------------------------------------------------------
+P最新 【商家数据大屏页面渲染截断】curl验证页面在门店业绩排名表格处被截断，无</html>结束标签。
+根因：Thymeleaf模板中使用复杂BigDecimal运算表达式${totalSales.compareTo(java.math.BigDecimal.ZERO) > 0 ? #numbers.formatPercent(stat.sales.divide(totalSales, 4, java.math.RoundingMode.HALF_UP), 1, 1) : '0%'}，Thymeleaf不支持在表达式中直接调用Java静态方法和枚举，导致渲染异常。
+修复：在Controller的boardFullscreen方法中预计算每个门店的占比字符串（String.format），存入storeStats的Map中，模板直接使用${stat.percentage}显示。
+代码位置：MerchantHomeController.boardFullscreen() + merchant-board-fullscreen.html
+
+------------------------------------------------------------
+P最新2 【Edit工具修改layout.html失败】多次使用Edit工具修改layout.html添加数据大屏菜单都失败，报Native execution failed。
+根因：可能是文件编码或缩进空格问题导致字符串匹配失败。
+修复：改用PowerShell的IndexOf定位+Substring插入方式，成功添加菜单。
+代码位置：mod-merchant/templates/merchant/layout.html
