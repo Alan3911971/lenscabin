@@ -1279,3 +1279,10 @@ P73 【PowerShell Set-Content -Encoding UTF8添加BOM导致Java编译失败】�
 【根因】paramiko exec_command 等待管道 EOF，后台 java 进程持有 stdout/stderr 引用导致通道不关闭
 【修复】启动命令改用 ssh 分步执行（pkill -9 → nohup java ... >> logs 2>&1 < /dev/null & echo STARTED），PowerShell 前台超时自动移后台但命令实际已执行；验证用独立 ssh 调用 curl localhost 状态码
 【代码位置】deploy_all.py / 部署流程
+
+【P78】2026-09-17 部署脚本 pkill 字符类误杀生产事故（严重）
+- 场景：deploy_both_1.py 用 pkill -9 -f '[site-api]' 杀进程，方括号被 grep/pkill 解析为字符类（匹配 s/i/t/e/-/a/p 任一字符），几乎杀掉所有命令行含这些字符的进程（nginx、全部 java 服务）
+- 后果：mod-site-frontend(8080)、mod-site-api(8081)、mod-admin(8089)、nginx 全部被杀，公网全站 502/000 约 10 分钟
+- 恢复：/etc/init.d/nginx start；mod-site-api 由 systemd lenscabin-api.service 自动拉起；admin/frontend 用 ssh setsid nohup 手动拉起（jar 位置：admin=/opt/lenscabin/mod-admin.jar；frontend=/www/wwwroot/lenscabin.com/mod-site-frontend.jar，用 application-prod.yml）
+- 规矩：杀 java 进程必须用完整 jar 名 pkill -f 'mod-site-api.jar'（不带方括号）或 kill <pid>；禁止用字符类/通配正则
+- 附带确认：生产 4 服务管理可用 /opt/lenscabin/service.sh start/stop/status；systemd 只有 lenscabin-api/lenscabin-merchant/site_total 三服务，admin/frontend 靠 nohup

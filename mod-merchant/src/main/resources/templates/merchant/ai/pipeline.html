@@ -438,11 +438,38 @@
             }
 
             // 最终内容
-            if (task.finalContent && task.status === 'COMPLETED') {
+            if (task.finalContent && (task.status === 'COMPLETED' || task.status === 'PUBLISHED')) {
                 html += `<div style="margin-top: 20px;">
                     <h5><i class="fas fa-file-alt" style="color: #667eea;"></i> 最终内容（待发布）</h5>
                     <div class="content-box">${task.finalContent}</div>
                 </div>`;
+            }
+
+            // 视频生成区域
+            if (task.videoStatus) {
+                html += '<div style="margin-top: 20px;">';
+                html += '<h5><i class="fas fa-video" style="color: #667eea;"></i> 视频成品</h5>';
+                if (task.videoStatus === 'GENERATING') {
+                    html += '<div style="padding: 20px; text-align: center; background: #f0f2ff; border-radius: 8px; color: #667eea;">'
+                        + '<i class="fas fa-spinner fa-spin" style="font-size: 24px; margin-bottom: 8px; display: block;"></i>'
+                        + '视频正在生成中（豆包模型，通常需要1-5分钟）...</div>';
+                    // 启动视频状态轮询
+                    setTimeout(() => pollVideoStatus(), 5000);
+                } else if (task.videoStatus === 'SUCCESS' && task.videoUrl) {
+                    html += `<div style="background: #000; border-radius: 8px; overflow: hidden; max-width: 360px;">
+                        <video src="${task.videoUrl}" controls style="width: 100%; display: block;"></video>
+                    </div>
+                    <div style="margin-top: 8px;">
+                        <a class="btn btn-default" href="${task.videoUrl}" download target="_blank" style="font-size: 13px;"><i class="fas fa-download"></i> 下载视频</a>
+                    </div>`;
+                } else if (task.videoStatus === 'FAILED') {
+                    html += '<div style="padding: 16px; background: #fff2f0; border: 1px solid #ffccc7; border-radius: 8px; color: #cf1322; font-size: 13px;">'
+                        + '<i class="fas fa-exclamation-circle"></i> 视频生成未成功'
+                        + (task.videoStatus === 'FAILED' && !task.videoUrl ? '（可能未配置视频Key或生成失败）' : '')
+                        + '<button class="btn btn-primary" style="margin-left: 12px; font-size: 13px; padding: 4px 12px;" onclick="retryVideo()"><i class="fas fa-redo"></i> 重新生成</button>'
+                        + '</div>';
+                }
+                html += '</div>';
             }
 
             // 操作按钮
@@ -456,6 +483,9 @@
             }
             if (task.status === 'COMPLETED') {
                 html += '<button class="btn btn-primary" onclick="publishTask()"><i class="fas fa-paper-plane"></i> 审核通过并发布</button>';
+            }
+            if (task.status === 'VIDEO_GENERATING') {
+                html += '<span style="color: #667eea;"><i class="fas fa-spinner fa-spin"></i> 内容已审核通过，视频生成中...</span>';
             }
             if (task.status === 'PUBLISHED') {
                 html += '<span class="task-status status-PUBLISHED" style="padding: 8px 16px;"><i class="fas fa-check"></i> 已发布</span>';
@@ -537,6 +567,36 @@
                     nextStep();
                 } else {
                     alert('选择失败: ' + data.message);
+                }
+            });
+        }
+
+        function pollVideoStatus() {
+            if (!currentTaskId) return;
+            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/video-status`)
+            .then(r => r.json())
+            .then(data => {
+                if (data.success && data.data) {
+                    if (data.data.videoStatus === 'GENERATING') {
+                        setTimeout(() => pollVideoStatus(), 8000);
+                    } else {
+                        // 重新加载任务详情刷新视频区域
+                        openTask(currentTaskId);
+                    }
+                }
+            })
+            .catch(() => {});
+        }
+
+        function retryVideo() {
+            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/video-retry`, { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success && data.data) {
+                    showDetail(data.data);
+                    setTimeout(() => pollVideoStatus(), 5000);
+                } else {
+                    alert('重试失败: ' + data.message);
                 }
             });
         }

@@ -4,6 +4,7 @@ import com.lenscabin.ai.core.AgentPlugin;
 import com.lenscabin.ai.core.AgentPluginRegistry;
 import com.lenscabin.ai.core.AgentRequest;
 import com.lenscabin.ai.core.AgentResponse;
+import com.lenscabin.ai.service.VideoGenerationService;
 import com.lenscabin.common.entity.ContentPipeline;
 import com.lenscabin.common.repository.ContentPipelineRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -11,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -26,6 +28,9 @@ public class ContentPipelineService {
 
     @Autowired
     private AgentPluginRegistry pluginRegistry;
+
+    @Autowired
+    private com.lenscabin.ai.service.VideoGenerationService videoGenService;
 
     // 5个步骤的配置
     private static final String[][] STEPS = {
@@ -103,16 +108,121 @@ public class ContentPipelineService {
         setStepStatus(pipeline, step, "APPROVED", reviewNote);
 
         if (step >= 5) {
-            // 所有步骤完成
+            // 所有步骤完成，触发视频生成
             pipeline.setCurrentStep(6);
-            pipeline.setStatus("COMPLETED");
-            pipeline.setFinalContent(getStepOutput(pipeline, 5));
             pipeline.setPublishStatus("REVIEW");
+            triggerVideoGeneration(pipeline);
         } else {
             // 进入下一步，状态改为待执行
             pipeline.setStatus("PENDING");
         }
 
+        return pipelineRepository.save(pipeline);
+    }
+
+    /**
+     * 触发视频生成（步骤5审核通过后自动调用；未配置视频Key时任务仍完成，视频可稍后重试）
+     */
+    private void triggerVideoGeneration(ContentPipeline pipeline) {
+        try {
+            if (!"SUCCESS".equals(pipeline.getVideoStatus())) {
+                String script = cleanOutput(pipeline.getStep4Output());
+                String content = cleanOutput(pipeline.getStep3Output());
+                String title = pipeline.getTitle();
+
+                String videoPrompt = "请根据以下产品信息和短视频脚本，生成一支产品种草短视频。"
+                        + "\n\n产品需求：" + title
+                        + "\n\n种草文案：\n" + content
+                        + "\n\n拍摄脚本：\n" + script
+                        + "\n\n要求：画面真实自然、节奏明快，突出产品使用场景和核心卖点，适合抖音/小红书等短视频平台投放。";
+
+                // 产品图作为视觉参考（图生视频）；无图则文生视频
+                List<String> imageUrls = new ArrayList<>();
+                if (pipeline.getImageUrls() != null && !pipeline.getImageUrls().isEmpty()) {
+                    for (String u : pipeline.getImageUrls().split(",")) {
+                        String trimmed = u.trim();
+                        if (!trimmed.isEmpty()) imageUrls.add(trimmed);
+                    }
+                }
+
+                if (!videoGenService.isConfigured()) {
+                    log.warn("流水线任务[{}]视频生成未配置，跳过（任务内容已完成）", pipeline.getTaskId());
+                    pipeline.setVideoStatus("FAILED");
+                    pipeline.setVideoUrl(null);
+                    pipeline.setStatus("COMPLETED");
+                    pipeline.setFinalContent(getStepOutput(pipeline, 5));
+                    return;
+                }
+
+                // 提交视频生成任务
+                String taskId = videoGenService.submitGeneration(videoPrompt, imageUrls, 10, "9:16");
+                pipeline.setVideoTaskId(taskId);
+                pipeline.setVideoStatus("GENERATING");
+                pipeline.setStatus("VIDEO_GENERATING");
+                log.info("流水线任务[{}]视频生成已提交: taskId={}, imageCount={}",
+                        pipeline.getTaskId(), taskId, imageUrls.size());
+            } else {
+                pipeline.setStatus("COMPLETED");
+                pipeline.setFinalContent(getStepOutput(pipeline, 5));
+            }
+        } catch (Exception e) {
+            log.error("流水线任务[{}]视频生成触发失败: {}", pipeline.getTaskId(), e.getMessage());
+            pipeline.setVideoStatus("FAILED");
+            pipeline.setStatus("COMPLETED");
+            pipeline.setFinalContent(getStepOutput(pipeline, 5));
+        }
+    }
+
+    /**
+     * 轮询视频生成状态（前端定时调用）
+     */
+    public ContentPipeline pollVideoStatus(String taskId) {
+        ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
+                .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
+
+        if (!"GENERATING".equals(pipeline.getVideoStatus()) || pipeline.getVideoTaskId() == null) {
+            return pipeline;
+        }
+
+        try {
+            VideoGenerationService.VideoGenResult result =
+                    videoGenService.pollGeneration(pipeline.getVideoTaskId());
+            switch (result.getStatus()) {
+                case "SUCCESS":
+                    pipeline.setVideoUrl(result.getVideoUrl());
+                    pipeline.setVideoStatus("SUCCESS");
+                    pipeline.setStatus("COMPLETED");
+                    log.info("流水线任务[{}]视频生成成功: {}", taskId, result.getVideoUrl());
+                    break;
+                case "FAILED":
+                    pipeline.setVideoStatus("FAILED");
+                    pipeline.setStatus("COMPLETED");
+                    log.warn("流水线任务[{}]视频生成失败: {}", taskId, result.getError());
+                    break;
+                default:
+                    // QUEUED/RUNNING，保持GENERATING
+                    log.info("流水线任务[{}]视频生成中...", taskId);
+                    break;
+            }
+        } catch (Exception e) {
+            log.warn("流水线任务[{}]视频状态轮询异常: {}", taskId, e.getMessage());
+        }
+        return pipelineRepository.save(pipeline);
+    }
+
+    /**
+     * 重试视频生成（视频失败或未生成时前端调用）
+     */
+    public ContentPipeline retryVideo(String taskId) {
+        ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
+                .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
+
+        if ("GENERATING".equals(pipeline.getVideoStatus())) {
+            throw new RuntimeException("视频正在生成中，请稍候");
+        }
+        pipeline.setVideoUrl(null);
+        pipeline.setVideoTaskId(null);
+        triggerVideoGeneration(pipeline);
         return pipelineRepository.save(pipeline);
     }
 
@@ -243,9 +353,9 @@ public class ContentPipelineService {
 
             // 所有步骤完成，进入最后审核
             pipeline.setCurrentStep(6);
-            pipeline.setStatus("COMPLETED");
-            pipeline.setFinalContent(getStepOutput(pipeline, 5));
             pipeline.setPublishStatus("REVIEW");
+            // 触发视频生成（最后审核模式同样自动出片）
+            triggerVideoGeneration(pipeline);
             return pipelineRepository.save(pipeline);
 
         } catch (Exception e) {

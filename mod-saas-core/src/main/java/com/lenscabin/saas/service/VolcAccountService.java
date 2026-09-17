@@ -254,8 +254,11 @@ public class VolcAccountService {
             return saved;
         } catch (Exception e) {
             log.error("查询火山账号余额失败：id={}, name={}", id, account.getAccountName(), e);
-            // 查询失败时，设置余额为"--"
-            account.setBalance("--");
+            // 查询失败（如火山流控429/网络异常）时保留上次成功余额，不覆盖为"--"
+            // 仅当账号从未查询成功过（余额为空）时才显示"--"
+            String keepBalance = (account.getBalance() == null || account.getBalance().isBlank()) ? "--" : account.getBalance();
+            log.warn("火山账号余额查询失败，保留上次余额：id={}, name={}, balance={}", id, account.getAccountName(), keepBalance);
+            account.setBalance(keepBalance);
             account.setBalanceUpdatedAt(LocalDateTime.now());
             return accountRepository.save(account);
         }
@@ -271,6 +274,13 @@ public class VolcAccountService {
                 refreshBalance(account.getId());
             } catch (Exception e) {
                 log.error("批量刷新账号余额失败：id={}, name={}", account.getId(), account.getAccountName(), e);
+            }
+            // 火山管控面openAPI有流控限制（429 FlowLimitExceeded），多账号串行查询之间必须间隔
+            try {
+                Thread.sleep(1500);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                log.warn("批量刷新余额间隔被中断", ie);
             }
         }
     }
@@ -342,12 +352,31 @@ public class VolcAccountService {
             httpHeaders.set("X-Content-Sha256", signer.getLastContentSha256()); // 使用签名时的X-Content-Sha256，确保一致
 
             org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>(body, httpHeaders);
-            org.springframework.http.ResponseEntity<String> response = restTemplate.exchange(
-                url,
-                org.springframework.http.HttpMethod.POST,
-                entity,
-                String.class
-            );
+            // 火山管控面openAPI有流控限制（429 FlowLimitExceeded），遇到429等待2秒重试一次
+            org.springframework.http.ResponseEntity<String> response = null;
+            for (int attempt = 1; attempt <= 2; attempt++) {
+                try {
+                    response = restTemplate.exchange(
+                        url,
+                        org.springframework.http.HttpMethod.POST,
+                        entity,
+                        String.class
+                    );
+                    break;
+                } catch (org.springframework.web.client.HttpStatusCodeException hse) {
+                    if (hse.getStatusCode().value() == 429 && attempt == 1) {
+                        log.warn("火山余额查询触发流控(429)，等待2秒重试：name={}", account.getAccountName());
+                        try {
+                            Thread.sleep(2000);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            throw hse;
+                        }
+                    } else {
+                        throw hse;
+                    }
+                }
+            }
 
             String responseBody = response.getBody();
             log.info("火山引擎ARK余额查询响应：{}", responseBody);

@@ -244,6 +244,48 @@ public class ContentPipelineController {
     }
 
     /**
+     * 轮询视频生成状态
+     */
+    @GetMapping("/{taskId}/video-status")
+    public ResponseEntity<Map<String, Object>> videoStatus(@PathVariable String taskId) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            ContentPipeline pipeline = pipelineService.pollVideoStatus(taskId);
+            result.put("success", true);
+            result.put("data", Map.of(
+                    "videoStatus", pipeline.getVideoStatus(),
+                    "videoUrl", pipeline.getVideoUrl() != null ? pipeline.getVideoUrl() : "",
+                    "status", pipeline.getStatus()
+            ));
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("轮询视频状态失败", e);
+            result.put("success", false);
+            result.put("message", "轮询失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
+     * 重试视频生成
+     */
+    @PostMapping("/{taskId}/video-retry")
+    public ResponseEntity<Map<String, Object>> videoRetry(@PathVariable String taskId) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            ContentPipeline pipeline = pipelineService.retryVideo(taskId);
+            result.put("success", true);
+            result.put("data", pipeline);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("重试视频生成失败", e);
+            result.put("success", false);
+            result.put("message", "重试失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
      * 最终审核通过并发布
      */
     @PostMapping("/{taskId}/publish")

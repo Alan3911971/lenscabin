@@ -51,6 +51,15 @@ public class ContentPipeline {
     @Column(name = "image_urls", columnDefinition = "TEXT")
     private String imageUrls;
 
+    @Column(name = "video_url", length = 500)
+    private String videoUrl;
+
+    @Column(name = "video_status", length = 20)
+    private String videoStatus = "NONE";
+
+    @Column(name = "video_task_id", length = 128)
+    private String videoTaskId;
+
     @Column(name = "step2_input", columnDefinition = "TEXT")
     private String step2Input;
     @Column(name = "step2_output", columnDefinition = "TEXT")
