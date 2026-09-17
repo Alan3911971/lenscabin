@@ -53,8 +53,8 @@ Page({
         console.log('解析到商品列表，共' + list.length + '个商品');
 
         if (list.length === 0) {
-          console.log('API返回商品列表为空，使用默认数据');
-          that.loadDefaultProducts();
+          console.log('API返回商品列表为空');
+          that.setData({ products: [], loading: false });
           return;
         }
 
@@ -76,8 +76,8 @@ Page({
             name: p.name || p.title || p.frameName || '精选眼镜',
             brand: p.brand || p.brandName || brands[index % brands.length] || 'LensCabin',
             mainImage: mainImage,
-            price: p.price ? Number(p.price).toFixed(0) : (p.retailPrice ? Number(p.retailPrice).toFixed(0) : (p.salePrice ? Number(p.salePrice).toFixed(0) : '0')),
-            originalPrice: p.original_price ? Number(p.original_price).toFixed(0) : (p.marketPrice ? Number(p.marketPrice).toFixed(0) : (p.originalPrice ? Number(p.originalPrice).toFixed(0) : null)),
+            price: p.price ? fen2yuan(p.price) : (p.retailPrice ? fen2yuan(p.retailPrice) : (p.salePrice ? fen2yuan(p.salePrice) : '0')),
+            originalPrice: p.original_price ? fen2yuan(p.original_price) : (p.marketPrice ? fen2yuan(p.marketPrice) : (p.originalPrice ? Number(p.originalPrice).toFixed(0) : null)),
             material: p.material || p.materialName || '',
             shape: p.shape || p.shapeName || '',
             categoryId: p.categoryId || p.category_id || null,
@@ -240,3 +240,10 @@ Page({
     };
   }
 });
+
+// 分转元（去尾零）：100 -> "1"，12800 -> "128"
+function fen2yuan(v) {
+  var n = Number(v);
+  if (!n && n !== 0) return '0';
+  return (n / 100).toFixed(2).replace(/\.?0+$/, '');
+}

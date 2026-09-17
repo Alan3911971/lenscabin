@@ -132,6 +132,7 @@ Page({
         };
       }),
       totalAmount: Number(d.total),
+      total: Math.round(Number(d.total) * 100),
       shippingName: d.name,
       shippingPhone: d.phone,
       shippingAddress: d.address,

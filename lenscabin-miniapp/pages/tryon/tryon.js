@@ -65,7 +65,7 @@ Page({
             name: directProduct.name,
             brand: directProduct.brand || 'LensCabin',
             image: mainImage,
-            price: directProduct.price ? Number(directProduct.price).toFixed(0) : '0'
+            price: directProduct.price ? Number(directProduct.price) : '0'
           },
           selectedFrame: directProduct.id
         });
@@ -105,7 +105,7 @@ Page({
               name: p.name,
               brand: p.brand || 'LensCabin',
               image: mainImage,
-              price: p.price ? Number(p.price).toFixed(0) : (p.retailPrice ? Number(p.retailPrice).toFixed(0) : '0')
+              price: p.price ? fen2yuan(p.price) : (p.retailPrice ? Number(p.retailPrice) : '0')
             },
             selectedFrame: p.id
           });
@@ -556,3 +556,10 @@ Page({
     });
   }
 });
+
+// 分转元（去尾零）：100 -> "1"，12800 -> "128"
+function fen2yuan(v) {
+  var n = Number(v);
+  if (!n && n !== 0) return '0';
+  return (n / 100).toFixed(2).replace(/\.?0+$/, '');
+}

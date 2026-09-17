@@ -43,8 +43,8 @@ Page({
             mainImage: mainImage,
             image2: p.image2 || '',
             image3: p.image3 || '',
-            price: p.price ? Number(p.price).toFixed(0) : (p.retailPrice ? Number(p.retailPrice).toFixed(0) : '0'),
-            originalPrice: p.original_price ? Number(p.original_price).toFixed(0) : (p.marketPrice ? Number(p.marketPrice).toFixed(0) : null),
+            price: p.price ? fen2yuan(p.price) : (p.retailPrice ? fen2yuan(p.retailPrice) : '0'),
+            originalPrice: p.original_price ? fen2yuan(p.original_price) : (p.marketPrice ? fen2yuan(p.marketPrice) : null),
             description: descHtml(p.description) || '精选优质材料，舒适佩戴体验',
             material: p.material || '',
             shape: p.shape || '',
@@ -111,8 +111,8 @@ Page({
             mainImage: mainImage,
             image2: '',
             image3: '',
-            price: p.price ? Number(p.price).toFixed(0) : (p.retailPrice ? Number(p.retailPrice).toFixed(0) : (p.salePrice ? Number(p.salePrice).toFixed(0) : '0')),
-            originalPrice: p.original_price ? Number(p.original_price).toFixed(0) : (p.marketPrice ? Number(p.marketPrice).toFixed(0) : (p.originalPrice ? Number(p.originalPrice).toFixed(0) : null)),
+            price: p.price ? fen2yuan(p.price) : (p.retailPrice ? fen2yuan(p.retailPrice) : (p.salePrice ? fen2yuan(p.salePrice) : '0')),
+            originalPrice: p.original_price ? fen2yuan(p.original_price) : (p.marketPrice ? fen2yuan(p.marketPrice) : (p.originalPrice ? Number(p.originalPrice).toFixed(0) : null)),
             description: descHtml(p.description) || descHtml(p.desc) || '精选优质材料，舒适佩戴体验',
             material: p.material || '',
             shape: p.shape || '',
@@ -280,4 +280,11 @@ function descHtml(html) {
   return String(html)
     .replace(/src="\/(uploads\/)/g, 'src="https://lenscabin.com/$1')
     .replace(/src='\/(uploads\/)/g, "src='https://lenscabin.com/$1");
+}
+
+// 分转元（去尾零）：100 -> "1"，12800 -> "128"
+function fen2yuan(v) {
+  var n = Number(v);
+  if (!n && n !== 0) return '0';
+  return (n / 100).toFixed(2).replace(/\.?0+$/, '');
 }
