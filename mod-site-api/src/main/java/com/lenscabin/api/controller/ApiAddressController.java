@@ -28,9 +28,12 @@ public class ApiAddressController {
     @PostMapping("/save")
     public ResponseEntity<Map<String, Object>> save(@RequestBody Map<String, Object> body) {
         Map<String, Object> r = new HashMap<>();
+        // siteId：优先取 body，缺省 1（主站 lenscabin.com）
+        Long siteId = body.get("siteId") != null ? Long.valueOf(body.get("siteId").toString()) : 1L;
         Long userId = Long.valueOf(body.get("userId").toString());
         Long id = body.get("id") != null ? Long.valueOf(body.get("id").toString()) : null;
         Address addr = id != null ? addrRepo.findById(id).orElse(new Address()) : new Address();
+        addr.setSiteId(siteId);
         addr.setUserId(userId);
         addr.setConsignee((String)body.get("consignee"));
         addr.setPhone((String)body.get("phone"));

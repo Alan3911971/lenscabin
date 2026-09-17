@@ -65,36 +65,38 @@ Page({
             if (loginRes.code) {
               console.log('获取登录code成功:', loginRes.code);
               
-              // 调用后端API进行登录
+              // 调用后端API进行登录（真实 jscode2session）
               wx.request({
-                url: app.globalData.apiBase + '/auth/wechat-login',
+                url: app.globalData.apiBase + '/wechat/mini-login',
                 method: 'POST',
                 data: { 
                   code: loginRes.code,
-                  userInfo: userInfo
+                  storeId: app.globalData.storeId || 1
                 },
                 success: function(res) {
                   console.log('后端登录返回:', JSON.stringify(res.data));
                   if (res.data && res.data.success) {
-                    // 后端登录成功
+                    // 后端登录成功：拿到真实 userId/openid
                     var user = res.data.user || userInfo;
+                    var userId = res.data.userId;
                     app.globalData.userInfo = user;
                     app.globalData.openid = res.data.openid;
-                    app.globalData.storeId = res.data.storeId;
-                    app.globalData.token = res.data.token;
-                    
+                    app.globalData.userId = userId;
+                    app.globalData.token = 'site_' + userId + '_' + Date.now();
+                    app.globalData.storeId = res.data.storeId || app.globalData.storeId;
+
                     // 保存到本地存储
                     wx.setStorageSync('userInfo', user);
-                    if (res.data.token) {
-                      wx.setStorageSync('token', res.data.token);
-                    }
-                    
+                    wx.setStorageSync('userId', userId);
+                    wx.setStorageSync('openid', res.data.openid);
+                    wx.setStorageSync('token', app.globalData.token);
+
                     that.setData({ loggedIn: true, user: user });
                     that.loadUserData();
                     wx.showToast({ title: '登录成功', icon: 'success' });
                   } else {
-                    // 后端登录失败，使用本地用户信息作为备用方案
-                    console.log('后端登录失败，使用本地用户信息');
+                    // 后端登录失败（如小程序未配置），保留本地用户信息兜底
+                    console.log('后端登录失败:', res.data && res.data.error);
                     that.saveLocalUser(userInfo);
                   }
                 },
@@ -152,6 +154,11 @@ Page({
         if (res.confirm) {
           app.globalData.userInfo = null;
           app.globalData.openid = null;
+          app.globalData.userId = null;
+          app.globalData.token = null;
+          wx.removeStorageSync('userId');
+          wx.removeStorageSync('openid');
+          wx.removeStorageSync('token');
           that.setData({
             loggedIn: false,
             user: null,

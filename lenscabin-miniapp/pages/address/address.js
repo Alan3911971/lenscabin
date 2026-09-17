@@ -1,4 +1,6 @@
 // pages/address/address.js
+var app = getApp();
+
 Page({
   data: {
     addresses: [],
@@ -9,7 +11,8 @@ Page({
       phone: '',
       address: '',
       isDefault: false
-    }
+    },
+    loggedIn: false
   },
 
   onLoad() {
@@ -17,28 +20,123 @@ Page({
   },
 
   onShow() {
+    var userId = wx.getStorageSync('userId');
+    this.setData({ loggedIn: !!userId });
     this.loadAddresses();
   },
 
-  // 加载地址列表
+  // 当前登录 userId（未登录为 null）
+  getUserId() {
+    return wx.getStorageSync('userId') || null;
+  },
+
+  // 加载地址列表（已登录：后端+本地合并；未登录：本地）
   loadAddresses() {
-    var addresses = wx.getStorageSync('addresses') || [];
-    // 如果没有地址列表，但有单个地址，转换为列表
-    if (addresses.length === 0) {
+    var that = this;
+    var localAddresses = wx.getStorageSync('addresses') || [];
+    // 兼容旧的单地址缓存
+    if (localAddresses.length === 0) {
       var singleAddress = wx.getStorageSync('address');
       if (singleAddress && singleAddress.name) {
-        addresses = [{
-          id: 1,
+        localAddresses = [{
+          id: Date.now(),
+          serverId: null,
           name: singleAddress.name,
           phone: singleAddress.phone,
           address: singleAddress.address,
           isDefault: true
         }];
-        wx.setStorageSync('addresses', addresses);
+        wx.setStorageSync('addresses', localAddresses);
       }
     }
-    this.setData({ addresses: addresses });
-    console.log('加载地址列表，共' + addresses.length + '个地址');
+
+    var userId = this.getUserId();
+    if (!userId) {
+      this.setData({ addresses: localAddresses });
+      console.log('未登录，使用本地地址，共' + localAddresses.length + '个');
+      return;
+    }
+
+    // 已登录：拉取后端地址列表
+    wx.request({
+      url: app.globalData.apiBase + '/addresses?userId=' + userId,
+      method: 'GET',
+      success: function(res) {
+        console.log('后端地址列表:', JSON.stringify(res.data));
+        var serverList = (res.data && res.data.addresses) ? res.data.addresses : [];
+        var merged = serverList.map(function(a) {
+          return {
+            id: a.id,
+            serverId: a.id,
+            name: a.consignee,
+            phone: a.phone,
+            address: a.address,
+            isDefault: !!a.isDefault
+          };
+        });
+        // 本地有、后端没有的地址 -> 合并展示并自动上传
+        var localOnly = localAddresses.filter(function(l) {
+          return !merged.some(function(s) {
+            return s.phone === l.phone && s.address === l.address;
+          });
+        });
+        merged = merged.concat(localOnly);
+        that.setData({ addresses: merged });
+        if (localOnly.length > 0) {
+          that.syncLocalToServer(localOnly);
+        }
+      },
+      fail: function(err) {
+        console.log('后端地址加载失败，使用本地:', err);
+        that.setData({ addresses: localAddresses });
+      }
+    });
+  },
+
+  // 把本地地址同步上传到账号
+  syncLocalToServer(list) {
+    var that = this;
+    if (!list || list.length === 0) return;
+    list.forEach(function(item) {
+      that.saveToServer(item);
+    });
+  },
+
+  // 同步单条到后端（成功后把本地 id 更新为后端 id）
+  saveToServer(item) {
+    var that = this;
+    var userId = this.getUserId();
+    if (!userId) return;
+    wx.request({
+      url: app.globalData.apiBase + '/addresses/save',
+      method: 'POST',
+      data: {
+        siteId: 1,
+        userId: userId,
+        id: item.serverId,
+        consignee: item.name,
+        phone: item.phone,
+        address: item.address,
+        region: '',
+        isDefault: !!item.isDefault
+      },
+      success: function(res) {
+        console.log('地址同步后端成功:', JSON.stringify(res.data));
+        if (res.data && res.data.addressId) {
+          var addresses = wx.getStorageSync('addresses') || [];
+          addresses = addresses.map(function(a) {
+            if (a.id === item.id) {
+              a.serverId = res.data.addressId;
+            }
+            return a;
+          });
+          wx.setStorageSync('addresses', addresses);
+        }
+      },
+      fail: function(err) {
+        console.log('地址同步后端失败:', err);
+      }
+    });
   },
 
   // 选择地址
@@ -100,12 +198,23 @@ Page({
   deleteAddress(e) {
     var id = e.currentTarget.dataset.id;
     var that = this;
+    var address = this.data.addresses.find(function(a) { return a.id == id; });
     wx.showModal({
       title: '确认删除',
       content: '确定要删除这个地址吗？',
       confirmColor: '#e74c3c',
       success: function(res) {
         if (res.confirm) {
+          // 已登录且该地址有后端记录 -> 同步删除后端
+          var userId = that.getUserId();
+          if (userId && address && address.serverId) {
+            wx.request({
+              url: app.globalData.apiBase + '/addresses/delete',
+              method: 'POST',
+              data: { addressId: address.serverId },
+              fail: function() { console.log('后端删除失败'); }
+            });
+          }
           var addresses = that.data.addresses.filter(function(a) { return a.id != id; });
           wx.setStorageSync('addresses', addresses);
           that.setData({ addresses: addresses });
@@ -157,18 +266,22 @@ Page({
     }
 
     var addresses = this.data.addresses;
-    
-    if (this.data.editingId) {
+    var editingId = this.data.editingId;
+    var savedItem = null;
+
+    if (editingId) {
       // 编辑地址
       addresses = addresses.map(function(a) {
-        if (a.id == that.data.editingId) {
-          return {
+        if (a.id == editingId) {
+          savedItem = {
             id: a.id,
+            serverId: a.serverId,
             name: form.name,
             phone: form.phone,
             address: form.address,
             isDefault: form.isDefault
           };
+          return savedItem;
         }
         if (form.isDefault) {
           a.isDefault = false;
@@ -176,25 +289,27 @@ Page({
         return a;
       });
     } else {
-      // 新增地址
-      var newId = addresses.length > 0 ? Math.max.apply(null, addresses.map(function(a) { return a.id; })) + 1 : 1;
+      // 新增地址（本地 id 用时间戳，避免与后端 id 冲突）
+      var newId = Date.now();
       if (form.isDefault) {
         addresses = addresses.map(function(a) {
           a.isDefault = false;
           return a;
         });
       }
-      addresses.push({
+      savedItem = {
         id: newId,
+        serverId: null,
         name: form.name,
         phone: form.phone,
         address: form.address,
         isDefault: form.isDefault
-      });
+      };
+      addresses.push(savedItem);
     }
 
     wx.setStorageSync('addresses', addresses);
-    
+
     // 更新单个地址（用于下单页面）
     var defaultAddress = addresses.find(function(a) { return a.isDefault; }) || addresses[0];
     if (defaultAddress) {
@@ -206,6 +321,14 @@ Page({
     }
 
     this.setData({ addresses: addresses, showModal: false });
-    wx.showToast({ title: '保存成功', icon: 'success' });
+
+    // 已登录：同步到账号
+    var userId = this.getUserId();
+    if (userId) {
+      this.saveToServer(savedItem);
+      wx.showToast({ title: '已保存并同步到账号', icon: 'success' });
+    } else {
+      wx.showToast({ title: '已保存，登录后自动同步到账号', icon: 'none' });
+    }
   }
 });
