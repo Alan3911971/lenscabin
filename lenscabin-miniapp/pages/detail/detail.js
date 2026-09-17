@@ -102,7 +102,7 @@ Page({
           }
           // 如果还是没有图片，使用默认图片
           if (!mainImage) {
-            mainImage = 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop';
+            mainImage = '';
           }
           var product = {
             id: p.id,
@@ -127,48 +127,17 @@ Page({
           console.log('商品详情处理完成:', JSON.stringify(product).substring(0, 300));
           that.setData({ product: product, loading: false });
         } else {
-          console.log('未找到商品ID=' + id + '，使用默认商品数据');
-          that.useDefaultProduct(id);
+          console.log('未找到商品ID=' + id);
+          wx.showToast({ title: '商品信息加载失败', icon: 'none' });
+          that.setData({ loading: false });
         }
       },
       fail: function(err) {
         console.log('商品列表API失败:', err);
-        that.useDefaultProduct(id);
+        wx.showToast({ title: '商品信息加载失败', icon: 'none' });
+        that.setData({ loading: false });
       }
     });
-  },
-
-  // 默认商品数据（终极备用方案）
-  useDefaultProduct(id) {
-    var defaultProducts = [
-      { id: 1, name: '经典圆形金属镜框', brand: 'Ray-Ban', price: '1280', originalPrice: '1680', material: '金属', shape: '圆形', weight: '18', image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=400&q=80&auto=format&fit=crop' },
-      { id: 2, name: '飞行员偏光太阳镜', brand: 'Oakley', price: '1650', originalPrice: null, material: '金属', shape: '飞行员', weight: '22', image: 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=400&q=80&auto=format&fit=crop' },
-      { id: 3, name: '猫眼醋酸板材镜框', brand: 'Gentle Monster', price: '2150', originalPrice: null, material: '板材', shape: '猫眼', weight: '25', image: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop' },
-      { id: 4, name: '方框钛金属光学镜', brand: 'Dior', price: '3280', originalPrice: '3880', material: '钛金属', shape: '方框', weight: '15', image: 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop' }
-    ];
-
-    var p = defaultProducts.find(function(item) { return item.id == id; }) || defaultProducts[0];
-    var product = {
-      id: p.id,
-      name: p.name,
-      brand: p.brand,
-      mainImage: p.image,
-      image2: '',
-      image3: '',
-      price: p.price,
-      originalPrice: p.originalPrice,
-      description: '精选优质材料，舒适佩戴体验。专业验光师推荐，适合日常佩戴。',
-      material: p.material,
-      shape: p.shape,
-      weight: p.weight
-    };
-
-    if (product.originalPrice && Number(product.originalPrice) > 0) {
-      product.discount = (Number(product.price) / Number(product.originalPrice) * 10).toFixed(1);
-    }
-
-    console.log('使用默认商品数据:', JSON.stringify(product).substring(0, 300));
-    this.setData({ product: product, loading: false });
   },
 
   // 更新购物车数量
@@ -217,6 +186,7 @@ Page({
 
   // 立即购买
   buyNow() {
+    if (!app.requireLogin()) return;
     var p = this.data.product;
     if (!p) {
       wx.showToast({ title: '商品信息错误', icon: 'none' });
@@ -236,6 +206,7 @@ Page({
 
   // 跳转到AI试戴（tryon是tabBar页，不能navigateTo，用缓存+switchTab）
   goTryon() {
+    if (!app.requireLogin()) return;
     if (this.data.product) {
       wx.setStorageSync('tryonDirectProductId', this.data.product.id);
       wx.setStorageSync('tryonDirectProduct', {

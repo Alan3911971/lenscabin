@@ -96,9 +96,7 @@ Page({
           if (mainImage && mainImage.indexOf('http') !== 0) {
             mainImage = 'https://lenscabin.com' + mainImage;
           }
-          if (!mainImage) {
-            mainImage = 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop';
-          }
+
           that.setData({
             productInfo: {
               id: p.id,
@@ -111,33 +109,15 @@ Page({
           });
           console.log('商品信息加载完成:', JSON.stringify(that.data.productInfo));
         } else {
-          // API失败，使用默认商品信息
-          that.useDefaultProductInfo(productId);
+          // API失败，不加载演示数据
+          wx.showToast({ title: '商品信息加载失败', icon: 'none' });
         }
       },
       fail: function(err) {
         console.log('商品详情API失败:', err);
-        that.useDefaultProductInfo(productId);
+        wx.showToast({ title: '商品信息加载失败', icon: 'none' });
       }
     });
-  },
-
-  // ─── 使用默认商品信息（直接试戴模式备用方案） ───
-  useDefaultProductInfo: function(productId) {
-    var defaultProducts = {
-      15: { id: 15, name: '竹节纹理复古眼镜', brand: 'LensCabin', image: 'https://lenscabin.com/uploads/square_225.jpg', price: '1280' },
-      14: { id: 14, name: '半框钢架眼镜', brand: 'LensCabin', image: 'https://lenscabin.com/uploads/half_mykita.jpg', price: '1650' },
-      3: { id: 3, name: '经典圆形金属镜框', brand: 'Ray-Ban', image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=400&q=80&auto=format&fit=crop', price: '1280' },
-      4: { id: 4, name: '飞行员偏光太阳镜', brand: 'Oakley', image: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop', price: '1650' },
-      5: { id: 5, name: '猫眼醋酸板材镜框', brand: 'Gentle Monster', image: 'https://images.unsplash.com/photo-1508296695146-257a814070b4?w=400&q=80&auto=format&fit=crop', price: '2150' },
-      6: { id: 6, name: '方框钛金属光学镜', brand: 'Dior', image: 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop', price: '3280' }
-    };
-    var product = defaultProducts[productId] || defaultProducts[3];
-    this.setData({
-      productInfo: product,
-      selectedFrame: product.id
-    });
-    console.log('使用默认商品信息:', JSON.stringify(product));
   },
 
   // ─── Upload photo ───
@@ -276,6 +256,7 @@ Page({
 
   // ─── 选择参数后打开摄像头预览 ───
   startTryonWithParams: function() {
+    if (!app.requireLogin()) return;
     console.log('选择试戴参数后打开摄像头：', JSON.stringify(this.data.tryonParams));
     this.setData({ 
       paramsConfirmed: true,
@@ -287,6 +268,7 @@ Page({
 
   // ─── 开始倒计时5秒自动拍照 ───
   startCountdown: function() {
+    if (!app.requireLogin()) return;
     if (this.data.isCounting) return;
     console.log('开始5秒倒计时拍照');
     var that = this;
@@ -326,6 +308,7 @@ Page({
 
   // ─── 从相册选择照片 ───
   chooseFromAlbum: function() {
+    if (!app.requireLogin()) return;
     console.log('从相册选择照片');
     var that = this;
     wx.chooseMedia({
@@ -416,6 +399,7 @@ Page({
 
   // ─── 点击镜框直接试戴（网页版风格） ───
   tryonFrame: function(e) {
+    if (!app.requireLogin()) return;
     var id = e.currentTarget.dataset.id;
     console.log('点击试戴镜框，ID：' + id);
     

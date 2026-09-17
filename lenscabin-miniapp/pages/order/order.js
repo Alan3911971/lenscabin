@@ -48,36 +48,21 @@ Page({
     });
   },
 
-  // 选择地址
+  // 选择地址（跳独立地址管理页）
   selectAddress() {
-    var that = this;
-    wx.showModal({
-      title: '收货地址',
-      content: '请填写收货信息',
-      editable: true,
-      placeholderText: '姓名 电话 详细地址',
-      success: function(res) {
-        if (res.confirm && res.content) {
-          var parts = res.content.split(/\s+/);
-          var name = parts[0] || '';
-          var phone = parts[1] || '';
-          var address = parts.slice(2).join(' ') || '';
+    wx.navigateTo({ url: '/pages/address/address' });
+  },
 
-          that.setData({
-            name: name,
-            phone: phone,
-            address: address
-          });
-
-          // 保存地址
-          wx.setStorageSync('address', {
-            name: name,
-            phone: phone,
-            address: address
-          });
-        }
-      }
-    });
+  // 从地址页返回时回填已选地址
+  onShow() {
+    var saved = wx.getStorageSync('address');
+    if (saved && saved.name && (!this.data.name || this.data.name === '')) {
+      this.setData({
+        name: saved.name,
+        phone: saved.phone,
+        address: saved.address
+      });
+    }
   },
 
   // 选择支付方式
@@ -93,6 +78,7 @@ Page({
 
   // 提交订单
   submit() {
+    if (!app.requireLogin()) return;
     var d = this.data;
 
     // 验证收货信息

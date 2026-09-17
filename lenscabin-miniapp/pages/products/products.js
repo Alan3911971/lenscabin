@@ -68,7 +68,7 @@ Page({
           }
           // 如果还是没有图片，使用默认图片
           if (!mainImage) {
-            mainImage = 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop';
+            mainImage = '';
           }
           console.log('商品' + index + '图片URL:', mainImage);
           return {
@@ -91,24 +91,11 @@ Page({
       },
       fail: function(err) {
         console.log('商品列表API请求失败:', err);
-        // 加载失败时使用默认数据
-        that.loadDefaultProducts();
+        wx.showToast({ title: '商品列表加载失败', icon: 'none' });
+        that.setData({ products: [], loading: false });
+        that.filter();
       }
     });
-  },
-
-  // 加载默认商品数据
-  loadDefaultProducts() {
-    var defaultProducts = [
-      { id: 15, name: '竹节纹理复古眼镜', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/square_225.jpg', price: '1', originalPrice: '368', material: '板材', shape: '圆框', categoryId: 2, tag: '新品' },
-      { id: 14, name: '半框钢架眼镜', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/half_mykita.jpg', price: '1', originalPrice: null, material: '金属', shape: '半框', categoryId: 2, tag: '热卖' },
-      { id: 3, name: '经典圆形金属镜框', brand: 'Ray-Ban', mainImage: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=400&q=80&auto=format&fit=crop', price: '1280', originalPrice: '1680', material: '金属', shape: '圆形', categoryId: 1, tag: '' },
-      { id: 4, name: '飞行员偏光太阳镜', brand: 'Oakley', mainImage: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop', price: '1650', originalPrice: null, material: '金属', shape: '飞行员', categoryId: 2, tag: '新品' },
-      { id: 5, name: '猫眼醋酸板材镜框', brand: 'Gentle Monster', mainImage: 'https://images.unsplash.com/photo-1508296695146-257a814070b4?w=400&q=80&auto=format&fit=crop', price: '2150', originalPrice: null, material: '板材', shape: '猫眼', categoryId: 1, tag: '' },
-      { id: 6, name: '方框钛金属光学镜', brand: 'Dior', mainImage: 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop', price: '3280', originalPrice: '3880', material: '钛金属', shape: '方框', categoryId: 1, tag: '热卖' }
-    ];
-    this.setData({ products: defaultProducts, loading: false });
-    this.filter();
   },
 
   // 搜索输入

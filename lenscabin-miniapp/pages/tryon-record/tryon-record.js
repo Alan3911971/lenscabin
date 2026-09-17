@@ -85,9 +85,8 @@ Page({
       if (photoUrl && photoUrl.indexOf('http') !== 0) {
         photoUrl = 'https://lenscabin.com' + photoUrl;
       }
-      // 如果还是没有图片，使用默认图片
       if (!photoUrl) {
-        photoUrl = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&q=80&auto=format&fit=crop';
+        photoUrl = '';
       }
 
       var frames = record.frames || record.recommendations || [];
@@ -107,7 +106,7 @@ Page({
           image = 'https://lenscabin.com' + image;
         }
         if (!image) {
-          image = 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop';
+          image = '';
         }
         return {
           id: frame.frameId || frame.id || 0,

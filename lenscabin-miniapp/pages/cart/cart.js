@@ -177,6 +177,7 @@ Page({
 
   // 结算
   checkout() {
+    if (!app.requireLogin()) return;
     if (this.data.selectedCount === 0) {
       wx.showToast({ title: '请选择商品', icon: 'none' });
       return;

@@ -37,8 +37,7 @@ Page({
         }
 
         if (orders.length === 0) {
-          console.log('API返回订单列表为空，使用默认数据');
-          orders = that.getDefaultOrders();
+          console.log('API返回订单列表为空');
         }
 
         // 将商品图片的相对路径转换为完整的URL
@@ -60,98 +59,11 @@ Page({
       },
       fail: function(err) {
         console.log('订单API请求失败:', err);
-        // 加载失败时使用默认数据
-        var orders = that.getDefaultOrders();
-        that.setData({ orders: orders, loading: false });
+        that.setData({ orders: [], loading: false });
         that.filterOrders();
+        wx.showToast({ title: '订单加载失败', icon: 'none' });
       }
     });
-  },
-
-  // 获取默认订单数据
-  getDefaultOrders() {
-    return [
-      {
-        id: 1,
-        orderNo: 'LC202609160001',
-        status: 'completed',
-        totalAmount: '1280.00',
-        createdAt: '2026-09-15 14:30:00',
-        items: [
-          {
-            productId: 15,
-            productName: '竹节纹理复古眼镜',
-            price: '1280',
-            quantity: 1,
-            image: 'https://lenscabin.com/uploads/square_225.jpg'
-          }
-        ]
-      },
-      {
-        id: 2,
-        orderNo: 'LC202609160002',
-        status: 'pending',
-        totalAmount: '1650.00',
-        createdAt: '2026-09-16 10:15:00',
-        items: [
-          {
-            productId: 14,
-            productName: '半框钢架眼镜',
-            price: '1650',
-            quantity: 1,
-            image: 'https://lenscabin.com/uploads/half_mykita.jpg'
-          }
-        ]
-      },
-      {
-        id: 3,
-        orderNo: 'LC202609160003',
-        status: 'shipped',
-        totalAmount: '2150.00',
-        createdAt: '2026-09-14 16:45:00',
-        items: [
-          {
-            productId: 3,
-            productName: '经典圆形金属镜框',
-            price: '2150',
-            quantity: 1,
-            image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=400&q=80&auto=format&fit=crop'
-          }
-        ]
-      },
-      {
-        id: 4,
-        orderNo: 'LC202609160004',
-        status: 'processing',
-        totalAmount: '1880.00',
-        createdAt: '2026-09-16 09:30:00',
-        items: [
-          {
-            productId: 6,
-            productName: '高端钛金属镜框',
-            price: '1880',
-            quantity: 1,
-            image: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop'
-          }
-        ]
-      },
-      {
-        id: 5,
-        orderNo: 'LC202609160005',
-        status: 'paid',
-        totalAmount: '980.00',
-        createdAt: '2026-09-16 11:20:00',
-        items: [
-          {
-            productId: 5,
-            productName: '时尚板材镜框',
-            price: '980',
-            quantity: 1,
-            image: 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop'
-          }
-        ]
-      }
-    ];
   },
 
   // 切换标签

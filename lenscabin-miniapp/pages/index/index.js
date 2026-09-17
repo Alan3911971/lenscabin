@@ -82,46 +82,31 @@ Page({
             if (mainImage && mainImage.indexOf('http') !== 0) {
               mainImage = 'https://lenscabin.com' + mainImage;
             }
-            // 如果还是没有图片，使用默认图片
-            if (!mainImage) {
-              mainImage = 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop';
-            }
+
             console.log('商品' + index + '图片URL:', mainImage);
             return {
               id: p.id,
               name: p.name,
-              brand: brands[index] || 'LensCabin',
+              brand: p.brand || p.brandName || 'LensCabin',
               mainImage: mainImage,
               price: p.price != null && Number(p.price) > 0 ? (Number(p.price) / 100).toFixed(2).replace(/\.?0+$/, '') : (p.retailPrice ? Number(p.retailPrice).toFixed(2).replace(/\.?0+$/, '') : '0'),
               originalPrice: p.original_price ? (Number(p.original_price) / 100).toFixed(2).replace(/\.?0+$/, '') : (p.marketPrice ? Number(p.marketPrice).toFixed(2).replace(/\.?0+$/, '') : null),
-              tag: tags[index] || '',
+              tag: p.tag || '',
               colors: colors[index] || ['#1a1a1a']
             };
           });
           that.setData({ hotProducts: products });
           console.log('热门商品加载完成，共' + products.length + '个商品');
         } else {
-          console.log('API返回数据格式不对，使用默认数据');
-          that.loadDefaultProducts();
+          console.log('API返回数据格式不对');
+          that.setData({ hotProducts: [] });
         }
       },
       fail: function(err) {
         console.log('API请求失败:', err);
-        // 加载失败时使用默认数据
-        that.loadDefaultProducts();
+        that.setData({ hotProducts: [] });
+        wx.showToast({ title: '商品加载失败', icon: 'none' });
       }
-    });
-  },
-
-  // 加载默认商品数据
-  loadDefaultProducts() {
-    this.setData({
-      hotProducts: [
-        { id: 1, name: '经典圆形金属镜框', brand: 'Ray-Ban', mainImage: 'https://lenscabin.com/uploads/square_225.jpg', price: '1280', originalPrice: '1680', tag: '新品', colors: ['#1a1a1a', '#8b7355', '#c0c0c0'] },
-        { id: 2, name: '飞行员偏光太阳镜', brand: 'Oakley', mainImage: 'https://lenscabin.com/uploads/half_mykita.jpg', price: '1650', originalPrice: null, tag: '热卖', colors: ['#1a1a1a', '#2c3e50'] },
-        { id: 3, name: '猫眼醋酸板材镜框', brand: 'Gentle Monster', mainImage: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=400&q=80&auto=format&fit=crop', price: '2150', originalPrice: null, tag: '', colors: ['#8b4513', '#1a1a1a', '#d4a574'] },
-        { id: 4, name: '方框钛金属光学镜', brand: 'Dior', mainImage: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop', price: '3280', originalPrice: '3880', tag: '新品', colors: ['#c0c0c0', '#1a1a1a'] }
-      ]
     });
   },
 
