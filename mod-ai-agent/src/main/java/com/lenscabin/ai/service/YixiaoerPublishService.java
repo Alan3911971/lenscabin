@@ -183,12 +183,15 @@ public class YixiaoerPublishService {
             Map<String, Object> coverMeta = uploadToYxer(coverFile);
             String videoKey = (String) videoMeta.get("key");
             String coverKey = (String) coverMeta.get("key");
-            int videoWidth = (int) videoMeta.getOrDefault("width", 0);
-            int videoHeight = (int) videoMeta.getOrDefault("height", 0);
-            int videoSize = (int) videoMeta.getOrDefault("size", 0);
+            // 视频尺寸/大小需本地解析（上传响应不含）；封面上传响应含width/height
+            int[] dims = parseMp4Dims(videoFile);
+            int videoWidth = dims[0];
+            int videoHeight = dims[1];
+            int videoSize = (int) videoFile.length();
             int coverWidth = (int) coverMeta.getOrDefault("width", 0);
             int coverHeight = (int) coverMeta.getOrDefault("height", 0);
-            int coverSize = (int) coverMeta.getOrDefault("size", 0);
+            int coverSize = (int) (coverFile != null ? coverFile.length() : 0);
+            if (coverSize <= 0) coverSize = (int) coverMeta.getOrDefault("size", 0);
 
             // 视频时长（秒）：固定10s（流水线统一出10s竖版）；上传响应无duration时用10
             int duration = 10;
@@ -445,6 +448,44 @@ public class YixiaoerPublishService {
     }
 
     // ========== payload构造 ==========
+
+    /**
+     * 解析MP4文件分辨率（从tkhd box读取width/height，16.16定点数）
+     * @return [width, height]；解析失败返回[0,0]
+     */
+    private int[] parseMp4Dims(File file) {
+        try {
+            byte[] data = Files.readAllBytes(file.toPath());
+            int idx = indexOf(data, "tkhd".getBytes(StandardCharsets.US_ASCII));
+            if (idx < 0) return new int[]{0, 0};
+            // 在tkhd后部查找相邻的16.16定点宽高（值合理且小数部分为0）
+            int from = Math.max(0, idx - 4);
+            int to = Math.min(data.length - 8, idx + 200);
+            for (int i = from; i < to; i++) {
+                int wFixed = ((data[i] & 0xFF) << 24) | ((data[i + 1] & 0xFF) << 16) | ((data[i + 2] & 0xFF) << 8) | (data[i + 3] & 0xFF);
+                int hFixed = ((data[i + 4] & 0xFF) << 24) | ((data[i + 5] & 0xFF) << 16) | ((data[i + 6] & 0xFF) << 8) | (data[i + 7] & 0xFF);
+                int w = wFixed >> 16;
+                int h = hFixed >> 16;
+                if (w > 0 && w <= 8192 && h > 0 && h <= 8192 && (wFixed & 0xFFFF) == 0 && (hFixed & 0xFFFF) == 0) {
+                    return new int[]{w, h};
+                }
+            }
+        } catch (Exception e) {
+            log.warn("解析MP4分辨率失败: {} - {}", file.getName(), e.getMessage());
+        }
+        return new int[]{0, 0};
+    }
+
+    private int indexOf(byte[] data, byte[] pattern) {
+        outer:
+        for (int i = 0; i <= data.length - pattern.length; i++) {
+            for (int j = 0; j < pattern.length; j++) {
+                if (data[i + j] != pattern[j]) continue outer;
+            }
+            return i;
+        }
+        return -1;
+    }
 
     /** 构造标准发布payload（快手已验证字段；其他平台先validate纠错） */
     private Map<String, Object> buildPayload(String platform, String accountId, String title, String description,

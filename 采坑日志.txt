@@ -946,7 +946,8 @@ P34 【退款管理页面售后状态显示英文】退款管理页面售后状�
 代码位置：mod-merchant/templates/merchant/refunds.html
 
 P35 【评论管理页面评论总数显示null条】评论管理页面评论总数显示"null 条"，应该显示实际数量。
-根因：MerchantCommentController没有设置total字段，模板使用${total}显示为null；同时模板使用eviews变量名，但Controller设置的是comments。
+根因：MerchantCommentController没有设置total字段，模板使用${total}显示为null；同时模板使用
+eviews变量名，但Controller设置的是comments。
 修复：修改MerchantCommentController的list方法，添加total字段（list.size()），同时设置reviews和comments两个变量名以兼容模板。
 代码位置：mod-merchant/controller/MerchantCommentController.java
 
@@ -1302,3 +1303,9 @@ P80 (2026-09-17) 小程序AI试戴 device/tryon 报 invalid url specified
 - 附加: /analyze 对不存在设备原来 404, 已改为自动创建设备(TC-MINIAPP 放行, 小程序任何人可用)
 - 验证: analyze(face=DIAMOND, 9推荐) + tryon 均成功, recordId=69, quotaRemaining=686
 - 要点: 跨接口传图片统一用 base64 data URI 或完整URL, 相对路径必须先处理
+
+P81 (2026-09-17) 模型切换：用户要求先用免单模型+后台显示当前模型
+- 主账号实际免费额度：5-0-lite 50次、5-0-pro 20、4-5 200、4-0 200已用完；1338811348的4-0还剩193次（用户记忆500次是错的，实际200次/账号）
+- 5.0正确模型ID是 doubao-seedream-5-0-260128（pro版是-260628），250828/250901是错误版本；size必须>=2048x2048（3686400px），代码原写死1024x1024会400
+- 视觉模型 doubao-1-5-vision-pro-32k-250115 依然404：该ARK Key对chat/completions无访问权限（ListModelActivations显示Available但实际无权限），analyze走降级可用（DIAMOND+9推荐），不阻塞试戴，勿再折腾
+- 改模型=改lc_volc_account表（ark_model/vision_model），api启动时加载，需重启api生效
