@@ -189,10 +189,12 @@ public class ContentPipelineService {
                     videoGenService.pollGeneration(pipeline.getVideoTaskId());
             switch (result.getStatus()) {
                 case "SUCCESS":
-                    pipeline.setVideoUrl(result.getVideoUrl());
+                    // 视频转存永久链接（火山签名URL约24小时过期），失败时降级保留原URL
+                    String permanentUrl = videoGenService.persistVideo(result.getVideoUrl(), pipeline.getStoreId());
+                    pipeline.setVideoUrl(permanentUrl);
                     pipeline.setVideoStatus("SUCCESS");
                     pipeline.setStatus("COMPLETED");
-                    log.info("流水线任务[{}]视频生成成功: {}", taskId, result.getVideoUrl());
+                    log.info("流水线任务[{}]视频生成成功并转存: {}", taskId, permanentUrl);
                     break;
                 case "FAILED":
                     pipeline.setVideoStatus("FAILED");

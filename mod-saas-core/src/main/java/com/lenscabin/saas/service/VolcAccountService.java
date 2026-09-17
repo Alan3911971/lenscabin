@@ -244,24 +244,38 @@ public class VolcAccountService {
         }
 
         VolcAccount account = accountOpt.get();
+        // 1. 图中图剩余次数（管控面 ListModelActivations）
         try {
-            // 使用火山引擎API查询余额
             String balance = queryBalanceFromVolc(account);
             account.setBalance(balance);
             account.setBalanceUpdatedAt(LocalDateTime.now());
-            VolcAccount saved = accountRepository.save(account);
-            log.info("火山账号余额查询成功：id={}, name={}, balance={}", saved.getId(), saved.getAccountName(), balance);
-            return saved;
+            log.info("火山账号图中图余量查询成功：id={}, name={}, balance={}", account.getId(), account.getAccountName(), balance);
         } catch (Exception e) {
-            log.error("查询火山账号余额失败：id={}, name={}", id, account.getAccountName(), e);
-            // 查询失败（如火山流控429/网络异常）时保留上次成功余额，不覆盖为"--"
-            // 仅当账号从未查询成功过（余额为空）时才显示"--"
+            log.error("查询火山账号图中图余量失败：id={}, name={}", id, account.getAccountName(), e);
             String keepBalance = (account.getBalance() == null || account.getBalance().isBlank()) ? "--" : account.getBalance();
-            log.warn("火山账号余额查询失败，保留上次余额：id={}, name={}, balance={}", id, account.getAccountName(), keepBalance);
+            log.warn("图中图余量查询失败，保留上次值：id={}, name={}, balance={}", id, account.getAccountName(), keepBalance);
             account.setBalance(keepBalance);
             account.setBalanceUpdatedAt(LocalDateTime.now());
-            return accountRepository.save(account);
         }
+
+        // 2. 资金账户余额（费用中心 QueryBalanceAcct，单位元）
+        try {
+            String cash = queryCashBalance(account);
+            account.setCashBalance(cash);
+            account.setCashBalanceUpdatedAt(LocalDateTime.now());
+            log.info("火山账号资金余额查询成功：id={}, name={}, cash={}", account.getId(), account.getAccountName(), cash);
+        } catch (Exception e) {
+            log.error("查询火山账号资金余额失败：id={}, name={}", id, account.getAccountName(), e);
+            String keepCash = (account.getCashBalance() == null || account.getCashBalance().isBlank()) ? "--" : account.getCashBalance();
+            log.warn("资金余额查询失败，保留上次值：id={}, name={}, cash={}", id, account.getAccountName(), keepCash);
+            account.setCashBalance(keepCash);
+            account.setCashBalanceUpdatedAt(LocalDateTime.now());
+        }
+
+        VolcAccount saved = accountRepository.save(account);
+        log.info("火山账号余额刷新完成：id={}, name={}, 图中图={}次, 资金={}元",
+            saved.getId(), saved.getAccountName(), saved.getBalance(), saved.getCashBalance());
+        return saved;
     }
 
     /**
@@ -299,6 +313,85 @@ public class VolcAccountService {
             }
         } catch (Exception e) {
             log.error("调用火山引擎余额查询API失败", e);
+            return "--";
+        }
+    }
+
+    /**
+     * 查询火山引擎资金账户余额（元，可用余额）
+     * 费用中心OpenAPI：Action=QueryBalanceAcct&Version=2022-01-01，Service=billing，Host=open.volcengineapi.com
+     */
+    private String queryCashBalance(VolcAccount account) {
+        try {
+            if (account.getAccessKey() == null || account.getAccessKey().isBlank() ||
+                account.getSecretKey() == null || account.getSecretKey().isBlank()) {
+                log.warn("账号未配置AK/SK，无法查询资金余额：name={}", account.getAccountName());
+                return "--";
+            }
+
+            String query = "Action=QueryBalanceAcct&Version=2022-01-01";
+            // 费用中心为全局服务：region=cn-north-1，service=billing，host=open.volcengineapi.com
+            VolcSignerV4 signer = new VolcSignerV4(
+                account.getAccessKey(),
+                account.getSecretKey(),
+                "cn-north-1",
+                "billing",
+                "open.volcengineapi.com"
+            );
+
+            Map<String, String> headers = new HashMap<>();
+            headers.put("host", "open.volcengineapi.com");
+            String authorization = signer.sign("GET", "/", query, "", headers);
+
+            String url = "https://open.volcengineapi.com/?" + query;
+
+            RestTemplate restTemplate = new RestTemplate();
+            org.springframework.http.HttpHeaders httpHeaders = new org.springframework.http.HttpHeaders();
+            httpHeaders.set("Authorization", authorization);
+            httpHeaders.set("Content-Type", "application/json");
+            httpHeaders.set("X-Date", signer.getLastXDate());
+            httpHeaders.set("X-Content-Sha256", signer.getLastContentSha256());
+
+            org.springframework.http.HttpEntity<String> entity = new org.springframework.http.HttpEntity<>(null, httpHeaders);
+            // 费用中心限流为单账号5 QPS，遇429等待2秒重试一次
+            org.springframework.http.ResponseEntity<String> response = null;
+            for (int attempt = 1; attempt <= 2; attempt++) {
+                try {
+                    response = restTemplate.exchange(
+                        url,
+                        org.springframework.http.HttpMethod.GET,
+                        entity,
+                        String.class
+                    );
+                    break;
+                } catch (org.springframework.web.client.HttpStatusCodeException hse) {
+                    if (hse.getStatusCode().value() == 429 && attempt == 1) {
+                        log.warn("资金余额查询触发流控(429)，等待2秒重试：name={}", account.getAccountName());
+                        try {
+                            Thread.sleep(2000);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            throw hse;
+                        }
+                    } else {
+                        throw hse;
+                    }
+                }
+            }
+
+            String responseBody = response.getBody();
+            log.info("火山资金余额查询响应：{}", responseBody);
+
+            if (responseBody != null && responseBody.contains("AvailableBalance")) {
+                com.fasterxml.jackson.databind.JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(responseBody);
+                String avail = root.at("/Result/AvailableBalance").asText("");
+                if (avail != null && !avail.isBlank()) {
+                    return avail;
+                }
+            }
+            return "--";
+        } catch (Exception e) {
+            log.error("调用火山资金余额查询API失败：name={}", account.getAccountName(), e);
             return "--";
         }
     }

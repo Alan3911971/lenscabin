@@ -95,7 +95,7 @@ public class VolcAccount {
     private LocalDateTime lastUsedAt;
 
     /**
-     * 账号余额（元）
+     * 账号余额（图中图剩余次数，如"443次"）
      */
     @Column(length = 20)
     private String balance;
@@ -104,6 +104,17 @@ public class VolcAccount {
      * 余额最后更新时间
      */
     private LocalDateTime balanceUpdatedAt;
+
+    /**
+     * 资金账户余额（元，火山引擎可用余额，如"77.01"）
+     */
+    @Column(length = 20)
+    private String cashBalance;
+
+    /**
+     * 资金余额最后更新时间
+     */
+    private LocalDateTime cashBalanceUpdatedAt;
 
     /**
      * 创建时间

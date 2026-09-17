@@ -303,4 +303,87 @@ public class ContentPipelineController {
             return ResponseEntity.status(500).body(result);
         }
     }
+
+    /**
+     * 生成发布素材包（半自动发布：审核通过后一键复制到各平台个人账号发布）
+     * 不使用任何平台API，产出：标题、正文、话题标签、视频永久链接、分平台发布时间建议
+     */
+    @GetMapping("/{taskId}/publish-kit")
+    public ResponseEntity<Map<String, Object>> publishKit(@PathVariable String taskId) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId).orElse(null);
+            if (pipeline == null) {
+                result.put("success", false);
+                result.put("message", "任务不存在");
+                return ResponseEntity.status(404).body(result);
+            }
+            if (!"COMPLETED".equals(pipeline.getStatus()) && !"PUBLISHED".equals(pipeline.getStatus())) {
+                result.put("success", false);
+                result.put("message", "任务尚未完成，无法生成发布素材包");
+                return ResponseEntity.badRequest().body(result);
+            }
+
+            // 标题：取步骤2输出的第一个标题（去掉序号）
+            String titles = pipeline.getStep2Output() != null ? pipeline.getStep2Output() : "";
+            String title = titles;
+            if (!titles.isEmpty()) {
+                String first = titles.split("\\n")[0].trim();
+                first = first.replaceAll("^\\d+[.、．)]\\s*", "").replaceAll("^[（(]?\\d+[）)]?\\s*", "");
+                if (!first.isEmpty()) title = first;
+            }
+
+            // 正文：步骤3种草文案（去掉think块）
+            String content = pipeline.getStep3Output() != null ? pipeline.getStep3Output() : "";
+            content = content.replaceAll("(?s)<think>.*?</think>", "").trim();
+
+            // 话题标签：从正文尾部提取#标签
+            List<String> tags = new java.util.ArrayList<>();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("#[\\p{IsHan}A-Za-z0-9_]+").matcher(content);
+            while (m.find()) {
+                String t = m.group();
+                if (!tags.contains(t)) tags.add(t);
+            }
+
+            // 发布优化建议（步骤5）
+            String suggestions = pipeline.getStep5Output() != null ? pipeline.getStep5Output() : "";
+            suggestions = suggestions.replaceAll("(?s)<think>.*?</think>", "").trim();
+
+            // 视频
+            String videoUrl = pipeline.getVideoUrl() != null ? pipeline.getVideoUrl() : "";
+            String videoStatus = pipeline.getVideoStatus() != null ? pipeline.getVideoStatus() : "";
+
+            Map<String, Object> kit = new HashMap<>();
+            kit.put("title", title);
+            kit.put("content", content);
+            kit.put("tags", tags);
+            kit.put("videoUrl", videoUrl);
+            kit.put("videoStatus", videoStatus);
+            kit.put("suggestions", suggestions);
+            kit.put("taskId", pipeline.getTaskId());
+            kit.put("productName", pipeline.getTitle());
+
+            // 一键复制全文（标题+正文+标签）
+            StringBuilder copyText = new StringBuilder();
+            copyText.append("【").append(pipeline.getTitle()).append("】\n\n");
+            copyText.append("标题：").append(title).append("\n\n");
+            copyText.append(content).append("\n");
+            if (!tags.isEmpty()) {
+                copyText.append("\n").append(String.join(" ", tags)).append("\n");
+            }
+            if (!videoUrl.isEmpty()) {
+                copyText.append("\n视频链接：").append(videoUrl).append("\n");
+            }
+            kit.put("copyText", copyText.toString());
+
+            result.put("success", true);
+            result.put("data", kit);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("生成发布素材包失败", e);
+            result.put("success", false);
+            result.put("message", "生成失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
 }

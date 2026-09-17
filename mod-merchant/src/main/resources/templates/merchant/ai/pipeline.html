@@ -472,6 +472,9 @@
                 html += '</div>';
             }
 
+            // 发布素材包占位（异步加载）
+            html += '<div id="publishKitArea"></div>';
+
             // 操作按钮
             html += '<div class="action-bar">';
             if (task.status === 'REVIEW') {
@@ -496,6 +499,76 @@
             html += '</div>';
 
             document.getElementById('detailContent').innerHTML = html;
+
+            // 异步加载发布素材包（任务完成后）
+            loadPublishKit(task.taskId, task.status);
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        // 加载发布素材包（半自动发布：复制粘贴到个人账号）
+        async function loadPublishKit(taskId, status) {
+            if (status !== 'COMPLETED' && status !== 'PUBLISHED') return;
+            try {
+                const resp = await fetch(`/merchant/api/ai/pipeline/${taskId}/publish-kit`);
+                const data = await resp.json();
+                if (!data.success || !data.data) return;
+                const kit = data.data;
+                let html = '<div style="margin-top: 20px; border: 1px solid #d3d9f7; border-radius: 8px; padding: 16px; background: #f8f9ff;">';
+                html += '<h5 style="margin-top: 0;"><i class="fas fa-paper-plane" style="color: #667eea;"></i> 发布素材包（半自动发布）</h5>';
+                html += '<div style="font-size: 12px; color: #999; margin-bottom: 10px;">不用API：审核通过后复制素材，粘贴到抖音 / 小红书 / 视频号个人账号发布即可</div>';
+                html += '<button class="btn btn-success" style="font-size: 13px; padding: 6px 16px;" onclick="copyPublishText()"><i class="fas fa-copy"></i> 一键复制发布内容</button>';
+                if (kit.videoUrl && kit.videoStatus === 'SUCCESS') {
+                    html += ' <a class="btn btn-default" style="font-size: 13px; padding: 6px 16px;" href="' + kit.videoUrl + '" download target="_blank"><i class="fas fa-download"></i> 下载视频文件</a>';
+                }
+                html += '<div id="publishCopyText" style="display: none;">' + escapeHtml(kit.copyText) + '</div>';
+                if (kit.title) {
+                    html += '<div class="content-box" style="margin-top: 10px;"><b>标题：</b>' + escapeHtml(kit.title) + '</div>';
+                }
+                if (kit.content) {
+                    html += '<div class="content-box" style="margin-top: 8px; max-height: 220px; overflow-y: auto;"><b>正文：</b><br>' + escapeHtml(kit.content) + '</div>';
+                }
+                if (kit.tags && kit.tags.length) {
+                    html += '<div style="margin-top: 8px; font-size: 13px;"><b>话题标签：</b><span style="color: #667eea;">' + kit.tags.map(escapeHtml).join(' ') + '</span></div>';
+                }
+                if (kit.videoUrl && kit.videoStatus === 'SUCCESS') {
+                    html += '<div style="margin-top: 8px; font-size: 12px; word-break: break-all;"><b>视频链接（永久）：</b><a href="' + kit.videoUrl + '" target="_blank" style="color: #667eea;">' + kit.videoUrl + '</a></div>';
+                }
+                if (kit.suggestions) {
+                    html += '<div class="content-box" style="margin-top: 8px; max-height: 220px; overflow-y: auto; background: #fffbe6; border-color: #ffe58f;"><b>发布优化建议：</b><br>' + escapeHtml(kit.suggestions) + '</div>';
+                }
+                html += '</div>';
+                document.getElementById('publishKitArea').innerHTML = html;
+            } catch (e) {
+                console.log('loadPublishKit error', e);
+            }
+        }
+
+        // 一键复制发布内容
+        function copyPublishText() {
+            const box = document.getElementById('publishCopyText');
+            if (!box) return;
+            const text = box.textContent;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(() => {
+                    alert('已复制，去抖音/小红书粘贴发布吧！');
+                }).catch(() => fallbackCopy(text));
+            } else {
+                fallbackCopy(text);
+            }
+        }
+
+        function fallbackCopy(text) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            alert('已复制，去抖音/小红书粘贴发布吧！');
         }
 
         function getStatusText(status) {

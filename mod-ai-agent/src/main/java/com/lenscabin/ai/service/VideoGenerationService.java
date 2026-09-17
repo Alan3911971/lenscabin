@@ -6,17 +6,27 @@ import com.lenscabin.common.entity.SaasConfig;
 import com.lenscabin.common.repository.SaasConfigRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 豆包（火山方舟）视频生成服务
@@ -47,6 +57,13 @@ public class VideoGenerationService {
 
     private final HttpClient httpClient;
     private final SaasConfigRepository configRepo;
+
+    // 视频本地转存目录（与产品图上传同一套静态映射 /merchant/ai-files/** -> /opt/lenscabin/uploads/ai/）
+    @Value("${ai.upload.dir:/opt/lenscabin/uploads/ai}")
+    private String uploadDir;
+
+    @Value("${ai.upload.url-prefix:/merchant/ai-files}")
+    private String uploadUrlPrefix;
 
     @Autowired
     public VideoGenerationService(SaasConfigRepository configRepo) {
@@ -245,6 +262,58 @@ public class VideoGenerationService {
         } catch (Exception e) {
             log.warn("轮询视频生成任务异常: taskId={}, err={}", taskId, e.getMessage());
             return VideoGenResult.queued("轮询异常，稍后重试: " + e.getMessage());
+        }
+    }
+
+    // ========== 视频本地转存（永久链接） ==========
+
+    /**
+     * 把火山TOS签名URL的视频下载到平台本地存储，返回永久可访问URL。
+     * 火山返回的签名URL约24小时过期，正式发布前需转存。
+     * @param remoteUrl 火山TOS视频URL（签名链接）
+     * @param storeId 门店ID（用于目录隔离）
+     * @return 本地永久URL（/merchant/ai-files/videos/...）；失败时返回原URL（降级，不阻断流程）
+     */
+    public String persistVideo(String remoteUrl, Long storeId) {
+        if (remoteUrl == null || remoteUrl.isEmpty()) {
+            return remoteUrl;
+        }
+        // 已是本地URL则直接返回
+        if (remoteUrl.startsWith(uploadUrlPrefix)) {
+            return remoteUrl;
+        }
+        try {
+            String dateStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+            String fileName = UUID.randomUUID().toString().replace("-", "") + ".mp4";
+            String dir = uploadDir + "/videos/" + storeId + "/" + dateStr + "/";
+            Files.createDirectories(Paths.get(dir));
+            Path target = Paths.get(dir + fileName);
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(remoteUrl))
+                    .timeout(Duration.ofMinutes(10))
+                    .GET()
+                    .build();
+            HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            if (response.statusCode() >= 300) {
+                log.error("视频转存下载失败: status={}, url={}", response.statusCode(), remoteUrl);
+                return remoteUrl;
+            }
+            try (InputStream in = response.body()) {
+                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            long size = Files.size(target);
+            if (size < 1024) {
+                log.error("视频转存文件异常过小({}B)，删除回退", size);
+                Files.deleteIfExists(target);
+                return remoteUrl;
+            }
+            String localUrl = uploadUrlPrefix + "/videos/" + storeId + "/" + dateStr + "/" + fileName;
+            log.info("视频转存成功: {} -> {} ({} bytes)", remoteUrl, localUrl, size);
+            return localUrl;
+        } catch (Exception e) {
+            log.error("视频转存失败: {}, err={}", remoteUrl, e.getMessage());
+            return remoteUrl; // 降级：仍使用原签名URL
         }
     }
 
