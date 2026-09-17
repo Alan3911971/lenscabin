@@ -92,8 +92,8 @@ Page({
               name: p.name,
               brand: brands[index] || 'LensCabin',
               mainImage: mainImage,
-              price: p.price ? Number(p.price).toFixed(0) : (p.retailPrice ? Number(p.retailPrice).toFixed(0) : '0'),
-              originalPrice: p.original_price ? Number(p.original_price).toFixed(0) : (p.marketPrice ? Number(p.marketPrice).toFixed(0) : null),
+              price: p.price != null && Number(p.price) > 0 ? (Number(p.price) / 100).toFixed(2).replace(/\.?0+$/, '') : (p.retailPrice ? Number(p.retailPrice).toFixed(2).replace(/\.?0+$/, '') : '0'),
+              originalPrice: p.original_price ? (Number(p.original_price) / 100).toFixed(2).replace(/\.?0+$/, '') : (p.marketPrice ? Number(p.marketPrice).toFixed(2).replace(/\.?0+$/, '') : null),
               tag: tags[index] || '',
               colors: colors[index] || ['#1a1a1a']
             };

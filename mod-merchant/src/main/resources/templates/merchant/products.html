@@ -761,7 +761,12 @@
               <label class="form-label small">商品描述</label>
 
 
-              <textarea name="description" class="form-control form-control-sm" rows="2" placeholder="简短介绍商品"></textarea>
+              
+              <div class="mb-1 d-flex gap-2 align-items-center">
+                <button type="button" class="btn btn-sm btn-outline-primary" onclick="insertDescImage()"><i class="fas fa-image me-1"></i>插入图片</button>
+                <span class="text-muted" style="font-size:12px">支持 Ctrl+V 直接粘贴图片</span>
+              </div>
+              <textarea name="description" id="descriptionInput" class="form-control form-control-sm" rows="4" placeholder="简短介绍商品，可直接粘贴图片"></textarea>
 
 
             </div>
@@ -1373,6 +1378,12 @@ function openEditDrawer(id) {
       document.getElementById('priceInput').value = p.price || '0';
 
 
+      var descEl = document.getElementById('descriptionInput');
+
+
+      if (descEl) descEl.value = p.description || '';
+
+
       document.getElementById('stockInput').value = p.stock || '0';
 
 
@@ -1461,18 +1472,14 @@ function handleImgUpload(input) {
     .then(function(d) {
 
 
-      if (d.url) {
-
-
-        uploadedImages.push(d.url);
-
-
+      if (d.urls && d.urls.length) {
+        d.urls.forEach(function(u) { uploadedImages.push(u); });
         renderImgPreview(uploadedImages);
-
-
+        if (uploadedImages.length === 1) document.getElementById('mainImage').value = d.urls[0];
+      } else if (d.url) {
+        uploadedImages.push(d.url);
+        renderImgPreview(uploadedImages);
         if (uploadedImages.length === 1) document.getElementById('mainImage').value = d.url;
-
-
       } else { alert('上传失败'); }
 
 
@@ -1857,3 +1864,57 @@ function deleteCategory(id) {
 </html>
 
 
+/* 商品描述：插入图片（按钮选择 / Ctrl+V 粘贴） */
+function insertDescImage() {
+  var input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = function() {
+    if (!this.files || !this.files.length) return;
+    var fd = new FormData();
+    fd.append('file', this.files[0]);
+    fetch('/merchant/media/upload', { method: 'POST', body: fd })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (d.url) insertDescHtml('<img src="' + d.url + '" alt="商品图片" style="max-width:100%;border-radius:8px;margin:8px 0">');
+        else alert('图片上传失败');
+      }).catch(function(e) { alert('图片上传失败：' + e.message); });
+  };
+  input.click();
+}
+
+function insertDescHtml(html) {
+  var ta = document.getElementById('descriptionInput');
+  if (!ta) return;
+  var start = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+  var end = ta.selectionEnd != null ? ta.selectionEnd : ta.value.length;
+  var prefix = '';
+  if (ta.value.length > 0 && ta.value.charAt(end - 1) !== '\n') prefix = '\n';
+  ta.value = ta.value.slice(0, start) + prefix + html + '\n' + ta.value.slice(end);
+}
+
+function bindDescPaste() {
+  var ta = document.getElementById('descriptionInput');
+  if (!ta) return;
+  ta.addEventListener('paste', function(e) {
+    var items = (e.clipboardData || {}).items || [];
+    var imgItem = null;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type && items[i].type.indexOf('image') === 0) { imgItem = items[i]; break; }
+    }
+    if (!imgItem) return;
+    e.preventDefault();
+    var file = imgItem.getAsFile();
+    if (!file) return;
+    var fd = new FormData();
+    fd.append('file', file);
+    fetch('/merchant/media/upload', { method: 'POST', body: fd })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (d.url) insertDescHtml('<img src="' + d.url + '" alt="商品图片" style="max-width:100%;border-radius:8px;margin:8px 0">');
+        else alert('图片上传失败');
+      }).catch(function(err) { alert('图片上传失败：' + err.message); });
+  });
+}
+if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', bindDescPaste); }
+else { bindDescPaste(); }

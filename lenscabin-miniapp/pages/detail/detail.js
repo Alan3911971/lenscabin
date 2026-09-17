@@ -45,7 +45,7 @@ Page({
             image3: p.image3 || '',
             price: p.price ? Number(p.price).toFixed(0) : (p.retailPrice ? Number(p.retailPrice).toFixed(0) : '0'),
             originalPrice: p.original_price ? Number(p.original_price).toFixed(0) : (p.marketPrice ? Number(p.marketPrice).toFixed(0) : null),
-            description: p.description || '精选优质材料，舒适佩戴体验',
+            description: descHtml(p.description) || '精选优质材料，舒适佩戴体验',
             material: p.material || '',
             shape: p.shape || '',
             weight: p.weight || ''
@@ -113,7 +113,7 @@ Page({
             image3: '',
             price: p.price ? Number(p.price).toFixed(0) : (p.retailPrice ? Number(p.retailPrice).toFixed(0) : (p.salePrice ? Number(p.salePrice).toFixed(0) : '0')),
             originalPrice: p.original_price ? Number(p.original_price).toFixed(0) : (p.marketPrice ? Number(p.marketPrice).toFixed(0) : (p.originalPrice ? Number(p.originalPrice).toFixed(0) : null)),
-            description: p.description || p.desc || '精选优质材料，舒适佩戴体验',
+            description: descHtml(p.description) || descHtml(p.desc) || '精选优质材料，舒适佩戴体验',
             material: p.material || '',
             shape: p.shape || '',
             weight: p.weight || ''
@@ -273,3 +273,11 @@ Page({
     };
   }
 });
+
+// 描述 HTML: 相对图片路径转完整URL
+function descHtml(html) {
+  if (!html) return '';
+  return String(html)
+    .replace(/src="\/(uploads\/)/g, 'src="https://lenscabin.com/$1')
+    .replace(/src='\/(uploads\/)/g, "src='https://lenscabin.com/$1");
+}
