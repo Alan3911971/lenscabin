@@ -1294,3 +1294,11 @@ P79 (2026-09-17) 火山费用中心 QueryBalanceAcct GET 请求 401 SignatureDoe
 - 要点: 火山V4签名 SignedHeaders 里列了哪个头, 实际HTTP请求就必须带哪个头, 大小写/值必须一致
 - 成果: 余额列双行显示 ¥资金余额(绿) + 图中图次数(蓝), 主账号¥207.1/270次, 1338811348 ¥0/443次
 - 顺带: 主账号(13851918986) ARK API Key 此前为空导致试戴"未配置", 已补 f9044644-95c6-40a1-b21a-121bba49421a
+
+P80 (2026-09-17) 小程序AI试戴 device/tryon 报 invalid url specified
+- 现象: /api/v1/device/tryon (deviceSn=TC-MINIAPP) HTTP200 但火山报 "The parameter image specified in the request is not valid: invalid url specified"
+- 根因: device/tryon 直接拿 frame.getMainImage() 相对路径(/uploads/frame_229.jpg)当 frameImageUrl 传给火山; studio/generate 却做了相对路径处理(本地文件转base64或拼完整URL), 两边不一致
+- 修复: TryonDeviceApiController.tryOn 增加与 studio 相同的图片处理(@Value uploadDir 注入, /uploads/ 开头读本地文件转 base64, 失败拼 https://lenscabin.com)
+- 附加: /analyze 对不存在设备原来 404, 已改为自动创建设备(TC-MINIAPP 放行, 小程序任何人可用)
+- 验证: analyze(face=DIAMOND, 9推荐) + tryon 均成功, recordId=69, quotaRemaining=686
+- 要点: 跨接口传图片统一用 base64 data URI 或完整URL, 相对路径必须先处理

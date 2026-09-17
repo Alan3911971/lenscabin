@@ -213,15 +213,15 @@ public class YixiaoerPublishService {
                             videoKey, videoWidth, videoHeight, videoSize, duration,
                             coverKey, coverWidth, coverHeight, coverSize);
 
-                    // 校验（缺字段会给出明确提示）
+                    // 校验（缺字段会给出明确提示；validate 参数顺序：平台 类型）
                     Map<String, Object> validateResp = runYxer("validate", platform, "video", writePayloadFile(payload));
                     if (!Boolean.TRUE.equals(validateResp.get("ok"))) {
                         String msg = extractYxerError(validateResp);
                         throw new RuntimeException("校验失败: " + msg);
                     }
 
-                    // 正式发布
-                    Map<String, Object> publishResp = runYxer("publish", platform, "video", writePayloadFile(payload));
+                    // 正式发布（publish 参数顺序：类型 平台，与 validate 相反）
+                    Map<String, Object> publishResp = runYxer("publish", "video", platform, writePayloadFile(payload));
                     if (!Boolean.TRUE.equals(publishResp.get("ok"))) {
                         String msg = extractYxerError(publishResp);
                         throw new RuntimeException("发布失败: " + msg);
@@ -390,6 +390,8 @@ public class YixiaoerPublishService {
             ProcessBuilder pb = new ProcessBuilder(cmd);
             Map<String, String> env = pb.environment();
             env.put("YIXIAOER_PROJECT_DIR", yxerProjectDir());
+            // systemd 服务环境默认无 HOME，yxer 需要它定位 /root/.yxer/config.json
+            env.putIfAbsent("HOME", "/root");
             Process process = pb.start();
             String out = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             String err = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);

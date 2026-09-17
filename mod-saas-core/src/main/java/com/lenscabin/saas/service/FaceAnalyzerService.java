@@ -69,7 +69,7 @@ public class FaceAnalyzerService {
     }
 
     private String arkApiKey = "";
-    private String arkVisionModel = "doubao-1.5-vision-pro-32k";
+    private String arkVisionModel = "doubao-1-5-vision-pro-32k";
     private volatile boolean visionDisabled = false;  // circuit breaker: skip Ark vision after first 404
     private String baiduApiKey = "";
     private String baiduSecretKey = "";

@@ -476,7 +476,8 @@ public class HuoshanTryonService {
             } else {
                 root.put("image", photoField);
             }
-            root.put("size", "1024x1024");
+            // 5.0 模型要求输出分辨率 >= 3686400 像素（如 2048x2048）；4.0 也支持 2048
+            root.put("size", "2048x2048");
             root.put("response_format", "url");
             root.put("watermark", false);
             root.put("image_weight", 0.95);
