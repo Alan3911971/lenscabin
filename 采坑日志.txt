@@ -1286,3 +1286,11 @@ P73 【PowerShell Set-Content -Encoding UTF8添加BOM导致Java编译失败】�
 - 恢复：/etc/init.d/nginx start；mod-site-api 由 systemd lenscabin-api.service 自动拉起；admin/frontend 用 ssh setsid nohup 手动拉起（jar 位置：admin=/opt/lenscabin/mod-admin.jar；frontend=/www/wwwroot/lenscabin.com/mod-site-frontend.jar，用 application-prod.yml）
 - 规矩：杀 java 进程必须用完整 jar 名 pkill -f 'mod-site-api.jar'（不带方括号）或 kill <pid>；禁止用字符类/通配正则
 - 附带确认：生产 4 服务管理可用 /opt/lenscabin/service.sh start/stop/status；systemd 只有 lenscabin-api/lenscabin-merchant/site_total 三服务，admin/frontend 靠 nohup
+
+P79 (2026-09-17) 火山费用中心 QueryBalanceAcct GET 请求 401 SignatureDoesNotMatch
+- 现象: 新增资金余额查询, GET https://open.volcengineapi.com/?Action=QueryBalanceAcct&Version=2022-01-01, V4签名(service=billing)报401 SignatureDoesNotMatch
+- 根因: VolcSignerV4 的 SignedHeaders 固定含 content-type(application/json), 但 GET 请求 RestTemplate 未设置 Content-Type 头 -> 服务端重建签名时取不到该头 -> 哈希不匹配
+- 修复: 请求头必须显式加 httpHeaders.set("Content-Type","application/json") (与 POST 一致), 即使 GET 无 body
+- 要点: 火山V4签名 SignedHeaders 里列了哪个头, 实际HTTP请求就必须带哪个头, 大小写/值必须一致
+- 成果: 余额列双行显示 ¥资金余额(绿) + 图中图次数(蓝), 主账号¥207.1/270次, 1338811348 ¥0/443次
+- 顺带: 主账号(13851918986) ARK API Key 此前为空导致试戴"未配置", 已补 f9044644-95c6-40a1-b21a-121bba49421a

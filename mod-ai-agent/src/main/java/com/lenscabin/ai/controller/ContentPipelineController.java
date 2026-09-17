@@ -1,8 +1,11 @@
 package com.lenscabin.ai.controller;
 
 import com.lenscabin.ai.agent.marketing.ContentPipelineService;
+import com.lenscabin.ai.service.YixiaoerPublishService;
 import com.lenscabin.common.entity.ContentPipeline;
+import com.lenscabin.common.entity.StoreConfig;
 import com.lenscabin.common.repository.ContentPipelineRepository;
+import com.lenscabin.common.repository.StoreConfigRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -27,6 +31,12 @@ public class ContentPipelineController {
 
     @Autowired
     private ContentPipelineRepository pipelineRepository;
+
+    @Autowired
+    private YixiaoerPublishService yixiaoerPublishService;
+
+    @Autowired
+    private StoreConfigRepository storeConfigRepository;
 
     /**
      * 获取任务列表
@@ -383,6 +393,161 @@ public class ContentPipelineController {
             log.error("生成发布素材包失败", e);
             result.put("success", false);
             result.put("message", "生成失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
+     * 一键发布到多平台（蚁小二，店铺配置的账号）
+     * body: {"platforms": ["快手", "抖音"]}
+     */
+    @PostMapping("/{taskId}/publish-platforms")
+    public ResponseEntity<Map<String, Object>> publishPlatforms(
+            @PathVariable String taskId,
+            @RequestBody Map<String, Object> requestBody,
+            HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            HttpSession session = request.getSession();
+            Long storeId = (Long) session.getAttribute("storeId");
+            if (storeId == null) {
+                result.put("success", false);
+                result.put("message", "未登录");
+                return ResponseEntity.status(401).body(result);
+            }
+
+            ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId).orElse(null);
+            if (pipeline == null) {
+                result.put("success", false);
+                result.put("message", "任务不存在");
+                return ResponseEntity.status(404).body(result);
+            }
+            if (!storeId.equals(pipeline.getStoreId())) {
+                result.put("success", false);
+                result.put("message", "无权操作该任务");
+                return ResponseEntity.status(403).body(result);
+            }
+
+            Object platformsObj = requestBody.get("platforms");
+            List<String> platforms = new java.util.ArrayList<>();
+            if (platformsObj instanceof List) {
+                for (Object p : (List<?>) platformsObj) {
+                    if (p != null && !p.toString().isEmpty()) {
+                        platforms.add(p.toString());
+                    }
+                }
+            }
+            if (platforms.isEmpty()) {
+                result.put("success", false);
+                result.put("message", "请至少选择一个发布平台");
+                return ResponseEntity.badRequest().body(result);
+            }
+
+            Map<String, Object> publishResult = yixiaoerPublishService.publish(pipeline, platforms);
+            result.put("success", true);
+            result.put("data", publishResult);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("多平台发布失败: {}", e.getMessage());
+            result.put("success", false);
+            result.put("message", "发布失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
+     * 读取店铺的AI发布配置（蚁小二apiKey脱敏 + 平台账号映射）
+     */
+    @GetMapping("/publish-config")
+    public ResponseEntity<Map<String, Object>> publishConfig(HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            HttpSession session = request.getSession();
+            Long storeId = (Long) session.getAttribute("storeId");
+            if (storeId == null) {
+                result.put("success", false);
+                result.put("message", "未登录");
+                return ResponseEntity.status(401).body(result);
+            }
+            Map<String, Object> config = new LinkedHashMap<>();
+            StoreConfig apiCfg = storeConfigRepository.findByStoreIdAndConfigKey(storeId, YixiaoerPublishService.KEY_API).orElse(null);
+            String apiKey = apiCfg != null ? apiCfg.getConfigValue() : "";
+            config.put("apiKey", apiKey);
+            config.put("apiKeyMasked", apiKey.length() > 8 ? apiKey.substring(0, 4) + "****" + apiKey.substring(apiKey.length() - 4) : apiKey);
+            StoreConfig accCfg = storeConfigRepository.findByStoreIdAndConfigKey(storeId, YixiaoerPublishService.KEY_ACCOUNTS).orElse(null);
+            config.put("accounts", yixiaoerPublishService.getStoreAccounts(storeId));
+            result.put("success", true);
+            result.put("data", config);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("读取发布配置失败", e);
+            result.put("success", false);
+            result.put("message", "读取失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
+     * 保存店铺的AI发布配置（蚁小二apiKey + 平台账号映射）
+     * body: {"apiKey":"xxx", "accounts":{"快手":"id1","抖音":"id2"}}
+     */
+    @PostMapping("/publish-config")
+    public ResponseEntity<Map<String, Object>> savePublishConfig(
+            @RequestBody Map<String, Object> requestBody,
+            HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            HttpSession session = request.getSession();
+            Long storeId = (Long) session.getAttribute("storeId");
+            if (storeId == null) {
+                result.put("success", false);
+                result.put("message", "未登录");
+                return ResponseEntity.status(401).body(result);
+            }
+
+            String apiKey = (String) requestBody.get("apiKey");
+            if (apiKey != null && !apiKey.isEmpty()) {
+                StoreConfig cfg = storeConfigRepository.findByStoreIdAndConfigKey(storeId, YixiaoerPublishService.KEY_API)
+                        .orElse(new StoreConfig());
+                cfg.setStoreId(storeId);
+                cfg.setConfigKey(YixiaoerPublishService.KEY_API);
+                cfg.setConfigValue(apiKey.trim());
+                cfg.setDescription("蚁小二apiKey（店铺AI发布）");
+                storeConfigRepository.save(cfg);
+            }
+
+            Object accountsObj = requestBody.get("accounts");
+            if (accountsObj instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> accounts = (Map<String, Object>) accountsObj;
+                StringBuilder sb = new StringBuilder("{");
+                boolean first = true;
+                for (Map.Entry<String, Object> e : accounts.entrySet()) {
+                    String v = e.getValue() != null ? e.getValue().toString().trim() : "";
+                    if (v.isEmpty()) continue;
+                    if (!first) sb.append(",");
+                    sb.append("\"").append(e.getKey().replace("\"", "\\\"")).append("\":\"").append(v).append("\"");
+                    first = false;
+                }
+                sb.append("}");
+                if (!first) { // 至少有一个账号
+                    StoreConfig cfg = storeConfigRepository.findByStoreIdAndConfigKey(storeId, YixiaoerPublishService.KEY_ACCOUNTS)
+                            .orElse(new StoreConfig());
+                    cfg.setStoreId(storeId);
+                    cfg.setConfigKey(YixiaoerPublishService.KEY_ACCOUNTS);
+                    cfg.setConfigValue(sb.toString());
+                    cfg.setDescription("蚁小二平台账号映射(JSON)");
+                    storeConfigRepository.save(cfg);
+                }
+            }
+
+            result.put("success", true);
+            result.put("message", "发布配置已保存");
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("保存发布配置失败", e);
+            result.put("success", false);
+            result.put("message", "保存失败: " + e.getMessage());
             return ResponseEntity.status(500).body(result);
         }
     }

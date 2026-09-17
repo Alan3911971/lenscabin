@@ -518,12 +518,32 @@
                 if (!data.success || !data.data) return;
                 const kit = data.data;
                 let html = '<div style="margin-top: 20px; border: 1px solid #d3d9f7; border-radius: 8px; padding: 16px; background: #f8f9ff;">';
-                html += '<h5 style="margin-top: 0;"><i class="fas fa-paper-plane" style="color: #667eea;"></i> 发布素材包（半自动发布）</h5>';
-                html += '<div style="font-size: 12px; color: #999; margin-bottom: 10px;">不用API：审核通过后复制素材，粘贴到抖音 / 小红书 / 视频号个人账号发布即可</div>';
+                html += '<h5 style="margin-top: 0;"><i class="fas fa-paper-plane" style="color: #667eea;"></i> 发布素材包</h5>';
+                html += '<div style="font-size: 12px; color: #999; margin-bottom: 10px;">方式一：一键复制素材，手动粘贴到各平台个人账号发布（无需API）<br>方式二：蚁小二自动发布（需在「店铺配置-AI发布账号」中绑定账号）</div>';
                 html += '<button class="btn btn-success" style="font-size: 13px; padding: 6px 16px;" onclick="copyPublishText()"><i class="fas fa-copy"></i> 一键复制发布内容</button>';
                 if (kit.videoUrl && kit.videoStatus === 'SUCCESS') {
                     html += ' <a class="btn btn-default" style="font-size: 13px; padding: 6px 16px;" href="' + kit.videoUrl + '" download target="_blank"><i class="fas fa-download"></i> 下载视频文件</a>';
                 }
+                // 蚁小二自动发布区
+                html += '<div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed #d3d9f7;">';
+                html += '<div style="font-size: 13px; font-weight: 600; margin-bottom: 8px;"><i class="fas fa-bullhorn" style="color: #fa8c16;"></i> 蚁小二一键发布</div>';
+                html += '<div id="publishPlatformBox">';
+                if (kit.videoUrl && kit.videoStatus === 'SUCCESS') {
+                    html += '<div style="margin-bottom: 8px; font-size: 13px;">选择发布平台：</div>';
+                    html += '<div style="margin-bottom: 8px;">';
+                    ['快手', '抖音', '小红书', '哔哩哔哩', '头条号'].forEach(function (p) {
+                        html += '<label style="margin-right: 14px; font-size: 13px; font-weight: 400;"><input type="checkbox" class="publish-platform-cb" value="' + p + '" style="margin-right: 3px;"> ' + p + '</label>';
+                    });
+                    html += '</div>';
+                    html += '<button class="btn btn-primary" style="font-size: 13px; padding: 6px 18px;" onclick="publishPlatforms(\'' + taskId + '\')"><i class="fas fa-rocket"></i> 一键发布</button>';
+                    html += ' <span id="publishPlatformMsg" style="font-size: 12px; color: #999;"></span>';
+                    html += '<div id="publishPlatformResult" style="margin-top: 8px; font-size: 13px;"></div>';
+                } else {
+                    html += '<div style="font-size: 12px; color: #999;">视频生成成功后才能自动发布，请先等待视频完成。</div>';
+                }
+                html += '</div>';
+                html += '<div style="margin-top: 6px; font-size: 12px; color: #999;"><a href="/merchant/store-config" target="_blank">去店铺配置绑定蚁小二账号</a></div>';
+                html += '</div>';
                 html += '<div id="publishCopyText" style="display: none;">' + escapeHtml(kit.copyText) + '</div>';
                 if (kit.title) {
                     html += '<div class="content-box" style="margin-top: 10px;"><b>标题：</b>' + escapeHtml(kit.title) + '</div>';
@@ -569,6 +589,46 @@
             document.execCommand('copy');
             document.body.removeChild(ta);
             alert('已复制，去抖音/小红书粘贴发布吧！');
+        }
+
+        // 蚁小二一键发布到勾选平台
+        async function publishPlatforms(taskId) {
+            const cbs = document.querySelectorAll('.publish-platform-cb:checked');
+            const platforms = Array.from(cbs).map(c => c.value);
+            const msgEl = document.getElementById('publishPlatformMsg');
+            const resultEl = document.getElementById('publishPlatformResult');
+            if (!platforms.length) {
+                alert('请先勾选要发布的平台');
+                return;
+            }
+            msgEl.textContent = '发布中，请稍候（上传视频+发布约需1-2分钟）...';
+            resultEl.innerHTML = '';
+            try {
+                const resp = await fetch(`/merchant/api/ai/pipeline/${taskId}/publish-platforms`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({platforms: platforms})
+                });
+                const data = await resp.json();
+                if (!data.success) {
+                    msgEl.textContent = '';
+                    resultEl.innerHTML = '<div style="color: #cf1322; background: #fff2f0; border: 1px solid #ffccc7; border-radius: 6px; padding: 10px;"><i class="fas fa-exclamation-circle"></i> ' + escapeHtml(data.message || '发布失败') + '</div>';
+                    return;
+                }
+                msgEl.textContent = '发布完成';
+                const items = data.data.items || [];
+                let html = '';
+                items.forEach(function (it) {
+                    const ok = it.status === 'SUCCESS';
+                    html += '<div style="margin: 4px 0; padding: 6px 10px; border-radius: 6px; font-size: 13px; ' +
+                        (ok ? 'background: #f6ffed; border: 1px solid #b7eb8f;' : 'background: #fff2f0; border: 1px solid #ffccc7;') + '">' +
+                        '<b>' + escapeHtml(it.platform) + '</b>：' + (ok ? '✅ ' : '❌ ') + escapeHtml(it.message || '') + '</div>';
+                });
+                resultEl.innerHTML = html;
+            } catch (e) {
+                msgEl.textContent = '';
+                resultEl.innerHTML = '<div style="color: #cf1322;">发布请求失败：' + escapeHtml(e.message) + '</div>';
+            }
         }
 
         function getStatusText(status) {

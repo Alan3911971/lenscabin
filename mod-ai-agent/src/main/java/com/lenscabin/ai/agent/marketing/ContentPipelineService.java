@@ -222,6 +222,7 @@ public class ContentPipelineService {
         if ("GENERATING".equals(pipeline.getVideoStatus())) {
             throw new RuntimeException("视频正在生成中，请稍候");
         }
+        pipeline.setVideoStatus(null);
         pipeline.setVideoUrl(null);
         pipeline.setVideoTaskId(null);
         triggerVideoGeneration(pipeline);

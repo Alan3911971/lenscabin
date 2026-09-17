@@ -28,6 +28,9 @@ public class TryonDeviceApiController {
     private final HuoshanTryonService huoshanTryon;
     private final StoreMemberRepository storeMemberRepo;
 
+    @org.springframework.beans.factory.annotation.Value("${app.upload.dir:/data/lenscabin/uploads}")
+    private String uploadDir;
+
     public TryonDeviceApiController(TryonDeviceRepository deviceRepo,
                                      TryonRecordRepository recordRepo,
                                      UserRepository customerRepo,
@@ -185,16 +188,35 @@ public class TryonDeviceApiController {
                 "device " + deviceSn + " status is " + device.getStatus() + ", cannot report tryon"));
         }
 
-        // 获取镜架图片和详情
-        String frameImageUrl = frameImage;
+        // 获取镜架图片和详情（与 studio/generate 相同的图片路径处理：相对路径转本地base64或完整URL）
+        String frameImageUrl = null;
+        String frameImageBase64 = null;
         String frameColor = null;
         String frameMaterial = null;
         Frame frame = frameId != null ? frameRepo.findById(frameId).orElse(null) : null;
         if (frame != null) {
-            if (frameImageUrl == null || frameImageUrl.isEmpty()) frameImageUrl = frame.getMainImage();
             if (frameName == null) frameName = frame.getName();
             frameColor = frame.getFrameColor();
             frameMaterial = frame.getFrameMaterial();
+            String frameImg = frameImage != null && !frameImage.isEmpty() ? frameImage : frame.getMainImage();
+            if (frameImg != null && !frameImg.isBlank()) {
+                if (frameImg.startsWith("/uploads/")) {
+                    String filePath = uploadDir + frameImg.substring("/uploads".length());
+                    try {
+                        byte[] imgBytes = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(filePath));
+                        String b64 = java.util.Base64.getEncoder().encodeToString(imgBytes);
+                        frameImageBase64 = "data:image/jpeg;base64," + b64;
+                    } catch (Exception e) {
+                        frameImageUrl = "https://lenscabin.com" + frameImg;
+                    }
+                } else if (frameImg.startsWith("http")) {
+                    frameImageUrl = frameImg;
+                } else {
+                    frameImageUrl = "https://lenscabin.com/uploads/" + frameImg;
+                }
+            }
+        } else if (frameImage != null && !frameImage.isBlank()) {
+            frameImageUrl = frameImage.startsWith("http") ? frameImage : "https://lenscabin.com" + frameImage;
         }
 
         // 前置余额检查（门店余额）
@@ -229,7 +251,7 @@ public class TryonDeviceApiController {
 
         // 调用火山 SeedEdit 3.0（异步：提交→轮询）
         HuoshanTryonService.HuoshanResult result = huoshanTryon.tryOn(
-                userPhoto, frameImageUrl, null, device.getStoreId(),
+                userPhoto, frameImageUrl, frameImageBase64, device.getStoreId(),
                 frameName, frameColor, frameMaterial);
 
         if (!result.isSuccess()) {
@@ -346,10 +368,18 @@ public class TryonDeviceApiController {
         if (deviceSn == null || photoBase64 == null)
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "params missing: deviceSn, photoBase64"));
 
-        // 验证设备
+        // 验证设备：不存在则自动创建设备（小程序任何人都可以使用）
         TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
-        if (device == null)
-            return ResponseEntity.status(404).body(Map.of("success", false, "message", "device not found"));
+        if (device == null) {
+            device = new TryonDevice();
+            device.setDeviceSn(deviceSn);
+            device.setStoreId(1L); // 默认门店
+            device.setStatus("ONLINE");
+            device.setTotalTryonCount(0);
+            device.setDeviceName("小程序用户-" + deviceSn);
+            device.setDeviceKey("auto-generated");
+            deviceRepo.save(device);
+        }
 
         // 1. 分析脸型
         Map<String, Object> analysis = faceAnalyzer.analyze(photoBase64);

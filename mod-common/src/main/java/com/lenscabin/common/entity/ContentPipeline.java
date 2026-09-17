@@ -102,6 +102,12 @@ public class ContentPipeline {
     @Column(name = "publish_status", length = 20)
     private String publishStatus = "DRAFT";
 
+    @Column(name = "publish_platforms", length = 255)
+    private String publishPlatforms;
+
+    @Column(name = "publish_result", columnDefinition = "TEXT")
+    private String publishResult;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt = LocalDateTime.now();
 
