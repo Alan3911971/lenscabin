@@ -120,6 +120,9 @@ Page({
     this.setData({ showModal: false });
   },
 
+  // 空事件（阻止弹窗内容点击冒泡到遮罩）
+  noop() {},
+
   // 输入框输入
   onInput(e) {
     var field = e.currentTarget.dataset.field;
@@ -138,6 +141,7 @@ Page({
 
   // 保存地址
   saveAddress() {
+    var that = this;
     var form = this.data.form;
     if (!form.name) {
       wx.showToast({ title: '请输入收货人姓名', icon: 'none' });
