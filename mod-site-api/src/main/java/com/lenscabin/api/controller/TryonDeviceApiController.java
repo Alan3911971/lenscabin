@@ -302,7 +302,7 @@ public class TryonDeviceApiController {
 
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true); r.put("recordId", record.getId());
-        r.put("resultImage", result.getResultImage());
+        r.put("resultImage", fullUrl(result.getResultImage()));
         r.put("quotaRemaining", quota != null ? quota.getBalance() : -1);
         r.put("frameName", frameName);
         return ResponseEntity.ok(r);
@@ -356,8 +356,8 @@ public class TryonDeviceApiController {
             m.put("id", rec.getId());
             m.put("frameId", rec.getFrameId());
             m.put("frameName", rec.getFrameName());
-            m.put("resultImage", rec.getResultImage());
-            m.put("snapshotUrl", rec.getSnapshotUrl());
+            m.put("resultImage", fullUrl(rec.getResultImage()));
+            m.put("snapshotUrl", fullUrl(rec.getSnapshotUrl()));
             m.put("faceData", rec.getFaceData());
             m.put("createTime", rec.getCreatedAt() != null ? rec.getCreatedAt().toString() : null);
             return m;
@@ -471,5 +471,15 @@ public class TryonDeviceApiController {
         r.put("totalRecommendations", simpleRecs.size());
 
         return ResponseEntity.ok(r);
+    }
+
+    /**
+     * 将相对路径转换为完整URL（https://lenscabin.com + path），
+     * 方便小程序/网页端 image 组件直接加载；已是完整URL或空值则原样返回。
+     */
+    private String fullUrl(String path) {
+        if (path == null || path.isEmpty() || path.startsWith("http")) return path;
+        if (path.startsWith("/")) return "https://lenscabin.com" + path;
+        return path;
     }
 }
