@@ -30,13 +30,13 @@ class ApiAuthControllerTest {
         String user = "test_" + System.currentTimeMillis();
         mockMvc.perform(post("/api/v1/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{"username":"" + user + "","password":"pass123"}"))
+                .content("{\"username\":\"" + user + "\",\"password\":\"pass123\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
         mockMvc.perform(post("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{"username":"" + user + "","password":"pass123"}"))
+                .content("{\"username\":\"" + user + "\",\"password\":\"pass123\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
     }
@@ -45,7 +45,7 @@ class ApiAuthControllerTest {
     void login_withWrongPassword_shouldFail() throws Exception {
         mockMvc.perform(post("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{"username":"admin","password":"wrong"}"))
+                .content("{\"username\":\"admin\",\"password\":\"wrong\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(false));
     }

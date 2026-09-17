@@ -38,7 +38,6 @@ public class MerchantStoreController {
     private final SiteRepository siteRepo;
     private final StoreFrameInventoryRepository invRepo;
     private final StoreInventoryLogRepository invLogRepo;
-    private final FrameRepository frameRepo;
     private final StoreStaffRepository staffRepository;
     private final SpectacleOrderRepository orderRepo;
     private final TryonRecordRepository tryonRepo;
@@ -58,7 +57,6 @@ public class MerchantStoreController {
                                   SiteRepository siteRepo,
                                   StoreFrameInventoryRepository invRepo,
                                   StoreInventoryLogRepository invLogRepo,
-                                  FrameRepository frameRepo,
                                   StoreStaffRepository staffRepository,
                                   SpectacleOrderRepository orderRepo,
                                   TryonRecordRepository tryonRepo,
@@ -76,7 +74,6 @@ public class MerchantStoreController {
         this.siteRepo = siteRepo;
         this.invRepo = invRepo;
         this.invLogRepo = invLogRepo;
-        this.frameRepo = frameRepo;
         this.staffRepository = staffRepository;
         this.orderRepo = orderRepo;
         this.tryonRepo = tryonRepo;

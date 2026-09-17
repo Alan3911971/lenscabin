@@ -2,10 +2,10 @@ package com.lenscabin.saas.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lenscabin.common.entity.Frame;
 import com.lenscabin.common.entity.LensProduct;
-import com.lenscabin.common.repository.FrameRepository;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.repository.LensProductRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,14 +55,14 @@ public class AiOrderNlpService {
     private static final Pattern ADD = Pattern.compile("(?:add|加光|下加光)\\s*(-?\\d+(?:\\.\\d+)?)");
 
     private final AiAgentService aiAgent;
-    private final FrameRepository frameRepo;
+    private final MerchantProductRepository productRepo;
     private final LensProductRepository lensRepo;
 
     public AiOrderNlpService(AiAgentService aiAgent,
-                             FrameRepository frameRepo,
+                             MerchantProductRepository productRepo,
                              LensProductRepository lensRepo) {
         this.aiAgent = aiAgent;
-        this.frameRepo = frameRepo;
+        this.productRepo = productRepo;
         this.lensRepo = lensRepo;
     }
 
@@ -277,7 +277,7 @@ public class AiOrderNlpService {
     /** 把 frameName/lensName 去 catalog 模糊匹配成 id */
     private void enrichFromCatalog(Long storeId, ParsedOrder p) {
         if (p.frameName != null && p.frameId == null) {
-            List<Frame> frames = frameRepo.findByFactoryId(storeId);
+            List<MerchantProduct> frames = productRepo.findByFactoryIdAndStatus(storeId, "ACTIVE");
             p.frameId = matchByName(frames, p.frameName);
         }
         if (p.lensName != null && p.lensId == null) {
@@ -292,13 +292,13 @@ public class AiOrderNlpService {
         String k = keyword.toLowerCase().replaceAll("\\s+", "");
         Long firstHit = null;
         for (T item : items) {
-            String name = (item instanceof Frame f) ? f.getName() :
+            String name = (item instanceof MerchantProduct f) ? f.getName() :
                           (item instanceof LensProduct l) ? l.getName() : null;
             if (name == null) continue;
             String n = name.toLowerCase().replaceAll("\\s+", "");
             if (n.contains(k) || k.contains(n)) {
                 try {
-                    Long id = (item instanceof Frame f) ? f.getId() :
+                    Long id = (item instanceof MerchantProduct f) ? f.getId() :
                              (item instanceof LensProduct l) ? l.getId() : null;
                     if (firstHit == null) firstHit = id;
                     // 精确匹配优先

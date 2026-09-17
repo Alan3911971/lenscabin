@@ -1,10 +1,8 @@
 package com.lenscabin.merchant.controller;
 
-import com.lenscabin.common.entity.Frame;
 import com.lenscabin.common.entity.LensProduct;
 import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.Product;
-import com.lenscabin.common.repository.FrameRepository;
 import com.lenscabin.common.repository.LensProductRepository;
 import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.ProductRepository;
@@ -39,12 +37,12 @@ import java.util.Map;
 @RequestMapping("/merchant")
 public class MerchantProductController {
 
-    private final FrameRepository frameRepo;
     private final LensProductRepository lensRepo;
     private final MerchantProductRepository productRepo;
     private final StoreProductRepository storeProductRepo;
     private final CategoryRepository categoryRepo;
     private final ProductRepository siteProductRepo;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     /** 商品类型: 值 -> 中文名 */
     public static final Map<String, String> PRODUCT_TYPES = new LinkedHashMap<>();
@@ -58,13 +56,11 @@ public class MerchantProductController {
         PRODUCT_TYPES.put(MerchantProduct.TYPE_OTHER, "其他");
     }
 
-    public MerchantProductController(FrameRepository frameRepo,
-                                    LensProductRepository lensRepo,
+    public MerchantProductController(LensProductRepository lensRepo,
                                     MerchantProductRepository productRepo,
                                     StoreProductRepository storeProductRepo,
                                     CategoryRepository categoryRepo,
                                     ProductRepository siteProductRepo) {
-        this.frameRepo = frameRepo;
         this.lensRepo = lensRepo;
         this.productRepo = productRepo;
         this.storeProductRepo = storeProductRepo;
@@ -699,26 +695,32 @@ public class MerchantProductController {
                             @RequestParam(required = false) BigDecimal retailPrice,
                             @RequestParam(required = false) Integer stock,
                             RedirectAttributes ra) {
-        Frame f = new Frame();
+        MerchantProduct f = new MerchantProduct();
         f.setFactoryId(MerchantSessionUtils.currentFactoryId());
+        f.setType(MerchantProduct.TYPE_FRAME);
+        f.setProductCategory("镜框");
         f.setName(name);
         f.setBrand(brand);
-        f.setFrameMaterial(frameMaterial);
-        f.setFrameColor(frameColor);
-        f.setFrameShape(frameShape);
-        f.setRecommendedFaceShapes(recommendedFaceShapes);
-        f.setSource(source);
         f.setSupplyPrice(supplyPrice);
         f.setRetailPrice(retailPrice);
         f.setStock(stock != null ? stock : 0);
-        frameRepo.save(f);
+        try {
+            Map<String, Object> spec = new HashMap<>();
+            spec.put("material", frameMaterial);
+            spec.put("color", frameColor);
+            spec.put("shape", frameShape);
+            spec.put("source", source);
+            spec.put("recommended_face_shapes", recommendedFaceShapes);
+            f.setSpecJson(objectMapper.writeValueAsString(spec));
+        } catch (Exception ignored) {}
+        productRepo.save(f);
         ra.addFlashAttribute("success", "镜架已添加");
         return "redirect:/merchant/products";
     }
 
     @GetMapping("/frames/edit/{id}")
     public String editFrame(@PathVariable Long id, Model model) {
-        model.addAttribute("frame", frameRepo.findById(id).orElse(null));
+        model.addAttribute("frame", productRepo.findById(id).orElse(null));
         return "frame-form";
     }
 
@@ -735,19 +737,23 @@ public class MerchantProductController {
                               @RequestParam(required = false) BigDecimal retailPrice,
                               @RequestParam(required = false) Integer stock,
                               RedirectAttributes ra) {
-        Frame f = frameRepo.findById(id).orElse(null);
+        MerchantProduct f = productRepo.findById(id).orElse(null);
         if (f != null) {
             f.setName(name);
             f.setBrand(brand);
-            f.setFrameMaterial(frameMaterial);
-            f.setFrameColor(frameColor);
-            f.setFrameShape(frameShape);
-            f.setRecommendedFaceShapes(recommendedFaceShapes);
-            f.setSource(source);
             f.setSupplyPrice(supplyPrice);
             f.setRetailPrice(retailPrice);
             if (stock != null) f.setStock(stock);
-            frameRepo.save(f);
+            try {
+                Map<String, Object> spec = new HashMap<>();
+                spec.put("material", frameMaterial);
+                spec.put("color", frameColor);
+                spec.put("shape", frameShape);
+                spec.put("source", source);
+                spec.put("recommended_face_shapes", recommendedFaceShapes);
+                f.setSpecJson(objectMapper.writeValueAsString(spec));
+            } catch (Exception ignored) {}
+            productRepo.save(f);
             ra.addFlashAttribute("success", "镜架已更新");
         }
         return "redirect:/merchant/products";
@@ -755,7 +761,7 @@ public class MerchantProductController {
 
     @PostMapping("/frames/delete/{id}")
     public String deleteFrame(@PathVariable Long id, RedirectAttributes ra) {
-        frameRepo.deleteById(id);
+        productRepo.deleteById(id);
         ra.addFlashAttribute("success", "镜架已删除");
         return "redirect:/merchant/products";
     }

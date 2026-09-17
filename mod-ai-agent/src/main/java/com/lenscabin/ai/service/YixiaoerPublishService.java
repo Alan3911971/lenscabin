@@ -487,7 +487,7 @@ public class YixiaoerPublishService {
         return -1;
     }
 
-    /** 构造标准发布payload（快手已验证字段；其他平台先validate纠错） */
+    /** 构造标准发布payload（已验证全平台：快手/抖音/小红书/哔哩哔哩/头条号 validate+dry-run 全通） */
     private Map<String, Object> buildPayload(String platform, String accountId, String title, String description,
                                              String videoKey, int videoWidth, int videoHeight, int videoSize, int duration,
                                              String coverKey, int coverWidth, int coverHeight, int coverSize) {
@@ -495,6 +495,34 @@ public class YixiaoerPublishService {
         form.put("formType", "task");
         form.put("title", title);
         form.put("description", description);
+
+        // 平台差异字段（validate 逐步补齐验证过）
+        switch (platform) {
+            case "小红书":
+                // visibleType: 0=公开 1=仅自己可见 2=好友可见
+                form.put("visibleType", 0);
+                break;
+            case "哔哩哔哩":
+                form.put("tags", extractTags(description));
+                // category: B站分区（眼镜相关归入时尚美妆1014）
+                Map<String, Object> cat = new LinkedHashMap<>();
+                cat.put("yixiaoerId", "1014");
+                cat.put("yixiaoerName", "时尚美妆");
+                cat.put("raw", Map.of("id", 1014, "name", "时尚美妆"));
+                form.put("category", List.of(cat));
+                // createType: 1=自制 2=转载；pubType: 1=公开 0=私密
+                form.put("createType", 1);
+                form.put("pubType", 1);
+                break;
+            case "头条号":
+                form.put("tags", extractTags(description));
+                // visibleType: 0=公开 1=私密；pubType: 1=发布 0=草稿
+                form.put("visibleType", 0);
+                form.put("pubType", 1);
+                break;
+            default:
+                break;
+        }
 
         Map<String, Object> cover = new LinkedHashMap<>();
         cover.put("key", coverKey);
@@ -542,9 +570,27 @@ public class YixiaoerPublishService {
     private String extractDescription(ContentPipeline pipeline) {
         String content = pipeline.getStep3Output() != null ? pipeline.getStep3Output() : "";
         content = content.replaceAll("(?s)<think>.*?</think>", "").trim();
-        if (content.length() > 500) {
-            content = content.substring(0, 500);
+        if (content.length() > 400) {
+            content = content.substring(0, 400);
         }
         return content;
+    }
+
+    /** 从正文提取#话题标签（去重，最多5个）；无#时兜底默认标签 */
+    private List<String> extractTags(String content) {
+        List<String> tags = new ArrayList<>();
+        if (content != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("#[\\p{IsHan}A-Za-z0-9_]+").matcher(content);
+            while (m.find() && tags.size() < 5) {
+                String t = m.group();
+                if (!tags.contains(t)) tags.add(t);
+            }
+        }
+        if (tags.isEmpty()) {
+            // B站/头条号 tags 至少1个，兜底用眼镜行业标签
+            tags.add("眼镜");
+            tags.add("护眼");
+        }
+        return tags;
     }
 }

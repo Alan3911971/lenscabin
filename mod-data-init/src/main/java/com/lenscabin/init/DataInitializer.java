@@ -11,9 +11,7 @@ public class DataInitializer implements CommandLineRunner {
 
     private final StoreRepository storeRepository;
     private final StoreStaffRepository staffRepository;
-    private final FrameRepository frameRepository;
     private final LensProductRepository lensProductRepository;
-    private final StoreFrameInventoryRepository inventoryRepository;
     private final StoreQuotaTryonRepository quotaTryonRepository;
     private final StoreQuotaModelRepository quotaModelRepository;
     private final WholesaleQuotaTryonRepository wholesaleTryonRepository;
@@ -26,9 +24,7 @@ public class DataInitializer implements CommandLineRunner {
 
     public DataInitializer(StoreRepository storeRepository,
                            StoreStaffRepository staffRepository,
-                           FrameRepository frameRepository,
                            LensProductRepository lensProductRepository,
-                           StoreFrameInventoryRepository inventoryRepository,
                            StoreQuotaTryonRepository quotaTryonRepository,
                            StoreQuotaModelRepository quotaModelRepository,
                            WholesaleQuotaTryonRepository wholesaleTryonRepository,
@@ -40,9 +36,7 @@ public class DataInitializer implements CommandLineRunner {
                            TryonDeviceRepository tryonDeviceRepository) {
         this.storeRepository = storeRepository;
         this.staffRepository = staffRepository;
-        this.frameRepository = frameRepository;
         this.lensProductRepository = lensProductRepository;
-        this.inventoryRepository = inventoryRepository;
         this.quotaTryonRepository = quotaTryonRepository;
         this.quotaModelRepository = quotaModelRepository;
         this.wholesaleTryonRepository = wholesaleTryonRepository;
@@ -74,24 +68,6 @@ public class DataInitializer implements CommandLineRunner {
         manager.setRealName("店长张"); manager.setRole("MANAGER");
         staffRepository.save(manager);
 
-        Frame f1 = new Frame(); f1.setFactoryId(1L); f1.setName("经典TR90轻量款");
-        f1.setBrand("LensCabin"); f1.setFrameMaterial("TR90"); f1.setFrameColor("黑色");
-        f1.setFrameShape("圆"); f1.setSource("SELF"); f1.setSupplyPrice(new BigDecimal("80"));
-        f1.setRetailPrice(new BigDecimal("199")); f1.setStock(50);
-        frameRepository.save(f1);
-
-        Frame f2 = new Frame(); f2.setFactoryId(1L); f2.setName("钛合金商务款");
-        f2.setBrand("LensCabin"); f2.setFrameMaterial("钛合金"); f2.setFrameColor("银色");
-        f2.setFrameShape("方"); f2.setSource("SELF"); f2.setSupplyPrice(new BigDecimal("150"));
-        f2.setRetailPrice(new BigDecimal("399")); f2.setStock(30);
-        frameRepository.save(f2);
-
-        Frame f3 = new Frame(); f3.setFactoryId(1L); f3.setName("暴龙经典款");
-        f3.setBrand("暴龙"); f3.setFrameMaterial("板材"); f3.setFrameColor("黑色");
-        f3.setFrameShape("方"); f3.setSource("PURCHASE"); f3.setSupplyPrice(new BigDecimal("200"));
-        f3.setRetailPrice(new BigDecimal("599")); f3.setStock(20);
-        frameRepository.save(f3);
-
         LensProduct l1 = new LensProduct(); l1.setFactoryId(1L);
         l1.setName("明月1.56防蓝光"); l1.setBrand("明月"); l1.setRefractiveIndex("1.56");
         l1.setFeatures("防蓝光"); l1.setSupplyPrice(new BigDecimal("30")); l1.setRetailPrice(new BigDecimal("99"));
@@ -101,11 +77,6 @@ public class DataInitializer implements CommandLineRunner {
         l2.setName("蔡司1.60防蓝光"); l2.setBrand("蔡司"); l2.setRefractiveIndex("1.60");
         l2.setFeatures("防蓝光"); l2.setSupplyPrice(new BigDecimal("120")); l2.setRetailPrice(new BigDecimal("399"));
         lensProductRepository.save(l2);
-
-        StoreFrameInventory inv1 = new StoreFrameInventory();
-        inv1.setStoreId(store.getId()); inv1.setFrameId(f1.getId());
-        inv1.setFrameName(f1.getName()); inv1.setQuantity(10);
-        inventoryRepository.save(inv1);
 
         StoreQuotaTryon qt = new StoreQuotaTryon();
         qt.setStoreId(store.getId()); qt.setBalance(500); qt.setTotalRecharged(500);

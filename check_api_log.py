@@ -12,15 +12,8 @@ def run(cmd, t=30):
         out = stdout.read().decode()
     except Exception:
         out = ''
-    try:
-        err = stderr.read().decode()
-    except Exception:
-        err = ''
-    return (out + err).strip()
+    return (out + stderr.read().decode()).strip()
 
-print('=== API 最近日志（模型/错误相关）===')
-print(run('tail -60 /opt/lenscabin/logs/api.log | grep -E "model|Model|FaceAnalyzer|Ark|ark|ERROR|Exception|configured" | tail -25'))
-print()
-print('=== API 启动状态 ===')
-print(run('systemctl status lenscabin-api --no-pager -l 2>&1 | head -8'))
+print('=== api.log 最近50行 ===')
+print(run('tail -80 /opt/lenscabin/logs/api.log'))
 ssh.close()

@@ -1,9 +1,9 @@
 package com.lenscabin.saas.service;
 
-import com.lenscabin.common.entity.Frame;
 import com.lenscabin.common.entity.LensProduct;
-import com.lenscabin.common.repository.FrameRepository;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.repository.LensProductRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -11,23 +11,24 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class AiOrderNlpServiceTest {
 
     private AiAgentService aiAgent;
-    private FrameRepository frameRepo;
+    private MerchantProductRepository frameRepo;
     private LensProductRepository lensRepo;
     private AiOrderNlpService service;
 
     @BeforeEach
     void setUp() {
         aiAgent = mock(AiAgentService.class);
-        frameRepo = mock(FrameRepository.class);
+        frameRepo = mock(MerchantProductRepository.class);
         lensRepo = mock(LensProductRepository.class);
         // 默认 fallback 模式: 无 AK 即 simulate
-        when(frameRepo.findByFactoryId(anyLong())).thenReturn(List.of());
+        when(frameRepo.findByFactoryIdAndStatus(anyLong(), anyString())).thenReturn(List.of());
         when(lensRepo.findByFactoryId(anyLong())).thenReturn(List.of());
         service = new AiOrderNlpService(aiAgent, frameRepo, lensRepo);
     }
@@ -97,7 +98,7 @@ class AiOrderNlpServiceTest {
 
     @Test
     void enrichFromCatalog_matchesFrameAndLensByPartialName() {
-        Frame f = new Frame();
+        MerchantProduct f = new MerchantProduct();
         f.setId(11L);
         f.setName("半框黑TR90轻量款");
 
@@ -105,13 +106,12 @@ class AiOrderNlpServiceTest {
         l.setId(22L);
         l.setName("防蓝光1.60非球面");
 
-        when(frameRepo.findByFactoryId(1L)).thenReturn(List.of(f));
+        when(frameRepo.findByFactoryIdAndStatus(1L, "ACTIVE")).thenReturn(List.of(f));
         when(lensRepo.findByFactoryId(1L)).thenReturn(List.of(l));
 
         AiOrderNlpService.ParsedOrder p = service.parse(1L, "张三 13800001111 半框黑 防蓝光1.60");
-        // mock 应该返回列表,但 name contains/k.contains 是 strict equality 检查
         // "半框黑" vs "半框黑TR90轻量款" → k "半框黑" contains in n "半框黑tr90轻量款" ✓
-        // "防蓝光1.60" vs "防蓝光1.60非球面" → k contains n? n contains k ✓
+        // "防蓝光1.60" vs "防蓝光1.60非球面" → n contains k ✓
         assertThat(p.frameId).isEqualTo(11L);
         assertThat(p.lensId).isEqualTo(22L);
     }

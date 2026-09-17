@@ -25,7 +25,7 @@ public class StorePosController {
 
     private final StoreRepository storeRepository;
     private final StoreMemberRepository memberRepository;
-    private final FrameRepository frameRepository;
+    private final MerchantProductRepository frameRepository;
     private final LensProductRepository lensProductRepository;
     private final PrescriptionRepository prescriptionRepository;
     private final SpectacleOrderRepository orderRepository;
@@ -34,7 +34,7 @@ public class StorePosController {
 
     public StorePosController(StoreRepository storeRepository,
                               StoreMemberRepository memberRepository,
-                              FrameRepository frameRepository,
+                              MerchantProductRepository frameRepository,
                               LensProductRepository lensProductRepository,
                               PrescriptionRepository prescriptionRepository,
                               SpectacleOrderRepository orderRepository,
@@ -91,8 +91,12 @@ public class StorePosController {
     public String createForm(Model model) {
         Long storeId = SessionUtils.currentStoreId();
         model.addAttribute("storeId", storeId);
-        // 镜架列表(商家目录)
-        List<Frame> frames = frameRepository.findByFactoryId(SessionUtils.currentFactoryId());
+        // 镜架列表(商家目录 → 商品表 FRAME)
+        List<MerchantProduct> frames = frameRepository.findByFactoryIdAndStatus(
+                SessionUtils.currentFactoryId() != null ? SessionUtils.currentFactoryId() : 1L, "ACTIVE");
+        frames = frames.stream()
+                .filter(p -> "FRAME".equalsIgnoreCase(p.getType()) || "镜框".equals(p.getProductCategory()))
+                .collect(Collectors.toList());
         model.addAttribute("frames", frames);
         // 镜片列表
         List<LensProduct> lenses = lensProductRepository.findByFactoryId(SessionUtils.currentFactoryId());
@@ -132,7 +136,7 @@ public class StorePosController {
         Long storeId = SessionUtils.currentStoreId();
 
         // 获取镜架/镜片信息
-        Frame frame = frameRepository.findById(frameId).orElse(null);
+        MerchantProduct frame = frameRepository.findById(frameId).orElse(null);
         LensProduct lens = lensProductRepository.findById(lensId).orElse(null);
 
         // 保存处方

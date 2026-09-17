@@ -24,7 +24,7 @@ public class TryonDeviceApiController {
     private final QuotaConsumptionRepository consumptionRepo;
     private final FaceAnalyzerService faceAnalyzer;
     private final FrameRecommenderService frameRecommender;
-    private final FrameRepository frameRepo;
+    private final MerchantProductRepository productRepo;
     private final HuoshanTryonService huoshanTryon;
     private final StoreMemberRepository storeMemberRepo;
 
@@ -39,7 +39,7 @@ public class TryonDeviceApiController {
                                      QuotaConsumptionRepository consumptionRepo,
                                      FaceAnalyzerService faceAnalyzer,
                                      FrameRecommenderService frameRecommender,
-                                     FrameRepository frameRepo,
+                                     MerchantProductRepository productRepo,
                                      HuoshanTryonService huoshanTryon,
                                      StoreMemberRepository storeMemberRepo) {
         this.deviceRepo = deviceRepo;
@@ -50,7 +50,7 @@ public class TryonDeviceApiController {
         this.consumptionRepo = consumptionRepo;
         this.faceAnalyzer = faceAnalyzer;
         this.frameRecommender = frameRecommender;
-        this.frameRepo = frameRepo;
+        this.productRepo = productRepo;
         this.huoshanTryon = huoshanTryon;
         this.storeMemberRepo = storeMemberRepo;
     }
@@ -193,12 +193,19 @@ public class TryonDeviceApiController {
         String frameImageBase64 = null;
         String frameColor = null;
         String frameMaterial = null;
-        Frame frame = frameId != null ? frameRepo.findById(frameId).orElse(null) : null;
-        if (frame != null) {
-            if (frameName == null) frameName = frame.getName();
-            frameColor = frame.getFrameColor();
-            frameMaterial = frame.getFrameMaterial();
-            String frameImg = frameImage != null && !frameImage.isEmpty() ? frameImage : frame.getMainImage();
+        com.lenscabin.common.entity.MerchantProduct product = frameId != null ? productRepo.findById(frameId).orElse(null) : null;
+        if (product != null) {
+            if (frameName == null) frameName = product.getName();
+            // 颜色/材质从 spec_json 解析
+            if (product.getSpecJson() != null && !product.getSpecJson().isBlank()) {
+                try {
+                    com.fasterxml.jackson.databind.JsonNode spec = new com.fasterxml.jackson.databind.ObjectMapper().readTree(product.getSpecJson());
+                    if (spec.has("color")) frameColor = spec.get("color").asText();
+                    if (spec.has("material")) frameMaterial = spec.get("material").asText();
+                } catch (Exception ignored) {
+                }
+            }
+            String frameImg = frameImage != null && !frameImage.isEmpty() ? frameImage : product.getMainImage();
             if (frameImg != null && !frameImg.isBlank()) {
                 if (frameImg.startsWith("/uploads/")) {
                     String filePath = uploadDir + frameImg.substring("/uploads".length());
@@ -450,18 +457,17 @@ public class TryonDeviceApiController {
         r.put("storeId", device.getStoreId());
         r.put("deviceSn", deviceSn);
 
-        // 推荐列表精简字段
+        // 推荐列表精简字段（推荐服务已输出 frameId/frameName/mainImage 等商品字段）
         List<Map<String, Object>> simpleRecs = recommendations.stream().map(item -> {
-            Frame f = (Frame) item.get("frame");
             Map<String, Object> rec = new LinkedHashMap<>();
-            rec.put("frameId", f.getId());
-            rec.put("frameName", f.getName());
-            rec.put("frameShape", f.getFrameShape());
-            rec.put("brand", f.getBrand());
-            rec.put("frameMaterial", f.getFrameMaterial());
-            rec.put("frameColor", f.getFrameColor());
-            rec.put("mainImage", f.getMainImage());
-            rec.put("retailPrice", f.getRetailPrice());
+            rec.put("frameId", item.get("frameId"));
+            rec.put("frameName", item.get("frameName"));
+            rec.put("frameShape", item.get("frameShape"));
+            rec.put("brand", item.get("brand"));
+            rec.put("frameMaterial", item.get("frameMaterial"));
+            rec.put("frameColor", item.get("frameColor"));
+            rec.put("mainImage", fullUrl(String.valueOf(item.get("mainImage"))));
+            rec.put("retailPrice", item.get("retailPrice"));
             rec.put("matchReason", item.get("matchReason"));
             rec.put("score", item.get("score"));
             return rec;
@@ -478,7 +484,7 @@ public class TryonDeviceApiController {
      * 方便小程序/网页端 image 组件直接加载；已是完整URL或空值则原样返回。
      */
     private String fullUrl(String path) {
-        if (path == null || path.isEmpty() || path.startsWith("http")) return path;
+        if (path == null || path.isEmpty() || "null".equals(path) || path.startsWith("http")) return path;
         if (path.startsWith("/")) return "https://lenscabin.com" + path;
         return path;
     }

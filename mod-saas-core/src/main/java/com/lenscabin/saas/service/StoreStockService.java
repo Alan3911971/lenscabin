@@ -21,14 +21,14 @@ public class StoreStockService {
     private final StoreInventoryRepository invRepo;
     private final StockInLogRepository inLogRepo;
     private final StockOutLogRepository outLogRepo;
-    private final FrameRepository frameRepo;
+    private final MerchantProductRepository frameRepo;
     private final LensProductRepository lensRepo;
     private final NotificationService notificationService;
 
     public StoreStockService(StoreInventoryRepository invRepo,
                              StockInLogRepository inLogRepo,
                              StockOutLogRepository outLogRepo,
-                             FrameRepository frameRepo,
+                             MerchantProductRepository frameRepo,
                              LensProductRepository lensRepo,
                              NotificationService notificationService) {
         this.invRepo = invRepo;
@@ -190,7 +190,7 @@ public class StoreStockService {
 
     private String skuName(String skuType, Long skuId) {
         if (TYPE_FRAME.equals(skuType)) {
-            return frameRepo.findById(skuId).map(Frame::getName).orElse("镜架#" + skuId);
+            return frameRepo.findById(skuId).map(MerchantProduct::getName).orElse("镜架#" + skuId);
         }
         return lensRepo.findById(skuId).map(LensProduct::getName).orElse("镜片#" + skuId);
     }

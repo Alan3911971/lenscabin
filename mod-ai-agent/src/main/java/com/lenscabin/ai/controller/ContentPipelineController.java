@@ -1,9 +1,12 @@
 package com.lenscabin.ai.controller;
 
 import com.lenscabin.ai.agent.marketing.ContentPipelineService;
+import com.lenscabin.ai.service.AiSimulatePublishService;
 import com.lenscabin.ai.service.YixiaoerPublishService;
+import com.lenscabin.common.entity.AiPublishTask;
 import com.lenscabin.common.entity.ContentPipeline;
 import com.lenscabin.common.entity.StoreConfig;
+import com.lenscabin.common.repository.AiPublishTaskRepository;
 import com.lenscabin.common.repository.ContentPipelineRepository;
 import com.lenscabin.common.repository.StoreConfigRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +40,12 @@ public class ContentPipelineController {
 
     @Autowired
     private StoreConfigRepository storeConfigRepository;
+
+    @Autowired
+    private AiSimulatePublishService simulatePublishService;
+
+    @Autowired
+    private AiPublishTaskRepository aiPublishTaskRepository;
 
     /**
      * 获取任务列表
@@ -490,8 +499,7 @@ public class ContentPipelineController {
     /**
      * 保存店铺的AI发布配置（蚁小二apiKey + 平台账号映射）
      * body: {"apiKey":"xxx", "accounts":{"快手":"id1","抖音":"id2"}}
-     */
-    @PostMapping("/publish-config")
+     */    @PostMapping("/publish-config")
     public ResponseEntity<Map<String, Object>> savePublishConfig(
             @RequestBody Map<String, Object> requestBody,
             HttpServletRequest request) {
@@ -548,6 +556,119 @@ public class ContentPipelineController {
             log.error("保存发布配置失败", e);
             result.put("success", false);
             result.put("message", "保存失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
+     * 创建模拟人工发布任务（agent浏览器自动执行）
+     * body: {"platform": "抖音"}
+     */
+    @PostMapping("/{taskId}/simulate-publish")
+    public ResponseEntity<Map<String, Object>> simulatePublish(
+            @PathVariable String taskId,
+            @RequestBody Map<String, Object> requestBody,
+            HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            HttpSession session = request.getSession();
+            Long storeId = (Long) session.getAttribute("storeId");
+            if (storeId == null) {
+                result.put("success", false);
+                result.put("message", "未登录");
+                return ResponseEntity.status(401).body(result);
+            }
+            ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId).orElse(null);
+            if (pipeline == null) {
+                result.put("success", false);
+                result.put("message", "任务不存在");
+                return ResponseEntity.status(404).body(result);
+            }
+            if (!storeId.equals(pipeline.getStoreId())) {
+                result.put("success", false);
+                result.put("message", "无权操作该任务");
+                return ResponseEntity.status(403).body(result);
+            }
+            String platform = (String) requestBody.get("platform");
+            if (platform == null || platform.isEmpty()) {
+                result.put("success", false);
+                result.put("message", "请选择发布平台");
+                return ResponseEntity.badRequest().body(result);
+            }
+            AiPublishTask task = simulatePublishService.createTask(pipeline, platform);
+            log.info("创建模拟发布任务: {} -> {} (id={})", taskId, platform, task.getId());
+            result.put("success", true);
+            result.put("data", task);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("创建模拟发布任务失败: {}", e.getMessage());
+            result.put("success", false);
+            result.put("message", e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
+     * 查询某流水线的模拟发布任务
+     */
+    @GetMapping("/{taskId}/simulate-tasks")
+    public ResponseEntity<Map<String, Object>> simulateTasks(
+            @PathVariable String taskId,
+            HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            HttpSession session = request.getSession();
+            Long storeId = (Long) session.getAttribute("storeId");
+            if (storeId == null) {
+                result.put("success", false);
+                result.put("message", "未登录");
+                return ResponseEntity.status(401).body(result);
+            }
+            List<AiPublishTask> tasks = simulatePublishService.listTasks(taskId, storeId);
+            result.put("success", true);
+            result.put("data", tasks);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("查询模拟发布任务失败", e);
+            result.put("success", false);
+            result.put("message", "查询失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
+     * agent执行回写模拟发布任务状态
+     * body: {"status": "UPLOADED|AWAIT_CONFIRM|PUBLISHED|FAILED", "result": "说明"}
+     */
+    @PostMapping("/simulate-tasks/{id}/status")
+    public ResponseEntity<Map<String, Object>> simulateTaskStatus(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> requestBody,
+            HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            HttpSession session = request.getSession();
+            Long storeId = (Long) session.getAttribute("storeId");
+            if (storeId == null) {
+                result.put("success", false);
+                result.put("message", "未登录");
+                return ResponseEntity.status(401).body(result);
+            }
+            String status = (String) requestBody.get("status");
+            String note = (String) requestBody.get("result");
+            if (status == null || status.isEmpty()) {
+                result.put("success", false);
+                result.put("message", "缺少状态");
+                return ResponseEntity.badRequest().body(result);
+            }
+            AiPublishTask task = simulatePublishService.updateStatus(id, storeId, status, note);
+            result.put("success", true);
+            result.put("data", task);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("回写模拟发布任务状态失败: {}", e.getMessage());
+            result.put("success", false);
+            result.put("message", e.getMessage());
             return ResponseEntity.status(500).body(result);
         }
     }

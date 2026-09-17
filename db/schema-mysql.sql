@@ -76,30 +76,8 @@ CREATE TABLE IF NOT EXISTS lc_store_member (
     INDEX idx_phone (phone)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 镜架表
-CREATE TABLE IF NOT EXISTS lc_frame (
-    id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    factory_id BIGINT NOT NULL,
-    name VARCHAR(100) NOT NULL,
-    brand VARCHAR(100),
-    frame_material VARCHAR(50),        -- TR90/钛合金/板材/金属
-    frame_color VARCHAR(50),
-    frame_shape VARCHAR(50),           -- 圆/方/猫眼/飞行员
-    frame_size VARCHAR(20),
-    recommended_face_shapes VARCHAR(100), -- 推荐脸型: OVAL,ROUND,SQUARE,HEART,DIAMOND
-    source VARCHAR(50),                -- SELF/PURCHASE
-    main_image VARCHAR(500),
-    images VARCHAR(2000),
-    supply_price DECIMAL(10,2),
-    retail_price DECIMAL(10,2),
-    status VARCHAR(20) DEFAULT 'ACTIVE',
-    description TEXT,
-    ai_tryon BOOLEAN DEFAULT TRUE,
-    stock INT DEFAULT 0,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    INDEX idx_factory (factory_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- 镜架表（2026-09-17 已废弃: 统一使用 lc_merchant_product, type=FRAME 表示镜架）
+-- 原 lc_frame 表定义已删除, 生产库 DROP TABLE lc_frame;
 
 -- 镜片产品表
 CREATE TABLE IF NOT EXISTS lc_lens_product (

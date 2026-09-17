@@ -13,7 +13,7 @@ import java.util.concurrent.ThreadLocalRandom;
 @Service
 public class AiOrderService {
 
-    private final FrameRepository frameRepo;
+    private final MerchantProductRepository productRepo;
     private final LensProductRepository lensRepo;
     private final SpectacleOrderRepository orderRepo;
     private final PrescriptionRepository presRepo;
@@ -22,14 +22,14 @@ public class AiOrderService {
     private final TryonRecordRepository tryonRepo;
     private final Map<Long, AiOrderSession> sessions = new HashMap<>();
 
-    public AiOrderService(FrameRepository frameRepo,
+    public AiOrderService(MerchantProductRepository productRepo,
                            LensProductRepository lensRepo,
                            SpectacleOrderRepository orderRepo,
                            PrescriptionRepository presRepo,
                            StoreFrameInventoryRepository invRepo,
                            GuideProfileRepository guideRepo,
                            TryonRecordRepository tryonRepo) {
-        this.frameRepo = frameRepo;
+        this.productRepo = productRepo;
         this.lensRepo = lensRepo;
         this.orderRepo = orderRepo;
         this.presRepo = presRepo;
@@ -44,9 +44,9 @@ public class AiOrderService {
         s.guideId = guideId;
         s.step = "MATCH_PRODUCT";
         s.createdAt = LocalDateTime.now();
-        List<Frame> frames = frameRepo.findByFactoryId(factoryId);
-        Frame matched = null;
-        for (Frame f : frames) {
+        List<com.lenscabin.common.entity.MerchantProduct> products = productRepo.findByFactoryIdAndStatus(factoryId, "ACTIVE");
+        com.lenscabin.common.entity.MerchantProduct matched = null;
+        for (com.lenscabin.common.entity.MerchantProduct f : products) {
             if (input.contains(f.getName())) { matched = f; break; }
         }
         if (matched != null) {
@@ -71,7 +71,7 @@ public class AiOrderService {
         s.createdAt = LocalDateTime.now();
         tryonRepo.findById(tryonRecordId).ifPresent(r -> {
             if (r.getFrameId() != null) {
-                frameRepo.findById(r.getFrameId()).ifPresent(f -> {
+                productRepo.findById(r.getFrameId()).ifPresent(f -> {
                     s.frameId = f.getId();
                     s.frameName = f.getName();
                     s.framePrice = f.getRetailPrice();

@@ -544,6 +544,23 @@
                 html += '</div>';
                 html += '<div style="margin-top: 6px; font-size: 12px; color: #999;"><a href="/merchant/store-config" target="_blank">去店铺配置绑定蚁小二账号</a></div>';
                 html += '</div>';
+                // 模拟人工发布区（agent自动上传填表，人工确认发布）
+                html += '<div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed #d3d9f7;">';
+                html += '<div style="font-size: 13px; font-weight: 600; margin-bottom: 8px;"><i class="fas fa-robot" style="color: #13c2c2;"></i> 模拟人工发布（AI自动上传填表）</div>';
+                html += '<div style="font-size: 12px; color: #999; margin-bottom: 8px;">AI 自动打开平台发布页、上传视频、填好标题文案，停在发布前等你确认。</div>';
+                if (kit.videoUrl && kit.videoStatus === 'SUCCESS') {
+                    html += '<div style="margin-bottom: 8px; font-size: 13px;">选择平台：<select id="simulatePlatformSelect" style="padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px;">';
+                    ['抖音', '快手', '小红书', '哔哩哔哩', '头条号', '视频号'].forEach(function (p) {
+                        html += '<option value="' + p + '">' + p + '</option>';
+                    });
+                    html += '</select></div>';
+                    html += '<button class="btn btn-info" style="font-size: 13px; padding: 6px 18px; color: #fff; background: #13c2c2; border-color: #13c2c2;" onclick="createSimulatePublish(\'' + taskId + '\')"><i class="fas fa-play"></i> 创建发布任务</button>';
+                    html += ' <span id="simulatePublishMsg" style="font-size: 12px; color: #999;"></span>';
+                    html += '<div id="simulatePublishTasks" style="margin-top: 10px; font-size: 13px;"></div>';
+                } else {
+                    html += '<div style="font-size: 12px; color: #999;">视频生成成功后才能模拟发布，请先等待视频完成。</div>';
+                }
+                html += '</div>';
                 html += '<div id="publishCopyText" style="display: none;">' + escapeHtml(kit.copyText) + '</div>';
                 if (kit.title) {
                     html += '<div class="content-box" style="margin-top: 10px;"><b>标题：</b>' + escapeHtml(kit.title) + '</div>';
@@ -591,9 +608,124 @@
             alert('已复制，去抖音/小红书粘贴发布吧！');
         }
 
+        // 创建模拟人工发布任务
+        async function createSimulatePublish(taskId) {
+            const platform = document.getElementById('simulatePlatformSelect').value;
+            const msgEl = document.getElementById('simulatePublishMsg');
+            const tasksEl = document.getElementById('simulatePublishTasks');
+            if (!platform) {
+                alert('请选择平台');
+                return;
+            }
+            msgEl.textContent = '创建发布任务中...';
+            try {
+                const resp = await fetch(`/merchant/api/ai/pipeline/${taskId}/simulate-publish`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({platform: platform})
+                });
+                const data = await resp.json();
+                if (!data.success) {
+                    msgEl.textContent = '';
+                    alert(data.message || '创建失败');
+                    return;
+                }
+                msgEl.textContent = '任务已创建，AI 正在执行（打开平台→上传视频→填文案）...';
+                loadSimulateTasks(taskId);
+                // 自动轮询任务状态
+                startSimulatePolling(taskId);
+            } catch (e) {
+                msgEl.textContent = '';
+                alert('创建失败：' + e.message);
+            }
+        }
+
+        let simulatePollTimer = null;
+        function startSimulatePolling(taskId) {
+            if (simulatePollTimer) clearInterval(simulatePollTimer);
+            simulatePollTimer = setInterval(function () {
+                loadSimulateTasks(taskId);
+            }, 5000);
+        }
+        function stopSimulatePolling() {
+            if (simulatePollTimer) {
+                clearInterval(simulatePollTimer);
+                simulatePollTimer = null;
+            }
+        }
+
+        // 加载模拟发布任务列表
+        async function loadSimulateTasks(taskId) {
+            const tasksEl = document.getElementById('simulatePublishTasks');
+            if (!tasksEl) return;
+            try {
+                const resp = await fetch(`/merchant/api/ai/pipeline/${taskId}/simulate-tasks`);
+                const data = await resp.json();
+                if (!data.success || !data.data || !data.data.length) {
+                    tasksEl.innerHTML = '<div style="color: #999;">暂无发布任务</div>';
+                    return;
+                }
+                const stMap = {
+                    'PENDING': '待执行',
+                    'UPLOADED': '已上传',
+                    'AWAIT_CONFIRM': '待确认发布',
+                    'CONFIRMED': '确认发布中',
+                    'PUBLISHED': '已发布',
+                    'FAILED': '失败'
+                };
+                const colorMap = {
+                    'PENDING': '#666',
+                    'UPLOADED': '#13c2c2',
+                    'AWAIT_CONFIRM': '#fa8c16',
+                    'CONFIRMED': '#722ed1',
+                    'PUBLISHED': '#52c41a',
+                    'FAILED': '#cf1322'
+                };
+                let html = '<div style="font-weight: 600; margin-bottom: 6px;">发布任务：</div>';
+                data.data.forEach(function (t) {
+                    html += '<div style="display: flex; align-items: center; gap: 10px; padding: 6px 10px; margin: 4px 0; border-radius: 6px; background: #f5f5f5; flex-wrap: wrap;">';
+                    html += '<b>' + escapeHtml(t.platform) + '</b>';
+                    html += '<span style="color: ' + (colorMap[t.status] || '#666') + '; font-weight: 600;">' + (stMap[t.status] || t.status) + '</span>';
+                    if (t.result) {
+                        html += '<span style="color: #999; font-size: 12px; max-width: 320px; word-break: break-all;">' + escapeHtml(t.result) + '</span>';
+                    }
+                    if (t.status === 'AWAIT_CONFIRM') {
+                        html += '<button class="btn btn-warning" style="font-size: 12px; padding: 3px 12px;" onclick="confirmSimulatePublish(\'' + t.id + '\', \'' + taskId + '\')"><i class="fas fa-check"></i> 确认发布</button>';
+                    }
+                    html += '</div>';
+                });
+                tasksEl.innerHTML = html;
+                const hasActive = data.data.some(t => ['PENDING', 'UPLOADED', 'AWAIT_CONFIRM', 'CONFIRMED'].includes(t.status));
+                if (!hasActive) stopSimulatePolling();
+            } catch (e) {
+                tasksEl.innerHTML = '<div style="color: #999;">加载任务失败：' + escapeHtml(e.message) + '</div>';
+            }
+        }
+
+        // 确认发布（AI已填好，人工点击确认后AI执行发布）
+        async function confirmSimulatePublish(id, taskId) {
+            const tasksEl = document.getElementById('simulatePublishTasks');
+            if (!confirm('确认将视频发布到该平台？发布后平台审核通过即可见。')) return;
+            try {
+                const resp = await fetch(`/merchant/api/ai/pipeline/simulate-tasks/${id}/status`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({status: 'CONFIRMED', result: '人工已确认，AI 正在发布...'})
+                });
+                const data = await resp.json();
+                if (!data.success) {
+                    alert(data.message || '操作失败');
+                    return;
+                }
+                loadSimulateTasks(taskId);
+                startSimulatePolling(taskId);
+            } catch (e) {
+                alert('操作失败：' + e.message);
+            }
+        }
+
         // 蚁小二一键发布到勾选平台
-        async function publishPlatforms(taskId) {
-            const cbs = document.querySelectorAll('.publish-platform-cb:checked');
+        async function publishPlatforms(taskId) {            const cbs = document.querySelectorAll('.publish-platform-cb:checked');
             const platforms = Array.from(cbs).map(c => c.value);
             const msgEl = document.getElementById('publishPlatformMsg');
             const resultEl = document.getElementById('publishPlatformResult');

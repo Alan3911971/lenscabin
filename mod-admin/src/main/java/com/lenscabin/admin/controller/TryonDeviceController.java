@@ -22,20 +22,17 @@ public class TryonDeviceController {
     private final TryonRecordRepository recordRepo;
     private final UserRepository customerRepo;
     private final StoreRepository storeRepo;
-    private final FrameRepository frameRepo;
     private final TryonStatsService statsService;
 
     public TryonDeviceController(TryonDeviceRepository deviceRepo,
                                   TryonRecordRepository recordRepo,
                                   UserRepository customerRepo,
                                   StoreRepository storeRepo,
-                                  FrameRepository frameRepo,
                                   TryonStatsService statsService) {
         this.deviceRepo = deviceRepo;
         this.recordRepo = recordRepo;
         this.customerRepo = customerRepo;
         this.storeRepo = storeRepo;
-        this.frameRepo = frameRepo;
         this.statsService = statsService;
     }
 

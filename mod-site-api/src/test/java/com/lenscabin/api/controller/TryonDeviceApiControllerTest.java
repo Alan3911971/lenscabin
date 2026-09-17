@@ -38,7 +38,7 @@ class TryonDeviceApiControllerTest {
     void activate_withInvalidSn_shouldReturn404() throws Exception {
         mockMvc.perform(post("/api/v1/device/activate")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{"deviceSn":"NONEXISTENT","deviceKey":"dummy"}"))
+                        .content("{\"deviceSn\":\"NONEXISTENT\",\"deviceKey\":\"dummy\"}"))
                 .andExpect(status().is4xxClientError());
     }
 

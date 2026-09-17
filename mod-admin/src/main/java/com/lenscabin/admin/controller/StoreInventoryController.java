@@ -20,12 +20,12 @@ public class StoreInventoryController {
 
     private final StoreFrameInventoryRepository inventoryRepo;
     private final StoreInventoryLogRepository logRepo;
-    private final FrameRepository frameRepository;
+    private final MerchantProductRepository frameRepository;
     private final StoreRepository storeRepository;
 
     public StoreInventoryController(StoreFrameInventoryRepository inventoryRepo,
                                     StoreInventoryLogRepository logRepo,
-                                    FrameRepository frameRepository,
+                                    MerchantProductRepository frameRepository,
                                     StoreRepository storeRepository) {
         this.inventoryRepo = inventoryRepo;
         this.logRepo = logRepo;
@@ -38,7 +38,8 @@ public class StoreInventoryController {
         List<Store> stores = storeRepository.findAll();
         model.addAttribute("stores", stores);
         model.addAttribute("inventories", inventoryRepo.findAll());
-        model.addAttribute("frames", frameRepository.findAll());
+        model.addAttribute("frames", frameRepository.findByFactoryIdAndStatus(
+                SessionUtils.currentFactoryId() != null ? SessionUtils.currentFactoryId() : 1L, "ACTIVE"));
         model.addAttribute("pageTitle", "库存管理");
         return "admin/store/inventory-list";
     }
@@ -68,7 +69,7 @@ public class StoreInventoryController {
         if (inv == null) {
             inv = new StoreFrameInventory();
             inv.setStoreId(SessionUtils.currentStoreId()); inv.setFrameId(frameId);
-            Frame f = frameRepository.findById(frameId).orElse(null);
+            MerchantProduct f = frameRepository.findById(frameId).orElse(null);
             inv.setFrameName(f != null ? f.getName() : "未知");
             inv.setQuantity(quantity);
         } else {

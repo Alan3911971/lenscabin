@@ -1,12 +1,12 @@
 package com.lenscabin.admin.controller;
 
 import com.lenscabin.admin.config.SessionUtils;
-import com.lenscabin.common.entity.Frame;
 import com.lenscabin.common.entity.LensProduct;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.SpectacleOrder;
-import com.lenscabin.common.repository.FrameRepository;
 import com.lenscabin.common.repository.GuideProfileRepository;
 import com.lenscabin.common.repository.LensProductRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.saas.service.AiOrderService;
 import org.springframework.stereotype.Controller;
@@ -31,13 +31,13 @@ public class StoreGuideOrderController {
 
     private final SpectacleOrderRepository orderRepo;
     private final GuideProfileRepository guideRepo;
-    private final FrameRepository frameRepo;
+    private final MerchantProductRepository frameRepo;
     private final LensProductRepository lensRepo;
     private final AiOrderService aiOrderService;
 
     public StoreGuideOrderController(SpectacleOrderRepository orderRepo,
                                      GuideProfileRepository guideRepo,
-                                     FrameRepository frameRepo,
+                                     MerchantProductRepository frameRepo,
                                      LensProductRepository lensRepo,
                                      AiOrderService aiOrderService) {
         this.orderRepo = orderRepo;
@@ -65,7 +65,8 @@ public class StoreGuideOrderController {
         Long storeId = SessionUtils.currentStoreId();
         Long factoryId = SessionUtils.currentFactoryId();
         model.addAttribute("guides", guideRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
-        model.addAttribute("frames", frameRepo.findAll());
+        model.addAttribute("frames", frameRepo.findByFactoryIdAndStatus(
+                factoryId != null ? factoryId : 1L, "ACTIVE"));
         model.addAttribute("lenses", lensRepo.findByFactoryId(factoryId));
         model.addAttribute("pageTitle", "手动开单");
         return "admin/store/guide-order/create";
@@ -94,7 +95,7 @@ public class StoreGuideOrderController {
         o.setPayTime(LocalDateTime.now());
         BigDecimal total = BigDecimal.ZERO;
         if (frameId != null) {
-            Frame f = frameRepo.findById(frameId).orElse(null);
+            MerchantProduct f = frameRepo.findById(frameId).orElse(null);
             if (f != null) {
                 o.setFrameId(f.getId());
                 o.setFrameName(f.getName());

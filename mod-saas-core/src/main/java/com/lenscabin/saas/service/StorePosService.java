@@ -18,7 +18,7 @@ public class StorePosService {
 
     private final StoreRepository storeRepository;
     private final StoreMemberRepository memberRepository;
-    private final FrameRepository frameRepository;
+    private final MerchantProductRepository frameRepository;
     private final LensProductRepository lensProductRepository;
     private final PrescriptionRepository prescriptionRepository;
     private final SpectacleOrderRepository orderRepository;
@@ -26,7 +26,7 @@ public class StorePosService {
 
     public StorePosService(StoreRepository storeRepository,
                            StoreMemberRepository memberRepository,
-                           FrameRepository frameRepository,
+                           MerchantProductRepository frameRepository,
                            LensProductRepository lensProductRepository,
                            PrescriptionRepository prescriptionRepository,
                            SpectacleOrderRepository orderRepository,
@@ -45,9 +45,9 @@ public class StorePosService {
         return orderRepository.findByStoreIdOrderByCreatedAtDesc(storeId);
     }
 
-    /** Get frames available for a factory */
-    public List<Frame> getFrames(Long factoryId) {
-        return frameRepository.findByFactoryId(factoryId);
+    /** Get frames available for a factory (商品表 FRAME) */
+    public List<MerchantProduct> getFrames(Long factoryId) {
+        return frameRepository.findByFactoryIdAndStatus(factoryId, "ACTIVE");
     }
 
     /** Get lenses available for a factory */
@@ -82,7 +82,7 @@ public class StorePosService {
                                        String paymentMethod, String urgent, String notes,
                                        PrescriptionData presData) {
         // 1. Get frame/lens info
-        Frame frame = frameRepository.findById(frameId).orElse(null);
+        MerchantProduct frame = frameRepository.findById(frameId).orElse(null);
         LensProduct lens = lensProductRepository.findById(lensId).orElse(null);
 
         // 2. Save prescription if provided

@@ -1,11 +1,11 @@
 package com.lenscabin.api.controller;
 
-import com.lenscabin.common.entity.Frame;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.Product;
 import com.lenscabin.common.entity.Site;
 import com.lenscabin.common.entity.StoreQuotaModel;
 import com.lenscabin.common.entity.StoreQuotaTryon;
-import com.lenscabin.common.repository.FrameRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.SaasConfigRepository;
 import com.lenscabin.common.repository.StoreQuotaModelRepository;
 import com.lenscabin.common.repository.StoreQuotaTryonRepository;
@@ -23,18 +23,18 @@ import java.util.Map;
 public class SiteApiController {
 
     private final SiteProductService productService;
-    private final FrameRepository frameRepository;
+    private final MerchantProductRepository productRepository;
     private final SaasConfigRepository saasConfigRepository;
     private final StoreQuotaTryonRepository quotaTryonRepository;
     private final StoreQuotaModelRepository quotaModelRepository;
 
     public SiteApiController(SiteProductService productService,
-                             FrameRepository frameRepository,
+                             MerchantProductRepository productRepository,
                              SaasConfigRepository saasConfigRepository,
                              StoreQuotaTryonRepository quotaTryonRepository,
                              StoreQuotaModelRepository quotaModelRepository) {
         this.productService = productService;
-        this.frameRepository = frameRepository;
+        this.productRepository = productRepository;
         this.saasConfigRepository = saasConfigRepository;
         this.quotaTryonRepository = quotaTryonRepository;
         this.quotaModelRepository = quotaModelRepository;
@@ -89,8 +89,14 @@ public class SiteApiController {
 
     @GetMapping("/store/{storeId}/frames")
     public ResponseEntity<Map<String, Object>> getStoreFrames(@PathVariable Long storeId) {
-        List<Frame> frames = frameRepository.findByFactoryId(
-                TenantFilter.getCurrentFactoryId() != null ? TenantFilter.getCurrentFactoryId() : 1L);
+        List<MerchantProduct> frames = productRepository.findByFactoryIdAndStatus(
+                TenantFilter.getCurrentFactoryId() != null ? TenantFilter.getCurrentFactoryId() : 1L, "ACTIVE");
+        // 只返回镜框类商品
+        frames = frames.stream()
+                .filter(p -> "FRAME".equalsIgnoreCase(p.getType())
+                        || (p.getType() != null && p.getType().toLowerCase().contains("frame"))
+                        || "镜框".equals(p.getProductCategory()))
+                .collect(java.util.stream.Collectors.toList());
         Map<String, Object> result = new HashMap<>();
         result.put("frames", frames);
         return ResponseEntity.ok(result);

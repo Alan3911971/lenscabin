@@ -4,8 +4,8 @@ import com.lenscabin.common.entity.GuideProfile;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.entity.StoreStaff;
-import com.lenscabin.common.entity.Frame;
 import com.lenscabin.common.entity.LensProduct;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.PrescriptionPackage;
 import com.lenscabin.common.entity.Coupon;
 import com.lenscabin.common.entity.Order;
@@ -14,7 +14,7 @@ import com.lenscabin.common.repository.GuideProfileRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
-import com.lenscabin.common.repository.FrameRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.LensProductRepository;
 import com.lenscabin.common.repository.PrescriptionPackageRepository;
 import com.lenscabin.common.repository.CouponRepository;
@@ -46,7 +46,7 @@ public class MerchantGuideOrderController {
     private final GuideProfileRepository guideRepo;
     private final StoreStaffRepository staffRepo;
     private final StoreMemberRepository memberRepo;
-    private final FrameRepository frameRepo;
+    private final MerchantProductRepository frameRepo;
     private final LensProductRepository lensRepo;
     private final PrescriptionPackageRepository packageRepo;
     private final CouponRepository couponRepo;
@@ -58,7 +58,7 @@ public class MerchantGuideOrderController {
                                         GuideProfileRepository guideRepo,
                                         StoreStaffRepository staffRepo,
                                         StoreMemberRepository memberRepo,
-                                        FrameRepository frameRepo,
+                                        MerchantProductRepository frameRepo,
                                         LensProductRepository lensRepo,
                                         PrescriptionPackageRepository packageRepo,
                                         CouponRepository couponRepo,
@@ -406,9 +406,13 @@ public class MerchantGuideOrderController {
         Map<String, Object> result = new HashMap<>();
         try {
             Long factoryId = MerchantSessionUtils.currentFactoryId();
-            List<Frame> frames = frameRepo.findByFactoryIdAndStatus(factoryId, "ACTIVE");
+            List<MerchantProduct> frames = frameRepo.findByFactoryIdAndStatus(factoryId, "ACTIVE");
             List<Map<String, Object>> frameData = new ArrayList<>();
-            for (Frame f : frames) {
+            for (MerchantProduct f : frames) {
+                // 只保留镜框商品
+                if (!"FRAME".equalsIgnoreCase(f.getType()) && !"镜框".equals(f.getProductCategory())) {
+                    continue;
+                }
                 if (keyword != null && !keyword.isEmpty()) {
                     String name = f.getName() != null ? f.getName() : "";
                     String brand = f.getBrand() != null ? f.getBrand() : "";
@@ -420,10 +424,10 @@ public class MerchantGuideOrderController {
                 map.put("id", f.getId());
                 map.put("name", f.getName());
                 map.put("brand", f.getBrand());
-                map.put("frameMaterial", f.getFrameMaterial());
-                map.put("frameColor", f.getFrameColor());
-                map.put("frameShape", f.getFrameShape());
-                map.put("frameSize", f.getFrameSize());
+                map.put("frameMaterial", f.getMaterial());
+                map.put("frameColor", specVal(f.getSpecJson(), "color"));
+                map.put("frameShape", specVal(f.getSpecJson(), "shape"));
+                map.put("frameSize", specVal(f.getSpecJson(), "size"));
                 map.put("retailPrice", f.getRetailPrice());
                 map.put("supplyPrice", f.getSupplyPrice());
                 map.put("stock", f.getStock());
@@ -478,5 +482,17 @@ public class MerchantGuideOrderController {
     private String genOrderNo() {
         return "GO" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
                 + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
+    }
+
+    /** 从 spec_json 取字段值(容错) */
+    private String specVal(String specJson, String key) {
+        if (specJson == null || specJson.isBlank()) return "";
+        try {
+            Map<String, Object> spec = objectMapper.readValue(specJson, new TypeReference<Map<String, Object>>() {});
+            Object v = spec.get(key);
+            return v != null ? String.valueOf(v) : "";
+        } catch (Exception e) {
+            return "";
+        }
     }
 }

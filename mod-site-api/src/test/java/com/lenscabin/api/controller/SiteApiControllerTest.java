@@ -9,7 +9,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.lenscabin.saas.service.SiteProductService;
-import com.lenscabin.common.repository.FrameRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.SaasConfigRepository;
 import com.lenscabin.common.repository.StoreQuotaModelRepository;
 import com.lenscabin.common.repository.StoreQuotaTryonRepository;
@@ -31,7 +31,7 @@ class SiteApiControllerTest {
     private SiteProductService productService;
 
     @MockBean
-    private FrameRepository frameRepository;
+    private MerchantProductRepository frameRepository;
 
     @MockBean
     private SaasConfigRepository saasConfigRepository;

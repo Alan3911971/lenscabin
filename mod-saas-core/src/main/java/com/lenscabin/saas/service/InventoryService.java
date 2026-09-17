@@ -11,10 +11,10 @@ import java.util.*;
 public class InventoryService {
     private final StoreFrameInventoryRepository invRepo; private final StoreInventoryLogRepository logRepo;
     private final PurchaseOrderRepository purchaseRepo; private final TransferOrderRepository transferRepo;
-    private final StocktakeRepository stocktakeRepo; private final FrameRepository frameRepo;
+    private final StocktakeRepository stocktakeRepo; private final MerchantProductRepository frameRepo;
     public InventoryService(StoreFrameInventoryRepository invRepo, StoreInventoryLogRepository logRepo,
                             PurchaseOrderRepository purchaseRepo, TransferOrderRepository transferRepo,
-                            StocktakeRepository stocktakeRepo, FrameRepository frameRepo){
+                            StocktakeRepository stocktakeRepo, MerchantProductRepository frameRepo){
         this.invRepo=invRepo;this.logRepo=logRepo;this.purchaseRepo=purchaseRepo;
         this.transferRepo=transferRepo;this.stocktakeRepo=stocktakeRepo;this.frameRepo=frameRepo;
     }

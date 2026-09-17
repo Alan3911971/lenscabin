@@ -2,13 +2,14 @@ package com.lenscabin.admin.controller;
 
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.Category;
-import com.lenscabin.common.entity.Frame;
 import com.lenscabin.common.entity.LensProduct;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.Product;
 import com.lenscabin.common.repository.CategoryRepository;
-import com.lenscabin.common.repository.FrameRepository;
 import com.lenscabin.common.repository.LensProductRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.ProductRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -19,32 +20,36 @@ import jakarta.persistence.criteria.Predicate;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
  * 门店镜架/镜片商品管理 Controller
  * 路径: /admin/store/frames 和 /admin/store/lenses
  * 2026-08-06 追加: /admin/store/products 门店商品列表/发布
+ * 2026-09-17 改造: 镜架管理统一使用商品表 lc_merchant_product(FRAME), 独立镜框表已删除
  */
 @Controller
 @RequestMapping("/admin/store")
 public class StoreProductController {
 
-    private final FrameRepository frameRepo;
+    private final MerchantProductRepository productRepo;
     private final LensProductRepository lensRepo;
-    private final ProductRepository productRepo;
+    private final ProductRepository siteProductRepo;
     private final CategoryRepository categoryRepo;
+    private static final ObjectMapper JSON = new ObjectMapper();
 
-    public StoreProductController(FrameRepository frameRepo, LensProductRepository lensRepo,
-                                  ProductRepository productRepo, CategoryRepository categoryRepo) {
-        this.frameRepo = frameRepo;
-        this.lensRepo = lensRepo;
+    public StoreProductController(MerchantProductRepository productRepo, LensProductRepository lensRepo,
+                                  ProductRepository siteProductRepo, CategoryRepository categoryRepo) {
         this.productRepo = productRepo;
+        this.lensRepo = lensRepo;
+        this.siteProductRepo = siteProductRepo;
         this.categoryRepo = categoryRepo;
     }
 
-    // ==================== 镜架管理 ====================
+    // ==================== 镜架管理(商品表 FRAME) ====================
 
     @GetMapping("/frames")
     public String frameList(@RequestParam(required = false) String brand,
@@ -57,8 +62,24 @@ public class StoreProductController {
         Long factoryId = SessionUtils.currentFactoryId();
         if (factoryId == null) factoryId = 1L;
 
-        Specification<Frame> spec = buildFrameSpec(factoryId, brand, frameMaterial, frameShape, status, minPrice, maxPrice);
-        List<Frame> frames = frameRepo.findAll(spec);
+        List<MerchantProduct> frames = productRepo.findByFactoryIdAndStatus(factoryId, "ACTIVE");
+        // 只保留镜框类商品
+        frames = frames.stream()
+                .filter(p -> "FRAME".equalsIgnoreCase(p.getType())
+                        || "镜框".equals(p.getProductCategory())
+                        || (p.getProductCategory() != null && p.getProductCategory().contains("镜框")))
+                .collect(Collectors.toList());
+        // 品牌/材质/形状/价格筛选
+        final String b = brand, m = frameMaterial, s = frameShape, st = status;
+        final BigDecimal min = minPrice, max = maxPrice;
+        frames = frames.stream().filter(p ->
+                        (b == null || b.isEmpty() || (p.getBrand() != null && p.getBrand().contains(b))) &&
+                        (m == null || m.isEmpty() || (p.getSpecJson() != null && p.getSpecJson().contains(m))) &&
+                        (s == null || s.isEmpty() || (p.getSpecJson() != null && p.getSpecJson().contains(s))) &&
+                        (st == null || st.isEmpty() || st.equals(p.getStatus())) &&
+                        (min == null || (p.getRetailPrice() != null && p.getRetailPrice().compareTo(min) >= 0)) &&
+                        (max == null || (p.getRetailPrice() != null && p.getRetailPrice().compareTo(max) <= 0)))
+                .collect(Collectors.toList());
 
         model.addAttribute("frames", frames);
         model.addAttribute("brand", brand);
@@ -73,18 +94,18 @@ public class StoreProductController {
 
     @GetMapping("/frames/create")
     public String frameCreateForm(Model model) {
-        model.addAttribute("frame", new Frame());
+        model.addAttribute("frame", new HashMap<String, Object>());
         model.addAttribute("pageTitle", "新建镜架");
         return "admin/store/frames/form";
     }
 
     @GetMapping("/frames/edit/{id}")
     public String frameEditForm(@PathVariable Long id, Model model) {
-        Frame f = frameRepo.findById(id).orElse(null);
-        if (f == null || !f.getFactoryId().equals(SessionUtils.currentFactoryId())) {
+        MerchantProduct p = productRepo.findById(id).orElse(null);
+        if (p == null || !p.getFactoryId().equals(SessionUtils.currentFactoryId())) {
             return "redirect:/admin/store/frames";
         }
-        model.addAttribute("frame", f);
+        model.addAttribute("frame", toFrameMap(p));
         model.addAttribute("pageTitle", "编辑镜架");
         return "admin/store/frames/form";
     }
@@ -107,40 +128,55 @@ public class StoreProductController {
                             @RequestParam(required = false) String recommendedFaceShapes,
                             @RequestParam(required = false, defaultValue = "false") Boolean aiTryon,
                             RedirectAttributes ra) {
-        Frame f = (id != null && id > 0) ? frameRepo.findById(id).orElse(new Frame()) : new Frame();
+        MerchantProduct p = (id != null && id > 0) ? productRepo.findById(id).orElse(null) : null;
+        if (p == null) {
+            p = new MerchantProduct();
+            p.setFactoryId(SessionUtils.currentFactoryId());
+            p.setType("FRAME");
+            p.setProductCategory("镜框");
+            p.setSpecJson("{}");
+        }
         // 防越权: 编辑时校验归属当前商家
-        if (f.getId() != null && !f.getFactoryId().equals(SessionUtils.currentFactoryId())) {
+        if (p.getId() != null && !p.getFactoryId().equals(SessionUtils.currentFactoryId())) {
             ra.addFlashAttribute("error", "无权操作其他商家的镜架");
             return "redirect:/admin/store/frames";
         }
-        if (f.getId() == null) {
-            f.setFactoryId(SessionUtils.currentFactoryId());
+        p.setName(name);
+        p.setBrand(brand);
+        p.setMainImage(mainImage);
+        p.setSupplyPrice(supplyPrice);
+        p.setRetailPrice(retailPrice);
+        p.setStock(stock != null ? stock : 0);
+        p.setStatus(status != null ? status : "ACTIVE");
+        p.setDescription(description);
+        // 材质/颜色/框型/尺寸/推荐脸型/AI试戴 存入 spec_json
+        try {
+            Map<String, Object> spec = new HashMap<>();
+            String old = p.getSpecJson();
+            if (old != null && !old.isBlank() && !"{}".equals(old.trim())) {
+                spec = JSON.readValue(old, Map.class);
+            }
+            spec.put("material", frameMaterial);
+            spec.put("color", frameColor);
+            spec.put("shape", frameShape);
+            spec.put("size", frameSize);
+            spec.put("source", source != null ? source : "SELF");
+            spec.put("recommended_face_shapes", recommendedFaceShapes);
+            spec.put("ai_tryon", Boolean.TRUE.equals(aiTryon));
+            p.setSpecJson(JSON.writeValueAsString(spec));
+        } catch (Exception e) {
+            p.setSpecJson("{\"material\":\"" + (frameMaterial != null ? frameMaterial : "") + "\",\"shape\":\"" + (frameShape != null ? frameShape : "") + "\"}");
         }
-        f.setName(name);
-        f.setBrand(brand);
-        f.setFrameMaterial(frameMaterial);
-        f.setFrameColor(frameColor);
-        f.setFrameShape(frameShape);
-        f.setFrameSize(frameSize);
-        f.setSource(source != null ? source : "SELF");
-        f.setMainImage(mainImage);
-        f.setSupplyPrice(supplyPrice);
-        f.setRetailPrice(retailPrice);
-        f.setStock(stock != null ? stock : 0);
-        f.setStatus(status != null ? status : "ACTIVE");
-        f.setDescription(description);
-        f.setRecommendedFaceShapes(recommendedFaceShapes);
-        f.setAiTryon(aiTryon);
-        frameRepo.save(f);
+        productRepo.save(p);
         ra.addFlashAttribute("success", "镜架已保存");
         return "redirect:/admin/store/frames";
     }
 
     @PostMapping("/frames/delete/{id}")
     public String frameDelete(@PathVariable Long id, RedirectAttributes ra) {
-        Frame f = frameRepo.findById(id).orElse(null);
-        if (f != null && f.getFactoryId().equals(SessionUtils.currentFactoryId())) {
-            frameRepo.deleteById(id);
+        MerchantProduct p = productRepo.findById(id).orElse(null);
+        if (p != null && p.getFactoryId().equals(SessionUtils.currentFactoryId())) {
+            productRepo.deleteById(id);
             ra.addFlashAttribute("success", "镜架已删除");
         } else {
             ra.addFlashAttribute("error", "镜架不存在或无权删除");
@@ -155,15 +191,49 @@ public class StoreProductController {
         Long factoryId = SessionUtils.currentFactoryId();
         int count = 0;
         for (Long id : ids) {
-            Frame f = frameRepo.findById(id).orElse(null);
-            if (f != null && f.getFactoryId().equals(factoryId)) {
-                f.setStatus(status);
-                frameRepo.save(f);
+            MerchantProduct p = productRepo.findById(id).orElse(null);
+            if (p != null && p.getFactoryId().equals(factoryId)) {
+                p.setStatus(status);
+                productRepo.save(p);
                 count++;
             }
         }
         ra.addFlashAttribute("success", "已批量" + ("ACTIVE".equals(status) ? "上架" : "下架") + " " + count + " 个镜架");
         return "redirect:/admin/store/frames";
+    }
+
+    /** 把商品转成模板可绑定的 Map(兼容原 Frame 表单字段) */
+    private Map<String, Object> toFrameMap(MerchantProduct p) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("id", p.getId());
+        m.put("name", p.getName());
+        m.put("brand", p.getBrand());
+        m.put("mainImage", p.getMainImage());
+        m.put("supplyPrice", p.getSupplyPrice());
+        m.put("retailPrice", p.getRetailPrice());
+        m.put("stock", p.getStock());
+        m.put("status", p.getStatus());
+        m.put("description", p.getDescription());
+        m.put("source", "SELF");
+        m.put("frameMaterial", "");
+        m.put("frameColor", "");
+        m.put("frameShape", "");
+        m.put("frameSize", "");
+        m.put("recommendedFaceShapes", "");
+        m.put("aiTryon", false);
+        if (p.getSpecJson() != null && !p.getSpecJson().isBlank()) {
+            try {
+                Map<String, Object> spec = JSON.readValue(p.getSpecJson(), Map.class);
+                m.put("source", spec.getOrDefault("source", "SELF"));
+                m.put("frameMaterial", spec.getOrDefault("material", ""));
+                m.put("frameColor", spec.getOrDefault("color", ""));
+                m.put("frameShape", spec.getOrDefault("shape", ""));
+                m.put("frameSize", spec.getOrDefault("size", ""));
+                m.put("recommendedFaceShapes", spec.getOrDefault("recommended_face_shapes", ""));
+                m.put("aiTryon", Boolean.TRUE.equals(spec.getOrDefault("ai_tryon", false)));
+            } catch (Exception ignored) {}
+        }
+        return m;
     }
 
     // ==================== 镜片管理 ====================
@@ -282,7 +352,7 @@ public class StoreProductController {
         if (storeId == null) storeId = 1L;
 
         final Long sid = storeId;
-        List<Product> products = productRepo.findAll().stream()
+        List<Product> products = siteProductRepo.findAll().stream()
                 .filter(p -> sid.equals(p.getSiteId()))
                 .sorted(Comparator.comparing(Product::getCreatedAt,
                         Comparator.nullsLast(Comparator.reverseOrder())))
@@ -321,40 +391,12 @@ public class StoreProductController {
         p.setOriginalPrice(originalPrice);
         p.setMainImage(mainImage);
         p.setStatus(status);
-        productRepo.save(p);
+        siteProductRepo.save(p);
         ra.addFlashAttribute("success", "商品已发布");
         return "redirect:/admin/store/products";
     }
 
     // ==================== 私有方法 ====================
-
-    private Specification<Frame> buildFrameSpec(Long factoryId, String brand, String material,
-                                                  String shape, String status,
-                                                  BigDecimal minPrice, BigDecimal maxPrice) {
-        return (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.equal(root.get("factoryId"), factoryId));
-            if (brand != null && !brand.isEmpty()) {
-                predicates.add(cb.like(root.get("brand"), "%" + brand + "%"));
-            }
-            if (material != null && !material.isEmpty()) {
-                predicates.add(cb.equal(root.get("frameMaterial"), material));
-            }
-            if (shape != null && !shape.isEmpty()) {
-                predicates.add(cb.equal(root.get("frameShape"), shape));
-            }
-            if (status != null && !status.isEmpty()) {
-                predicates.add(cb.equal(root.get("status"), status));
-            }
-            if (minPrice != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("retailPrice"), minPrice));
-            }
-            if (maxPrice != null) {
-                predicates.add(cb.lessThanOrEqualTo(root.get("retailPrice"), maxPrice));
-            }
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
-    }
 
     private Specification<LensProduct> buildLensSpec(Long factoryId, String brand, String refractiveIndex,
                                                       String features, String status,

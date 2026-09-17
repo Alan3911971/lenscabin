@@ -101,10 +101,10 @@ class StorePickupRepairReturnTest {
     @Test
     void pickupApi_receipt_shouldSetOrderPickedUp_andBeIdempotent() throws Exception {
         SpectacleOrder o = newArrivedOrder();
-        String body = "{"orderId":" + o.getId()
-                + ","signerName":"张三","signerRelation":"SELF""
-                + ","signatureImg":"/uploads/sign/sign_test.png""
-                + ","prescriptionCheck":1,"checkNotes":"佩戴舒适"}";
+        String body = "{\"orderId\":" + o.getId()
+                + ",\"signerName\":\"张三\",\"signerRelation\":\"SELF\""
+                + ",\"signatureImg\":\"/uploads/sign/sign_test.png\""
+                + ",\"prescriptionCheck\":1,\"checkNotes\":\"佩戴舒适\"}";
         mockMvc.perform(post("/admin/store/pickup/api/receipt").session(managerSession())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
@@ -127,9 +127,9 @@ class StorePickupRepairReturnTest {
     @Test
     void pickupApi_receipt_dailian_requiresIdCardLast4() throws Exception {
         SpectacleOrder o = newArrivedOrder();
-        String body = "{"orderId":" + o.getId()
-                + ","signerName":"李四","signerRelation":"FAMILY""
-                + ","signatureImg":"/uploads/sign/sign_test.png"}";
+        String body = "{\"orderId\":" + o.getId()
+                + ",\"signerName\":\"李四\",\"signerRelation\":\"FAMILY\""
+                + ",\"signatureImg\":\"/uploads/sign/sign_test.png\"}";
         mockMvc.perform(post("/admin/store/pickup/api/receipt").session(managerSession())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())

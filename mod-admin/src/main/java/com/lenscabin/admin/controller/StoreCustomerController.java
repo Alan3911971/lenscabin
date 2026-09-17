@@ -18,20 +18,20 @@ public class StoreCustomerController {
     private final PrescriptionRepository prescriptionRepo;
     private final SpectacleOrderRepository orderRepo;
     private final StoreOnlineShopRepository shopRepo;
-    private final FrameRepository frameRepo;
+    private final MerchantProductRepository productRepo;
 
     public StoreCustomerController(UserRepository customerRepo,
                                     TryonRecordRepository recordRepo,
                                     PrescriptionRepository prescriptionRepo,
                                     SpectacleOrderRepository orderRepo,
                                     StoreOnlineShopRepository shopRepo,
-                                    FrameRepository frameRepo) {
+                                    MerchantProductRepository productRepo) {
         this.customerRepo = customerRepo;
         this.recordRepo = recordRepo;
         this.prescriptionRepo = prescriptionRepo;
         this.orderRepo = orderRepo;
         this.shopRepo = shopRepo;
-        this.frameRepo = frameRepo;
+        this.productRepo = productRepo;
     }
 
     @GetMapping
@@ -75,7 +75,8 @@ public class StoreCustomerController {
     public String shopConfig(@RequestParam(defaultValue = "1") Long storeId, Model model) {
         StoreOnlineShop shop = shopRepo.findByStoreId(storeId).orElse(new StoreOnlineShop());
         model.addAttribute("shop", shop);
-        model.addAttribute("frames", frameRepo.findAll());
+        model.addAttribute("frames", productRepo.findByFactoryIdAndStatus(
+                SessionUtils.currentFactoryId() != null ? SessionUtils.currentFactoryId() : 1L, "ACTIVE"));
         model.addAttribute("pageTitle", "线上商城配置");
         return "admin/store/online-shop";
     }
