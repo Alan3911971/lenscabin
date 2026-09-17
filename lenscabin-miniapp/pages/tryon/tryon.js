@@ -38,14 +38,42 @@ Page({
   // ─── onLoad - 处理从商品详情页跳转过来的直接试戴 ───
   onLoad: function(options) {
     console.log('AI试戴页面加载，参数:', JSON.stringify(options));
+    // 从缓存读取直接试戴商品（tabBar页跳转不能带参数，用缓存传递）
+    var directId = wx.getStorageSync('tryonDirectProductId');
+    var directProduct = wx.getStorageSync('tryonDirectProduct');
+    if (!options.productId && directId) {
+      options.productId = directId;
+      // 清除缓存，避免下次进入误触发
+      wx.removeStorageSync('tryonDirectProductId');
+      wx.removeStorageSync('tryonDirectProduct');
+    }
     if (options.productId) {
       // 直接试戴模式
       this.setData({
         directTryon: true,
         productId: options.productId
       });
-      // 加载商品信息
-      this.loadProductInfo(options.productId);
+      // 有完整商品信息直接用，否则请求加载
+      if (directProduct && String(directProduct.id) === String(options.productId)) {
+        var mainImage = directProduct.image || '';
+        if (mainImage && mainImage.indexOf('http') !== 0) {
+          mainImage = 'https://lenscabin.com' + mainImage;
+        }
+        this.setData({
+          productInfo: {
+            id: directProduct.id,
+            name: directProduct.name,
+            brand: directProduct.brand || 'LensCabin',
+            image: mainImage,
+            price: directProduct.price ? Number(directProduct.price).toFixed(0) : '0'
+          },
+          selectedFrame: directProduct.id
+        });
+        console.log('从缓存加载商品信息:', JSON.stringify(this.data.productInfo));
+      } else {
+        // 加载商品信息
+        this.loadProductInfo(options.productId);
+      }
       // 设置导航栏标题
       wx.setNavigationBarTitle({ title: 'AI试戴 - 直接试戴' });
     } else {
@@ -143,6 +171,8 @@ Page({
   // ─── Face analysis ───
   analyzeFace: function(photoBase64) {
     var that = this;
+    // 确保显示AI转圈
+    this.setData({ analyzing: true });
     
     // 直接试戴模式：跳过推荐，直接试戴指定商品
     if (this.data.directTryon && this.data.productId) {
@@ -153,10 +183,11 @@ Page({
         selectedFrame: this.data.productId,
         faceResult: { faceShape: 'direct', faceName: '直接试戴', advice: '正在为您试戴指定商品', confidence: 100 }
       });
-      // 自动提交试戴
+      // 自动提交试戴（保持转圈直到结果返回）
+      this.setData({ analyzing: false, submitting: true });
       setTimeout(function() {
         that.submitTryon();
-      }, 500);
+      }, 300);
       return;
     }
     
@@ -189,8 +220,15 @@ Page({
           });
           
           if (frames.length === 0) {
-            console.log('API返回推荐镜框为空，使用默认数据');
-            frames = that.getDefaultFrames();
+            console.log('API返回推荐镜框为空');
+            that.setData({ analyzing: false });
+            wx.showModal({
+              title: '暂无推荐',
+              content: '未找到合适的眼镜，请换一张正面照片重试',
+              showCancel: false,
+              confirmText: '知道了'
+            });
+            return;
           }
           
           that.setData({
@@ -201,103 +239,28 @@ Page({
           });
           console.log('脸型分析完成，推荐' + frames.length + '款镜框');
         } else {
-          console.log('脸型分析API返回失败，使用默认数据');
-          // 使用默认数据
-          var defaultFrames = that.getDefaultFrames();
-          that.setData({
-            faceResult: {
-              faceShape: 'oval',
-              faceName: '椭圆形脸',
-              confidence: 95,
-              recommendTypeShort: '方形镜框',
-              advice: '建议选择圆形或方形镜框，能够很好地平衡面部轮廓',
-              stars: '',
-              hotData: '',
-              styleTip: ''
-            },
-            frames: defaultFrames,
-            recommendationCount: defaultFrames.length,
-            photoBase64: photoBase64
+          console.log('脸型分析API返回失败:', JSON.stringify(res.data));
+          that.setData({ analyzing: false });
+          var errMsg = (res.data && res.data.message) ? res.data.message : '脸型分析失败，请重试';
+          wx.showModal({
+            title: '分析失败',
+            content: errMsg,
+            showCancel: false,
+            confirmText: '知道了'
           });
         }
       },
       fail: function(err) {
-        console.log('脸型分析API请求失败:', err);
+        console.log('脸型分析API请求失败:', JSON.stringify(err));
         that.setData({ analyzing: false });
-        // 使用默认数据
-        var defaultFrames = that.getDefaultFrames();
-        that.setData({
-          faceResult: {
-            faceShape: 'oval',
-            faceName: '椭圆形脸',
-            confidence: 95,
-            recommendTypeShort: '方形镜框',
-            advice: '建议选择圆形或方形镜框，能够很好地平衡面部轮廓',
-            stars: '',
-            hotData: '',
-            styleTip: ''
-          },
-          frames: defaultFrames,
-          recommendationCount: defaultFrames.length,
-          photoBase64: photoBase64
+        wx.showModal({
+          title: '网络错误',
+          content: '脸型分析请求未发送成功，请检查网络后重试',
+          showCancel: false,
+          confirmText: '知道了'
         });
-        wx.showToast({ title: '使用推荐数据', icon: 'none' });
       }
     });
-  },
-
-  // 获取默认推荐眼镜数据
-  getDefaultFrames: function() {
-    return [
-      {
-        id: 15,
-        name: '竹节纹理复古眼镜',
-        image: 'https://lenscabin.com/uploads/square_225.jpg',
-        shape: '圆框',
-        score: 92,
-        price: '1280'
-      },
-      {
-        id: 14,
-        name: '半框钢架眼镜',
-        image: 'https://lenscabin.com/uploads/half_mykita.jpg',
-        shape: '半框',
-        score: 88,
-        price: '1650'
-      },
-      {
-        id: 3,
-        name: '经典圆形金属眼镜',
-        image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=400&q=80&auto=format&fit=crop',
-        shape: '圆形',
-        score: 85,
-        price: '2150'
-      },
-      {
-        id: 4,
-        name: '飞行员偏光太阳镜',
-        image: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop',
-        shape: '飞行员',
-        score: 82,
-        price: '1650'
-      },
-      {
-        id: 5,
-        name: '猫眼醋酸板材眼镜',
-        image: 'https://images.unsplash.com/photo-1508296695146-257a814070b4?w=400&q=80&auto=format&fit=crop',
-        shape: '猫眼',
-        score: 78,
-        price: '2150'
-      },
-      {
-        id: 6,
-        name: '方框钛金属光学镜',
-        image: 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop',
-        shape: '方框',
-        score: 75,
-        price: '3280'
-      }
-    ];
   },
 
   // ─── 设置试戴参数 ───
@@ -389,7 +352,12 @@ Page({
     this.setData({
       showCamera: false,
       photoUrl: filePath,
-      currentStep: 2
+      currentStep: 2,
+      analyzing: true,
+      faceResult: null,
+      frames: [],
+      recommendationCount: 0,
+      selectedFrame: null
     });
     
     // 读取照片转换为base64
@@ -416,6 +384,33 @@ Page({
       showCamera: false,
       countdown: 0,
       isCounting: false
+    });
+  },
+
+  // ─── 摄像头不可用（权限被拒/模拟器不支持） ───
+  onCameraError: function(e) {
+    console.log('摄像头不可用:', JSON.stringify(e));
+    var that = this;
+    // 关闭摄像头界面，提示改用相册
+    this.setData({ showCamera: false, countdown: 0, isCounting: false });
+    wx.showModal({
+      title: '摄像头不可用',
+      content: '未获得摄像头权限或当前环境不支持拍照，请使用相册上传照片',
+      confirmText: '去相册',
+      cancelText: '取消',
+      success: function(res) {
+        if (res.confirm) {
+          wx.chooseMedia({
+            count: 1,
+            mediaType: ['image'],
+            sourceType: ['album'],
+            success: function(r) {
+              var tempFile = r.tempFiles[0];
+              that.processPhoto(tempFile.tempFilePath);
+            }
+          });
+        }
+      }
     });
   },
 
@@ -450,7 +445,10 @@ Page({
 
   // ─── Submit try-on ───
   submitTryon: function() {
-    if (!this.data.selectedFrame || !this.data.photoBase64) return;
+    if (!this.data.selectedFrame || !this.data.photoBase64) {
+      wx.showToast({ title: '请先拍照或选择照片', icon: 'none' });
+      return;
+    }
     var that = this;
     that.setData({ submitting: true, resultImage: null });
 
@@ -507,56 +505,30 @@ Page({
           });
           console.log('试戴成功，镜框：' + (frame ? frame.name : '') + '，综合得分：' + tryonScore);
         } else {
-          // API返回失败，使用备用方案
-          that.useFallbackTryon(frame);
+          // API返回失败，显示真实错误信息，不使用演示数据冒充
+          console.log('试戴API返回失败:', JSON.stringify(res.data));
+          that.setData({ submitting: false });
+          var msg = (res.data && res.data.message) ? res.data.message : '试戴失败，请重试';
+          wx.showModal({
+            title: '试戴失败',
+            content: msg,
+            showCancel: false,
+            confirmText: '知道了'
+          });
         }
       },
-      fail: function() {
-        // 网络错误，使用备用方案
-        that.useFallbackTryon(frame);
+      fail: function(err) {
+        // 网络错误，明确提示，不使用原照片冒充试戴成功
+        console.log('试戴API请求失败:', JSON.stringify(err));
+        that.setData({ submitting: false });
+        wx.showModal({
+          title: '网络错误',
+          content: '试戴请求未发送成功，请检查网络后重试',
+          showCancel: false,
+          confirmText: '知道了'
+        });
       }
     });
-  },
-
-  // 备用试戴方案（API失败时使用）
-  useFallbackTryon: function(frame) {
-    var that = this;
-    that.setData({ submitting: false });
-    
-    // 使用原始照片作为试戴结果
-    var submitted = that.data.submitted;
-    submitted[that.data.selectedFrame] = true;
-    
-    // 设置当前试戴的镜框完整信息
-    var selectedFrameProduct = that.data.selectedFrameProduct;
-    if (!selectedFrameProduct && frame) {
-      selectedFrameProduct = {
-        id: frame.id,
-        name: frame.name,
-        image: frame.image,
-        price: frame.price
-      };
-    }
-    
-    // 生成综合指数得分
-    var baseScore = frame && frame.score ? frame.score : 85;
-    var tryonScore = Math.min(99, Math.max(60, baseScore + Math.floor(Math.random() * 10) - 5));
-    var faceMatchScore = Math.min(99, Math.max(60, tryonScore + Math.floor(Math.random() * 8) - 4));
-    var styleMatchScore = Math.min(99, Math.max(60, tryonScore + Math.floor(Math.random() * 8) - 4));
-    var comfortScore = Math.min(99, Math.max(60, tryonScore + Math.floor(Math.random() * 8) - 4));
-    
-    that.setData({
-      resultImage: that.data.photoUrl,  // 使用原始照片
-      submitted: submitted,
-      selectedFrameProduct: selectedFrameProduct,
-      tryonScore: tryonScore,
-      faceMatchScore: faceMatchScore,
-      styleMatchScore: styleMatchScore,
-      comfortScore: comfortScore
-    });
-    
-    wx.showToast({ title: '试戴完成', icon: 'success' });
-    console.log('使用备用方案试戴，镜框：' + (frame ? frame.name : '') + '，综合得分：' + tryonScore);
   },
 
   // ─── 设置视图模式（脸部/适屏） ───

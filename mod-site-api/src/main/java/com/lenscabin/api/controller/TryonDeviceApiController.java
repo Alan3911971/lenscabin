@@ -324,6 +324,36 @@ public class TryonDeviceApiController {
     }
 
     /**
+     * 试戴记录列表
+     * GET /api/v1/device/records?deviceSn=TC-MINIAPP&limit=50
+     */
+    @GetMapping("/records")
+    public ResponseEntity<Map<String, Object>> getRecords(@RequestParam String deviceSn,
+                                                          @RequestParam(defaultValue = "50") int limit) {
+        limit = Math.min(Math.max(limit, 1), 100);
+        List<TryonRecord> records = recordRepo.findByDeviceSnOrderByCreatedAtDesc(deviceSn);
+        if (records.size() > limit) records = records.subList(0, limit);
+
+        List<Map<String, Object>> list = records.stream().map(rec -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", rec.getId());
+            m.put("frameId", rec.getFrameId());
+            m.put("frameName", rec.getFrameName());
+            m.put("resultImage", rec.getResultImage());
+            m.put("snapshotUrl", rec.getSnapshotUrl());
+            m.put("faceData", rec.getFaceData());
+            m.put("createTime", rec.getCreatedAt() != null ? rec.getCreatedAt().toString() : null);
+            return m;
+        }).collect(Collectors.toList());
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        r.put("deviceSn", deviceSn);
+        r.put("records", list);
+        return ResponseEntity.ok(r);
+    }
+
+    /**
      * 充值测试额度（仅供测试/演示环境使用）
      * POST /api/v1/device/recharge
      * { deviceSn, amount: 100 }

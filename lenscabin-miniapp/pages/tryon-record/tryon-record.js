@@ -26,16 +26,7 @@ Page({
     var that = this;
     this.setData({ loading: true });
 
-    // 先尝试从本地存储加载
-    var localRecords = wx.getStorageSync('tryonRecords') || [];
-    if (localRecords.length > 0) {
-      console.log('从本地存储加载试戴记录，共' + localRecords.length + '条');
-      this.processRecords(localRecords);
-      this.setData({ loading: false });
-      return;
-    }
-
-    // 尝试从API加载
+    // 直接从API加载（不用本地演示数据，后端为准）
     wx.request({
       url: API_BASE + '/records?deviceSn=TC-MINIAPP&limit=50',
       method: 'GET',
@@ -55,21 +46,23 @@ Page({
           wx.setStorageSync('tryonRecords', records);
           that.processRecords(records);
         } else {
-          // API没有记录，使用默认示例数据
-          console.log('API没有返回记录，使用默认示例数据');
-          var defaultRecords = that.getDefaultRecords();
-          wx.setStorageSync('tryonRecords', defaultRecords);
-          that.processRecords(defaultRecords);
+          // API没有记录，显示空状态（不伪造数据）
+          console.log('API没有返回记录');
+          that.setData({ records: [], loading: false });
+          wx.showToast({ title: '暂无试戴记录', icon: 'none' });
+          return;
         }
         that.setData({ loading: false });
       },
       fail: function(err) {
         console.log('试戴记录API失败:', err);
-        // API失败，使用默认示例数据
-        var defaultRecords = that.getDefaultRecords();
-        wx.setStorageSync('tryonRecords', defaultRecords);
-        that.processRecords(defaultRecords);
         that.setData({ loading: false });
+        wx.showModal({
+          title: '加载失败',
+          content: '试戴记录加载失败，请检查网络后重试',
+          showCancel: false,
+          confirmText: '知道了'
+        });
       }
     });
   },
@@ -78,7 +71,7 @@ Page({
   processRecords(records) {
     var that = this;
     var processed = records.map(function(record, index) {
-      var photoUrl = record.photoUrl || record.photo || record.image || '';
+      var photoUrl = record.photoUrl || record.photo || record.image || record.resultImage || record.snapshotUrl || '';
       // 将相对路径转换为完整的URL
       if (photoUrl && photoUrl.indexOf('http') !== 0) {
         photoUrl = 'https://lenscabin.com' + photoUrl;
@@ -89,6 +82,16 @@ Page({
       }
 
       var frames = record.frames || record.recommendations || [];
+      // 后端记录接口返回单条结果（frameId/frameName），包装成数组
+      if (frames.length === 0 && record.frameId) {
+        frames = [{
+          id: record.frameId,
+          name: record.frameName || '精选眼镜',
+          image: photoUrl,
+          score: 90,
+          price: ''
+        }];
+      }
       frames = frames.map(function(frame) {
         var image = frame.image || frame.mainImage || frame.main_image || '';
         if (image && image.indexOf('http') !== 0) {
@@ -129,56 +132,6 @@ Page({
       frameCount: frameIds.size,
       favoriteCount: favoriteCount
     });
-  },
-
-  // 默认示例数据
-  getDefaultRecords() {
-    return [
-      {
-        id: 1,
-        createTime: '2026-09-15 14:30:00',
-        photoUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&q=80&auto=format&fit=crop',
-        frames: [
-          { id: 1, name: '经典圆形金属镜框', image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=400&q=80&auto=format&fit=crop', score: 92, price: '1280' },
-          { id: 2, name: '飞行员偏光太阳镜', image: 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=400&q=80&auto=format&fit=crop', score: 88, price: '1650' },
-          { id: 3, name: '猫眼醋酸板材镜框', image: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop', score: 85, price: '2150' }
-        ],
-        faceAnalysis: {
-          faceShape: '椭圆形',
-          recommendStyle: '圆形、方形、飞行员',
-          avoidStyle: '过于宽大的镜框'
-        }
-      },
-      {
-        id: 2,
-        createTime: '2026-09-14 10:15:00',
-        photoUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&q=80&auto=format&fit=crop',
-        frames: [
-          { id: 4, name: '方框钛金属光学镜', image: 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop', score: 90, price: '3280' },
-          { id: 5, name: '半框钢架眼镜', image: 'https://images.unsplash.com/photo-1591076482161-42ce6da69f67?w=400&q=80&auto=format&fit=crop', score: 86, price: '1650' },
-          { id: 6, name: '竹节纹理复古眼镜', image: 'https://images.unsplash.com/photo-1508296695146-257a814070b4?w=400&q=80&auto=format&fit=crop', score: 82, price: '1280' }
-        ],
-        faceAnalysis: {
-          faceShape: '圆形',
-          recommendStyle: '方形、长方形、猫眼',
-          avoidStyle: '圆形、过于圆润的镜框'
-        }
-      },
-      {
-        id: 3,
-        createTime: '2026-09-12 16:45:00',
-        photoUrl: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=400&q=80&auto=format&fit=crop',
-        frames: [
-          { id: 7, name: '时尚板材镜框', image: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop', score: 95, price: '980' },
-          { id: 8, name: '高端钛金属镜框', image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=400&q=80&auto=format&fit=crop', score: 89, price: '1880' }
-        ],
-        faceAnalysis: {
-          faceShape: '方形',
-          recommendStyle: '圆形、椭圆形、飞行员',
-          avoidStyle: '方形、过于棱角分明的镜框'
-        }
-      }
-    ];
   },
 
   // 格式化时间
@@ -255,10 +208,11 @@ Page({
     wx.navigateTo({ url: '/pages/detail/detail?id=' + id });
   },
 
-  // 试戴镜框
+  // 试戴镜框（tryon是tabBar页，用缓存+switchTab）
   tryonFrame(e) {
     var id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: '/pages/tryon/tryon?productId=' + id });
+    wx.setStorageSync('tryonDirectProductId', id);
+    wx.switchTab({ url: '/pages/tryon/tryon' });
   },
 
   // 分享

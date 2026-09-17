@@ -234,13 +234,19 @@ Page({
     wx.navigateTo({ url: '/pages/order/order?from=buynow' });
   },
 
-  // 跳转到AI试戴
+  // 跳转到AI试戴（tryon是tabBar页，不能navigateTo，用缓存+switchTab）
   goTryon() {
     if (this.data.product) {
-      wx.navigateTo({ url: '/pages/tryon/tryon?productId=' + this.data.product.id });
-    } else {
-      wx.switchTab({ url: '/pages/tryon/tryon' });
+      wx.setStorageSync('tryonDirectProductId', this.data.product.id);
+      wx.setStorageSync('tryonDirectProduct', {
+        id: this.data.product.id,
+        name: this.data.product.name,
+        brand: this.data.product.brand || 'LensCabin',
+        image: this.data.product.mainImage || '',
+        price: this.data.product.price
+      });
     }
+    wx.switchTab({ url: '/pages/tryon/tryon' });
   },
 
   // 跳转到购物车
