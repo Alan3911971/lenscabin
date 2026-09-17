@@ -87,7 +87,7 @@ Page({
     var that = this;
     console.log('加载商品信息，ID：' + productId);
     wx.request({
-      url: app.globalData.apiBase + '/glasses/frames/' + productId,
+      url: app.globalData.apiBase + '/glasses/' + productId,
       success: function(res) {
         console.log('商品详情API返回:', JSON.stringify(res.data).substring(0, 300));
         if (res.data && res.data.id) {
