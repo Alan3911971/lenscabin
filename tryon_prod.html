@@ -1289,6 +1289,7 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:"Inter","Noto
 .ts-card .meta{font-size:11px;color:var(--ink-3);margin:8px 0 0;display:flex;gap:14px;flex-wrap:wrap;letter-spacing:.05em;text-transform:uppercase}
 .ts-card .meta span{display:inline-flex;align-items:center;gap:5px}
 .ts-card .price{color:var(--ink);font-family:"Playfair Display",serif;font-weight:600;font-size:22px;margin-top:auto;padding-top:14px;display:flex;align-items:baseline;gap:4px}
+.ts-card .price .mp{font-size:13px;font-weight:400;color:var(--ink-3);text-decoration:line-through}
 .ts-card .price .unit{font-size:11px;font-weight:500;color:var(--ink-3);letter-spacing:.15em;text-transform:uppercase}
 .ts-card .act{margin-top:14px}
 .ts-card .try-btn{width:100%;background:var(--ink);color:var(--paper);border:none;padding:12px 0;font-size:11px;font-weight:500;letter-spacing:.25em;text-transform:uppercase;cursor:pointer;transition:all .25s}
@@ -1847,7 +1848,7 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:"Inter","Noto
         <span class="ph">👓</span>
       </div>
       <div class="ts-detail-info">
-        <div class="ts-detail-price" id="detailPrice" style="display:none"><span class="unit">¥</span><span id="detailPriceVal">0</span></div>
+        <div class="ts-detail-price" id="detailPrice" style="display:none"><span class="unit">¥</span><span id="detailPriceVal">0</span><span id="detailMarketPrice" style="display:none"></span></div>
         <div class="ts-detail-meta" id="detailMeta"></div>
         <div class="ts-detail-specs" id="detailSpecs" style="display:none"></div>
         <div class="ts-detail-desc" id="detailDesc">上传照片并选择右侧镜框试戴后，这里将显示该眼镜的详细介绍、规格参数和购买选项。</div>
@@ -2411,7 +2412,9 @@ function renderCards(box,list){
     var meta=document.createElement('div');meta.className='meta';
     [p.brand,p.material,p.color].filter(Boolean).forEach(function(t){var sp=document.createElement('span');sp.textContent=t;meta.appendChild(sp)});
     var price=document.createElement('div');price.className='price';
-    if(p.price!=null){var u=document.createElement('span');u.className='unit';u.textContent='¥';price.appendChild(u);price.appendChild(document.createTextNode(p.price))}else{price.textContent='价格待定'}
+    if(p.price!=null){var u=document.createElement('span');u.className='unit';u.textContent='¥';price.appendChild(u);price.appendChild(document.createTextNode(p.price));
+      if(p.marketPrice!=null&&Number(p.marketPrice)>Number(p.price)){var mp=document.createElement('span');mp.className='mp';mp.textContent='¥'+p.marketPrice;price.appendChild(mp)}
+    }else{price.textContent='价格待定'}
     var act=document.createElement('div');act.className='act';
     var btn=document.createElement('button');btn.type='button';btn.className='try-btn';btn.textContent='✨ 试戴这款';
     btn.addEventListener('click',function(){startTryon(p,btn)});
@@ -2691,6 +2694,8 @@ function showDetail(p){
   if(p.price!=null){
     document.getElementById('detailPrice').style.display='flex';
     document.getElementById('detailPriceVal').textContent=p.price;
+    var _mp=document.getElementById('detailMarketPrice');
+    if(_mp&&p.marketPrice!=null&&Number(p.marketPrice)>Number(p.price)){_mp.textContent='¥'+p.marketPrice;_mp.style.display='inline'}else if(_mp){_mp.style.display='none'}
   }else{
     document.getElementById('detailPrice').style.display='none';
   }

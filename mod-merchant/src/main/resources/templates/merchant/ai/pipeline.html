@@ -667,17 +667,23 @@
                 }
                 const stMap = {
                     'PENDING': '待执行',
+                    'UPLOADING': 'Agent上传中',
+                    'WAIT_SCAN': '等待扫码登录',
                     'UPLOADED': '已上传',
                     'AWAIT_CONFIRM': '待确认发布',
                     'CONFIRMED': '确认发布中',
+                    'PUBLISHING': 'Agent发布中',
                     'PUBLISHED': '已发布',
                     'FAILED': '失败'
                 };
                 const colorMap = {
                     'PENDING': '#666',
+                    'UPLOADING': '#13c2c2',
+                    'WAIT_SCAN': '#fa8c16',
                     'UPLOADED': '#13c2c2',
                     'AWAIT_CONFIRM': '#fa8c16',
                     'CONFIRMED': '#722ed1',
+                    'PUBLISHING': '#722ed1',
                     'PUBLISHED': '#52c41a',
                     'FAILED': '#cf1322'
                 };
@@ -689,13 +695,20 @@
                     if (t.result) {
                         html += '<span style="color: #999; font-size: 12px; max-width: 320px; word-break: break-all;">' + escapeHtml(t.result) + '</span>';
                     }
+                    if (t.status === 'WAIT_SCAN') {
+                        // 从 result 提取二维码 URL 展示（Agent 截图的登录二维码）
+                        const m = (t.result || '').match(/\/merchant\/ai-files\/qr\/[\w.-]+\.png/);
+                        if (m) {
+                            html += '<div style="width: 100%; margin-top: 4px;"><img src="' + m[0] + '" style="width: 180px; height: 180px; object-fit: contain; border: 1px solid #ddd; border-radius: 6px;" title="请用手机微信扫码登录"><div style="font-size: 12px; color: #fa8c16;">👆 请用手机扫码登录该平台账号（扫码后任务自动继续）</div></div>';
+                        }
+                    }
                     if (t.status === 'AWAIT_CONFIRM') {
                         html += '<button class="btn btn-warning" style="font-size: 12px; padding: 3px 12px;" onclick="confirmSimulatePublish(\'' + t.id + '\', \'' + taskId + '\')"><i class="fas fa-check"></i> 确认发布</button>';
                     }
                     html += '</div>';
                 });
                 tasksEl.innerHTML = html;
-                const hasActive = data.data.some(t => ['PENDING', 'UPLOADED', 'AWAIT_CONFIRM', 'CONFIRMED'].includes(t.status));
+                const hasActive = data.data.some(t => ['PENDING', 'UPLOADING', 'WAIT_SCAN', 'UPLOADED', 'AWAIT_CONFIRM', 'CONFIRMED', 'PUBLISHING'].includes(t.status));
                 if (!hasActive) stopSimulatePolling();
             } catch (e) {
                 tasksEl.innerHTML = '<div style="color: #999;">加载任务失败：' + escapeHtml(e.message) + '</div>';

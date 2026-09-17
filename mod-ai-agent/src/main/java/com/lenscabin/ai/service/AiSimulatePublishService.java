@@ -62,9 +62,9 @@ public class AiSimulatePublishService {
 
     /** 进行中/已发布状态（防重判断用） */
     private boolean isActiveStatus(String status) {
-        return "PENDING".equals(status) || "UPLOADED".equals(status)
-                || "AWAIT_CONFIRM".equals(status) || "CONFIRMED".equals(status)
-                || "PUBLISHED".equals(status);
+        return "PENDING".equals(status) || "UPLOADING".equals(status) || "WAIT_SCAN".equals(status)
+                || "UPLOADED".equals(status) || "AWAIT_CONFIRM".equals(status) || "CONFIRMED".equals(status)
+                || "PUBLISHING".equals(status) || "PUBLISHED".equals(status);
     }
 
     /** 查询某流水线的发布任务 */

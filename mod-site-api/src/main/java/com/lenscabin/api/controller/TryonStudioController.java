@@ -1,32 +1,32 @@
 package com.lenscabin.api.controller;
 
-import com.lenscabin.common.entity.Product;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.entity.StoreMember;
-import com.lenscabin.common.repository.ProductRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import com.lenscabin.common.repository.TryonRecordRepository;
 import com.lenscabin.saas.filter.TenantFilter;
 import com.lenscabin.saas.service.FaceAnalyzerService;
 import com.lenscabin.saas.service.HuoshanTryonService;
-import com.lenscabin.saas.service.SiteProductService;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
- * AI试戴工作室API - 从mod-site-frontend的TryonController移植
+ * AI试戴工作室API - 统一使用商家商品表 lc_merchant_product (type=FRAME)
  * 路径: /api/v1/tryon/studio/*
+ * 2026-09-17: 商品源从 C 端 lc_product 改为 lc_merchant_product，与商家后台/门店后台同一商品库
  */
 @RestController
 @RequestMapping("/api/v1/tryon/studio")
 public class TryonStudioController {
 
-    private final SiteProductService productService;
-    private final ProductRepository productRepository;
+    private final MerchantProductRepository productRepository;
     private final FaceAnalyzerService faceAnalyzer;
     private final HuoshanTryonService huoshanTryon;
     private final TryonRecordRepository tryonRecordRepository;
@@ -35,13 +35,11 @@ public class TryonStudioController {
     @Value("${app.upload.dir:/data/lenscabin/uploads}")
     private String uploadDir;
 
-    public TryonStudioController(SiteProductService productService,
-                                 ProductRepository productRepository,
+    public TryonStudioController(MerchantProductRepository productRepository,
                                  FaceAnalyzerService faceAnalyzer,
                                  HuoshanTryonService huoshanTryon,
                                  TryonRecordRepository tryonRecordRepository,
                                  StoreMemberRepository storeMemberRepository) {
-        this.productService = productService;
         this.productRepository = productRepository;
         this.faceAnalyzer = faceAnalyzer;
         this.huoshanTryon = huoshanTryon;
@@ -84,10 +82,15 @@ public class TryonStudioController {
             r.put("age", age);
             r.put("ageGroup", ageGroup);
 
-            // 2. 从当前站点商品中按推荐形状分组
-            Long siteId = TenantFilter.getCurrentSiteId();
-            if (siteId == null) siteId = 1L;
-            List<Product> products = productRepository.findBySiteIdAndStatus(siteId, "ACTIVE", PageRequest.of(0, 200)).getContent();
+            // 2. 从商家商品表按推荐形状分组（type=FRAME, ACTIVE）
+            Long factoryId = TenantFilter.getCurrentFactoryId();
+            if (factoryId == null) factoryId = 1L;
+            List<MerchantProduct> products = productRepository.findByFactoryIdAndStatus(factoryId, "ACTIVE");
+            List<MerchantProduct> frames = new ArrayList<>();
+            for (MerchantProduct p : products) {
+                if (p.getType() == null || !"FRAME".equalsIgnoreCase(p.getType())) continue;
+                frames.add(p);
+            }
 
             // 推荐形状优先级
             List<String> recShapes = FaceAnalyzerService.FACE_TO_FRAME.getOrDefault(faceShape, List.of("OVAL", "ROUND", "SQUARE"));
@@ -106,12 +109,14 @@ public class TryonStudioController {
 
             // 分组（按性别/年龄过滤：MALE 用户不推 FEMALE 款，儿童不推老年款等）
             List<Map<String, Object>> groups = new ArrayList<>();
-            Map<String, List<Product>> byShape = new LinkedHashMap<>();
-            for (Product p : products) {
-                if (p.getFrameShape() == null || p.getFrameShape().isBlank()) continue;
+            Map<String, List<MerchantProduct>> byShape = new LinkedHashMap<>();
+            for (MerchantProduct p : frames) {
+                String shape = specVal(p, "shape");
+                if (shape == null || shape.isBlank()) continue;
                 if (!matchGender(p, gender)) continue;
                 if (!matchAge(p, ageGroup)) continue;
-                String key = normalizeFrameShape(p.getFrameShape());
+                String key = normalizeFrameShape(shape);
+                if (key.isEmpty()) continue;
                 byShape.computeIfAbsent(key, k -> new ArrayList<>()).add(p);
             }
 
@@ -124,7 +129,7 @@ public class TryonStudioController {
             Set<String> used = new LinkedHashSet<>();
             for (String shape : recShapes) {
                 if (used.contains(shape)) continue;
-                List<Product> list = byShape.get(shape);
+                List<MerchantProduct> list = byShape.get(shape);
                 if (list == null || list.isEmpty()) continue;
                 used.add(shape);
                 Map<String, Object> grp = buildGroup(shape, shapeNames.getOrDefault(shape, shape), "适合" + analysis.get("faceName") + "脸型", list);
@@ -138,7 +143,7 @@ public class TryonStudioController {
                 groups.add(grp);
             }
             // 其他有货形状补充
-            for (Map.Entry<String, List<Product>> e : byShape.entrySet()) {
+            for (Map.Entry<String, List<MerchantProduct>> e : byShape.entrySet()) {
                 if (used.contains(e.getKey())) continue;
                 used.add(e.getKey());
                 Map<String, Object> grp2 = buildGroup(e.getKey(), shapeNames.getOrDefault(e.getKey(), e.getKey()), "备选风格", e.getValue());
@@ -184,8 +189,8 @@ public class TryonStudioController {
             r.put("message", "眼镜参数错误");
             return r;
         }
-        Product product = productService.getProductById(productId);
-        if (product == null) {
+        MerchantProduct product = productRepository.findById(productId).orElse(null);
+        if (product == null || !"FRAME".equalsIgnoreCase(product.getType())) {
             r.put("success", false);
             r.put("message", "眼镜不存在");
             return r;
@@ -217,8 +222,8 @@ public class TryonStudioController {
                     frameImageBase64,
                     null,
                     product.getName(),
-                    product.getFrameColor(),
-                    product.getFrameMaterial());
+                    specVal(product, "color"),
+                    specVal(product, "material"));
             if (result.isSuccess()) {
                 r.put("success", true);
                 r.put("resultImage", result.getResultImage());
@@ -343,7 +348,7 @@ public class TryonStudioController {
         return upper;
     }
 
-    private Map<String, Object> buildGroup(String type, String typeName, String reason, List<Product> list) {
+    private Map<String, Object> buildGroup(String type, String typeName, String reason, List<MerchantProduct> list) {
         Map<String, Object> group = new LinkedHashMap<>();
         group.put("type", type);
         group.put("typeName", typeName);
@@ -351,16 +356,17 @@ public class TryonStudioController {
         List<Map<String, Object>> items = new ArrayList<>();
         int limit = Math.min(3, list.size());
         for (int i = 0; i < limit; i++) {
-            Product p = list.get(i);
+            MerchantProduct p = list.get(i);
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", p.getId());
             item.put("name", p.getName());
-            item.put("price", p.getPrice());
+            item.put("price", p.getRetailPrice());
+            item.put("marketPrice", p.getMarketPrice());
             item.put("image", p.getMainImage());
-            item.put("material", p.getFrameMaterial());
-            item.put("color", p.getFrameColor());
+            item.put("material", specVal(p, "material"));
+            item.put("color", specVal(p, "color"));
             item.put("brand", p.getBrand());
-            item.put("salesCount", p.getSalesCount());
+            item.put("salesCount", null);
             item.put("description", p.getDescription());
             items.add(item);
         }
@@ -369,25 +375,50 @@ public class TryonStudioController {
     }
 
     /** 性别过滤：用户 male -> 商品 MALE/UNISEX；female -> FEMALE/UNISEX；空/UNISEX 放行 */
-    private boolean matchGender(Product p, String userGender) {
-        String g = p.getGender();
-        if (g == null || g.isBlank() || "UNISEX".equalsIgnoreCase(g)) return true;
+    private boolean matchGender(MerchantProduct p, String userGender) {
+        String g = specVal(p, "gender");
+        if (g == null || g.isBlank()) return true;
+        String gu = g.trim().toLowerCase();
+        if (gu.equals("unisex") || gu.equals("中性") || gu.equals("通用")) return true;
         if (userGender == null) return true;
         String ug = userGender.trim().toLowerCase();
-        if (ug.startsWith("male") || ug.equals("男") || ug.equals("m")) return "MALE".equalsIgnoreCase(g);
-        if (ug.startsWith("female") || ug.equals("女") || ug.equals("f")) return "FEMALE".equalsIgnoreCase(g);
+        boolean userMale = ug.startsWith("male") || ug.equals("男") || ug.equals("m");
+        boolean userFemale = ug.startsWith("female") || ug.equals("女") || ug.equals("f");
+        boolean prodMale = gu.equals("male") || gu.equals("men") || gu.equals("男") || gu.equals("男士");
+        boolean prodFemale = gu.equals("female") || gu.equals("women") || gu.equals("女") || gu.equals("女士");
+        if (userMale) return !prodFemale;
+        if (userFemale) return !prodMale;
         return true;
     }
 
-    /** 年龄过滤：用户 KID -> 商品 KID/ALL；YOUTH -> YOUTH/ALL；ELDER -> ELDER/ALL；MIDDLE -> MIDDLE/ALL */
-    private boolean matchAge(Product p, String userAgeGroup) {
-        String a = p.getAgeGroup();
-        if (a == null || a.isBlank() || "ALL".equalsIgnoreCase(a)) return true;
+    /** 年龄过滤：儿童不推成人款；成人不推儿童款 */
+    private boolean matchAge(MerchantProduct p, String userAgeGroup) {
+        String a = specVal(p, "age_group");
+        if (a == null || a.isBlank()) return true;
         if (userAgeGroup == null || userAgeGroup.isBlank()) return true;
         String ug = userAgeGroup.trim().toUpperCase();
-        // 儿童优先：儿童不推成人款；成人不推儿童款
-        if ("KID".equalsIgnoreCase(a)) return "KID".equals(ug);
-        if ("KID".equals(ug)) return "KID".equalsIgnoreCase(a) || "ALL".equalsIgnoreCase(a);
-        return ug.equalsIgnoreCase(a);
+        String au = a.trim().toUpperCase();
+        boolean kidA = au.contains("KID") || au.contains("儿童") || au.contains("幼儿");
+        boolean elderA = au.contains("ELDER") || au.contains("老年") || au.contains("老人");
+        if (kidA) return "KID".equals(ug);
+        if ("KID".equals(ug)) return false;
+        if (elderA) return "ELDER".equals(ug);
+        if ("ELDER".equals(ug)) return false;
+        return true;
+    }
+
+    private static final ObjectMapper SPEC_MAPPER = new ObjectMapper();
+
+    /** 从 spec_json 读取字段 */
+    private String specVal(MerchantProduct p, String field) {
+        String spec = p.getSpecJson();
+        if (spec == null || spec.isBlank()) return null;
+        try {
+            JsonNode node = SPEC_MAPPER.readTree(spec);
+            JsonNode v = node.get(field);
+            return v == null || v.isNull() ? null : v.asText();
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

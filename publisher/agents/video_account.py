@@ -58,8 +58,21 @@ class VideoAccountAgent:
     def _download_video(self):
         os.makedirs(WORK_DIR, exist_ok=True)
         self.video_path = os.path.join(WORK_DIR, f"task{self.task_id}.mp4")
+        # 优先：视频已在生产本地静态目录（/opt/lenscabin/uploads/ai/ 对应 /merchant/ai-files/）
+        local_candidate = None
+        if self.video_url.startswith('/merchant/ai-files/'):
+            local_candidate = '/opt/lenscabin/uploads/ai/' + self.video_url[len('/merchant/ai-files/'):]
+        if local_candidate and os.path.exists(local_candidate):
+            shutil.copy(local_candidate, self.video_path)
+            sz = os.path.getsize(self.video_path)
+            log.info(f"视频从本地复制: {local_candidate} ({sz} 字节)")
+            return self.video_path
+        # 兜底：URL 下载
         log.info(f"下载视频: {self.video_url}")
-        urllib.request.urlretrieve(self.video_url, self.video_path)
+        try:
+            urllib.request.urlretrieve(self.video_url, self.video_path)
+        except Exception as e:
+            raise RuntimeError(f"视频下载失败: {e}")
         sz = os.path.getsize(self.video_path)
         if sz < 10000:
             raise RuntimeError(f"视频下载失败或过小: {sz}B")
@@ -152,16 +165,17 @@ class VideoAccountAgent:
     def _wait_for_scan(self, page):
         """扫码登录：截图二维码 → 回写 WAIT_SCAN → 轮询等待（最长10分钟）"""
         log.info("[视频号] 检测到未登录，等待扫码")
-        update_status(self.task_id, 'WAIT_SCAN', '视频号需要扫码登录，请扫描二维码后继续')
-        os.makedirs(QR_DIR, exist_ok=True)
-        qr_path = os.path.join(QR_DIR, f'video_account_{self.task_id}.png')
+        os.makedirs('/opt/lenscabin/uploads/ai/qr', exist_ok=True)
+        qr_path = f'/opt/lenscabin/uploads/ai/qr/video_account_task{self.task_id}.png'
+        qr_url = f'/merchant/ai-files/qr/video_account_task{self.task_id}.png'
+        update_status(self.task_id, 'WAIT_SCAN', f'视频号需要扫码登录：{qr_url}')
         for i in range(120):  # 10分钟
             page.wait_for_timeout(3000)
-            # 截取二维码区域
+            # 截取登录二维码（页面可能含二维码图片）
             try:
-                page.screenshot(path=qr_path, clip=None)
+                page.screenshot(path=qr_path)
                 update_status(self.task_id, 'WAIT_SCAN',
-                              f'请扫描视频号二维码登录（二维码见工作台提示）')
+                              f'请扫码登录视频号：{qr_url}（扫码后自动继续）')
             except Exception:
                 pass
             if 'login' not in page.url and page.locator('text=登录视频号助手').count() == 0:

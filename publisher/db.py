@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """数据库访问：连接 lenscabin_com，读取/回写发布任务状态"""
+from datetime import datetime
+
 import pymysql
 
 DB_CONFIG = dict(
