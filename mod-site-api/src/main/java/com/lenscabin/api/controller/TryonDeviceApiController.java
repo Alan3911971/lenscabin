@@ -324,14 +324,31 @@ public class TryonDeviceApiController {
     }
 
     /**
-     * 试戴记录列表
-     * GET /api/v1/device/records?deviceSn=TC-MINIAPP&limit=50
+     * 试戴记录列表（与门店后台 tryon-sessions 同一数据源）
+     * GET /api/v1/device/records?storeId=1&limit=50
+     * 或按设备：GET /api/v1/device/records?deviceSn=TC-MINIAPP&limit=50
      */
     @GetMapping("/records")
-    public ResponseEntity<Map<String, Object>> getRecords(@RequestParam String deviceSn,
+    public ResponseEntity<Map<String, Object>> getRecords(@RequestParam(required = false) String deviceSn,
+                                                          @RequestParam(required = false) Long storeId,
                                                           @RequestParam(defaultValue = "50") int limit) {
         limit = Math.min(Math.max(limit, 1), 100);
-        List<TryonRecord> records = recordRepo.findByDeviceSnOrderByCreatedAtDesc(deviceSn);
+        List<TryonRecord> records;
+        String scope;
+        if (storeId != null) {
+            // 按门店查（含 web 试戴 store_id 为 null 的记录，与商家后台 tryon-sessions 逻辑一致）
+            scope = "store:" + storeId;
+            records = new ArrayList<>(recordRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
+            recordRepo.findAll().stream()
+                    .filter(r -> r.getStoreId() == null)
+                    .sorted(Comparator.comparing(TryonRecord::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                    .forEach(records::add);
+        } else if (deviceSn != null && !deviceSn.isBlank()) {
+            scope = "device:" + deviceSn;
+            records = new ArrayList<>(recordRepo.findByDeviceSnOrderByCreatedAtDesc(deviceSn));
+        } else {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "storeId 或 deviceSn 至少传一个"));
+        }
         if (records.size() > limit) records = records.subList(0, limit);
 
         List<Map<String, Object>> list = records.stream().map(rec -> {
@@ -348,7 +365,7 @@ public class TryonDeviceApiController {
 
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true);
-        r.put("deviceSn", deviceSn);
+        r.put("scope", scope);
         r.put("records", list);
         return ResponseEntity.ok(r);
     }

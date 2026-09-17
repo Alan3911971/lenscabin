@@ -21,14 +21,23 @@ Page({
     }
   },
 
-  // 加载试戴记录
+  // 加载试戴记录（与门店后台 tryon-sessions 同一数据源：按门店查）
   loadRecords() {
     var that = this;
     this.setData({ loading: true });
 
+    // 优先按门店查（与商家后台 tryon-sessions 一致），拿不到 storeId 再按设备查
+    var storeId = app.globalData.storeId;
+    var url;
+    if (storeId) {
+      url = API_BASE + '/records?storeId=' + storeId + '&limit=50';
+    } else {
+      url = API_BASE + '/records?deviceSn=TC-MINIAPP&limit=50';
+    }
+
     // 直接从API加载（不用本地演示数据，后端为准）
     wx.request({
-      url: API_BASE + '/records?deviceSn=TC-MINIAPP&limit=50',
+      url: url,
       method: 'GET',
       success: function(res) {
         console.log('试戴记录API返回:', JSON.stringify(res.data).substring(0, 500));
