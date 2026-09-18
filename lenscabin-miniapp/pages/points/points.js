@@ -3,10 +3,10 @@ Page({
   data: {
     points: 580,
     goodsList: [
-      { id: 1, name: '50元优惠券', points: 500, image: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=400&q=80&auto=format&fit=crop' },
-      { id: 2, name: '120元优惠券', points: 1000, image: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=400&q=80&auto=format&fit=crop' },
-      { id: 3, name: '眼镜清洁套装', points: 800, image: 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop' },
-      { id: 4, name: '眼镜布礼盒', points: 300, image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=400&q=80&auto=format&fit=crop' }
+      { id: 1, name: '50元优惠券', points: 500, image: 'https://lenscabin.com/uploads/frame_223.jpg' },
+      { id: 2, name: '120元优惠券', points: 1000, image: 'https://lenscabin.com/uploads/frame_225.jpg' },
+      { id: 3, name: '眼镜清洁套装', points: 800, image: 'https://lenscabin.com/uploads/frame_226.jpg' },
+      { id: 4, name: '眼镜布礼盒', points: 300, image: 'https://lenscabin.com/uploads/frame_227.jpg' }
     ]
   },
 

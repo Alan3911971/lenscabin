@@ -5,22 +5,22 @@ Page({
   data: {
     storeName: "LensCabin",
     banners: [
-      { id: 1, image: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=800&q=80&auto=format&fit=crop', title: '大海与眼镜', desc: '夏日海边，时尚随行' },
-      { id: 2, image: 'https://images.unsplash.com/photo-1591076482161-42ce6da69f67?w=800&q=80&auto=format&fit=crop', title: '书本与眼镜', desc: '知识视界，清晰可见' },
-      { id: 3, image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=800&q=80&auto=format&fit=crop', title: 'AI智能试戴', desc: '足不出户，体验百变风格' },
-      { id: 4, image: 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=800&q=80&auto=format&fit=crop', title: '品牌精选', desc: '全球大牌，正品保障' },
-      { id: 5, image: 'https://images.unsplash.com/photo-1508296695146-257a814070b4?w=800&q=80&auto=format&fit=crop', title: '太阳镜系列', desc: '防晒护眼，时尚百搭' },
-      { id: 6, image: 'https://images.unsplash.com/photo-1615485290382-441e4d049cb5?w=800&q=80&auto=format&fit=crop', title: '儿童眼镜', desc: '守护孩子的清晰视界' }
+      { id: 1, image: 'https://lenscabin.com/uploads/banners/banner1.jpg', title: '大海与眼镜', desc: '夏日海边，时尚随行' },
+      { id: 2, image: 'https://lenscabin.com/uploads/banners/banner2.jpg', title: '书本与眼镜', desc: '知识视界，清晰可见' },
+      { id: 3, image: 'https://lenscabin.com/uploads/banners/banner3.jpg', title: 'AI智能试戴', desc: '足不出户，体验百变风格' },
+      { id: 4, image: 'https://lenscabin.com/uploads/banners/banner4.jpg', title: '专业验光', desc: '专业验光师一对一服务' },
+      { id: 5, image: 'https://lenscabin.com/uploads/banners/banner5.jpg', title: '品质保障', desc: '正品保障，售后无忧' },
+      { id: 6, image: 'https://lenscabin.com/uploads/banners/banner6.jpg', title: '新用户专享', desc: '首单享8折，免费镜片升级' }
     ],
     brands: [
       'Ray-Ban', 'Oakley', 'Prada', 'Gucci', 'Dior',
       'Gentle Monster', 'Warby Parker', 'Moscot', 'Lindberg', 'Mykita'
     ],
     categories: [
-      { id: 1, name: '光学镜架', count: 246, image: 'https://images.unsplash.com/photo-1591076482161-42ce6da69f67?w=400&q=80&auto=format&fit=crop' },
-      { id: 2, name: '太阳镜', count: 183, image: 'https://images.unsplash.com/photo-1508296695146-257a814070b4?w=400&q=80&auto=format&fit=crop' },
-      { id: 3, name: '蓝光防护', count: 97, image: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop' },
-      { id: 4, name: '儿童眼镜', count: 64, image: 'https://images.unsplash.com/photo-1615485290382-441e4d049cb5?w=400&q=80&auto=format&fit=crop' }
+      { id: 1, name: '光学镜架', count: 246, image: 'https://lenscabin.com/uploads/frame_225.jpg' },
+      { id: 2, name: '太阳镜', count: 183, image: 'https://lenscabin.com/uploads/frame_226.jpg' },
+      { id: 3, name: '蓝光防护', count: 97, image: 'https://lenscabin.com/uploads/frame_227.jpg' },
+      { id: 4, name: '儿童眼镜', count: 64, image: 'https://lenscabin.com/uploads/frame_228.jpg' }
     ],
     hotProducts: [],
     features: [
@@ -31,21 +31,21 @@ Page({
     reviews: [
       {
         name: '陈小雅',
+        initial: '陈',
         product: 'Classic Round',
-        text: 'AI试戴功能太方便了！试了好几款最后选了个完全没想到的风格，收到实物比预览效果还要好。',
-        avatar: 'https://images.unsplash.com/photo-1605993439219-9d09d2020fa5?w=80&q=80&auto=format&fit=crop'
+        text: 'AI试戴功能太方便了！试了好几款最后选了个完全没想到的风格，收到实物比预览效果还要好。'
       },
       {
         name: '张明远',
+        initial: '张',
         product: 'Blue Light Shield',
-        text: '第二次在LensCabin买了，品质一如既往的好。这次选了蓝光防护镜，办公一整天眼睛舒服多了。',
-        avatar: 'https://images.unsplash.com/photo-1599661046289-e31897846e41?w=80&q=80&auto=format&fit=crop'
+        text: '第二次在LensCabin买了，品质一如既往的好。这次选了蓝光防护镜，办公一整天眼睛舒服多了。'
       },
       {
         name: '李安妮',
+        initial: '李',
         product: 'Aviator Sunglasses',
-        text: '从下单到收到货不到48小时，包装非常精美，还有手写感谢卡。这个体验比线下配镜还要好。',
-        avatar: 'https://images.unsplash.com/photo-1595853035070-59a39fe84de3?w=80&q=80&auto=format&fit=crop'
+        text: '从下单到收到货不到48小时，包装非常精美，还有手写感谢卡。这个体验比线下配镜还要好。'
       }
     ]
   },
