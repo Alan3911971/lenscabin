@@ -159,6 +159,7 @@ Page({
     wx.request({
       url: app.globalData.apiBase + '/orders/' + id + '/pay',
       method: 'POST',
+      data: { openid: app.globalData.openid || '' },
       success: function(res) {
         console.log('获取支付参数返回:', JSON.stringify(res.data));
         if (res.data && res.data.success && res.data.payParams) {

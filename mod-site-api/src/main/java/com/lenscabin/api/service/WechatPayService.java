@@ -30,6 +30,7 @@ import java.security.spec.RSAPrivateCrtKeySpec;
 import java.security.spec.RSAPublicKeySpec;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -395,5 +396,80 @@ public class WechatPayService {
         byte[] encrypted = Base64.getDecoder().decode(ciphertext);
         byte[] decrypted = cipher.doFinal(encrypted);
         return new String(decrypted, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * 创建小程序 JSAPI 支付单（APIv3 /v3/pay/transactions/jsapi）
+     * 返回小程序 wx.requestPayment 调起参数（appId/timeStamp/nonceStr/package/signType/paySign）
+     *
+     * @param siteId    站点ID
+     * @param orderId   后台订单ID（SpectacleOrder）
+     * @param openid    小程序 jscode2session 获取的微信 openid
+     * @param miniAppId 小程序 appid（与 openid 匹配；为空则回退站点配置的 wxAppId）
+     */
+    public Map<String, Object> createJsapiPayment(Long siteId, Long orderId, String openid, String miniAppId) throws Exception {
+        SitePayConfig cfg = payConfigRepo.findBySiteId(siteId)
+                .orElseThrow(() -> new RuntimeException("站点未配置支付参数 siteId=" + siteId));
+        SpectacleOrder order = orderRepo.findById(orderId)
+                .orElseThrow(() -> new RuntimeException("订单不存在 id=" + orderId));
+
+        String appid = (miniAppId != null && !miniAppId.isBlank()) ? miniAppId : cfg.getWxAppId();
+        String outTradeNo = "MP" + orderId + "_" + System.currentTimeMillis() % 100000;
+
+        ObjectNode body = mapper.createObjectNode();
+        body.put("appid", appid);
+        body.put("mchid", cfg.getWxMchid());
+        body.put("description", "LensCabin配镜订单#" + orderId);
+        body.put("out_trade_no", outTradeNo);
+        body.put("notify_url", "https://lenscabin.com/api/payment/wechat/notify");
+        ObjectNode amount = body.putObject("amount");
+        amount.put("total", order.getTotalAmount().multiply(BigDecimal.valueOf(100)).intValue());
+        amount.put("currency", "CNY");
+        ObjectNode payer = body.putObject("payer");
+        payer.put("openid", openid);
+
+        String bodyStr = mapper.writeValueAsString(body);
+        String path = "/v3/pay/transactions/jsapi";
+        HttpHeaders headers = buildHeaders(cfg, "POST", path, bodyStr);
+
+        ResponseEntity<String> resp = rest.exchange(WX_API + path, HttpMethod.POST,
+                new HttpEntity<>(bodyStr, headers), String.class);
+
+        if (resp.getStatusCode() != HttpStatus.OK || resp.getBody() == null) {
+            log.error("微信JSAPI下单失败: status={} body={}", resp.getStatusCode(), resp.getBody());
+            throw new RuntimeException("微信JSAPI下单失败: " + resp.getBody());
+        }
+
+        ObjectNode result = (ObjectNode) mapper.readTree(resp.getBody());
+        String prepayId = result.get("prepay_id").asText();
+        log.info("微信JSAPI下单成功 outTradeNo={} prepayId={}", outTradeNo, prepayId);
+
+        // 落支付记录（供回调按 out_trade_no 关联更新订单）
+        PaymentRecord record = new PaymentRecord();
+        record.setSiteId(siteId);
+        record.setOrderId(orderId);
+        record.setOutTradeNo(outTradeNo);
+        record.setPlatform("WECHAT");
+        record.setAmount(order.getTotalAmount());
+        record.setDescription("LensCabin配镜订单#" + orderId);
+        record.setStatus("CREATED");
+        record.setNotifyHost("lenscabin.com");
+        payRecordRepo.save(record);
+
+        // 生成小程序 wx.requestPayment 调起参数（APIv3 签名串: appId\ntimeStamp\nonceStr\npackage\n）
+        String timeStamp = String.valueOf(Instant.now().getEpochSecond());
+        String nonceStr = UUID.randomUUID().toString().replace("-", "").substring(0, 32);
+        String pkg = "prepay_id=" + prepayId;
+        String signMessage = appid + "\n" + timeStamp + "\n" + nonceStr + "\n" + pkg + "\n";
+        String paySign = sign(signMessage, cfg.getWxPrivateKey());
+
+        Map<String, Object> payParams = new HashMap<>();
+        payParams.put("appId", appid);
+        payParams.put("timeStamp", timeStamp);
+        payParams.put("nonceStr", nonceStr);
+        payParams.put("package", pkg);
+        payParams.put("signType", "RSA");
+        payParams.put("paySign", paySign);
+        return payParams;
     }
 }

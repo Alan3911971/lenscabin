@@ -1383,3 +1383,18 @@ P44 【首页/商品列表按钮三处样式不统一】2026-09-18
 3. **部署**：备份 → 替换 → 全杀进程 → 启动 → curl 验证 → grep Started。
 4. **AI 配置**：lc_saas_config 是唯一权威（ai.video.model / ai.omniroute.*）；模型能力以 API 实测为准。
 5. **登录态**：平台账号 7 天保鲜，发布前先 available 检测；心跳由发布执行器维护。
+
+【P86】2026-09-18 小程序支付从未接通（前端一直模拟支付）+ 接通方案落地
+【现象】用户问"支付怎么没有调小程序支付接口"。查实：小程序端 order.js/orders.js 都写了 wx.requestPayment，但后端从没返回 payParams，一直走 mockPayment 模拟支付。
+【根因】三处断裂：
+① 前端下单 POST /api/v1/orders/create，后端只有 /api/v1/public/orders（字段口径也不一致：前端 shippingName/shippingPhone/shippingAddress/totalAmount vs 后端 recipient/phone/addr/total）→ 404 → 模拟支付；
+② 前端响应协议期望 res.data.success + orderId + payParams，后端统一 {code:0,data:{...}} 从未对齐；
+③ 后端支付只有 Native 扫码（/api/payment/wechat/create，v3）和网页 OAuth JSAPI（SiteOrderController /pay/wechat/jsapi，v2 硬编码公众号 appid wx05a588674344ed25），没有小程序 JSAPI（wx.login→code2session 的 openid + trade_type=JSAPI + 返回 timeStamp/nonceStr/package/paySign）。
+【修复】新建 mod-site-api MiniOrderController（@RequestMapping /api/v1/orders）：
+- POST /create：接收前端 orderData → 建 lc_order + lc_order_item + 同步 lc_spectacle_order → WechatPayService.createJsapiPayment（v3 /v3/pay/transactions/jsapi）→ 返回 {success,orderId,orderNo,payParams}（payParams: appId/timeStamp/nonceStr/package/signType=RSA/paySign）；
+- POST /{id}/pay：按 id 查订单 + 前端传 openid → 返回 payParams；
+- WechatPayService 新增 createJsapiPayment：复用 buildHeaders/sign/loadPrivateKey（v3 RSA），appid 优先取 lc_store_wechat_config.miniAppId（=wx9f54c7127b829f57，与 openid 匹配），mchid/私钥/apiV3Key 取 lc_site_pay_config；落 lc_payment_record；回调仍走 /api/payment/wechat/notify（siteId=1 固定，按 out_trade_no 更新 PaymentRecord→SpectacleOrder→前台 Order status=PAID，已实现可直接复用）；
+- 前端 orders.js payOrder 补传 openid（order.js 原本就传 openid，无需改）。
+【代码位置】mod-site-api/src/main/java/com/lenscabin/api/controller/MiniOrderController.java（新建）；WechatPayService.java（新增 createJsapiPayment + import java.util.HashMap）；lenscabin-miniapp/pages/orders/orders.js（payOrder 加 data:{openid}）。
+【注意/待验证】①lc_site_pay_config 生产库需已配置 wxMchid/wxSerialNo/wxPrivateKey/wxApiV3Key（v3 Native 在用，应已配）；②商户号 1440071102 必须在微信商户平台绑定小程序 appid wx9f54c7127b829f57，否则统一下单报 appid/mchid 不匹配——未验证，需部署后实测；③本地 H2 起 mod-site-api 失败：其他模块近期实体 lc_merchant_piece_wage 字段 month 是 H2 保留字，create-drop 建表报错——本地接口验证受限，需部署到生产 MySQL 联测。
+【教训】"支付怎么没调接口"这类问题先查前端调用路径与后端接口是否对得上（URL/字段/响应协议三对齐）；小程序支付链路 check 顺序：登录 openid 来源（jscode2session）→ 下单接口 → JSAPI 下单（trade_type）→ 调起参数签名（v3 RSA：appId\ntimeStamp\nnonceStr\npackage\n）→ 回调更新订单。

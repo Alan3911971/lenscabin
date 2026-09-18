@@ -1334,5 +1334,28 @@
       "技能配置迁移数据库 + 技能组合功能",
       "流水线 UI 改版后实测一条全自动任务到发布"
     ]
+  },
+  "miniapp_pay_20260918": {
+    "date": "2026-09-18",
+    "req": "用户问支付怎么没有调小程序支付接口 → 继续推进接通",
+    "root_cause": "前端wx.requestPayment已写但后端从不返回payParams：①下单路径/api/v1/orders/create后端不存在(只有/api/v1/public/orders)且字段口径不同→404→模拟支付；②响应协议{code:0,data}vs前端期望success/orderId/payParams未对齐；③后端无小程序JSAPI下单",
+    "backend": {
+      "new_controller": "MiniOrderController @RequestMapping(/api/v1/orders)",
+      "create": "POST /api/v1/orders/create 建lc_order+lc_order_item+同步lc_spectacle_order→createJsapiPayment→{success,orderId,orderNo,payParams}",
+      "pay": "POST /api/v1/orders/{id}/pay 前端传openid→payParams",
+      "jsapi_method": "WechatPayService.createJsapiPayment: v3 /v3/pay/transactions/jsapi, appid优先取lc_store_wechat_config.miniAppId(wx9f54c7127b829f57), mchid/私钥/apiV3Key取lc_site_pay_config, 落lc_payment_record(MP{orderId}_{ts}), 回调复用/api/payment/wechat/notify(siteId=1,按out_trade_no更新双表)",
+      "payParams": "appId/timeStamp/nonceStr/package(prepay_id=xx)/signType=RSA/paySign(v3 RSA签名 appId\\ntimeStamp\\nnonceStr\\npackage\\n)"
+    },
+    "frontend": {
+      "order.js": "无需改(URL与协议已匹配新接口,原本就传openid)",
+      "orders.js": "payOrder补传data:{openid: app.globalData.openid || ''}"
+    },
+    "compile": "mvn -pl mod-site-api -am compile 通过",
+    "status": "已编译通过，待部署生产+联测",
+    "todo": [
+      "部署mod-site-api到121.229.160.2(需用户确认:备份jar→替换→验证8081)",
+      "验证商户号1440071102是否绑定小程序appid wx9f54c7127b829f57(否则下单报appid/mchid不匹配)",
+      "小程序上传新版(图标+支付)后扫码实测真实支付"
+    ]
   }
 }

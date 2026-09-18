@@ -185,3 +185,27 @@ VideoGenerationService → POST ark .../contents/generations/tasks
 4. 采购看板/付款管理：移除"新"标签
 5. 侧边栏样式全局修复：背景 #0a1628 + 文字 #c8d6e5（layout.html <head> 内联 style）
 6. 采购记录页面 GET 方法补全：MerchantQuotaController.purchases() 返回 "purchases"（Thymeleaf 前缀已含 merchant/）
+### 小程序支付链路（2026-09-18 接通，待部署联测）
+
+```
+小程序下单/支付数据流（新增）：
+  lenscabin-miniapp order.js
+    POST /api/v1/orders/create  {openid, items[], totalAmount, shippingName/Phone/Address, payMethod}
+      → MiniOrderController.create
+        ① 建 lc_order(PENDING) + lc_order_item + 同步 lc_spectacle_order
+        ② WechatPayService.createJsapiPayment(1L, orderId, openid, miniAppId)
+           v3 POST /v3/pay/transactions/jsapi  {appid=wx9f54c7127b829f57, mchid, payer.openid, amount.total(分)}
+           → prepay_id → 落 lc_payment_record(MP{orderId}_{ts}) → 返回 payParams
+        ③ 响应 {success, orderId, orderNo, payParams}
+  → wx.requestPayment(payParams) 拉起微信支付
+  → 微信回调 POST /api/payment/wechat/notify（siteId=1）
+      → WechatPayService.handleNotify：按 out_trade_no 更新 PaymentRecord=PAID → SpectacleOrder=PAID → 前台 Order=PAID
+
+payParams = {appId, timeStamp, nonceStr, package: 'prepay_id='+prepayId, signType:'RSA', paySign}
+paySign = 商户私钥 SHA256withRSA 签名( appId\ntimeStamp\nnonceStr\npackage\n ) Base64
+
+关键配置：
+  - 小程序 appid/secret：lc_store_wechat_config（storeId=1, miniAppId=wx9f54c7127b829f57）——jscode2session 登录用，也是支付 appid
+  - 商户号/私钥/APIv3密钥/证书序列号：lc_site_pay_config（siteId=1）——Native/JSAPI 共用
+  - 待验证：商户号 1440071102 需在微信商户平台绑定小程序 appid
+```
