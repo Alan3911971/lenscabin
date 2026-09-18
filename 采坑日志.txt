@@ -1362,6 +1362,13 @@ P44 【首页/商品列表按钮三处样式不统一】2026-09-18
 【根因】换电脑后新AI不知道环境路径和对接方式
 【修复】四文档全部补齐：规矩文档新增"换电脑/新环境交接完整手册"章节；知识图谱新增"三个后台架构与文件映射"；共享记忆新增merchant_backend_20260918/tools_and_env/github_nas三节；采坑日志记录本条目
 【代码位置】D:\workspace-java\lenscabin-platform\规矩文档.txt + shared-memory.json + docs\知识图谱.md + 采坑日志.txt
+【P84】2026-09-18 营销中心 5 模板中文全损 + 秒杀/拼团保存 500
+【现象】开发后台营销功能时发现：marketing/*.html 5 个模板中文全部变成"?"（CJK=0，问号 60~191 个）；修好后秒杀保存报 500 {"error":"服务器内部错误"}，拼团同理
+【根因】①模板中文在 NAS 恢复备份（09-06 13:28 归档）时已损坏成"?"，控制器/旧模板完好；②lc_flash_sale.product_id 与 lc_group_buy.product_id 为 NOT NULL，但营销中心按商品名录入、控制器不设 productId → 插入被约束拒绝；③systemd restart 时旧 nohup 进程仍占 8090，新进程起不来进入 activating 重试循环
+【修复】①5 个 marketing 模板全部重写中文（结构保留）；补优惠券新增/编辑抽屉表单（按钮原先空挂 openCreate()）、秒杀/拼团新增按钮补 onclick；②实体 FlashSale/GroupBuy product_id 去掉 @Column(nullable=false) + ALTER TABLE ... MODIFY product_id BIGINT NULL；③部署：备份 jar → 杀干净旧进程（pkill 会误杀 ssh 自身命令串，用 systemctl stop + 精确 kill）→ 确认端口释放 → systemctl start
+【代码位置】mod-merchant/src/main/resources/templates/merchant/marketing/*.html；mod-common FlashSale.java/GroupBuy.java；MerchantMarketingCouponRecordController.java（新建）；layout.html 营销管理菜单改指 /merchant/marketing/*
+【教训】①新页面上线必须先实测新增/保存闭环，不能只验证列表页 200；②营销表单按商品名录入时 product_id 必须可空；③systemctl 部署前先确认旧进程已释放端口，否则 8 秒重试循环刷屏
+
 ## 通用纪律（本模块总结）
 
 1. **一切远端命令**：本地写文件 → scp → 远端执行（禁内联复杂引号）。

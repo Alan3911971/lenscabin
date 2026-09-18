@@ -1,92 +1,93 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{layout :: head(~{::title})}">
-  <title th:text="|${pageTitle} - LensCabin|">????</title>
+  <title th:text="|${pageTitle} - LensCabin|">拼团活动</title>
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
   <div th:replace="~{layout :: header(${pageTitle})}"></div>
   <div class="merchant-content">
+    <div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
     <div class="card border-0 shadow-sm mb-3">
       <div class="card-body">
         <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/marketing/group-buys}">
           <div class="col-md-2">
-            <label class="form-label small">????</label>
+            <label class="form-label small">拼团类型</label>
             <select name="groupType" class="form-select form-select-sm">
-              <option value="">??</option>
-              <option value="NORMAL">????</option>
-              <option value="LADDER">????</option>
+              <option value="">全部</option>
+              <option value="NORMAL" th:selected="${groupType == 'NORMAL'}">普通拼团</option>
+              <option value="LADDER" th:selected="${groupType == 'LADDER'}">阶梯拼团</option>
             </select>
           </div>
           <div class="col-md-2">
-            <label class="form-label small">????</label>
+            <label class="form-label small">渠道</label>
             <select name="channel" class="form-select form-select-sm">
-              <option value="">??</option>
-              <option value="STORE">??</option>
-              <option value="ONLINE">??</option>
-              <option value="ALL">???</option>
+              <option value="">全部</option>
+              <option value="STORE" th:selected="${channel == 'STORE'}">门店</option>
+              <option value="ONLINE" th:selected="${channel == 'ONLINE'}">线上</option>
+              <option value="ALL" th:selected="${channel == 'ALL'}">全渠道</option>
             </select>
           </div>
           <div class="col-md-2">
-            <label class="form-label small">??</label>
+            <label class="form-label small">状态</label>
             <select name="status" class="form-select form-select-sm">
-              <option value="">??</option>
-              <option value="DRAFT">??</option>
-              <option value="ACTIVE">???</option>
-              <option value="ENDED">???</option>
+              <option value="">全部</option>
+              <option value="DRAFT" th:selected="${status == 'DRAFT'}">草稿</option>
+              <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">生效中</option>
+              <option value="ENDED" th:selected="${status == 'ENDED'}">已结束</option>
             </select>
           </div>
           <div class="col-md-3">
-            <label class="form-label small">??</label>
+            <label class="form-label small">搜索</label>
             <div class="input-group input-group-sm">
-              <input type="text" name="keyword" class="form-control" placeholder="????">
+              <input type="text" name="keyword" class="form-control" placeholder="商品名称" th:value="${keyword}">
               <button class="btn btn-primary" type="submit"><i class="fas fa-search"></i></button>
             </div>
           </div>
           <div class="col-md-3 text-end">
-            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>??</button>
-            <a th:href="@{/merchant/marketing/group-buys}" class="btn btn-outline-secondary btn-sm me-2">??</a>
-            <button type="button" class="btn btn-success btn-sm"><i class="fas fa-plus me-1"></i>????</button>
+            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+            <a th:href="@{/merchant/marketing/group-buys}" class="btn btn-outline-secondary btn-sm me-2">重置</a>
+            <button type="button" class="btn btn-success btn-sm" onclick="openGroup()"><i class="fas fa-plus me-1"></i>新增拼团</button>
           </div>
         </form>
       </div>
     </div>
 
     <div class="card border-0 shadow-sm">
-      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>??????</h6></div>
+      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>拼团活动列表</h6></div>
       <div class="card-body p-0">
         <div class="table-responsive">
           <table class="table table-hover admin-table mb-0">
-            <thead><tr><th>????</th><th>????</th><th>??</th><th>???</th><th>???</th><th>???</th><th>???</th><th>??</th><th>????</th><th>??</th><th>??</th></tr></thead>
+            <thead><tr><th>活动号</th><th>商品名称</th><th>类型</th><th>拼团价</th><th>已成团</th><th>订单数</th><th>销售额</th><th>渠道</th><th>支持定制</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>
               <tr th:each="g : ${groups}">
                 <td class="small font-monospace" th:text="${g.activityNo} ?: '-'">-</td>
                 <td class="fw-semibold" th:text="${g.productName}">-</td>
                 <td>
-                  <span th:if="${g.groupType == 'LADDER'}" class="badge bg-warning text-dark">????</span>
-                  <span th:unless="${g.groupType == 'LADDER'}" class="badge bg-primary">????</span>
+                  <span th:if="${g.groupType == 'LADDER'}" class="badge bg-warning text-dark">阶梯拼团</span>
+                  <span th:unless="${g.groupType == 'LADDER'}" class="badge bg-primary">普通拼团</span>
                 </td>
-                <td class="text-danger fw-bold" th:text="'?' + ${g.groupPrice}">0</td>
+                <td class="text-danger fw-bold" th:text="'¥' + ${g.groupPrice}">0</td>
                 <td th:text="${g.formedGroups}">0</td>
                 <td th:text="${g.orderCount}">0</td>
-                <td class="text-success" th:text="'?' + ${g.saleAmount}">0</td>
+                <td class="text-success" th:text="'¥' + ${g.saleAmount}">0</td>
                 <td th:text="${g.channel}">-</td>
-                <td th:text="${g.supportCustomLens == 'Y'} ? '?' : '?'">?</td>
+                <td th:text="${g.supportCustomLens == 'Y'} ? '支持' : '不支持'">-</td>
                 <td th:switch="${g.status}">
-                  <span th:case="'DRAFT'" class="badge bg-secondary">??</span>
-                  <span th:case="'ACTIVE'" class="badge bg-success">???</span>
-                  <span th:case="'ENDED'" class="badge bg-warning text-dark">???</span>
+                  <span th:case="'DRAFT'" class="badge bg-secondary">草稿</span>
+                  <span th:case="'ACTIVE'" class="badge bg-success">生效中</span>
+                  <span th:case="'ENDED'" class="badge bg-warning text-dark">已结束</span>
                   <span th:case="*" class="badge bg-secondary">-</span>
                 </td>
                 <td>
-                  <a th:href="@{/merchant/marketing/group-instances?groupBuyId={id}(id=${g.id})}" class="btn btn-sm btn-outline-primary me-1">???</a>
-                  <form method="post" th:action="@{/merchant/marketing/group-buys/toggle/{id}(id=${g.id})}" style="display:inline">
-                    <button type="submit" class="btn btn-sm btn-outline-warning">??</button>
+                  <a th:href="@{/merchant/marketing/group-instances?groupBuyId={id}(id=${g.id})}" class="btn btn-sm btn-outline-primary me-1">查看团</a>
+                  <form method="post" th:action="@{/merchant/marketing/group-buys/toggle/{id}(id=${g.id})}" style="display:inline" th:if="${g.status == 'ACTIVE' or g.status == 'DRAFT'}">
+                    <button type="submit" class="btn btn-sm btn-outline-warning">停用/启用</button>
                   </form>
                 </td>
               </tr>
-              <tr th:if="${#lists.isEmpty(groups)}"><td colspan="11" class="text-center text-muted py-4">??????</td></tr>
+              <tr th:if="${#lists.isEmpty(groups)}"><td colspan="11" class="text-center text-muted py-4">暂无拼团活动</td></tr>
             </tbody>
           </table>
         </div>
@@ -95,20 +96,24 @@
   </div>
 </div>
 <div th:replace="~{layout :: scripts}"></div>
-</body>
-</html>
 <div id="groupDrawer" style="display:none;position:fixed;top:0;right:0;bottom:0;left:auto;width:480px;background:#fff;z-index:1050;box-shadow:-4px 0 20px rgba(0,0,0,.15);padding:24px;overflow-y:auto;">
-  <div class="d-flex justify-content-between align-items-center mb-4"><h5 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>????</h5><button class="btn-close" onclick="closeGroup()"></button></div>
+  <div class="d-flex justify-content-between align-items-center mb-4"><h5 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>新增/编辑拼团活动</h5><button class="btn-close" onclick="closeGroup()"></button></div>
   <form method="post" th:action="@{/merchant/marketing/group-buys/save}">
     <input type="hidden" name="id" id="groupId">
-    <div class="mb-3"><label class="form-label">????</label><input type="text" name="productName" class="form-control" required></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">??</label><input type="number" step="0.01" name="originalPrice" class="form-control"></div><div class="col-6"><label class="form-label">???</label><input type="number" step="0.01" name="groupPrice" class="form-control" required></div></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">??</label><select name="groupType" class="form-select"><option value="NORMAL">????</option><option value="LADDER">????</option></select></div><div class="col-6"><label class="form-label">??</label><select name="channel" class="form-select"><option value="ALL">???</option><option value="STORE">??</option><option value="ONLINE">??</option></select></div></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">????</label><input type="number" name="groupSize" class="form-control" value="2"></div><div class="col-6"><label class="form-label">??????</label><select name="supportCustomLens" class="form-select"><option value="N">?</option><option value="Y">?</option></select></div></div>
-    <div class="mb-3"><label class="form-label">???</label><div class="row g-2"><div class="col-6"><input type="datetime-local" name="startTime" class="form-control"></div><div class="col-6"><input type="datetime-local" name="endTime" class="form-control"></div></div></div>
-    <div class="mb-3"><label class="form-label">??</label><textarea name="remark" class="form-control" rows="2"></textarea></div>
-    <div class="mb-3"><label class="form-label">??</label><select name="status" class="form-select"><option value="DRAFT">??</option><option value="ACTIVE">????</option></select></div>
-    <div class="d-grid gap-2"><button type="submit" class="btn btn-primary">??</button><button type="button" class="btn btn-outline-secondary" onclick="closeGroup()">??</button></div>
+    <div class="mb-3"><label class="form-label">商品名称</label><input type="text" name="productName" class="form-control" required></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">原价(¥)</label><input type="number" step="0.01" name="originalPrice" class="form-control"></div><div class="col-6"><label class="form-label">拼团价(¥)</label><input type="number" step="0.01" name="groupPrice" class="form-control" required></div></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">拼团类型</label><select name="groupType" class="form-select"><option value="NORMAL">普通拼团</option><option value="LADDER">阶梯拼团</option></select></div><div class="col-6"><label class="form-label">渠道</label><select name="channel" class="form-select"><option value="ALL">全渠道</option><option value="STORE">门店</option><option value="ONLINE">线上</option></select></div></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">成团人数</label><input type="number" name="groupSize" class="form-control" value="2"></div><div class="col-6"><label class="form-label">支持定制镜片</label><select name="supportCustomLens" class="form-select"><option value="N">否</option><option value="Y">是</option></select></div></div>
+    <div class="mb-3"><label class="form-label">活动时间</label><div class="row g-2"><div class="col-6"><input type="datetime-local" name="startTime" class="form-control"></div><div class="col-6"><input type="datetime-local" name="endTime" class="form-control"></div></div></div>
+    <div class="mb-3"><label class="form-label">阶梯配置(JSON，阶梯团用)</label><textarea name="ladderConfig" class="form-control" rows="2" placeholder='[{"人数":2,"价格":199},{"人数":5,"价格":169}]'></textarea></div>
+    <div class="mb-3"><label class="form-label">备注</label><textarea name="remark" class="form-control" rows="2"></textarea></div>
+    <div class="mb-3"><label class="form-label">状态</label><select name="status" class="form-select"><option value="DRAFT">草稿</option><option value="ACTIVE">立即生效</option></select></div>
+    <div class="d-grid gap-2"><button type="submit" class="btn btn-primary">保存</button><button type="button" class="btn btn-outline-secondary" onclick="closeGroup()">取消</button></div>
   </form>
 </div>
-<script>function openGroup(){document.getElementById('groupDrawer').style.display='flex';}function closeGroup(){document.getElementById('groupDrawer').style.display='none';}</script>
+<script>
+function openGroup(){document.getElementById('groupDrawer').style.display='flex';document.getElementById('groupId').value='';}
+function closeGroup(){document.getElementById('groupDrawer').style.display='none';}
+</script>
+</body>
+</html>

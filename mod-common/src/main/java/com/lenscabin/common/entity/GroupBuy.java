@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 public class GroupBuy {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
     @Column(nullable=false) private Long storeId;
-    @Column(nullable=false) private Long productId;
+    private Long productId; // 营销中心按商品名录入，productId 可空
     @Column(length=200) private String productName;
     @Column(length=50) private String activityNo;
     @Column(precision=10,scale=2) private BigDecimal originalPrice;

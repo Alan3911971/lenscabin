@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{layout :: head(~{::title})}">
-  <title th:text="|${pageTitle} - LensCabin|">????</title>
+  <title th:text="|${pageTitle} - LensCabin|">拼团实例管理</title>
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
@@ -13,57 +13,57 @@
         <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/marketing/group-instances}">
           <input type="hidden" name="groupBuyId" th:value="${groupBuyId}">
           <div class="col-md-3">
-            <label class="form-label small">???</label>
+            <label class="form-label small">团状态</label>
             <select name="status" class="form-select form-select-sm">
-              <option value="">??</option>
-              <option value="PENDING">???</option>
-              <option value="FULL">???</option>
-              <option value="COMPLETED">???</option>
-              <option value="FAILED">???</option>
+              <option value="">全部</option>
+              <option value="PENDING" th:selected="${status == 'PENDING'}">拼团中</option>
+              <option value="FULL" th:selected="${status == 'FULL'}">已成团</option>
+              <option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option>
+              <option value="FAILED" th:selected="${status == 'FAILED'}">已失败</option>
             </select>
           </div>
           <div class="col-md-9 text-end">
-            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>??</button>
-            <a th:href="@{/merchant/marketing/group-instances(groupBuyId=${groupBuyId})}" class="btn btn-outline-secondary btn-sm">??</a>
+            <button type="submit" class="btn btn-primary btn-sm me-2"><i class="fas fa-filter me-1"></i>筛选</button>
+            <a th:href="@{/merchant/marketing/group-instances(groupBuyId=${groupBuyId})}" class="btn btn-outline-secondary btn-sm">重置</a>
           </div>
         </form>
       </div>
     </div>
 
     <div class="card border-0 shadow-sm">
-      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-project-diagram me-2 text-primary"></i>?????</h6></div>
+      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-project-diagram me-2 text-primary"></i>拼团实例列表</h6></div>
       <div class="card-body p-0">
         <div class="table-responsive">
           <table class="table table-hover admin-table mb-0">
-            <thead><tr><th>??</th><th>???</th><th>??/??</th><th>????</th><th>??</th><th>????</th><th>????</th><th>??</th></tr></thead>
+            <thead><tr><th>团号</th><th>拼团类型</th><th>成团/目标</th><th>当前价格</th><th>状态</th><th>过期时间</th><th>创建时间</th><th>操作</th></tr></thead>
             <tbody>
               <tr th:each="i : ${instances}">
                 <td class="small font-monospace" th:text="${i.groupNo} ?: '-'">-</td>
                 <td>
-                  <span th:if="${i.groupType == 'LADDER'}" class="badge bg-warning text-dark">??</span>
-                  <span th:unless="${i.groupType == 'LADDER'}" class="badge bg-primary">??</span>
+                  <span th:if="${i.groupType == 'LADDER'}" class="badge bg-warning text-dark">阶梯团</span>
+                  <span th:unless="${i.groupType == 'LADDER'}" class="badge bg-primary">普通团</span>
                 </td>
                 <td th:text="${i.currentCount} + '/' + ${i.targetCount}">0/0</td>
-                <td class="text-danger fw-bold" th:text="'?' + ${i.currentPrice}">0</td>
+                <td class="text-danger fw-bold" th:text="'¥' + ${i.currentPrice}">0</td>
                 <td th:switch="${i.status}">
-                  <span th:case="'PENDING'" class="badge bg-warning text-dark">???</span>
-                  <span th:case="'FULL'" class="badge bg-info">???</span>
-                  <span th:case="'COMPLETED'" class="badge bg-success">???</span>
-                  <span th:case="'FAILED'" class="badge bg-secondary">???</span>
+                  <span th:case="'PENDING'" class="badge bg-warning text-dark">拼团中</span>
+                  <span th:case="'FULL'" class="badge bg-info">已成团</span>
+                  <span th:case="'COMPLETED'" class="badge bg-success">已完成</span>
+                  <span th:case="'FAILED'" class="badge bg-secondary">已失败</span>
                   <span th:case="*" class="badge bg-secondary">-</span>
                 </td>
                 <td class="small text-muted" th:text="${i.expireAt != null} ? ${#temporals.format(i.expireAt,'MM-dd HH:mm')} : '-'">-</td>
                 <td class="small text-muted" th:text="${#temporals.format(i.createdAt,'MM-dd HH:mm')}">-</td>
                 <td>
                   <form method="post" th:action="@{/merchant/marketing/group-instances/{id}/force-complete(id=${i.id})}" style="display:inline" th:if="${i.status == 'PENDING' or i.status == 'FULL'}">
-                    <button type="submit" class="btn btn-sm btn-outline-success me-1">??</button>
+                    <button type="submit" class="btn btn-sm btn-outline-success me-1">强制成团</button>
                   </form>
                   <form method="post" th:action="@{/merchant/marketing/group-instances/{id}/dissolve(id=${i.id})}" style="display:inline" th:if="${i.status == 'PENDING' or i.status == 'FULL'}">
-                    <button type="submit" class="btn btn-sm btn-outline-danger">??</button>
+                    <button type="submit" class="btn btn-sm btn-outline-danger">解散</button>
                   </form>
                 </td>
               </tr>
-              <tr th:if="${#lists.isEmpty(instances)}"><td colspan="8" class="text-center text-muted py-4">?????</td></tr>
+              <tr th:if="${#lists.isEmpty(instances)}"><td colspan="8" class="text-center text-muted py-4">暂无拼团实例</td></tr>
             </tbody>
           </table>
         </div>
