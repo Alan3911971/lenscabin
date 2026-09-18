@@ -50,6 +50,29 @@ public class ApiWechatController {
     }
 
     /**
+     * 小程序手机号授权绑定
+     * POST /api/v1/wechat/mini-phone
+     * { "code": "getPhoneNumber返回的code", "storeId": 1, "openid": "xxx" }
+     */
+    @PostMapping("/mini-phone")
+    public ResponseEntity<Map<String, Object>> miniPhone(@RequestBody Map<String, Object> body) {
+        String code = (String) body.getOrDefault("code", "");
+        String openid = (String) body.getOrDefault("openid", "");
+        Long storeId = body.get("storeId") != null
+                ? ((Number) body.get("storeId")).longValue() : 1L;
+
+        if (code.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "code 不能为空"));
+        }
+
+        Map<String, Object> result = miniProgramService.bindPhone(storeId, code, openid);
+        if (Boolean.TRUE.equals(result.get("success"))) {
+            return ResponseEntity.ok(result);
+        }
+        return ResponseEntity.badRequest().body(result);
+    }
+
+    /**
      * 发送模板消息
      * POST /api/v1/wechat/send-template
      */

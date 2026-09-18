@@ -128,6 +128,67 @@ public class WechatMiniProgramService {
     }
 
     /**
+     * 小程序手机号授权绑定 — 用 getPhoneNumber 的 code 换取手机号并绑定用户
+     *
+     * @param storeId 门店ID
+     * @param code    getPhoneNumber 返回的临时 code
+     * @param openid  用户 openid（从本地登录态获取）
+     * @return 绑定结果（phone）
+     */
+    public Map<String, Object> bindPhone(Long storeId, String code, String openid) {
+        Map<String, Object> result = new HashMap<>();
+        if (code == null || code.isBlank()) {
+            result.put("success", false);
+            result.put("error", "code 不能为空");
+            return result;
+        }
+        if (openid == null || openid.isBlank()) {
+            result.put("success", false);
+            result.put("error", "openid 不能为空");
+            return result;
+        }
+        try {
+            String bodyJson = json.writeValueAsString(Map.of("code", code));
+            String resp = apiClient.postWithMiniToken(storeId, "/wxa/business/getuserphonenumber", bodyJson);
+            if (resp == null || resp.isBlank()) {
+                result.put("success", false);
+                result.put("error", "微信接口无响应");
+                return result;
+            }
+            var tree = json.readTree(resp);
+            if (tree.has("errcode") && tree.get("errcode").asInt() != 0) {
+                int errcode = tree.get("errcode").asInt();
+                String errmsg = tree.has("errmsg") ? tree.get("errmsg").asText() : "";
+                log.error("[WechatMini] getuserphonenumber 失败 code={} msg={}", errcode, errmsg);
+                result.put("success", false);
+                result.put("error", "获取手机号失败: " + errmsg);
+                return result;
+            }
+            String phone = tree.path("phone_info").path("purePhoneNumber").asText("");
+            if (phone.isBlank()) {
+                result.put("success", false);
+                result.put("error", "未获取到手机号");
+                return result;
+            }
+            // 更新用户手机号
+            User profile = customerRepo.findByOpenid(openid).orElse(null);
+            if (profile != null) {
+                profile.setPhone(phone);
+                customerRepo.save(profile);
+            }
+            result.put("success", true);
+            result.put("phone", phone);
+            result.put("openid", openid);
+            return result;
+        } catch (Exception e) {
+            log.error("[WechatMini] 手机号绑定异常: {}", e.getMessage());
+            result.put("success", false);
+            result.put("error", "绑定异常: " + e.getMessage());
+            return result;
+        }
+    }
+
+    /**
      * 发送小程序订阅消息
      *
      * @param storeId      门店ID
