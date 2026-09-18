@@ -89,12 +89,12 @@
 六、双向备份规矩（2026-09-08 建立）
 - 本地仓库：D:\workspace-java\lenscabin-platform（git init 于 2026-09-08，分支 main），网络路径 \\192.168.31.206\workspace-java\lenscabin-platform\（或 \\DESKTOP-GGR22BK\workspace-java\lenscabin-platform\）
 - 双 remote：
-  - origin → https://github.com/Alan3911971/lenscabin-platform.git（GitHub 远程）
+  - origin → git@github.com:Alan3911971/lenscabin-platform.git（GitHub 远程，SSH 公钥认证）
   - nas → ssh://Alan@192.168.31.228/volume1/homes/alan/lenscabin-platform.git（NAS 群晖，SSH 免密，本机 ed25519 公钥已入 NAS authorized_keys）
 - 备份时机：每个模块开发完 + 测试通过 + 用户确认后，必须推送双端；文档（采坑日志 / 共享记忆 / 知识图谱 / 规矩文档）每次更新后同样推送
 - 标准命令：git add -A && git commit -m "说明" && git push origin main && git push nas main
 - 推送后必须验证：git ls-remote origin 与 git ls-remote nas 的 HEAD 均等于 git rev-parse HEAD（三端一致）
-- GitHub token：由用户提供（长期有效），推送 origin 时以一次性 URL 形式传入（https://Alan3911971:<token>@github.com/...），禁止把 token 明文写入文档/配置文件
+- GitHub 认证（2026-09-18 改为 SSH 公钥，替代已吊销的 token）：~/.ssh/id_ed25519.pub 已加入 GitHub 账号（key 名 lenscabin-dev）；~/.ssh/config 已配 Host github.com → IdentityFile ~/.ssh/id_ed25519；直接 git push origin main 即可，禁止再在 URL 里拼 token（GitHub 安全扫描会吊销）
 - NAS 免密：ssh Alan@192.168.31.228 无需密码（authorized_keys 已有本机公钥）；仓库为裸仓库，禁止在其上直接 checkout
 - 本地必须保持为 git 仓库，禁止删除 .git；任一服务器可从双端 git pull 恢复代码
 - 注意：git push 时 stderr 出现的 libcrypto/id_rsa 或 post-quantum 警告为无害提示，以 "main -> main" / "up-to-date" / "forced update" 判断真实结果
@@ -642,13 +642,12 @@ mvn -P prod "-Dmaven.test.skip=true" package
 
 ## 二、GitHub 使用方法
 
-- 仓库：https://github.com/Alan3911971/lenscabin-platform.git
+- 仓库：git@github.com:Alan3911971/lenscabin-platform.git（SSH 协议，2026-09-18 起从 https+token 迁移）
 - 远程名：origin（本地还有 nas 远程，见下节）
-- 推送命令：git push origin main
-- Token 用法（GitHub 已不支持密码，必须 token）：
-  git push https://Alan3911971:TOKEN@github.com/Alan3911971/lenscabin-platform.git main
-- ⚠️ Token 明文禁止写入本文档/代码/配置（规矩），Token 值记录在 AI交接手册.md 或向用户索要
-- 已知 Token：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（已失效）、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（新，若失效找用户要）
+- 推送命令：git push origin main（直接可用，无需 GIT_SSH_COMMAND）
+- 认证：~/.ssh/id_ed25519.pub 公钥已加入 GitHub 账号（key 名 lenscabin-dev）；~/.ssh/config 已配 Host github.com 指向该 key
+- 换新电脑时：把新机器公钥加入 GitHub（https://github.com/settings/ssh/new）即可推送
+- Token：ghp_ 开头历史 token 已全部失效（被 GitHub 安全扫描吊销），2026-09-18 起改用 SSH 公钥认证，禁止再拼 URL 推送
 - GitHub 443 网络不通时：记录欠账，NAS 兜底推送，下次补推
 - 验证推送成功：git ls-remote origin main 输出的 HEAD == git rev-parse HEAD
 
@@ -869,9 +868,9 @@ git push nas main
 
 ### GitHub 推送（443 不通时欠账，通了再补）
 ```powershell
-git push https://Alan3911971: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@github.com/Alan3911971/lenscabin-platform.git main
+git push https://Alan3911971:[已吊销token]@github.com/Alan3911971/lenscabin-platform.git main
 ```
-- **Token**：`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`（用户提供，长期有效；禁止明文写进文档/配置文件——本手册仅限内部交接）
+- **GitHub 认证（2026-09-18 起）**：SSH 公钥 ~/.ssh/id_ed25519（已加 GitHub 账号 key 名 lenscabin-dev），origin 为 git@github.com:Alan3911971/lenscabin-platform.git，直接 git push origin main；旧 token 已全部吊销，勿再使用
 - **GitHub 443 持续不通**：历史上多笔 commit 欠账（912102f/dadd0f9/3231a23/5467f75/ec2888f/2283e4a/c1671ba/e2d5730/266061c/a3d64e7/ee875f4/fd8af7d/8b996f5/8c7493d/b045c4d/13872db/d377634 及之后），NAS 已兜底，网络通了再 `git push origin main` 补账。
 
 ### 推送后验证
