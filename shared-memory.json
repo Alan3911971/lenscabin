@@ -164,7 +164,14 @@
     "backup_cmds": "git push origin main; git push nas main",
     "nas_creds": "Alan / Su001912 (DSM 5001 登录；SSH 端口 22 已启用)",
     "repo_setup": "git init --bare /volume1/homes/alan/lenscabin-platform.git (Synology Git Server 套件无 Web UI，SSH 手动建裸仓库)",
-    "pits": "详见采坑日志 P27（DSM HTTPS 自签/两步登录/桌面图标不在 DOM/SSH 需点应用/id_rsa libcrypto 警告无害等 9 条）"
+    "pits": "详见采坑日志 P27（DSM HTTPS 自签/两步登录/桌面图标不在 DOM/SSH 需点应用/id_rsa libcrypto 警告无害等 9 条）",
+    "github_debt_20260918": {
+      "commit": "934da9a",
+      "issue": "443 Connection reset (两次尝试+ls-remote均失败)",
+      "status": "NAS已同步 934da9a, GitHub欠账待补推",
+      "how": "git push https://Alan3911971:TOKEN@github.com/Alan3911971/lenscabin-platform.git main (TOKEN见规矩文档874)",
+      "added": "2026-09-18 MainAgent"
+    }
   },
   "kiosk_tryon": {
     "date": "2026-09-08",
@@ -1337,25 +1344,25 @@
   },
   "miniapp_pay_20260918": {
     "date": "2026-09-18",
-    "req": "用户问支付怎么没有调小程序支付接口 → 继续推进接通",
-    "root_cause": "前端wx.requestPayment已写但后端从不返回payParams：①下单路径/api/v1/orders/create后端不存在(只有/api/v1/public/orders)且字段口径不同→404→模拟支付；②响应协议{code:0,data}vs前端期望success/orderId/payParams未对齐；③后端无小程序JSAPI下单",
-    "backend": {
-      "new_controller": "MiniOrderController @RequestMapping(/api/v1/orders)",
-      "create": "POST /api/v1/orders/create 建lc_order+lc_order_item+同步lc_spectacle_order→createJsapiPayment→{success,orderId,orderNo,payParams}",
-      "pay": "POST /api/v1/orders/{id}/pay 前端传openid→payParams",
-      "jsapi_method": "WechatPayService.createJsapiPayment: v3 /v3/pay/transactions/jsapi, appid优先取lc_store_wechat_config.miniAppId(wx9f54c7127b829f57), mchid/私钥/apiV3Key取lc_site_pay_config, 落lc_payment_record(MP{orderId}_{ts}), 回调复用/api/payment/wechat/notify(siteId=1,按out_trade_no更新双表)",
+    "req": "用户问支付怎么没有调小程序支付接口 -> 继续推进接通",
+    "root_cause_FINAL": "ApiOrderController(/api/v1/orders/create) 已存在且前端一直在调它，但 create 只返回 {success,orderId,orderNo}，缺 payParams -> 前端走 mockPayment；且 create 未建 SpectacleOrder -> 订单列表查不到；items 字段前端传 productName 后端读 name 导致商品名丢失",
+    "backend_FINAL": {
+      "controller": "ApiOrderController(@RequestMapping /api/v1/orders) 扩展",
+      "create": "POST /api/v1/orders/create: 补 shippingName/shippingPhone/payMethod/remark 落 lc_order; 补建 lc_spectacle_order(订单列表/详情/支付依赖); 返回 {success,orderId,orderNo,payParams}; productName/name 双兼容",
+      "pay": "POST /api/v1/orders/{id}/pay 新增: id=SpectacleOrder.id, body 带 openid -> payParams",
+      "jsapi_method": "WechatPayService.createJsapiPayment: v3 /v3/pay/transactions/jsapi, appid优先取 lc_store_wechat_config.miniAppId(wx9f54c7127b829f57), mchid/私钥/apiV3Key 取 lc_site_pay_config, 落 lc_payment_record(MP{orderId}_{ts}), 回调复用 /api/payment/wechat/notify(siteId=1)",
       "payParams": "appId/timeStamp/nonceStr/package(prepay_id=xx)/signType=RSA/paySign(v3 RSA签名 appId\\ntimeStamp\\nnonceStr\\npackage\\n)"
     },
     "frontend": {
-      "order.js": "无需改(URL与协议已匹配新接口,原本就传openid)",
-      "orders.js": "payOrder补传data:{openid: app.globalData.openid || ''}"
+      "order.js": "无需改(URL/协议已匹配)",
+      "orders.js": "payOrder 补传 data:{openid: app.globalData.openid || ''}(已提交)"
     },
-    "compile": "mvn -pl mod-site-api -am compile 通过",
-    "status": "已编译通过，待部署生产+联测",
+    "deploy": "2026-09-18 已部署生产 121.229.160.2, health=200, /api/v1/orders/create 实测 success+payParams:null(无openid), 无 Ambiguous mapping; 测试订单已清理",
+    "pipeline_note": "第一版方案新建 MiniOrderController 与 ApiOrderController 路径冲突(Ambiguous mapping)导致启动失败, 已废弃删除, 改为扩展 ApiOrderController",
     "todo": [
-      "部署mod-site-api到121.229.160.2(需用户确认:备份jar→替换→验证8081)",
-      "验证商户号1440071102是否绑定小程序appid wx9f54c7127b829f57(否则下单报appid/mchid不匹配)",
-      "小程序上传新版(图标+支付)后扫码实测真实支付"
+      "验证商户号 1440071102 是否在微信商户平台绑定小程序 appid wx9f54c7127b829f57(未绑定则 JSAPI 下单报 appid/mchid 不匹配)",
+      "小程序 1.0.57 已上传微信后台(图标+小字+支付前端), 需提交审核/发布后扫码实测真实支付",
+      "lc_site_pay_config 需有有效 v3 配置(mchid/serialNo/privateKey/apiV3Key), Native 在用应已配"
     ]
   }
 }

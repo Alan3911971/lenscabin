@@ -1398,3 +1398,10 @@ P44 【首页/商品列表按钮三处样式不统一】2026-09-18
 【代码位置】mod-site-api/src/main/java/com/lenscabin/api/controller/MiniOrderController.java（新建）；WechatPayService.java（新增 createJsapiPayment + import java.util.HashMap）；lenscabin-miniapp/pages/orders/orders.js（payOrder 加 data:{openid}）。
 【注意/待验证】①lc_site_pay_config 生产库需已配置 wxMchid/wxSerialNo/wxPrivateKey/wxApiV3Key（v3 Native 在用，应已配）；②商户号 1440071102 必须在微信商户平台绑定小程序 appid wx9f54c7127b829f57，否则统一下单报 appid/mchid 不匹配——未验证，需部署后实测；③本地 H2 起 mod-site-api 失败：其他模块近期实体 lc_merchant_piece_wage 字段 month 是 H2 保留字，create-drop 建表报错——本地接口验证受限，需部署到生产 MySQL 联测。
 【教训】"支付怎么没调接口"这类问题先查前端调用路径与后端接口是否对得上（URL/字段/响应协议三对齐）；小程序支付链路 check 顺序：登录 openid 来源（jscode2session）→ 下单接口 → JSAPI 下单（trade_type）→ 调起参数签名（v3 RSA：appId\ntimeStamp\nnonceStr\npackage\n）→ 回调更新订单。
+
+【P86补充】2026-09-18 真实根因修正与部署踩坑
+【修正】排查时漏看 ApiOrderController：前端下单 /api/v1/orders/create 实际一直由它接管（非404），但 create 不返回 payParams -> 前端 mockPayment；且不建 SpectacleOrder -> 小程序订单列表(按phone查spectacle)查不到。第一版我新建 MiniOrderController 同路径，Spring 启动报 Ambiguous mapping -> 线上启动失败(重启循环)。
+【修复】删除 MiniOrderController，改扩展 ApiOrderController：create 补收货字段+同步建 SpectacleOrder+返回 payParams(JSAPI v3)；新增 POST /{id}/pay(带 openid)；items 兼容 productName/name。
+【部署坑①】8081 被 8 小时前手动 nohup 启动的旧实例占用(pid 4116856)，systemd restart 一直失败且端口抢占导致恢复旧 jar 也失败 -> 杀旧进程(精确 PID)后再 systemctl start 才成功。与 P84 同型。
+【部署坑②】修改 Controller 后必须确认无 Ambiguous mapping(同名路径重复注册)，启动失败看 api.log 的 BeanCreationException/Ambiguous mapping，勿只盯 systemd 状态。
+【验证】部署后 health=200；POST /api/v1/orders/create 实测返回 {success:true,orderId:65,payParams:null}(无openid时)；测试订单已清理。

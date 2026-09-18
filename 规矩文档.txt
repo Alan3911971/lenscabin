@@ -1,4 +1,4 @@
-LensCabin 项目规矩文档
+﻿LensCabin 项目规矩文档
 ============================================================
 （NAS Z盘数据丢失后重建于 \\192.168.31.206\workspace-java\lenscabin-platform\，本机路径 D:\workspace-java\lenscabin-platform\，网络访问亦可使用 \\DESKTOP-GGR22BK\workspace-java\lenscabin-platform\）
 
@@ -1007,15 +1007,16 @@ git push https://Alan3911971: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@github.com
 
 ---
 
-## 【2026-09-18 新增规矩】小程序支付链路规范（MiniOrderController）
+## 【2026-09-18 新增规矩】小程序支付链路规范（ApiOrderController）
 
-1. **小程序下单/支付统一走 `POST /api/v1/orders/create` 与 `POST /api/v1/orders/{id}/pay`（MiniOrderController，mod-site-api）**：
-   - create：接收前端 orderData（openid/items/shippingName/shippingPhone/shippingAddress/totalAmount/payMethod），建 lc_order + lc_order_item + 同步 lc_spectacle_order，返回 `{success,orderId,orderNo,payParams}`。
-   - pay：body 必须带 `openid`（前端 `app.globalData.openid`），否则返回失败。
-   - payParams 协议：`{appId, timeStamp, nonceStr, package:"prepay_id=xx", signType:"RSA", paySign}`（APIv3，签名字符串 appId\ntimeStamp\nonceStr\npackage\n，商户私钥 SHA256withRSA）。前端 wx.requestPayment 直接消费，勿改字段名。
-2. **配置来源**：支付 appid 优先取 `lc_store_wechat_config.miniAppId`（wx9f54c7127b829f57，与 jscode2session openid 匹配）；mchid/私钥/apiV3Key/证书序列号取 `lc_site_pay_config`。两表都按 storeId/siteId=1。
-3. **回调**：微信支付成功回调统一走 `/api/payment/wechat/notify`（siteId=1 固定），WechatPayService.handleNotify 按 out_trade_no 自动更新 PaymentRecord→SpectacleOrder→前台 Order。新支付方式不要再开新回调接口。
-4. **本地验证限制**：H2 内存库无法启动 mod-site-api（其他模块实体 lc_merchant_piece_wage.month 为 H2 保留字，create-drop 报错）。site-api 接口验证必须部署到生产 MySQL 环境联测。
-5. **上线前置检查**：商户号 1440071102 必须在微信商户平台绑定小程序 appid wx9f54c7127b829f57（未绑定则统一下单报 appid/mchid 不匹配）。
+1. **小程序下单/支付接口归属 `ApiOrderController`（mod-site-api，@RequestMapping /api/v1/orders）**：
+   - `POST /orders/create`：建 lc_order + lc_order_item + 同步建 lc_spectacle_order（订单列表/详情/支付都依赖它），返回 `{success,orderId,orderNo,payParams}`。**禁止再新建同路径控制器**（会 Ambiguous mapping 启动失败，P86 已踩）。
+   - `POST /orders/{id}/pay`：id 为 SpectacleOrder.id（列表返回的 id），body 必须带 `openid`（前端 `app.globalData.openid`），返回 payParams。
+   - items 字段兼容前端 `productName` 与旧 `name`。
+2. **payParams 协议**：`{appId, timeStamp, nonceStr, package:"prepay_id=xx", signType:"RSA", paySign}`（APIv3，签名字符串 appId\ntimeStamp\nonceStr\npackage\n，商户私钥 SHA256withRSA）。前端 wx.requestPayment 直接消费，勿改字段名。
+3. **配置来源**：支付 appid 优先取 `lc_store_wechat_config.miniAppId`（wx9f54c7127b829f57，与 jscode2session openid 匹配）；mchid/私钥/apiV3Key/证书序列号取 `lc_site_pay_config`。两表都按 storeId/siteId=1。
+4. **回调**：微信支付成功回调统一走 `/api/payment/wechat/notify`（siteId=1 固定），WechatPayService.handleNotify 按 out_trade_no 自动更新 PaymentRecord→SpectacleOrder→前台 Order。新支付方式不要再开新回调接口。
+5. **部署注意**：改 site-api 后启动失败先看 `/opt/lenscabin/logs/api.log` 的 BeanCreationException/Ambiguous mapping；部署前确认 8081 无旧手动 nohup 实例占用（P84/P86 同型坑）。
+6. **上线前置检查**：商户号 1440071102 必须在微信商户平台绑定小程序 appid wx9f54c7127b829f57（未绑定则统一下单报 appid/mchid 不匹配）。
 
-*以上规矩 2026-09-18 由 MainAgent 小程序支付接通任务新增。*
+*以上规矩 2026-09-18 由 MainAgent 小程序支付接通任务新增（第一版 MiniOrderController 方案已废弃）。*
