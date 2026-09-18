@@ -9,16 +9,16 @@ LensCabin 项目规矩文档
    - 开发完成后必须先测试给用户看，用户确认后才能记录文档和推送备份
    - GitHub 推送和 NAS 同步必须在文档更新完成后执行
    - 最后必须向用户报告完成情况
-2. 每处理完一个问题：先测试确认给用户看 → 再记录采坑日志（含代码位置）→ 更新共享记忆（shared-memory.json）→ 更新知识图谱（docs\知识图谱.md）。
+2. 每处理完一个问题：先测试确认给用户看 → 再记录采坑日志（含代码位置）→ 更新共享记忆（shared-memory.json）→ 更新知识图谱（知识图谱.txt）。
 3. 每开发完一个模块、测试通过、无问题，必须双向备份：GitHub（origin）+ NAS 群晖（nas），命令 git push origin main && git push nas main（详见"六、双向备份规矩"）。
 4. 新需求必须先理解清楚、与用户确认后再动手，不凭猜测开发。
 5. 手机端功能必须在手机环境（含微信内置浏览器）复测，不能只在电脑端验证通过就交付。
-6. 每开发完一个模块/新功能，必须把更新内容同步进知识图谱（docs\知识图谱.md：关键模块表、数据流、关键坑、当前完成状态），与采坑日志、共享记忆一起更新并双端推送备份。
+6. 每开发完一个模块/新功能，必须把更新内容同步进知识图谱（知识图谱.txt：关键模块表、数据流、关键坑、当前完成状态），与采坑日志、共享记忆一起更新并双端推送备份。
 7. **强制使用文档与工具（2026-09-11 建立）**：
    - 规矩文档：每次开工前必须读取规矩文档，了解项目规则和约束；任务完成后必须更新规矩文档（如有新规则）。
    - 采坑日志：遇到问题、踩坑、教训必须记录到采坑日志（含问题描述、原因分析、解决方案、代码位置）；遇到重复两次没有解决好的问题，必须先查看采坑日志。
    - 共享记忆：任务完成后必须更新共享记忆（shared-memory.json），记录关键决策、经验教训、待办事项等。
-   - 知识图谱：每开发完一个模块/新功能，必须更新知识图谱（docs\知识图谱.md：关键模块表、数据流、关键坑、当前完成状态）。
+   - 知识图谱：每开发完一个模块/新功能，必须更新知识图谱（知识图谱.txt：关键模块表、数据流、关键坑、当前完成状态）。
    - Spec Kit：强制使用 Spec Kit 插件进行代码规范检查和质量保证，确保代码符合项目规范。
    - 以上文档和工具必须强制使用，不得跳过或省略。
 8. **修改bug、更新服务器后必须操作给用户看（2026-09-12 建立，强制执行）**：
@@ -84,7 +84,7 @@ LensCabin 项目规矩文档
 五、文档位置
 - 采坑日志：\\192.168.31.206\workspace-java\lenscabin-platform\采坑日志.txt（本机 D:\workspace-java\lenscabin-platform\采坑日志.txt）
 - 共享记忆：\\192.168.31.206\workspace-java\lenscabin-platform\shared-memory.json（本机 D:\workspace-java\lenscabin-platform\shared-memory.json）
-- 知识图谱：\\192.168.31.206\workspace-java\lenscabin-platform\docs\知识图谱.md（本机 D:\workspace-java\lenscabin-platform\docs\知识图谱.md）
+- 知识图谱：\\192.168.31.206\workspace-java\lenscabin-platform\知识图谱.txt（本机 D:\workspace-java\lenscabin-platform\知识图谱.txt）
 
 六、双向备份规矩（2026-09-08 建立）
 - 本地仓库：D:\workspace-java\lenscabin-platform（git init 于 2026-09-08，分支 main），网络路径 \\192.168.31.206\workspace-java\lenscabin-platform\（或 \\DESKTOP-GGR22BK\workspace-java\lenscabin-platform\）
@@ -584,7 +584,7 @@ LensCabin 项目规矩文档
 【2026-09-18 新增规矩】工具使用与交接规范（换电脑必读）
 ============================================================
 1. **交接文档强制读取**：
-   - 新环境/新AI接手前必须先读：AI交接手册.md → 规矩文档.txt → 采坑日志.txt → shared-memory.json → docs/知识图谱.md → MULTI_AI_COLLABORATION.md，少一个都不开工。
+   - 新环境/新AI接手前必须先读：AI交接手册.md → 规矩文档.txt → 采坑日志.txt → shared-memory.json → 知识图谱.txt → MULTI_AI_COLLABORATION.md，少一个都不开工。
    - AI交接手册.md 包含：生产SSH/MySQL、小程序CLI、Maven、GitHub/NAS双备份、火山账号、微信支付、全部关键事实。
 
 2. **小程序上传/预览唯一通道（微信开发者工具 CLI）**：
@@ -710,3 +710,33 @@ mvn -P prod "-Dmaven.test.skip=true" package
 5. 启动：ssh "systemctl start lenscabin-merchant; sleep 40; systemctl is-active lenscabin-merchant" 必须 active
 6. 验证：curl http://localhost:8090/merchant/login 必须 200
 7. 演示给用户看 → 更新四文档 → 双端推送
+============================================================
+【2026-09-18 新增规矩】AI 内容生产与平台发布体系（商家后台）
+============================================================
+1. **平台账号绑定（扫码授权）**：
+   - 绑定一律走扫码授权（scan_bind.py Playwright + Java API），不得让用户填账号密码。
+   - 绑定后保持登录态（lc_platform_account.last_active_at，7 天保鲜）；发布前先 GET /merchant/api/platform-accounts/available 检测，未绑定/过期平台自动跳过，不得硬发。
+   - 平台编码固定：DOUYIN=抖音 / KUAISHOU=快手 / XIAOHONGSHU=小红书 / BILIBILI=哔哩哔哩 / TOUTIAO=头条号 / CHANNELS=视频号。
+   - 用户扫码成功但未绑定 -> 检查 bind-scan 是否被登录拦截器拦（必须 excludePathPatterns 放行）。
+
+2. **视频生成（Seedance）**：
+   - 模型必须是 doubao-seedance-2-0-260128（或 2.0/2.5 系列）；1.0 pro 不支持音频会生成无声视频，禁止改回。
+   - 改模型前先 GET /api/v3/models 确认账号可用 ID（必须带版本后缀，否则 404），再更新 lc_saas_config ai.video.model。
+   - 视频生成后必须验证音轨（下载检查 mp4a 计数 >=1）再交付。
+
+3. **AI 文本生成（OmniRoute）**：
+   - 统一走 OmniRoute high-availability（http://lingdie.com:20128/v1/chat/completions）。
+   - 调用失败先测网关健康（curl 直测 chat/completions）；网关不稳定（返回空）时等待恢复后重跑任务，不要反复重试烧额度。
+
+4. **流水线任务**：
+   - 任务失败先查 spring.log 确认是网关问题还是代码问题；网关问题恢复后重新创建/重跑任务。
+   - 详情页 UI 规范：左侧竖排步骤导航 + 右侧内容面板（一步一屏），禁止所有步骤内容纵向堆叠。
+   - 两种模式：分步审核（每步人工审）/ 最后审核（全自动 5 步最后统一审）。
+
+5. **远端命令与构建纪律（强化）**：
+   - 禁 PowerShell 内联复杂引号 / heredoc；一律本地写文件 -> scp -> 远端执行。
+   - mvn 构建改动 mod-common 必须带 -am（否则 NoClassDefFoundError）；验证 jar 内容用 python zipfile（本机 jar.exe 可能报 boot class path 错）。
+   - 部署闭环 = 备份旧 jar -> mv jar.new jar -> pkill -f mod-merchant.jar 全杀 -> 启动 -> curl 验证 -> grep Started，缺一不可（忘记 mv 会启动旧版）。
+
+6. **文档闭环（延续工作铁律）**：
+   - 每次 AI 模块开发/修复后：采坑日志 -> shared-memory.json -> 知识图谱.txt -> 本文档 -> git 双备份（NAS + GitHub）-> 报告用户。
