@@ -37,13 +37,16 @@ public class WechatMiniProgramService {
     private final WechatApiClient apiClient;
     private final HttpClient httpClient;
     private final ObjectMapper json = new ObjectMapper();
+    private final com.lenscabin.common.repository.AddressRepository addressRepo;
 
     public WechatMiniProgramService(StoreWechatConfigRepository wechatConfigRepo,
                                     UserRepository customerRepo,
-                                    WechatApiClient apiClient) {
+                                    WechatApiClient apiClient,
+                                    com.lenscabin.common.repository.AddressRepository addressRepo) {
         this.wechatConfigRepo = wechatConfigRepo;
         this.customerRepo = customerRepo;
         this.apiClient = apiClient;
+        this.addressRepo = addressRepo;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
@@ -170,9 +173,19 @@ public class WechatMiniProgramService {
                 result.put("error", "未获取到手机号");
                 return result;
             }
-            // 更新用户手机号
+            // 更新用户手机号 + 合并该手机号的历史地址（老用户地址迁移到当前 openid 用户）
             User profile = customerRepo.findByOpenid(openid).orElse(null);
             if (profile != null) {
+                // 该手机号在其它老用户下（如之前手机号注册的账号）→ 地址合并到当前用户
+                User oldUser = customerRepo.findByPhone(phone).filter(u -> !u.getId().equals(profile.getId())).orElse(null);
+                if (oldUser != null) {
+                    List<com.lenscabin.common.entity.Address> oldAddrs = addressRepo.findByPhone(phone);
+                    for (com.lenscabin.common.entity.Address a : oldAddrs) {
+                        a.setUserId(profile.getId());
+                        addressRepo.save(a);
+                    }
+                    log.info("[WechatMini] 手机号 {} 历史地址已合并到用户 {}", phone, profile.getId());
+                }
                 profile.setPhone(phone);
                 customerRepo.save(profile);
             }
