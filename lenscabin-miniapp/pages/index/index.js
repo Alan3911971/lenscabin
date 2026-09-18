@@ -17,10 +17,10 @@ Page({
       'Gentle Monster', 'Warby Parker', 'Moscot', 'Lindberg', 'Mykita'
     ],
     categories: [
-      { id: 1, name: '光学镜架', count: 246, image: 'https://lenscabin.com/uploads/frame_225.jpg' },
-      { id: 2, name: '太阳镜', count: 183, image: 'https://lenscabin.com/uploads/frame_226.jpg' },
-      { id: 3, name: '蓝光防护', count: 97, image: 'https://lenscabin.com/uploads/frame_227.jpg' },
-      { id: 4, name: '儿童眼镜', count: 64, image: 'https://lenscabin.com/uploads/frame_228.jpg' }
+      { id: 1, name: '光学镜架', count: 246, image: 'https://lenscabin.com/uploads/categories/cat_optical.jpg' },
+      { id: 2, name: '太阳镜', count: 183, image: 'https://lenscabin.com/uploads/categories/cat_sunglass.jpg' },
+      { id: 3, name: '蓝光防护', count: 97, image: 'https://lenscabin.com/uploads/categories/cat_blue.jpg' },
+      { id: 4, name: '儿童眼镜', count: 64, image: 'https://lenscabin.com/uploads/categories/cat_kids.jpg' }
     ],
     hotProducts: [],
     features: [
@@ -51,12 +51,39 @@ Page({
   },
 
   onLoad() {
+    this.loadStyleCategories();
     this.loadHotProducts();
   },
 
   onShow() {
     // 页面显示时刷新购物车数量
     this.updateCartCount();
+  },
+
+  // 从店铺装修配置加载"按风格选购"分类（真实图，后台可配置）
+  loadStyleCategories() {
+    var that = this;
+    wx.request({
+      url: app.globalData.apiBase + '/store/decoration?storeId=1',
+      success: function(res) {
+        if (res.data && res.data.success && res.data.styleCategories && res.data.styleCategories.length > 0) {
+          var counts = { 1: 246, 2: 183, 3: 97, 4: 64 };
+          var cats = res.data.styleCategories.map(function(c) {
+            return {
+              id: c.id,
+              name: c.name,
+              image: c.image,
+              count: counts[c.id] || 0
+            };
+          });
+          that.setData({ categories: cats });
+          console.log('风格分类已从装修配置加载:', JSON.stringify(cats));
+        }
+      },
+      fail: function(err) {
+        console.log('装修配置加载失败，使用内置分类:', err);
+      }
+    });
   },
 
   // 加载热门商品

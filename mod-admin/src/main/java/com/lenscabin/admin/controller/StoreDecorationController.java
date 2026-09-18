@@ -1,5 +1,9 @@
 package com.lenscabin.admin.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import org.springframework.stereotype.Controller;
@@ -7,7 +11,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.time.LocalDateTime;
-import java.util.List;
+import java.util.*;
 
 /**
  * 店铺装修 Controller
@@ -18,6 +22,7 @@ public class StoreDecorationController {
 
     private final StoreDecorationRepository decorationRepo;
     private final StoreRepository storeRepository;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public StoreDecorationController(StoreDecorationRepository decorationRepo,
                                      StoreRepository storeRepository) {
@@ -44,6 +49,28 @@ public class StoreDecorationController {
         model.addAttribute("decoration", current);
         model.addAttribute("templates", templates);
         model.addAttribute("pageTitle", "编辑装修");
+
+        // 解析当前 styleCategories 供表单回显
+        List<Map<String, String>> styleCategories = new ArrayList<>();
+        if (current.getLayoutConfig() != null && !current.getLayoutConfig().isBlank()) {
+            try {
+                JsonNode cfg = objectMapper.readTree(current.getLayoutConfig());
+                JsonNode cats = cfg.get("styleCategories");
+                if (cats != null && cats.isArray()) {
+                    for (JsonNode c : cats) {
+                        Map<String, String> m = new LinkedHashMap<>();
+                        m.put("name", c.path("name").asText(""));
+                        m.put("image", c.path("image").asText(""));
+                        styleCategories.add(m);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        while (styleCategories.size() < 4) {
+            styleCategories.add(new LinkedHashMap<>());
+        }
+        model.addAttribute("styleCategories", styleCategories);
         return "admin/store/decoration-edit";
     }
 
@@ -56,6 +83,8 @@ public class StoreDecorationController {
                        @RequestParam(required = false) String bannerImage,
                        @RequestParam(required = false) String logoImage,
                        @RequestParam(required = false) String homeModules,
+                       @RequestParam(required = false) List<String> styleCatName,
+                       @RequestParam(required = false) List<String> styleCatImage,
                        @RequestParam String status,
                        RedirectAttributes ra) {
         StoreDecoration d = new StoreDecoration();
@@ -70,6 +99,36 @@ public class StoreDecorationController {
         d.setStatus(status);
         if ("PUBLISHED".equals(status)) {
             d.setPublishedAt(LocalDateTime.now());
+        }
+        // 组装 layout_config：homeModules + styleCategories
+        try {
+            ObjectNode cfg = objectMapper.createObjectNode();
+            if (homeModules != null && !homeModules.isBlank()) {
+                try {
+                    cfg.set("homeModules", objectMapper.readTree(homeModules));
+                } catch (Exception ignored) {
+                    cfg.put("homeModules", homeModules);
+                }
+            }
+            ArrayNode cats = cfg.putArray("styleCategories");
+            int sort = 1;
+            if (styleCatName != null) {
+                for (int i = 0; i < styleCatName.size(); i++) {
+                    String name = styleCatName.get(i);
+                    String image = (styleCatImage != null && i < styleCatImage.size()) ? styleCatImage.get(i) : "";
+                    if (name != null && !name.isBlank()) {
+                        ObjectNode c = cats.addObject();
+                        c.put("id", sort);
+                        c.put("name", name.trim());
+                        c.put("image", image == null ? "" : image.trim());
+                        c.put("sort", sort);
+                        sort++;
+                    }
+                }
+            }
+            d.setLayoutConfig(cfg.toString());
+        } catch (Exception e) {
+            d.setLayoutConfig("{\"styleCategories\":[]}");
         }
         decorationRepo.save(d);
         ra.addFlashAttribute("success", "店铺装修保存成功");
