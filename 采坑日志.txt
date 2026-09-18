@@ -1369,6 +1369,13 @@ P44 【首页/商品列表按钮三处样式不统一】2026-09-18
 【代码位置】mod-merchant/src/main/resources/templates/merchant/marketing/*.html；mod-common FlashSale.java/GroupBuy.java；MerchantMarketingCouponRecordController.java（新建）；layout.html 营销管理菜单改指 /merchant/marketing/*
 【教训】①新页面上线必须先实测新增/保存闭环，不能只验证列表页 200；②营销表单按商品名录入时 product_id 必须可空；③systemctl 部署前先确认旧进程已释放端口，否则 8 秒重试循环刷屏
 
+【P85】2026-09-18 营销编辑/阶梯功能部署连环坑
+【现象】给秒杀/拼团补编辑+阶梯配置可视化后部署：①新 jar 启动报 NoClassDefFoundError: com/lenscabin/common/repository/StoreStaffWxBindingRepository；②随后又报 NoClassDefFoundError: org/springframework/boot/SpringApplication；③systemctl 显示 active 但 curl 页面 000
+【根因】①本机 .m2 仓库里的 mod-common-1.0.0-SNAPSHOT.jar 是旧版（缺后来新增的类），即使 `mvn package -pl mod-merchant -am` 打包，嵌套的 mod-common 仍取自 .m2 旧 jar（-am 只保证编译依赖，repackage 依赖解析走了本地仓库）→ 先 `mvn install -DskipTests -pl mod-common` 刷新 .m2 再打包才解决；②scp 上传大 jar 期间（几十秒），systemd 重启循环里的旧进程读到半截文件 → 报 SpringApplication 缺失；③curl 000 是应用还在启动/失败重启中，不能只看 systemctl is-active
+【修复】①刷新 .m2：mvn install -pl mod-common → 再 mvn clean package -pl mod-merchant（clean 强制重打，验证 BOOT-INF/lib/mod-common jar 里类齐全）；②上传动作要快（或先 systemctl stop 再传）；③验证标准：journalctl 出现 "Started MerchantApplication in X seconds" + curl 返回 302/200 才叫部署成功
+【代码位置】D:\workspace-java\lenscabin-platform（构建产物 mod-merchant/target/mod-merchant-1.0.0-SNAPSHOT.jar）
+【教训】①改过 mod-common 后必须确认 .m2 里 mod-common 是最新的（install 一次），打包后用 python zipfile 抽查嵌套 jar 类齐全；②部署验证以 Started 日志+页面状态码为准；③浏览器 bu.screenshot() 当天故障（连续 7 次超时），演示证据改用 JS 交互验证+DB 查询双确认
+
 ## 通用纪律（本模块总结）
 
 1. **一切远端命令**：本地写文件 → scp → 远端执行（禁内联复杂引号）。

@@ -61,7 +61,8 @@
           <table class="table table-hover admin-table mb-0">
             <thead><tr><th>活动号</th><th>商品名称</th><th>类型</th><th>拼团价</th><th>已成团</th><th>订单数</th><th>销售额</th><th>渠道</th><th>支持定制</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>
-              <tr th:each="g : ${groups}">
+              <tr th:each="g : ${groups}"
+                  th:attr="data-id=${g.id},data-name=${g.productName},data-org=${g.originalPrice},data-price=${g.groupPrice},data-gtype=${g.groupType},data-channel=${g.channel},data-size=${g.groupSize},data-lens=${g.supportCustomLens},data-start=${g.startTime},data-end=${g.endTime},data-ladder=${g.ladderConfig},data-remark=${g.remark},data-status=${g.status}">
                 <td class="small font-monospace" th:text="${g.activityNo} ?: '-'">-</td>
                 <td class="fw-semibold" th:text="${g.productName}">-</td>
                 <td>
@@ -80,8 +81,9 @@
                   <span th:case="'ENDED'" class="badge bg-warning text-dark">已结束</span>
                   <span th:case="*" class="badge bg-secondary">-</span>
                 </td>
-                <td>
+                <td class="text-nowrap">
                   <a th:href="@{/merchant/marketing/group-instances?groupBuyId={id}(id=${g.id})}" class="btn btn-sm btn-outline-primary me-1">查看团</a>
+                  <button type="button" class="btn btn-sm btn-outline-secondary me-1" onclick="openEdit(this)">编辑</button>
                   <form method="post" th:action="@{/merchant/marketing/group-buys/toggle/{id}(id=${g.id})}" style="display:inline" th:if="${g.status == 'ACTIVE' or g.status == 'DRAFT'}">
                     <button type="submit" class="btn btn-sm btn-outline-warning">停用/启用</button>
                   </form>
@@ -98,22 +100,93 @@
 <div th:replace="~{layout :: scripts}"></div>
 <div id="groupDrawer" style="display:none;position:fixed;top:0;right:0;bottom:0;left:auto;width:480px;background:#fff;z-index:1050;box-shadow:-4px 0 20px rgba(0,0,0,.15);padding:24px;overflow-y:auto;">
   <div class="d-flex justify-content-between align-items-center mb-4"><h5 class="mb-0"><i class="fas fa-users me-2 text-primary"></i>新增/编辑拼团活动</h5><button class="btn-close" onclick="closeGroup()"></button></div>
-  <form method="post" th:action="@{/merchant/marketing/group-buys/save}">
+  <form method="post" th:action="@{/merchant/marketing/group-buys/save}" onsubmit="return beforeGroupSubmit()">
     <input type="hidden" name="id" id="groupId">
-    <div class="mb-3"><label class="form-label">商品名称</label><input type="text" name="productName" class="form-control" required></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">原价(¥)</label><input type="number" step="0.01" name="originalPrice" class="form-control"></div><div class="col-6"><label class="form-label">拼团价(¥)</label><input type="number" step="0.01" name="groupPrice" class="form-control" required></div></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">拼团类型</label><select name="groupType" class="form-select"><option value="NORMAL">普通拼团</option><option value="LADDER">阶梯拼团</option></select></div><div class="col-6"><label class="form-label">渠道</label><select name="channel" class="form-select"><option value="ALL">全渠道</option><option value="STORE">门店</option><option value="ONLINE">线上</option></select></div></div>
-    <div class="row mb-3"><div class="col-6"><label class="form-label">成团人数</label><input type="number" name="groupSize" class="form-control" value="2"></div><div class="col-6"><label class="form-label">支持定制镜片</label><select name="supportCustomLens" class="form-select"><option value="N">否</option><option value="Y">是</option></select></div></div>
-    <div class="mb-3"><label class="form-label">活动时间</label><div class="row g-2"><div class="col-6"><input type="datetime-local" name="startTime" class="form-control"></div><div class="col-6"><input type="datetime-local" name="endTime" class="form-control"></div></div></div>
-    <div class="mb-3"><label class="form-label">阶梯配置(JSON，阶梯团用)</label><textarea name="ladderConfig" class="form-control" rows="2" placeholder='[{"人数":2,"价格":199},{"人数":5,"价格":169}]'></textarea></div>
-    <div class="mb-3"><label class="form-label">备注</label><textarea name="remark" class="form-control" rows="2"></textarea></div>
-    <div class="mb-3"><label class="form-label">状态</label><select name="status" class="form-select"><option value="DRAFT">草稿</option><option value="ACTIVE">立即生效</option></select></div>
+    <input type="hidden" name="ladderConfig" id="ladderConfigJson">
+    <div class="mb-3"><label class="form-label">商品名称</label><input type="text" name="productName" id="gName" class="form-control" required></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">原价(¥)</label><input type="number" step="0.01" name="originalPrice" id="gOrg" class="form-control"></div><div class="col-6"><label class="form-label">拼团价(¥)</label><input type="number" step="0.01" name="groupPrice" id="gPrice" class="form-control" required></div></div>
+    <div class="row mb-3"><div class="col-6"><label class="form-label">拼团类型</label><select name="groupType" id="gType" class="form-select" onchange="toggleLadderEditor()"><option value="NORMAL">普通拼团</option><option value="LADDER">阶梯拼团</option></select></div><div class="col-6"><label class="form-label">渠道</label><select name="channel" id="gChannel" class="form-select"><option value="ALL">全渠道</option><option value="STORE">门店</option><option value="ONLINE">线上</option></select></div></div>
+    <div class="row mb-3" id="gSizeRow"><div class="col-6"><label class="form-label">成团人数</label><input type="number" name="groupSize" id="gSize" class="form-control" value="2"></div><div class="col-6"><label class="form-label">支持定制镜片</label><select name="supportCustomLens" id="gLens" class="form-select"><option value="N">否</option><option value="Y">是</option></select></div></div>
+    <div class="mb-3" id="ladderEditor" style="display:none;">
+      <label class="form-label">阶梯配置（满 X 人 按 Y 元）</label>
+      <div id="ladderRows"></div>
+      <button type="button" class="btn btn-sm btn-outline-primary mt-1" onclick="addLadderRow()"><i class="fas fa-plus me-1"></i>添加阶梯</button>
+    </div>
+    <div class="mb-3"><label class="form-label">活动时间</label><div class="row g-2"><div class="col-6"><input type="datetime-local" name="startTime" id="gStart" class="form-control"></div><div class="col-6"><input type="datetime-local" name="endTime" id="gEnd" class="form-control"></div></div></div>
+    <div class="mb-3"><label class="form-label">备注</label><textarea name="remark" id="gRemark" class="form-control" rows="2"></textarea></div>
+    <div class="mb-3"><label class="form-label">状态</label><select name="status" id="gStatus" class="form-select"><option value="DRAFT">草稿</option><option value="ACTIVE">立即生效</option></select></div>
     <div class="d-grid gap-2"><button type="submit" class="btn btn-primary">保存</button><button type="button" class="btn btn-outline-secondary" onclick="closeGroup()">取消</button></div>
   </form>
 </div>
 <script>
-function openGroup(){document.getElementById('groupDrawer').style.display='flex';document.getElementById('groupId').value='';}
+function openGroup(){document.getElementById('groupDrawer').style.display='flex';resetGroupForm();}
 function closeGroup(){document.getElementById('groupDrawer').style.display='none';}
+function resetGroupForm(){
+  ['gName','gOrg','gPrice','gStart','gEnd','gRemark'].forEach(function(id){document.getElementById(id).value='';});
+  document.getElementById('groupId').value='';
+  document.getElementById('gType').value='NORMAL';
+  document.getElementById('gChannel').value='ALL';
+  document.getElementById('gSize').value=2;
+  document.getElementById('gLens').value='N';
+  document.getElementById('gStatus').value='DRAFT';
+  document.getElementById('ladderConfigJson').value='';
+  document.getElementById('ladderRows').innerHTML='';
+  toggleLadderEditor();
+}
+function openEdit(btn){
+  var d=btn.closest('tr').dataset;
+  document.getElementById('groupId').value=d.id||'';
+  document.getElementById('gName').value=d.name||'';
+  document.getElementById('gOrg').value=d.org||'';
+  document.getElementById('gPrice').value=d.price||'';
+  document.getElementById('gType').value=d.gtype==='LADDER'?'LADDER':'NORMAL';
+  document.getElementById('gChannel').value=d.channel||'ALL';
+  document.getElementById('gSize').value=d.size||2;
+  document.getElementById('gLens').value=d.lens==='Y'?'Y':'N';
+  document.getElementById('gStart').value=(d.start||'').substring(0,16);
+  document.getElementById('gEnd').value=(d.end||'').substring(0,16);
+  document.getElementById('gRemark').value=d.remark||'';
+  document.getElementById('gStatus').value=d.status==='ACTIVE'?'ACTIVE':'DRAFT';
+  loadLadder(d.ladder||'');
+  toggleLadderEditor();
+  document.getElementById('groupDrawer').style.display='flex';
+}
+function toggleLadderEditor(){
+  var isLadder=document.getElementById('gType').value==='LADDER';
+  document.getElementById('ladderEditor').style.display=isLadder?'block':'none';
+  document.getElementById('gSizeRow').style.display=isLadder?'none':'flex';
+}
+function addLadderRow(people,price){
+  var row=document.createElement('div');
+  row.className='row g-2 mb-2 align-items-center ladder-row';
+  row.innerHTML='<div class="col-4"><label class="form-label small mb-0">满人数</label><input type="number" class="form-control form-control-sm ladder-people" value="'+(people||'')+'" min="1"></div>'+
+    '<div class="col-4"><label class="form-label small mb-0">价格(¥)</label><input type="number" class="form-control form-control-sm ladder-price" value="'+(price||'')+'" step="0.01" min="0"></div>'+
+    '<div class="col-4 text-end"><button type="button" class="btn btn-sm btn-outline-danger" onclick="this.closest(\'.ladder-row\').remove()">删除</button></div>';
+  document.getElementById('ladderRows').appendChild(row);
+}
+function loadLadder(json){
+  document.getElementById('ladderRows').innerHTML='';
+  var arr=[];
+  try{arr=json?JSON.parse(json):[];}catch(e){}
+  if(!Array.isArray(arr)||arr.length===0){addLadderRow();return;}
+  arr.forEach(function(item){
+    var p=item['人数']!=null?item['人数']:item.people;
+    var pr=item['价格']!=null?item['价格']:item.price;
+    addLadderRow(p,pr);
+  });
+}
+function beforeGroupSubmit(){
+  if(document.getElementById('gType').value!=='LADDER'){document.getElementById('ladderConfigJson').value='';return true;}
+  var rows=document.querySelectorAll('#ladderRows .ladder-row');
+  var arr=[];
+  for(var i=0;i<rows.length;i++){
+    var people=rows[i].querySelector('.ladder-people').value;
+    var price=rows[i].querySelector('.ladder-price').value;
+    if(people&&price)arr.push({'人数':parseInt(people),'价格':parseFloat(price)});
+  }
+  document.getElementById('ladderConfigJson').value=JSON.stringify(arr);
+  return true;
+}
 </script>
 </body>
 </html>
