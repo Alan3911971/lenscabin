@@ -154,6 +154,20 @@ public class MerchantMarketingGroupController {
         return "redirect:/merchant/marketing/group-instances";
     }
 
+    @PostMapping("/group-buys/delete/{id}")
+    public String delete(@PathVariable Long id, RedirectAttributes ra) {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        groupRepo.findById(id).ifPresent(g -> {
+            if (storeId == null || storeId.equals(g.getStoreId())) {
+                groupRepo.delete(g);
+                ra.addFlashAttribute("success", "拼团活动已删除：" + g.getProductName());
+            } else {
+                ra.addFlashAttribute("error", "无权删除该活动");
+            }
+        });
+        return "redirect:/merchant/marketing/group-buys";
+    }
+
     private LocalDateTime parseTime(String t) {
         if (t == null || t.isBlank()) return null;
         return t.length() == 16 ? LocalDateTime.parse(t + ":00") : LocalDateTime.parse(t);

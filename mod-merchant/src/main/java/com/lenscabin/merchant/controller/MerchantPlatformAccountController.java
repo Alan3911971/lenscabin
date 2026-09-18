@@ -155,11 +155,12 @@ public class MerchantPlatformAccountController {
         try {
             // 清除旧状态，启动扫码进程
             exec("rm -f /tmp/scan_bind/state_" + name + " /tmp/scan_bind/qr_" + name + " /tmp/scan_bind/done_" + name);
-            Process p = new ProcessBuilder("nohup", "python3",
-                    "/opt/lenscabin-ai-publisher/scan_bind.py", name)
+            ProcessBuilder pb = new ProcessBuilder("nohup", "python3",
+                    "/opt/lenscabin-ai-publisher/open_platform.py", name)
                     .redirectErrorStream(true)
-                    .redirectOutput(new java.io.File("/tmp/scan_bind_" + name + ".log"))
-                    .start();
+                    .redirectOutput(new java.io.File("/tmp/scan_bind_" + name + ".log"));
+            pb.environment().put("DISPLAY", ":99");
+            Process p = pb.start();
             log.info("scan_start {} pid={}", name, p.pid());
             return Map.of("success", true, "platform", code,
                     "qrUrl", "/merchant/ai-files/qr/scan_" + name + ".png");

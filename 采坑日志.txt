@@ -1383,6 +1383,12 @@ P44 【首页/商品列表按钮三处样式不统一】2026-09-18
 【代码位置】~/.ssh/config、git remote origin、D:\workspace-java\lenscabin-platform\规矩文档.txt（六、GitHub 使用方法 已改 SSH）
 【教训】①token 绝不再进命令/文档（GitHub 安全扫描会吊销，防不住）；换电脑后先把新机公钥加入 GitHub 账号；②生产服务规范只走 systemd，禁止裸 java -jar 起服务（会与 systemd 打架）；部署后检查 systemctl is-active + Started 日志，发现 restart counter 飙高立即查端口占用
 
+【P89】2026-09-18 多会话协作：对方未提交代码的编译错误阻断整模块构建；bu 浏览器登录偶发点击无效
+【现象】①mvn 编译 mod-merchant 报错 MerchantPlatformAccountController:163 找不到方法 start()——另一会话在写的文件（git status 未提交）；②bu 浏览器登录 lenscabin 商家后台：连续多次点击"登录"按钮无 POST、不跳转（网络日志无 /merchant/login POST），随后同样操作突然成功
+【根因】①.redirectOutput(...).environment().put("DISPLAY",":99").start()——environment() 返回 Map，链式 .start() 编译不过；②bu 浏览器侧点击调度偶发问题（同 ref 重试成功），非服务端问题（curl 服务端登录始终 302 正常）
+【修复】①最小修复：拆成 ProcessBuilder pb + pb.environment().put(...) + pb.start() 两句，不动对方逻辑；②浏览器验证兜底方案：服务端 curl -c/-b cookie 登录 + 抓页面 HTML 验证（login POST 302 → /merchant/board/fullscreen）
+【教训】①多会话协作时，改代码前先 git status 看对方在改哪些文件；编译失败先看是不是对方未提交文件引入的；②bu 点击失败先重试同 ref 一次，仍失败再查网络日志（POST 是否发出）区分浏览器侧 vs 服务端问题；③截图服务本次会话全程不可用，验证一律用 DOM 文本 + 服务端 curl
+
 ## 通用纪律（本模块总结）
 
 1. **一切远端命令**：本地写文件 → scp → 远端执行（禁内联复杂引号）。

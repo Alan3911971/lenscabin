@@ -106,6 +106,20 @@ public class MerchantMarketingFlashSaleController {
         return "redirect:/merchant/marketing/flash-sales";
     }
 
+    @PostMapping("/delete/{id}")
+    public String delete(@PathVariable Long id, RedirectAttributes ra) {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        saleRepo.findById(id).ifPresent(s -> {
+            if (storeId == null || storeId.equals(s.getStoreId())) {
+                saleRepo.delete(s);
+                ra.addFlashAttribute("success", "秒杀活动已删除：" + s.getProductName());
+            } else {
+                ra.addFlashAttribute("error", "无权删除该活动");
+            }
+        });
+        return "redirect:/merchant/marketing/flash-sales";
+    }
+
     private LocalDateTime parseTime(String t) {
         if (t == null || t.isBlank()) return null;
         return t.length() == 16 ? LocalDateTime.parse(t + ":00") : LocalDateTime.parse(t);
