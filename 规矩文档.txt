@@ -1,4 +1,4 @@
-﻿LensCabin 项目规矩文档
+LensCabin 项目规矩文档
 ============================================================
 （NAS Z盘数据丢失后重建于 \\192.168.31.206\workspace-java\lenscabin-platform\，本机路径 D:\workspace-java\lenscabin-platform\，网络访问亦可使用 \\DESKTOP-GGR22BK\workspace-java\lenscabin-platform\）
 
@@ -606,3 +606,107 @@
    - NAS：$env:GIT_SSH_COMMAND='ssh -i C:\Users\Administrator\.ssh\id_ed25519_lenscabin -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'; git push nas main
    - GitHub：git push https://Alan3911971:TOKEN@github.com/Alan3911971/lenscabin-platform.git main（TOKEN 见 AI交接手册，443不通则记录欠账，NAS兜底）
    - 推送后验证 git ls-remote nas main 与 git rev-parse HEAD 一致。
+
+
+============================================================
+【2026-09-18 新增规矩】换电脑/新环境交接完整手册（强制执行）
+============================================================
+
+## 一、本机开发环境与工具路径（换电脑必须恢复这些）
+
+| 工具 | 路径/配置 | 说明 |
+|------|----------|------|
+| 项目根目录 | D:\workspace-java\lenscabin-platform | 唯一工作区，禁止用相对路径 |
+| JDK | JAVA_HOME=D:\devtools\jdk | Java 17 |
+| Maven | C:\tools\apache-maven-3.9.5 | 编译用，PowerShell需引号包参数 |
+| Git | D:\hermes\git\cmd\git.exe | 全路径调用 |
+| scp/ssh | D:\hermes\git\usr\bin\scp.exe / ssh.exe | 也可用 C:\Windows\System32\OpenSSH\scp.exe |
+| 生产SSH密钥 | C:\Users\Administrator\.ssh\prod_deploy_key | 服务器 root@121.229.160.2 -p 5366 |
+| NAS推送密钥 | C:\Users\Administrator\.ssh\id_ed25519_lenscabin | 推送NAS用，配GIT_SSH_COMMAND |
+| 微信开发者工具 | D:\Program Files (x86)\Tencent\微信web开发者工具\cli.bat | 小程序上传/预览唯一通道 |
+
+### 编译命令（必须整个项目，不能只-pl单模块）
+cd D:\workspace-java\lenscabin-platform
+mvn -P prod "-Dmaven.test.skip=true" package
+- 或：$env:JAVA_HOME="D:\devtools\jdk"; $env:PATH="$env:JAVA_HOME\bin;C:\tools\apache-maven-3.9.5\bin;$env:PATH"
+- 只编译 mod-merchant 可加 -pl mod-merchant -am，但最终部署jar必须整个项目package生成
+
+### 文件写入编码铁律
+- PowerShell 修改 Java/HTML/文本：禁止 Set-Content -Encoding UTF8（会加BOM导致Java编译失败）
+- 必须用：$utf8NoBom = New-Object System.Text.UTF8Encoding($false); [System.IO.File]::WriteAllText($file, $content, $utf8NoBom)
+- 或用 Read/Edit/Write 工具直接改文件
+
+## 二、GitHub 使用方法
+
+- 仓库：https://github.com/Alan3911971/lenscabin-platform.git
+- 远程名：origin（本地还有 nas 远程，见下节）
+- 推送命令：git push origin main
+- Token 用法（GitHub 已不支持密码，必须 token）：
+  git push https://Alan3911971:TOKEN@github.com/Alan3911971/lenscabin-platform.git main
+- ⚠️ Token 明文禁止写入本文档/代码/配置（规矩），Token 值记录在 AI交接手册.md 或向用户索要
+- 已知 Token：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（已失效）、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（新，若失效找用户要）
+- GitHub 443 网络不通时：记录欠账，NAS 兜底推送，下次补推
+- 验证推送成功：git ls-remote origin main 输出的 HEAD == git rev-parse HEAD
+
+## 三、NAS 群晖对接方法
+
+- 远程地址：ssh://Alan@192.168.31.228/volume1/homes/alan/lenscabin-platform.git
+- 远程名：nas
+- 推送命令（必须配 GIT_SSH_COMMAND 指定密钥）：
+  $env:GIT_SSH_COMMAND='ssh -i C:\Users\Administrator\.ssh\id_ed25519_lenscabin -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'
+  git push nas main
+- 也可：git push ssh://192.168.31.228/volume1/homes/alan/lenscabin-platform.git main
+- NAS 是裸仓库，禁止在 NAS 上直接 checkout
+- 验证：git ls-remote nas main 的 HEAD == git rev-parse HEAD
+- 老路径参考：\\192.168.31.206\workspace-java\lenscabin-platform（旧NAS，已停用，不要再用）
+
+## 四、三个后台的模块/文件映射（换电脑必看，禁止改错）
+
+| 后台 | 角色 | 模块 | 核心Controller | 核心模板 | 登录跳转 |
+|------|------|------|---------------|----------|---------|
+| SaaS后台 | SAAS_ADMIN | mod-admin | SaasAdminController/SaasConfigController/AdminHomeController | mod-admin模板目录 | /admin/saas/factories |
+| 商家后台 | FACTORY_ADMIN | mod-merchant | MerchantAuthController/MerchantHomeController/MerchantStoreController/MerchantWarehouseController/MerchantQuotaController/MerchantPurchaseController/MerchantErpController | layout.html/merchant-board-fullscreen.html/stores.html/warehouse-outbound*.html | /merchant/board/fullscreen（数据大屏） |
+| 门店后台 | MANAGER/STAFF/OPTICIAN/GUIDE | mod-merchant | MerchantOrderController/MerchantTransferController/MerchantInboundController/MerchantOutboundController/MerchantStoreController | layout.html/fullscreen.html/transfers.html/transfer-create.html/transfer-detail.html | /merchant/stores/{id}/fullscreen（门店大屏） |
+
+- layout.html 是商家+门店共用的侧边栏模板，必须按 session.merchantRole 区分菜单
+- FACTORY_ADMIN 只能看商家菜单；门店角色只能看门店菜单
+- 商家数据大屏页面：merchant-board-fullscreen.html（/merchant/board/fullscreen）
+- 门店数据大屏页面：fullscreen.html（/merchant/stores/{id}/fullscreen）
+- 门店管理列表：stores.html（/merchant/stores）—— 商家后台创建门店后，门店账号登录进门店后台
+
+## 五、商家后台最新菜单结构（2026-09-16 定稿）
+
+侧边栏顶部：LensCabin MERCHANT（brand区，勿改）
+菜单：
+- 商家数据大屏 /merchant/board/fullscreen
+- 总仓出库 /merchant/warehouse/outbound
+- 额度管理：采购记录 /merchant/purchases、门店定价 /merchant/quota/store-pricing、门店购买 /merchant/quota/store-purchases
+- 门店采购：采购看板 /merchant/store-purchases-new、付款管理 /merchant/store-purchase-payments-new（无"新"标签）
+- 生产ERP：生产管理/工单管理/物料库存/BOM配方/看板/质检/客户管理/计件工资/数据分析/AI助手
+- 系统设置：模型充值 /merchant/recharge（原"向SaaS采购"）、员工管理/角色权限管理/门店管理/设备管理/字典配置/系统参数/监控日志
+
+已删除：控制台 dashboard 页面（登录后直接进数据大屏）
+模型充值：从额度管理移到系统设置
+"新"标签：已从采购看板/付款管理移除
+
+## 六、侧边栏样式规范（已全局修复）
+
+- 背景：#0a1628，菜单文字：#c8d6e5，悬停白字+半透明底
+- 修复位置：layout.html <head> 内联 <style>（全局生效，所有商家后台页面）
+- brand 区：LensCabin 白色 + MERCHANT 金色(#c8a96a)
+
+## 七、商家后台测试账号
+
+- 商家后台（FACTORY_ADMIN）：admin / admin123
+- 门店后台（MANAGER）：sjdz / admin321
+- 数据库：mysql localhost:3306 lenscabin_com / lenscabin_com / 3jDKD2z5Y8j6yEcS
+
+## 八、部署流程（mod-merchant 现行）
+
+1. 编译：mvn -P prod "-Dmaven.test.skip=true" package（整个项目）
+2. 停服务：ssh root@121.229.160.2 -p 5366 -i prod_deploy_key "systemctl stop lenscabin-merchant; rm -f /opt/lenscabin/mod-merchant.jar"
+3. 上传：scp -i prod_deploy_key -P 5366 mod-merchant-1.0.0-SNAPSHOT.jar root@121.229.160.2:/opt/lenscabin/mod-merchant.jar
+4. 验证完整性：ssh "unzip -t /opt/lenscabin/mod-merchant.jar" 必须 ZIP OK
+5. 启动：ssh "systemctl start lenscabin-merchant; sleep 40; systemctl is-active lenscabin-merchant" 必须 active
+6. 验证：curl http://localhost:8090/merchant/login 必须 200
+7. 演示给用户看 → 更新四文档 → 双端推送
