@@ -126,7 +126,7 @@ App({
     return !!this.globalData.userInfo;
   },
 
-  // 要求登录
+  // 要求登录：跳转到登录页，登录成功后返回当前页面
   requireLogin: function() {
     if (!this.checkLogin()) {
       wx.showModal({
@@ -135,7 +135,7 @@ App({
         confirmText: '去登录',
         success: function(res) {
           if (res.confirm) {
-            wx.switchTab({ url: '/pages/user/user' });
+            wx.navigateTo({ url: '/pages/login/login' });
           }
         }
       });
