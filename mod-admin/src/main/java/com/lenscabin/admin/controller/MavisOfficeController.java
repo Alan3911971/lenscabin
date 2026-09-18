@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * 马维斯办公室 Controller
+ * 数字员工中心 Controller
  * 9大Agent独立操作界面入口
  */
 @Controller
@@ -15,7 +15,7 @@ public class MavisOfficeController {
 
     @GetMapping
     public String home(Model model) {
-        model.addAttribute("pageTitle", "马维斯办公室");
+        model.addAttribute("pageTitle", "数字员工中心");
         return "admin/store/mavis-office";
     }
 

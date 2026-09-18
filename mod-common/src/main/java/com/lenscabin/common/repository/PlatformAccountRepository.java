@@ -7,10 +7,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PlatformAccountRepository extends JpaRepository<PlatformAccount, Long> {
-
-    List<PlatformAccount> findByStoreIdOrderByPlatformAsc(Long storeId);
-
-    List<PlatformAccount> findByStoreIdAndStatusOrderByPlatformAsc(Long storeId, String status);
-
     Optional<PlatformAccount> findByStoreIdAndPlatform(Long storeId, String platform);
+    List<PlatformAccount> findByStoreIdOrderByCreatedAtDesc(Long storeId);
+    List<PlatformAccount> findByStoreIdOrderByPlatformAsc(Long storeId);
+    List<PlatformAccount> findByStoreIdAndStatusOrderByCreatedAtDesc(Long storeId, String status);
 }

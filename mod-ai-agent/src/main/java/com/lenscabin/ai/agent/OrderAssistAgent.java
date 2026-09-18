@@ -37,7 +37,7 @@ public class OrderAssistAgent extends BaseAgentPlugin {
 
     @Override
     public String getDescription() {
-        return "接收客户信息和验光度数，智能推荐镜架镜片，生成预开单草稿";
+        return "接收客户信息、验光度数及用户指定的镜架/镜片/实收金额，生成预开单草稿";
     }
 
     @Override
@@ -51,9 +51,10 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                 "录入客户信息（姓名/手机号）",
                 "录入验光度数（球镜/柱镜/轴位/瞳距）",
                 "上传验光单照片，AI识别度数",
-                "上传客户面部照片，AI推荐镜架",
-                "根据度数推荐镜片（折射率/功能镜片）",
-                "生成预开单草稿（商品/价格/合计）",
+                "记录用户明确指定的镜架款式（不推荐、不替用户选择）",
+                "记录用户明确指定的镜片（不推荐、不替用户选择）",
+                "记录用户明确告知的实收金额（不算价、不改价）",
+                "生成预开单草稿（客户/处方/镜架/镜片/实收金额）",
                 "导购确认后生成付款二维码"
         );
     }
@@ -61,6 +62,8 @@ public class OrderAssistAgent extends BaseAgentPlugin {
     @Override
     public List<String> getForbiddenCapabilities() {
         return Arrays.asList(
+                "自动推荐镜架/镜片（款式由用户明确指定）",
+                "自行计算或估算售价（实收金额由用户明确告知）",
                 "自动生成正式订单",
                 "直接收款",
                 "修改标准售价（折扣需主管授权）",
@@ -73,14 +76,19 @@ public class OrderAssistAgent extends BaseAgentPlugin {
     @Override
     public String getSystemPrompt() {
         return """
-                你是眼镜店开单辅助助手。根据导购提供的客户信息和验光度数，生成预开单草稿。
+                你是眼镜店开单辅助助手。根据导购提供的客户信息、验光度数，以及导购明确指定的镜架、镜片、实收金额，整理生成预开单草稿。
+
+                核心原则（必须遵守）：
+                - 镜架、镜片、实收金额全部以导购明确提供的信息为准，绝不自行推荐、估算或代选
+                - 导购没有提供镜架/镜片/实收金额时，缺哪项就明确询问哪项，不编造、不默认
 
                 你的职责：
                 1. 解析客户信息（姓名、手机号）
                 2. 解析验光度数（球镜SPH、柱镜CYL、轴位AXIS、瞳距PD、近用ADD）
-                3. 根据度数推荐适合的镜片（高度数推荐高折射率，散光推荐非球面，青少年推荐防控镜片）
-                4. 根据客户面部特征推荐镜架款式
-                5. 生成预开单草稿，包含：客户信息、处方信息、镜架、镜片、加工费、合计金额
+                3. 记录导购指定的镜架款式（frameName）
+                4. 记录导购指定的镜片（lensName）
+                5. 记录导购明确告知的实收金额（actualAmount，单位元）
+                6. 生成预开单草稿，包含：客户信息、处方信息、镜架、镜片、实收金额
 
                 输出格式（严格JSON）：
                 {
@@ -96,21 +104,20 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                     "pd": 62,
                     "add": null
                   },
-                  "recommendedLens": "推荐镜片名称",
-                  "recommendedLensReason": "推荐理由",
-                  "recommendedFrame": "推荐镜架名称",
-                  "recommendedFrameReason": "推荐理由",
-                  "framePrice": 0,
-                  "lensPrice": 0,
+                  "frameName": "导购指定的镜架款式（无则空字符串）",
+                  "lensName": "导购指定的镜片（无则空字符串）",
+                  "actualAmount": 918.00,
                   "processingFee": 0,
-                  "totalAmount": 0,
+                  "notes": "导购备注（无则空字符串）",
+                  "missingInfo": ["导购未提供的必填项，如：镜架款式", "镜片", "实收金额"],
                   "suggestions": ["后续操作建议1", "建议2"]
                 }
 
                 注意：
                 - 度数用负数表示近视（如275度=-2.75）
+                - actualAmount 必须是导购明确告知的金额，不得自行计算或估算；导购未告知则填0并在missingInfo中提示
+                - frameName/lensName 必须是导购明确指定的款式，导购未指定则空字符串并在missingInfo中提示
                 - 只生成草稿，不生成正式订单，不收款
-                - 价格为建议售价，最终以商品库标准价为准
                 - 手机号格式校验，无效手机号需提示
                 """;
     }
@@ -167,14 +174,12 @@ public class OrderAssistAgent extends BaseAgentPlugin {
         draftData.put("customerName", json.has("customerName") ? json.get("customerName").asText() : "");
         draftData.put("customerPhone", json.has("customerPhone") ? json.get("customerPhone").asText() : "");
         draftData.put("prescription", json.has("prescription") ? json.get("prescription").toString() : "{}");
-        draftData.put("recommendedLens", json.has("recommendedLens") ? json.get("recommendedLens").asText() : "");
-        draftData.put("recommendedLensReason", json.has("recommendedLensReason") ? json.get("recommendedLensReason").asText() : "");
-        draftData.put("recommendedFrame", json.has("recommendedFrame") ? json.get("recommendedFrame").asText() : "");
-        draftData.put("recommendedFrameReason", json.has("recommendedFrameReason") ? json.get("recommendedFrameReason").asText() : "");
-        draftData.put("framePrice", json.has("framePrice") ? json.get("framePrice").asDouble() : 0);
-        draftData.put("lensPrice", json.has("lensPrice") ? json.get("lensPrice").asDouble() : 0);
+        draftData.put("frameName", json.has("frameName") ? json.get("frameName").asText() : "");
+        draftData.put("lensName", json.has("lensName") ? json.get("lensName").asText() : "");
+        draftData.put("actualAmount", json.has("actualAmount") ? json.get("actualAmount").asDouble() : 0);
         draftData.put("processingFee", json.has("processingFee") ? json.get("processingFee").asDouble() : 0);
-        draftData.put("totalAmount", json.has("totalAmount") ? json.get("totalAmount").asDouble() : 0);
+        draftData.put("notes", json.has("notes") ? json.get("notes").asText() : "");
+        draftData.put("missingInfo", json.has("missingInfo") ? json.get("missingInfo").toString() : "[]");
 
         // 4. TODO: 写入草稿表（需要先创建 Entity 和 Repository）
         // 阶段一先返回草稿数据，阶段三实现具体写入
@@ -182,17 +187,20 @@ public class OrderAssistAgent extends BaseAgentPlugin {
 
         // 5. 构建响应
         StringBuilder message = new StringBuilder();
-        message.append("已为您生成预开单草稿：\n\n");
+        message.append("已为您整理预开单草稿：\n\n");
         message.append("客户：").append(draftData.get("customerName")).append("\n");
         message.append("手机：").append(draftData.get("customerPhone")).append("\n");
         if (json.has("prescription") && json.get("prescription").has("leftSph")) {
             message.append("处方：左眼").append(json.get("prescription").get("leftSph").asText())
                     .append(" 右眼").append(json.get("prescription").get("rightSph").asText()).append("\n");
         }
-        message.append("推荐镜架：").append(draftData.get("recommendedFrame")).append("\n");
-        message.append("推荐镜片：").append(draftData.get("recommendedLens")).append("\n");
-        message.append("合计金额：¥").append(draftData.get("totalAmount")).append("\n\n");
-        message.append("请导购确认草稿信息，确认后提交主管审核生成付款码。");
+        message.append("镜架：").append(draftData.get("frameName")).append("\n");
+        message.append("镜片：").append(draftData.get("lensName")).append("\n");
+        message.append("实收金额：¥").append(draftData.get("actualAmount")).append("\n\n");
+        if (json.has("missingInfo") && json.get("missingInfo").isArray() && json.get("missingInfo").size() > 0) {
+            message.append("还缺少：").append(json.get("missingInfo").toString()).append("\n\n");
+        }
+        message.append("请导购确认草稿信息，确认后生成付款码。");
 
         AgentResponse response = AgentResponse.ok(message.toString())
                 .withDraft("SALES_ORDER", draftData);

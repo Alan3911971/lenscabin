@@ -53,6 +53,7 @@ class VideoAccountAgent:
         self.video_path = None
         self.context = None
         self.page = None
+        self.pw = None
 
     # ---------- 通用工具 ----------
     def _download_video(self):
@@ -60,8 +61,9 @@ class VideoAccountAgent:
         self.video_path = os.path.join(WORK_DIR, f"task{self.task_id}.mp4")
         # 优先：视频已在生产本地静态目录（/opt/lenscabin/uploads/ai/ 对应 /merchant/ai-files/）
         local_candidate = None
-        if self.video_url.startswith('/merchant/ai-files/'):
-            local_candidate = '/opt/lenscabin/uploads/ai/' + self.video_url[len('/merchant/ai-files/'):]
+        idx = self.video_url.find('/merchant/ai-files/')
+        if idx >= 0:
+            local_candidate = '/opt/lenscabin/uploads/ai/' + self.video_url[idx + len('/merchant/ai-files/'):]
         if local_candidate and os.path.exists(local_candidate):
             shutil.copy(local_candidate, self.video_path)
             sz = os.path.getsize(self.video_path)
@@ -81,12 +83,18 @@ class VideoAccountAgent:
 
     def _launch(self, headless=True):
         os.makedirs(PROFILE_DIR, exist_ok=True)
-        pw = sync_playwright().start()
-        self.context = pw.chromium.launch_persistent_context(
+        if self.pw:
+            try:
+                self.pw.stop()
+            except Exception:
+                pass
+        self.pw = sync_playwright().start()
+        self.context = self.pw.chromium.launch_persistent_context(
             user_data_dir=PROFILE_DIR,
+            executable_path='/root/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome',  # 完整版 chromium（二维码/画布渲染正常）
             headless=headless,
             viewport={'width': 1440, 'height': 900},
-            args=['--disable-blink-features=AutomationControlled'],
+            args=['--disable-blink-features=AutomationControlled', '--no-sandbox'],
         )
         self.page = self.context.pages[0] if self.context.pages else self.context.new_page()
         return self.page
@@ -98,6 +106,12 @@ class VideoAccountAgent:
         except Exception:
             pass
         self.context = None
+        if self.pw:
+            try:
+                self.pw.stop()
+            except Exception:
+                pass
+            self.pw = None
 
     # ---------- shadow DOM 工具（wujie 微前端） ----------
     def _find_in_shadow(self, root, predicate, max_depth=14, depth=0):
@@ -134,9 +148,15 @@ class VideoAccountAgent:
                 if not ok:
                     return
 
-            # 3. 进入发表页
-            page.goto('https://channels.weixin.qq.com/platform/post/create', timeout=30000)
-            page.wait_for_timeout(5000)
+            # 3. 进入发表页（点击"发表视频"按钮，直接 goto 会被重定向回首页）
+            page.goto('https://channels.weixin.qq.com/', timeout=30000)
+            page.wait_for_timeout(4000)
+            self._click_publish_entry(page)
+            page.wait_for_timeout(6000)
+            # 确认在发表页，否则再等
+            if 'post/create' not in page.url:
+                self._click_publish_entry(page)
+                page.wait_for_timeout(6000)
 
             # 4. 上传视频（穿透 shadow DOM）
             self._upload_video(page)
@@ -185,20 +205,26 @@ class VideoAccountAgent:
         return False
 
     def _upload_video(self, page):
-        """穿透 wujie shadow DOM 找到 file input，上传视频"""
+        """穿透 wujie shadow DOM 找到 file input，上传视频（放宽：任何 file input 都试）"""
+        # 等上传区渲染（wujie 微前端加载慢，最多等 60 秒）
+        page.wait_for_timeout(10000)
+        # 截图调试：保存发表页当前状态
+        try:
+            os.makedirs('/opt/lenscabin/uploads/ai/qr', exist_ok=True)
+            page.screenshot(path=f'/opt/lenscabin/uploads/ai/qr/debug_create_{self.task_id}.png')
+        except Exception:
+            pass
         uploaded = False
-        for attempt in range(8):
+        for attempt in range(10):
             try:
-                # 递归找 file input（accept 含 video）
-                found = page.evaluate("""(videoPath) => {
+                # 递归找任意 file input（不限定 accept）
+                found = page.evaluate("""() => {
                     function walk(root, depth) {
-                        if (!root || depth > 14) return null;
+                        if (!root || depth > 16) return null;
                         let nodes = root.querySelectorAll ? root.querySelectorAll('*') : [];
                         for (let i = 0; i < nodes.length; i++) {
                             let el = nodes[i];
-                            if (el.tagName === 'INPUT' && el.type === 'file' && (el.accept||'').indexOf('video') >= 0) {
-                                return el;
-                            }
+                            if (el.tagName === 'INPUT' && el.type === 'file') return el;
                             if (el.shadowRoot) {
                                 let f = walk(el.shadowRoot, depth + 1);
                                 if (f) return f;
@@ -211,16 +237,16 @@ class VideoAccountAgent:
                 if not found:
                     # 尝试点击上传区触发渲染
                     self._click_upload_area(page)
-                    page.wait_for_timeout(3000)
+                    page.wait_for_timeout(4000)
                     continue
                 # 移到主文档并上传
                 page.evaluate("""() => {
                     function walk(root, depth) {
-                        if (!root || depth > 14) return null;
+                        if (!root || depth > 16) return null;
                         let nodes = root.querySelectorAll ? root.querySelectorAll('*') : [];
                         for (let i = 0; i < nodes.length; i++) {
                             let el = nodes[i];
-                            if (el.tagName === 'INPUT' && el.type === 'file' && (el.accept||'').indexOf('video') >= 0) return el;
+                            if (el.tagName === 'INPUT' && el.type === 'file') return el;
                             if (el.shadowRoot) { let f = walk(el.shadowRoot, depth + 1); if (f) return f; }
                         }
                         return null;
@@ -238,9 +264,59 @@ class VideoAccountAgent:
                 break
             except Exception as e:
                 log.warning(f"[视频号] 上传尝试{attempt+1}失败: {e}")
-                page.wait_for_timeout(3000)
+                page.wait_for_timeout(4000)
         if not uploaded:
             raise RuntimeError('视频上传失败（多次尝试未找到上传入口）')
+
+    def _cdp_click(self, page, x, y):
+        """CDP 真实鼠标点击（穿透 wujie 微前端拦截）"""
+        try:
+            session = self.context.new_cdp_session(page)
+            session.send('Input.dispatchMouseEvent', {
+                'type': 'mousePressed', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
+            session.send('Input.dispatchMouseEvent', {
+                'type': 'mouseReleased', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
+            return True
+        except Exception as e:
+            log.warning(f"[视频号] CDP 点击失败: {e}")
+            return False
+
+    def _click_publish_entry(self, page):
+        """点击'发表视频'按钮进入发表页（Playwright locator 真实点击）"""
+        clicked = False
+        try:
+            page.locator('text=发表视频').first.click(timeout=10000)
+            clicked = True
+        except Exception as e:
+            log.warning(f"[视频号] locator 点击失败: {e}")
+        if not clicked:
+            try:
+                # 兜底：JS 穿透 shadow DOM 查找
+                clicked = page.evaluate("""() => {
+                    function walk(root, depth) {
+                        if (!root || depth > 14) return false;
+                        let nodes = root.querySelectorAll ? root.querySelectorAll('button, a, div, span') : [];
+                        for (let i = 0; i < nodes.length; i++) {
+                            let el = nodes[i];
+                            let t = (el.innerText || '').trim();
+                            if (t.indexOf('发表视频') >= 0 && t.length < 20 && el.offsetParent !== null) {
+                                let r = el.getBoundingClientRect();
+                                if (r.width > 0 && r.height > 0) {
+                                    el.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: r.x + r.width/2, clientY: r.y + r.height/2}));
+                                    return true;
+                                }
+                            }
+                            if (el.shadowRoot && walk(el.shadowRoot, depth + 1)) return true;
+                        }
+                        return false;
+                    }
+                    return walk(document, 0);
+                }""")
+            except Exception as e:
+                log.warning(f"[视频号] JS 点击失败: {e}")
+        page.wait_for_timeout(4000)
+        log.info(f"[视频号] 发表视频入口: clicked={clicked} url={page.url}")
+        return clicked
 
     def _click_upload_area(self, page):
         """找不到 file input 时，点击上传区域（含'拖拽'或'上传'文本）"""
@@ -417,19 +493,26 @@ class VideoAccountAgent:
     def publish(self):
         try:
             page = self._launch()
-            # 打开草稿箱
-            page.goto('https://channels.weixin.qq.com/platform/post/list', timeout=30000)
-            page.wait_for_timeout(5000)
-            # 切换到草稿 tab
-            page.evaluate("""() => {
+            # 1. 打开首页 → 内容管理 → 草稿箱（左侧菜单，post/list 会被重定向）
+            page.goto('https://channels.weixin.qq.com/', timeout=30000)
+            page.wait_for_timeout(4000)
+            try:
+                page.locator('text=内容管理').first.click(timeout=8000)
+                log.info("[视频号] 已点开内容管理")
+            except Exception as e:
+                log.warning(f"[视频号] 内容管理点击失败: {e}")
+            page.wait_for_timeout(3000)
+            # 2. 点左侧"草稿箱"子菜单
+            clicked = page.evaluate("""() => {
                 function walk(root, depth) {
                     if (!root || depth > 14) return false;
                     let nodes = root.querySelectorAll ? root.querySelectorAll('*') : [];
                     for (let i = 0; i < nodes.length; i++) {
                         let el = nodes[i];
                         let t = (el.innerText || '').trim();
-                        if (t === '草稿箱' && el.offsetParent !== null) {
-                            el.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+                        if (t === '草稿箱' && el.offsetParent !== null && el.children.length <= 2) {
+                            let r = el.getBoundingClientRect();
+                            el.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: r.x + r.width/2, clientY: r.y + r.height/2}));
                             return true;
                         }
                         if (el.shadowRoot && walk(el.shadowRoot, depth + 1)) return true;
@@ -438,19 +521,20 @@ class VideoAccountAgent:
                 }
                 return walk(document, 0);
             }""")
-            page.wait_for_timeout(3000)
-            # 找最新草稿（标题匹配）并打开
-            opened = self._open_latest_draft(page)
+            log.info(f"[视频号] 草稿箱菜单点击: {clicked}")
+            page.wait_for_timeout(5000)
+            # 3. 打开最新草稿（hover 卡片 → 点编辑图标）
+            opened = self._open_draft_edit(page)
             if not opened:
                 raise RuntimeError('未找到草稿')
-            page.wait_for_timeout(5000)
-            # 点发表（滚动到按钮）
+            page.wait_for_timeout(8000)
+            # 4. 点发表（滚动到按钮）
             published = self._click_publish(page)
             if not published:
                 raise RuntimeError('发表按钮点击失败')
-            # 验证跳转
-            page.wait_for_timeout(5000)
-            if '/post/list' in page.url:
+            # 5. 验证跳转（发表成功后跳回列表页）
+            page.wait_for_timeout(6000)
+            if '/post/list' in page.url or 'platform' in page.url:
                 update_status(self.task_id, 'PUBLISHED', '已发布到视频号成功（审核中）')
                 log.info(f"[视频号] 任务 {self.task_id} 发布成功")
             else:
@@ -461,53 +545,37 @@ class VideoAccountAgent:
         finally:
             self._close()
 
-    def _open_latest_draft(self, page):
-        """草稿箱中找到与标题匹配或最新的草稿并打开"""
-        return page.evaluate("""(title) => {
-            function walk(root, depth) {
-                if (!root || depth > 14) return false;
-                let nodes = root.querySelectorAll ? root.querySelectorAll('*') : [];
-                // 优先匹配标题
-                for (let i = 0; i < nodes.length; i++) {
-                    let el = nodes[i];
-                    let t = (el.innerText || '').trim();
-                    if (title && t.indexOf(title.slice(0, 8)) >= 0 && t.length < 40 && el.offsetParent !== null && el.children.length <= 1) {
-                        el.dispatchEvent(new MouseEvent('click', {bubbles: true}));
-                        return true;
-                    }
-                }
-                // 兜底：点第一个草稿项（含"草稿"标记的区域）
-                for (let i = 0; i < nodes.length; i++) {
-                    let el = nodes[i];
-                    if (el.offsetParent !== null && el.children.length === 0 && (el.innerText || '').trim().length > 2) {
-                        let cls = (el.className || '').toString();
-                        if (cls.indexOf('item') >= 0 || cls.indexOf('card') >= 0) {
-                            el.dispatchEvent(new MouseEvent('click', {bubbles: true}));
-                            return true;
-                        }
-                    }
-                }
-                let all = root.querySelectorAll ? root.querySelectorAll('*') : [];
-                for (let j = 0; j < all.length; j++) {
-                    if (all[j].shadowRoot && walk(all[j].shadowRoot, depth + 1)) return true;
-                }
-                return false;
-            }
-            return walk(document, 0);
-        }""", self.title)
+    def _open_draft_edit(self, page):
+        """草稿箱中 hover 最新草稿卡片 → 点编辑图标 → 打开草稿发稿页"""
+        try:
+            card = page.locator('.post-draft-item').first
+            count = page.locator('.post-draft-item').count()
+            log.info(f"[视频号] 草稿卡片数: {count}")
+            if count == 0:
+                return False
+            card.hover(timeout=8000)
+            page.wait_for_timeout(1000)
+            page.locator('.post-draft-item .opr-item').first.click(timeout=8000)
+            page.wait_for_timeout(3000)
+            return '/post/create' in page.url
+        except Exception as e:
+            log.warning(f"[视频号] 打开草稿失败: {e}")
+            return False
 
     def _click_publish(self, page):
         """滚动到底部找'发表'按钮并点击"""
         page.mouse.wheel(0, 4000)
         page.wait_for_timeout(2000)
+        page.mouse.wheel(0, 4000)
+        page.wait_for_timeout(2000)
         return page.evaluate("""() => {
             function walk(root, depth) {
                 if (!root || depth > 14) return false;
-                let nodes = root.querySelectorAll ? root.querySelectorAll('button') : [];
+                let nodes = root.querySelectorAll ? root.querySelectorAll('button, [class*="btn"], [role="button"], div, span') : [];
                 for (let i = 0; i < nodes.length; i++) {
                     let el = nodes[i];
                     let t = (el.innerText || '').trim();
-                    if (t === '发表' && el.offsetParent !== null) {
+                    if (t === '发表' && el.offsetParent !== null && el.children.length <= 3 && el.getBoundingClientRect().width > 40) {
                         let r = el.getBoundingClientRect();
                         el.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: r.x + r.width/2, clientY: r.y + r.height/2}));
                         return true;

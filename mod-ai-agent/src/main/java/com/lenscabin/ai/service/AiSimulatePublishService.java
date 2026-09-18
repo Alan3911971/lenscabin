@@ -2,12 +2,16 @@ package com.lenscabin.ai.service;
 
 import com.lenscabin.common.entity.AiPublishTask;
 import com.lenscabin.common.entity.ContentPipeline;
+import com.lenscabin.common.entity.PlatformAccount;
 import com.lenscabin.common.repository.AiPublishTaskRepository;
+import com.lenscabin.common.repository.PlatformAccountRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -15,6 +19,7 @@ import java.util.regex.Pattern;
 /**
  * 模拟人工发布任务服务（agent 浏览器自动执行发布，后台记录任务状态流转）
  * 状态机：PENDING待执行 → UPLOADED已上传/FAILED失败 → AWAIT_CONFIRM待确认发布 → PUBLISHED已发布
+ * 发布前置检测：只对已在数字员工中心绑定账号的平台执行发布
  */
 @Slf4j
 @Service
@@ -23,13 +28,31 @@ public class AiSimulatePublishService {
     @Autowired
     private AiPublishTaskRepository taskRepository;
 
-    /** 支持的平台 */
-    public static final List<String> SUPPORTED_PLATFORMS = List.of("抖音", "快手", "小红书", "哔哩哔哩", "头条号", "视频号");
+    @Autowired
+    private PlatformAccountRepository platformAccountRepo;
 
-    /** 从流水线创建模拟发布任务（防重复：同视频同平台已发布或存在进行中任务时拒绝） */
+    /** 支持的平台（中文名 -> 平台编码） */
+    public static final Map<String, String> PLATFORM_CODE = new LinkedHashMap<>() {{
+        put("抖音", "DOUYIN");
+        put("快手", "KUAISHOU");
+        put("小红书", "XIAOHONGSHU");
+        put("哔哩哔哩", "BILIBILI");
+        put("头条号", "TOUTIAO");
+        put("视频号", "CHANNELS");
+    }};
+    public static final List<String> SUPPORTED_PLATFORMS = List.copyOf(PLATFORM_CODE.keySet());
+
+    /** 从流水线创建模拟发布任务（防重复：同视频同平台已发布或存在进行中任务时拒绝；未绑定账号平台拒绝） */
     public AiPublishTask createTask(ContentPipeline pipeline, String platform) {
         if (!SUPPORTED_PLATFORMS.contains(platform)) {
             throw new IllegalArgumentException("不支持的平台: " + platform);
+        }
+        // 平台账号绑定检测：先检测哪些能发，未绑定账号的平台直接拒绝（只发能发的）
+        String code = PLATFORM_CODE.get(platform);
+        Optional<PlatformAccount> bound = platformAccountRepo
+                .findByStoreIdAndPlatform(pipeline.getStoreId(), code);
+        if (bound.isEmpty() || !"ACTIVE".equals(bound.get().getStatus())) {
+            throw new IllegalArgumentException("「" + platform + "」账号未绑定，请先在数字员工中心 → 平台账号绑定 中绑定后发布");
         }
         if (pipeline.getVideoUrl() == null || pipeline.getVideoUrl().isEmpty()) {
             throw new IllegalArgumentException("任务尚未生成视频，无法发布");

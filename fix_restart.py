@@ -1,69 +1,55 @@
-#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""排查并修复 site-api 端口占用 + 重启 merchant"""
-import paramiko, time, sys
+"""收尾：修复 site-api 端口占用并启动；确认 admin 状态"""
+import paramiko, time
+ssh = paramiko.SSHClient()
+ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+ssh.connect("121.229.160.2", port=5366, username="root", key_filename=r"C:\Users\Administrator\.ssh\lenscabin_5366_key", timeout=30)
 
-HOST = "121.229.160.2"; PORT = 5366; USER = "root"
-KEY = r"C:\Users\Administrator\.ssh\lenscabin_5366_key"
+def run(cmd, wait=60):
+    i,o,e = ssh.exec_command(cmd, timeout=wait)
+    try:
+        out = o.read().decode("utf-8","replace")
+        err = e.read().decode("utf-8","replace")
+    except Exception as ex:
+        out, err = str(ex), ""
+    return out.strip(), err.strip()
 
-def main():
-    ssh = paramiko.SSHClient()
-    ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    ssh.connect(HOST, PORT, USER, key_filename=KEY, timeout=30)
+# 1. 强杀占用 8081 的进程
+print("== 8081 占用进程 ==")
+out,_ = run("ss -tlnp | grep 8081; ps -ef | grep mod-site-api | grep -v grep")
+print(out)
+out,_ = run("pkill -9 -f 'mod-site-api.jar'; sleep 2; ps -ef | grep mod-site-api | grep -v grep; echo cleaned")
+print(out)
 
-    def run(cmd, t=60):
-        print(">>", cmd[:200])
-        stdin, stdout, stderr = ssh.exec_command(cmd, timeout=t)
-        stdin.close()
-        out = stdout.read().decode("utf-8", "replace")
-        err = stderr.read().decode("utf-8", "replace")
-        if out.strip(): print(out.strip()[-2500:])
-        if err.strip(): print("ERR:", err.strip()[-1500:])
-        return out
+# 2. 启动 mod-site-api
+cmd = ("cd /opt/lenscabin && setsid nohup java -jar mod-site-api.jar "
+       "--spring.profiles.active=prod "
+       "--spring.config.additional-location=file:/opt/lenscabin/config/application-prod.yml "
+       ">> logs/api.log 2>&1 < /dev/null & disown; echo api_started")
+out,_ = run(cmd)
+print("api start:", out)
+time.sleep(12)
+out,_ = run("ss -tlnp | grep 8081 | head -2; echo ---; tail -8 /opt/lenscabin/logs/api.log")
+print("api status:\n", out)
 
-    def start_bg(cmd):
-        full = f"sh -c '{cmd} >/dev/null 2>&1 &' ; echo __STARTED__"
-        stdin, stdout, stderr = ssh.exec_command(full, timeout=30)
-        stdin.close()
-        try:
-            out = stdout.read().decode("utf-8", "replace")
-            print("out:", out.strip()[-300:])
-        except Exception as e:
-            print("read-warn:", e)
-
-    print("=== 1. 完整进程信息 ===")
-    run("ps -ef | grep -E 'java' | grep -v grep | cut -c1-200")
-
-    print("=== 2. 8081 端口监听者 ===")
-    run("ss -tlnp | grep -E '8081|8089|8090'")
-
-    print("=== 3. 杀旧 site-api(/www/wwwroot 3784078) 与可能残留的 3817706 ===")
-    run("pkill -f '/www/wwwroot.*mod-site-api' || true; pkill -f 'java -jar mod-site-api.jar' || true")
-    time.sleep(4)
-
-    print("=== 4. 重启 /opt/lenscabin/mod-site-api.jar ===")
-    start_bg("cd /opt/lenscabin && setsid nohup java -jar mod-site-api.jar --spring.profiles.active=prod --spring.config.additional-location=file:/opt/lenscabin/config/application-prod.yml >> logs/api.log 2>&1 < /dev/null")
-
-    print("=== 5. 杀旧 merchant(3808771) ===")
-    run("pkill -f 'java -jar mod-merchant.jar' || true")
-    time.sleep(3)
-
-    print("=== 6. 重启 mod-merchant ===")
-    start_bg("cd /opt/lenscabin && setsid nohup java -jar mod-merchant.jar --spring.profiles.active=prod --spring.config.additional-location=file:/opt/lenscabin/config/application-factory-prod.yml >> logs/merchant.log 2>&1 < /dev/null")
-
-    print("=== 7. 等待 50s ===")
-    time.sleep(50)
-
-    print("=== 8. 进程 + 端口 + 健康 ===")
-    run("ps -ef | grep -E 'java -jar mod-(site-api|admin|merchant)' | grep -v grep | awk '{print $2, $NF}' | cut -c1-120")
-    run("ss -tlnp | grep -E '8081|8089|8090'")
-    run("curl -s -m 5 http://localhost:8081/api/v1/health || echo api-down")
-    run("curl -s -m 5 -o /dev/null -w 'admin:%{http_code}\\n' http://localhost:8089/admin/login")
-    run("curl -s -m 5 -o /dev/null -w 'merchant:%{http_code}\\n' http://localhost:8090/merchant/login")
-    run("for m in api merchant; do echo \"-- $m --\"; tail -4 /opt/lenscabin/logs/$m.log 2>/dev/null; done")
-
-    ssh.close()
-    print("=== DONE ===")
-
-if __name__ == "__main__":
-    main()
+# 3. mod-admin 状态
+print("== admin ==")
+out,_ = run("ps -ef | grep mod-admin | grep -v grep | head -2; ss -tlnp | grep 8089 | head -2")
+print(out)
+out,_ = run("tail -8 /opt/lenscabin/logs/admin.log")
+print("admin log:\n", out)
+if "8089" not in out and "8089" not in (lambda s: s)(out):
+    # 8089 可能没起来，检查并启动
+    out,_ = run("ss -tlnp | grep 8089")
+    if not out.strip():
+        cmd = ("cd /opt/lenscabin && setsid nohup java -jar mod-admin.jar "
+               "--spring.profiles.active=prod "
+               "--spring.config.additional-location=file:/opt/lenscabin/config/application-admin-prod.yml "
+               ">> logs/admin.log 2>&1 < /dev/null & disown; echo admin_started")
+        out,_ = run(cmd)
+        print("admin start:", out)
+        time.sleep(12)
+        out,_ = run("ss -tlnp | grep 8089 | head -2; echo ---; tail -6 /opt/lenscabin/logs/admin.log")
+        print("admin status:\n", out)
+ssh.close()
+print("DONE")

@@ -173,4 +173,79 @@ git push https://Alan3911971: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@github.com
 7. 开工：查编译锁/任务板 → 开发 → 测试给用户看 → 四文档更新 → git 双备份 → 报告
 
 ---
+## 十、AI 内容生产与平台发布体系（2026-09-18 最新，商家后台）
+
+### 10.1 商家后台 AI 体系总览
+```
+商家后台（sj.lenscabin.com/merchant/）
+├── AI 工作台        /merchant/ai/workbench      （50 个营销技能按领域分类）
+├── 内容生产流水线    /merchant/ai/pipeline       （选题→标题→正文→视频脚本→发布优化 5 步）
+├── 数字员工中心      /merchant/agent-workbench   （Agent 工作台）
+├── 平台账号绑定      /merchant/platform-accounts （6 大平台扫码绑定 + 登录态管理）
+├── 员工微信绑定      /merchant/wx-binding        （公众号承载，员工微信下单）
+└── 门店后台          /merchant/stores/1/fullscreen（全渠道运营控制大屏等）
+```
+
+### 10.2 平台账号扫码绑定（蚂蚁小二式）
+- **页面**：`/merchant/platform-accounts`；6 平台：抖音/快手/小红书/哔哩哔哩/头条号/视频号
+- **绑定原理**：`scan_bind.py`（Playwright headless 打开各平台创作者登录页 → 截图二维码 → 轮询检测登录 → 存登录态到 profiles/{平台}.json → 调 Java API 写库）
+- **服务端目录**：`/opt/lenscabin-ai-publisher/`（scan_bind.py、main.py 发布执行器、agents/、profiles/、db.py、login_guard.py）
+- **Java 接口**（MerchantPlatformAccountController）：
+  - `POST /merchant/api/platform-accounts/scan-start`（platform=编码，nohup 启动 Python）
+  - `GET /merchant/api/platform-accounts/scan-status?platform=编码`
+  - `POST /merchant/api/platform-accounts/bind-scan`（扫码成功回调写库，已被登录拦截器放行）
+  - `POST /merchant/api/platform-accounts/heartbeat`（发布执行器调用，刷新 last_active_at）
+  - `GET /merchant/api/platform-accounts/available`（返回 available/missing/expired 三组）
+- **平台编码**：DOUYIN=抖音、KUAISHOU=快手、XIAOHONGSHU=小红书、BILIBILI=哔哩哔哩、TOUTIAO=头条号、CHANNELS=视频号
+- **登录态保鲜**：`lc_platform_account.last_active_at`，7 天未运行自动标记过期（LOGIN_TTL_DAYS=7），发布前先检测可用平台
+- **二维码访问**：`/merchant/ai-files/qr/scan_{名}.png`（中文名自动 URL 编码；资源目录映射 file:/opt/lenscabin/uploads/ai/）
+
+### 10.3 AI 内容生产流水线
+- **页面**：`/merchant/ai/pipeline`；任务表：`lc_ai_publish_task`（或 lc_ai_task，以代码为准）
+- **两种模式**：分步审核（每步人工审）/ 最后审核（全自动 5 步，最后统一审核发布）
+- **5 步**：选题策划 → 标题生成 → 正文创作 → 视频脚本 → 发布优化；跑完自动生成视频
+- **关键 API**（ContentPipelineController，前缀 /merchant/api/ai/pipeline）：
+  - create / {taskId}/start / {taskId}/next / {taskId}/approve / {taskId}/reject / {taskId}/select（选题）/ {taskId}/video-status / {taskId}/video-retry / {taskId}/publish / {taskId}/publish-kit / {taskId}/simulate-publish / {taskId}/simulate-tasks
+- **UI 版式（2026-09-18 改版）**：详情页 = 左侧竖排步骤导航（✓完成/▶生成中/待审核/待执行）+ 右侧内容面板；任务列表带进度条（x/5）
+- **AI 调用链**：ContentPipelineService.callAgent → OmniRoute（high-availability）→ 失败 3 次重试，返回空则任务失败
+
+### 10.4 视频生成（Seedance 2.0 带声音）
+- **配置**（lc_saas_config）：`ai.video.model = doubao-seedance-2-0-260128`（**必须 2.0 才有声音**，1.0 pro 不支持音频）、`ai.video.api_url = https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks`、`ai.video.api_key = ark-ec7a427b-0f33-44a9-ac13-610e114b6cfc-f97f6`
+- **方舟异步任务**：POST tasks（body 含 generate_audio:true）→ 轮询 GET tasks/{id} → succeeded 取 content.video_url → 转存 /opt/lenscabin/uploads/ai/videos/{storeId}/{yyyyMMdd}/ → /merchant/ai-files/videos/...
+- **账号可用模型**（/api/v3/models 实测）：doubao-seedance-2-0-260128 / 2-0-fast-260128 / 2-5-260628 支持音频；1-0-pro-250528 不支持音频；1-5-pro-251215 已 Retiring
+- **模型名必须带版本号后缀**（如 2-0-260128），否则 404
+
+### 10.5 发布执行器（模拟人工发布）
+- **目录**：/opt/lenscabin-ai-publisher/main.py；各平台 Agent 在 agents/（video_account.py 视频号已可用，其余平台 _PendingAgent 待补全）
+- **发布流程**：创建 simulate-publish 任务 → Agent 打开平台发布页 → 上传视频 → 填标题文案 → 停在发布前等人工确认（AWAIT_CONFIRM）→ 确认后发布
+- **登录态判断**：先检测浏览器登录态，未登录自动 SKIPPED；已登录（profiles/{平台}.json）直接复用
+- **心跳**：每任务 heartbeat 刷新 last_active_at
+
+### 10.6 OmniRoute 网关（SaaS 模型聚合层）
+- **配置**：`ai.omniroute.api_url = http://lingdie.com:20128/v1/chat/completions`、`ai.omniroute.model = high-availability`、`ai.omniroute.api_key = sk-d57065a6f41ca163-3c5bc7-a476a3b5`
+- **用途**：AI 工作台 50 技能 + 流水线 5 步的文本生成统一走 OmniRoute（高可用路由多模型，实测路由到 MiniMax-M2.7 等）
+- **⚠️ 网关不稳定历史**：2026-09-18 曾"搞坏恢复中"，期间流水线 AI 调用返回空导致任务失败；恢复后正常。遇到"AI模型返回为空"先测网关：`curl -X POST http://lingdie.com:20128/v1/chat/completions -H 'Authorization: Bearer sk-...' -d '{"model":"high-availability","messages":[{"role":"user","content":"hi"}]}'`
+- **API Key 源头**：NAS（192.168.31.228，alan/Su001912）上存放 OmniRoute 真实 Key，需时上 NAS 取
+
+### 10.7 AI 工作台 50 营销技能
+- **页面**：/merchant/ai/workbench；技能按领域分类（CRO/文案/SEO/广告/增长/定价/销售/其他营销）
+- 技能调用：/merchant/ai/chat/{SKILL_CODE}；技能配置在代码/DB（后台动态管理为后续迭代项）
+
+### 10.8 员工微信绑定（公众号承载）
+- **页面**：/merchant/wx-binding；表 lc_store_wechat_config（store_id=1）
+- **公众号**：AppID wx05a588674344ed25；AppSecret 8fbca968c12bbbabb0cfb013189155ae（已写入店铺配置，验签 PASS）
+- **服务器配置**：URL https://sj.lenscabin.com/merchant/api/wx/callback?storeId=1；Token 与 AppID 相同；明文模式
+- **目标**：员工在微信上直接跟 Agent 对话完成下单（导购分屏 + 微信绑定 + 动态收款码）
+
+### 10.9 相关代码位置（Windows 工作区 D:\workspace-java\lenscabin-platform）
+- `mod-merchant/.../controller/MerchantPlatformAccountController.java`（平台绑定接口）
+- `mod-merchant/.../controller/MerchantWxBindController.java`（员工微信绑定）
+- `mod-merchant/.../config/MerchantWebConfig.java`（拦截器放行 ai-files/bind-scan + 资源映射）
+- `mod-ai-agent/.../controller/ContentPipelineController.java`、`.../marketing/ContentPipelineService.java`（流水线）
+- `mod-ai-agent/.../service/VideoGenerationService.java`（方舟视频生成）
+- `mod-merchant/.../templates/merchant/platform-accounts.html`、`.../merchant/ai/pipeline.html`（前端）
+- `publisher/scan_bind.py`（本地副本）→ 部署 /opt/lenscabin-ai-publisher/scan_bind.py
+
+---
+
 *本手册由 mainagent 于 2026-09-18 编制，供换电脑/新 AI 无缝接手。*

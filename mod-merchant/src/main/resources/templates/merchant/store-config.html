@@ -19,6 +19,17 @@
 <div class="col-md-3 align-self-end"><button type="button" class="btn btn-success btn-sm" onclick="saveGroup('wx')"><i class="fas fa-save me-1"></i>保存</button></div>
 </div></div>
 
+<!-- 公众号配置（员工微信） -->
+<div class="mb-3"><h6 class="text-success"><i class="fab fa-weixin me-1"></i>公众号（员工微信下单）</h6>
+<div class="row g-2 align-items-end">
+  <div class="col-md-3"><label class="form-label small">公众号AppID</label><input type="text" class="form-control form-control-sm" id="mp_app_id" value="wx05a588674344ed25" readonly></div>
+  <div class="col-md-4"><label class="form-label small">公众号AppSecret（需扫码查看后填写）</label><input type="password" class="form-control form-control-sm" id="mp_app_secret" placeholder="公众号后台 → 设置与开发 → 基本配置 → AppSecret"></div>
+  <div class="col-md-2"><label class="form-label small">公众号名称</label><input type="text" class="form-control form-control-sm" id="mp_name" placeholder="公众号名称（可选）"></div>
+  <div class="col-md-2 align-self-end"><button type="button" class="btn btn-success btn-sm" onclick="saveMpConfig()"><i class="fas fa-save me-1"></i>保存</button></div>
+  <div class="col-12"><div class="small text-secondary">员工关注该公众号后，在微信里发送「绑定 手机号」即可绑定下单。回调URL：<code>https://sj.lenscabin.com/merchant/api/wx/callback?storeId=1</code>，Token 填 AppID</div></div>
+</div>
+</div>
+
 <!-- 支付宝配置 -->
 <div class="mb-3"><h6 class="text-primary"><i class="fab fa-alipay me-1"></i>支付宝</h6>
 <div class="row g-2">
@@ -148,8 +159,22 @@ function toggleQuickConfig() {
     document.getElementById("quickConfigBody").classList.toggle("d-none");
 }
 
-function saveGroup(groupName) {
-    var g = groups[groupName];
+// 保存公众号配置（员工微信下单）
+function saveMpConfig() {
+    var secret = document.getElementById('mp_app_secret').value;
+    var name = document.getElementById('mp_name').value;
+    if (!secret) { alert('请填写公众号 AppSecret'); return; }
+    fetch('/merchant/api/wx/config', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({mpAppSecret: secret, mpName: name})
+    }).then(function(r) { return r.json(); }).then(function(d) {
+        alert(d.message || '已保存');
+        if (d.success) { document.getElementById('mp_app_secret').value = ''; }
+    }).catch(function() { alert('保存失败'); });
+}
+
+function saveGroup(groupName) {    var g = groups[groupName];
     var saved = 0;
     g.keys.forEach(function(key) {
         var val = document.getElementById(key).value;

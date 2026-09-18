@@ -1,19 +1,16 @@
+# -*- coding: utf-8 -*-
 import json
-
-p = r'D:\workspace-java\lenscabin-platform\shared-memory.json'
-data = json.load(open(p, encoding='utf-8-sig'))
-v = data.get('volc_account_multi_config', {})
-v['status'] = '已完成并部署验证'
-v['pending'] = [
-    '后台余额显示需用户登录后目视确认（代码已返回445次格式）',
-    '小程序摄像头布局待微信开发者工具最终验证'
-]
-v['balance_fix_20260917'] = {
-    'root_cause': 'queryArkBalance 用旧 GET 方式查 ListModelActivations（PageSize=10），FreeResourcePackItems 为空导致 balance=--，被误判余额不足拦截试戴',
-    'fix': '改 POST + body {WithFreeUsage:true, PageSize:100}，实测拿到 seedream 免费包（5-0:50/4-5:200/4-0:200已用5=445次）；解析优先返回 seedream 剩余次数"445次"；HuoshanTryonService 对 -- 放行、找不到余额账号返回 true',
-    'verified': '端到端真实试戴多次成功：/api/v1/tryon/studio/generate -> success:true + resultImage',
-    'jar_deployed': 'mod-site-api.jar + mod-admin.jar 2026-09-17 01:19 启动（PID 3657079 / 3657458）'
+p = 'shared-memory.json'
+d = json.load(open(p, encoding='utf-8'))
+seg = d.setdefault('miniapp_20260918', {})
+seg['login_beautify_and_phone'] = {
+    'status': 'DONE',
+    'action': '登录页美化: 品牌视觉图(蓝紫渐变+悬浮眼镜, 1024x1536)上传 /uploads/login_bg.jpg; login.wxml/wxss 重写为深色渐变背景+玻璃拟态logo+白色圆角悬浮操作面板, 微信一键登录+手机号快捷登录两个按钮',
+    'phone_auth': '新增 POST /api/v1/wechat/mini-phone {code(getPhoneNumber),openid,storeId} -> 后端调 getuserphonenumber 换手机号 -> 更新 User.phone; 前端 onGetPhone: 先 mini-login 拿 openid 再绑手机号, 成功回跳原页面',
+    'deploy': 'mod-site-api 新jar已部署(pid 4108861, 8081 正常); 接口验证 400 code不能为空 = 生效',
+    'note': '部署日志发现 10:52-10:57 有多次并发启动尝试(其他worker也在部署site-api, 均端口占用失败) - 多AI打架待规范; 当前进程4108861为新版本',
+    'git_commit': 'dadd0f9',
+    'git_backup': 'NAS 912102f..dadd0f9 OK; GitHub 443 仍不通(累计欠账: 912102f, dadd0f9 待补)'
 }
-data['volc_account_multi_config'] = v
-json.dump(data, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
-print('SHARED_MEMORY_UPDATED')
+json.dump(d, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+print('updated')

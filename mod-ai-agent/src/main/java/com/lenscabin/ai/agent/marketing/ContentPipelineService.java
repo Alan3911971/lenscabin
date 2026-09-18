@@ -401,13 +401,30 @@ public class ContentPipelineService {
     }
 
     /**
-     * 清理输出内容，移除<think>标签和多余的思考内容
+     * 清理输出内容，移除<think>标签和多余的思考内容。
+     * 若正式输出为空但<think>内含内容（模型把正文写进思考块），提取think内内容兜底。
      */
     private String cleanOutput(String output) {
         if (output == null) return "";
         String cleaned = output.replaceAll("<think>[\\s\\S]*?</think>", "").trim();
-        if (cleaned.isEmpty()) return output;
-        return cleaned;
+        if (!cleaned.isEmpty()) return cleaned;
+        // 全在think内：提取think内容兜底，去掉开头明显的思考引导句
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<think>([\\s\\S]*?)</think>").matcher(output);
+        if (m.find()) {
+            String inner = m.group(1).trim();
+            if (!inner.isEmpty()) {
+                // 去掉"用户需要我...""现在我需要...""让我..."等思考引导句（到第一个正式结构标记为止）
+                String[] markers = {"**选题", "**标题", "**正文", "选题1", "标题1", "1.", "1、", "# ", "【", "今天", "这款", "眼镜"};
+                int cut = -1;
+                for (String mk : markers) {
+                    int idx = inner.indexOf(mk);
+                    if (idx > 0 && (cut == -1 || idx < cut)) cut = idx;
+                }
+                if (cut > 0) inner = inner.substring(cut).trim();
+                return inner;
+            }
+        }
+        return "";
     }
 
     /**

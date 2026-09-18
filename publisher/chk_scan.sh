@@ -1,0 +1,1 @@
+﻿for p in 快手 小红书 哔哩哔哩 头条号; do echo -n "$p: "; cat /tmp/scan_bind/state_$p 2>/dev/null; echo; done; echo ---; grep -h "notify_java resp" /tmp/scan_bind_ks.log /tmp/scan_bind_xhs.log /tmp/scan_bind_bl.log /tmp/scan_bind_tt.log 2>/dev/null | head -8

@@ -30,6 +30,20 @@ POLL_INTERVAL = 10          # 新任务轮询间隔（秒）
 AWAIT_POLL_INTERVAL = 5     # 确认轮询间隔（秒）
 
 
+def heartbeat(platform):
+    """平台登录态保鲜：运行时通知商家后台更新 last_active_at（7天内有效）"""
+    try:
+        import urllib.request
+        req = urllib.request.Request(
+            'http://127.0.0.1:8090/merchant/api/platform-accounts/heartbeat',
+            data=json.dumps({'platform': platform}).encode('utf-8'),
+            headers={'Content-Type': 'application/json'}, method='POST')
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            resp.read()
+    except Exception as e:
+        log.warning('heartbeat %s err %s', platform, str(e)[:80])
+
+
 def handle_task(task):
     """总指挥调度：将任务交给对应平台的 Agent 执行"""
     platform = task.get('platform')
@@ -38,6 +52,7 @@ def handle_task(task):
         update_status(task['id'], 'FAILED', f'不支持的平台: {platform}')
         return
 
+    heartbeat(platform)
     log.info(f"[总指挥] 调度 {task['id']} → {platform} Agent 执行 ({task['title'][:30]})")
     agent = agent_cls(task)
     try:
@@ -67,6 +82,7 @@ def main():
                     agent_cls = AGENT_REGISTRY.get(platform)
                     if agent_cls:
                         try:
+                            heartbeat(platform)
                             agent_cls(task).publish()
                         except Exception as e:
                             log.exception(f"[{platform}] 发布确认执行异常")

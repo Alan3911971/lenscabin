@@ -300,11 +300,17 @@ public abstract class BaseAgentPlugin implements AgentPlugin {
     }
 
     /**
-     * 从 AI 回复中提取 JSON（AI 可能返回 markdown 代码块包裹的 JSON）
+     * 从 AI 回复中提取 JSON（AI 可能返回 think 推理块 + markdown 代码块包裹的 JSON）
      */
     protected String extractJson(String aiReply) {
         if (aiReply == null) return null;
         String trimmed = aiReply.trim();
+        // 去除 <think>...</think> 推理块（可能多次出现）
+        while (trimmed.contains("<think>") && trimmed.contains("</think>")) {
+            int ts = trimmed.indexOf("<think>");
+            int te = trimmed.indexOf("</think>", ts) + "</think>".length();
+            trimmed = (trimmed.substring(0, ts) + trimmed.substring(te)).trim();
+        }
         // 去除 markdown 代码块标记
         if (trimmed.startsWith("```")) {
             int firstNewline = trimmed.indexOf('\n');
@@ -319,6 +325,12 @@ public abstract class BaseAgentPlugin implements AgentPlugin {
         // 去除可能的 "json" 标记
         if (trimmed.startsWith("json")) {
             trimmed = trimmed.substring(4).trim();
+        }
+        // 兜底：截取第一个 { 到最后一个 }（AI 可能混入额外文本）
+        int firstBrace = trimmed.indexOf('{');
+        int lastBrace = trimmed.lastIndexOf('}');
+        if (firstBrace >= 0 && lastBrace > firstBrace) {
+            trimmed = trimmed.substring(firstBrace, lastBrace + 1).trim();
         }
         return trimmed;
     }

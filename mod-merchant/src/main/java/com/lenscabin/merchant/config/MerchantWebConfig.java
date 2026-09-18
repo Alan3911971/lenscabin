@@ -19,6 +19,9 @@ public class MerchantWebConfig implements WebMvcConfigurer {
                 "/merchant/login", "/merchant/merchant.css", "/merchant/merchant/**",
                 "/merchant/css/**", "/merchant/js/**",
                 "/merchant/wechat-pay/**",
+                "/merchant/api/wx/callback",
+                "/merchant/api/platform-accounts/bind-scan",
+                "/merchant/ai-files/**",
                 "/static/**", "/favicon.ico");
     }
 
@@ -43,6 +46,9 @@ public class MerchantWebConfig implements WebMvcConfigurer {
                 .addResourceLocations("classpath:/static/merchant/js/");
         registry.addResourceHandler("/static/vendor/**")
                 .addResourceLocations("classpath:/static/vendor/");
+        // 扫码二维码/上传文件目录（服务器磁盘）
+        registry.addResourceHandler("/merchant/ai-files/**")
+                .addResourceLocations("file:/opt/lenscabin/uploads/ai/");
     }
 }
 
@@ -67,7 +73,8 @@ class MerchantAuthInterceptor implements HandlerInterceptor {
         String uri = request.getRequestURI();
         if (uri.equals("/merchant/login")) return true;
         // 静态资源/favicon 直接放行（防御性，与 addResourceHandlers 双重保险）
-        if (uri.startsWith("/static/") || uri.startsWith("/favicon.ico")) return true;
+        if (uri.startsWith("/static/") || uri.startsWith("/favicon.ico")
+                || uri.startsWith("/merchant/ai-files/")) return true;
         Object user = request.getSession().getAttribute("merchantUser");
         if (user == null) {
             response.sendRedirect("/merchant/login");

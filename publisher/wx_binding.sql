@@ -1,0 +1,14 @@
+CREATE TABLE IF NOT EXISTS lc_staff_wx_binding (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  store_id BIGINT NOT NULL,
+  staff_id BIGINT NOT NULL,
+  openid VARCHAR(64) NOT NULL,
+  wx_appid VARCHAR(64) NOT NULL,
+  status VARCHAR(20) DEFAULT 'ACTIVE',
+  bind_at DATETIME,
+  unbind_at DATETIME,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_openid (openid),
+  KEY idx_staff (store_id, staff_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

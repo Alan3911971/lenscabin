@@ -42,7 +42,7 @@ public class StorePermissionService {
         MODULE_DEFS.put("repair", "售后维修(新)");
         MODULE_DEFS.put("refund", "退换货审核");
         MODULE_DEFS.put("report", "数据报表");
-        MODULE_DEFS.put("mavis", "马维斯AI");
+        MODULE_DEFS.put("mavis", "数字员工AI");
         MODULE_DEFS.put("tryon", "试戴看板");
         MODULE_DEFS.put("content", "内容管理");
         MODULE_DEFS.put("decoration", "门店装修");
