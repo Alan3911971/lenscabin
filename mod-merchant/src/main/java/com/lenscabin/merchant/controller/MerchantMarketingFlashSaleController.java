@@ -8,8 +8,14 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.io.Writer;
 import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -118,6 +124,72 @@ public class MerchantMarketingFlashSaleController {
             }
         });
         return "redirect:/merchant/marketing/flash-sales";
+    }
+
+    /** 导出 CSV（带 UTF-8 BOM，Excel 直接打开不乱码；筛选参数与列表一致） */
+    @GetMapping("/export")
+    public void export(@RequestParam(required = false) String seckillType,
+                       @RequestParam(required = false) String channel,
+                       @RequestParam(required = false) String status,
+                       @RequestParam(required = false) String keyword,
+                       HttpServletResponse resp) throws IOException {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        List<FlashSale> list = storeId != null ? saleRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        if (seckillType != null && !seckillType.isEmpty()) {
+            list = list.stream().filter(s -> seckillType.equals(s.getSeckillType())).collect(Collectors.toList());
+        }
+        if (channel != null && !channel.isEmpty()) {
+            list = list.stream().filter(s -> channel.equals(s.getChannel())).collect(Collectors.toList());
+        }
+        if (status != null && !status.isEmpty()) {
+            list = list.stream().filter(s -> status.equals(s.getStatus())).collect(Collectors.toList());
+        }
+        if (keyword != null && !keyword.isEmpty()) {
+            String kw = keyword.trim().toLowerCase();
+            list = list.stream().filter(s -> (s.getProductName() != null && s.getProductName().toLowerCase().contains(kw))
+                    || (s.getActivityNo() != null && s.getActivityNo().toLowerCase().contains(kw))).collect(Collectors.toList());
+        }
+        String fileName = URLEncoder.encode("秒杀活动-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")), StandardCharsets.UTF_8) + ".csv";
+        resp.setContentType("text/csv;charset=UTF-8");
+        resp.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+        Writer w = resp.getWriter();
+        w.write('\uFEFF');
+        w.write("活动号,商品名称,品类,原价,秒杀价,总库存,已售,渠道,支持定制,状态,开始时间,结束时间\r\n");
+        for (FlashSale s : list) {
+            w.write(String.join(",",
+                    csv(s.getActivityNo()), csv(s.getProductName()), seckillTypeName(s.getSeckillType()),
+                    s.getOriginalPrice() != null ? s.getOriginalPrice().toPlainString() : "",
+                    s.getSeckillPrice() != null ? s.getSeckillPrice().toPlainString() : "",
+                    String.valueOf(s.getTotalStock()), String.valueOf(s.getSoldStock()),
+                    csv(s.getChannel()), "Y".equals(s.getSupportCustomDegree()) ? "支持" : "不支持",
+                    statusName(s.getStatus()),
+                    s.getStartTime() != null ? s.getStartTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) : "",
+                    s.getEndTime() != null ? s.getEndTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) : "")
+                    + "\r\n");
+        }
+        w.flush();
+    }
+
+    private static String seckillTypeName(String t) {
+        if ("SERVICE".equals(t)) return "服务";
+        if ("LENS".equals(t)) return "镜片";
+        return "成品";
+    }
+
+    private static String statusName(String st) {
+        if ("ACTIVE".equals(st)) return "生效中";
+        if ("ENDED".equals(st)) return "已结束";
+        if ("CANCELLED".equals(st)) return "已取消";
+        return "草稿";
+    }
+
+    /** CSV 字段转义：含逗号/引号/换行时用双引号包裹 */
+    private static String csv(String v) {
+        if (v == null) return "";
+        if (v.contains(",") || v.contains("\"") || v.contains("\n") || v.contains("\r")) {
+            return "\"" + v.replace("\"", "\"\"") + "\"";
+        }
+        return v;
     }
 
     private LocalDateTime parseTime(String t) {

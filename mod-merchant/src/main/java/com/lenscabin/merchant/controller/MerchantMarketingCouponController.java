@@ -3,13 +3,19 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.Coupon;
 import com.lenscabin.common.repository.CouponRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.io.IOException;
+import java.io.Writer;
 import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -102,6 +108,73 @@ public class MerchantMarketingCouponController {
         });
         ra.addFlashAttribute("success", "优惠券状态已切换");
         return "redirect:/merchant/marketing/coupons";
+    }
+
+    /** 导出 CSV（带 UTF-8 BOM；筛选参数与列表一致） */
+    @GetMapping("/export")
+    public void export(@RequestParam(required = false) String type,
+                       @RequestParam(required = false) String channel,
+                       @RequestParam(required = false) String status,
+                       @RequestParam(required = false) String keyword,
+                       HttpServletResponse resp) throws IOException {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        List<Coupon> list = storeId != null ? couponRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        if (type != null && !type.isEmpty()) {
+            list = list.stream().filter(c -> type.equals(c.getCouponType())).collect(Collectors.toList());
+        }
+        if (channel != null && !channel.isEmpty()) {
+            list = list.stream().filter(c -> channel.equals(c.getChannel())).collect(Collectors.toList());
+        }
+        if (status != null && !status.isEmpty()) {
+            list = list.stream().filter(c -> status.equals(c.getStatus())).collect(Collectors.toList());
+        }
+        if (keyword != null && !keyword.isEmpty()) {
+            String kw = keyword.trim().toLowerCase();
+            list = list.stream().filter(c -> (c.getTitle() != null && c.getTitle().toLowerCase().contains(kw))
+                    || (c.getCouponNo() != null && c.getCouponNo().toLowerCase().contains(kw))).collect(Collectors.toList());
+        }
+        String fileName = URLEncoder.encode("优惠券-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")), StandardCharsets.UTF_8) + ".csv";
+        resp.setContentType("text/csv;charset=UTF-8");
+        resp.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+        Writer w = resp.getWriter();
+        w.write('\uFEFF');
+        w.write("券号,标题,类型,优惠面额,使用门槛,发放数,核销数,渠道,状态,开始时间,结束时间\r\n");
+        for (Coupon c : list) {
+            w.write(String.join(",",
+                    csv(c.getCouponNo()), csv(c.getTitle()), couponTypeName(c.getCouponType()),
+                    c.getDiscountAmount() != null ? c.getDiscountAmount().toPlainString() : "",
+                    c.getThresholdAmount() != null ? c.getThresholdAmount().toPlainString() : "",
+                    String.valueOf(c.getIssuedQuantity()), String.valueOf(c.getUsedQuantity()),
+                    csv(c.getChannel()), statusName(c.getStatus()),
+                    c.getStartTime() != null ? c.getStartTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) : "",
+                    c.getEndTime() != null ? c.getEndTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) : "")
+                    + "\r\n");
+        }
+        w.flush();
+    }
+
+    private static String couponTypeName(String t) {
+        if ("DISCOUNT".equals(t)) return "折扣券";
+        if ("NO_THRESHOLD".equals(t)) return "无门槛券";
+        if ("FREE_SERVICE".equals(t)) return "服务券";
+        if ("CATEGORY".equals(t)) return "品类券";
+        return "满减券";
+    }
+
+    private static String statusName(String st) {
+        if ("ACTIVE".equals(st)) return "生效中";
+        if ("ENDED".equals(st)) return "已结束";
+        if ("CANCELLED".equals(st)) return "已取消";
+        return "草稿";
+    }
+
+    /** CSV 字段转义 */
+    private static String csv(String v) {
+        if (v == null) return "";
+        if (v.contains(",") || v.contains("\"") || v.contains("\n") || v.contains("\r")) {
+            return "\"" + v.replace("\"", "\"\"") + "\"";
+        }
+        return v;
     }
 
     private LocalDateTime parseTime(String t) {

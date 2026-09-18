@@ -6,13 +6,19 @@ import com.lenscabin.common.repository.GroupBuyInstanceRepository;
 import com.lenscabin.common.repository.GroupBuyRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.io.IOException;
+import java.io.Writer;
 import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -166,6 +172,67 @@ public class MerchantMarketingGroupController {
             }
         });
         return "redirect:/merchant/marketing/group-buys";
+    }
+
+    /** 导出 CSV（带 UTF-8 BOM；筛选参数与列表一致） */
+    @GetMapping("/group-buys/export")
+    public void export(@RequestParam(required = false) String groupType,
+                       @RequestParam(required = false) String channel,
+                       @RequestParam(required = false) String status,
+                       @RequestParam(required = false) String keyword,
+                       HttpServletResponse resp) throws IOException {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        List<GroupBuy> list = storeId != null ? groupRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        if (groupType != null && !groupType.isEmpty()) {
+            list = list.stream().filter(g -> groupType.equals(g.getGroupType())).collect(Collectors.toList());
+        }
+        if (channel != null && !channel.isEmpty()) {
+            list = list.stream().filter(g -> channel.equals(g.getChannel())).collect(Collectors.toList());
+        }
+        if (status != null && !status.isEmpty()) {
+            list = list.stream().filter(g -> status.equals(g.getStatus())).collect(Collectors.toList());
+        }
+        if (keyword != null && !keyword.isEmpty()) {
+            String kw = keyword.trim().toLowerCase();
+            list = list.stream().filter(g -> g.getProductName() != null && g.getProductName().toLowerCase().contains(kw)).collect(Collectors.toList());
+        }
+        String fileName = URLEncoder.encode("拼团活动-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")), StandardCharsets.UTF_8) + ".csv";
+        resp.setContentType("text/csv;charset=UTF-8");
+        resp.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+        Writer w = resp.getWriter();
+        w.write('\uFEFF');
+        w.write("活动号,商品名称,拼团类型,原价,拼团价,已成团,订单数,销售额,渠道,支持定制,状态,开始时间,结束时间\r\n");
+        for (GroupBuy g : list) {
+            w.write(String.join(",",
+                    csv(g.getActivityNo()), csv(g.getProductName()),
+                    "LADDER".equals(g.getGroupType()) ? "阶梯拼团" : "普通拼团",
+                    g.getOriginalPrice() != null ? g.getOriginalPrice().toPlainString() : "",
+                    g.getGroupPrice() != null ? g.getGroupPrice().toPlainString() : "",
+                    String.valueOf(g.getFormedGroups()), String.valueOf(g.getOrderCount()),
+                    g.getSaleAmount() != null ? g.getSaleAmount().toPlainString() : "",
+                    csv(g.getChannel()), "Y".equals(g.getSupportCustomLens()) ? "支持" : "不支持",
+                    statusName(g.getStatus()),
+                    g.getStartTime() != null ? g.getStartTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) : "",
+                    g.getEndTime() != null ? g.getEndTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) : "")
+                    + "\r\n");
+        }
+        w.flush();
+    }
+
+    private static String statusName(String st) {
+        if ("ACTIVE".equals(st)) return "生效中";
+        if ("ENDED".equals(st)) return "已结束";
+        if ("CANCELLED".equals(st)) return "已取消";
+        return "草稿";
+    }
+
+    /** CSV 字段转义 */
+    private static String csv(String v) {
+        if (v == null) return "";
+        if (v.contains(",") || v.contains("\"") || v.contains("\n") || v.contains("\r")) {
+            return "\"" + v.replace("\"", "\"\"") + "\"";
+        }
+        return v;
     }
 
     private LocalDateTime parseTime(String t) {
