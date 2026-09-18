@@ -36,7 +36,33 @@ public class ApiOrderController {
     @PostMapping("/create")
     public ResponseEntity<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
         Map<String, Object> r = new HashMap<>();
-        Long userId = Long.valueOf(body.get("userId").toString());
+        // userId 支持数字ID或openid字符串（兼容旧前端传openid）
+        Long userId = null;
+        Object userIdObj = body.get("userId");
+        if (userIdObj != null) {
+            String userIdStr = userIdObj.toString();
+            try {
+                userId = Long.valueOf(userIdStr);
+            } catch (NumberFormatException e) {
+                // 传的是 openid：按 openid 查用户
+                String openid = userIdStr;
+                String openidField = (String) body.getOrDefault("openid", "");
+                if (!openidField.isBlank() && !openidField.equals(openid)) {
+                    openid = openidField;
+                }
+                userId = userRepo.findByOpenid(openid).map(com.lenscabin.common.entity.User::getId).orElse(null);
+                if (userId == null) {
+                    r.put("success", false);
+                    r.put("error", "用户不存在，请先登录");
+                    return ResponseEntity.ok(r);
+                }
+            }
+        }
+        if (userId == null) {
+            r.put("success", false);
+            r.put("error", "用户不存在，请先登录");
+            return ResponseEntity.ok(r);
+        }
         String addr = (String) body.getOrDefault("shippingAddress", "");
 
         List<CartItem> items = new ArrayList<>();

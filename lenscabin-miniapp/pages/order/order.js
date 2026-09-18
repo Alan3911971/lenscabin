@@ -106,7 +106,8 @@ Page({
 
     // 构造订单数据
     var orderData = {
-      userId: app.globalData.openid || 'guest',
+      userId: app.globalData.userId || app.globalData.openid || 'guest',
+      openid: app.globalData.openid || '',
       items: d.items.map(function(item) {
         return {
           productId: item.id,
