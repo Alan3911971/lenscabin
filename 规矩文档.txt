@@ -578,3 +578,31 @@
    - 禁止把 API Key 硬编码到代码中，必须从数据库配置读取
 
 
+
+
+============================================================
+【2026-09-18 新增规矩】工具使用与交接规范（换电脑必读）
+============================================================
+1. **交接文档强制读取**：
+   - 新环境/新AI接手前必须先读：AI交接手册.md → 规矩文档.txt → 采坑日志.txt → shared-memory.json → docs/知识图谱.md → MULTI_AI_COLLABORATION.md，少一个都不开工。
+   - AI交接手册.md 包含：生产SSH/MySQL、小程序CLI、Maven、GitHub/NAS双备份、火山账号、微信支付、全部关键事实。
+
+2. **小程序上传/预览唯一通道（微信开发者工具 CLI）**：
+   - 上传：& "D:\Program Files (x86)\Tencent\微信web开发者工具\cli.bat" upload --project "D:\workspace-java\lenscabin-platform\lenscabin-miniapp" -v 1.0.XX -d "说明"
+   - 预览：cli.bat preview --project ... --qr-output 本地png
+   - ⚠️ cli.bat 退出码固定为1（PowerShell显示failed）是假错误！以stdout的 √ upload/√ preview + 包体积表判定成功。
+   - ⚠️ 上传后用户看不到更新时：开发者工具需Ctrl+B重新编译；或生成预览码让用户扫码。
+
+3. **UI/图标类需求规范（本次踩坑总结）**：
+   - 用户说"图标"时，先确认具体样式再批量实现；emoji 常不被接受（👓/📷/🎥 均被否）。
+   - 用户说"我发给你的xx"时，从用户上传截图里抠图/提取，不要自己画近似物。
+   - 用户反复否同一处时，停下来问清楚期望样式，不要连续猜。
+
+4. **生产部署三件套（site-api 现行）**：
+   - 取编译锁(%TEMP%\lenscabin_build.lock) → Maven编译 → python deploy_site_api_orderfix.py → 验证8081+日志+接口。
+   - 大文件传输用 Windows scp（C:\Windows\System32\OpenSSH\scp.exe -o StrictHostKeyChecking=no -i 密钥 -P 5366），勿用 paramiko SFTP。
+
+5. **git 双备份是每次任务的收尾步骤**：
+   - NAS：$env:GIT_SSH_COMMAND='ssh -i C:\Users\Administrator\.ssh\id_ed25519_lenscabin -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null'; git push nas main
+   - GitHub：git push https://Alan3911971:TOKEN@github.com/Alan3911971/lenscabin-platform.git main（TOKEN 见 AI交接手册，443不通则记录欠账，NAS兜底）
+   - 推送后验证 git ls-remote nas main 与 git rev-parse HEAD 一致。

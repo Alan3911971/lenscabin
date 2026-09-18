@@ -1309,3 +1309,42 @@ P81 (2026-09-17) 模型切换：用户要求先用免单模型+后台显示当�
 - 5.0正确模型ID是 doubao-seedream-5-0-260128（pro版是-260628），250828/250901是错误版本；size必须>=2048x2048（3686400px），代码原写死1024x1024会400
 - 视觉模型 doubao-1-5-vision-pro-32k-250115 依然404：该ARK Key对chat/completions无访问权限（ListModelActivations显示Available但实际无权限），analyze走降级可用（DIAMOND+9推荐），不阻塞试戴，勿再折腾
 - 改模型=改lc_volc_account表（ark_model/vision_model），api启动时加载，需重启api生效
+
+
+------------------------------------------------------------
+P39 【微信开发者工具 cli.bat 退出码假错误】2026-09-18
+现象：cli.bat upload/preview 在 PowerShell 中 exit code=1，任务显示 failed。
+根因：cli.bat 是 bat 包装，退出码固定 1（假错误）；真实结果在 stdout。
+修复：以 stdout 含 "√ upload" / "√ preview" + 包体积表（TOTAL xx KB）判定成功，忽略退出码。
+代码位置：D:\Program Files (x86)\Tencent\微信web开发者工具\cli.bat。
+
+P40 【上传体验版后用户看不到变化】2026-09-18
+现象：多次 upload 新版本，用户截图仍是旧版（按钮无变化）。
+根因：①用户端体验版缓存旧包，需删除小程序重进/重新扫码；②微信开发者工具需 Ctrl+B 重新编译才展示最新代码。
+修复：上传后用 cli.bat preview 生成预览码给用户扫码；或提示开发者工具重新编译。
+代码位置：lenscabin-miniapp 全项目。
+
+P41 【用户"摄像机图标"需求反复被否】2026-09-18
+现象：首页热门推荐按钮图标化，用户连续否定：👓眼镜emoji→📷相机emoji("不是相机")→🎥摄像机emoji("不是这种")→自绘矢量PNG→用户上传参考图说"这样的/我发给你的摄像机"。
+根因：用户要的是参考图(315x136 Try on按钮)里左侧那个黑色摄像头图标，不是任何 emoji，也不是我自绘的近似物。
+修复：用 PIL 从用户参考图 crop 出黑色摄像头图标区域、白底转透明、居中生成 icon-cam.png；按钮最终定稿 1.0.56：三按钮统一深色方块+同尺寸64rpx白色线性图标(摄像机/购物车/购物袋)。
+代码位置：lenscabin-miniapp/pages/index/index.wxml(175-177)+index.wxss；pages/products/products.wxml(64-67)+products.wxss；images/icon-cam.png/icon-cart.png/icon-bag.png。
+教训：用户说"我发给你的xx"= 从用户截图提取，不要自己画；emoji 方案在正式 UI 中大概率被否。
+
+P42 【多AI并发部署 8081 端口打架】2026-09-18 持续
+现象：部署 mod-site-api 时多次出现 "Port 8081 already in use"，多个实例 pid(4106908/4108933/4112398/4116856) 并存，新 jar 启动失败。
+根因：多个 worker 同时编译部署，旧进程未杀/新进程抢占 8081。
+修复：部署脚本 deploy_site_api_orderfix.py 先杀旧进程→确认端口释放→再启动→查日志；遵守编译锁 %TEMP%\lenscabin_build.lock 与任务板 deploy_status。
+代码位置：deploy_site_api_orderfix.py；规矩文档"多AI助手协作机制"。
+
+P43 【手机号绑定不自动带历史地址】2026-09-18
+现象：用户13851918986之前填过地址，微信openid+手机号未存入后台档案，地址不自动出来。
+根因：微信一键登录只拿 openid 不拿手机号(User.phone=NULL)；老手机号用户的地址挂在别的 userId。
+修复：①数据补齐 UPDATE lc_user SET phone='13851918986',site_id=1 WHERE id=34；②后端 mini-phone 绑定增强：手机号已存在老用户时，把该手机号名下 lc_address 全部迁移到当前 openid 用户（AddressRepository 新增 findByPhone）。
+代码位置：mod-site-api WechatMiniProgramService.bindPhone；mod-common AddressRepository.findByPhone；git 5467f75。
+
+P44 【首页/商品列表按钮三处样式不统一】2026-09-18
+现象：三个按钮(试戴/加购/购买)大小不一(图标80rpx vs 60rpx、白底 vs 深色底)。
+根因：迭代过程中 tryon 单独放大、单独改色，未统一。
+修复：定稿规则——三个按钮 flex:1 等宽、统一 #1a1a1a 深色底、图标统一 64rpx 白色线性、同圆角；index 与 products 两页同步。
+代码位置：index.wxss/.action-btn、products.wxss/.action-btn；git d377634。
