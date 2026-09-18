@@ -1405,3 +1405,11 @@ P44 【首页/商品列表按钮三处样式不统一】2026-09-18
 【部署坑①】8081 被 8 小时前手动 nohup 启动的旧实例占用(pid 4116856)，systemd restart 一直失败且端口抢占导致恢复旧 jar 也失败 -> 杀旧进程(精确 PID)后再 systemctl start 才成功。与 P84 同型。
 【部署坑②】修改 Controller 后必须确认无 Ambiguous mapping(同名路径重复注册)，启动失败看 api.log 的 BeanCreationException/Ambiguous mapping，勿只盯 systemd 状态。
 【验证】部署后 health=200；POST /api/v1/orders/create 实测返回 {success:true,orderId:65,payParams:null}(无openid时)；测试订单已清理。
+
+【P87】2026-09-18 微信支付 APIv3 401 SIGN_ERROR（证书配置不匹配）
+【现象】小程序下单 create 成功但 createJsapiPayment 报 401 Unauthorized: [no body]（生产日志 20:48:02）。
+【定位】在服务器用 lc_site_pay_config 同一套配置（私钥+serialNo+mchid）openssl 签名直调 /v3/pay/transactions/native，同样 401 SIGN_ERROR 签名错误 -> 证明与 JSAPI 代码无关，是证书配置层问题。
+【自证】openssl pkey -check 私钥有效(2048 RSA PKCS#8)；签名串格式(method/path/ts/nonce/body/空行)与 Java 实现一致 -> 判定 wx_private_key 与 wx_serial_no 不对应 或 证书已过期/吊销。
+【影响】Native 扫码支付同样会 401（若一直用此配置则从未真正成功过）。
+【修复路径】商户平台 pay.weixin.qq.com > 账户中心 > API安全 > API证书：确认当前有效证书序列号是否=5d73457d99d5bd23d86c2afcd73ad0fd08a1dbda；不一致/过期则重新申请证书，下载 apiclient_key.pem 更新 lc_site_pay_config.wx_private_key + wx_serial_no；同时核对 APIv3密钥(wx_apiv3key, 32位, 现为NanJ开头)与 IP白名单(需含121.229.160.2)。
+【教训】调微信 APIv3 前先确认证书三件套(私钥/序列号/mchid)配套，别在代码层找签名 bug；401 no body 先怀疑证书层。
