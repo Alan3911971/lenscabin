@@ -152,7 +152,47 @@ Page({
 
   // 申请退款
   applyRefund() {
-    wx.showToast({ title: '退款申请功能开发中', icon: 'none' });
+    var that = this;
+    var order = this.data.order;
+    
+    wx.showModal({
+      title: '申请退款',
+      editable: true,
+      placeholderText: '请输入退款原因',
+      success: function(res) {
+        if (res.confirm && res.content) {
+          // 调用后端退款接口
+          wx.request({
+            url: app.globalData.apiBase + '/aftersale/create',
+            method: 'POST',
+            data: {
+              type: 'refund',
+              customerName: order.shippingName || '',
+              customerPhone: order.shippingPhone || (app.globalData.userInfo && app.globalData.userInfo.phone) || '',
+              storeId: 1,
+              orderId: order.id,
+              reason: res.content,
+              refundType: 'RETURN',
+              refundAmount: order.totalAmount
+            },
+            success: function(res) {
+              if (res.data && res.data.success) {
+                wx.showToast({ title: '退款申请已提交', icon: 'success' });
+                // 刷新订单状态
+                setTimeout(function() {
+                  that.loadOrderDetail();
+                }, 1500);
+              } else {
+                wx.showToast({ title: (res.data && res.data.error) || '退款申请失败', icon: 'none' });
+              }
+            },
+            fail: function() {
+              wx.showToast({ title: '网络错误，请重试', icon: 'none' });
+            }
+          });
+        }
+      }
+    });
   },
 
   // 联系客服

@@ -36,17 +36,19 @@ public class StoreCustomerController {
 
     @GetMapping
     public String customerList(@RequestParam(required = false) String keyword, Model model) {
-        Long storeId = SessionUtils.currentStoreId();
-        List<User> customers;
+        // 查询所有用户，不按 storeId 过滤
+        List<User> customers = customerRepo.findAll().stream()
+            .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
+            .toList();
+        
         if (keyword != null && !keyword.isEmpty()) {
-            customers = customerRepo.findBySiteIdOrderByCreatedAtDesc(storeId).stream()
+            customers = customers.stream()
                 .filter(c -> (c.getNickname() != null && c.getNickname().contains(keyword))
                     || (c.getPhone() != null && c.getPhone().contains(keyword))
                     || (c.getRealName() != null && c.getRealName().contains(keyword)))
                 .toList();
-        } else {
-            customers = customerRepo.findBySiteIdOrderByCreatedAtDesc(storeId);
         }
+        
         model.addAttribute("customers", customers);
         model.addAttribute("keyword", keyword);
         model.addAttribute("pageTitle", "消费者管理");
@@ -60,8 +62,19 @@ public class StoreCustomerController {
 
         List<TryonRecord> tryonRecords = recordRepo.findByCustomerIdOrderByCreatedAtDesc(id);
         List<Prescription> prescriptions = prescriptionRepo.findByMemberIdOrderByCreatedAtDesc(id);
-        List<SpectacleOrder> orders = orderRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreId()).stream()
-            .filter(o -> id.equals(o.getMemberId())).toList();
+        
+        // 查询订单：先按 memberId 筛选，再按 storeId 筛选（如果有）
+        Long storeId = SessionUtils.currentStoreId();
+        List<SpectacleOrder> orders;
+        if (storeId != null) {
+            orders = orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId).stream()
+                .filter(o -> id.equals(o.getMemberId())).toList();
+        } else {
+            orders = orderRepo.findAll().stream()
+                .filter(o -> id.equals(o.getMemberId()))
+                .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
+                .toList();
+        }
 
         model.addAttribute("customer", c);
         model.addAttribute("tryonRecords", tryonRecords);

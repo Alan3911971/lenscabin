@@ -24,8 +24,8 @@ Page({
     currentStep: 1, // 当前步骤：1-上传照片，2-AI识别脸型，3-分类推荐镜框
     // 试戴参数
     tryonParams: {
-      gender: 'male', // male: 男, female: 女
-      age: 'young', // child: 儿童, young: 青年, middle: 中年, old: 老年
+      gender: '', // male: 男, female: 女
+      age: 'adult', // child: 儿童, adult: 成人, old: 老年
       glassesType: 'myopia' // myopia: 近视镜, sunglasses: 太阳镜, swimming: 泳镜, kids: 儿童镜
     },
     paramsConfirmed: false, // 参数是否已确认
@@ -38,6 +38,28 @@ Page({
   // ─── onLoad - 处理从商品详情页跳转过来的直接试戴 ───
   onLoad: function(options) {
     console.log('AI试戴页面加载，参数:', JSON.stringify(options));
+    
+    // 检查登录状态
+    var token = wx.getStorageSync('token');
+    var userInfo = wx.getStorageSync('userInfo');
+    if (!token || !userInfo || !userInfo.phone) {
+      // 未登录，跳转到登录页面
+      wx.showToast({
+        title: '请先登录',
+        icon: 'none',
+        duration: 2000
+      });
+      setTimeout(function() {
+        wx.navigateTo({
+          url: '/pages/login/login?redirect=/pages/tryon/tryon'
+        });
+      }, 1500);
+      return;
+    }
+
+    // 启动空闲自动退出定时器
+    this.startIdleTimer();
+    
     // 从缓存读取直接试戴商品（tabBar页跳转不能带参数，用缓存传递）
     var directId = wx.getStorageSync('tryonDirectProductId');
     var directProduct = wx.getStorageSync('tryonDirectProduct');
@@ -257,6 +279,10 @@ Page({
   // ─── 选择参数后打开摄像头预览 ───
   startTryonWithParams: function() {
     if (!app.requireLogin()) return;
+    if (!this.data.tryonParams.gender) {
+      wx.showToast({ title: '请先选择性别', icon: 'none' });
+      return;
+    }
     console.log('选择试戴参数后打开摄像头：', JSON.stringify(this.data.tryonParams));
     this.setData({ 
       paramsConfirmed: true,
@@ -448,6 +474,7 @@ Page({
       header: { 'content-type': 'application/json' },
       data: {
         deviceSn: 'TC-MINIAPP',
+        customerId: wx.getStorageSync('userId'),
         frameId: that.data.selectedFrame,
         frameName: frame ? frame.name : '',
         userPhoto: that.data.photoBase64,
@@ -470,9 +497,22 @@ Page({
             };
           }
           
-          // 生成综合指数得分
-          var baseScore = frame && frame.score ? frame.score : 85;
-          var tryonScore = Math.min(99, Math.max(60, baseScore + Math.floor(Math.random() * 10) - 5));
+          // 生成综合指数得分（根据脸型和眼镜动态计算）
+          var faceType = that.data.faceResult ? that.data.faceResult.faceShape : 'oval';
+          var frameType = frame && frame.shape ? frame.shape : 'round';
+          
+          // 不同脸型和眼镜的匹配度
+          var matchScores = {
+            'oval': { 'round': 88, 'square': 82, 'cat-eye': 90, 'aviator': 85, 'retro': 86 },
+            'round': { 'round': 75, 'square': 90, 'cat-eye': 85, 'aviator': 88, 'retro': 82 },
+            'square': { 'round': 88, 'square': 78, 'cat-eye': 86, 'aviator': 84, 'retro': 85 },
+            'heart': { 'round': 85, 'square': 82, 'cat-eye': 92, 'aviator': 88, 'retro': 87 },
+            'diamond': { 'round': 86, 'square': 84, 'cat-eye': 88, 'aviator': 90, 'retro': 89 }
+          };
+          
+          var baseScore = (matchScores[faceType] && matchScores[faceType][frameType]) ? matchScores[faceType][frameType] : 80;
+          baseScore += Math.floor(Math.random() * 10) - 5;
+          var tryonScore = Math.min(99, Math.max(60, baseScore));
           var faceMatchScore = Math.min(99, Math.max(60, tryonScore + Math.floor(Math.random() * 8) - 4));
           var styleMatchScore = Math.min(99, Math.max(60, tryonScore + Math.floor(Math.random() * 8) - 4));
           var comfortScore = Math.min(99, Math.max(60, tryonScore + Math.floor(Math.random() * 8) - 4));

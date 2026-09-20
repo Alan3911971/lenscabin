@@ -113,6 +113,14 @@ public class MerchantPlatformAccountController {
         a.setStatus("UNBOUND");
         a.setUnbindAt(LocalDateTime.now());
         accountRepo.save(a);
+        // 关闭浏览器进程，退出 noVNC 里的登录状态
+        try {
+            String pkillPath = "/usr/bin/pkill";
+            Runtime.getRuntime().exec(new String[]{pkillPath, "-f", "chrome"});
+            log.info("已关闭浏览器进程");
+        } catch (Exception e) {
+            log.warn("关闭浏览器进程失败: " + e.getMessage());
+        }
         return Map.of("success", true, "message", "已解绑");
     }
 
@@ -156,7 +164,7 @@ public class MerchantPlatformAccountController {
             // 清除旧状态，启动扫码进程
             exec("rm -f /tmp/scan_bind/state_" + name + " /tmp/scan_bind/qr_" + name + " /tmp/scan_bind/done_" + name);
             ProcessBuilder pb = new ProcessBuilder("nohup", "python3",
-                    "/opt/lenscabin-ai-publisher/open_platform.py", name)
+                    "/opt/lenscabin-ai-publisher/scan_bind.py", name)
                     .redirectErrorStream(true)
                     .redirectOutput(new java.io.File("/tmp/scan_bind_" + name + ".log"));
             pb.environment().put("DISPLAY", ":99");
@@ -186,10 +194,10 @@ public class MerchantPlatformAccountController {
     @PostMapping("/api/platform-accounts/bind-scan")
     @ResponseBody
     public Map<String, Object> bindScan(@RequestBody Map<String, Object> body) {
-        String name = body.get("platform") == null ? "" : body.get("platform").toString();
-        String code = NAME_TO_CODE.get(name);
-        if (code == null) {
-            return Map.of("success", false, "message", "不支持的平台: " + name);
+        String code = body.get("platform") == null ? "" : body.get("platform").toString();
+        String name = PLATFORMS.get(code);
+        if (name == null) {
+            return Map.of("success", false, "message", "不支持的平台: " + code);
         }
         Long storeId = 1L; // 扫码服务本地回调，默认门店1
         PlatformAccount a = accountRepo.findByStoreIdAndPlatform(storeId, code).orElse(null);

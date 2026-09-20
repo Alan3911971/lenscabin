@@ -24,7 +24,7 @@ Page({
     console.log('开始加载订单列表...');
 
     wx.request({
-      url: app.globalData.apiBase + '/orders?page=1&limit=50',
+      url: app.globalData.apiBase + '/orders/list?page=1&limit=50&phone=' + (app.globalData.userInfo && app.globalData.userInfo.phone || ''),
       success: function(res) {
         console.log('订单API返回数据:', JSON.stringify(res.data).substring(0, 500));
         var orders = [];

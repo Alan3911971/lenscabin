@@ -186,6 +186,7 @@ Page({
 
   // 立即购买
   buyNow() {
+    // 先检查是否登录
     if (!app.requireLogin()) return;
     var p = this.data.product;
     if (!p) {

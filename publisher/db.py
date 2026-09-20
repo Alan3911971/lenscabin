@@ -29,6 +29,15 @@ def get_pending_tasks():
             return list(cur.fetchall())
 
 
+def get_task(task_id):
+    """按主键查单条任务（Agent 独立自测用）"""
+    sql = "SELECT id, task_id, store_id, platform, video_url, title, description, status FROM lc_ai_publish_task WHERE id=%s"
+    with _conn() as c:
+        with c.cursor() as cur:
+            cur.execute(sql, (task_id,))
+            return cur.fetchone()
+
+
 def get_confirmed_tasks():
     sql = "SELECT id, task_id, store_id, platform, video_url, title, description, status FROM lc_ai_publish_task WHERE status='CONFIRMED' ORDER BY id LIMIT 5"
     with _conn() as c:

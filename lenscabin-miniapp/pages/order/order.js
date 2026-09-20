@@ -78,10 +78,11 @@ Page({
 
   // 提交订单
   submit() {
+    // 先检查是否登录
     if (!app.requireLogin()) return;
     var d = this.data;
 
-    // 验证收货信息
+    // 再检查收货信息是否填写完整
     if (!d.name || !d.phone || !d.address) {
       wx.showToast({ title: '请填写完整收货信息', icon: 'none' });
       return;
@@ -156,8 +157,7 @@ Page({
           if (payParams) {
             that.requestPayment(payParams, orderId);
           } else {
-            // 没有支付参数，使用模拟支付
-            that.mockPayment(orderId);
+            wx.showToast({ title: '支付参数获取失败', icon: 'none' });
           }
         } else {
           wx.showToast({
@@ -169,8 +169,7 @@ Page({
       fail: function(err) {
         wx.hideLoading();
         console.log('创建订单失败:', err);
-        // 创建订单失败，使用模拟订单和支付
-        that.mockCreateOrderAndPay(orderData);
+        wx.showToast({ title: '创建订单失败，请重试', icon: 'none' });
       }
     });
   },

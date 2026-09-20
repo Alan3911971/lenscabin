@@ -17,4 +17,10 @@ public interface MerchantProductRepository extends JpaRepository<MerchantProduct
     List<MerchantProduct> findByStatus(String status);
     Page<MerchantProduct> findByCategoryIdAndStatus(Long categoryId, String status, Pageable pageable);
     List<MerchantProduct> findTop10ByStatusOrderByIdDesc(String status);
+
+    List<MerchantProduct> findByIsHotAndStatusOrderBySortOrderAsc(Integer isHot, String status);
+
+    List<MerchantProduct> findByIsNewAndStatusOrderBySortOrderAsc(Integer isNew, String status);
+
+    List<MerchantProduct> findByIsRecommendAndStatusOrderBySortOrderAsc(Integer isRecommend, String status);
 }

@@ -2,8 +2,10 @@ package com.lenscabin.api.service;
 
 import com.lenscabin.common.entity.User;
 import com.lenscabin.common.entity.StoreWechatConfig;
+import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.StoreWechatConfigRepository;
+import com.lenscabin.common.repository.StoreMemberRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +36,7 @@ public class WechatMiniProgramService {
 
     private final StoreWechatConfigRepository wechatConfigRepo;
     private final UserRepository customerRepo;
+    private final StoreMemberRepository storeMemberRepo;
     private final WechatApiClient apiClient;
     private final HttpClient httpClient;
     private final ObjectMapper json = new ObjectMapper();
@@ -41,10 +44,12 @@ public class WechatMiniProgramService {
 
     public WechatMiniProgramService(StoreWechatConfigRepository wechatConfigRepo,
                                     UserRepository customerRepo,
+                                    StoreMemberRepository storeMemberRepo,
                                     WechatApiClient apiClient,
                                     com.lenscabin.common.repository.AddressRepository addressRepo) {
         this.wechatConfigRepo = wechatConfigRepo;
         this.customerRepo = customerRepo;
+        this.storeMemberRepo = storeMemberRepo;
         this.apiClient = apiClient;
         this.addressRepo = addressRepo;
         this.httpClient = HttpClient.newBuilder()
@@ -107,19 +112,56 @@ public class WechatMiniProgramService {
                 profile.setRole("CUSTOMER");
                 profile.setStatus("ACTIVE");
                 profile.setPassword("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy");
+                profile.setSiteId(storeId);
                 profile.setLastVisitAt(LocalDateTime.now());
                 profile.setCreatedAt(LocalDateTime.now());
                 profile = customerRepo.save(profile);
             } else {
                 profile.setLastVisitAt(LocalDateTime.now());
                 profile.setUnionId(tree.has("unionid") ? tree.get("unionid").asText() : unionId);
+                if (profile.getSiteId() == null) {
+                    profile.setSiteId(storeId);
+                }
                 customerRepo.save(profile);
             }
+
+            // 同步到会员表 lc_store_member
+            StoreMember member = storeMemberRepo.findByStoreIdAndUserId(storeId, profile.getId()).orElse(null);
+            if (member == null) {
+                member = new StoreMember();
+                member.setStoreId(storeId);
+                member.setUserId(profile.getId());
+                member.setWechatOpenid(openid);
+                member.setChannel("ONLINE");
+                member.setMemberLevel("NORMAL");
+                member.setPoints(0);
+                member.setStatus("ACTIVE");
+                member.setCreatedAt(LocalDateTime.now());
+            }
+            // 同步会员名称和手机号
+            if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
+                member.setName(profile.getNickname());
+            }
+            if (profile.getPhone() != null && !profile.getPhone().isEmpty()) {
+                member.setPhone(profile.getPhone());
+            }
+            member.setLastVisitAt(LocalDateTime.now());
+            member.setUpdatedAt(LocalDateTime.now());
+            storeMemberRepo.save(member);
+
+            // 构建用户信息返回给前端
+            Map<String, Object> userInfo = new HashMap<>();
+            userInfo.put("id", profile.getId());
+            userInfo.put("nickname", profile.getNickname() != null ? profile.getNickname() : "LensCabin会员");
+            userInfo.put("avatar", profile.getAvatar() != null ? profile.getAvatar() : "");
+            userInfo.put("phone", profile.getPhone() != null ? profile.getPhone() : "");
+            userInfo.put("gender", profile.getGender() != null ? profile.getGender() : 0);
 
             result.put("success", true);
             result.put("openid", openid);
             result.put("sessionKey", sessionKey);
             result.put("userId", profile.getId());
+            result.put("user", userInfo);
             return result;
 
         } catch (Exception e) {
@@ -173,26 +215,87 @@ public class WechatMiniProgramService {
                 result.put("error", "未获取到手机号");
                 return result;
             }
-            // 更新用户手机号 + 合并该手机号的历史地址（老用户地址迁移到当前 openid 用户）
+            
+            // 先检查这个手机号是否已经存在用户
+            User existingUser = customerRepo.findBySiteIdAndUsername(storeId, phone).orElse(null);
+            
+            // 更新用户手机号
             User profile = customerRepo.findByOpenid(openid).orElse(null);
             if (profile != null) {
-                // 该手机号在其它老用户下（如之前手机号注册的账号）→ 地址合并到当前用户
-                User oldUser = customerRepo.findByPhone(phone).filter(u -> !u.getId().equals(profile.getId())).orElse(null);
-                if (oldUser != null) {
-                    List<com.lenscabin.common.entity.Address> oldAddrs = addressRepo.findByPhone(phone);
-                    for (com.lenscabin.common.entity.Address a : oldAddrs) {
-                        a.setUserId(profile.getId());
-                        addressRepo.save(a);
+                if (existingUser != null && !existingUser.getId().equals(profile.getId())) {
+                    // 手机号已经存在，合并用户记录
+                    // 把当前用户的 openid 更新到已存在的用户上
+                    existingUser.setOpenid(openid);
+                    existingUser.setPhone(phone);
+                    existingUser.setSiteId(storeId);
+                    existingUser.setLastVisitAt(LocalDateTime.now());
+                    customerRepo.save(existingUser);
+                    
+                    // 更新会员表
+                    StoreMember member = storeMemberRepo.findByStoreIdAndUserId(storeId, existingUser.getId()).orElse(null);
+                    if (member == null) {
+                        member = new StoreMember();
+                        member.setStoreId(storeId);
+                        member.setUserId(existingUser.getId());
+                        member.setPhone(phone);
+                        member.setWechatOpenid(openid);
+                        member.setChannel("ONLINE");
+                        member.setMemberLevel("NORMAL");
+                        member.setPoints(0);
+                        member.setStatus("ACTIVE");
+                        member.setCreatedAt(LocalDateTime.now());
                     }
-                    log.info("[WechatMini] 手机号 {} 历史地址已合并到用户 {}", phone, profile.getId());
+                    member.setLastVisitAt(LocalDateTime.now());
+                    member.setUpdatedAt(LocalDateTime.now());
+                    storeMemberRepo.save(member);
+                    
+                    // 删除当前重复的用户记录
+                    customerRepo.delete(profile);
+                    
+                    // 返回合并后的用户ID
+                    result.put("success", true);
+                    result.put("phone", phone);
+                    result.put("openid", openid);
+                    result.put("userId", existingUser.getId());
+                    return result;
+                } else {
+                    // 正常更新手机号
+                    profile.setPhone(phone);
+                    profile.setSiteId(storeId);
+                    customerRepo.save(profile);
+
+                    // 同步更新会员表手机号
+                    StoreMember member = storeMemberRepo.findByStoreIdAndUserId(storeId, profile.getId()).orElse(null);
+                    if (member == null) {
+                        member = new StoreMember();
+                        member.setStoreId(storeId);
+                        member.setUserId(profile.getId());
+                        member.setWechatOpenid(openid);
+                        member.setChannel("ONLINE");
+                        member.setMemberLevel("NORMAL");
+                        member.setPoints(0);
+                        member.setStatus("ACTIVE");
+                        member.setCreatedAt(LocalDateTime.now());
+                    }
+                    member.setPhone(phone);
+                    if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
+                        member.setName(profile.getNickname());
+                    }
+                    member.setLastVisitAt(LocalDateTime.now());
+                    member.setUpdatedAt(LocalDateTime.now());
+                    storeMemberRepo.save(member);
+                    
+                    result.put("success", true);
+                    result.put("phone", phone);
+                    result.put("openid", openid);
+                    result.put("userId", profile.getId());
+                    return result;
                 }
-                profile.setPhone(phone);
-                customerRepo.save(profile);
+            } else {
+                result.put("success", false);
+                result.put("error", "用户不存在");
+                return result;
             }
-            result.put("success", true);
-            result.put("phone", phone);
-            result.put("openid", openid);
-            return result;
         } catch (Exception e) {
             log.error("[WechatMini] 手机号绑定异常: {}", e.getMessage());
             result.put("success", false);

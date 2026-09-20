@@ -1,8 +1,9 @@
 package com.lenscabin.api.controller;
 
 import com.lenscabin.common.entity.CartItem;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.repository.CartItemRepository;
-import com.lenscabin.common.repository.ProductRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,9 +17,9 @@ import java.util.Map;
 public class ApiCartController {
 
     private final CartItemRepository cartRepo;
-    private final ProductRepository productRepo;
+    private final MerchantProductRepository productRepo;
 
-    public ApiCartController(CartItemRepository cartRepo, ProductRepository productRepo) {
+    public ApiCartController(CartItemRepository cartRepo, MerchantProductRepository productRepo) {
         this.cartRepo = cartRepo;
         this.productRepo = productRepo;
     }
@@ -54,7 +55,7 @@ public class ApiCartController {
             ci.setProductId(productId);
             ci.setProductName(product.get().getName());
             ci.setProductImage(product.get().getMainImage());
-            ci.setPrice(product.get().getPrice());
+            ci.setPrice(product.get().getRetailPrice());
             ci.setQuantity(quantity);
             ci.setCreatedAt(LocalDateTime.now());
             cartRepo.save(ci);

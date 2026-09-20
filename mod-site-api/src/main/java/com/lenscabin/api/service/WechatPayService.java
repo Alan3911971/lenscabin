@@ -6,10 +6,12 @@ import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.PaymentRecord;
 import com.lenscabin.common.entity.SitePayConfig;
 import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.entity.StoreWechatConfig;
 import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.PaymentRecordRepository;
 import com.lenscabin.common.repository.SitePayConfigRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.repository.StoreWechatConfigRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,15 +52,18 @@ public class WechatPayService {
     private final ObjectMapper mapper = new ObjectMapper();
 
     private final SitePayConfigRepository payConfigRepo;
+    private final StoreWechatConfigRepository storeWechatConfigRepo;
     private final PaymentRecordRepository payRecordRepo;
     private final SpectacleOrderRepository orderRepo;
     private final OrderRepository siteOrderRepo;
 
     public WechatPayService(SitePayConfigRepository payConfigRepo,
+                           StoreWechatConfigRepository storeWechatConfigRepo,
                            PaymentRecordRepository payRecordRepo,
                            SpectacleOrderRepository orderRepo,
                            OrderRepository siteOrderRepo) {
         this.payConfigRepo = payConfigRepo;
+        this.storeWechatConfigRepo = storeWechatConfigRepo;
         this.payRecordRepo = payRecordRepo;
         this.orderRepo = orderRepo;
         this.siteOrderRepo = siteOrderRepo;
@@ -408,12 +413,26 @@ public class WechatPayService {
      * @param miniAppId 小程序 appid（与 openid 匹配；为空则回退站点配置的 wxAppId）
      */
     public Map<String, Object> createJsapiPayment(Long siteId, Long orderId, String openid, String miniAppId) throws Exception {
-        SitePayConfig cfg = payConfigRepo.findBySiteId(siteId)
-                .orElseThrow(() -> new RuntimeException("站点未配置支付参数 siteId=" + siteId));
+        // 从门店微信配置表读取支付配置
+        StoreWechatConfig storeCfg = storeWechatConfigRepo.findByStoreId(1L)
+                .orElseThrow(() -> new RuntimeException("门店未配置支付参数"));
+        
+        // 构造 SitePayConfig 对象
+        SitePayConfig cfg = new SitePayConfig();
+        cfg.setWxMchid(storeCfg.getPayMchId());
+        cfg.setWxSerialNo("4A8227312757948199629244DC34D7C478CBD7C0"); // 商户API证书序列号
+        cfg.setWxApiV3Key(storeCfg.getPayApiV3Key());
+        
+        // 从 wechat_pay_config 表读取私钥
+        SitePayConfig oldCfg = payConfigRepo.findBySiteId(siteId).orElse(null);
+        if (oldCfg != null) {
+            cfg.setWxPrivateKey(oldCfg.getWxPrivateKey());
+        }
+        
         SpectacleOrder order = orderRepo.findById(orderId)
                 .orElseThrow(() -> new RuntimeException("订单不存在 id=" + orderId));
 
-        String appid = (miniAppId != null && !miniAppId.isBlank()) ? miniAppId : cfg.getWxAppId();
+        String appid = (miniAppId != null && !miniAppId.isBlank()) ? miniAppId : storeCfg.getMiniAppId();
         String outTradeNo = "MP" + orderId + "_" + System.currentTimeMillis() % 100000;
 
         ObjectNode body = mapper.createObjectNode();

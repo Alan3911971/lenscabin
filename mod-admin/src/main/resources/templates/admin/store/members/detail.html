@@ -34,18 +34,29 @@
             <div class="card border-0 shadow-sm mb-3">
                 <div class="card-body">
                     <div class="d-flex align-items-center gap-3 flex-wrap">
-                        <span class="profile-avatar" th:text="${member.name != null and member.name.length() > 0 ? member.name.substring(0,1) : '?'}">王</span>
+                        <span class="profile-avatar" th:if="${member.wechatAvatar != null and !member.wechatAvatar.isEmpty()}">
+                            <img th:src="${member.wechatAvatar}" style="width:100%;height:100%;border-radius:50%;object-fit:cover" alt="">
+                        </span>
+                        <span class="profile-avatar" th:if="${member.wechatAvatar == null or member.wechatAvatar.isEmpty()}" th:text="${member.name != null and member.name.length() > 0 ? member.name.substring(0,1) : '?'}">王</span>
                         <div>
                             <div class="d-flex align-items-center gap-2">
                                 <h5 class="mb-0" th:text="${member.name}">张三</h5>
                                 <span class="level-badge" th:classappend="'level-' + ${member.memberLevel}"
                                       th:text="${member.memberLevel == 'SILVER' ? '白银会员' : (member.memberLevel == 'GOLD' ? '黄金会员' : (member.memberLevel == 'PLATINUM' or member.memberLevel == 'DIAMOND' ? '白金会员' : '普通会员'))}">普通会员</span>
                                 <span class="badge" th:classappend="${member.status == 'ACTIVE'} ? 'bg-success' : 'bg-secondary'" th:text="${member.status == 'ACTIVE' ? '正常' : '停用'}">正常</span>
+                                <span class="badge bg-info" th:if="${member.channel == 'ONLINE'}">线上</span>
+                                <span class="badge bg-secondary" th:if="${member.channel == 'MANUAL'}">手动添加</span>
                             </div>
                             <div class="text-muted small mt-1">
                                 <i class="fas fa-phone me-1"></i><span th:text="${member.phone}">138****</span>
                                 <span class="ms-3" th:if="${member.gender != null}"><i class="fas fa-venus-mars me-1"></i><span th:text="${member.gender == 'M' ? '男' : (member.gender == 'F' ? '女' : member.gender)}"></span></span>
                                 <span class="ms-3" th:if="${member.createdAt != null}"><i class="fas fa-calendar me-1"></i>入会 <span th:text="${#temporals.format(member.createdAt, 'yyyy-MM-dd')}"></span></span>
+                            </div>
+                            <div class="small mt-1" th:if="${member.wechatNickname != null and !member.wechatNickname.isEmpty()}">
+                                <i class="fab fa-weixin text-success me-1"></i>微信昵称：<span th:text="${member.wechatNickname}"></span>
+                            </div>
+                            <div class="small mt-1 text-muted" th:if="${member.wechatOpenid != null and !member.wechatOpenid.isEmpty()}">
+                                <i class="fas fa-id-card me-1"></i>OpenID：<span th:text="${member.wechatOpenid}"></span>
                             </div>
                             <div class="small mt-1" th:if="${member.tags != null and !member.tags.isEmpty()}">
                                 <i class="fas fa-tag text-muted me-1"></i><span th:text="${member.tags}"></span>
@@ -57,6 +68,12 @@
                         </div>
                     </div>
 
+                    <!-- 收货地址 -->
+                    <div class="mt-3 p-3 bg-light rounded" th:if="${member.shippingAddress != null and !member.shippingAddress.isEmpty()}">
+                        <div class="small fw-semibold mb-1"><i class="fas fa-map-marker-alt text-danger me-1"></i>收货地址</div>
+                        <div class="small text-muted" th:text="${member.shippingAddress}"></div>
+                    </div>
+
                     <!-- 统计行 -->
                     <div class="row g-2 mt-3">
                         <div class="col-md-3"><div class="stat-card bg-light rounded"><div class="stat-num" th:text="${'¥' + #numbers.formatDecimal(totalSpend, 1, 2)}">¥0</div><div class="small text-muted">累计消费</div></div></div>
@@ -65,6 +82,26 @@
                         <div class="col-md-3"><div class="stat-card bg-light rounded">
                             <div class="stat-num" th:text="${member.lastVisitAt != null ? #temporals.format(member.lastVisitAt, 'MM-dd') : '—'}">—</div>
                             <div class="small text-muted">最后到店</div></div></div>
+                    </div>
+
+                    <!-- 详细信息 -->
+                    <div class="row g-2 mt-3 pt-3 border-top">
+                        <div class="col-md-6">
+                            <div class="small text-muted">会员ID</div>
+                            <div class="small" th:text="${member.id}">1</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="small text-muted">关联用户ID</div>
+                            <div class="small" th:text="${member.userId != null ? member.userId : '—'}">—</div>
+                        </div>
+                        <div class="col-md-6 mt-2">
+                            <div class="small text-muted">注册时间</div>
+                            <div class="small" th:text="${member.createdAt != null ? #temporals.format(member.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">—</div>
+                        </div>
+                        <div class="col-md-6 mt-2">
+                            <div class="small text-muted">最后更新</div>
+                            <div class="small" th:text="${member.updatedAt != null ? #temporals.format(member.updatedAt, 'yyyy-MM-dd HH:mm') : '—'}">—</div>
+                        </div>
                     </div>
                 </div>
             </div>

@@ -44,6 +44,9 @@ public class MerchantStoreController {
     private final UserRepository userRepo;
     private final StoreMemberRepository memberRepo;
     private final PaymentRecordRepository paymentRepo;
+    private final AddressRepository addressRepo;
+    private final CouponRecordRepository couponRecordRepo;
+    private final PointsLogRepository pointsLogRepo;
     private final OrderSyncService orderSyncService;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -63,6 +66,9 @@ public class MerchantStoreController {
                                   UserRepository userRepo,
                                   StoreMemberRepository memberRepo,
                                   PaymentRecordRepository paymentRepo,
+                                  AddressRepository addressRepo,
+                                  CouponRecordRepository couponRecordRepo,
+                                  PointsLogRepository pointsLogRepo,
                                   OrderSyncService orderSyncService) {
         this.storeRepo = storeRepo;
         this.wTryonRepo = wTryonRepo;
@@ -80,6 +86,9 @@ public class MerchantStoreController {
         this.userRepo = userRepo;
         this.memberRepo = memberRepo;
         this.paymentRepo = paymentRepo;
+        this.addressRepo = addressRepo;
+        this.couponRecordRepo = couponRecordRepo;
+        this.pointsLogRepo = pointsLogRepo;
         this.orderSyncService = orderSyncService;
     }
 
@@ -636,12 +645,27 @@ public class MerchantStoreController {
         List<TryonRecord> records = member.getUserId() != null
                 ? tryonRepo.findByCustomerIdOrderByCreatedAtDesc(member.getUserId())
                 : new ArrayList<>();
-        // 查询会员的全部订单（2026-09-16 添加）
-        List<SpectacleOrder> orders = orderRepo.findByMemberIdOrderByCreatedAtDesc(memberId);
+        // 查询会员的全部订单：根据 user_id 查询，而不是 member_id
+        List<SpectacleOrder> orders = member.getUserId() != null
+                ? orderRepo.findByMemberIdOrderByCreatedAtDesc(member.getUserId())
+                : new ArrayList<>();
+        // 查询会员的地址
+        List<Address> addresses = member.getUserId() != null
+                ? addressRepo.findByUserIdOrderByIsDefaultDescCreatedAtDesc(member.getUserId())
+                : new ArrayList<>();
+        // 查询会员的优惠券
+        List<CouponRecord> coupons = couponRecordRepo.findByMemberIdOrderByClaimedAtDesc(member.getId());
+        // 查询会员的积分记录
+        List<PointsLog> pointsLogs = pointsLogRepo.findByMemberIdOrderByCreatedAtDesc(member.getId(), 
+            org.springframework.data.domain.PageRequest.of(0, 10)).getContent();
+
         model.addAttribute("store", store);
         model.addAttribute("member", member);
         model.addAttribute("records", records);
         model.addAttribute("orders", orders);
+        model.addAttribute("addresses", addresses);
+        model.addAttribute("coupons", coupons);
+        model.addAttribute("pointsLogs", pointsLogs);
         model.addAttribute("pageTitle", "会员档案 - " + (member.getName() != null ? member.getName() : "会员" + memberId));
         return "customer-profile";
     }

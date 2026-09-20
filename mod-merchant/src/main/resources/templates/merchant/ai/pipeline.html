@@ -1,94 +1,181 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<head th:replace="~{layout :: head(~{::title})}">
     <title>内容生产流水线 - AI 工作台</title>
-    <link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
-    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; min-height: 100vh; }
+        /* Shadcn UI 风格 */
+        .workbench-container { 
+            padding: 40px 80px; 
+            background: #f8fafc; 
+            min-height: calc(100vh - 60px);
+            width: 100%;
+        }
+        
+        
+        
 
-        .topbar { height: 56px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; display: flex; align-items: center; padding: 0 24px; }
-        .topbar a { color: #fff; text-decoration: none; margin-right: 16px; opacity: 0.9; }
-        .topbar h1 { font-size: 18px; font-weight: 600; margin: 0; flex: 1; }
+        .card { 
+            background: #ffffff !important; 
+            border: 1px solid #e2e8f0 !important; 
+            border-radius: 12px !important; 
+            padding: 24px !important; 
+            margin-bottom: 20px !important; 
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1) !important; 
+        }
 
-        .container { max-width: 1280px; margin: 20px auto; padding: 0 20px; }
+        /* 页面标题 */
+        .page-header { margin-bottom: 32px; }
+        .page-title { font-size: 30px; font-weight: 700; color: #0f172a; letter-spacing: -0.025em; line-height: 1.2; }
+        .page-description { font-size: 15px; color: #64748b; margin-top: 8px; line-height: 1.5; }
 
-        .card { background: #fff; border-radius: 12px; padding: 20px 24px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .section-title { font-size: 20px; font-weight: 600; color: #0f172a; letter-spacing: -0.025em; margin-bottom: 20px; display: flex; align-items: center; gap: 8px; }
 
         /* ===== 创建任务 ===== */
         .mode-selector { display: flex; gap: 14px; margin: 14px 0; }
-        .mode-card { flex: 1; padding: 16px 18px; border: 2px solid #e8e8e8; border-radius: 10px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 12px; }
-        .mode-card:hover { border-color: #667eea; }
-        .mode-card.active { border-color: #667eea; background: #f0f2ff; }
+        .mode-card { 
+            flex: 1; 
+            padding: 16px 18px; 
+            border: 1px solid #e2e8f0; 
+            border-radius: 10px; 
+            cursor: pointer; 
+            transition: all 0.2s; 
+            display: flex; 
+            align-items: center; 
+            gap: 12px; 
+            background: #f8fafc;
+        }
+        .mode-card:hover { border-color: #3b82f6; }
+        .mode-card.active { border-color: #3b82f6; background: rgba(59, 130, 246, 0.05); }
         .mode-card .mode-icon { font-size: 26px; }
-        .mode-card .mode-title { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
-        .mode-card .mode-desc { font-size: 12px; color: #999; }
+        .mode-card .mode-title { font-size: 15px; font-weight: 600; margin-bottom: 2px; color: #0f172a; }
+        .mode-card .mode-desc { font-size: 12px; color: #64748b; }
 
         .form-group { margin-bottom: 14px; }
-        .form-group label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #333; }
-        .form-group textarea { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; resize: vertical; min-height: 90px; }
-        .form-group textarea:focus { outline: none; border-color: #667eea; }
+        .form-group label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #0f172a; }
+        .form-group textarea { 
+            width: 100%; 
+            padding: 12px; 
+            border: 1px solid #e2e8f0; 
+            border-radius: 8px; 
+            font-size: 14px; 
+            resize: vertical; 
+            min-height: 90px; 
+            background: #f8fafc;
+        }
+        .form-group textarea:focus { outline: none; border-color: #3b82f6; }
 
-        .btn { padding: 9px 22px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
-        .btn-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; }
-        .btn-primary:hover { opacity: 0.9; }
-        .btn-success { background: #52c41a; color: #fff; }
-        .btn-danger { background: #ff4d4f; color: #fff; }
-        .btn-default { background: #f0f0f0; color: #333; }
-        .btn-warning { background: #fa8c16; color: #fff; }
+        .btn { 
+            padding: 9px 22px; 
+            border: none; 
+            border-radius: 8px; 
+            font-size: 14px; 
+            font-weight: 600; 
+            cursor: pointer; 
+            transition: all 0.2s; 
+        }
+        .btn-primary { background: #3b82f6; color: #fff; }
+        .btn-primary:hover { background: #2563eb; }
+        .btn-success { background: #22c55e; color: #fff; }
+        .btn-danger { background: #ef4444; color: #fff; }
+        .btn-default { background: #f1f5f9; color: #0f172a; }
+        .btn-warning { background: #eab308; color: #fff; }
         .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
         /* ===== 任务列表 ===== */
-        .task-item { padding: 14px 16px; border: 1px solid #e8e8e8; border-radius: 10px; margin-bottom: 10px; cursor: pointer; transition: all 0.2s; }
-        .task-item:hover { border-color: #667eea; box-shadow: 0 2px 8px rgba(102,126,234,0.1); }
-        .task-item .task-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
-        .task-item .task-meta { display: flex; align-items: center; gap: 16px; font-size: 12px; color: #999; flex-wrap: wrap; }
-        .task-status { padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
-        .status-PENDING { background: #f0f0f0; color: #666; }
-        .status-RUNNING { background: #e6f7ff; color: #1890ff; }
-        .status-REVIEW { background: #fff7e6; color: #fa8c16; }
-        .status-COMPLETED { background: #f6ffed; color: #52c41a; }
-        .status-FAILED { background: #fff1f0; color: #ff4d4f; }
-        .status-SKIPPED { background: #fffbe6; color: #ad8b00; }
-        .status-PUBLISHED { background: #f0f5ff; color: #2f54eb; }
+        .task-item { 
+            padding: 16px; 
+            border: 1px solid #e2e8f0; 
+            border-radius: 10px; 
+            margin-bottom: 10px; 
+            cursor: pointer; 
+            transition: all 0.2s; 
+            background: #f8fafc;
+        }
+        .task-item:hover { border-color: #3b82f6; box-shadow: 0 2px 8px rgba(59, 130, 246, 0.1); }
+        .task-item .task-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; color: #0f172a; }
+        .task-item .task-meta { display: flex; align-items: center; gap: 16px; font-size: 12px; color: #64748b; flex-wrap: wrap; }
+        .task-status { padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+        .status-PENDING { background: #f1f5f9; color: #64748b; }
+        .status-RUNNING { background: rgba(59, 130, 246, 0.1); color: #3b82f6; }
+        .status-REVIEW { background: rgba(234, 179, 8, 0.1); color: #eab308; }
+        .status-COMPLETED { background: rgba(34, 197, 94, 0.1); color: #22c55e; }
+        .status-FAILED { background: rgba(239, 68, 68, 0.1); color: #ef4444; }
+        .status-SKIPPED { background: #fef9c3; color: #ca8a04; }
+        .status-PUBLISHED { background: #e0e7ff; color: #4f46e5; }
         .progress-wrap { flex: 1; min-width: 120px; max-width: 260px; display: flex; align-items: center; gap: 8px; }
-        .progress-bar { flex: 1; height: 6px; background: #f0f0f0; border-radius: 3px; overflow: hidden; }
-        .progress-bar > div { height: 100%; background: linear-gradient(90deg, #667eea, #764ba2); border-radius: 3px; transition: width 0.3s; }
+        .progress-bar { flex: 1; height: 6px; background: #f1f5f9; border-radius: 3px; overflow: hidden; }
+        .progress-bar > div { height: 100%; background: #3b82f6; border-radius: 3px; transition: width 0.3s; }
 
         /* ===== 详情：左右分栏 ===== */
         .detail-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
-        .detail-header h3 { margin: 0 0 6px; font-size: 17px; }
+        .detail-header h3 { margin: 0 0 6px; font-size: 17px; color: #0f172a; }
         .detail-body { display: flex; gap: 20px; align-items: flex-start; }
-        .detail-side { width: 230px; flex-shrink: 0; background: #fafbfc; border: 1px solid #eee; border-radius: 10px; padding: 12px; position: sticky; top: 12px; }
+        .detail-side { 
+            width: 230px; 
+            flex-shrink: 0; 
+            background: #f8fafc; 
+            border: 1px solid #e2e8f0; 
+            border-radius: 10px; 
+            padding: 12px; 
+            position: sticky; 
+            top: 12px; 
+        }
         .detail-main { flex: 1; min-width: 0; }
 
-        .step-nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; cursor: pointer; transition: all 0.15s; margin-bottom: 4px; border: 1px solid transparent; }
-        .step-nav-item:hover { background: #f0f2ff; }
-        .step-nav-item.current { background: #667eea; color: #fff; border-color: #667eea; }
-        .step-nav-item.done { color: #52c41a; }
-        .step-nav-item.review { background: #fff7e6; color: #fa8c16; border-color: #ffe7ba; }
-        .step-nav-item .step-no { width: 26px; height: 26px; border-radius: 50%; background: #e8e8e8; color: #666; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; flex-shrink: 0; }
-        .step-nav-item.current .step-no { background: #fff; color: #667eea; }
-        .step-nav-item.done .step-no { background: #52c41a; color: #fff; }
-        .step-nav-item.review .step-no { background: #fa8c16; color: #fff; }
-        .step-nav-item .step-name { font-size: 13px; font-weight: 600; }
-        .step-nav-item .step-state { font-size: 11px; color: #999; margin-left: auto; }
+        .step-nav-item { 
+            display: flex; 
+            align-items: center; 
+            gap: 10px; 
+            padding: 10px 12px; 
+            border-radius: 8px; 
+            cursor: pointer; 
+            transition: all 0.15s; 
+            margin-bottom: 4px; 
+            border: 1px solid transparent; 
+        }
+        .step-nav-item:hover { background: rgba(59, 130, 246, 0.05); }
+        .step-nav-item.current { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+        .step-nav-item.done { color: #22c55e; }
+        .step-nav-item.review { background: rgba(234, 179, 8, 0.1); color: #eab308; border-color: #fde047; }
+        .step-nav-item .step-no { 
+            width: 26px; 
+            height: 26px; 
+            border-radius: 50%; 
+            background: #e2e8f0; 
+            color: #64748b; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-size: 13px; 
+            font-weight: 600; 
+            flex-shrink: 0; 
+        }
+        .step-nav-item.current .step-no { background: #fff; color: #3b82f6; }
+        .step-nav-item.done .step-no { background: #22c55e; color: #fff; }
+        .step-nav-item.review .step-no { background: #eab308; color: #fff; }
+        .step-nav-item .step-name { font-size: 13px; font-weight: 600; color: #0f172a; }
+        .step-nav-item .step-state { font-size: 11px; color: #64748b; margin-left: auto; }
         .step-nav-item.current .step-state { color: #fff; }
 
-        .content-box { background: #fafafa; border: 1px solid #e8e8e8; border-radius: 8px; padding: 16px; margin: 12px 0; white-space: pre-wrap; font-size: 14px; line-height: 1.8; max-height: 460px; overflow-y: auto; }
+        .content-box { 
+            background: #f8fafc; 
+            border: 1px solid #e2e8f0; 
+            border-radius: 8px; 
+            padding: 16px; 
+            margin: 12px 0; 
+            white-space: pre-wrap; 
+            font-size: 14px; 
+            line-height: 1.8; 
+            max-height: 460px; 
+            overflow-y: auto; 
+        }
         .action-bar { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
 
-        .section-title { font-size: 14px; font-weight: 600; color: #333; margin: 18px 0 10px; display: flex; align-items: center; gap: 6px; }
-
-        .empty-state { text-align: center; padding: 50px 20px; color: #999; }
+        .empty-state { text-align: center; padding: 50px 20px; color: #64748b; }
         .empty-state i { font-size: 56px; margin-bottom: 14px; opacity: 0.3; }
-        .loading { text-align: center; padding: 36px; color: #667eea; }
+        .loading { text-align: center; padding: 36px; color: #3b82f6; }
         .loading i { font-size: 30px; animation: spin 1s linear infinite; }
         @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-        @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 
         .video-box { background: #000; border-radius: 10px; overflow: hidden; max-width: 400px; }
         .video-box video { width: 100%; display: block; }
@@ -100,10 +187,11 @@
         }
     </style>
 </head>
-<body>
-    <div class="topbar">
-        <a href="/merchant/ai/workbench"><i class="fas fa-arrow-left"></i> 返回工作台</a>
-        <h1><i class="fas fa-stream"></i> 内容生产流水线</h1>
+<body style="background: #f8fafc !important;">
+<div class="admin-sidebar" th:replace="~{layout :: sidebar}"></div>
+<div class="admin-main" style="background: #f8fafc !important; min-height: 100vh;">
+    <div th:replace="~{layout :: header(~{'内容生产流水线'})}"></div>
+    <div class="workbench-container" style="padding: 40px 80px; background: #f8fafc;">
     </div>
 
     <div class="container">
@@ -852,5 +940,7 @@
 
         loadList();
     </script>
+    </div>
+</div>
 </body>
 </html>

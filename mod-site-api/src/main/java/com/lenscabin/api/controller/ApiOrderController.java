@@ -22,14 +22,14 @@ public class ApiOrderController {
     private final OrderRepository orderRepo;
     private final OrderItemRepository itemRepo;
     private final CartItemRepository cartRepo;
-    private final ProductRepository productRepo;
+    private final MerchantProductRepository productRepo;
     private final UserRepository userRepo;
     private final SpectacleOrderRepository spectacleOrderRepo;
     private final StoreWechatConfigRepository wechatConfigRepo;
     private final WechatPayService wechatPayService;
 
     public ApiOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo,
-                               CartItemRepository cartRepo, ProductRepository productRepo,
+                               CartItemRepository cartRepo, MerchantProductRepository productRepo,
                                UserRepository userRepo, SpectacleOrderRepository spectacleOrderRepo,
                                StoreWechatConfigRepository wechatConfigRepo,
                                WechatPayService wechatPayService) {

@@ -30,6 +30,8 @@ public class SaasAdminController {
     private final AuditLogRepository auditLogRepo;
     private final SiteRepository siteRepo;
     private final UserRepository userRepo;
+    private final MerchantProductRepository productRepo;
+    private final SpectacleOrderRepository orderRepo;
     private final EntityManager em;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -42,6 +44,8 @@ public class SaasAdminController {
                                AuditLogRepository auditLogRepo,
                                SiteRepository siteRepo,
                                UserRepository userRepo,
+                               MerchantProductRepository productRepo,
+                               SpectacleOrderRepository orderRepo,
                                EntityManager em) {
         this.factoryRepo = factoryRepo;
         this.storeRepo = storeRepo;
@@ -52,6 +56,8 @@ public class SaasAdminController {
         this.auditLogRepo = auditLogRepo;
         this.siteRepo = siteRepo;
         this.userRepo = userRepo;
+        this.productRepo = productRepo;
+        this.orderRepo = orderRepo;
         this.em = em;
     }
 
@@ -60,6 +66,19 @@ public class SaasAdminController {
         model.addAttribute("factoryCount", factoryRepo.count());
         model.addAttribute("storeCount", storeRepo.count());
         model.addAttribute("purchaseCount", purchaseRepo.count());
+        // 商品/库存/订单/销售统计
+        long productCount = productRepo.count();
+        long totalStock = productRepo.findAll().stream()
+                .mapToInt(p -> p.getStock() != null ? p.getStock() : 0).sum();
+        long orderCount = orderRepo.count();
+        java.math.BigDecimal salesAmount = orderRepo.findAll().stream()
+                .map(com.lenscabin.common.entity.SpectacleOrder::getTotalAmount)
+                .filter(java.util.Objects::nonNull)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        model.addAttribute("productCount", productCount);
+        model.addAttribute("totalStock", totalStock);
+        model.addAttribute("orderCount", orderCount);
+        model.addAttribute("salesAmount", salesAmount);
         model.addAttribute("factories", factoryRepo.findAll());
         model.addAttribute("tryonQuotas", wTryonRepo.findAll());
         model.addAttribute("modelQuotas", wModelRepo.findAll());

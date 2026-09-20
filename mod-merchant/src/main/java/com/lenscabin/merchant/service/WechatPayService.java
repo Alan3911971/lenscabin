@@ -8,7 +8,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.*;
 
-@Service("merchantWechatPayService")
+@Service("merchantNativePayService")
 public class WechatPayService {
 
     private final RestTemplate restTemplate = new RestTemplate();

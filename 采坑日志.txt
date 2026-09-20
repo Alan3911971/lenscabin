@@ -1436,3 +1436,38 @@ P44 【首页/商品列表按钮三处样式不统一】2026-09-18
 【修复】products.html：把 </html> 后的三段 JS 移回 </body> 前的 <script> 块内；mvn package → scp .new → ssh mv .new→.jar → bash deploy_merchant.sh；10.7s 启动，商品列表 15 条正常渲染，JS 泄露消失。
 【代码位置】mod-merchant/src/main/resources/templates/merchant/products.html（1963-2025 行区域）
 【教训】①Thymeleaf 模板编辑后必查 </html> 是否在文件末尾、其后无残留代码；②部署前先 unzip -t 验证 jar 完整性；③deploy_merchant.sh 缺 mv 是老坑，每次部署后必须 ls -la 确认 jar mtime 更新；④全站 CSS 500 先 unzip -t 查 jar 损坏，别在代码层找。
+------------------------------------------------------------
+【P92】2026-09-20 小程序 AI 试戴增加"AI 生成内容"标识
+【现象】微信审核不通过，要求在 AI 生成页面增加显著说明
+【根因】小程序 AI 试戴页面没有"AI 生成内容"的标识，不符合微信深度合成内容要求
+【修复】
+1. 在小程序 tryon.wxml 页面顶部头部区域增加"✨ AI 生成内容"金色标识
+2. 在试戴舞台头部也增加"✨ AI 生成内容"标识
+3. 样式：浅金背景、金色边框、金色文字
+4. 重新上传小程序代码（版本 1.0.60，备注"增加AI生成内容显著标识"）
+5. 填写小程序订单中心path为 pages/order/order
+6. 提交微信审核（当前审核中）
+【代码位置】lenscabin-miniapp/pages/tryon/tryon.wxml + tryon.wxss
+【教训】微信小程序涉及深度合成内容（AI 生成）必须在页面显著位置增加"AI 生成内容"标识
+
+------------------------------------------------------------
+【P93】2026-09-20 Kiosk 模式修改：5 分钟自动重置 + 退出按钮
+【现象】用户要求在 iPad kiosk 模式下增加 5 分钟不操作自动退出功能
+【根因】原来 kiosk 模式自动重置时间是 25 秒，太短；没有退出按钮
+【修复】
+1. 把自动重置时间从 25 秒改成 5 分钟
+2. 增加了红色的"退出"按钮，在右上角
+3. 点击"退出"按钮会弹出确认框，确认后关闭窗口
+4. 删除了原来的"新顾客"按钮
+5. 上传到生产服务器 /opt/lenscabin/tryon_server.html
+【代码位置】D:\workspace-java\tryon_server.html（已部署到生产）
+【验证】测试地址：https://lenscabin.com/tryon.html?kiosk=1
+
+------------------------------------------------------------
+【P94】2026-09-20 依赖从 C 盘迁移到 D 盘
+【现象】用户要求不要把依赖安装在 C 盘
+【根因】依赖安装在 C 盘会占用系统盘空间
+【修复】
+1. 把工作目录下的 .skills、.user_skills、experience 三个文件夹从 C 盘移到 D:\workspace\doubao
+2. 删除了 C 盘的临时文件
+【代码位置】D:\workspace\doubao
