@@ -54,13 +54,18 @@ public class SecurityConfig {
     public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/login", "/logout", "/css/**", "/js/**", "/error").permitAll()
+                        .requestMatchers("/login", "/login.html", "/logout", "/css/**", "/js/**", "/error").permitAll()
                         .anyRequest().authenticated())
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/login", "/oauth2/**", "/.well-known/**"))
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/login", "/login.html", "/oauth2/**", "/.well-known/**"))
                 .formLogin(f -> f
+                        .loginPage("/login.html")
+                        .loginProcessingUrl("/login")
                         .defaultSuccessUrl("/home", true)
-                        .failureUrl("/login?error"))
-                .logout(l -> l.logoutSuccessUrl("/login?logout"));
+                        .failureUrl("/login.html?error"))
+                .oauth2Login(o -> o
+                        .loginPage("/login.html")
+                        .defaultSuccessUrl("/home", true))
+                .logout(l -> l.logoutSuccessUrl("/login.html"));
         return http.build();
     }
 
