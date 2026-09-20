@@ -236,3 +236,34 @@ paySign = 商户私钥 SHA256withRSA 签名( appId\ntimeStamp\nnonceStr\npackage
 【修正】前端下单接口 /api/v1/orders/create 归属 ApiOrderController（勿新建同路径控制器，会 Ambiguous mapping 启动失败）。
 create 已扩展：建 lc_order + lc_order_item + 同步 lc_spectacle_order + 返回 payParams；新增 POST /{id}/pay(id=SpectacleOrder.id, body.openid)。
 支付参数生成与回调见上文 createJsapiPayment 节点，未变。
+
+---
+
+## 八、mod-auth 身份授权服务（2026-09-20 新增）
+
+`
+auth.lenscabin.com (mod-auth / 端口8095)
+├─ Spring Authorization Server（Apache 2.0）
+├─ 服务 APP/网站/H5 三端 OAuth2/OIDC 登录
+├─ 独立 auth_user 表（不碰现有 lc_ 业务表）
+├─ 登录账号 admin/admin123
+├─ Clients:
+│   ├─ lenscabin-web（网站，client_secret_basic）
+│   └─ lenscabin-app（APP，PKCE 无 secret）
+├─ Nginx SSL 终止 + Let's Encrypt 证书
+└─ forward-headers-strategy: native（修复 Nginx 后跳转 HTTP 问题）
+`
+
+### 关键文件
+- mod-auth/pom.xml — spring-boot-starter-oauth2-authorization-server
+- mod-auth/src/main/java/com/lenscabin/auth/config/SecurityConfig.java
+- mod-auth/src/main/java/com/lenscabin/auth/entity/AuthUser.java
+- mod-auth/src/main/resources/application.yml
+- Nginx: /www/server/panel/vhost/nginx/auth.lenscabin.com.conf
+- 部署: /opt/lenscabin/mod-auth.jar（nohup 孤儿进程，待 systemd）
+
+### 待办
+- 微信扫码登录 provider
+- 注册接口
+- systemd 托管
+- 网站/APP/H5 实际接入 OAuth2 流程

@@ -1471,3 +1471,20 @@ P44 【首页/商品列表按钮三处样式不统一】2026-09-18
 1. 把工作目录下的 .skills、.user_skills、experience 三个文件夹从 C 盘移到 D:\workspace\doubao
 2. 删除了 C 盘的临时文件
 【代码位置】D:\workspace\doubao
+
+------------------------------------------------------------
+【P95】2026-09-20 mod-auth Nginx SSL终止后登录跳转HTTP
+【现象】https://auth.lenscabin.com/login 登录成功后，302 Location 是 http:// 而非 https://，浏览器报错
+【根因】Nginx 终止了 SSL，Spring Boot 不知道请求是 HTTPS 进来的，生成的 redirect URL 用了 HTTP
+【修复】application.yml 加 server.forward-headers-strategy: native
+【代码位置】mod-auth/src/main/resources/application.yml
+【验证】curl POST /login → Location: https://auth.lenscabin.com/login;jsessionid=...，Cookie 带 Secure 标志
+【教训】Spring Boot 应用在 Nginx 反向代理 + SSL 终止后，必须加 forward-headers-strategy，否则所有重定向都变 HTTP
+
+------------------------------------------------------------
+【P96】2026-09-20 mod-auth 搭建过程：Casdoor Docker 镜像国内全挂
+【现象】用户要求开源身份管理平台，选型 Casdoor，但 Docker Hub 国内镜像全部失败
+【根因】daocloud 403、阿里云 not found、南大 403、1ms not found、ghcr denied；改 daemon.json 还把 Docker 搞挂了一次（JSON 转义问题）
+【修复】放弃 Casdoor，改用 Spring Authorization Server（Apache 2.0，Java 原生，零新环境）
+【验证】mod-auth 模块 66MB fat jar，6 秒启动，OIDC discovery 200
+【教训】Docker 镜像拉不到时不要反复试不同源，直接换方案；Spring Authorization Server 对 Java 项目零成本集成
