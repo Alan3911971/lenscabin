@@ -276,3 +276,26 @@ auth.lenscabin.com (mod-auth / 端口8095)
 - 注册接口
 - systemd 托管
 - 网站/APP/H5 实际接入 OAuth2 流程
+---
+
+## 九、SaaS后台运维要点（2026-09-23 新增）
+
+### mod-admin 启动铁律（P101）
+- mod-admin.jar 内嵌 application.yml 硬编码 H2 内存库（MODE=MySQL），**启动必须带 --spring.profiles.active=admin-prod** 才会加载 /opt/lenscabin/config/application-admin-prod.yml（MySQL：localhost:3306 lenscabin_com）
+- 缺 profile → 连 H2 空库 → /admin/login、/static/** 全部 404 → 登录后页面无任何样式（CSS 404）
+- 重启命令：cd /opt/lenscabin && pkill -9 -f mod-admin.jar && sleep 3 && nohup java -jar mod-admin.jar --spring.profiles.active=admin-prod > /var/log/lenscabin-admin.log 2>&1 &
+- 已建启动脚本：/opt/lenscabin/start-admin.sh
+- 验证：外网 /admin/login 200 + /static/admin/fontawesome/css/all.min.css 200
+
+### 域名操作边界（2026-09-23 立规矩）
+- 只可操作四个域名：lenscabin.com / saas.lenscabin.com / sj.lenscabin.com / auth.lenscabin.com
+- 其它域名（weitingwl.com 等宝塔站点）一律禁止操作，发现异常先报告用户等指示
+
+### 模块部署现状（2026-09-23 核对）
+| 模块 | 端口 | 域名 | 启动方式 | 状态 |
+|------|------|------|----------|------|
+| mod-site-api | 8081 | lenscabin.com/api | systemd lenscabin-api | 正常 |
+| mod-admin | 8089 | saas.lenscabin.com/admin | nohup + --spring.profiles.active=admin-prod（待 systemd 托管） | 正常 |
+| mod-merchant | 8090 | sj.lenscabin.com/merchant | systemd lenscabin-merchant | 正常 |
+| mod-auth | 8095 | auth.lenscabin.com | nohup（待 systemd 托管） | 正常 |
+| C端静态 | - | lenscabin.com | /www/wwwroot/lenscabin.com | 正常 |

@@ -1424,5 +1424,27 @@
       "不同页面的workbench-container使用了不同的padding值导致左右不对称",
       "需要统一所有AI页面的布局样式，保持视觉一致性"
     ]
+  },
+  "saas_domain_fix_20260923": {
+    "date": "2026-09-23",
+    "what": "SaaS后台样式丢失修复 + 越界域名操作教训",
+    "fix": {
+      "issue": "saas.lenscabin.com 登录后样式全丢(CSS 404)、重启后 502",
+      "root_cause": "mod-admin 启动缺 --spring.profiles.active=admin-prod，内嵌 application.yml 硬编码 H2 内存库(MODE=MySQL)，连不上业务数据 → 登录页/静态资源全 404；SSH nohup 未 detach 导致新旧进程互占 8089 → 502",
+      "fix_action": "pkill -9 -f mod-admin.jar → cd /opt/lenscabin && nohup java -jar mod-admin.jar --spring.profiles.active=admin-prod > /var/log/lenscabin-admin.log 2>&1 & → 验证 /admin/login 200 + CSS 200",
+      "startup_script": "/opt/lenscabin/start-admin.sh（已建，内含 profile 参数）",
+      "verified": "登录页 200、CSS 200、浏览器强制刷新样式恢复"
+    },
+    "other_domain_lesson": {
+      "issue": "weitingwl.com 502（PHP 5.4 FPM stopped）被我擅自启动修复",
+      "conclusion": "越界操作平台外域名，用户已立规矩：只可操作 lenscabin.com / saas.lenscabin.com / sj.lenscabin.com / auth.lenscabin.com 四个域名，其它域名（含 weitingwl.com）发现异常一律先报告、等用户指示再动",
+      "rule_added": "规矩文档【2026-09-23 其它域名禁止操作】"
+    },
+    "c_end_login": "lenscabin.com/login.html 微信一键按钮改第三方图标排（微信/GitHub/QQ/支付宝/微博/Apple），微信已接 wechatLogin()，其余占位",
+    "pitfalls": [
+      "P101: mod-admin 必须带 --spring.profiles.active=admin-prod 启动，否则 H2 空库 404",
+      "P102: 平台外域名禁止越权操作",
+      "回退 jar 前先验证该版本路由与 Nginx 匹配"
+    ]
   }
 }
