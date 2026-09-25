@@ -23,12 +23,47 @@ public class MerchantPlatformAccountController {
 
     /** 支持的平台及展示名 */
     public static final LinkedHashMap<String, String> PLATFORMS = new LinkedHashMap<>() {{
+        // 已接入平台
         put("DOUYIN", "抖音");
         put("KUAISHOU", "快手");
         put("XIAOHONGSHU", "小红书");
         put("BILIBILI", "哔哩哔哩");
         put("TOUTIAO", "头条号");
         put("CHANNELS", "视频号");
+        // 待接入平台（流程已通，扫码脚本待开发）
+        put("WEIBO", "微博");
+        put("ZHIHU", "知乎");
+        put("BAIJIAHAO", "百家号");
+        put("XIGUA", "西瓜视频");
+        put("HUOSHAN", "火山引擎");
+        put("WECHAT_OA", "微信公众号");
+        put("QIEHAO", "企鹅号");
+        put("DAYUHAO", "大鱼号");
+        put("WANGYIHAO", "网易号");
+        put("SOHUHAO", "搜狐号");
+        put("JIANSHU", "简书");
+        put("DOUBAN", "豆瓣");
+        put("DIANPING", "大众点评");
+        put("DEWU", "得物");
+        put("XIANYU", "闲鱼");
+        put("PDD", "拼多多");
+        put("VIPSHOP", "唯品会");
+        put("QQZONE", "QQ空间");
+        put("MOMO", "陌陌");
+        put("SOUL", "Soul");
+        put("LISHIPIN", "梨视频");
+        put("MIAOPAI", "秒拍");
+        put("MEIPAI", "美拍");
+        put("DINGTALK", "钉钉");
+        put("WECOM", "企业微信");
+        put("FEISHU", "飞书");
+        put("QQKD", "QQ看点");
+        put("XIMALAYA", "喜马拉雅");
+        put("WECHAT_MINI", "微信小程序");
+        put("DOUYIN_MINI", "抖音小程序");
+        put("DOUYINSHOP", "抖音小店");
+        put("KUAISHOUSHOP", "快手小店");
+        put("XHSSHOP", "小红书店铺");
     }};
 
     /** 平台中文名 → 编码（Python 扫码服务用中文名，Java 存编码） */
@@ -194,10 +229,16 @@ public class MerchantPlatformAccountController {
     @PostMapping("/api/platform-accounts/bind-scan")
     @ResponseBody
     public Map<String, Object> bindScan(@RequestBody Map<String, Object> body) {
-        String code = body.get("platform") == null ? "" : body.get("platform").toString();
+        String input = body.get("platform") == null ? "" : body.get("platform").toString();
+        String code = input;
         String name = PLATFORMS.get(code);
+        // Python扫码服务传过来的是中文名，需要转成英文编码
         if (name == null) {
-            return Map.of("success", false, "message", "不支持的平台: " + code);
+            code = NAME_TO_CODE.get(input);
+            name = PLATFORMS.get(code);
+        }
+        if (name == null) {
+            return Map.of("success", false, "message", "不支持的平台: " + input);
         }
         Long storeId = 1L; // 扫码服务本地回调，默认门店1
         PlatformAccount a = accountRepo.findByStoreIdAndPlatform(storeId, code).orElse(null);

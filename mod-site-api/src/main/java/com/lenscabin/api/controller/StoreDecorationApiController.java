@@ -63,6 +63,24 @@ public class StoreDecorationApiController {
         resp.put("bannerImage", d != null ? d.getBannerImage() : "");
         resp.put("primaryColor", d != null ? d.getPrimaryColor() : "#2563EB");
         resp.put("homeModules", d != null ? d.getHomeModules() : null);
+
+        // 首页模块开关：热门推荐、新品上架、首页推荐
+        JsonNode layoutCfg = null;
+        if (d != null && d.getLayoutConfig() != null && !d.getLayoutConfig().isBlank()) {
+            try {
+                layoutCfg = objectMapper.readTree(d.getLayoutConfig());
+            } catch (Exception ignored) {
+            }
+        }
+        resp.put("showHot", layoutCfg != null && layoutCfg.path("showHot").asBoolean(true));
+        resp.put("showNew", layoutCfg != null && layoutCfg.path("showNew").asBoolean(true));
+        resp.put("showRecommend", layoutCfg != null && layoutCfg.path("showRecommend").asBoolean(true));
+        
+        // 轮播图、品牌、服务特点、顾客评价
+        resp.put("banners", layoutCfg != null && layoutCfg.has("banners") ? objectMapper.convertValue(layoutCfg.get("banners"), List.class) : new ArrayList<>());
+        resp.put("brands", layoutCfg != null && layoutCfg.has("brands") ? objectMapper.convertValue(layoutCfg.get("brands"), List.class) : new ArrayList<>());
+        resp.put("features", layoutCfg != null && layoutCfg.has("features") ? objectMapper.convertValue(layoutCfg.get("features"), List.class) : new ArrayList<>());
+        resp.put("reviews", layoutCfg != null && layoutCfg.has("reviews") ? objectMapper.convertValue(layoutCfg.get("reviews"), List.class) : new ArrayList<>());
         return resp;
     }
 

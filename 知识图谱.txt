@@ -1,6 +1,6 @@
 # LensCabin 知识图谱（架构现状）
 
-> 版本：2026-09-18 | 维护规矩：每开发完一个模块/新功能，必须同步更新本文档（关键模块表、数据流、关键坑、当前完成状态）。
+> 版本：2026-09-25 | 维护规矩：每开发完一个模块/新功能，必须同步更新本文档（关键模块表、数据流、关键坑、当前完成状态）。
 
 ## 一、系统总架构
 
@@ -86,6 +86,52 @@ VideoGenerationService → POST ark .../contents/generations/tasks
 → 转存 /opt/lenscabin/uploads/ai/videos/{storeId}/{yyyyMMdd}/ → /merchant/ai-files/videos/...
 ```
 
+## 3.5 微信原生小程序（lenscabin-miniapp，2026-09-25）
+
+- AppID `wx9f54c7127b829f57`（LensCabin试镜舱），原生 WXML 小程序，**不是 Maven 模块**，独立目录 `lenscabin-miniapp/`。
+- 5 个 tab 页：首页 `index`、商品 `products`、AI试戴 `tryon`、购物车 `cart`、我的 `user`。
+- 接口基址：`globalData.apiBase = https://lenscabin.com/api/v1`（Console 脚本须用 `getApp().globalData.apiBase`）；`app.json urlCheck:false`。
+
+### 页面与接口映射
+| 页面 | 关键接口 |
+|------|----------|
+| 首页 | GET `/store/decoration`；GET `/glasses/frames?isHot/isNew/isRecommend` |
+| 商品 | GET `/glasses/frames`（分页/分类/搜索）；详情 GET `/glasses/{id}` |
+| AI试戴 | POST `/device/analyze`（脸型）；POST `/tryon/studio/generate`（试戴生成） |
+| 我的 | GET `/orders/list`；POST `/wechat/mini-login`、`/mini-phone`、`/avatar-upload` |
+
+### 登录与头像授权数据流（先头像 → 再手机号 → 后提示登录成功）
+```
+未登录点"我的/授权"：
+ 第一步 头像+昵称
+   button open-type=chooseAvatar（回调为设备本地临时路径 http://tmp、wxfile://）
+   input type=nickname
+   -> wx.uploadFile POST /wechat/avatar-upload（file + formData.openid）
+   -> 后端存 uploads/avatars/yyyyMM/avatar_{userId}_{ts}.ext，返回 https URL，写入 lc_user.avatar
+ 第二步 手机号
+   button open-type=getPhoneNumber（真机一次性 code，无法自动化伪造）
+   -> /wechat/mini-login 拿 openid -> /wechat/mini-phone 换手机号写 User.phone
+ 第三步 重新 wx.login + mini-login 拉最新档案 -> finishAuth -> 提示"登录成功"
+"我的"页头像统一从后台客户档案 lc_user.avatar 取 https URL（不取本地临时路径）
+```
+
+### 首页白屏修复（1.0.59 提审被驳回 → 1.0.60）
+- 根因：`/store/decoration` 返回 200 但 banners/brands/features/reviews 全空、三个 show 开关全 false；前端用空数组覆盖内置默认数据 → 大面积空白。
+- 修复：空数组不覆盖默认；开关全 false/接口失败默认全部显示；4 处 unsplash 兜底图换站内 `/uploads/titan_biz.jpg`。
+
+### 试戴参数默认值
+- 性别（男/女）**不预选**；年龄段默认**成人**；眼镜类型默认**近视镜**。
+
+### AI 试戴功能后台开关（Feature Flag，1.0.61）
+- 需求：审核版本默认隐藏 AI 试戴，审核通过后门店后台打开开关、前端自动显示，无需重新发版。
+- 开关存储：`lc_store_config`，config_key=`feature_ai_tryon`，config_value=true/false（默认/未配置=false，解析接受 true/1/on/yes）。
+- 只读接口：GET `/store/feature-flags?storeId=1` → `{success,storeId,flags:{aiTryon}}`（mod-site-api FeatureFlagApiController）。
+- 后台开关：门店后台 `/merchant/store-config` 顶部「功能开关」复选框，保存走 POST `/merchant/store-config/save`。
+- **原生 tabBar 无法动态隐藏单个 tab**（setTabBarItem 只改文字图标、hideTabBar 隐藏整条），故改用官方**自定义 tabBar**：app.json `tabBar.custom=true` + 根目录 `custom-tab-bar` 组件，按 `globalData.featureFlags` 渲染 4/5 项；自定义后原生 setTabBarBadge 失效，购物车角标由组件自渲染。
+- 前端拉取：app.js onLaunch「缓存首帧 + wx.request 异步更新」，成功后 refreshTabBar + 回调当前页 applyFeatureFlags；index/products/detail/user 各入口 wx:if、跳转关闭态拦截；tryon 页 guardTryon 在 onLoad/onShow 守卫，关闭则回首页。
+- 两态实测通过（关闭=4 tab/无入口，打开=5 tab/入口恢复），验证后已恢复关闭态。详见 P109。
+- 风险：审核藏功能、通过后远程放出有被认定功能不完整/规避审核之虞（已向用户明示、用户两次坚持）；开关也可用于线上应急下线/灰度。
+
 ## 四、关键数据表
 
 | 表 | 用途 | 备注 |
@@ -94,9 +140,12 @@ VideoGenerationService → POST ark .../contents/generations/tasks
 | lc_store_wechat_config | 门店公众号配置 | store_id=1，mp_app_secret 等 |
 | lc_ai_publish_task（以代码为准） | 流水线任务 | mode、status、step1-5Output/Status、videoStatus/videoUrl |
 | lc_saas_config | SaaS 配置 | ai.video.model、ai.omniroute.* 等 |
-| lc_user | 用户 | role 区分 |
+| lc_user | 用户/客户档案 | role 区分；avatar(https头像)、openid、nickname、phone、gender |
+| lc_merchant_product | 商品（单表） | is_recommend/is_new/is_hot、status(ACTIVE)、material、main_image、price(分) |
+| lc_store_member | 门店会员 | 与 lc_user 通过 user_id 关联 |
 | lc_store | 门店 | 余额/充值 |
 | lc_volc_account | 火山引擎账号 | AK/SK/API Key |
+| lc_store_config | 门店键值配置 | 功能开关 feature_ai_tryon 等；config_value 文本，未配置按默认 false |
 
 ## 五、关键坑速查（详见 采坑日志_AI模块.md）
 
@@ -108,14 +157,26 @@ VideoGenerationService → POST ark .../contents/generations/tasks
 6. **二维码太小扫不出**：按平台区域裁剪放大（PLATFORM_CROP 千分比）
 7. **视频号扫码 10052**：二维码过期，自动刷新解决
 8. **OmniRoute 不稳定**：返回空 → 3 次重试 → 任务失败；先测网关再重跑
+9. **接口 200 但集合为空**：前端不得用空数组覆盖内置默认数据（小程序白屏根因，见 P103）
+10. **chooseAvatar/拍照=本地临时路径**（http://tmp、wxfile://）：必须 wx.uploadFile 换服务器 https URL 再落库（见 P104）
+11. **前后端字段大小写对齐**：后端返回小写 nickname，判空勿只查 nickName（见 P105）
+12. **REST 列表/单体路径勿想当然**：商品详情 `/glasses/{id}`、订单列表 `/orders/list`（见 P106）
+13. **自动化边界**：点不动小程序 WebView、getPhoneNumber 需真机一次性 code、提审需管理员扫码 → 如实交还用户，不伪造、不假装成功（见 P108）
+14. **原生 tabBar 无法动态隐藏单个 tab**：必须改用自定义 tabBar（custom:true + custom-tab-bar 组件），自定义后 setTabBarBadge 失效、购物车角标需组件自渲染；功能开关要同时做"入口显隐 + 页面守卫"两层（见 P109）
 
 ## 六、当前完成状态（2026-09-20）
 
-### 小程序模块（最新）
+### 小程序模块（2026-09-25 最新）
 - ✅ AI 试戴页面增加"✨ AI 生成内容"金色标识（符合微信深度合成内容要求）
-- ✅ 小程序版本 1.0.60 已提交微信审核（审核中）
+- ✅ 修复 1.0.59 被驳回的首页/商品白屏（空数据不覆盖默认、开关失败默认显示、兜底图换站内）
+- ✅ 微信头像授权闭环：chooseAvatar 后 uploadFile 换 https 落 lc_user.avatar，再 getPhoneNumber，最后提示登录成功；"我的"头像取后台档案（真实接口实测通过）
+- ✅ 修复已登录用户进 AI 试戴被误弹授权（nickname 字段）；试戴参数性别不预选、成人/近视默认
+- ✅ 商品详情/订单列表接口路径对齐；5 个 tab 页全部实测正常
+- ✅ 1.0.60 已 cli upload（白屏修复 + 头像授权闭环，258.9KB）
+- ✅ 1.0.61 已 cli upload（新增 AI 试戴后台开关，审核版 AI 试戴默认隐藏，271.6KB）
+- 🔄 待用户把 1.0.61「提交审核」（本版可体验浏览/商品/购物车/下单，建议附完整录屏）；真机确认一次手机号授权
 - ✅ 已填写小程序订单中心 path 为 pages/order/order
-- 🔄 等待微信审核通过后发布上线
+- 🔄 审核通过后：门店后台 /merchant/store-config 打开 AI 试戴开关即自动显示；发布上线后做 GitHub + NAS 双备份
 
 ### Kiosk 试戴机模块（最新）
 - ✅ 自动重置时间从 25 秒改成 5 分钟

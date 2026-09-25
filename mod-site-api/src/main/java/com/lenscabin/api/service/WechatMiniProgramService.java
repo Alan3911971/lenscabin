@@ -9,7 +9,9 @@ import com.lenscabin.common.repository.StoreMemberRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -17,8 +19,13 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
@@ -41,6 +48,12 @@ public class WechatMiniProgramService {
     private final HttpClient httpClient;
     private final ObjectMapper json = new ObjectMapper();
     private final com.lenscabin.common.repository.AddressRepository addressRepo;
+
+    @Value("${app.storage.upload-dir:./uploads}")
+    private String storageUploadDir;
+
+    @Value("${app.storage.public-base-url:https://lenscabin.com/uploads}")
+    private String publicBaseUrl;
 
     public WechatMiniProgramService(StoreWechatConfigRepository wechatConfigRepo,
                                     UserRepository customerRepo,
@@ -65,6 +78,125 @@ public class WechatMiniProgramService {
      * @param unionId  外部传入的 unionId（可选，用于绑定）
      * @return 登录结果（openid, sessionKey, userId）
      */
+    public void updateUserProfile(Long userId, String avatar, String nickName) {
+        User user = customerRepo.findById(userId).orElse(null);
+        if (user != null) {
+            if (avatar != null && !avatar.isEmpty()) {
+                user.setAvatar(avatar);
+            }
+            if (nickName != null && !nickName.isEmpty()) {
+                user.setNickname(nickName);
+            }
+            customerRepo.save(user);
+        }
+    }
+
+    /**
+     * 上传微信头像 — 保存图片到静态目录并更新 lc_user.avatar
+     *
+     * @param openid 用户 openid
+     * @param file   头像图片文件
+     * @return 结果（avatar 为可访问 URL）
+     */
+    public Map<String, Object> uploadAvatar(String openid, MultipartFile file) {
+        Map<String, Object> result = new HashMap<>();
+        if (openid == null || openid.isBlank()) {
+            result.put("success", false);
+            result.put("error", "openid 不能为空");
+            return result;
+        }
+        if (file == null || file.isEmpty()) {
+            result.put("success", false);
+            result.put("error", "头像文件不能为空");
+            return result;
+        }
+        String contentType = file.getContentType();
+        if (contentType == null || !contentType.startsWith("image/")) {
+            result.put("success", false);
+            result.put("error", "仅支持图片文件");
+            return result;
+        }
+        if (file.getSize() > 5L * 1024 * 1024) {
+            result.put("success", false);
+            result.put("error", "头像图片不能超过5MB");
+            return result;
+        }
+
+        User profile = customerRepo.findByOpenid(openid).orElse(null);
+        if (profile == null) {
+            result.put("success", false);
+            result.put("error", "用户不存在，请先登录");
+            return result;
+        }
+
+        try {
+            String month = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMM"));
+            Path dir = Paths.get(storageUploadDir, "avatars", month);
+            Files.createDirectories(dir);
+
+            String ext = ".jpg";
+            String original = file.getOriginalFilename();
+            if (original != null && original.contains(".")) {
+                String e = original.substring(original.lastIndexOf('.')).toLowerCase();
+                if (List.of(".jpg", ".jpeg", ".png", ".webp").contains(e)) {
+                    ext = e;
+                }
+            }
+            String filename = "avatar_" + profile.getId() + "_" + System.currentTimeMillis() + ext;
+            Path target = dir.resolve(filename);
+            file.transferTo(target.toFile());
+
+            String avatarUrl = publicBaseUrl + "/avatars/" + month + "/" + filename;
+            profile.setAvatar(avatarUrl);
+            customerRepo.save(profile);
+
+            log.info("[WechatMini] 头像上传成功 userId={} url={}", profile.getId(), avatarUrl);
+
+            result.put("success", true);
+            result.put("avatar", avatarUrl);
+            result.put("user", buildUserInfo(profile));
+            return result;
+        } catch (Exception e) {
+            log.error("[WechatMini] 头像上传异常: {}", e.getMessage());
+            result.put("success", false);
+            result.put("error", "头像上传失败: " + e.getMessage());
+            return result;
+        }
+    }
+
+    /**
+     * 更新昵称（已登录用户）
+     */
+    public Map<String, Object> updateNickname(String openid, String nickname) {
+        Map<String, Object> result = new HashMap<>();
+        User profile = customerRepo.findByOpenid(openid).orElse(null);
+        if (profile == null) {
+            result.put("success", false);
+            result.put("error", "用户不存在");
+            return result;
+        }
+        if (nickname != null && !nickname.isBlank()) {
+            profile.setNickname(nickname.trim());
+            customerRepo.save(profile);
+        }
+        result.put("success", true);
+        result.put("user", buildUserInfo(profile));
+        return result;
+    }
+
+    /**
+     * 构建返回给前端的用户信息
+     */
+    private Map<String, Object> buildUserInfo(User profile) {
+        Map<String, Object> userInfo = new HashMap<>();
+        userInfo.put("id", profile.getId());
+        userInfo.put("nickname", profile.getNickname() != null ? profile.getNickname() : "LensCabin会员");
+        userInfo.put("avatar", profile.getAvatar() != null ? profile.getAvatar() : "");
+        userInfo.put("phone", profile.getPhone() != null ? profile.getPhone() : "");
+        userInfo.put("gender", profile.getGender() != null ? profile.getGender() : "");
+        return userInfo;
+    }
+
     public Map<String, Object> login(Long storeId, String code, String unionId) {
         Map<String, Object> result = new HashMap<>();
 

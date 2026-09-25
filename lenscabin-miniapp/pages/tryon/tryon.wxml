@@ -1,5 +1,20 @@
 <!--pages/tryon/tryon.wxml-->
 <view class="page">
+  <!-- AI试戴自定义加载动画（和PC端完全一致） -->
+  <view class="ts-loading-overlay" wx:if="{{showAILoading}}">
+    <view class="ring-wrap">
+      <view class="ring"></view>
+      <view class="ring2"></view>
+    </view>
+    <view class="ts-title">AI 正在试戴</view>
+    <view class="ts-sub">正在将眼镜佩戴到您的照片上，约需要 5-15 秒</view>
+    <view class="ts-dots">
+      <view class="ts-dot"></view>
+      <view class="ts-dot"></view>
+      <view class="ts-dot"></view>
+    </view>
+  </view>
+
   <!-- 头部 - 网页版风格（只在没有上传照片时显示） -->
   <view class="header web-style" wx:if="{{!photoUrl}}">
     <view class="ai-generation-badge">
@@ -27,7 +42,7 @@
   </view>
 
   <!-- 直接试戴模式：显示商品信息 -->
-  <view class="direct-product-card" wx:if="{{directTryon && productInfo}}">
+  <view class="direct-product-card" wx:if="{{directTryon && productInfo && !resultImage}}">
     <image src="{{productInfo.image}}" mode="aspectFit" class="direct-product-image"></image>
     <view class="direct-product-info">
       <text class="direct-product-brand">{{productInfo.brand}}</text>
@@ -39,8 +54,8 @@
     </view>
   </view>
 
-  <!-- 剩余次数 -->
-  <view class="quota-bar" wx:if="{{quota !== null}}">
+  <!-- 剩余次数 - 试戴成功后隐藏 -->
+  <view class="quota-bar" wx:if="{{quota !== null && !resultImage}}">
     <text class="quota-icon">🎫</text>
     <text class="quota-text">剩余试戴次数：{{quota}} 次</text>
     <view class="quota-btn" bindtap="goRecharge">充值</view>
@@ -104,7 +119,7 @@
         </view>
         
         <!-- 选择试戴参数 - 白色卡片（重叠在上传区域上面） -->
-        <view class="tryon-params-card overlap" wx:if="{{!directTryon}}">
+        <view class="tryon-params-card overlap">
           <text class="params-card-title">选择试戴参数</text>
           
           <!-- 性别 -->
@@ -247,7 +262,7 @@
         <view class="stage-photo-frame">
           <!-- 显示试戴结果或原始照片 -->
           <image wx:if="{{resultImage}}" src="{{resultImage}}" mode="aspectFill" class="stage-image"></image>
-          <image wx:else src="{{photoUrl}}" mode="aspectFill" class="stage-image"></image>
+          <image wx:if="{{!resultImage}}" src="{{photoUrl}}" mode="aspectFill" class="stage-image"></image>
           
           <!-- 分析中遮罩 -->
           <view wx:if="{{analyzing}}" class="analyzing-overlay">
@@ -277,32 +292,35 @@
 
   <!-- 步骤3：推荐镜框列表（网页版风格，点击直接试戴） -->
   <view wx:if="{{frames.length > 0 && !directTryon}}" class="frames-section">
-    <view class="rec-header">
-      <view>
-        <text class="rec-title">✨ 为你甄选</text>
-        <text class="rec-sub">根据你的脸型智能匹配，点击即可试戴</text>
-      </view>
-      <text class="rec-count">{{recommendationCount}} 款眼镜</text>
-    </view>
-
-    <view class="frames-grid">
-      <view wx:for="{{frames}}" wx:key="id" class="frame-item {{item.id===selectedFrame?'active':''}}" data-id="{{item.id}}" bindtap="tryonFrame">
-        <view class="frame-item-img">
-          <image wx:if="{{item.image}}" src="{{item.image}}" mode="aspectFit"></image>
-          <text wx:else class="frame-placeholder">LC</text>
-          <view wx:if="{{item.id===selectedFrame}}" class="frame-item-badge">✓ 试戴中</view>
+    <!-- 推荐镜框列表 - 直接试戴模式下隐藏 -->
+    <view wx:if="{{!directTryon && frames.length > 0}}">
+      <view class="rec-header">
+        <view>
+          <text class="rec-title">✨ 为你甄选</text>
+          <text class="rec-sub">根据你的脸型智能匹配，点击即可试戴</text>
         </view>
-        <view class="frame-item-info">
-          <text class="frame-item-name">{{item.name}}</text>
-          <text class="frame-item-shape">{{item.shape || ''}}</text>
-          <view class="frame-item-bottom">
-            <text wx:if="{{item.score}}" class="frame-item-score">匹配 {{item.score}}%</text>
-            <text class="frame-item-price">¥{{item.price || ''}}</text>
+        <text class="rec-count">{{recommendationCount}} 款眼镜</text>
+      </view>
+
+      <view class="frames-grid">
+        <view wx:for="{{frames}}" wx:key="id" class="frame-item {{item.id===selectedFrame?'active':''}}" data-id="{{item.id}}" bindtap="tryonFrame">
+          <view class="frame-item-img">
+            <image wx:if="{{item.image}}" src="{{item.image}}" mode="aspectFit"></image>
+            <text wx:else class="frame-placeholder">LC</text>
+            <view wx:if="{{item.id===selectedFrame}}" class="frame-item-badge">✓ 试戴中</view>
           </view>
-          <view class="tryon-this-btn" style="display:flex;align-items:center;justify-content:center;gap:6px">
-            <view class="tryon-icon-rect" style="display:inline-block;width:11px;height:10px;background:currentColor;border-radius:1px"></view>
-            <view class="tryon-icon-triangle" style="display:inline-block;width:0;height:0;border-top:6px solid transparent;border-bottom:6px solid transparent;border-left:8px solid currentColor"></view>
-            <text>试戴这款</text>
+          <view class="frame-item-info">
+            <text class="frame-item-name">{{item.name}}</text>
+            <text class="frame-item-shape">{{item.shape || ''}}</text>
+            <view class="frame-item-bottom">
+              <text wx:if="{{item.score}}" class="frame-item-score">匹配 {{item.score}}%</text>
+              <text class="frame-item-price">¥{{item.price || ''}}</text>
+            </view>
+            <view class="tryon-this-btn" style="display:flex;align-items:center;justify-content:center;gap:6px">
+              <view class="tryon-icon-rect" style="display:inline-block;width:11px;height:10px;background:currentColor;border-radius:1px"></view>
+              <view class="tryon-icon-triangle" style="display:inline-block;width:0;height:0;border-top:6px solid transparent;border-bottom:6px solid transparent;border-left:8px solid currentColor"></view>
+              <text>试戴这款</text>
+            </view>
           </view>
         </view>
       </view>

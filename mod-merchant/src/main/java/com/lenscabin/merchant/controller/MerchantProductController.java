@@ -325,6 +325,13 @@ public class MerchantProductController {
         result.put("barcode", p.getBarcode());
         result.put("seoKeywords", p.getSeoKeywords());
         result.put("needProcessing", p.getNeedProcessing() != null ? p.getNeedProcessing() : true);
+        // 返回推荐标签
+        String recommendTags = "";
+        if (p.getIsHot() != null && p.getIsHot() == 1) recommendTags += "热销,";
+        if (p.getIsNew() != null && p.getIsNew() == 1) recommendTags += "新品,";
+        if (p.getIsRecommend() != null && p.getIsRecommend() == 1) recommendTags += "精品,";
+        if (recommendTags.endsWith(",")) recommendTags = recommendTags.substring(0, recommendTags.length() - 1);
+        result.put("recommendTags", recommendTags);
         return result;
     }
 
@@ -407,7 +414,8 @@ public class MerchantProductController {
                                                 @RequestParam(required = false) String barcode,
                                                 @RequestParam(required = false) java.math.BigDecimal weight,
                                                 @RequestParam(required = false) String specJson,
-                                                @RequestParam(required = false) Boolean needProcessing) {
+                                                @RequestParam(required = false) Boolean needProcessing,
+                                                @RequestParam(required = false) String recommendTags) {
         Map<String, Object> result = new HashMap<>();
         MerchantProduct p;
         if (id != null && id > 0) {
@@ -439,6 +447,12 @@ public class MerchantProductController {
         if (weight != null) p.setWeight(weight);
         if (specJson != null && !specJson.isEmpty()) p.setSpecJson(specJson);
         if (needProcessing != null) p.setNeedProcessing(needProcessing);
+        // 处理推荐标签
+        if (recommendTags != null) {
+            p.setIsHot(recommendTags.contains("热销") ? 1 : 0);
+            p.setIsNew(recommendTags.contains("新品") ? 1 : 0);
+            p.setIsRecommend(recommendTags.contains("精品") ? 1 : 0);
+        }
         productRepo.save(p);
         result.put("success", true);
         result.put("id", p.getId());
@@ -491,6 +505,48 @@ public class MerchantProductController {
         return "product-form";
     }
 
+    @PostMapping("/products/toggle-recommend")
+    @ResponseBody
+    public Map<String, Object> toggleRecommend(@RequestParam Long productId,
+                                               @RequestParam String field,
+                                               @RequestParam Integer value) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            MerchantProduct p = productRepo.findById(productId).orElse(null);
+            if (p == null) {
+                result.put("success", false);
+                result.put("error", "商品不存在");
+                return result;
+            }
+
+            // 单选模式：设置一个标签为1时，其他自动设为0
+            if (value == 1) {
+                p.setIsHot(0);
+                p.setIsNew(0);
+                p.setIsRecommend(0);
+            }
+
+            if ("isHot".equals(field)) {
+                p.setIsHot(value);
+            } else if ("isNew".equals(field)) {
+                p.setIsNew(value);
+            } else if ("isRecommend".equals(field)) {
+                p.setIsRecommend(value);
+            } else {
+                result.put("success", false);
+                result.put("error", "无效的字段");
+                return result;
+            }
+
+            productRepo.save(p);
+            result.put("success", true);
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("error", e.getMessage());
+        }
+        return result;
+    }
+
     @PostMapping("/products/ajax-save")
     @ResponseBody
     public Map<String, Object> saveProduct(@RequestParam(required = false) Long id,
@@ -515,7 +571,8 @@ public class MerchantProductController {
                                            @RequestParam(required = false) String productCode,
                                            @RequestParam(required = false) String goodsScope,
                                            @RequestParam(required = false) String mainImage,
-                                           @RequestParam(required = false) String images) {
+                                           @RequestParam(required = false) String images,
+                                           @RequestParam(required = false) String recommendTags) {
         Map<String, Object> result = new HashMap<>();
         try {
             String actualType = productType != null ? productType : (type != null ? type : MerchantProduct.TYPE_OTHER);
@@ -555,6 +612,12 @@ public class MerchantProductController {
             if (goodsScope != null) p.setGoodsScope(goodsScope);
             if (mainImage != null) p.setMainImage(mainImage);
             if (images != null) p.setImages(images);
+            // 处理推荐标签
+            if (recommendTags != null) {
+                p.setIsHot(recommendTags.contains("热销") ? 1 : 0);
+                p.setIsNew(recommendTags.contains("新品") ? 1 : 0);
+                p.setIsRecommend(recommendTags.contains("精品") ? 1 : 0);
+            }
             productRepo.save(p);
             AuditLogger.audit(AuditLogger.Module.MERCHANT, isUpdate ? "product.update" : "product.create",
                     MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
@@ -830,4 +893,7 @@ public class MerchantProductController {
         return "redirect:/merchant/products";
     }
 }
+
+
+
 

@@ -12,10 +12,42 @@
   </view>
 
   <view class="login-panel">
-    <button class="btn-primary" open-type="getPhoneNumber" bindgetphonenumber="onGetPhone" loading="{{logging}}" disabled="{{logging}}">
+    <!-- 微信一键授权登录（默认） -->
+    <button class="btn-primary wechat-btn" wx:if="{{loginType === 'wechat'}}" open-type="{{hasAuthorizedProfile ? 'getPhoneNumber' : ''}}" bindgetphonenumber="onGetPhone" bindtap="requestProfileAuth" loading="{{logging}}" disabled="{{logging}}">
       <text class="btn-icon">💬</text>
-      <text>一键授权</text>
+      <text>{{hasAuthorizedProfile ? '一键授权登录' : '授权头像昵称'}}</text>
     </button>
+
+    <!-- 登录方式切换 -->
+    <view class="login-tabs">
+      <view class="login-tab {{loginType === 'wechat' ? 'active' : ''}}" bindtap="switchLoginType" data-type="wechat">微信一键登录</view>
+      <view class="login-tab {{loginType === 'phone' ? 'active' : ''}}" bindtap="switchLoginType" data-type="phone">手机号验证码</view>
+      <view class="login-tab {{loginType === 'password' ? 'active' : ''}}" bindtap="switchLoginType" data-type="password">手机号密码</view>
+    </view>
+
+    <!-- 手机号验证码登录 -->
+    <view class="login-form" wx:if="{{loginType === 'phone'}}">
+      <input class="login-input" placeholder="请输入手机号" type="number" maxlength="11" value="{{phone}}" bindinput="onPhoneInput" />
+      <view class="code-row">
+        <input class="login-input code-input" placeholder="请输入验证码" type="number" maxlength="6" value="{{code}}" bindinput="onCodeInput" />
+        <button class="btn-code" bindtap="sendCode" disabled="{{codeSending || codeCountdown > 0}}">
+          {{codeCountdown > 0 ? codeCountdown + 's' : '获取验证码'}}
+        </button>
+      </view>
+      <button class="btn-primary" bindtap="phoneLogin" loading="{{logging}}" disabled="{{logging}}">
+        <text>登录</text>
+      </button>
+    </view>
+
+    <!-- 手机号密码登录 -->
+    <view class="login-form" wx:if="{{loginType === 'password'}}">
+      <input class="login-input" placeholder="请输入手机号" type="number" maxlength="11" value="{{phone}}" bindinput="onPhoneInput" />
+      <input class="login-input" placeholder="请输入密码" password value="{{password}}" bindinput="onPasswordInput" />
+      <button class="btn-primary" bindtap="passwordLogin" loading="{{logging}}" disabled="{{logging}}">
+        <text>登录</text>
+      </button>
+    </view>
+
     <view class="login-agree">登录即代表同意《用户协议》和《隐私政策》</view>
     <view class="login-cancel" bindtap="cancel">暂不登录，先逛逛</view>
   </view>

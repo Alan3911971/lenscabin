@@ -37,12 +37,19 @@ public class ApiWechatController {
         Long storeId = body.get("storeId") != null
                 ? ((Number) body.get("storeId")).longValue() : 1L;
         String unionId = (String) body.getOrDefault("unionId", "");
+        String avatar = (String) body.getOrDefault("avatar", "");
+        String nickName = (String) body.getOrDefault("nickName", "");
 
         if (code.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "error", "code 不能为空"));
         }
 
         Map<String, Object> result = miniProgramService.login(storeId, code, unionId);
+        // 保存头像和昵称到用户档案
+        if (Boolean.TRUE.equals(result.get("success")) && result.get("userId") != null) {
+            Long userId = ((Number) result.get("userId")).longValue();
+            miniProgramService.updateUserProfile(userId, avatar, nickName);
+        }
         if (Boolean.TRUE.equals(result.get("success"))) {
             return ResponseEntity.ok(result);
         }
@@ -70,6 +77,46 @@ public class ApiWechatController {
             return ResponseEntity.ok(result);
         }
         return ResponseEntity.badRequest().body(result);
+    }
+
+    /**
+     * 小程序头像上传
+     * POST /api/v1/wechat/avatar-upload (multipart/form-data)
+     * 字段：file=头像图片, openid=用户openid
+     */
+    @PostMapping("/avatar-upload")
+    public ResponseEntity<Map<String, Object>> avatarUpload(
+            @RequestParam(value = "file", required = false) org.springframework.web.multipart.MultipartFile file,
+            @RequestParam(value = "openid", required = false) String openid) {
+        if (openid == null || openid.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "openid 不能为空"));
+        }
+        if (file == null || file.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "头像文件不能为空"));
+        }
+        Map<String, Object> r = miniProgramService.uploadAvatar(openid, file);
+        if (Boolean.TRUE.equals(r.get("success"))) {
+            return ResponseEntity.ok(r);
+        }
+        return ResponseEntity.badRequest().body(r);
+    }
+
+    /**
+     * 更新昵称
+     * POST /api/v1/wechat/update-nickname { "openid": "xxx", "nickName": "xxx" }
+     */
+    @PostMapping("/update-nickname")
+    public ResponseEntity<Map<String, Object>> updateNickname(@RequestBody Map<String, Object> body) {
+        String openid = (String) body.getOrDefault("openid", "");
+        String nickName = (String) body.getOrDefault("nickName", "");
+        if (openid.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "openid 不能为空"));
+        }
+        Map<String, Object> r = miniProgramService.updateNickname(openid, nickName);
+        if (Boolean.TRUE.equals(r.get("success"))) {
+            return ResponseEntity.ok(r);
+        }
+        return ResponseEntity.badRequest().body(r);
     }
 
     /**

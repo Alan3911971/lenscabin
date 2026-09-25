@@ -23,6 +23,12 @@ Page({
       { id: 4, name: '儿童眼镜', count: 64, image: 'https://lenscabin.com/uploads/categories/cat_kids.jpg' }
     ],
     hotProducts: [],
+    newProducts: [],
+    recommendProducts: [],
+    showHot: true,
+    showNew: true,
+    showRecommend: true,
+    aiTryon: false,
     features: [
       { icon: '🔍', title: '专业验光合作', desc: '与全国200+家专业验光机构合作' },
       { icon: '🚚', title: '免费配送', desc: '全场免运费，30天无理由退换' },
@@ -51,13 +57,29 @@ Page({
   },
 
   onLoad() {
+    // 先体验，再登录
     this.loadStyleCategories();
+    this.loadDecoration();
     this.loadHotProducts();
+    this.loadNewProducts();
+    this.loadRecommendProducts();
   },
 
   onShow() {
     // 页面显示时刷新购物车数量
     this.updateCartCount();
+    this.syncFeatureFlags();
+  },
+
+  // 同步功能开关到页面
+  syncFeatureFlags() {
+    var flags = app.globalData.featureFlags || {};
+    this.setData({ aiTryon: flags.aiTryon === true });
+  },
+
+  // app.js 拉到最新开关后的回调
+  applyFeatureFlags(flags) {
+    this.setData({ aiTryon: flags && flags.aiTryon === true });
   },
 
   // 从店铺装修配置加载"按风格选购"分类（真实图，后台可配置）
@@ -86,53 +108,195 @@ Page({
     });
   },
 
-  // 加载热门商品
+  // 加载店铺装修配置
+  loadDecoration() {
+    var that = this;
+    wx.request({
+      url: app.globalData.apiBase + '/store/decoration?storeId=1',
+      success: function(res) {
+        if (res.data && res.data.success) {
+          // 只有接口返回了非空内容才覆盖，空数组一律保留内置默认数据，避免页面白屏
+          var patch = {
+            showHot: res.data.showHot !== undefined ? res.data.showHot : true,
+            showNew: res.data.showNew !== undefined ? res.data.showNew : true,
+            showRecommend: res.data.showRecommend !== undefined ? res.data.showRecommend : true
+          };
+          if (res.data.banners && res.data.banners.length > 0) patch.banners = res.data.banners;
+          if (res.data.brands && res.data.brands.length > 0) patch.brands = res.data.brands;
+          if (res.data.features && res.data.features.length > 0) patch.features = res.data.features;
+          if (res.data.reviews && res.data.reviews.length > 0) patch.reviews = res.data.reviews;
+          // 后台没配置模块开关时，默认全部显示
+          if (!res.data.showHot && !res.data.showNew && !res.data.showRecommend) {
+            patch.showHot = true;
+            patch.showNew = true;
+            patch.showRecommend = true;
+          }
+          that.setData(patch);
+        } else {
+          // 接口失败也默认显示
+          that.setData({
+            showHot: true,
+            showNew: true,
+            showRecommend: true
+          });
+        }
+      },
+      fail: function() {
+        that.setData({
+          showHot: true,
+          showNew: true,
+          showRecommend: true
+        });
+      }
+    });
+  },
+
+  // 加载热门商品（热销）
   loadHotProducts() {
     var that = this;
-    console.log('开始加载热门商品...');
+    console.log('开始加载热销商品...');
     wx.request({
-      url: app.globalData.apiBase + '/glasses/frames?page=1&limit=4',
+      url: app.globalData.apiBase + '/glasses/frames?isHot=true',
+      method: 'GET',
       success: function(res) {
-        console.log('API返回数据:', JSON.stringify(res.data).substring(0, 500));
-        if (res.data && res.data.items && res.data.items.length > 0) {
-          var products = res.data.items.map(function(p, index) {
-            var tags = ['新品', '热卖', '', '新品'];
-            var brands = ['Ray-Ban', 'Oakley', 'Gentle Monster', 'Dior'];
-            var colors = [
-              ['#1a1a1a', '#8b7355', '#c0c0c0'],
-              ['#1a1a1a', '#2c3e50'],
-              ['#8b4513', '#1a1a1a', '#d4a574'],
-              ['#c0c0c0', '#1a1a1a']
-            ];
-            var mainImage = p.main_image || p.mainImage || '';
-            // 将相对路径转换为完整的URL
+        console.log('热销API返回状态:', res.statusCode, '数据:', JSON.stringify(res.data).substring(0, 500));
+        if (res.statusCode !== 200) {
+          that.setData({ hotProducts: [] });
+          return;
+        }
+        var list = [];
+        if (res.data && Array.isArray(res.data)) {
+          list = res.data;
+        } else if (res.data && res.data.items) {
+          list = res.data.items;
+        }
+        if (list.length > 0) {
+          var products = list.slice(0, 4).map(function(p, index) {
+            var mainImage = p.mainImage || p.main_image || '';
             if (mainImage && mainImage.indexOf('http') !== 0) {
               mainImage = 'https://lenscabin.com' + mainImage;
             }
-
-            console.log('商品' + index + '图片URL:', mainImage);
+            var price = p.retailPrice || p.price || 0;
+            if (price > 1000) price = price / 100;
+            var originalPrice = p.originalPrice || p.original_price || p.marketPrice || 0;
+            if (originalPrice > 1000) originalPrice = originalPrice / 100;
             return {
               id: p.id,
               name: p.name,
               brand: p.brand || p.brandName || 'LensCabin',
-              mainImage: mainImage,
-              price: p.price != null && Number(p.price) > 0 ? (Number(p.price) / 100).toFixed(2).replace(/\.?0+$/, '') : (p.retailPrice ? Number(p.retailPrice).toFixed(2).replace(/\.?0+$/, '') : '0'),
-              originalPrice: p.original_price ? (Number(p.original_price) / 100).toFixed(2).replace(/\.?0+$/, '') : (p.marketPrice ? Number(p.marketPrice).toFixed(2).replace(/\.?0+$/, '') : null),
-              tag: p.tag || '',
-              colors: colors[index] || ['#1a1a1a']
+              mainImage: mainImage || 'https://lenscabin.com/uploads/titan_biz.jpg',
+              price: Number(price).toFixed(2).replace(/\.?0+$/, '') || '0',
+              originalPrice: originalPrice ? Number(originalPrice).toFixed(2).replace(/\.?0+$/, '') : null,
+              tag: '热卖'
             };
           });
           that.setData({ hotProducts: products });
-          console.log('热门商品加载完成，共' + products.length + '个商品');
+          console.log('热销商品加载完成，共', products.length, '个');
         } else {
-          console.log('API返回数据格式不对');
           that.setData({ hotProducts: [] });
         }
       },
       fail: function(err) {
-        console.log('API请求失败:', err);
+        console.log('热销商品加载失败:', err);
         that.setData({ hotProducts: [] });
-        wx.showToast({ title: '商品加载失败', icon: 'none' });
+      }
+    });
+  },
+
+  // 加载新品商品
+  loadNewProducts() {
+    var that = this;
+    wx.request({
+      url: app.globalData.apiBase + '/glasses/frames?isNew=true',
+      method: 'GET',
+      success: function(res) {
+        if (res.statusCode !== 200) {
+          that.setData({ newProducts: [] });
+          return;
+        }
+        var list = [];
+        if (res.data && Array.isArray(res.data)) {
+          list = res.data;
+        } else if (res.data && res.data.items) {
+          list = res.data.items;
+        }
+        if (list.length > 0) {
+          var products = list.slice(0, 4).map(function(p, index) {
+            var mainImage = p.mainImage || p.main_image || '';
+            if (mainImage && mainImage.indexOf('http') !== 0) {
+              mainImage = 'https://lenscabin.com' + mainImage;
+            }
+            var price = p.retailPrice || p.price || 0;
+            if (price > 1000) price = price / 100;
+            var originalPrice = p.originalPrice || p.original_price || p.marketPrice || 0;
+            if (originalPrice > 1000) originalPrice = originalPrice / 100;
+            return {
+              id: p.id,
+              name: p.name,
+              brand: p.brand || p.brandName || 'LensCabin',
+              mainImage: mainImage || 'https://lenscabin.com/uploads/titan_biz.jpg',
+              price: Number(price).toFixed(2).replace(/\.?0+$/, '') || '0',
+              originalPrice: originalPrice ? Number(originalPrice).toFixed(2).replace(/\.?0+$/, '') : null,
+              tag: '新品'
+            };
+          });
+          that.setData({ newProducts: products });
+        } else {
+          that.setData({ newProducts: [] });
+        }
+      },
+      fail: function(err) {
+        console.log('新品加载失败:', err);
+        that.setData({ newProducts: [] });
+      }
+    });
+  },
+
+  // 加载推荐商品（精品）
+  loadRecommendProducts() {
+    var that = this;
+    wx.request({
+      url: app.globalData.apiBase + '/glasses/frames?isRecommend=true',
+      method: 'GET',
+      success: function(res) {
+        if (res.statusCode !== 200) {
+          that.setData({ recommendProducts: [] });
+          return;
+        }
+        var list = [];
+        if (res.data && Array.isArray(res.data)) {
+          list = res.data;
+        } else if (res.data && res.data.items) {
+          list = res.data.items;
+        }
+        if (list.length > 0) {
+          var products = list.slice(0, 4).map(function(p, index) {
+            var mainImage = p.mainImage || p.main_image || '';
+            if (mainImage && mainImage.indexOf('http') !== 0) {
+              mainImage = 'https://lenscabin.com' + mainImage;
+            }
+            var price = p.retailPrice || p.price || 0;
+            if (price > 1000) price = price / 100;
+            var originalPrice = p.originalPrice || p.original_price || p.marketPrice || 0;
+            if (originalPrice > 1000) originalPrice = originalPrice / 100;
+            return {
+              id: p.id,
+              name: p.name,
+              brand: p.brand || p.brandName || 'LensCabin',
+              mainImage: mainImage || 'https://lenscabin.com/uploads/titan_biz.jpg',
+              price: Number(price).toFixed(2).replace(/\.?0+$/, '') || '0',
+              originalPrice: originalPrice ? Number(originalPrice).toFixed(2).replace(/\.?0+$/, '') : null,
+              tag: '推荐'
+            };
+          });
+          that.setData({ recommendProducts: products });
+        } else {
+          that.setData({ recommendProducts: [] });
+        }
+      },
+      fail: function(err) {
+        console.log('精品加载失败:', err);
+        that.setData({ recommendProducts: [] });
       }
     });
   },
@@ -171,24 +335,25 @@ Page({
 
   // 跳转到AI试戴
   goTryon() {
+    if (!this.tryonEnabled()) return;
     wx.switchTab({ url: '/pages/tryon/tryon' });
   },
 
   // 带商品跳转到AI试戴（tryon是tabBar页，不能navigateTo，用缓存+switchTab）
   goTryonWithProduct(e) {
+    if (!this.tryonEnabled()) return;
     var id = e.currentTarget.dataset.id;
-    var product = this.data.hotProducts.find(function(p) { return p.id == id; });
-    if (product) {
-      wx.setStorageSync('tryonDirectProductId', id);
-      wx.setStorageSync('tryonDirectProduct', {
-        id: product.id,
-        name: product.name,
-        brand: product.brand || 'LensCabin',
-        image: product.mainImage || '',
-        price: product.price
-      });
-    }
+    console.log('=== 点试戴，商品ID：' + id + ' ===');
+    // 直接存ID到缓存，不依赖找product
+    wx.setStorageSync('tryonDirectProductId', id);
     wx.switchTab({ url: '/pages/tryon/tryon' });
+  },
+
+  // AI 试戴是否开启（关闭态拦截）
+  tryonEnabled() {
+    var on = app.globalData.featureFlags && app.globalData.featureFlags.aiTryon === true;
+    if (!on) wx.showToast({ title: 'AI试戴暂未开放', icon: 'none' });
+    return on;
   },
 
   // 加入购物车

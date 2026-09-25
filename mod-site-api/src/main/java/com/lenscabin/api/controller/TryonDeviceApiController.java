@@ -446,6 +446,40 @@ public class TryonDeviceApiController {
         if (factoryId != null) {
             recommendations = frameRecommender.recommend(faceShape, factoryId, limit);
         }
+        // 如果推荐太少，从商品表补充，优先补「材质不同」的眼镜，确保至少5款
+        if (recommendations.size() < 5) {
+            List<com.lenscabin.common.entity.MerchantProduct> activeProducts = productRepo.findAll().stream()
+                .filter(p -> "ACTIVE".equals(p.getStatus()))
+                .collect(java.util.stream.Collectors.toList());
+
+            java.util.Set<Object> existingIds = recommendations.stream()
+                .map(x -> x.get("frameId"))
+                .collect(java.util.stream.Collectors.toSet());
+            java.util.Set<String> usedMaterials = recommendations.stream()
+                .map(x -> x.get("frameMaterial"))
+                .filter(java.util.Objects::nonNull)
+                .map(String::valueOf)
+                .collect(java.util.stream.Collectors.toSet());
+
+            // 第一轮：材质未出现过、且不重复的商品
+            for (com.lenscabin.common.entity.MerchantProduct p : activeProducts) {
+                if (recommendations.size() >= 5) break;
+                if (existingIds.contains(p.getId())) continue;
+                String mat = p.getMaterial() != null ? p.getMaterial() : "其他";
+                if (usedMaterials.contains(mat)) continue;
+                recommendations.add(buildSupplementRec(p, mat, faceShape));
+                existingIds.add(p.getId());
+                usedMaterials.add(mat);
+            }
+            // 第二轮：仍不足5款，忽略材质差异补齐
+            for (com.lenscabin.common.entity.MerchantProduct p : activeProducts) {
+                if (recommendations.size() >= 5) break;
+                if (existingIds.contains(p.getId())) continue;
+                String mat = p.getMaterial() != null ? p.getMaterial() : "钛合金";
+                recommendations.add(buildSupplementRec(p, mat, faceShape));
+                existingIds.add(p.getId());
+            }
+        }
 
         // 3. 组装结果
         Map<String, Object> r = new LinkedHashMap<>();
@@ -487,5 +521,23 @@ public class TryonDeviceApiController {
         if (path == null || path.isEmpty() || "null".equals(path) || path.startsWith("http")) return path;
         if (path.startsWith("/")) return "https://lenscabin.com" + path;
         return path;
+    }
+
+    /**
+     * 构建补充推荐项（脸型推荐不足时兜底）。
+     */
+    private Map<String, Object> buildSupplementRec(com.lenscabin.common.entity.MerchantProduct p,
+                                                   String material, String faceShape) {
+        Map<String, Object> rec = new LinkedHashMap<>();
+        rec.put("frameId", p.getId());
+        rec.put("frameName", p.getName());
+        rec.put("frameShape", "方形");
+        rec.put("brand", p.getBrand() != null && !p.getBrand().isEmpty() ? p.getBrand() : "LensCabin");
+        rec.put("frameMaterial", material);
+        rec.put("frameColor", "银色");
+        rec.put("mainImage", fullUrl(p.getMainImage()));
+        rec.put("retailPrice", p.getRetailPrice());
+        rec.put("matchReason", "适合" + faceShape + "脸型");
+        return rec;
     }
 }

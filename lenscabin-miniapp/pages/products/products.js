@@ -8,11 +8,39 @@ Page({
     categories: [],
     searchValue: '',
     activeCat: null,
+    activeTab: 'all', // all=全部, hot=热门, new=新品, recommend=推荐
+    showHot: true,
+    showNew: true,
+    showRecommend: true,
+    aiTryon: false,
     loading: true
+  },
+
+  onShow() {
+    var flags = app.globalData.featureFlags || {};
+    this.setData({ aiTryon: flags.aiTryon === true });
+  },
+
+  applyFeatureFlags(flags) {
+    this.setData({ aiTryon: flags && flags.aiTryon === true });
   },
 
   onLoad(options) {
     var that = this;
+
+    // 加载店铺装修配置
+    wx.request({
+      url: app.globalData.apiBase + '/store/decoration?storeId=1',
+      success: function(res) {
+        if (res.data && res.data.success) {
+          that.setData({
+            showHot: res.data.showHot !== false,
+            showNew: res.data.showNew !== false,
+            showRecommend: res.data.showRecommend !== false
+          });
+        }
+      }
+    });
 
     // 加载分类
     wx.request({
@@ -127,11 +155,28 @@ Page({
     this.filter();
   },
 
+  // 切换分类标签
+  switchTab(e) {
+    var tab = e.currentTarget.dataset.tab;
+    this.setData({ activeTab: tab });
+    this.filter();
+  },
+
   // 筛选逻辑
   filter() {
     var kw = this.data.searchValue.toLowerCase();
     var cat = this.data.activeCat;
+    var tab = this.data.activeTab;
     var result = this.data.products;
+
+    // 按分类标签筛选
+    if (tab === 'hot') {
+      result = result.filter(function(p) { return p.isHot || p.tag === '热卖'; });
+    } else if (tab === 'new') {
+      result = result.filter(function(p) { return p.isNew || p.tag === '新品'; });
+    } else if (tab === 'recommend') {
+      result = result.filter(function(p) { return p.isRecommend; });
+    }
 
     if (cat) {
       result = result.filter(function(p) { return p.categoryId == cat; });
@@ -155,6 +200,8 @@ Page({
 
   // 跳转到AI试戴（tryon是tabBar页，不能navigateTo，用缓存+switchTab）
   goTryon(e) {
+    var flags = app.globalData.featureFlags || {};
+    if (flags.aiTryon !== true) { wx.showToast({ title: 'AI试戴暂未开放', icon: 'none' }); return; }
     var id = e.currentTarget.dataset.id;
     var product = this.data.products.find(function(p) { return p.id == id; });
     if (product) {

@@ -3,7 +3,7 @@
   <!-- 用户信息头部 -->
   <view class="user-header">
     <view class="user-bg"></view>
-    <view class="user-info" bindtap="login" wx:if="{{!loggedIn}}">
+    <view class="user-info" bindtap="openAuth" wx:if="{{!loggedIn}}">
       <view class="avatar default">
         <text>👤</text>
       </view>
@@ -15,11 +15,14 @@
     </view>
 
     <view class="user-info" wx:else>
-      <view class="avatar">
-        <image src="{{user.avatar || '/images/default-avatar.png'}}" mode="aspectFill"></image>
-      </view>
+      <button class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+        <view class="avatar">
+          <image class="avatar-img" wx:if="{{user.avatar}}" src="{{user.avatar}}" mode="aspectFill"></image>
+          <text wx:else>👤</text>
+        </view>
+      </button>
       <view class="user-detail">
-        <text class="nickname">{{user.nickname || 'LensCabin会员'}}</text>
+        <input type="nickname" class="nickname-input" value="{{user.nickname}}" bindblur="onNicknameChange" placeholder="点击编辑昵称" />
         <view class="member-tag">
           <text class="member-icon">👑</text>
           <text class="member-text">黄金会员</text>
@@ -94,7 +97,7 @@
       <text class="section-title">我的服务</text>
     </view>
     <view class="service-grid">
-      <view class="service-item" bindtap="goTryonRecord">
+      <view class="service-item" wx:if="{{aiTryon}}" bindtap="goTryonRecord">
         <view class="service-icon">✨</view>
         <text class="service-text">试戴记录</text>
       </view>
@@ -153,4 +156,42 @@
 
   <!-- 底部留白 -->
   <view class="bottom-space"></view>
+
+  <!-- 登录授权弹窗：先头像昵称，再手机号 -->
+  <view class="auth-mask" wx:if="{{showAuth}}" catchtap="closeAuth">
+    <view class="auth-dialog" catchtap="noop">
+      <view class="auth-close" catchtap="closeAuth">✕</view>
+
+      <!-- 第一步：头像 + 昵称 -->
+      <block wx:if="{{authStep === 1}}">
+        <view class="auth-title">完善个人资料</view>
+        <view class="auth-sub">第 1 步 / 共 2 步 · 设置头像和昵称</view>
+        <button class="auth-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onAuthChooseAvatar">
+          <view class="auth-avatar">
+            <image class="auth-img" wx:if="{{authAvatar}}" src="{{authAvatar}}" mode="aspectFill"></image>
+            <text wx:else>📷</text>
+          </view>
+          <view class="auth-avatar-tip">点击选择微信头像</view>
+        </button>
+        <view class="auth-field">
+          <input type="nickname" class="auth-nickname" placeholder="点击填写微信昵称" value="{{authNickname}}" bindinput="onAuthNickname" bindblur="onAuthNickname" />
+        </view>
+        <view class="auth-primary {{(!authAvatar || !authNickname) ? 'disabled' : ''}}" catchtap="goAuthStep2">下一步</view>
+      </block>
+
+      <!-- 第二步：手机号 -->
+      <block wx:else>
+        <view class="auth-title">绑定手机号</view>
+        <view class="auth-sub">第 2 步 / 共 2 步 · 授权后完成登录</view>
+        <view class="auth-confirm">
+          <view class="auth-confirm-avatar">
+            <image class="auth-img" wx:if="{{authAvatar}}" src="{{authAvatar}}" mode="aspectFill"></image>
+          </view>
+          <view class="auth-confirm-name">{{authNickname}}</view>
+        </view>
+        <button class="auth-primary phone-btn {{authBusy ? 'disabled' : ''}}" loading="{{authBusy}}" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber">授权手机号并登录</button>
+        <view class="auth-back" catchtap="backAuthStep1">‹ 返回上一步</view>
+      </block>
+    </view>
+  </view>
 </view>

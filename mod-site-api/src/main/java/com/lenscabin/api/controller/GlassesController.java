@@ -27,24 +27,41 @@ public class GlassesController {
     public Map<String, Object> list(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "100") int limit,
-            @RequestParam(required = false) String type) {
-        PageRequest pageable = PageRequest.of(page - 1, limit, Sort.by(Sort.Direction.DESC, "id"));
-        Page<MerchantProduct> result;
-        if (type != null && !type.isEmpty()) {
-            result = productRepository.findByTypeAndStatus(type, "ACTIVE", pageable);
+            @RequestParam(required = false) String type,
+            @RequestParam(required = false) Boolean isHot,
+            @RequestParam(required = false) Boolean isNew,
+            @RequestParam(required = false) Boolean isRecommend) {
+        
+        List<MerchantProduct> productList;
+        
+        // 根据筛选条件查询
+        if (isHot != null && isHot) {
+            productList = productRepository.findByIsHotAndStatusOrderBySortOrderAsc(1, "ACTIVE");
+        } else if (isNew != null && isNew) {
+            productList = productRepository.findByIsNewAndStatusOrderBySortOrderAsc(1, "ACTIVE");
+        } else if (isRecommend != null && isRecommend) {
+            productList = productRepository.findByIsRecommendAndStatusOrderBySortOrderAsc(1, "ACTIVE");
         } else {
-            result = productRepository.findByStatus("ACTIVE", pageable);
+            PageRequest pageable = PageRequest.of(page - 1, limit, Sort.by(Sort.Direction.DESC, "id"));
+            Page<MerchantProduct> result;
+            if (type != null && !type.isEmpty()) {
+                result = productRepository.findByTypeAndStatus(type, "ACTIVE", pageable);
+            } else {
+                result = productRepository.findByStatus("ACTIVE", pageable);
+            }
+            productList = result.getContent();
         }
+        
         List<Map<String, Object>> items = new ArrayList<>();
-        for (MerchantProduct p : result.getContent()) {
+        for (MerchantProduct p : productList) {
             items.add(toGlassesMap(p));
         }
         Map<String, Object> resp = new HashMap<>();
         resp.put("items", items);
-        resp.put("total", result.getTotalElements());
+        resp.put("total", items.size());
         resp.put("page", page);
         resp.put("limit", limit);
-        resp.put("totalPages", result.getTotalPages());
+        resp.put("totalPages", 1);
         return resp;
     }
 

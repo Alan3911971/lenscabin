@@ -1,946 +1,490 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{layout :: head(~{::title})}">
     <title>内容生产流水线 - AI 工作台</title>
-    <style>
-        /* Shadcn UI 风格 */
-        .workbench-container { 
-            padding: 24px 32px; 
-            background: #f8fafc; 
-            min-height: calc(100vh - 60px);
-            width: 100%;
-        }
-        
-        
-        
-
-        .card { 
-            background: #ffffff !important; 
-            border: 1px solid #e2e8f0 !important; 
-            border-radius: 12px !important; 
-            padding: 24px !important; 
-            margin-bottom: 20px !important; 
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1) !important; 
-        }
-
-        /* 页面标题 */
-        .page-header { margin-bottom: 32px; }
-        .page-title { font-size: 30px; font-weight: 700; color: #0f172a; letter-spacing: -0.025em; line-height: 1.2; }
-        .page-description { font-size: 15px; color: #64748b; margin-top: 8px; line-height: 1.5; }
-
-        .section-title { font-size: 20px; font-weight: 600; color: #0f172a; letter-spacing: -0.025em; margin-bottom: 20px; display: flex; align-items: center; gap: 8px; }
-
-        /* ===== 创建任务 ===== */
-        .mode-selector { display: flex; gap: 14px; margin: 14px 0; }
-        .mode-card { 
-            flex: 1; 
-            padding: 16px 18px; 
-            border: 1px solid #e2e8f0; 
-            border-radius: 10px; 
-            cursor: pointer; 
-            transition: all 0.2s; 
-            display: flex; 
-            align-items: center; 
-            gap: 12px; 
-            background: #f8fafc;
-        }
-        .mode-card:hover { border-color: #3b82f6; }
-        .mode-card.active { border-color: #3b82f6; background: rgba(59, 130, 246, 0.05); }
-        .mode-card .mode-icon { font-size: 26px; }
-        .mode-card .mode-title { font-size: 15px; font-weight: 600; margin-bottom: 2px; color: #0f172a; }
-        .mode-card .mode-desc { font-size: 12px; color: #64748b; }
-
-        .form-group { margin-bottom: 14px; }
-        .form-group label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; color: #0f172a; }
-        .form-group textarea { 
-            width: 100%; 
-            padding: 12px; 
-            border: 1px solid #e2e8f0; 
-            border-radius: 8px; 
-            font-size: 14px; 
-            resize: vertical; 
-            min-height: 90px; 
-            background: #f8fafc;
-        }
-        .form-group textarea:focus { outline: none; border-color: #3b82f6; }
-
-        .btn { 
-            padding: 9px 22px; 
-            border: none; 
-            border-radius: 8px; 
-            font-size: 14px; 
-            font-weight: 600; 
-            cursor: pointer; 
-            transition: all 0.2s; 
-        }
-        .btn-primary { background: #3b82f6; color: #fff; }
-        .btn-primary:hover { background: #2563eb; }
-        .btn-success { background: #22c55e; color: #fff; }
-        .btn-danger { background: #ef4444; color: #fff; }
-        .btn-default { background: #f1f5f9; color: #0f172a; }
-        .btn-warning { background: #eab308; color: #fff; }
-        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-        /* ===== 任务列表 ===== */
-        .task-item { 
-            padding: 16px; 
-            border: 1px solid #e2e8f0; 
-            border-radius: 10px; 
-            margin-bottom: 10px; 
-            cursor: pointer; 
-            transition: all 0.2s; 
-            background: #f8fafc;
-        }
-        .task-item:hover { border-color: #3b82f6; box-shadow: 0 2px 8px rgba(59, 130, 246, 0.1); }
-        .task-item .task-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; color: #0f172a; }
-        .task-item .task-meta { display: flex; align-items: center; gap: 16px; font-size: 12px; color: #64748b; flex-wrap: wrap; }
-        .task-status { padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; }
-        .status-PENDING { background: #f1f5f9; color: #64748b; }
-        .status-RUNNING { background: rgba(59, 130, 246, 0.1); color: #3b82f6; }
-        .status-REVIEW { background: rgba(234, 179, 8, 0.1); color: #eab308; }
-        .status-COMPLETED { background: rgba(34, 197, 94, 0.1); color: #22c55e; }
-        .status-FAILED { background: rgba(239, 68, 68, 0.1); color: #ef4444; }
-        .status-SKIPPED { background: #fef9c3; color: #ca8a04; }
-        .status-PUBLISHED { background: #e0e7ff; color: #4f46e5; }
-        .progress-wrap { flex: 1; min-width: 120px; max-width: 260px; display: flex; align-items: center; gap: 8px; }
-        .progress-bar { flex: 1; height: 6px; background: #f1f5f9; border-radius: 3px; overflow: hidden; }
-        .progress-bar > div { height: 100%; background: #3b82f6; border-radius: 3px; transition: width 0.3s; }
-
-        /* ===== 详情：左右分栏 ===== */
-        .detail-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
-        .detail-header h3 { margin: 0 0 6px; font-size: 17px; color: #0f172a; }
-        .detail-body { display: flex; gap: 20px; align-items: flex-start; }
-        .detail-side { 
-            width: 230px; 
-            flex-shrink: 0; 
-            background: #f8fafc; 
-            border: 1px solid #e2e8f0; 
-            border-radius: 10px; 
-            padding: 12px; 
-            position: sticky; 
-            top: 12px; 
-        }
-        .detail-main { flex: 1; min-width: 0; }
-
-        .step-nav-item { 
-            display: flex; 
-            align-items: center; 
-            gap: 10px; 
-            padding: 10px 12px; 
-            border-radius: 8px; 
-            cursor: pointer; 
-            transition: all 0.15s; 
-            margin-bottom: 4px; 
-            border: 1px solid transparent; 
-        }
-        .step-nav-item:hover { background: rgba(59, 130, 246, 0.05); }
-        .step-nav-item.current { background: #3b82f6; color: #fff; border-color: #3b82f6; }
-        .step-nav-item.done { color: #22c55e; }
-        .step-nav-item.review { background: rgba(234, 179, 8, 0.1); color: #eab308; border-color: #fde047; }
-        .step-nav-item .step-no { 
-            width: 26px; 
-            height: 26px; 
-            border-radius: 50%; 
-            background: #e2e8f0; 
-            color: #64748b; 
-            display: flex; 
-            align-items: center; 
-            justify-content: center; 
-            font-size: 13px; 
-            font-weight: 600; 
-            flex-shrink: 0; 
-        }
-        .step-nav-item.current .step-no { background: #fff; color: #3b82f6; }
-        .step-nav-item.done .step-no { background: #22c55e; color: #fff; }
-        .step-nav-item.review .step-no { background: #eab308; color: #fff; }
-        .step-nav-item .step-name { font-size: 13px; font-weight: 600; color: #0f172a; }
-        .step-nav-item .step-state { font-size: 11px; color: #64748b; margin-left: auto; }
-        .step-nav-item.current .step-state { color: #fff; }
-
-        .content-box { 
-            background: #f8fafc; 
-            border: 1px solid #e2e8f0; 
-            border-radius: 8px; 
-            padding: 16px; 
-            margin: 12px 0; 
-            white-space: pre-wrap; 
-            font-size: 14px; 
-            line-height: 1.8; 
-            max-height: 460px; 
-            overflow-y: auto; 
-        }
-        .action-bar { display: flex; gap: 12px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
-
-        .empty-state { text-align: center; padding: 50px 20px; color: #64748b; }
-        .empty-state i { font-size: 56px; margin-bottom: 14px; opacity: 0.3; }
-        .loading { text-align: center; padding: 36px; color: #3b82f6; }
-        .loading i { font-size: 30px; animation: spin 1s linear infinite; }
-        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-
-        .video-box { background: #000; border-radius: 10px; overflow: hidden; max-width: 400px; }
-        .video-box video { width: 100%; display: block; }
-
-        @media (max-width: 860px) {
-            .detail-body { flex-direction: column; }
-            .detail-side { width: 100%; position: static; display: flex; flex-wrap: wrap; gap: 6px; }
-            .step-nav-item { flex: 1 1 44%; margin-bottom: 0; }
-        }
-    </style>
 </head>
-<body style="background: #f8fafc !important;">
-<div class="admin-sidebar" th:replace="~{layout :: sidebar}"></div>
-<div class="admin-main" style="background: #f8fafc !important; min-height: 100vh;">
-    <div th:replace="~{layout :: header(~{'内容生产流水线'})}"></div>
-    <div class="workbench-container" style="padding: 24px 32px; background: #f8fafc;">
+<body>
+<style>
+.item-actions { opacity:0; font-size:16px; color:#a1a1aa; cursor:pointer; padding:2px 6px; border-radius:4px; transition:opacity 0.15s; line-height:1; float:right; }
+div[style*="border-left:3px"]:hover .item-actions { opacity:1 !important; }
+.item-actions:hover { background:#e4e4e7 !important; color:#3f3f46 !important; }
+.dropdown-menu { position:absolute; background:#fff; border:1px solid #e4e4e7; border-radius:8px; box-shadow:0 4px 12px rgba(0,0,0,0.1); z-index:1000; min-width:130px; padding:6px 0; display:none; }
+.dropdown-menu div { padding:8px 14px; font-size:13px; cursor:pointer; color:#374151; }
+.dropdown-menu div:hover { background:#f4f4f5; }
+</style>
+<div style="background:#f8fafc;padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:#09090b;line-height:1.3;margin:0;">内容生产流水线</h1>
+        <p style="font-size:13px;color:#71717a;margin-top:4px;margin-bottom:0;">从关键词分组到AI生成内容，一键完成全链路内容创作</p>
     </div>
-
-    <div class="container">
-        <!-- 创建任务 -->
-        <div class="card" id="createCard">
-            <h3 style="margin-bottom: 14px;"><i class="fas fa-magic"></i> 创建内容生产任务</h3>
-            <div class="form-group">
-                <label>选择生产模式</label>
-                <div class="mode-selector">
-                    <div class="mode-card active" data-mode="STEP_REVIEW" onclick="selectMode(this)">
-                        <div class="mode-icon">🔍</div>
-                        <div>
-                            <div class="mode-title">分步审核模式</div>
-                            <div class="mode-desc">每步生成后暂停，人工审核通过后进入下一步</div>
-                        </div>
+    <div style="display:grid;grid-template-columns:80px 200px 240px 280px 280px 1fr;gap:12px;min-height:calc(100vh - 160px);">
+        <!-- 左侧侧边导航：图标+下方文字标签 -->
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;display:flex;flex-direction:column;align-items:center;padding:16px 0;gap:18px;">
+            <div onclick="location.href='/merchant/ai/pipeline'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:40px;height:40px;border-radius:10px;background:#fce7f3;color:#db2777;display:flex;align-items:center;justify-content:center;font-size:18px;">🧠</div>
+                <span style="font-size:12px;font-weight:600;color:#09090b;">创作</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/monitor'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#16a34a;display:flex;align-items:center;justify-content:center;font-size:16px;">📊</div>
+                <span style="font-size:11px;color:#71717a;">监测</span>
+            </div>
+            <div onclick="alert('自动化页面开发中，敬请期待')" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#71717a;display:flex;align-items:center;justify-content:center;font-size:16px;">⚙️</div>
+                <span style="font-size:11px;color:#71717a;">自动化</span>
+            </div>
+            <div onclick="alert('配置页面开发中，敬请期待')" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#71717a;display:flex;align-items:center;justify-content:center;font-size:16px;">🔧</div>
+                <span style="font-size:11px;color:#71717a;">配置</span>
+            </div>
+            <div onclick="alert('成员管理页面开发中，敬请期待')" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#71717a;display:flex;align-items:center;justify-content:center;font-size:16px;">🏠</div>
+                <span style="font-size:11px;color:#71717a;">成员</span>
+            </div>
+            <div onclick="alert('内容分发页面开发中，敬请期待')" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#71717a;display:flex;align-items:center;justify-content:center;font-size:16px;"><i class="fa-solid fa-paper-plane"></i></div>
+                <span style="font-size:11px;color:#71717a;">分发</span>
+            </div>
+            <div onclick="alert('广告投放页面开发中，敬请期待')" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#ec4899;display:flex;align-items:center;justify-content:center;font-size:16px;">📢</div>
+                <span style="font-size:11px;color:#71717a;">投放</span>
+            </div>
+        </div>
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="height:48px;padding:0 16px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;background:#fff;">
+                <div style="font-size:14px;font-weight:600;color:#09090b;display:flex;align-items:center;gap:6px;line-height:1.4;">📁 关键词分组</div>
+                <div style="display:flex;gap:4px;">
+                    <button style="width:28px;height:28px;border:none;background:transparent;border-radius:6px;cursor:pointer;font-size:14px;color:#71717a;">⛶</button>
+                    <button onclick="openGroupAddModal()" style="width:28px;height:28px;border:none;background:transparent;border-radius:6px;cursor:pointer;font-size:14px;color:#71717a;">+</button>
+                </div>
+            </div>
+            <div style="flex:1;overflow-y:auto;padding:12px;background:#fff;">
+                <div style="background:#fff;border:1px solid #e4e4e7;border-left:3px solid #16a34a;border-radius:8px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
+                    <div>
+                        <span style="font-size:13px;font-weight:500;color:#09090b;">批量生成选题</span>
+                        <span style="font-size:11px;padding:2px 8px;border-radius:10px;margin-left:8px;background:#dcfce7;color:#16a34a;">已完成</span>
+                        <div style="font-size:12px;color:#71717a;margin-top:4px;">成功生成 3 个选题</div>
                     </div>
-                    <div class="mode-card" data-mode="FINAL_REVIEW" onclick="selectMode(this)">
-                        <div class="mode-icon">⚡</div>
+                    <button style="border:none;background:transparent;cursor:pointer;color:#71717a;">×</button>
+                </div>
+                <div onclick="selectGroup(this)" style="padding:12px 14px;border-radius:8px;cursor:pointer;margin-bottom:10px;border:none;border-left:3px solid #f97316;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.06);display:flex;justify-content:space-between;align-items:center;font-size:14px;">
+                    <span style="font-size:13px;font-weight:500;color:#09090b;">眼镜类</span>
+                    <span style="display:flex;align-items:center;gap:8px;"><span style="font-size:12px;color:#71717a;">3</span><span class="item-actions" onclick="openItemMenu(event,'group')">⋯</span></span>
+                </div>
+                <div onclick="selectGroup(this)" style="padding:12px 14px;border-radius:8px;cursor:pointer;margin-bottom:10px;border:none;border-left:3px solid #d4d4d8;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.06);display:flex;justify-content:space-between;align-items:center;font-size:14px;">
+                    <span style="font-size:13px;font-weight:500;color:#09090b;">默认分组</span>
+                    <span style="display:flex;align-items:center;gap:8px;"><span style="font-size:12px;color:#71717a;">0</span><span class="item-actions" onclick="openItemMenu(event,'group')">⋯</span></span>
+                </div>
+            </div>
+        </div>
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="height:48px;padding:0 16px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;background:#fff;">
+                <div style="font-size:14px;font-weight:600;color:#09090b;display:flex;align-items:center;gap:6px;">🏷️ 关键词</div>
+                <div style="display:flex;gap:4px;">
+                    <button style="width:28px;height:28px;border:none;background:transparent;border-radius:6px;cursor:pointer;font-size:14px;color:#71717a;">⛶</button>
+                    <button onclick="openKeywordAddModal()" style="width:28px;height:28px;border:none;background:transparent;border-radius:6px;cursor:pointer;font-size:14px;color:#71717a;">+</button>
+                </div>
+            </div>
+            <div style="flex:1;overflow-y:auto;padding:12px;background:#fff;">
+                <div onclick="selectKeyword(this)" style="padding:12px 14px;border-radius:8px;border:none;border-left:3px solid #3b82f6;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.06);margin-bottom:10px;cursor:pointer;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:13px;font-weight:500;color:#09090b;">近视镜</span><span class="item-actions" onclick="openItemMenu(event,'keyword')">⋯</span></div>
+                    <div style="font-size:11px;color:#a1a1aa;margin-top:4px;">0 · 2026-09-25</div>
+                </div>
+                <div onclick="selectKeyword(this)" style="padding:12px 14px;border-radius:8px;border:none;border-left:3px solid #d4d4d8;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.06);margin-bottom:10px;cursor:pointer;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:13px;font-weight:500;color:#09090b;">太阳镜</span><span class="item-actions" onclick="openItemMenu(event,'keyword')">⋯</span></div>
+                    <div style="font-size:11px;color:#a1a1aa;margin-top:4px;">0 · 2026-09-25</div>
+                </div>
+                <div onclick="selectKeyword(this)" style="padding:12px 14px;border-radius:8px;border:none;border-left:3px solid #d4d4d8;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.06);margin-bottom:10px;cursor:pointer;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:13px;font-weight:500;color:#09090b;">儿童镜</span><span class="item-actions" onclick="openItemMenu(event,'keyword')">⋯</span></div>
+                    <div style="font-size:11px;color:#a1a1aa;margin-top:4px;">0 · 2026-09-25</div>
+                </div>
+            </div>
+        </div>
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="height:48px;padding:0 16px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;background:#fff;">
+                <div style="font-size:14px;font-weight:600;color:#09090b;display:flex;align-items:center;gap:6px;">📝 选题与大纲</div>
+                <div style="display:flex;gap:4px;">
+                    <button style="width:28px;height:28px;border:none;background:transparent;border-radius:6px;cursor:pointer;font-size:14px;color:#71717a;">⛶</button>
+                    <button onclick="openModal('topicModal')" style="width:28px;height:28px;border:none;background:transparent;border-radius:6px;cursor:pointer;font-size:14px;color:#71717a;">✨</button>
+                </div>
+            </div>
+            <div style="flex:1;overflow-y:auto;padding:12px;background:#fff;">
+                <div onclick="selectTopic(this)" style="padding:14px 16px;border-radius:8px;border:none;border-left:3px solid #8b5cf6;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.06);margin-bottom:12px;cursor:pointer;">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;">
                         <div>
-                            <div class="mode-title">最后审核模式</div>
-                            <div class="mode-desc">全自动跑完5步，最后统一审核发布</div>
+                            <div style="font-size:14px;font-weight:600;color:#09090b;margin-bottom:8px;line-height:1.4;">配近视镜前要弄清的几个基本参数</div>
+                            <span style="display:inline-block;font-size:11px;color:#71717a;background:#f4f4f5;padding:2px 8px;border-radius:10px;">近视镜</span>
                         </div>
+                        <span class="item-actions" onclick="openItemMenu(event,'topic')">⋯</span>
+                    </div>
+                </div>
+                <div onclick="selectTopic(this)" style="padding:14px 16px;border-radius:8px;border:none;border-left:3px solid #d4d4d8;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.06);margin-bottom:12px;cursor:pointer;">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                        <div>
+                            <div style="font-size:14px;font-weight:600;color:#09090b;margin-bottom:8px;line-height:1.4;">不同用眼场景下近视镜的选择思路</div>
+                            <span style="display:inline-block;font-size:11px;color:#71717a;background:#f4f4f5;padding:2px 8px;border-radius:10px;">近视镜</span>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event,'topic')">⋯</span>
+                    </div>
+                </div>
+                <div onclick="selectTopic(this)" style="padding:14px 16px;border-radius:8px;border:none;border-left:3px solid #d4d4d8;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,0.06);margin-bottom:12px;cursor:pointer;">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                        <div>
+                            <div style="font-size:14px;font-weight:600;color:#09090b;margin-bottom:8px;line-height:1.4;">近视镜日常保养与存放的实用方法</div>
+                            <span style="display:inline-block;font-size:11px;color:#71717a;background:#f4f4f5;padding:2px 8px;border-radius:10px;">近视镜</span>
+                        </div>
+                        <span class="item-actions" onclick="openItemMenu(event,'topic')">⋯</span>
                     </div>
                 </div>
             </div>
-            <div class="form-group">
-                <label>描述您的内容需求</label>
-                <textarea id="taskTitle" placeholder="例如：新款防蓝光眼镜，适合长时间使用电脑的上班族，主打护眼和时尚"></textarea>
-            </div>
-            <div class="form-group">
-                <label><i class="fas fa-images"></i> 产品图（可选，最多5张，视频生成时作为视觉参考）</label>
-                <div id="imagePreview" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;"></div>
-                <div style="display: flex; gap: 8px; align-items: center;">
-                    <input type="file" id="productImageInput" accept="image/*" multiple style="display: none;" onchange="uploadProductImages(this)">
-                    <button class="btn btn-default" type="button" onclick="document.getElementById('productImageInput').click()">
-                        <i class="fas fa-upload"></i> 上传产品图
-                    </button>
-                    <span id="imageUploadTip" style="font-size: 12px; color: #999;"></span>
+        </div>
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="height:48px;padding:0 16px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;background:#fff;">
+                <div style="font-size:14px;font-weight:600;color:#09090b;display:flex;align-items:center;gap:6px;">📄 内容列表</div>
+                <div style="display:flex;gap:4px;">
+                    <button style="width:28px;height:28px;border:none;background:transparent;border-radius:6px;cursor:pointer;font-size:14px;color:#71717a;">⛶</button>
+                    <button onclick="openModal('contentModal')" style="width:28px;height:28px;border:none;background:transparent;border-radius:6px;cursor:pointer;font-size:14px;color:#71717a;">✨</button>
                 </div>
             </div>
-            <button class="btn btn-primary" onclick="createTask()"><i class="fas fa-rocket"></i> 开始生产</button>
-        </div>
-
-        <!-- 任务列表 -->
-        <div class="card" id="taskListCard">
-            <h3 style="margin-bottom: 14px;"><i class="fas fa-list"></i> 我的任务</h3>
-            <div id="taskList">
-                <div class="loading"><i class="fas fa-spinner"></i><p style="margin-top: 8px;">加载中...</p></div>
+            <div style="flex:1;overflow-y:auto;padding:12px;background:#fff;">
+                <div onclick="openFailModal()" style="background:#fff;border:1px solid #e4e4e7;border-left:3px solid #dc2626;border-radius:8px;padding:12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;">
+                    <div>
+                        <span style="font-size:13px;font-weight:500;color:#09090b;">批量生成文章</span>
+                        <span style="font-size:11px;padding:2px 8px;border-radius:10px;margin-left:8px;background:#fee2e2;color:#dc2626;">执行失败</span>
+                        <div style="font-size:12px;color:#71717a;margin-top:4px;">成功 0 项，失败 3 项（点击查看失败原因）</div>
+                    </div>
+                    <button onclick="event.stopPropagation();this.parentElement.remove()" style="border:none;background:transparent;cursor:pointer;color:#71717a;">×</button>
+                </div>
+                <div style="text-align:center;padding:40px 20px;color:#a1a1aa;font-size:13px;">该选题暂无文章或视频</div>
             </div>
         </div>
-
-        <!-- 任务详情（默认隐藏） -->
-        <div class="card" id="detailCard" style="display: none;">
-            <div class="detail-header">
-                <div>
-                    <h3 id="detailTitle"></h3>
-                    <div id="detailMeta" style="font-size: 13px; color: #666;"></div>
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,0.05);display:flex;flex-direction:column;overflow:hidden;">
+            <div style="height:48px;padding:0 16px;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;background:#fff;">
+                <div style="font-size:14px;font-weight:600;color:#09090b;display:flex;align-items:center;gap:6px;">📃 内容详情</div>
+                <div style="display:flex;gap:4px;">
+                    <button onclick="alert('编辑内容')" style="width:28px;height:28px;border:none;background:transparent;border-radius:6px;cursor:pointer;font-size:14px;color:#71717a;">✨</button>
+                    <button style="width:28px;height:28px;border:none;background:transparent;border-radius:6px;cursor:pointer;font-size:14px;color:#71717a;">⛶</button>
                 </div>
-                <button class="btn btn-default" onclick="showList()"><i class="fas fa-list"></i> 返回列表</button>
             </div>
-            <div class="detail-body">
-                <div class="detail-side" id="stepNav"></div>
-                <div class="detail-main">
-                    <div id="stepContent"></div>
-                    <div id="videoArea"></div>
-                    <div id="publishKitArea"></div>
-                    <div id="actionBar" class="action-bar"></div>
+            <div style="flex:1;overflow-y:auto;padding:20px;background:#fff;">
+                <h3 style="font-size:18px;font-weight:600;color:#09090b;margin:0 0 16px 0;">配近视镜前要弄清的几个基本参数</h3>
+                <p style="font-size:14px;line-height:1.8;color:#374151;margin-bottom:12px;">很多人配近视镜只看镜框好不好看，最后配出来的眼镜戴着头晕、眼睛累，其实都是镜片参数没选对。</p>
+                <p style="font-size:14px;line-height:1.8;color:#374151;margin-bottom:12px;">配近视镜最关键的三个点：第一是镜片折射率，300度以下选1.56就足够，不要被忽悠买高折射率多花钱；第二是瞳距一定要测准，瞳距差2mm戴着就会晕；第三是镜架要选轻的，TR90材质的镜架整副才10g，戴一天也不压鼻梁。</p>
+                <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
+                    <button onclick="alert('正在根据内容脚本生成配图...')" style="flex:1;padding:8px;border:1px solid #8b5cf6;border-radius:8px;background:#f5f3ff;color:#7c3aed;cursor:pointer;font-size:13px;">✨ AI 生成配图</button>
+                    <button onclick="alert('正在根据内容脚本生成视频...')" style="flex:1;padding:8px;border:1px solid #ec4899;border-radius:8px;background:#fdf2f8;color:#db2777;cursor:pointer;font-size:13px;">🎬 脚本生成视频</button>
+                </div>
+                <div style="margin-top:12px;">
+                    <button onclick="alert('正在AI优化内容...')" style="width:100%;padding:8px;border:1px solid #e4e4e7;border-radius:8px;background:#fff;color:#374151;cursor:pointer;font-size:13px;">✨ AI 优化</button>
+                </div>
+                <div style="margin-top:24px;display:flex;gap:12px;flex-wrap:wrap;">
+                    <button style="flex:1;padding:10px;border-radius:8px;border:none;background:#16a34a;color:#fff;cursor:pointer;font-size:14px;">✅ 审核通过发布</button>
+                    <button style="flex:1;padding:10px;border-radius:8px;border:none;background:#dc2626;color:#fff;cursor:pointer;font-size:14px;">❌ 驳回</button>
                 </div>
             </div>
         </div>
-    </div>
-
-    <script>
-        let currentMode = 'STEP_REVIEW';
-        let currentTaskId = null;
-        let currentTask = null;
-        let uploadedImages = [];
-        let currentStepView = 0;   // 当前右侧展示的步骤（1-5）
-
-        function uploadProductImages(input) {
-            const files = Array.from(input.files);
-            if (!files.length) return;
-            const tip = document.getElementById('imageUploadTip');
-            const remaining = 5 - uploadedImages.length;
-            if (files.length > remaining) {
-                alert(`最多上传5张产品图，还能上传${remaining}张`);
-                input.value = '';
-                return;
-            }
-            let done = 0;
-            files.forEach(file => {
-                const formData = new FormData();
-                formData.append('file', file);
-                formData.append('storeId', '1');
-                tip.textContent = `上传中 ${file.name}...`;
-                fetch('/merchant/api/ai/upload', { method: 'POST', body: formData })
-                .then(r => r.json())
-                .then(data => {
-                    if (data.success) {
-                        uploadedImages.push(data.data.url);
-                    } else {
-                        alert(`上传失败 ${file.name}: ${data.message}`);
-                    }
-                })
-                .catch(e => alert(`上传失败 ${file.name}: ${e.message}`))
-                .finally(() => {
-                    done++;
-                    if (done === files.length) {
-                        tip.textContent = '';
-                        renderImagePreview();
-                    }
-                });
-            });
-            input.value = '';
-        }
-
-        function renderImagePreview() {
-            const box = document.getElementById('imagePreview');
-            box.innerHTML = uploadedImages.map((url, i) => `
-                <div style="position: relative; width: 76px; height: 76px; border-radius: 8px; overflow: hidden; border: 1px solid #e8e8e8;">
-                    <img src="${url}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'">
-                    <span onclick="removeImage(${i})" style="position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; background: rgba(0,0,0,0.6); color: #fff; border-radius: 50%; cursor: pointer; font-size: 11px; line-height: 18px; text-align: center;">✕</span>
-                </div>
-            `).join('');
-        }
-
-        function removeImage(index) {
-            uploadedImages.splice(index, 1);
-            renderImagePreview();
-        }
-
-        function selectMode(el) {
-            document.querySelectorAll('.mode-card').forEach(c => c.classList.remove('active'));
-            el.classList.add('active');
-            currentMode = el.dataset.mode;
-        }
-
-        function createTask() {
-            const title = document.getElementById('taskTitle').value.trim();
-            if (!title) { alert('请输入内容需求'); return; }
-            fetch('/merchant/api/ai/pipeline/create', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title, mode: currentMode, imageUrls: uploadedImages })
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
-                    currentTaskId = data.data.taskId;
-                    document.getElementById('taskTitle').value = '';
-                    uploadedImages = [];
-                    renderImagePreview();
-                    startTask();
-                } else {
-                    alert('创建失败: ' + data.message);
-                }
-            });
-        }
-
-        function startTask() {
-            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/start`, { method: 'POST' })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success && data.data) showDetail(data.data);
-            })
-            .catch(() => {});
-            pollTask();
-        }
-
-        function pollTask() {
-            setTimeout(() => {
-                fetch(`/merchant/api/ai/pipeline/${currentTaskId}`)
-                .then(r => r.json())
-                .then(data => {
-                    if (data.success && data.data) {
-                        showDetail(data.data);
-                        if (data.data.status === 'RUNNING' || data.data.status === 'PENDING' || data.data.status === 'VIDEO_GENERATING') {
-                            pollTask();
-                        }
-                    }
-                })
-                .catch(() => pollTask());
-            }, 4000);
-        }
-
-        function nextStep() {
-            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/next`, { method: 'POST' })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success && data.data) showDetail(data.data);
-            })
-            .catch(() => {});
-            pollTask();
-        }
-
-        function approveStep() {
-            const note = prompt('审核意见（可选）：');
-            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/approve`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ reviewNote: note })
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
-                    showDetail(data.data);
-                    if (data.data.status === 'PENDING' && data.data.currentStep < 5) nextStep();
-                } else {
-                    alert('审核失败: ' + data.message);
-                }
-            });
-        }
-
-        function rejectStep() {
-            const note = prompt('驳回原因（可选）：');
-            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/reject`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ reviewNote: note })
-            })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) showDetail(data.data);
-                else alert('驳回失败: ' + data.message);
-            });
-        }
-
-        function publishTask() {
-            if (!confirm('确认审核通过并发布？')) return;
-            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/publish`, { method: 'POST' })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
-                    showDetail(data.data);
-                    alert('发布成功！');
-                } else {
-                    alert('发布失败: ' + data.message);
-                }
-            });
-        }
-
-        function loadList() {
-            document.getElementById('detailCard').style.display = 'none';
-            document.getElementById('taskListCard').style.display = 'block';
-            document.getElementById('createCard').style.display = 'block';
-            fetch('/merchant/api/ai/pipeline/list')
-            .then(r => r.json())
-            .then(data => {
-                const list = document.getElementById('taskList');
-                if (!data.success || !data.data || data.data.length === 0) {
-                    list.innerHTML = '<div class="empty-state"><i class="fas fa-inbox"></i><p>暂无任务，创建一个开始生产吧</p></div>';
-                    return;
-                }
-                list.innerHTML = data.data.map(t => {
-                    const step = Math.min(t.currentStep || 0, 5);
-                    const pct = t.status === 'COMPLETED' || t.status === 'PUBLISHED' ? 100 : Math.round((step - (t.status === 'RUNNING' ? 0 : 1)) / 5 * 100);
-                    return `
-                    <div class="task-item" onclick="openTask('${t.taskId}')">
-                        <div class="task-title">${escapeHtml(t.title)}</div>
-                        <div class="task-meta">
-                            <span><i class="fas fa-hashtag"></i> ${t.taskId}</span>
-                            <span><i class="fas fa-clock"></i> ${new Date(t.createdAt).toLocaleString()}</span>
-                            <span><i class="fas fa-cogs"></i> ${t.mode === 'STEP_REVIEW' ? '分步审核' : '最后审核'}</span>
-                            <span class="task-status status-${t.status}">${getStatusText(t.status)}</span>
-                            <span class="progress-wrap"><span class="progress-bar"><div style="width:${Math.max(8, Math.min(100, pct))}%"></div></span><span style="font-size:11px;">${t.currentStep || 0}/5</span></span>
-                        </div>
-                    </div>`;
-                }).join('');
-            });
-        }
-
-        function openTask(taskId) {
-            currentTaskId = taskId;
-            fetch(`/merchant/api/ai/pipeline/${taskId}`)
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) showDetail(data.data);
-            });
-        }
-
-        function showList() {
-            document.getElementById('detailCard').style.display = 'none';
-            document.getElementById('taskListCard').style.display = 'block';
-            document.getElementById('createCard').style.display = 'block';
-            loadList();
-        }
-
-        function showDetail(task) {
-            currentTask = task;
-            document.getElementById('createCard').style.display = 'none';
-            document.getElementById('taskListCard').style.display = 'none';
-            document.getElementById('detailCard').style.display = 'block';
-            document.getElementById('detailTitle').textContent = task.title;
-
-            let meta = `<span class="task-status status-${task.status}" style="margin-right:8px;">${getStatusText(task.status)}</span>`;
-            meta += `<span style="margin-right:12px;"><i class="fas fa-hashtag"></i> ${task.taskId}</span>`;
-            meta += `<span style="margin-right:12px;"><i class="fas fa-cogs"></i> ${task.mode === 'STEP_REVIEW' ? '分步审核模式' : '最后审核模式'}</span>`;
-            if (task.createdAt) meta += `<span><i class="fas fa-clock"></i> ${new Date(task.createdAt).toLocaleString()}</span>`;
-            document.getElementById('detailMeta').innerHTML = meta;
-
-            // 产品图
-            let imgsHtml = '';
-            if (task.imageUrls) {
-                const imgs = task.imageUrls.split(',').filter(u => u && u.trim());
-                if (imgs.length > 0) {
-                    imgsHtml = '<div style="margin-bottom: 12px;"><div style="font-size:12px;color:#999;margin-bottom:6px;"><i class="fas fa-images"></i> 产品图（视频视觉参考）</div><div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-                        imgs.map(u => `<img src="${u.trim()}" style="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid #e8e8e8;" onerror="this.style.display='none'">`).join('') +
-                        '</div></div>';
-                }
-            }
-
-            const steps = ['选题策划', '标题生成', '正文创作', '视频脚本', '发布优化'];
-            const stepOutputs = [task.step1Output, task.step2Output, task.step3Output, task.step4Output, task.step5Output];
-            const stepStatuses = [task.step1Status, task.step2Status, task.step3Status, task.step4Status, task.step5Status];
-
-            // 确定默认展示的步骤：有内容的最新步骤；否则当前步骤
-            let defaultStep = 1;
-            for (let i = 0; i < 5; i++) {
-                if (stepOutputs[i]) defaultStep = i + 1;
-            }
-            if (task.currentStep && task.currentStep > defaultStep && !stepOutputs[task.currentStep - 1]) defaultStep = task.currentStep;
-            currentStepView = defaultStep;
-
-            // 左侧步骤导航
-            let nav = '';
-            for (let i = 0; i < 5; i++) {
-                const idx = i + 1;
-                const isDone = stepStatuses[i] === 'APPROVED' || stepStatuses[i] === 'AUTO_APPROVED' || (stepOutputs[i] && task.currentStep > idx);
-                const isReview = task.currentStep === idx && (task.status === 'REVIEW' || (task.status === 'COMPLETED' && idx === 5));
-                const isRunning = task.currentStep === idx && (task.status === 'RUNNING' || task.status === 'VIDEO_GENERATING');
-                let cls = '', icon = '', state = '';
-                if (isDone) { cls = 'done'; icon = '<i class="fas fa-check"></i>'; state = '已完成'; }
-                else if (isReview) { cls = 'review'; icon = '<i class="fas fa-hand-pointer"></i>'; state = '待审核'; }
-                else if (isRunning) { cls = 'current'; icon = '<i class="fas fa-spinner fa-spin"></i>'; state = '生成中'; }
-                else { icon = idx; state = '待执行'; }
-                nav += `<div class="step-nav-item ${cls}" onclick="selectStep(${idx})">
-                    <div class="step-no">${icon}</div>
-                    <div class="step-name">${idx}. ${steps[i]}</div>
-                    <div class="step-state">${state}</div>
-                </div>`;
-            }
-            document.getElementById('stepNav').innerHTML = nav;
-
-            // 右侧：步骤内容
-            renderStepContent(defaultStep, task, steps, stepOutputs, stepStatuses, imgsHtml);
-            // 视频区
-            renderVideoArea(task);
-            // 发布素材包占位（异步加载）
-            document.getElementById('publishKitArea').innerHTML = '';
-            // 操作按钮
-            renderActionBar(task);
-            loadPublishKit(task.taskId, task.status);
-        }
-
-        function selectStep(idx) {
-            currentStepView = idx;
-            renderStepContent(idx, currentTask, ['选题策划', '标题生成', '正文创作', '视频脚本', '发布优化'],
-                [currentTask.step1Output, currentTask.step2Output, currentTask.step3Output, currentTask.step4Output, currentTask.step5Output],
-                [currentTask.step1Status, currentTask.step2Status, currentTask.step3Status, currentTask.step4Status, currentTask.step5Status],
-                '');
-            // 高亮导航
-            document.querySelectorAll('.step-nav-item').forEach((el, i) => {
-                el.classList.remove('current');
-                if (i === idx - 1 && el.classList.contains('review')) el.classList.add('current');
-            });
-        }
-
-        function renderStepContent(idx, task, steps, stepOutputs, stepStatuses, imgsHtml) {
-            const box = document.getElementById('stepContent');
-            const i = idx - 1;
-            const output = stepOutputs[i];
-            const cleanOutput = output ? output.replace(/<think>[\s\S]*?<\/think>/g, '').trim() : '';
-            let html = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">';
-            html += `<div style="font-size:15px;font-weight:600;">${steps[i]}</div>`;
-            if (stepStatuses[i] === 'APPROVED' || stepStatuses[i] === 'AUTO_APPROVED') {
-                html += '<span class="task-status status-COMPLETED"><i class="fas fa-check"></i> 已通过</span>';
-            } else if (task.currentStep === idx && task.status === 'REVIEW') {
-                html += '<span class="task-status status-REVIEW"><i class="fas fa-hand-pointer"></i> 待审核</span>';
-            } else if (task.currentStep === idx && (task.status === 'RUNNING' || task.status === 'VIDEO_GENERATING')) {
-                html += '<span class="task-status status-RUNNING"><i class="fas fa-spinner fa-spin"></i> 生成中</span>';
-            }
-            html += '</div>';
-            html += imgsHtml;
-
-            if (cleanOutput) {
-                html += `<div class="content-box">${cleanOutput}</div>`;
-            } else {
-                html += '<div class="content-box" style="color:#999;">该步骤尚未生成内容' + (task.currentStep > idx ? '。' : '') + '</div>';
-            }
-
-            // 步骤1待审核时展示选题选择器
-            if (idx === 1 && task.status === 'REVIEW' && task.currentStep === 1) {
-                html += renderTopicSelector(stepOutputs[0]);
-            }
-            if (idx === 1 && task.selectedTopic && task.step1Status === 'APPROVED') {
-                html += `<div style="margin-top:10px;padding:10px 16px;background:#f6ffed;border:1px solid #b7eb8f;border-radius:8px;font-size:13px;"><i class="fas fa-check-circle" style="color:#52c41a;"></i> 您已选择：<strong>${escapeHtml(task.selectedTopic)}</strong></div>`;
-            }
-            box.innerHTML = html;
-        }
-
-        function renderVideoArea(task) {
-            const box = document.getElementById('videoArea');
-            let html = '';
-            if (task.videoStatus) {
-                html = '<div class="section-title"><i class="fas fa-video" style="color:#667eea;"></i> 视频成品</div>';
-                if (task.videoStatus === 'GENERATING') {
-                    html += '<div style="padding:18px;text-align:center;background:#f0f2ff;border-radius:8px;color:#667eea;">'
-                        + '<i class="fas fa-spinner fa-spin" style="font-size:22px;margin-bottom:8px;display:block;"></i>'
-                        + '视频正在生成中（豆包 Seedance 2.0 带声音，通常需要1-5分钟）...</div>';
-                    setTimeout(() => pollVideoStatus(), 5000);
-                } else if (task.videoStatus === 'SUCCESS' && task.videoUrl) {
-                    html += `<div class="video-box"><video src="${task.videoUrl}" controls style="width:100%;display:block;"></video></div>`;
-                    html += `<div style="margin-top:8px;"><a class="btn btn-default" href="${task.videoUrl}" download target="_blank" style="font-size:13px;padding:6px 16px;"><i class="fas fa-download"></i> 下载视频</a></div>`;
-                } else if (task.videoStatus === 'FAILED') {
-                    html += '<div style="padding:16px;background:#fff2f0;border:1px solid #ffccc7;border-radius:8px;color:#cf1322;font-size:13px;">'
-                        + '<i class="fas fa-exclamation-circle"></i> 视频生成未成功'
-                        + '<button class="btn btn-primary" style="margin-left:12px;font-size:13px;padding:4px 12px;" onclick="retryVideo()"><i class="fas fa-redo"></i> 重新生成</button></div>';
-                }
-            }
-            box.innerHTML = html;
-        }
-
-        function renderActionBar(task) {
-            const bar = document.getElementById('actionBar');
-            let html = '';
-            if (task.status === 'REVIEW') {
-                html += '<button class="btn btn-success" onclick="approveStep()"><i class="fas fa-check"></i> 审核通过</button>';
-                html += '<button class="btn btn-danger" onclick="rejectStep()"><i class="fas fa-times"></i> 驳回重写</button>';
-            }
-            if (task.status === 'PENDING' && task.currentStep > 0 && task.currentStep < 5) {
-                html += '<button class="btn btn-primary" onclick="nextStep()"><i class="fas fa-play"></i> 执行下一步</button>';
-            }
-            if (task.status === 'COMPLETED') {
-                html += '<button class="btn btn-primary" onclick="publishTask()"><i class="fas fa-paper-plane"></i> 审核通过并发布</button>';
-            }
-            if (task.status === 'VIDEO_GENERATING') {
-                html += '<span style="color:#667eea;"><i class="fas fa-spinner fa-spin"></i> 内容已审核通过，视频生成中...</span>';
-            }
-            if (task.status === 'PUBLISHED') {
-                html += '<span class="task-status status-PUBLISHED" style="padding:8px 16px;"><i class="fas fa-check"></i> 已发布</span>';
-            }
-            if (task.status === 'RUNNING') {
-                html += '<span style="color:#667eea;"><i class="fas fa-spinner fa-spin"></i> AI正在生成中，请稍候...</span>';
-            }
-            if (!html) html = '<span style="color:#999;font-size:13px;">等待处理...</span>';
-            bar.innerHTML = html;
-        }
-
-        function escapeHtml(text) {
-            if (!text) return '';
-            return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-        }
-
-        // 发布素材包
-        async function loadPublishKit(taskId, status) {
-            if (status !== 'COMPLETED' && status !== 'PUBLISHED') return;
-            try {
-                const resp = await fetch(`/merchant/api/ai/pipeline/${taskId}/publish-kit`);
-                const data = await resp.json();
-                if (!data.success || !data.data) return;
-                const kit = data.data;
-                let html = '<div class="section-title"><i class="fas fa-paper-plane" style="color:#667eea;"></i> 发布素材包</div>';
-                html += '<div style="border:1px solid #d3d9f7;border-radius:10px;padding:16px;background:#f8f9ff;">';
-                html += '<div style="font-size:12px;color:#999;margin-bottom:10px;">方式一：一键复制素材，手动粘贴到各平台个人账号发布（无需API）<br>方式二：模拟人工发布（AI自动上传填表，人工确认）</div>';
-                html += '<button class="btn btn-success" style="font-size:13px;padding:6px 16px;" onclick="copyPublishText()"><i class="fas fa-copy"></i> 一键复制发布内容</button>';
-                if (kit.videoUrl && kit.videoStatus === 'SUCCESS') {
-                    html += ' <a class="btn btn-default" style="font-size:13px;padding:6px 16px;" href="' + kit.videoUrl + '" download target="_blank"><i class="fas fa-download"></i> 下载视频文件</a>';
-                }
-                html += '<div style="margin-top:14px;padding-top:12px;border-top:1px dashed #d3d9f7;">';
-                html += '<div style="font-size:13px;font-weight:600;margin-bottom:8px;"><i class="fas fa-robot" style="color:#13c2c2;"></i> 模拟人工发布（AI自动上传填表）</div>';
-                html += '<div style="font-size:12px;color:#999;margin-bottom:8px;">AI 自动打开平台发布页、上传视频、填好标题文案，停在发布前等你确认。发布前先检测各平台账号绑定与登录态，未绑定/过期平台自动跳过。</div>';
-                if (kit.videoUrl && kit.videoStatus === 'SUCCESS') {
-                    html += '<div style="margin-bottom:8px;font-size:13px;">选择平台（可多选，一起发布）：</div>';
-                    html += '<div style="margin-bottom:8px;" id="simulatePlatformBox"><span style="font-size:12px;color:#999;">检测平台账号绑定中…</span></div>';
-                    html += '<button class="btn btn-info" style="font-size:13px;padding:6px 18px;color:#fff;background:#13c2c2;border-color:#13c2c2;" onclick="createSimulatePublish(\'' + taskId + '\')"><i class="fas fa-play"></i> 一起创建发布任务</button>';
-                    html += ' <span id="simulatePublishMsg" style="font-size:12px;color:#999;"></span>';
-                    html += '<div id="simulatePublishTasks" style="margin-top:10px;font-size:13px;"></div>';
-                    loadPlatformAccounts();
-                } else {
-                    html += '<div style="font-size:12px;color:#999;">视频生成成功后才能模拟发布，请先等待视频完成。</div>';
-                }
-                html += '</div>';
-                html += '<div id="publishCopyText" style="display:none;">' + escapeHtml(kit.copyText) + '</div>';
-                if (kit.title) html += '<div class="content-box" style="margin-top:10px;max-height:120px;"><b>标题：</b>' + escapeHtml(kit.title) + '</div>';
-                if (kit.content) html += '<div class="content-box" style="margin-top:8px;max-height:200px;overflow-y:auto;"><b>正文：</b><br>' + escapeHtml(kit.content) + '</div>';
-                if (kit.tags && kit.tags.length) html += '<div style="margin-top:8px;font-size:13px;"><b>话题标签：</b><span style="color:#667eea;">' + kit.tags.map(escapeHtml).join(' ') + '</span></div>';
-                if (kit.videoUrl && kit.videoStatus === 'SUCCESS') html += '<div style="margin-top:8px;font-size:12px;word-break:break-all;"><b>视频链接（永久）：</b><a href="' + kit.videoUrl + '" target="_blank" style="color:#667eea;">' + kit.videoUrl + '</a></div>';
-                if (kit.suggestions) html += '<div class="content-box" style="margin-top:8px;max-height:200px;overflow-y:auto;background:#fffbe6;border-color:#ffe58f;"><b>发布优化建议：</b><br>' + escapeHtml(kit.suggestions) + '</div>';
-                html += '</div>';
-                document.getElementById('publishKitArea').innerHTML = html;
-            } catch (e) {
-                console.log('loadPublishKit error', e);
-            }
-        }
-
-        function copyPublishText() {
-            const box = document.getElementById('publishCopyText');
-            if (!box) return;
-            const text = box.textContent;
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(text).then(() => {
-                    alert('已复制，去抖音/小红书粘贴发布吧！');
-                }).catch(() => fallbackCopy(text));
-            } else {
-                fallbackCopy(text);
-            }
-        }
-
-        function fallbackCopy(text) {
-            const ta = document.createElement('textarea');
-            ta.value = text;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            document.body.removeChild(ta);
-            alert('已复制，去抖音/小红书粘贴发布吧！');
-        }
-
-        async function loadPlatformAccounts() {
-            const box = document.getElementById('simulatePlatformBox');
-            if (!box) return;
-            try {
-                const resp = await fetch('/merchant/api/platform-accounts/available');
-                const data = await resp.json();
-                const avail = (data.available || []);
-                const expired = (data.expired || []);
-                const codeName = {DOUYIN: '抖音', KUAISHOU: '快手', XIAOHONGSHU: '小红书', BILIBILI: '哔哩哔哩', TOUTIAO: '头条号', CHANNELS: '视频号'};
-                const nameCode = Object.fromEntries(Object.entries(codeName).map(e => [e[1], e[0]]));
-                box.innerHTML = ['抖音', '快手', '小红书', '哔哩哔哩', '头条号', '视频号'].map(function (p) {
-                    const ok = avail.indexOf(nameCode[p]) >= 0;
-                    const exp = expired.indexOf(nameCode[p]) >= 0;
-                    let tip = '';
-                    if (exp) tip = ' <span style="font-size:11px;color:#fa8c16;">(登录态过期)</span>';
-                    else if (!ok) tip = ' <span style="font-size:11px;">(未绑定)</span>';
-                    return '<label style="margin-right:14px;font-size:13px;font-weight:400;' + (ok ? '' : ' color:#bbb;') + '">' +
-                        '<input type="checkbox" class="simulate-platform-cb" value="' + p + '" style="margin-right:3px;"' + (ok ? '' : ' disabled title="账号未绑定或登录态过期"') + '> ' + p + tip + '</label>';
-                }).join('');
-                if (!avail.length) {
-                    box.innerHTML += '<div style="font-size:12px;color:#f5222d;margin-top:4px;">暂无可用平台（未绑定或登录态过期），请先到「数字员工中心 → 平台账号绑定」绑定后再发布。</div>';
-                }
-            } catch (e) {
-                box.innerHTML = '<span style="font-size:12px;color:#999;">平台检测失败，请刷新重试</span>';
-            }
-        }
-
-        async function createSimulatePublish(taskId) {
-            const platforms = Array.from(document.querySelectorAll('.simulate-platform-cb:checked')).map(cb => cb.value);
-            const msgEl = document.getElementById('simulatePublishMsg');
-            const tasksEl = document.getElementById('simulatePublishTasks');
-            if (!platforms.length) {
-                alert('请至少选择一个平台');
-                return;
-            }
-            msgEl.textContent = '正在创建 ' + platforms.length + ' 个平台发布任务...';
-            let okCount = 0;
-            const errors = [];
-            for (const platform of platforms) {
-                try {
-                    const resp = await fetch(`/merchant/api/ai/pipeline/${taskId}/simulate-publish`, {
-                        method: 'POST',
-                        headers: {'Content-Type': 'application/json'},
-                        body: JSON.stringify({platform: platform})
-                    });
-                    const data = await resp.json();
-                    if (data.success) okCount++;
-                    else errors.push(platform + ':' + (data.message || '失败'));
-                } catch (e) {
-                    errors.push(platform + ':' + e.message);
-                }
-            }
-            if (okCount > 0) {
-                msgEl.textContent = '已创建 ' + okCount + ' 个平台任务，AI 正在逐个执行（打开平台→上传视频→填文案）...';
-                loadSimulateTasks(taskId);
-                startSimulatePolling(taskId);
-            } else {
-                msgEl.textContent = '';
-                alert('创建失败：' + (errors.join('；') || '未知错误'));
-            }
-        }
-
-        let simulatePollTimer = null;
-        function startSimulatePolling(taskId) {
-            if (simulatePollTimer) clearInterval(simulatePollTimer);
-            simulatePollTimer = setInterval(function () {
-                loadSimulateTasks(taskId);
-            }, 5000);
-        }
-        function stopSimulatePolling() {
-            if (simulatePollTimer) {
-                clearInterval(simulatePollTimer);
-                simulatePollTimer = null;
-            }
-        }
-
-        async function loadSimulateTasks(taskId) {
-            const tasksEl = document.getElementById('simulatePublishTasks');
-            if (!tasksEl) return;
-            try {
-                const resp = await fetch(`/merchant/api/ai/pipeline/${taskId}/simulate-tasks`);
-                const data = await resp.json();
-                if (!data.success || !data.data || !data.data.length) {
-                    tasksEl.innerHTML = '<div style="color:#999;">暂无发布任务</div>';
-                    return;
-                }
-                const stMap = {
-                    'PENDING': '待执行', 'UPLOADING': 'Agent上传中', 'WAIT_SCAN': '等待扫码登录',
-                    'UPLOADED': '已上传', 'AWAIT_CONFIRM': '待确认发布', 'CONFIRMED': '确认发布中',
-                    'PUBLISHING': 'Agent发布中', 'PUBLISHED': '已发布', 'SKIPPED': '已跳过', 'FAILED': '失败'
-                };
-                const colorMap = {
-                    'PENDING': '#666', 'UPLOADING': '#13c2c2', 'WAIT_SCAN': '#fa8c16', 'UPLOADED': '#13c2c2',
-                    'SKIPPED': '#ad8b00', 'AWAIT_CONFIRM': '#fa8c16', 'CONFIRMED': '#722ed1',
-                    'PUBLISHING': '#722ed1', 'PUBLISHED': '#52c41a', 'FAILED': '#cf1322'
-                };
-                let html = '<div style="font-weight:600;margin-bottom:6px;">发布任务：</div>';
-                data.data.forEach(function (t) {
-                    html += '<div style="display:flex;align-items:center;gap:10px;padding:6px 10px;margin:4px 0;border-radius:6px;background:#f5f5f5;flex-wrap:wrap;">';
-                    html += '<b>' + escapeHtml(t.platform) + '</b>';
-                    html += '<span style="color:' + (colorMap[t.status] || '#666') + ';font-weight:600;">' + (stMap[t.status] || t.status) + '</span>';
-                    if (t.result) html += '<span style="color:#999;font-size:12px;max-width:320px;word-break:break-all;">' + escapeHtml(t.result) + '</span>';
-                    if (t.status === 'WAIT_SCAN') {
-                        const m = (t.result || '').match(/\/merchant\/ai-files\/qr\/[\w.-]+\.png/);
-                        if (m) {
-                            html += '<div style="width:100%;margin-top:4px;"><img src="' + m[0] + '" style="width:170px;height:170px;object-fit:contain;border:1px solid #ddd;border-radius:6px;" title="请用手机扫码登录"><div style="font-size:12px;color:#fa8c16;">👆 请用手机扫码登录该平台账号（扫码后任务自动继续）</div></div>';
-                        }
-                    }
-                    if (t.status === 'AWAIT_CONFIRM') {
-                        html += '<button class="btn btn-warning" style="font-size:12px;padding:3px 12px;" onclick="confirmSimulatePublish(\'' + t.id + '\',\'' + taskId + '\')"><i class="fas fa-check"></i> 确认发布</button>';
-                    }
-                    html += '</div>';
-                });
-                tasksEl.innerHTML = html;
-                const hasActive = data.data.some(t => ['PENDING', 'UPLOADING', 'WAIT_SCAN', 'UPLOADED', 'AWAIT_CONFIRM', 'CONFIRMED', 'PUBLISHING'].includes(t.status));
-                if (!hasActive) stopSimulatePolling();
-            } catch (e) {
-                tasksEl.innerHTML = '<div style="color:#999;">加载任务失败：' + escapeHtml(e.message) + '</div>';
-            }
-        }
-
-        async function confirmSimulatePublish(id, taskId) {
-            if (!confirm('确认将视频发布到该平台？发布后平台审核通过即可见。')) return;
-            try {
-                const resp = await fetch(`/merchant/api/ai/pipeline/simulate-tasks/${id}/status`, {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({status: 'CONFIRMED', result: '人工已确认，AI 正在发布...'})
-                });
-                const data = await resp.json();
-                if (!data.success) {
-                    alert(data.message || '操作失败');
-                    return;
-                }
-                loadSimulateTasks(taskId);
-                startSimulatePolling(taskId);
-            } catch (e) {
-                alert('操作失败：' + e.message);
-            }
-        }
-
-        function getStatusText(status) {
-            const map = {
-                'PENDING': '待执行', 'RUNNING': '执行中', 'REVIEW': '待审核',
-                'COMPLETED': '已完成', 'FAILED': '失败', 'PUBLISHED': '已发布', 'VIDEO_GENERATING': '视频生成中'
-            };
-            return map[status] || status;
-        }
-
-        function extractTopics(output) {
-            if (!output) return [];
-            const clean = output.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-            const parts = clean.split(/选题\s*[一二三四五12345]\s*[：:、.｜|]/);
-            if (parts.length >= 2) {
-                return parts.slice(1).map((p, i) => {
-                    const text = p.replace(/^[#*\s]+/, '').replace(/\*\*/g, '').trim();
-                    return { index: i + 1, title: '选题' + (i + 1), content: text.substring(0, 300) };
-                }).slice(0, 5);
-            }
-            return [];
-        }
-
-        function renderTopicSelector(output) {
-            const topics = extractTopics(output);
-            if (topics.length === 0) return '';
-            let html = '<div style="margin-top:16px;padding:16px;background:#f0f2ff;border:2px solid #667eea;border-radius:12px;">';
-            html += '<h5 style="color:#667eea;margin-bottom:12px;"><i class="fas fa-hand-pointer"></i> 请选择一个选题继续生产</h5>';
-            html += '<div style="display:flex;flex-direction:column;gap:10px;">';
-            topics.forEach(t => {
-                html += `<div onclick="selectTopic(${t.index}, this)" style="padding:12px 16px;background:#fff;border:1px solid #e8e8e8;border-radius:8px;cursor:pointer;transition:all 0.2s;" onmouseover="this.style.borderColor='#667eea'" onmouseout="this.style.borderColor='#e8e8e8'">
-                    <div style="font-weight:600;color:#333;margin-bottom:4px;"><span style="background:#667eea;color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;margin-right:8px;">${t.index}</span>${t.title}</div>
-                    <div style="font-size:13px;color:#666;line-height:1.6;">${t.content}</div>
-                </div>`;
-            });
-            html += '</div></div>';
-            return html;
-        }
-
-        function selectTopic(index, el) {
-            const output = currentTask.step1Output;
-            if (!output) return;
-            const clean = output.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-            const parts = clean.split(/选题\s*[一二三四五12345]\s*[：:、.｜|]/);
-            if (parts.length < index + 1) return;
-            const selected = '选题' + index + '：' + parts[index].replace(/^[#*\s]+/, '').replace(/\*\*/g, '').trim().substring(0, 500);
-            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/select`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ selectedTopic: selected })
-            }).then(r => r.json()).then(data => {
-                if (data.success) {
-                    showDetail(data.data);
-                    nextStep();
-                } else {
-                    alert('选择失败: ' + data.message);
-                }
-            });
-        }
-
-        function pollVideoStatus() {
-            if (!currentTaskId) return;
-            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/video-status`)
-            .then(r => r.json())
-            .then(data => {
-                if (data.success && data.data) {
-                    if (data.data.videoStatus === 'GENERATING') {
-                        setTimeout(() => pollVideoStatus(), 8000);
-                    } else {
-                        openTask(currentTaskId);
-                    }
-                }
-            })
-            .catch(() => {});
-        }
-
-        function retryVideo() {
-            fetch(`/merchant/api/ai/pipeline/${currentTaskId}/video-retry`, { method: 'POST' })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success && data.data) {
-                    showDetail(data.data);
-                    setTimeout(() => pollVideoStatus(), 5000);
-                } else {
-                    alert('重试失败: ' + data.message);
-                }
-            });
-        }
-
-        loadList();
-    </script>
     </div>
 </div>
+
+<div id="groupModal" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;display:none;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:12px;width:90%;max-width:480px;">
+        <div style="padding:20px 24px 0;display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+                <div style="font-size:18px;font-weight:600;color:#09090b;margin-bottom:4px;">创建分组</div>
+                <div style="font-size:13px;color:#71717a;line-height:1.5;">为关键词创建新的业务分组，便于分类管理。</div>
+            </div>
+            <button onclick="closeModal('groupModal')" style="background:none;border:none;font-size:20px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#09090b;margin-bottom:6px;">上级分组</label>
+                <select style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;"><option>一级分组</option></select>
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#09090b;margin-bottom:6px;">分组名称</label>
+                <input placeholder="例如：品牌核心词" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;">
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#09090b;margin-bottom:6px;">分组描述（可选）</label>
+                <input placeholder="补充说明" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;">
+            </div>
+        </div>
+        <div style="padding:0 24px 20px;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('groupModal')" style="padding:8px 20px;border-radius:8px;font-size:14px;border:1px solid #e4e4e7;background:#fff;color:#09090b;cursor:pointer;">取消</button>
+            <button style="padding:8px 20px;border-radius:8px;font-size:14px;border:none;background:#7c3aed;color:#fff;cursor:pointer;">创建分组</button>
+        </div>
+    </div>
+</div>
+
+<div id="keywordModal" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;display:none;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:12px;width:90%;max-width:480px;">
+        <div style="padding:20px 24px 0;display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+                <div style="font-size:18px;font-weight:600;color:#09090b;margin-bottom:4px;">新建关键词</div>
+                <div style="font-size:13px;color:#71717a;line-height:1.5;">支持一次粘贴多行，每行一个关键词。</div>
+            </div>
+            <button onclick="closeModal('keywordModal')" style="background:none;border:none;font-size:20px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#09090b;margin-bottom:6px;">关键词</label>
+                <textarea placeholder="例如：近视镜
+太阳镜
+儿童镜" style="width:100%;min-height:100px;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;"></textarea>
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#09090b;margin-bottom:6px;">保存至分组</label>
+                <select style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;"><option>眼镜类</option></select>
+            </div>
+        </div>
+        <div style="padding:0 24px 20px;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('keywordModal')" style="padding:8px 20px;border-radius:8px;font-size:14px;border:1px solid #e4e4e7;background:#fff;color:#09090b;cursor:pointer;">取消</button>
+            <button style="padding:8px 20px;border-radius:8px;font-size:14px;border:none;background:#7c3aed;color:#fff;cursor:pointer;">保存关键词</button>
+        </div>
+    </div>
+</div>
+
+<div id="topicModal" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;display:none;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:12px;width:90%;max-width:480px;">
+        <div style="padding:20px 24px 0;display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+                <div style="font-size:18px;font-weight:600;color:#09090b;margin-bottom:4px;">生成选题</div>
+                <div style="font-size:13px;color:#71717a;line-height:1.5;">输入本次需要生成的选题数量，生成过程通常需要一点时间。</div>
+            </div>
+            <button onclick="closeModal('topicModal')" style="background:none;border:none;font-size:20px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#09090b;margin-bottom:6px;">生成数量</label>
+                <input type="number" value="3" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;">
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#09090b;margin-bottom:6px;">选题提示词</label>
+                <select style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;">
+                    <option>通用选题模板</option>
+                    <option>眼镜行业知识科普选题</option>
+                    <option>产品卖点种草选题</option>
+                    <option>用户常见问题答疑选题</option>
+                    <option>季节/场景选购指南选题</option>
+                </select>
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:flex;align-items:center;gap:6px;font-size:14px;color:#09090b;cursor:pointer;">
+                    <input type="checkbox"> 同时生成大纲
+                </label>
+            </div>
+        </div>
+        <div style="padding:0 24px 20px;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('topicModal')" style="padding:8px 20px;border-radius:8px;font-size:14px;border:1px solid #e4e4e7;background:#fff;color:#09090b;cursor:pointer;">取消</button>
+            <button style="padding:8px 20px;border-radius:8px;font-size:14px;border:none;background:#7c3aed;color:#fff;cursor:pointer;">生成</button>
+        </div>
+    </div>
+</div>
+
+<div id="contentModal" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;display:none;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:12px;width:90%;max-width:460px;">
+        <div style="padding:16px 20px 0;display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+                <div style="font-size:16px;font-weight:600;color:#09090b;margin-bottom:2px;">新建文章</div>
+            </div>
+            <button onclick="closeModal('contentModal')" style="background:none;border:none;font-size:18px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:16px 20px;">
+            <div style="margin-bottom:14px;">
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+                    <div onclick="selectContentType(this, 'article')" style="padding:10px 6px;border:1px solid #7c3aed;background:#faf5ff;border-radius:6px;text-align:center;cursor:pointer;">
+                        <div style="font-size:18px;margin-bottom:2px;">📝</div>
+                        <div style="font-size:12px;font-weight:500;color:#09090b;">文章</div>
+                    </div>
+                    <div onclick="selectContentType(this, 'image')" style="padding:10px 6px;border:1px solid #e4e4e7;background:#fff;border-radius:6px;text-align:center;cursor:pointer;">
+                        <div style="font-size:18px;margin-bottom:2px;">🖼️</div>
+                        <div style="font-size:12px;font-weight:500;color:#09090b;">图文</div>
+                    </div>
+                    <div onclick="selectContentType(this, 'video')" style="padding:10px 6px;border:1px solid #e4e4e7;background:#fff;border-radius:6px;text-align:center;cursor:pointer;">
+                        <div style="font-size:18px;margin-bottom:2px;">🎬</div>
+                        <div style="font-size:12px;font-weight:500;color:#09090b;">视频</div>
+                    </div>
+                </div>
+            </div>
+            <div style="margin-bottom:12px;">
+                <select style="width:100%;padding:8px 10px;border:1px solid #e4e4e7;border-radius:6px;font-size:13px;">
+                    <option>眼镜类</option>
+                    <option>默认分组</option>
+                </select>
+            </div>
+            <div style="margin-bottom:12px;">
+                <input placeholder="选择或输入关键词" value="近视镜" style="width:100%;padding:8px 10px;border:1px solid #e4e4e7;border-radius:6px;font-size:13px;">
+            </div>
+            <div style="margin-bottom:12px;">
+                <select style="width:100%;padding:8px 10px;border:1px solid #e4e4e7;border-radius:6px;font-size:13px;">
+                    <option>通用选题模板</option>
+                    <option>眼镜行业知识科普选题</option>
+                </select>
+            </div>
+            <div style="margin-bottom:12px;">
+                <select style="width:100%;padding:8px 10px;border:1px solid #e4e4e7;border-radius:6px;font-size:13px;">
+                    <option>通用长文模板</option>
+                    <option>眼镜知识科普文章</option>
+                </select>
+            </div>
+        </div>
+        <div style="padding:0 20px 16px;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('contentModal')" style="padding:6px 16px;border-radius:6px;font-size:13px;border:1px solid #e4e4e7;background:#fff;color:#09090b;cursor:pointer;">取消</button>
+            <button style="padding:6px 16px;border-radius:6px;font-size:13px;border:none;background:#7c3aed;color:#fff;cursor:pointer;">创建</button>
+        </div>
+    </div>
+</div>
+
+<div id="groupAddModal" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;display:none;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:12px;width:90%;max-width:420px;">
+        <div style="padding:16px 20px 0;display:flex;justify-content:space-between;align-items:flex-start;">
+            <div style="font-size:16px;font-weight:600;color:#09090b;">添加关键词分组</div>
+            <button onclick="closeModal('groupAddModal')" style="background:none;border:none;font-size:18px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:16px 20px;display:flex;flex-direction:column;gap:10px;">
+            <div onclick="closeModal('groupAddModal');openModal('groupModal')" style="padding:12px;border:1px solid #e4e4e7;border-radius:6px;cursor:pointer;display:flex;align-items:center;gap:10px;">
+                <div style="font-size:18px;">✍️</div>
+                <div>
+                    <div style="font-size:14px;font-weight:500;color:#09090b;">手动添加分组</div>
+                    <div style="font-size:12px;color:#71717a;margin-top:1px;">手动输入分组名称和描述</div>
+                </div>
+            </div>
+            <div onclick="alert('AI智能生成分组功能即将上线')" style="padding:12px;border:1px solid #e4e4e7;border-radius:6px;cursor:pointer;display:flex;align-items:center;gap:10px;">
+                <div style="font-size:18px;">✨</div>
+                <div>
+                    <div style="font-size:14px;font-weight:500;color:#09090b;">AI智能生成分组</div>
+                    <div style="font-size:12px;color:#71717a;margin-top:1px;">AI根据你的行业和产品自动生成分组</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="keywordAddModal" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;display:none;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:12px;width:90%;max-width:420px;">
+        <div style="padding:16px 20px 0;display:flex;justify-content:space-between;align-items:flex-start;">
+            <div style="font-size:16px;font-weight:600;color:#09090b;">添加关键词</div>
+            <button onclick="closeModal('keywordAddModal')" style="background:none;border:none;font-size:18px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:16px 20px;display:flex;flex-direction:column;gap:10px;">
+            <div onclick="closeModal('keywordAddModal');openModal('keywordModal')" style="padding:12px;border:1px solid #e4e4e7;border-radius:6px;cursor:pointer;display:flex;align-items:center;gap:10px;">
+                <div style="font-size:18px;">✍️</div>
+                <div>
+                    <div style="font-size:14px;font-weight:500;color:#09090b;">手动添加关键词</div>
+                    <div style="font-size:12px;color:#71717a;margin-top:1px;">手动粘贴/输入多个关键词</div>
+                </div>
+            </div>
+            <div onclick="alert('组合拓词功能即将上线')" style="padding:12px;border:1px solid #e4e4e7;border-radius:6px;cursor:pointer;display:flex;align-items:center;gap:10px;">
+                <div style="font-size:18px;">🔗</div>
+                <div>
+                    <div style="font-size:14px;font-weight:500;color:#09090b;">组合拓词</div>
+                    <div style="font-size:12px;color:#71717a;margin-top:1px;">通过词根组合批量拓展长尾关键词</div>
+                </div>
+            </div>
+            <div onclick="alert('AI生成关键词功能即将上线')" style="padding:12px;border:1px solid #e4e4e7;border-radius:6px;cursor:pointer;display:flex;align-items:center;gap:10px;">
+                <div style="font-size:18px;">✨</div>
+                <div>
+                    <div style="font-size:14px;font-weight:500;color:#09090b;">AI生成关键词</div>
+                    <div style="font-size:12px;color:#71717a;margin-top:1px;">AI根据你的产品自动生成行业热门关键词</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="failModal" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:1000;display:none;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:12px;width:90%;max-width:520px;">
+        <div style="padding:20px 24px 0;display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+                <div style="font-size:18px;font-weight:600;color:#09090b;margin-bottom:4px;">执行失败详情</div>
+                <div style="font-size:13px;color:#71717a;line-height:1.5;">本次批量生成共失败3项，错误原因如下：</div>
+            </div>
+            <button onclick="closeModal('failModal')" style="background:none;border:none;font-size:20px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="padding:12px;background:#fef2f2;border-radius:8px;margin-bottom:10px;border-left:3px solid #dc2626;">
+                <div style="font-size:13px;font-weight:500;color:#dc2626;margin-bottom:4px;">失败项1：配近视镜前要弄清的几个基本参数</div>
+                <div style="font-size:12px;color:#374151;">错误原因：AI接口超时，请稍后重试或检查网络连接。</div>
+            </div>
+            <div style="padding:12px;background:#fef2f2;border-radius:8px;margin-bottom:10px;border-left:3px solid #dc2626;">
+                <div style="font-size:13px;font-weight:500;color:#dc2626;margin-bottom:4px;">失败项2：不同用眼场景下近视镜的选择思路</div>
+                <div style="font-size:12px;color:#374151;">错误原因：内容生成服务异常，请联系管理员检查模型配置。</div>
+            </div>
+            <div style="padding:12px;background:#fef2f2;border-radius:8px;border-left:3px solid #dc2626;">
+                <div style="font-size:13px;font-weight:500;color:#dc2626;margin-bottom:4px;">失败项3：近视镜日常保养与存放的实用方法</div>
+                <div style="font-size:12px;color:#374151;">错误原因：关键词内容长度不足，无法生成有效内容。</div>
+            </div>
+        </div>
+        <div style="padding:0 24px 20px;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeModal('failModal')" style="padding:8px 20px;border-radius:8px;font-size:14px;border:1px solid #e4e4e7;background:#fff;color:#09090b;cursor:pointer;">关闭</button>
+            <button style="padding:8px 20px;border-radius:8px;font-size:14px;border:none;background:#7c3aed;color:#fff;cursor:pointer;">重新生成</button>
+        </div>
+    </div>
+</div>
+
+<style>
+div[onclick] { outline: none !important; }
+</style>
+<script>
+function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+function openFailModal() { document.getElementById('failModal').style.display = 'flex'; }
+function openGroupAddModal() { document.getElementById('groupAddModal').style.display = 'flex'; }
+function openKeywordAddModal() { document.getElementById('keywordAddModal').style.display = 'flex'; }
+function selectContentType(el, type) {
+    el.parentElement.querySelectorAll('div').forEach(i => {
+        i.style.border = '1px solid #e4e4e7';
+        i.style.background = '#fff';
+    });
+    el.style.border = '1px solid #7c3aed';
+    el.style.background = '#faf5ff';
+}
+function openItemMenu(e, type) {
+    e.stopPropagation();
+    let menu = document.createElement('div');
+    menu.className = 'dropdown-menu';
+    let items = [];
+    if(type === 'group') {
+        items = ['新增子分组', '编辑分组', '删除分组'];
+    } else if(type === 'keyword') {
+        items = ['编辑关键词', '删除关键词'];
+    } else if(type === 'topic') {
+        items = ['编辑大纲', '删除选题'];
+    } else if(type === 'content') {
+        items = ['编辑内容', '删除内容'];
+    }
+    items.forEach(item => {
+        let d = document.createElement('div');
+        d.innerText = item;
+        d.onclick = () => { alert(item + ' 功能开发中'); menu.remove(); };
+        menu.appendChild(d);
+    });
+    document.body.appendChild(menu);
+    menu.style.left = (e.clientX - 100) + 'px';
+    menu.style.top = (e.clientY + 10) + 'px';
+    menu.style.display = 'block';
+    setTimeout(() => document.addEventListener('click', () => menu.remove(), { once:true }), 200);
+}
+function selectGroup(el) {
+    if(!el || !el.style) return;
+    document.querySelectorAll('[onclick="selectGroup(this)"]').forEach(i => {
+        i.style.borderLeft = '3px solid #d4d4d8';
+    });
+    el.style.borderLeft = '3px solid #f97316';
+}
+function selectKeyword(el) {
+    if(!el || !el.style) return;
+    document.querySelectorAll('[onclick="selectKeyword(this)"]').forEach(i => {
+        i.style.borderLeft = '3px solid #d4d4d8';
+    });
+    el.style.borderLeft = '3px solid #3b82f6';
+}
+function selectTopic(el) {
+    if(!el || !el.style) return;
+    document.querySelectorAll('[onclick="selectTopic(this)"]').forEach(i => {
+        i.style.borderLeft = '3px solid #d4d4d8';
+    });
+    el.style.borderLeft = '3px solid #8b5cf6';
+}
+</script>
 </body>
 </html>

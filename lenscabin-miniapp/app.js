@@ -16,7 +16,10 @@ App({
 
     // 系统信息
     systemInfo: null,
-    menuButtonBounding: null
+    menuButtonBounding: null,
+
+    // 功能开关（AI 试戴等；默认关闭，onLaunch 从后台拉取最新）
+    featureFlags: { aiTryon: false }
   },
 
   onLaunch() {
@@ -49,6 +52,9 @@ App({
       console.log('恢复本地登录状态:', localUserInfo.nickname || '未知用户');
     }
 
+    // 拉取功能开关（AI 试戴等）
+    that.loadFeatureFlags();
+
     // 更新购物车数量
     that.updateCartCount();
   },
@@ -56,6 +62,44 @@ App({
   onShow() {
     // 页面显示时更新购物车数量
     this.updateCartCount();
+  },
+
+  // 拉取功能开关：先用缓存保证首帧，再异步更新；失败保持缓存/默认
+  loadFeatureFlags: function() {
+    var that = this;
+    var cached = wx.getStorageSync('featureFlags');
+    if (cached) {
+      that.globalData.featureFlags = cached;
+    }
+    wx.request({
+      url: that.globalData.apiBase + '/store/feature-flags?storeId=' + (that.globalData.storeId || 1),
+      method: 'GET',
+      success: function(res) {
+        if (res.data && res.data.success && res.data.flags) {
+          that.globalData.featureFlags = res.data.flags;
+          wx.setStorageSync('featureFlags', res.data.flags);
+          that.refreshTabBar();
+          // 通知当前页面刷新功能入口
+          try {
+            var pages = getCurrentPages();
+            var cur = pages[pages.length - 1];
+            if (cur && cur.applyFeatureFlags) cur.applyFeatureFlags(that.globalData.featureFlags);
+          } catch (e) {}
+        }
+      }
+    });
+  },
+
+  // 刷新当前页自定义 tabBar
+  refreshTabBar: function() {
+    try {
+      var pages = getCurrentPages();
+      var cur = pages[pages.length - 1];
+      if (cur && cur.getTabBar) {
+        var tb = cur.getTabBar();
+        if (tb && tb.updateFromApp) tb.updateFromApp();
+      }
+    } catch (e) {}
   },
 
   // 更新购物车数量
@@ -67,15 +111,8 @@ App({
     }
     this.globalData.cartCount = count;
 
-    // 更新tabBar购物车角标
-    if (count > 0) {
-      wx.setTabBarBadge({
-        index: 3,
-        text: count > 99 ? '99+' : String(count)
-      });
-    } else {
-      wx.removeTabBarBadge({ index: 3 });
-    }
+    // 自定义 tabBar：刷新组件上的购物车角标
+    this.refreshTabBar();
   },
 
   // 添加到购物车

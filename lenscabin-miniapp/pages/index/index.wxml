@@ -1,4 +1,4 @@
-<!--pages/index/index.wxml-->
+﻿<!--pages/index/index.wxml-->
 <view class="page">
   <!-- 公告栏 -->
   <view class="announcement">
@@ -25,7 +25,7 @@
           <text class="hero-desc">夏日海边，时尚随行，防晒护眼两不误</text>
           <view class="hero-actions">
             <view class="hero-btn primary" bindtap="goProducts">开始选镜</view>
-            <view class="hero-btn outline" bindtap="goTryon">AI 试戴体验</view>
+            <view class="hero-btn outline" wx:if="{{aiTryon}}" bindtap="goTryon">AI 试戴体验</view>
           </view>
         </view>
       </view>
@@ -143,12 +143,97 @@
     </view>
   </view>
 
-  <!-- 热门推荐 -->
-  <view class="section">
+  <!-- 精品（首页推荐） -->
+  <view class="section" wx:if="{{showRecommend}}">
     <view class="section-header">
       <view>
-        <text class="section-title">热门推荐</text>
+        <text class="section-title">🔥 精品</text>
         <text class="section-subtitle">本月最受欢迎的设计师镜框</text>
+      </view>
+      <view class="view-all" bindtap="goProducts">
+        <text>查看全部</text>
+        <text class="arrow">›</text>
+      </view>
+    </view>
+    <view class="products-grid">
+      <view class="product-card" wx:for="{{recommendProducts}}" wx:key="id" data-id="{{item.id}}" bindtap="goDetail">
+        <view class="product-image">
+          <image src="{{item.mainImage}}" mode="aspectFit"></image>
+          <view class="product-tag" wx:if="{{item.tag}}">{{item.tag}}</view>
+        </view>
+        <view class="product-info">
+          <text class="product-brand">{{item.brand}}</text>
+          <text class="product-name">{{item.name}}</text>
+          <view class="product-price">
+            <text class="current">¥{{item.price}}</text>
+            <text class="original" wx:if="{{item.originalPrice}}">¥{{item.originalPrice}}</text>
+          </view>
+          <view class="product-colors">
+            <view class="color-dot active" wx:for="{{item.colors}}" wx:for-item="color" wx:key="*this" style="background:{{color}}"></view>
+          </view>
+          <view class="product-actions">
+            <view class="action-btn tryon" wx:if="{{aiTryon}}" catchtap="goTryonWithProduct" data-id="{{item.id}}" style="display:flex;align-items:center;justify-content:center;gap:6px;background:#1a1a1a;color:#fff">
+              <view style="display:inline-block;width:18rpx;height:16rpx;background:#fff;border-radius:2rpx"></view>
+              <view style="display:inline-block;width:0;height:0;border-top:10rpx solid transparent;border-bottom:10rpx solid transparent;border-left:12rpx solid #fff"></view>
+              <text>AI 试戴</text>
+            </view>
+            <view class="action-row" style="display:flex;gap:8px">
+              <view class="action-btn cart" catchtap="addToCart" data-id="{{item.id}}" style="flex:1;background:#fff;color:#333;border:1px solid #ddd"><image class="action-icon" src="/images/icon-cart.png" mode="aspectFit"></image><text>加入购物车</text></view>
+              <view class="action-btn buy" catchtap="buyNow" data-id="{{item.id}}" style="flex:1;background:#e74c3c;color:#fff"><image class="action-icon" src="/images/icon-bag.png" mode="aspectFit"></image><text>立即购买</text></view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 新品上架 -->
+  <view class="section" wx:if="{{showNew}}">
+    <view class="section-header">
+      <view>
+        <text class="section-title">✨ 新品</text>
+        <text class="section-subtitle">最新上架的设计师镜框</text>
+      </view>
+      <view class="view-all" bindtap="goProducts">
+        <text>查看全部</text>
+        <text class="arrow">›</text>
+      </view>
+    </view>
+    <view class="products-grid">
+      <view class="product-card" wx:for="{{newProducts}}" wx:key="id" data-id="{{item.id}}" bindtap="goDetail">
+        <view class="product-image">
+          <image src="{{item.mainImage}}" mode="aspectFit"></image>
+          <view class="product-tag" wx:if="{{item.tag}}">{{item.tag}}</view>
+        </view>
+        <view class="product-info">
+          <text class="product-brand">{{item.brand}}</text>
+          <text class="product-name">{{item.name}}</text>
+          <view class="product-price">
+            <text class="current">¥{{item.price}}</text>
+            <text class="original" wx:if="{{item.originalPrice}}">¥{{item.originalPrice}}</text>
+          </view>
+          <view class="product-actions">
+            <view class="action-btn tryon" wx:if="{{aiTryon}}" catchtap="goTryonWithProduct" data-id="{{item.id}}" style="display:flex;align-items:center;justify-content:center;gap:6px;background:#1a1a1a;color:#fff">
+              <view style="display:inline-block;width:18rpx;height:16rpx;background:#fff;border-radius:2rpx"></view>
+              <view style="display:inline-block;width:0;height:0;border-top:10rpx solid transparent;border-bottom:10rpx solid transparent;border-left:12rpx solid #fff"></view>
+              <text>AI 试戴</text>
+            </view>
+            <view class="action-row" style="display:flex;gap:8px">
+              <view class="action-btn cart" catchtap="addToCart" data-id="{{item.id}}" style="flex:1;background:#fff;color:#333;border:1px solid #ddd"><image class="action-icon" src="/images/icon-cart.png" mode="aspectFit"></image><text>加入购物车</text></view>
+              <view class="action-btn buy" catchtap="buyNow" data-id="{{item.id}}" style="flex:1;background:#e74c3c;color:#fff"><image class="action-icon" src="/images/icon-bag.png" mode="aspectFit"></image><text>立即购买</text></view>
+            </view>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 热销（热门推荐） -->
+  <view class="section" wx:if="{{showHot}}">
+    <view class="section-header">
+      <view>
+        <text class="section-title">👍 热销</text>
+        <text class="section-subtitle">销量最高的热门镜框</text>
       </view>
       <view class="view-all" bindtap="goProducts">
         <text>查看全部</text>
@@ -168,11 +253,8 @@
             <text class="current">¥{{item.price}}</text>
             <text class="original" wx:if="{{item.originalPrice}}">¥{{item.originalPrice}}</text>
           </view>
-          <view class="product-colors">
-            <view class="color-dot active" wx:for="{{item.colors}}" wx:for-item="color" wx:key="*this" style="background:{{color}}"></view>
-          </view>
           <view class="product-actions">
-            <view class="action-btn tryon" catchtap="goTryonWithProduct" data-id="{{item.id}}" style="display:flex;align-items:center;justify-content:center;gap:6px;background:#1a1a1a;color:#fff">
+            <view class="action-btn tryon" wx:if="{{aiTryon}}" catchtap="goTryonWithProduct" data-id="{{item.id}}" style="display:flex;align-items:center;justify-content:center;gap:6px;background:#1a1a1a;color:#fff">
               <view style="display:inline-block;width:18rpx;height:16rpx;background:#fff;border-radius:2rpx"></view>
               <view style="display:inline-block;width:0;height:0;border-top:10rpx solid transparent;border-bottom:10rpx solid transparent;border-left:12rpx solid #fff"></view>
               <text>AI 试戴</text>
@@ -188,7 +270,7 @@
   </view>
 
   <!-- AI试戴推广 -->
-  <view class="section">
+  <view class="section" wx:if="{{aiTryon}}">
     <view class="tryon-banner" bindtap="goTryon">
       <view class="tryon-content">
         <text class="tryon-tag">✨ AI 技术</text>
@@ -244,3 +326,4 @@
   <!-- 底部留白 -->
   <view class="bottom-space"></view>
 </view>
+

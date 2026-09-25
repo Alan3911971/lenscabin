@@ -22,7 +22,7 @@ public class MerchantWechatController {
     private final WechatPayService wechatPayService;
     private final AlipayService alipayService;
 
-    public MerchantWechatController(StoreWechatConfigRepository wechatRepo, @Qualifier("merchantNativePayService") WechatPayService wechatPayService, AlipayService alipayService) {
+    public MerchantWechatController(StoreWechatConfigRepository wechatRepo, @Qualifier("merchantNativePayServiceOld") WechatPayService wechatPayService, AlipayService alipayService) {
         this.wechatRepo = wechatRepo;
         this.wechatPayService = wechatPayService;
         this.alipayService = alipayService;

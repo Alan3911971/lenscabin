@@ -36,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * - 按订单生成付款二维码
  * - 支付回调验签解密，更新订单为已支付
  */
-@Service("merchantWxPayService")
+@Service("merchantWxPayServiceNew")
 public class MerchantWechatPayService {
     private static final Logger log = LoggerFactory.getLogger(MerchantWechatPayService.class);
     private static final String WX_API = "https://api.mch.weixin.qq.com";

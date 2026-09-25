@@ -7,7 +7,8 @@ Page({
     loading: true,
     selectedColor: 0,
     colors: ['#1a1a1a', '#8b7355', '#c0c0c0', '#d4a574'],
-    cartCount: 0
+    cartCount: 0,
+    aiTryon: false
   },
 
   onLoad(options) {
@@ -21,6 +22,8 @@ Page({
 
   onShow() {
     this.updateCartCount();
+    var flags = app.globalData.featureFlags || {};
+    this.setData({ aiTryon: flags.aiTryon === true });
   },
 
   // 加载商品详情
@@ -207,6 +210,8 @@ Page({
 
   // 跳转到AI试戴（tryon是tabBar页，不能navigateTo，用缓存+switchTab）
   goTryon() {
+    var flags = app.globalData.featureFlags || {};
+    if (flags.aiTryon !== true) { wx.showToast({ title: 'AI试戴暂未开放', icon: 'none' }); return; }
     if (!app.requireLogin()) return;
     if (this.data.product) {
       wx.setStorageSync('tryonDirectProductId', this.data.product.id);
