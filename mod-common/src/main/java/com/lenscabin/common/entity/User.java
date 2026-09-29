@@ -29,8 +29,8 @@ public class User {
     @Column(nullable = false, length = 255)
     private String password;
 
-    /** 手机号 */
-    @Column(length = 20)
+    /** 手机号（唯一约束，防止同一手机号重复注册） */
+    @Column(length = 20, unique = true)
     private String phone;
 
     /** 邮箱 */

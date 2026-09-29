@@ -118,10 +118,18 @@ public class ApiAuthController {
             r.put("success", false); r.put("error", "用户名已存在");
             return ResponseEntity.ok(r);
         }
+        // LC-DU-001: 手机号唯一性校验，防止同一手机号重复注册
+        String phone = body.get("phone");
+        if (phone != null && !phone.isBlank() && userRepo.findByPhone(phone).isPresent()) {
+            AuditLogger.audit(AuditLogger.Module.SITE, "user.register", null, username,
+                    AuditLogger.Result.FAIL, "手机号已被注册", null, null, null, null);
+            r.put("success", false); r.put("error", "手机号已被注册");
+            return ResponseEntity.ok(r);
+        }
         User user = new User();
         user.setSiteId(1L); user.setUsername(username);
         user.setPassword(encoder.encode(password));
-        user.setPhone(body.get("phone")); user.setRole("USER");
+        user.setPhone(phone); user.setRole("USER");
         user.setStatus("ACTIVE"); user.setCreatedAt(LocalDateTime.now());
         userRepo.save(user);
         // MEMBER-FULL-001: 注册时若带门店上下文 upsert 门店会员 (channel=ONLINE)
