@@ -1,4 +1,4 @@
-# LensCabin 开发铁律（红线规则）
+﻿# LensCabin 开发铁律（红线规则）
 1. **编译部署前必须获得用户明确口头确认**：没有用户说"可以编译/部署"，绝对不能擅自执行 mvn 编译、scp 上传、重启服务，违者直接回滚。
 2. **先做静态预览给用户看**：改完UI先做本地HTML预览页给用户确认样式、交互完全满意后，再同步到正式Thymeleaf模板，禁止边改边部署。
 3. **文件路径必须用绝对路径**：所有操作路径从 /root/remote-workspace/lenscabin-platform 开始，禁止用相对路径 ./ ../
@@ -20,3 +20,118 @@
 13. **编译锁（多 AI 并发互斥）**：编译前必须取锁 `build_lock.bat`（锁文件 %TEMP%\lenscabin_build.lock），完成后释放；上传前先查任务板 task_board.json 是否有人在上传，报任务后上传、完成解除，避免多 AI 重复劳动。
 14. **未经用户明确同意不得修改火山试戴模型/账号配置**；后台必须显示每次试戴实际使用的模型；当前激活火山账号 1338811348。
 15. **换电脑唤醒语**：直接说「按规矩文档开工前先读共享记忆、规矩、踩坑、知识图谱和 aoci.code.txt，继续维护 LensCabin」即自动加载全部上下文开始工作。
+
+---
+
+# 任务面板索引（2026-09-28 新增）
+
+> 完整任务面板：	ask_board.lenscabin.json
+> 更新命令：python codex-task.py list/claim/done --project lenscabin
+
+## Bot 角色分工
+
+| Bot | 职责 | 端口 |
+|-----|------|------|
+| **codex-d1** | 前端开发（HTML/CSS/JS + 小程序） | 8080/8089/8090 |
+| **codex-d2** | 测试（Mac） | -- |
+| **reasonix** | 后端Java | 8081 |
+| **hermes** | 总指挥 | -- |
+| **dell-claude-feishu** | 架构师/后端 | -- |
+
+## 任务优先级
+
+| 优先级 | 说明 |
+|--------|------|
+| **P0** | 阻塞生产，hermes优先 |
+| **P1** | 重要功能，依赖上游 |
+| **P2** | 优化迭代 |
+| **P3** | 探索需求 |
+
+## 待认领任务（抖音对接 LC-DY-*）
+
+| 任务ID | 标题 | 阻塞 |
+|--------|------|------|
+| LC-DY-001 | 抖音小程序基础接入评估 | hermes(账号资质) |
+| LC-DY-002 | 抖音支付接口对接 | LC-DY-001 |
+| LC-DY-003 | 抖音小程序登录授权 | LC-DY-001 |
+| LC-DY-004 | 巨量引擎广告投放API对接 | -- |
+| LC-DY-005 | 抖音内容分发接口对接 | -- |
+| LC-DY-006 | 抖音小程序商品详情页适配 | LC-DY-001 |
+| LC-DY-007 | 抖音购物车与订单流程 | LC-DY-002 |
+| LC-DY-008 | 抖音AI试戴功能适配 | LC-DY-001,LC-DY-003 |
+| LC-DY-009 | 抖音数据分析面板 | LC-DY-001 |
+| LC-DY-010 | 抖音直播带货接入 | LC-DY-001,LC-DY-002 |
+
+## 任务操作命令
+
+`ash
+# 查看任务
+python codex-task.py list --project lenscabin
+
+# 认领任务
+python codex-task.py claim <task_id> --worker <bot-name> --project lenscabin
+
+# 完成任务
+python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --summary "..."
+`
+
+## 跨Bot协作
+
+- 阻塞通知：在 	ask_board.lenscabin.json notes 写 waiting: [bot/用户]
+- 完成汇报：写共享记忆，tags含"完成汇报""待hermes"
+- 编译部署：需hermes确认，codex-d1不擅自操作
+
+---
+
+# AI 工作台流水线复刻任务进度（2026-09-30）
+
+## 当前状态：正式模板交互改造已完成，待用户确认后编译部署
+
+**红线提醒**：所有改动仅本地文件，**未经用户明确确认不得 mvn/scp/重启**。
+
+## 已完成的正式模板（mod-merchant/src/main/resources/templates/merchant/ai/）
+
+| 文件 | 状态 |
+|------|------|
+| pipeline.html | 五列流水线全部交互已补齐（见下） |
+| automation.html | 任务列表+执行历史+新建任务弹窗，alert→showToast 已替换 |
+| config.html | 品牌初始化/提示词模板/AI模型配置 三Tab+创建提示词弹窗，alert→showToast |
+| distribute.html | 平台账号绑定+发布任务+新增发布弹窗，alert→showToast |
+| launch.html | 投放（advertise 改名），4统计卡+投放计划+新建投放弹窗，alert→showToast |
+| member.html | 移除成员确认弹窗（openModal/closeModal），alert→showToast |
+| monitor.html | 概览/监测管理/活动监测三视图+添加关键词弹窗+Chart.js 双图，alert→showToast |
+
+## 2026-09-30 追加（用户验收通过）
+
+- **member.html 合并员工微信绑定**：成员页顶部 Tab「成员/员工微信绑定」，微信绑定面板含公众号配置状态卡 + 5 步绑定教程 + 已绑定员工列表（张运营/李内容/王验光师，含解绑按钮），Tab 切换实测通过
+- **pipeline.html ➕ 下拉补齐（对照抓词站）**：
+  - 关键词分组 ➕ → 两项下拉：✍️手动添加 / 🤖AI生成（AI生成分组弹窗：品类描述+数量+生成结果+确认添加）
+  - 关键词 ➕ → 三项下拉：✍️手动添加 / 🔗组合拓词 / 🤖AI生成
+  - 组合拓词弹窗：A/B/C 三词库多选 chips + 多条组合规则（➕添加规则）+ 生成后实时写入关键词列（实测：近视镜怎么选2026 卡片已生成）
+  - AI 生成关键词弹窗：主题词+数量+生成结果+确认添加
+- **monitor.html 修复后复测通过**：showToast 单定义无报错、三视图、添加关键词弹窗、Chart.js 双图均正常
+
+## pipeline.html 交互清单（本轮完成）
+
+- 5 处列头 ⛶ → openFullscreen(this) 全屏弹窗（含列标题+内容克隆）
+- 选题列头 ✨ → openTopicGenModal 生成选题弹窗（关键词组/提示词模板/数量）
+- 内容列表列头 ✨ → openContentGenModal 生成内容弹窗（选题/类型/模板）
+- 内容详情列头 ✏️alert → ✨ 最右 openContentEditModal 编辑弹窗
+- 三点菜单 ⋯ → 真实动作分派（新增子分组/编辑分组→分组弹窗；编辑关键词→关键词弹窗；删除*→删除确认弹窗；编辑大纲/内容→编辑弹窗）
+- 正文按钮：✨AI生成配图/🎬脚本生成视频 → mediaResult 结果区；✨AI优化内容 → toast；✅审核通过发布/❌驳回 → toast
+- 快捷操作：批量生成内容→生成弹窗；数据报表/批量分发→toast
+- 新增弹窗 5 个：topicGenModal/contentGenModal/contentEditModal/deleteConfirmModal/fullscreenModal
+- showToast 全局提示（顶部黑色浮层，替代被浏览器拦截的 alert）
+
+## 浏览器实测结果（pipeline-live-preview.html，全部通过）
+
+- 15 个交互函数全部存在、7 个弹窗 DOM 全部存在
+- 真实点击：⛶ 全屏打开✓、三点菜单弹出 3 项✓、新增子分组→分组弹窗✓、三列 ✨→对应弹窗✓、AI生成配图→结果区✓、审核通过→toast 文案✓
+- JS 语法 node --check 通过
+
+## 待办（需用户确认）
+
+1. 用户确认静态预览满意后：mvn -P prod -pl mod-merchant -am package → scp → 备份 → 重启
+2. 部署后浏览器实测 sj.lenscabin.com/merchant/ai/* 全链路
+3. 完成后 git 记账：踩坑日志→共享记忆→知识图谱→规矩文档→git→双推
+

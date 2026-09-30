@@ -148,6 +148,108 @@ public class AiWorkbenchController {
     }
 
     /**
+     * GEO效果监测页面
+     */
+    @GetMapping("/monitor")
+    public String monitor(HttpServletRequest request, Model model) {
+        HttpSession session = request.getSession();
+        Object merchantUser = session.getAttribute("merchantUser");
+        if (merchantUser == null) {
+            return "redirect:/merchant/login";
+        }
+        Long storeId = (Long) session.getAttribute("storeId");
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("pageTitle", "GEO效果监测");
+        model.addAttribute("activeMenu", "ai_monitor");
+        return "ai/monitor";
+    }
+
+    /**
+     * 自动化任务页面
+     */
+    @GetMapping("/automation")
+    public String automation(HttpServletRequest request, Model model) {
+        HttpSession session = request.getSession();
+        Object merchantUser = session.getAttribute("merchantUser");
+        if (merchantUser == null) {
+            return "redirect:/merchant/login";
+        }
+        Long storeId = (Long) session.getAttribute("storeId");
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("pageTitle", "自动化任务");
+        model.addAttribute("activeMenu", "ai_automation");
+        return "ai/automation";
+    }
+
+    /**
+     * 系统配置页面（品牌初始化 / 提示词模板 / AI 模型配置）
+     */
+    @GetMapping("/config")
+    public String config(HttpServletRequest request, Model model) {
+        HttpSession session = request.getSession();
+        Object merchantUser = session.getAttribute("merchantUser");
+        if (merchantUser == null) {
+            return "redirect:/merchant/login";
+        }
+        Long storeId = (Long) session.getAttribute("storeId");
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("pageTitle", "系统配置");
+        model.addAttribute("activeMenu", "ai_config");
+        return "ai/config";
+    }
+
+    /**
+     * 成员管理页面
+     */
+    @GetMapping("/member")
+    public String member(HttpServletRequest request, Model model) {
+        HttpSession session = request.getSession();
+        Object merchantUser = session.getAttribute("merchantUser");
+        if (merchantUser == null) {
+            return "redirect:/merchant/login";
+        }
+        Long storeId = (Long) session.getAttribute("storeId");
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("pageTitle", "成员管理");
+        model.addAttribute("activeMenu", "ai_member");
+        return "ai/member";
+    }
+
+    /**
+     * 内容分发页面（平台账号绑定 / 发布任务）
+     */
+    @GetMapping("/distribute")
+    public String distribute(HttpServletRequest request, Model model) {
+        HttpSession session = request.getSession();
+        Object merchantUser = session.getAttribute("merchantUser");
+        if (merchantUser == null) {
+            return "redirect:/merchant/login";
+        }
+        Long storeId = (Long) session.getAttribute("storeId");
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("pageTitle", "内容分发");
+        model.addAttribute("activeMenu", "ai_distribute");
+        return "ai/distribute";
+    }
+
+    /**
+     * 广告投放页面（侧边栏统一跳转 /launch）
+     */
+    @GetMapping("/launch")
+    public String launch(HttpServletRequest request, Model model) {
+        HttpSession session = request.getSession();
+        Object merchantUser = session.getAttribute("merchantUser");
+        if (merchantUser == null) {
+            return "redirect:/merchant/login";
+        }
+        Long storeId = (Long) session.getAttribute("storeId");
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("pageTitle", "广告投放");
+        model.addAttribute("activeMenu", "ai_launch");
+        return "ai/launch";
+    }
+
+    /**
      * 草稿待办列表
      */
     @GetMapping("/drafts")
