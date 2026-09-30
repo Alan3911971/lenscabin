@@ -72,6 +72,18 @@ public class StoreWechatConfig {
     @Column(length = 500)
     private String alipayNotifyUrl;     // 支付宝回调地址
 
+    // 抖音小程序配置（试镜舱）
+    @Column(length = 100)
+    private String douyinAppId;         // 抖音小程序 AppID
+    @Column(length = 200)
+    private String douyinAppSecret;     // 抖音小程序 AppSecret
+    @Column(length = 100)
+    private String douyinAppName;       // 抖音小程序名称
+    @Column(length = 500)
+    private String douyinAppQrcode;     // 抖音体验版二维码
+    @Column(length = 1000)
+    private String douyinServerDomain;  // JSON: 抖音服务器域名
+
     @Column(length = 20)
     private String status = "ACTIVE";
 

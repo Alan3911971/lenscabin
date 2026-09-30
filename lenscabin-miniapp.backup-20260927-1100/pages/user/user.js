@@ -1,0 +1,418 @@
+// pages/user/user.js
+var app = getApp();
+
+Page({
+  data: {
+    loggedIn: false,
+    user: null,
+    orderCount: 0,
+    tryonCount: 0,
+    couponCount: 0,
+    points: 0,
+    pendingCount: 0,
+    paidCount: 0,
+    shippedCount: 0,
+    // 登录授权弹窗
+    showAuth: false,
+    authStep: 1,
+    authAvatar: '',   // 头像本地临时路径
+    authNickname: '',
+    authBusy: false,
+    aiTryon: false
+  },
+
+  applyFeatureFlags(flags) {
+    this.setData({ aiTryon: flags && flags.aiTryon === true });
+  },
+
+  onShow() {
+    var flags = app.globalData.featureFlags || {};
+    this.setData({ aiTryon: flags.aiTryon === true });
+    var user = wx.getStorageSync('userInfo') || app.globalData.userInfo;
+    if (user && !user.avatar) {
+      user.avatar = user.avatarUrl || '';
+    }
+    this.setData({ loggedIn: !!user, user: user });
+    if (user) {
+      this.loadUserData();
+    }
+  },
+
+  // 加载用户数据
+  loadUserData() {
+    var that = this;
+    var info = wx.getStorageSync('userInfo') || {};
+    var phone = info.phone || '';
+    wx.request({
+      url: app.globalData.apiBase + '/orders/list?page=1&limit=1&phone=' + phone,
+      success: function(res) {
+        if (res.data && res.data.total !== undefined) {
+          that.setData({ orderCount: res.data.total });
+        }
+      }
+    });
+    this.setData({
+      tryonCount: 12,
+      couponCount: 3,
+      points: 580,
+      pendingCount: 1,
+      paidCount: 0,
+      shippedCount: 2
+    });
+  },
+
+  // ===== 登录授权弹窗 =====
+
+  // 打开授权弹窗（未登录点击）
+  openAuth() {
+    this.setData({
+      showAuth: true,
+      authStep: 1,
+      authAvatar: '',
+      authNickname: '',
+      authBusy: false
+    });
+  },
+
+  closeAuth() {
+    if (this.data.authBusy) return; // 提交中不允许关闭
+    this.setData({ showAuth: false });
+  },
+
+  noop() {},
+
+  // 弹窗：选择头像
+  onAuthChooseAvatar(e) {
+    var url = e.detail.avatarUrl;
+    if (url) {
+      this.setData({ authAvatar: url });
+    }
+  },
+
+  // 弹窗：填写昵称
+  onAuthNickname(e) {
+    this.setData({ authNickname: e.detail.value || '' });
+  },
+
+  // 第一步 -> 第二步
+  goAuthStep2() {
+    if (!this.data.authAvatar) {
+      wx.showToast({ title: '请先选择头像', icon: 'none' });
+      return;
+    }
+    if (!this.data.authNickname) {
+      wx.showToast({ title: '请先填写昵称', icon: 'none' });
+      return;
+    }
+    this.setData({ authStep: 2 });
+  },
+
+  backAuthStep1() {
+    this.setData({ authStep: 1 });
+  },
+
+  // 第二步：授权手机号 -> 完成登录（头像已先选，手机号随后，最后才提示成功）
+  onGetPhoneNumber(e) {
+    var that = this;
+    var phoneCode = e.detail && e.detail.code;
+    if (!phoneCode) {
+      wx.showToast({ title: '您已取消手机号授权', icon: 'none' });
+      return;
+    }
+    if (this.data.authBusy) return;
+    this.setData({ authBusy: true });
+    wx.showLoading({ title: '登录中...', mask: true });
+
+    var storeId = app.globalData.storeId || 1;
+    var nickName = this.data.authNickname;
+    var avatarPath = this.data.authAvatar;
+
+    // 步骤1：wx.login 拿 code
+    wx.login({
+      success: function(loginRes1) {
+        if (!loginRes1.code) {
+          that.failAuth('获取登录凭证失败');
+          return;
+        }
+        // 步骤2：mini-login 建立账号（带昵称）
+        wx.request({
+          url: app.globalData.apiBase + '/wechat/mini-login',
+          method: 'POST',
+          data: { code: loginRes1.code, storeId: storeId, nickName: nickName },
+          success: function(r1) {
+            var d1 = r1.data || {};
+            if (!d1.success) {
+              that.failAuth(d1.error || '登录失败');
+              return;
+            }
+            var openid = d1.openid;
+            // 步骤3：上传头像（先于手机号），后端保存并返回 URL
+            wx.uploadFile({
+              url: app.globalData.apiBase + '/wechat/avatar-upload',
+              filePath: avatarPath,
+              name: 'file',
+              formData: { openid: openid },
+              success: function(upRes) {
+                var avatarUrl = '';
+                try {
+                  var up = JSON.parse(upRes.data);
+                  if (up.success) {
+                    avatarUrl = up.avatar || (up.user && up.user.avatar) || '';
+                  } else {
+                    that.failAuth(up.error || '头像上传失败');
+                    return;
+                  }
+                } catch (err) {
+                  that.failAuth('头像上传响应解析失败');
+                  return;
+                }
+                // 步骤4：绑定手机号（后于头像）
+                wx.request({
+                  url: app.globalData.apiBase + '/wechat/mini-phone',
+                  method: 'POST',
+                  data: { code: phoneCode, openid: openid, storeId: storeId },
+                  success: function(rp) {
+                    var dp = rp.data || {};
+                    if (!dp.success) {
+                      that.failAuth(dp.error || '手机号绑定失败');
+                      return;
+                    }
+                    // 步骤5：再次 login 拉取后台最新档案（头像+昵称+手机号）
+                    wx.login({
+                      success: function(loginRes2) {
+                        wx.request({
+                          url: app.globalData.apiBase + '/wechat/mini-login',
+                          method: 'POST',
+                          data: { code: loginRes2.code, storeId: storeId },
+                          success: function(r2) {
+                            var d2 = r2.data || {};
+                            if (!d2.success) {
+                              that.failAuth(d2.error || '登录失败');
+                              return;
+                            }
+                            var finalUser = d2.user || {};
+                            if (!finalUser.avatar) { finalUser.avatar = avatarUrl; }
+                            that.finishAuth(d2, finalUser);
+                          },
+                          fail: function() { that.failAuth('网络异常，请重试'); }
+                        });
+                      },
+                      fail: function() { that.failAuth('获取登录凭证失败'); }
+                    });
+                  },
+                  fail: function() { that.failAuth('网络异常，请重试'); }
+                });
+              },
+              fail: function() { that.failAuth('头像上传失败，请重试'); }
+            });
+          },
+          fail: function() { that.failAuth('网络异常，请重试'); }
+        });
+      },
+      fail: function() { that.failAuth('获取登录凭证失败'); }
+    });
+  },
+
+  finishAuth(d, user) {
+    var userId = d.userId;
+    app.globalData.userInfo = user;
+    app.globalData.openid = d.openid;
+    app.globalData.userId = userId;
+    app.globalData.token = 'site_' + userId + '_' + Date.now();
+    app.globalData.storeId = d.storeId || app.globalData.storeId;
+
+    wx.setStorageSync('userInfo', user);
+    wx.setStorageSync('userId', userId);
+    wx.setStorageSync('openid', d.openid);
+    wx.setStorageSync('token', app.globalData.token);
+
+    wx.hideLoading();
+    this.setData({ showAuth: false, authBusy: false, loggedIn: true, user: user });
+    this.loadUserData();
+    wx.showToast({ title: '登录成功', icon: 'success' });
+  },
+
+  failAuth(msg) {
+    wx.hideLoading();
+    this.setData({ authBusy: false });
+    wx.showModal({
+      title: '登录未完成',
+      content: msg || '请稍后重试',
+      showCancel: false
+    });
+  },
+
+  // ===== 已登录：更换头像（顶部头像按钮），上传后端 =====
+  onChooseAvatar(e) {
+    var that = this;
+    var path = e.detail.avatarUrl;
+    if (!path) return;
+    var openid = wx.getStorageSync('openid');
+    if (!openid) {
+      var u0 = this.data.user || {};
+      u0.avatar = path;
+      this.setData({ user: u0 });
+      return;
+    }
+    wx.showLoading({ title: '更新头像...', mask: true });
+    wx.uploadFile({
+      url: app.globalData.apiBase + '/wechat/avatar-upload',
+      filePath: path,
+      name: 'file',
+      formData: { openid: openid },
+      success: function(res) {
+        wx.hideLoading();
+        try {
+          var r = JSON.parse(res.data);
+          if (r.success && r.user) {
+            var user = r.user;
+            that.setData({ user: user });
+            wx.setStorageSync('userInfo', user);
+            app.globalData.userInfo = user;
+            wx.showToast({ title: '头像已更新', icon: 'success' });
+          } else {
+            wx.showToast({ title: r.error || '更新失败', icon: 'none' });
+          }
+        } catch (err) {
+          wx.showToast({ title: '更新失败', icon: 'none' });
+        }
+      },
+      fail: function() {
+        wx.hideLoading();
+        wx.showToast({ title: '网络异常', icon: 'none' });
+      }
+    });
+  },
+
+  // 已登录：修改昵称（顶部昵称输入框失焦），同步后端
+  onNicknameChange(e) {
+    var that = this;
+    var nickname = (e.detail.value || '').trim();
+    if (!nickname) return;
+    var openid = wx.getStorageSync('openid');
+    var user = this.data.user || {};
+    if (!openid) {
+      user.nickname = nickname;
+      this.setData({ user: user });
+      return;
+    }
+    wx.request({
+      url: app.globalData.apiBase + '/wechat/update-nickname',
+      method: 'POST',
+      data: { openid: openid, nickName: nickname },
+      success: function(res) {
+        var d = res.data || {};
+        if (d.success && d.user) {
+          that.setData({ user: d.user });
+          wx.setStorageSync('userInfo', d.user);
+          app.globalData.userInfo = d.user;
+        }
+      }
+    });
+  },
+
+  // 退出登录
+  logout() {
+    var that = this;
+    wx.showModal({
+      title: '确认退出',
+      content: '确定要退出登录吗？',
+      success: function(res) {
+        if (res.confirm) {
+          app.globalData.userInfo = null;
+          app.globalData.openid = null;
+          app.globalData.userId = null;
+          app.globalData.token = null;
+          wx.removeStorageSync('userId');
+          wx.removeStorageSync('openid');
+          wx.removeStorageSync('token');
+          wx.removeStorageSync('userInfo');
+          that.setData({
+            loggedIn: false,
+            user: null,
+            orderCount: 0,
+            tryonCount: 0,
+            couponCount: 0,
+            points: 0
+          });
+          wx.showToast({ title: '已退出登录', icon: 'success' });
+        }
+      }
+    });
+  },
+
+  // 跳转到订单列表
+  goOrders() {
+    wx.navigateTo({ url: '/pages/orders/orders' });
+  },
+  goOrdersByStatus(e) {
+    var status = e.currentTarget.dataset.status;
+    wx.navigateTo({ url: '/pages/orders/orders?status=' + status });
+  },
+  goRefund() {
+    wx.navigateTo({ url: '/pages/refund/refund' });
+  },
+  goTryonRecord() {
+    wx.navigateTo({ url: '/pages/tryon-record/tryon-record' });
+  },
+  goFavorite() {
+    wx.navigateTo({ url: '/pages/favorite/favorite' });
+  },
+  goAddress() {
+    wx.navigateTo({ url: '/pages/address/address' });
+  },
+  goCoupon() {
+    wx.navigateTo({ url: '/pages/coupon/coupon' });
+  },
+  goPoints() {
+    wx.navigateTo({ url: '/pages/points/points' });
+  },
+  goMember() {
+    wx.navigateTo({ url: '/pages/member/member' });
+  },
+  goHelp() {
+    wx.navigateTo({ url: '/pages/help/help' });
+  },
+  goAbout() {
+    wx.showModal({
+      title: '关于 LensCabin',
+      content: 'LensCabin 试镜舱\n\n精选全球独立眼镜品牌，AI 智能试戴，足不出户选到最适合你的眼镜。\n\n版本：1.0.61',
+      showCancel: false
+    });
+  },
+  contactService() {
+    wx.showModal({
+      title: '联系客服',
+      content: '客服电话：400-888-8888\n\n工作时间：9:00 - 21:00',
+      showCancel: false
+    });
+  },
+  goSettings() {
+    wx.showActionSheet({
+      itemList: ['清除缓存', '检查更新', '隐私政策', '用户协议'],
+      success: function(res) {
+        var items = ['清除缓存', '检查更新', '隐私政策', '用户协议'];
+        var item = items[res.tapIndex];
+        if (item === '清除缓存') {
+          wx.clearStorageSync();
+          wx.showToast({ title: '缓存已清除', icon: 'success' });
+        } else if (item === '检查更新') {
+          wx.showToast({ title: '已是最新版本', icon: 'success' });
+        } else {
+          wx.showModal({
+            title: item,
+            content: item + '内容加载中...\n\n如需查看完整内容，请联系客服。\n\n客服电话：400-888-8888',
+            showCancel: false
+          });
+        }
+      }
+    });
+  },
+
+  onShareAppMessage() {
+    return {
+      title: 'LensCabin 试镜舱 - 精选眼镜商城',
+      path: '/pages/index/index'
+    };
+  }
+});

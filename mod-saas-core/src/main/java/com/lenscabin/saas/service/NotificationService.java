@@ -150,6 +150,16 @@ public class NotificationService {
         notify(storeId, null, "RETURN_RESULT", vars, "return_order", null);
     }
 
+    /** 退款AI初审完成 → 推送审核任务给绑定成员: REFUND_REVIEW (LC-REFUND 完整版) */
+    public void sendRefundReview(Long storeId, Long reviewerId, String customerName,
+                                 String orderNo, String conclusion, Long refundId) {
+        Map<String, Object> vars = new LinkedHashMap<>();
+        vars.put("customerName", customerName == null || customerName.isBlank() ? "顾客" : customerName);
+        vars.put("orderNo", orderNo == null || orderNo.isBlank() ? "-" : orderNo);
+        vars.put("conclusion", conclusion == null ? "" : conclusion);
+        notify(storeId, reviewerId, "REFUND_REVIEW", vars, "refund", refundId);
+    }
+
     /** 日结 LOCKED: SETTLEMENT_DONE (PH1-10 日结锁定后调用) */
     public void sendSettlementDone(Long storeId, String staffName, String date, BigDecimal diff) {
         Map<String, Object> vars = new LinkedHashMap<>();

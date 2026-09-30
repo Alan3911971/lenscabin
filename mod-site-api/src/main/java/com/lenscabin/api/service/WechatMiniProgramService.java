@@ -197,6 +197,13 @@ public class WechatMiniProgramService {
         return userInfo;
     }
 
+    /**
+     * 构建返回给前端的用户信息（公开，供抖音等小程序服务复用）
+     */
+    public Map<String, Object> buildUserInfoPublic(User profile) {
+        return buildUserInfo(profile);
+    }
+
     public Map<String, Object> login(Long storeId, String code, String unionId) {
         Map<String, Object> result = new HashMap<>();
 

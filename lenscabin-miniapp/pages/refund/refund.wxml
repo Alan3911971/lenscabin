@@ -8,39 +8,52 @@
     <view class="tab {{activeTab === 'rejected' ? 'active' : ''}}" data-tab="rejected" bindtap="switchTab">已拒绝</view>
   </view>
 
+  <!-- 申请退款入口 -->
+  <view class="apply-bar" wx:if="{{phone}}">
+    <view class="apply-btn" bindtap="goApply">申请退款 / 换货</view>
+  </view>
+
+  <!-- 未登录 -->
+  <view class="empty-state" wx:if="{{loaded && !phone}}">
+    <text class="empty-icon">↩️</text>
+    <text class="empty-title">请先登录</text>
+    <text class="empty-desc">登录后查看您的售后记录</text>
+  </view>
+
   <!-- 退款列表 -->
   <view class="refund-list" wx:if="{{filteredRefunds.length > 0}}">
     <view class="refund-card" wx:for="{{filteredRefunds}}" wx:key="id">
       <view class="refund-header">
-        <text class="refund-no">售后单号：{{item.refundNo}}</text>
-        <text class="refund-status {{item.status}}">{{getStatusText(item.status)}}</text>
+        <text class="refund-no">申请单：{{item.refundNo}}</text>
+        <text class="refund-status {{item.status}}">{{item.statusText}}</text>
       </view>
       <view class="refund-goods">
-        <view class="goods-image">
-          <image src="{{item.image}}" mode="aspectFit"></image>
-        </view>
+        <view class="goods-icon">{{item.type === 'EXCHANGE' ? '🔄' : '↩️'}}</view>
         <view class="goods-info">
-          <text class="goods-name">{{item.productName}}</text>
-          <text class="goods-price">¥{{item.price}}</text>
-          <text class="goods-reason">退款原因：{{item.reason}}</text>
+          <text class="goods-name">{{item.typeName}} · 订单 #{{item.id}}</text>
+          <text class="goods-price">金额：¥{{item.amount}}</text>
+          <text class="goods-reason">原因：{{item.reason}}</text>
         </view>
       </view>
       <view class="refund-footer">
-        <text class="refund-amount">退款金额：¥{{item.amount}}</text>
+        <text class="refund-time">{{item.time}}</text>
         <view class="refund-actions">
-          <view class="action-btn" wx:if="{{item.status === 'pending'}}" bindtap="cancelRefund" data-id="{{item.id}}">撤销申请</view>
-          <view class="action-btn" wx:if="{{item.status === 'approved'}}" bindtap="viewDetail" data-id="{{item.id}}">查看详情</view>
-          <view class="action-btn" wx:if="{{item.status === 'rejected'}}" bindtap="reapply" data-id="{{item.id}}">重新申请</view>
+          <view class="action-btn" bindtap="viewDetail" data-id="{{item.id}}">查看详情</view>
         </view>
       </view>
     </view>
   </view>
 
   <!-- 空状态 -->
-  <view class="empty-state" wx:else>
+  <view class="empty-state" wx:if="{{loaded && phone && filteredRefunds.length === 0}}">
     <text class="empty-icon">↩️</text>
     <text class="empty-title">暂无售后记录</text>
-    <text class="empty-desc">如有问题请联系客服</text>
+    <text class="empty-desc">在订单详情可申请退货退款或换货</text>
     <view class="empty-btn" bindtap="contactService">联系客服</view>
+  </view>
+
+  <!-- 加载中 -->
+  <view class="empty-state" wx:if="{{!loaded}}">
+    <text class="empty-title">加载中...</text>
   </view>
 </view>

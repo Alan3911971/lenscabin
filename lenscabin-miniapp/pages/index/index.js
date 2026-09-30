@@ -25,14 +25,30 @@ Page({
     hotProducts: [],
     newProducts: [],
     recommendProducts: [],
+    // 内置兜底商品（接口失败/返回空时展示，保证首页始终有正式运营内容可体验）
+    defaultHotProducts: [
+      { id: 4, name: '时尚猫眼太阳镜', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/cat_226.jpg', price: '358', tag: '热卖' },
+      { id: 6, name: '1.74超薄近视镜片', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/lens_round.png', price: '398', tag: '热卖' },
+      { id: 10, name: '渐进多焦点老花镜', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/20260919/c57cdd85-0f0.png', price: '688', tag: '热卖' },
+      { id: 13, name: '隐形眼镜护理液500ml', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/20260919/4eeeb7ca-5e5.png', price: '88', tag: '热卖' }
+    ],
+    defaultNewProducts: [
+      { id: 2, name: '商务钛金方形眼镜', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/titan_biz.jpg', price: '458', tag: '新品' },
+      { id: 6, name: '1.74超薄近视镜片', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/lens_round.png', price: '398', tag: '新品' },
+      { id: 12, name: '1.56变色镜片', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/lens_titan.png', price: '298', tag: '新品' }
+    ],
+    defaultRecommendProducts: [
+      { id: 7, name: '飞行员款墨镜', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/pilot_rayban.jpg', price: '428', tag: '推荐' },
+      { id: 9, name: '近视成镜配镜套餐A', brand: 'LensCabin', mainImage: 'https://lenscabin.com/uploads/lens_half.png', price: '599', tag: '推荐' }
+    ],
     showHot: true,
     showNew: true,
     showRecommend: true,
     aiTryon: false,
     features: [
       { icon: '🔍', title: '专业验光合作', desc: '与全国200+家专业验光机构合作' },
-      { icon: '🚚', title: '免费配送', desc: '全场免运费，30天无理由退换' },
-      { icon: '🛡️', title: '正品保障', desc: '品牌直供正品，附赠两年质保' }
+      { icon: '🚚', title: '免费配送', desc: '全场免运费，镜架+镜片套餐不满意就退' },
+      { icon: '🛡️', title: '正品保障', desc: '品牌直供正品，附赠终身质保' }
     ],
     reviews: [
       {
@@ -161,7 +177,7 @@ Page({
       success: function(res) {
         console.log('热销API返回状态:', res.statusCode, '数据:', JSON.stringify(res.data).substring(0, 500));
         if (res.statusCode !== 200) {
-          that.setData({ hotProducts: [] });
+          that.setData({ hotProducts: that.data.defaultHotProducts });
           return;
         }
         var list = [];
@@ -193,12 +209,12 @@ Page({
           that.setData({ hotProducts: products });
           console.log('热销商品加载完成，共', products.length, '个');
         } else {
-          that.setData({ hotProducts: [] });
+          that.setData({ hotProducts: that.data.defaultHotProducts });
         }
       },
       fail: function(err) {
-        console.log('热销商品加载失败:', err);
-        that.setData({ hotProducts: [] });
+        console.log('热销商品加载失败，使用内置兜底:', err);
+        that.setData({ hotProducts: that.data.defaultHotProducts });
       }
     });
   },
@@ -211,7 +227,7 @@ Page({
       method: 'GET',
       success: function(res) {
         if (res.statusCode !== 200) {
-          that.setData({ newProducts: [] });
+          that.setData({ newProducts: that.data.defaultNewProducts });
           return;
         }
         var list = [];
@@ -242,12 +258,12 @@ Page({
           });
           that.setData({ newProducts: products });
         } else {
-          that.setData({ newProducts: [] });
+          that.setData({ newProducts: that.data.defaultNewProducts });
         }
       },
       fail: function(err) {
-        console.log('新品加载失败:', err);
-        that.setData({ newProducts: [] });
+        console.log('新品加载失败，使用内置兜底:', err);
+        that.setData({ newProducts: that.data.defaultNewProducts });
       }
     });
   },
@@ -260,7 +276,7 @@ Page({
       method: 'GET',
       success: function(res) {
         if (res.statusCode !== 200) {
-          that.setData({ recommendProducts: [] });
+          that.setData({ recommendProducts: that.data.defaultRecommendProducts });
           return;
         }
         var list = [];
@@ -291,12 +307,12 @@ Page({
           });
           that.setData({ recommendProducts: products });
         } else {
-          that.setData({ recommendProducts: [] });
+          that.setData({ recommendProducts: that.data.defaultRecommendProducts });
         }
       },
       fail: function(err) {
-        console.log('精品加载失败:', err);
-        that.setData({ recommendProducts: [] });
+        console.log('精品加载失败，使用内置兜底:', err);
+        that.setData({ recommendProducts: that.data.defaultRecommendProducts });
       }
     });
   },
@@ -356,10 +372,19 @@ Page({
     return on;
   },
 
+  // 从全部商品区（精品/新品/热销）查找商品
+  findProduct(id) {
+    var all = (this.data.recommendProducts || []).concat(this.data.newProducts || []).concat(this.data.hotProducts || []);
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].id == id) return all[i];
+    }
+    return null;
+  },
+
   // 加入购物车
   addToCart(e) {
     var id = e.currentTarget.dataset.id;
-    var product = this.data.hotProducts.find(function(p) { return p.id == id; });
+    var product = this.findProduct(id);
     if (!product) {
       wx.showToast({ title: '商品信息错误', icon: 'none' });
       return;
@@ -386,7 +411,7 @@ Page({
   // 立即购买
   buyNow(e) {
     var id = e.currentTarget.dataset.id;
-    var product = this.data.hotProducts.find(function(p) { return p.id == id; });
+    var product = this.findProduct(id);
     if (!product) {
       wx.showToast({ title: '商品信息错误', icon: 'none' });
       return;

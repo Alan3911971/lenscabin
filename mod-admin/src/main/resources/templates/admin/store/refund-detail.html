@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">退款审核</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+<style>
+.ai-card{border-left:4px solid #3b82f6}
+.ai-PASS{border-left-color:#22c55e}
+.ai-REVIEW{border-left-color:#f59e0b}
+.ai-REJECT{border-left-color:#ef4444}
+.kv{font-size:13px;margin-bottom:6px}
+.kv b{color:#475569;font-weight:600;display:inline-block;min-width:96px}
+.kv span{color:#0f172a}
+</style>
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content">
+
+            <div th:if="${success}" class="alert alert-success py-2 small" th:text="${success}">成功</div>
+            <div th:if="${error}" class="alert alert-danger py-2 small" th:text="${error}">错误</div>
+
+            <div class="d-flex mb-3">
+                <a class="btn btn-sm btn-outline-secondary" th:href="@{/admin/store/refunds}"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
+            </div>
+
+            <!-- 退单信息 -->
+            <div class="card border-0 shadow-sm mb-3"><div class="card-body">
+                <h6 class="fw-bold mb-3"><i class="fas fa-receipt me-2"></i>退款申请 #<span th:text="${refund.id}">1</span></h6>
+                <div class="row">
+                    <div class="col-md-4"><div class="kv"><b>顾客</b><span th:text="${refund.customerName ?: '-'}">-</span></div></div>
+                    <div class="col-md-4"><div class="kv"><b>手机号</b><span th:text="${refund.customerPhone ?: '-'}">-</span></div></div>
+                    <div class="col-md-4"><div class="kv"><b>订单号</b><span th:text="${review != null and review.orderNo != null ? review.orderNo : ('#' + refund.orderId)}">-</span></div></div>
+                    <div class="col-md-4"><div class="kv"><b>类型</b><span th:text="${refund.refundType}">RETURN</span></div></div>
+                    <div class="col-md-4"><div class="kv"><b>原因</b><span th:text="${refund.reason ?: '-'}">-</span></div></div>
+                    <div class="col-md-4"><div class="kv"><b>申请金额</b><span class="fw-bold" th:text="'¥' + ${refund.refundAmount}">0</span></div></div>
+                    <div class="col-md-4"><div class="kv"><b>状态</b>
+                        <span class="badge" th:classappend="${refund.status eq 'APPROVED' ? 'bg-success' : (refund.status eq 'REJECTED' ? 'bg-danger' : (refund.status eq 'COMPLETED' ? 'bg-secondary' : 'bg-warning'))}" th:text="${refund.status}">SUBMITTED</span>
+                    </div></div>
+                    <div class="col-md-4"><div class="kv"><b>审核人</b><span th:text="${refund.handledBy ?: '-'}">-</span></div></div>
+                    <div class="col-md-4"><div class="kv"><b>提交时间</b><span th:text="${refund.createdAt}">-</span></div></div>
+                </div>
+                <div th:if="${refund.returnExpressNo != null}" class="mt-2 small text-muted">
+                    <i class="fas fa-truck me-1"></i>退货物流：<span th:text="${refund.returnExpressCompany ?: '-'}">-</span> <span th:text="${refund.returnExpressNo}">-</span>
+                </div>
+            </div></div>
+
+            <!-- AI 初审意见 -->
+            <div class="card border-0 shadow-sm mb-3 ai-card" th:classappend="${review != null ? 'ai-' + review.conclusion : ''}">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3"><i class="fas fa-robot me-2"></i>AI 初审意见
+                        <span th:if="${review != null}" class="badge ms-2"
+                              th:classappend="${review.conclusion eq 'PASS' ? 'bg-success' : (review.conclusion eq 'REVIEW' ? 'bg-warning text-dark' : 'bg-danger')}"
+                              th:text="${review.conclusion eq 'PASS' ? '资格通过' : (review.conclusion eq 'REVIEW' ? '存疑重点审核' : '初审驳回')}">通过</span>
+                    </h6>
+                    <div th:if="${review == null}" class="text-muted small">暂无 AI 初审记录（可人工审核）。</div>
+                    <div th:if="${review != null}">
+                        <div class="row">
+                            <div class="col-md-4"><div class="kv"><b>订单存在</b><span th:text="${review.orderExists ? '是' : '否'}">是</span></div></div>
+                            <div class="col-md-4"><div class="kv"><b>已支付</b><span th:text="${review.paid ? '是' : '否'}">是</span></div></div>
+                            <div class="col-md-4"><div class="kv"><b>时效内</b><span th:text="${review.withinTime ? '是(30天内)' : '否(超30天)'}">是</span></div></div>
+                            <div class="col-md-4"><div class="kv"><b>镜架+镜片套餐</b><span th:text="${review.isBundle ? '是' : '否'}">是</span></div></div>
+                            <div class="col-md-4"><div class="kv"><b>订单金额</b><span th:text="'¥' + ${review.orderAmount}">0</span></div></div>
+                            <div class="col-md-4"><div class="kv"><b>AI建议退费</b><span class="fw-bold" th:text="'¥' + ${review.suggestRefundAmount}">0</span></div></div>
+                            <div class="col-md-4"><div class="kv"><b>原因归类</b><span th:text="${review.reasonCategory ?: '-'}">-</span></div></div>
+                            <div class="col-md-8"><div class="kv"><b>运费说明</b><span>套餐退费需承担退货运费（金额由人工确认）</span></div></div>
+                        </div>
+                        <div class="alert mt-2 mb-0" th:classappend="${review.conclusion eq 'PASS' ? 'alert-success' : (review.conclusion eq 'REVIEW' ? 'alert-warning' : 'alert-danger')}"
+                            style="font-size:13px" th:text="${review.suggestion}">建议</div>
+                        <div th:if="${review.reviewedAt != null}" class="mt-2 small text-muted">
+                            人工审核：<span th:text="${review.reviewedBy ?: '-'}">-</span> @ <span th:text="${review.reviewedAt}">-</span>
+                            <span th:text="${review.auditConclusion eq 'APPROVE' ? '（通过）' : '（驳回）'}"></span>
+                            <span th:if="${review.auditRemark != null and !review.auditRemark.isBlank()}" th:text="'｜备注: ' + ${review.auditRemark}"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 人工审核操作 -->
+            <div class="card border-0 shadow-sm mb-3" th:if="${refund.status == 'SUBMITTED'}">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3"><i class="fas fa-user-check me-2"></i>人工审核（AI 只初审，最终确认必须人工）</h6>
+                    <div class="d-flex gap-3">
+                        <form method="post" th:action="@{/admin/store/refunds/{id}/audit(id=${refund.id})}" class="d-flex gap-2 align-items-start">
+                            <input type="hidden" name="action" value="approve">
+                            <input type="text" name="remark" class="form-control form-control-sm" style="width:280px" placeholder="审核备注（可选）">
+                            <button class="btn btn-success btn-sm" type="submit"><i class="fas fa-check me-1"></i>通过审核</button>
+                        </form>
+                        <form method="post" th:action="@{/admin/store/refunds/{id}/audit(id=${refund.id})}" class="d-flex gap-2 align-items-start">
+                            <input type="hidden" name="action" value="reject">
+                            <input type="text" name="remark" class="form-control form-control-sm" style="width:280px" placeholder="驳回原因（必填）" required>
+                            <button class="btn btn-danger btn-sm" type="submit"><i class="fas fa-times me-1"></i>驳回</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 退款执行 -->
+            <div class="card border-0 shadow-sm" th:if="${refund.status == 'RETURN_SHIPPED' or refund.status == 'APPROVED'}">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div class="small text-muted">
+                        <i class="fas fa-info-circle me-1"></i>
+                        <span th:if="${refund.status == 'APPROVED'}">已通过审核，等待顾客填写退货物流。</span>
+                        <span th:if="${refund.status == 'RETURN_SHIPPED'}">顾客已寄回（<span th:text="${refund.returnExpressNo}">-</span>），确认收货后执行退款。</span>
+                    </div>
+                    <form method="post" th:action="@{/admin/store/refunds/{id}/complete(id=${refund.id})}" th:if="${refund.status == 'RETURN_SHIPPED'}">
+                        <button class="btn btn-primary btn-sm" type="submit"><i class="fas fa-money-bill-wave me-1"></i>确认收货并退款</button>
+                    </form>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

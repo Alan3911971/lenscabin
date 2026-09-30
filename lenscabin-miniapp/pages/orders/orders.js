@@ -9,7 +9,10 @@ Page({
     loading: true
   },
 
-  onLoad() {
+  onLoad(options) {
+    // 从「我的」订单入口进入时带上状态参数（待付款/加工中/待发货/待收货/已完成）
+    var status = options && options.status ? options.status : 'all';
+    this.setData({ activeTab: status });
     this.loadOrders();
   },
 
@@ -85,6 +88,7 @@ Page({
 
     var statusMap = {
       'pending': 'pending',
+      'processing': 'processing',
       'paid': 'paid',
       'shipped': 'shipped',
       'completed': 'completed'

@@ -10,7 +10,8 @@ Page({
     phone: '',
     address: '',
     remark: '',
-    payMethod: 'wechat'
+    payMethod: 'wechat',
+    deliveryType: 'express'   // express=快递配送 / pickup=门店自取
   },
 
   onLoad(options) {
@@ -31,20 +32,44 @@ Page({
       }
     }
 
-    // 加载保存的地址
-    var savedAddress = wx.getStorageSync('address');
-    if (savedAddress) {
-      this.setData({
-        name: savedAddress.name || '',
-        phone: savedAddress.phone || '',
-        address: savedAddress.address || ''
-      });
-    }
+    // 地址加载统一在 onShow 中：先检查微信授权，授权成功后再加载地址
 
     this.setData({
       from: from,
       items: items,
       total: total.toFixed(2)
+    });
+  },
+
+  // 缓存无地址时从后台拉取默认地址（首次进入优先读后台，之后读缓存）
+  loadServerAddress() {
+    var that = this;
+    var userId = wx.getStorageSync('userId');
+    if (!userId) return;
+    wx.request({
+      url: app.globalData.apiBase + '/addresses?userId=' + userId,
+      method: 'GET',
+      success: function(res) {
+        var list = (res.data && res.data.addresses) ? res.data.addresses : [];
+        if (list.length === 0) return;
+        var def = null;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].isDefault) { def = list[i]; break; }
+        }
+        if (!def) def = list[0];
+        var addr = {
+          name: def.consignee || '',
+          phone: def.phone || '',
+          address: def.address || ''
+        };
+        wx.setStorageSync('address', addr);
+        that.setData({
+          name: addr.name,
+          phone: addr.phone,
+          address: addr.address
+        });
+      },
+      fail: function() {}
     });
   },
 
@@ -55,13 +80,38 @@ Page({
 
   // 从地址页返回时回填已选地址
   onShow() {
-    var saved = wx.getStorageSync('address');
-    if (saved && saved.name && (!this.data.name || this.data.name === '')) {
-      this.setData({
-        name: saved.name,
-        phone: saved.phone,
-        address: saved.address
+    var that = this;
+    // 进入下单页先要求微信授权登录：授权成功后，再处理地址（无地址再提示填写）
+    if (!app.isWechatAuthorized()) {
+      if (this._authPrompted) return;
+      this._authPrompted = true;
+      wx.showModal({
+        title: '需要微信授权登录',
+        content: '提交订单前需要先完成微信授权登录，是否立即授权？',
+        confirmText: '去授权',
+        cancelText: '暂不',
+        success: function(res) {
+          that._authPrompted = false;
+          if (res.confirm) {
+            wx.navigateTo({ url: '/pages/login/login' });
+          } else {
+            // 暂不授权：返回上一页
+            wx.navigateBack();
+          }
+        }
       });
+      return;
+    }
+    // 已授权：加载保存的地址（缓存有则读缓存；缓存没有（首次）则从后台拉取默认地址）
+    var savedAddress = wx.getStorageSync('address');
+    if (savedAddress && savedAddress.name) {
+      this.setData({
+        name: savedAddress.name || '',
+        phone: savedAddress.phone || '',
+        address: savedAddress.address || ''
+      });
+    } else {
+      this.loadServerAddress();
     }
   },
 
@@ -71,6 +121,12 @@ Page({
     this.setData({ payMethod: method });
   },
 
+  // 选择配送方式（快递/自取）
+  selectDelivery(e) {
+    var type = e.currentTarget.dataset.delivery;
+    this.setData({ deliveryType: type });
+  },
+
   // 设置备注
   setRemark(e) {
     this.setData({ remark: e.detail.value });
@@ -78,13 +134,17 @@ Page({
 
   // 提交订单
   submit() {
-    // 先检查是否登录
-    if (!app.requireLogin()) return;
+    // 先检查是否已微信授权登录（提交订单需要 openid）
+    if (!app.requireWechatLogin()) return;
     var d = this.data;
 
-    // 再检查收货信息是否填写完整
-    if (!d.name || !d.phone || !d.address) {
-      wx.showToast({ title: '请填写完整收货信息', icon: 'none' });
+    // 再检查收货信息是否填写完整（快递需地址，自取只需姓名+电话）
+    if (!d.name || !d.phone) {
+      wx.showToast({ title: '请填写完整收货人信息', icon: 'none' });
+      return;
+    }
+    if (d.deliveryType === 'express' && !d.address) {
+      wx.showToast({ title: '请填写收货地址', icon: 'none' });
       return;
     }
 
@@ -106,9 +166,10 @@ Page({
     wx.showLoading({ title: '正在提交订单...', mask: true });
 
     // 构造订单数据
+    var userId = app.globalData.userId || wx.getStorageSync('userId') || app.globalData.openid || 'guest';
     var orderData = {
-      userId: app.globalData.userId || app.globalData.openid || 'guest',
-      openid: app.globalData.openid || '',
+      userId: userId,
+      openid: app.globalData.openid || wx.getStorageSync('openid') || '',
       items: d.items.map(function(item) {
         return {
           productId: item.id,
@@ -125,7 +186,8 @@ Page({
       shippingPhone: d.phone,
       shippingAddress: d.address,
       remark: d.remark,
-      payMethod: d.payMethod
+      payMethod: d.payMethod,
+      deliveryType: d.deliveryType
     };
 
     // 提交订单
@@ -161,7 +223,7 @@ Page({
           }
         } else {
           wx.showToast({
-            title: res.data.message || '下单失败，请重试',
+            title: res.data.error || res.data.message || '下单失败，请重试',
             icon: 'none'
           });
         }

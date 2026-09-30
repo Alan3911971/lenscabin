@@ -39,7 +39,8 @@ App({
     if (userInfo && token) {
       that.globalData.userInfo = userInfo;
       that.globalData.token = token;
-      that.globalData.openid = userInfo.openid || null;
+      that.globalData.openid = userInfo.openid || wx.getStorageSync('openid') || null;
+      that.globalData.userId = wx.getStorageSync('userId') || null;
       that.globalData.storeId = userInfo.storeId || null;
     }
 
@@ -49,6 +50,8 @@ App({
     if (localUserInfo) {
       that.globalData.userInfo = localUserInfo;
       that.globalData.token = localToken || null;
+      that.globalData.openid = localUserInfo.openid || wx.getStorageSync('openid') || null;
+      that.globalData.userId = wx.getStorageSync('userId') || null;
       console.log('恢复本地登录状态:', localUserInfo.nickname || '未知用户');
     }
 
@@ -163,6 +166,11 @@ App({
     return !!this.globalData.userInfo;
   },
 
+  // 是否已微信授权（有 openid 即视为已微信授权登录）
+  isWechatAuthorized: function() {
+    return !!(this.globalData.openid || (this.globalData.userInfo && this.globalData.userInfo.openid) || wx.getStorageSync('openid'));
+  },
+
   // 要求登录：跳转到登录页，登录成功后返回当前页面
   requireLogin: function() {
     if (!this.checkLogin()) {
@@ -170,6 +178,26 @@ App({
         title: '需要登录',
         content: '该功能需要登录后才能使用，是否立即登录？',
         confirmText: '去登录',
+        success: function(res) {
+          if (res.confirm) {
+            wx.navigateTo({ url: '/pages/login/login' });
+          }
+        }
+      });
+      return false;
+    }
+    return true;
+  },
+
+  // 要求微信授权登录：检查是否已通过微信授权获取 openid（提交订单等需要 openid 的操作）
+  // 仅有本地登录态（如验证码登录）但没有微信 openid 时，会提示先完成微信授权登录
+  requireWechatLogin: function() {
+    var openid = this.globalData.openid || (this.globalData.userInfo && this.globalData.userInfo.openid) || wx.getStorageSync('openid');
+    if (!openid) {
+      wx.showModal({
+        title: '需要微信授权登录',
+        content: '提交订单前需要先完成微信授权登录，是否立即授权？',
+        confirmText: '去授权',
         success: function(res) {
           if (res.confirm) {
             wx.navigateTo({ url: '/pages/login/login' });

@@ -21,6 +21,7 @@ public class ApiOrderController {
 
     private final OrderRepository orderRepo;
     private final OrderItemRepository itemRepo;
+    private final OrderLogRepository orderLogRepo;
     private final CartItemRepository cartRepo;
     private final MerchantProductRepository productRepo;
     private final UserRepository userRepo;
@@ -29,18 +30,132 @@ public class ApiOrderController {
     private final WechatPayService wechatPayService;
 
     public ApiOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo,
+                               OrderLogRepository orderLogRepo,
                                CartItemRepository cartRepo, MerchantProductRepository productRepo,
                                UserRepository userRepo, SpectacleOrderRepository spectacleOrderRepo,
                                StoreWechatConfigRepository wechatConfigRepo,
                                WechatPayService wechatPayService) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
+        this.orderLogRepo = orderLogRepo;
         this.cartRepo = cartRepo;
         this.productRepo = productRepo;
         this.userRepo = userRepo;
         this.spectacleOrderRepo = spectacleOrderRepo;
         this.wechatConfigRepo = wechatConfigRepo;
         this.wechatPayService = wechatPayService;
+    }
+
+    /** 按商品ID解析展示图：mainImage 优先，其次 images(JSON数组)第一个 */
+    private String resolveProductImage(Long productId) {
+        if (productId == null) return "";
+        try {
+            var opt = productRepo.findById(productId);
+            if (opt.isEmpty()) return "";
+            var p = opt.get();
+            if (p.getMainImage() != null && !p.getMainImage().isEmpty()) {
+                return p.getMainImage();
+            }
+            if (p.getImages() != null && !p.getImages().isEmpty()) {
+                try {
+                    var arr = new com.fasterxml.jackson.databind.ObjectMapper().readTree(p.getImages());
+                    if (arr.isArray() && arr.size() > 0) {
+                        return arr.get(0).asText();
+                    }
+                } catch (Exception ignored) {}
+            }
+            return "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** 从 SpectacleOrder 构建前端友好的 items 列表（含真实图片） */
+    private java.util.List<java.util.Map<String, Object>> buildItems(SpectacleOrder od) {
+        java.util.List<java.util.Map<String, Object>> items = new java.util.ArrayList<>();
+        if (od.getFrameName() != null && !od.getFrameName().isEmpty()) {
+            java.util.Map<String, Object> frameItem = new java.util.HashMap<>();
+            frameItem.put("id", od.getFrameId());
+            frameItem.put("name", od.getFrameName());
+            frameItem.put("productName", od.getFrameName());
+            frameItem.put("image", resolveProductImage(od.getFrameId()));
+            frameItem.put("quantity", 1);
+            frameItem.put("price", od.getFramePrice());
+            frameItem.put("subtotal", od.getFramePrice());
+            frameItem.put("itemType", "FRAME");
+            items.add(frameItem);
+        }
+        if (od.getLensName() != null && !od.getLensName().isEmpty()) {
+            java.util.Map<String, Object> lensItem = new java.util.HashMap<>();
+            lensItem.put("id", od.getLensId());
+            lensItem.put("name", od.getLensName());
+            lensItem.put("productName", od.getLensName());
+            lensItem.put("image", resolveProductImage(od.getLensId()));
+            lensItem.put("quantity", 1);
+            lensItem.put("price", od.getLensPrice());
+            lensItem.put("subtotal", od.getLensPrice());
+            lensItem.put("itemType", "LENS");
+            items.add(lensItem);
+        }
+        return items;
+    }
+
+    /** 把 SpectacleOrder 转换为前端友好的订单 Map（状态小写、补收货/金额/备注等字段） */
+    private java.util.Map<String, Object> toOrderMap(SpectacleOrder od) {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        mapper.registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
+        mapper.disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        java.util.Map<String, Object> om = mapper.convertValue(od,
+                new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+        if (od.getStatus() != null) om.put("status", od.getStatus().toLowerCase());
+        om.put("shippingName", od.getReceiverName());
+        om.put("shippingPhone", od.getReceiverPhone());
+        om.put("shippingAddress", od.getReceiverAddress() != null && !od.getReceiverAddress().isEmpty()
+                ? od.getReceiverAddress() : od.getShippingAddress());
+        om.put("goodsAmount", od.getTotalAmount());
+        om.put("remark", od.getNotes());
+        om.put("deliveryType", "EXPRESS".equalsIgnoreCase(od.getDeliveryMode()) ? "express" : "pickup");
+        om.put("items", buildItems(od));
+        // 加工/物流真实字段（供前端订单流程展示；值为 null 时前端自行降级为"处理中"）
+        om.put("processingStatus", od.getProcessingStatus());
+        om.put("processingProgress", od.getProcessingProgress());
+        om.put("processingNode", od.getProcessingNode());
+        om.put("processorName", od.getProcessorName());
+        om.put("processingStartAt", od.getProcessingStartAt());
+        om.put("processingEndAt", od.getProcessingEndAt());
+        om.put("expressCompany", od.getExpressCompany());
+        om.put("expressNo", od.getExpressNo());
+        om.put("payTime", od.getPayTime());
+        om.put("arrivedAt", od.getArrivedAt());
+        om.put("pickedUpAt", od.getPickedUpAt());
+        // 物流信息对象（有单号/公司才返回，前端 wx:if 依赖）
+        if ((od.getExpressNo() != null && !od.getExpressNo().isEmpty())
+                || (od.getExpressCompany() != null && !od.getExpressCompany().isEmpty())) {
+            java.util.Map<String, Object> logistics = new java.util.HashMap<>();
+            logistics.put("company", od.getExpressCompany());
+            logistics.put("no", od.getExpressNo());
+            logistics.put("lastStatus", "商家已发货，请关注物流动态");
+            logistics.put("lastTime", od.getArrivedAt());
+            om.put("logistics", logistics);
+        }
+        // 订单操作记录时间线：lc_order 按 orderNo 关联 lc_order_log（订单创建/支付/加工/发货等真实记录）
+        try {
+            java.util.List<java.util.Map<String, Object>> logs = new java.util.ArrayList<>();
+            orderRepo.findByOrderNo(od.getOrderNo()).ifPresent(lo -> {
+                for (OrderLog lg : orderLogRepo.findByOrderIdOrderByCreatedAtAsc(lo.getId())) {
+                    java.util.Map<String, Object> lm = new java.util.HashMap<>();
+                    lm.put("action", lg.getAction());
+                    lm.put("detail", lg.getDetail());
+                    lm.put("operator", lg.getOperator());
+                    lm.put("time", lg.getCreatedAt());
+                    logs.add(lm);
+                }
+            });
+            om.put("logs", logs);
+        } catch (Exception e) {
+            om.put("logs", new java.util.ArrayList<>());
+        }
+        return om;
     }
 
     @SuppressWarnings("unchecked")
@@ -79,6 +194,9 @@ public class ApiOrderController {
         String shippingPhone = (String) body.getOrDefault("shippingPhone", "");
         String payMethod = (String) body.getOrDefault("payMethod", "WECHAT");
         String remark = (String) body.getOrDefault("remark", "");
+        // 配送方式：express=快递配送 / pickup=门店自取（默认快递）
+        String deliveryType = (String) body.getOrDefault("deliveryType", "express");
+        String deliveryMode = "pickup".equalsIgnoreCase(deliveryType) ? "PICKUP" : "EXPRESS";
 
         List<CartItem> items = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
@@ -152,7 +270,7 @@ public class ApiOrderController {
             so.setOrderType("NORMAL");
             so.setMarketingType("NONE");
             so.setChannelType("ONLINE");
-            so.setDeliveryMode("EXPRESS");
+            so.setDeliveryMode(deliveryMode);
             so.setReceiverName(shippingName);
             so.setReceiverPhone(shippingPhone);
             so.setReceiverAddress(addr);
@@ -252,38 +370,8 @@ public class ApiOrderController {
             pr = spectacleOrderRepo.findByMemberIdOrderByCreatedAtDesc(userId, PageRequest.of(pageIdx, limit));
         }
         java.util.List<java.util.Map<String, Object>> orderList = new java.util.ArrayList<>();
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        mapper.registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
-        mapper.disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         for (var od : pr.getContent()) {
-            java.util.Map<String, Object> om = mapper.convertValue(od,
-                new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
-            // 从SpectacleOrder中构建items列表
-            java.util.List<java.util.Map<String, Object>> items = new java.util.ArrayList<>();
-            if (od.getFrameName() != null && !od.getFrameName().isEmpty()) {
-                java.util.Map<String, Object> frameItem = new java.util.HashMap<>();
-                frameItem.put("id", od.getFrameId());
-                frameItem.put("name", od.getFrameName());
-                frameItem.put("image", "");
-                frameItem.put("quantity", 1);
-                frameItem.put("price", od.getFramePrice());
-                frameItem.put("subtotal", od.getFramePrice());
-                frameItem.put("itemType", "FRAME");
-                items.add(frameItem);
-            }
-            if (od.getLensName() != null && !od.getLensName().isEmpty()) {
-                java.util.Map<String, Object> lensItem = new java.util.HashMap<>();
-                lensItem.put("id", od.getLensId());
-                lensItem.put("name", od.getLensName());
-                lensItem.put("image", "");
-                lensItem.put("quantity", 1);
-                lensItem.put("price", od.getLensPrice());
-                lensItem.put("subtotal", od.getLensPrice());
-                lensItem.put("itemType", "LENS");
-                items.add(lensItem);
-            }
-            om.put("items", items);
-            orderList.add(om);
+            orderList.add(toOrderMap(od));
         }
         r.put("success", true); r.put("orders", orderList);
         r.put("total", pr.getTotalElements()); r.put("page", page);
@@ -296,33 +384,11 @@ public class ApiOrderController {
         Map<String, Object> r = new HashMap<>();
         var opt = spectacleOrderRepo.findById(orderId);
         if (opt.isEmpty()) { r.put("success", false); r.put("error", "订单不存在"); return ResponseEntity.ok(r); }
-        r.put("success", true); r.put("order", opt.get());
-        // 从SpectacleOrder中构建items列表
-        java.util.List<java.util.Map<String, Object>> items = new java.util.ArrayList<>();
         SpectacleOrder od = opt.get();
-        if (od.getFrameName() != null && !od.getFrameName().isEmpty()) {
-            java.util.Map<String, Object> frameItem = new java.util.HashMap<>();
-            frameItem.put("id", od.getFrameId());
-            frameItem.put("name", od.getFrameName());
-            frameItem.put("image", "");
-            frameItem.put("quantity", 1);
-            frameItem.put("price", od.getFramePrice());
-            frameItem.put("subtotal", od.getFramePrice());
-            frameItem.put("itemType", "FRAME");
-            items.add(frameItem);
-        }
-        if (od.getLensName() != null && !od.getLensName().isEmpty()) {
-            java.util.Map<String, Object> lensItem = new java.util.HashMap<>();
-            lensItem.put("id", od.getLensId());
-            lensItem.put("name", od.getLensName());
-            lensItem.put("image", "");
-            lensItem.put("quantity", 1);
-            lensItem.put("price", od.getLensPrice());
-            lensItem.put("subtotal", od.getLensPrice());
-            lensItem.put("itemType", "LENS");
-            items.add(lensItem);
-        }
-        r.put("items", items);
+        java.util.Map<String, Object> om = toOrderMap(od);
+        r.put("success", true);
+        r.put("order", om);
+        r.put("items", om.get("items"));
         return ResponseEntity.ok(r);
     }
 }

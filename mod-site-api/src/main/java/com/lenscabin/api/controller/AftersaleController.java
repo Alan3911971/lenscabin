@@ -8,6 +8,9 @@ import com.lenscabin.common.repository.StoreRepairRepository;
 import com.lenscabin.common.repository.PaymentRecordRepository;
 import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.repository.OrderRepository;
+import com.lenscabin.saas.service.RefundAiReviewService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -28,16 +31,20 @@ import java.util.Map;
 @RequestMapping({"/api/v1/aftersale", "/api/v1/aftersales"}) // 单复数兼容(BUG-MC-ROUTE-001)
 public class AftersaleController {
 
+    private static final Logger log = LoggerFactory.getLogger(AftersaleController.class);
+
     private final StoreRepairRepository repairRepo;
     private final StoreRefundRepository refundRepo;
     private final PaymentRecordRepository paymentRepo;
     private final OrderRepository orderRepo;
+    private final RefundAiReviewService refundAiReviewService;
 
-    public AftersaleController(StoreRepairRepository repairRepo, StoreRefundRepository refundRepo, PaymentRecordRepository paymentRepo, OrderRepository orderRepo) {
+    public AftersaleController(StoreRepairRepository repairRepo, StoreRefundRepository refundRepo, PaymentRecordRepository paymentRepo, OrderRepository orderRepo, RefundAiReviewService refundAiReviewService) {
         this.repairRepo = repairRepo;
         this.refundRepo = refundRepo;
         this.paymentRepo = paymentRepo;
         this.orderRepo = orderRepo;
+        this.refundAiReviewService = refundAiReviewService;
     }
 
     /** 我的售后列表（按手机号）：{repairs:[...], refunds:[...]} */
@@ -126,10 +133,16 @@ public class AftersaleController {
                 } catch (Exception ignored) {}
             }
             refundRepo.save(refund);
+            // LC-REFUND 完整版：保存后触发 AI 初审（资格/金额/运费校验 → 推送审核成员）
+            try {
+                refundAiReviewService.review(refund);
+            } catch (Exception e) {
+                log.warn("[退款AI初审] 触发失败 refundId={} err={}", refund.getId(), e.getMessage());
+            }
             r.put("success", true);
             r.put("id", refund.getId());
             r.put("status", "SUBMITTED");
-            r.put("message", "退款/退换申请已提交");
+            r.put("message", "退款/退换申请已提交，AI 初审完成，等待门店人工审核");
             return ResponseEntity.ok(r);
         }
 

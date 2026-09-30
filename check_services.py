@@ -1,25 +1,22 @@
-# -*- coding: utf-8 -*-
-import paramiko, time
+﻿# -*- coding: utf-8 -*-
+"""查询服务器 lenscabin 服务运行方式"""
+import paramiko
 
 ssh = paramiko.SSHClient()
 ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-ssh.connect('121.229.160.2', port=5366, username='root',
-            key_filename=r'C:/Users/Administrator/.ssh/lenscabin_5366_key', timeout=30)
+ssh.connect('121.229.160.2', port=5366, username='root', key_filename=r'C:\Users\Administrator\.ssh\lenscabin_5366_key')
 
 def run(cmd, t=30):
-    stdin, stdout, stderr = ssh.exec_command(cmd, timeout=t)
-    try:
-        out = stdout.read().decode()
-    except Exception:
-        out = ''
-    try:
-        err = stderr.read().decode()
-    except Exception:
-        err = ''
-    return (out + err).strip()
+    i, o, e = ssh.exec_command(cmd, timeout=t)
+    return o.read().decode('utf-8', 'ignore'), e.read().decode('utf-8', 'ignore')
 
-print('ADMIN PROC:', run('pgrep -af "mod-admin.jar" | head -3'))
-print('API PROC:', run('systemctl is-active lenscabin-api'))
-print('API HEALTH:', run('curl -s -o /dev/null -w "%{http_code}" --max-time 10 http://localhost:8081/api/v1/device/status'))
-print('ADMIN HEALTH:', run('curl -s -o /dev/null -w "%{http_code}" --max-time 10 http://localhost:8089/admin/login'))
+out, err = run("systemctl list-units --type=service 2>/dev/null | grep -i lenscabin; echo ---PS---; ps -ef | grep -E 'mod-site-api|mod-admin' | grep -v grep")
+print('[services]', out)
+print('[err]', err)
+
+out, _ = run("ls -la /opt/lenscabin/*.jar 2>/dev/null; echo ---; ls /opt/lenscabin/backup/ 2>/dev/null | tail -5")
+print('[jars]', out)
+
+out, _ = run("ls /opt/lenscabin/; echo ---LOGS---; ls -la /opt/lenscabin/logs/ 2>/dev/null | tail -8")
+print('[dir]', out)
 ssh.close()

@@ -22,7 +22,7 @@
         </view>
       </button>
       <view class="user-detail">
-        <input type="nickname" class="nickname-input" value="{{user.nickname}}" bindblur="onNicknameChange" placeholder="点击编辑昵称" />
+        <input type="nickname" class="nickname-input" value="{{user.nickname}}" bindchange="onNicknameChange" placeholder="点击设置微信昵称" />
         <view class="member-tag">
           <text class="member-icon">👑</text>
           <text class="member-text">黄金会员</text>
@@ -32,6 +32,23 @@
     </view>
   </view>
 
+  <!-- 会员钱包（现金余额+奖励金+积分） -->
+  <view class="wallet-card" wx:if="{{loggedIn}}">
+    <view class="wallet-item" bindtap="goWalletDetail" data-type="cash">
+      <text class="wallet-num">¥{{cashBalance}}</text>
+      <text class="wallet-label">现金余额 ›</text>
+    </view>
+    <view class="wallet-divider"></view>
+    <view class="wallet-item" bindtap="goWalletDetail" data-type="bonus">
+      <text class="wallet-num">¥{{bonusBalance}}</text>
+      <text class="wallet-label">奖励金 ›</text>
+    </view>
+    <view class="wallet-divider"></view>
+    <view class="wallet-item" bindtap="goWalletDetail" data-type="points">
+      <text class="wallet-num">{{points}}</text>
+      <text class="wallet-label">积分 ›</text>
+    </view>
+  </view>
   <!-- 数据统计 -->
   <view class="stats-card" wx:if="{{loggedIn}}">
     <view class="stat-item">
@@ -74,6 +91,11 @@
         <view class="tab-icon">📦</view>
         <text class="tab-text">待发货</text>
         <view class="tab-badge" wx:if="{{paidCount > 0}}">{{paidCount}}</view>
+      </view>
+      <view class="order-tab" data-status="processing" bindtap="goOrdersByStatus">
+        <view class="tab-icon">⚙️</view>
+        <text class="tab-text">加工中</text>
+        <view class="tab-badge" wx:if="{{processingCount > 0}}">{{processingCount}}</view>
       </view>
       <view class="order-tab" data-status="shipped" bindtap="goOrdersByStatus">
         <view class="tab-icon">🚚</view>
@@ -121,6 +143,10 @@
         <view class="service-icon">👑</view>
         <text class="service-text">会员中心</text>
       </view>
+      <view class="service-item" bindtap="goFission">
+        <view class="service-icon">🤝</view>
+        <text class="service-text">知遇会员</text>
+      </view>
       <view class="service-item" bindtap="goHelp">
         <view class="service-icon">❓</view>
         <text class="service-text">帮助中心</text>
@@ -136,7 +162,7 @@
         <text class="menu-text">关于我们</text>
         <text class="arrow">›</text>
       </view>
-      <view class="menu-item" bindtap="contactService">
+      <view class="menu-item" bindtap="goCustomerService">
         <text class="menu-icon">💬</text>
         <text class="menu-text">联系客服</text>
         <text class="arrow">›</text>
@@ -157,41 +183,4 @@
   <!-- 底部留白 -->
   <view class="bottom-space"></view>
 
-  <!-- 登录授权弹窗：先头像昵称，再手机号 -->
-  <view class="auth-mask" wx:if="{{showAuth}}" catchtap="closeAuth">
-    <view class="auth-dialog" catchtap="noop">
-      <view class="auth-close" catchtap="closeAuth">✕</view>
-
-      <!-- 第一步：头像 + 昵称 -->
-      <block wx:if="{{authStep === 1}}">
-        <view class="auth-title">完善个人资料</view>
-        <view class="auth-sub">第 1 步 / 共 2 步 · 设置头像和昵称</view>
-        <button class="auth-avatar-btn" open-type="chooseAvatar" bindchooseavatar="onAuthChooseAvatar">
-          <view class="auth-avatar">
-            <image class="auth-img" wx:if="{{authAvatar}}" src="{{authAvatar}}" mode="aspectFill"></image>
-            <text wx:else>📷</text>
-          </view>
-          <view class="auth-avatar-tip">点击选择微信头像</view>
-        </button>
-        <view class="auth-field">
-          <input type="nickname" class="auth-nickname" placeholder="点击填写微信昵称" value="{{authNickname}}" bindinput="onAuthNickname" bindblur="onAuthNickname" />
-        </view>
-        <view class="auth-primary {{(!authAvatar || !authNickname) ? 'disabled' : ''}}" catchtap="goAuthStep2">下一步</view>
-      </block>
-
-      <!-- 第二步：手机号 -->
-      <block wx:else>
-        <view class="auth-title">绑定手机号</view>
-        <view class="auth-sub">第 2 步 / 共 2 步 · 授权后完成登录</view>
-        <view class="auth-confirm">
-          <view class="auth-confirm-avatar">
-            <image class="auth-img" wx:if="{{authAvatar}}" src="{{authAvatar}}" mode="aspectFill"></image>
-          </view>
-          <view class="auth-confirm-name">{{authNickname}}</view>
-        </view>
-        <button class="auth-primary phone-btn {{authBusy ? 'disabled' : ''}}" loading="{{authBusy}}" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber">授权手机号并登录</button>
-        <view class="auth-back" catchtap="backAuthStep1">‹ 返回上一步</view>
-      </block>
-    </view>
-  </view>
 </view>

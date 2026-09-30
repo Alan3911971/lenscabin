@@ -1,0 +1,42 @@
+===== DIFF: mod-common\src\main\java\com\lenscabin\common\entity\User.java =====
+diff --git a/mod-common/src/main/java/com/lenscabin/common/entity/User.java b/mod-common/src/main/java/com/lenscabin/common/entity/User.java
+index e9570aa..e5efe52 100644
+--- a/mod-common/src/main/java/com/lenscabin/common/entity/User.java
++++ b/mod-common/src/main/java/com/lenscabin/common/entity/User.java
+@@ -29,8 +29,8 @@ public class User {
+     @Column(nullable = false, length = 255)
+     private String password;
+ 
+-    /** 手机号 */
+-    @Column(length = 20)
++    /** 手机号（唯一约束，防止同一手机号重复注册） */
++    @Column(length = 20, unique = true)
+     private String phone;
+ 
+     /** 邮箱 */
+
+===== DIFF: mod-site-api\src\main\java\com\lenscabin\api\controller\ApiAuthController.java =====
+diff --git a/mod-site-api/src/main/java/com/lenscabin/api/controller/ApiAuthController.java b/mod-site-api/src/main/java/com/lenscabin/api/controller/ApiAuthController.java
+index c914ab2..984f436 100644
+--- a/mod-site-api/src/main/java/com/lenscabin/api/controller/ApiAuthController.java
++++ b/mod-site-api/src/main/java/com/lenscabin/api/controller/ApiAuthController.java
+@@ -118,10 +118,18 @@ public class ApiAuthController {
+             r.put("success", false); r.put("error", "用户名已存在");
+             return ResponseEntity.ok(r);
+         }
++        // LC-DU-001: 手机号唯一性校验，防止同一手机号重复注册
++        String phone = body.get("phone");
++        if (phone != null && !phone.isBlank() && userRepo.findByPhone(phone).isPresent()) {
++            AuditLogger.audit(AuditLogger.Module.SITE, "user.register", null, username,
++                    AuditLogger.Result.FAIL, "手机号已被注册", null, null, null, null);
++            r.put("success", false); r.put("error", "手机号已被注册");
++            return ResponseEntity.ok(r);
++        }
+         User user = new User();
+         user.setSiteId(1L); user.setUsername(username);
+         user.setPassword(encoder.encode(password));
+-        user.setPhone(body.get("phone")); user.setRole("USER");
++        user.setPhone(phone); user.setRole("USER");
+         user.setStatus("ACTIVE"); user.setCreatedAt(LocalDateTime.now());
+         userRepo.save(user);
+         // MEMBER-FULL-001: 注册时若带门店上下文 upsert 门店会员 (channel=ONLINE)

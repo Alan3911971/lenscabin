@@ -10,4 +10,5 @@ public interface StoreStaffRepository extends JpaRepository<StoreStaff, Long> {
     Optional<StoreStaff> findByUsername(String username);
     Optional<StoreStaff> findByPhone(String phone);
     List<StoreStaff> findByStoreIdOrderByCreatedAtDesc(Long storeId);
+    List<StoreStaff> findByStoreIdOrderByIdAsc(Long storeId);
 }

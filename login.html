@@ -58,19 +58,43 @@ button{cursor:pointer;border:none;background:none;font-family:inherit}
         <h1>欢迎回来</h1>
         <p>登录你的 LensCabin 账号</p>
       </div>
-      <div class="form-group">
-        <label>用户名/手机号</label>
-        <input type="tel" id="mobile" placeholder="请输入用户名/手机号" maxlength="11" />
+
+      <!-- 登录方式切换 -->
+      <div class="login-tabs" style="display:flex;margin-bottom:24px;border-bottom:1px solid #eee;">
+        <div class="login-tab active" data-type="password" onclick="switchLoginType('password')" style="flex:1;text-align:center;padding:12px 0;cursor:pointer;color:#666;font-size:14px;border-bottom:2px solid #1a1a1a;color:#1a1a1a;">密码登录</div>
+        <div class="login-tab" data-type="code" onclick="switchLoginType('code')" style="flex:1;text-align:center;padding:12px 0;cursor:pointer;color:#666;font-size:14px;">验证码登录</div>
       </div>
-      <div class="form-group">
-        <label>密码</label>
-        <input type="password" id="password" placeholder="请输入密码" />
+
+      <!-- 密码登录 -->
+      <div id="passwordLoginForm">
+        <div class="form-group">
+          <label>手机号</label>
+          <input type="tel" id="mobile" placeholder="请输入手机号" maxlength="11" />
+        </div>
+        <div class="form-group">
+          <label>密码</label>
+          <input type="password" id="password" placeholder="请输入密码" />
+        </div>
+        <div class="error-msg" id="errorMsg"></div>
+        <button class="login-btn" id="loginBtn" onclick="handleLogin()">登录</button>
       </div>
-      <div class="error-msg" id="errorMsg"></div>
-      <button class="login-btn" id="loginBtn" onclick="handleLogin()">登录</button>
+
+      <!-- 验证码登录 -->
+      <div id="codeLoginForm" style="display:none;">
+        <div class="form-group">
+          <label>手机号</label>
+          <input type="tel" id="codeMobile" placeholder="请输入手机号" maxlength="11" />
+        </div>
+        <div class="form-group" style="display:flex;gap:12px;">
+          <input type="tel" id="code" placeholder="请输入验证码" maxlength="6" style="flex:1;padding:13px 16px;border:1.5px solid #e5e5e5;border-radius:8px;font-size:15px;outline:none;" />
+          <button onclick="sendCode()" style="width:120px;padding:13px;background:#f5f5f5;border:none;border-radius:8px;font-size:14px;cursor:pointer;">获取验证码</button>
+        </div>
+        <div class="error-msg" id="codeErrorMsg"></div>
+        <button class="login-btn" onclick="handleCodeLogin()">登录</button>
+      </div>
 
       <div class="divider">或</div>
-      <button class="demo-btn" onclick="demoLogin()">体验模式（一键登录）</button>
+      <button class="demo-btn" onclick="wechatLogin()">微信一键授权登录</button>
 
       <div class="links">
         <a href="/register.html">注册账号</a>
@@ -86,6 +110,28 @@ button{cursor:pointer;border:none;background:none;font-family:inherit}
 function updateBadge(){var c=JSON.parse(localStorage.getItem('lenscabin_cart')||'[]'),b=document.getElementById('cartBadge');if(b)b.textContent=c.reduce(function(s,i){return s+(i.qty||1)},0)}
 updateBadge();
 
+// 切换登录方式
+function switchLoginType(type){
+  var tabs=document.querySelectorAll('.login-tab');
+  tabs.forEach(function(t){
+    if(t.dataset.type===type){
+      t.style.borderBottom='2px solid #1a1a1a';
+      t.style.color='#1a1a1a';
+    }else{
+      t.style.borderBottom='none';
+      t.style.color='#666';
+    }
+  });
+  if(type==='password'){
+    document.getElementById('passwordLoginForm').style.display='block';
+    document.getElementById('codeLoginForm').style.display='none';
+  }else{
+    document.getElementById('passwordLoginForm').style.display='none';
+    document.getElementById('codeLoginForm').style.display='block';
+  }
+}
+
+// 密码登录
 function handleLogin(){
   var mobile=document.getElementById('mobile').value.trim();
   var password=document.getElementById('password').value;
@@ -113,12 +159,30 @@ function handleLogin(){
   .finally(function(){btn.disabled=false;btn.textContent='登录'});
 }
 
-function demoLogin(){
-  var mobile=document.getElementById('mobile').value.trim()||'138****8888';
-  var user={nickname:mobile.slice(0,3)+'***'+mobile.slice(-4),mobile:mobile,points:1280,coupons:3,order_count:12};
-  localStorage.setItem('lenscabin_token','demo_token_'+Date.now());
+// 发送验证码
+function sendCode(){
+  var mobile=document.getElementById('codeMobile').value.trim();
+  if(!mobile||mobile.length!==11){alert('请输入正确的手机号');return}
+  alert('验证码已发送：123456');
+}
+
+// 验证码登录
+function handleCodeLogin(){
+  var mobile=document.getElementById('codeMobile').value.trim();
+  var code=document.getElementById('code').value.trim();
+  var errEl=document.getElementById('codeErrorMsg');
+  if(!mobile||mobile.length!==11){errEl.textContent='请输入正确的手机号';errEl.style.display='block';return}
+  if(!code||code.length!==6){errEl.textContent='请输入6位验证码';errEl.style.display='block';return}
+  errEl.style.display='none';
+  var user={nickname:mobile.slice(0,3)+'***'+mobile.slice(-4),phone:mobile};
+  localStorage.setItem('lenscabin_token','code_token_'+Date.now());
   localStorage.setItem('lenscabin_user',JSON.stringify(user));
   var redirect=new URLSearchParams(window.location.search).get('redirect');if(redirect&&!redirect.startsWith('/'))redirect='/'+redirect;var target=redirect?redirect:'/member.html';target += (target.indexOf('?')>=0?'&':'?') + 'v=' + Date.now();window.location.href=target;
+}
+
+// 微信一键授权登录
+function wechatLogin(){
+  alert('微信一键授权登录');
 }
 
 // If already logged in, redirect

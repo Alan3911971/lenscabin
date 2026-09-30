@@ -300,6 +300,9 @@ CREATE TABLE IF NOT EXISTS lc_store_wechat_config (
     mp_app_id VARCHAR(100), mp_app_secret VARCHAR(200), mp_name VARCHAR(100), mp_qrcode VARCHAR(500), mp_menu_config VARCHAR(2000),
     mini_app_id VARCHAR(100), mini_app_secret VARCHAR(200), mini_app_name VARCHAR(100), mini_app_qrcode VARCHAR(500), mini_app_server_domain VARCHAR(1000),
     template_msg_config TEXT, auto_reply_config TEXT,
+    pay_mch_id VARCHAR(100), pay_api_key VARCHAR(200), pay_api_v3_key VARCHAR(200), pay_notify_url VARCHAR(500), pay_cert_serial_no VARCHAR(200),
+    alipay_app_id VARCHAR(100), alipay_private_key TEXT, alipay_public_key TEXT, alipay_notify_url VARCHAR(500),
+    douyin_app_id VARCHAR(100), douyin_app_secret VARCHAR(200), douyin_app_name VARCHAR(100), douyin_app_qrcode VARCHAR(500), douyin_server_domain VARCHAR(1000),
     status VARCHAR(20) DEFAULT 'ACTIVE', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -821,3 +824,31 @@ CREATE TABLE IF NOT EXISTS lc_purchase_payment (
     INDEX idx_po (purchase_order_id),
     INDEX idx_store (store_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='门店采购付款流水(PROC-10)';
+-- ============================================================
+-- 客服系统 (2026-09-29)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS lc_cs_session (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  site_id BIGINT NOT NULL DEFAULT 1,
+  user_id BIGINT NULL,
+  user_name VARCHAR(100) NULL,
+  phone VARCHAR(20) NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'WAITING',
+  agent_assigned VARCHAR(50) NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_cs_session_user (user_id),
+  KEY idx_cs_session_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客服会话';
+
+CREATE TABLE IF NOT EXISTS lc_cs_message (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  session_id BIGINT NOT NULL,
+  sender VARCHAR(10) NOT NULL COMMENT 'user/ai/human',
+  type VARCHAR(10) NOT NULL DEFAULT 'text' COMMENT 'text/image/video',
+  content TEXT NOT NULL,
+  media_url TEXT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_cs_msg_session (session_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客服消息';
+

@@ -1,52 +1,82 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head><title th:text="|${pageTitle} - LensCabin|">退换货</title>
+<head><title th:text="|${pageTitle} - LensCabin|">退款管理</title>
     <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
-    <link rel="stylesheet" th:href="@{/static/admin/admin.css}"></head>
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+<style>
+.ai-tag{display:inline-block;padding:1px 8px;border-radius:4px;font-size:11px;font-weight:500}
+.ai-PASS{background:#dcfce7;color:#15803d}
+.ai-REVIEW{background:#fef3c7;color:#b45309}
+.ai-REJECT{background:#fee2e2;color:#b91c1c}
+.st-mini{font-size:12px;color:#64748b}
+.st-mini strong{font-size:18px;display:block;color:#0f172a}
+</style>
+</head>
 <body>
 <div class="admin-wrapper">
     <div th:replace="~{admin/layout :: sidebar}"></div>
     <div class="admin-main">
         <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
         <div class="admin-content">
-            <div class="page-header">
-                <div><h4 style="margin:0;font-size:18px;font-weight:700">退换货管理</h4><div style="font-size:13px;color:#94a3b8;margin-top:2px">退换货申请</div></div>
-                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#refundModal"><i class="fas fa-plus me-1"></i>新建退换申请</button>
+            <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+                <div>
+                    <a class="btn btn-sm btn-outline-secondary" th:href="@{/admin/store/refunds/reviewers}"><i class="fas fa-user-check me-1"></i>审核成员绑定</a>
+                    <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/refunds?status=SUBMITTED}"><i class="fas fa-hourglass-half me-1"></i>待审核 <span class="badge bg-warning text-dark ms-1" th:text="${pendingCount}">0</span></a>
+                </div>
+                <div class="d-flex gap-4 text-center">
+                    <div><span class="st-mini"><strong th:text="${#lists.size(refunds)}">0</strong>退单总数</span></div>
+                    <div><span class="st-mini"><strong th:text="${reviewerCount}">0</strong>审核成员</span></div>
+                </div>
             </div>
+
             <div class="card border-0 shadow-sm">
                 <div class="card-body p-0">
                     <table class="table admin-table mb-0">
                         <thead><tr>
-                            <th>ID</th><th>类型</th><th>原因</th><th>金额</th><th>状态</th><th>处理</th><th>时间</th>
+                            <th>ID</th><th>顾客</th><th>订单</th><th>原因</th><th>金额</th><th>AI初审</th><th>状态</th><th>时间</th><th></th>
                         </tr></thead>
                         <tbody>
                         <tr th:each="r : ${refunds}">
                             <td th:text="${r.id}">1</td>
-                            <td><span class="badge" th:classappend="${r.refundType eq 'RETURN' ? 'bg-danger' : 'bg-info'}" th:text="${r.refundType}">RETURN</span></td>
+                            <td class="small">
+                                <div th:text="${r.customerName ?: '-'}">顾客</div>
+                                <div class="text-muted" style="font-size:11px" th:text="${r.customerPhone ?: ''}">13800000000</div>
+                            </td>
+                            <td class="small text-muted">
+                                <div th:if="${reviews.get(r.id) != null}" th:text="${reviews.get(r.id).orderNo ?: '-'}">LC2026xxxx</div>
+                                <div th:unless="${reviews.get(r.id) != null}" th:text="'#' + ${r.orderId ?: '-'}">#1</div>
+                            </td>
                             <td class="small" th:text="${r.reason}">原因</td>
                             <td class="fw-bold" th:text="${r.refundAmount}">0</td>
-                            <td><span class="badge" th:classappend="${r.status eq 'APPROVED' ? 'bg-success' : (r.status eq 'REJECTED' ? 'bg-danger' : 'bg-warning')}" th:text="${r.status}">SUBMITTED</span></td>
-                            <td class="small" th:text="${r.handledBy}">-</td>
-                            <td class="small text-muted" th:text="${r.createdAt}">2026-07-20</td>
+                            <td>
+                                <span th:if="${reviews.get(r.id) != null}" class="ai-tag"
+                                      th:classappend="'ai-' + ${reviews.get(r.id).conclusion}"
+                                      th:text="${reviews.get(r.id).conclusion == 'PASS' ? '通过' : (reviews.get(r.id).conclusion == 'REVIEW' ? '存疑' : '驳回')}">通过</span>
+                                <span th:unless="${reviews.get(r.id) != null}" class="text-muted small">-</span>
+                            </td>
+                            <td>
+                                <span class="badge" th:classappend="${r.status eq 'APPROVED' ? 'bg-success' : (r.status eq 'REJECTED' ? 'bg-danger' : (r.status eq 'COMPLETED' ? 'bg-secondary' : 'bg-warning'))}"
+                                      th:text="${r.status}">SUBMITTED</span>
+                            </td>
+                            <td class="small text-muted text-nowrap" th:text="${r.createdAt != null ? #temporals.format(r.createdAt, 'MM-dd HH:mm') : '-'}">-</td>
+                            <td><a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/refunds/{id}(id=${r.id})}"><i class="fas fa-eye me-1"></i>审核</a></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(refunds)}">
+                            <td colspan="9" class="text-center text-muted small py-4">
+                                <i class="fas fa-inbox fa-2x mb-2 d-block" style="color:#e2e8f0"></i>暂无退款记录
+                            </td>
                         </tr>
                         </tbody>
                     </table>
                 </div>
             </div>
+
+            <div class="mt-2 small text-muted">
+                <i class="fas fa-info-circle me-1"></i>流程：C端申请 → AI初审（自动校验订单资格/金额/运费）→ 推送审核成员 → 人工审核 → 顾客退货 → 商家确认 → 退款执行
+            </div>
         </div>
     </div>
 </div>
-<div class="modal-overlay" id="refundModal"><div class="modal-content">
-    <form th:action="@{/admin/store/service/refund/save}" method="post">
-        <div class="modal-header"><h5>退换货申请</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
-        <div class="modal-body">
-            <div class="mb-3"><select name="refundType" class="form-select"><option value="RETURN">退货</option><option value="EXCHANGE">换货</option></select></div>
-            <div class="mb-3"><input type="text" name="reason" class="form-control" placeholder="申请原因" required></div>
-            <div class="mb-3"><input type="number" name="refundAmount" class="form-control" step="0.01" placeholder="退款金额"></div>
-        </div>
-        <div class="modal-footer"><button type="submit" class="btn btn-primary">提交</button></div>
-    </form>
-</div></div></div>
 <div th:replace="~{admin/layout :: scripts}"></div>
 </body>
 </html>

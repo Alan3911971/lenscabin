@@ -1614,3 +1614,18 @@ P100 【AI工作台页面布局不对称】
 - 原生 tabBar 想动态增减 tab 只能上自定义 tabBar，别在 setTabBarItem/hideTabBar 上浪费时间。
 - "审核时隐藏功能、通过后远程放出"存在被认定功能不完整/规避审核的风险，已向用户明示、用户两次坚持；该开关同时可作为线上应急下线/灰度手段。
 - 功能开关要同时覆盖"入口显隐 + 页面本身守卫"两层，只藏入口是掩耳盗铃。
+
+------------------------------------------------------------
+【P110】2026-09-25 小程序审核再驳回"首页无具体运营内容"根因定位与修复
+【现象】1.0.61（2026-09-25 19:51 提审）被驳回：首页页面无具体运营内容，无法体验实际运营功能内容，请上架正式运营内容或商品（非测试）。
+【根因】三层叠加：
+1. 开发者工具 urlCheck:false 关闭了合法域名校验，本地永远正常；审核/真机强制校验服务器域名白名单。项目历史无任何"小程序合法域名已配置"记录 → 若未配置 request/downloadFile 域名，审核环境接口全 fail + 图片全裂，首页只剩文字。
+2. /glasses/frames 读的是 lc_merchant_product 表，其中 id1/4/7/14 的 main_image 是 images.unsplash.com 外链（大陆不可达），且 id4 是热销第一张、id7 是精品第一张 → 审核员第一屏即见裂图。lc_product 表里同商品早已是站内图（round_229.jpg/cat_226.jpg/pilot_rayban.jpg/half_mykita.jpg），两表未同步。
+3. lc_store_decoration.layout_config 存的是非法 JSON（键/值均无引号 {styleCategories:[{id:1,name:光学镜架,...}]}），StoreDecorationApiController 里 readTree 解析失败 → layoutCfg=null → showHot/showNew/showRecommend 短路返回 false、banners/brands/features/reviews 全返回空数组 → 首页商品三区开关全关、装修内容全空。
+【修复】（纯数据库，未改代码/未重编译）
+1. UPDATE lc_merchant_product SET main_image/ 站内图 WHERE id IN (1,4,7,14)（images 同步为 ["https://lenscabin.com/uploads/xxx"]）；
+2. UPDATE lc_store_decoration.layout_config 为合法 JSON：styleCategories(4)+banners(6)+brands(10)+reviews(3)+showHot/showNew/showRecommend=true（features 含 emoji 4字节，layout_config 列非 utf8mb4 写不进，前端有内置兜底故不写入）；
+3. 备份：/opt/lenscabin/backup/lc_merchant_product_bak_20260925_audit.sql + lc_store_decoration_bak_20260925_audit.sql。
+【验证】decoration 接口：showHot/showNew/showRecommend=true、banners6/brands10/reviews3/styleCategories4 全部返回；frames?isHot/isRecommend 首图已为站内图；全量 ACTIVE 商品无 unsplash 残留；详情页 /glasses/4 图正常。
+【待办】① 用户需在 mp.weixin.qq.com 开发设置配置服务器域名：request 合法域名 + downloadFile 合法域名 = https://lenscabin.com（不配则审核环境仍全拦）；② 配置后重新提交审核（本次未改小程序代码，1.0.61 可直接重新提审）。
+【教训】接口返回 200 但字段为空/开关为 false 时，要追到数据源校验数据合法性（layout_config 存非法 JSON 是隐形雷）；多商品表并存时（lc_product/lc_merchant_product）改图必须同步，以 API 实际读取的表为准；开发者工具关闭域名校验不能代表真机/审核环境表现。

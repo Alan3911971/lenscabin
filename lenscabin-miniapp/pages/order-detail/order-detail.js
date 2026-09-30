@@ -7,7 +7,8 @@ Page({
     order: {},
     statusInfo: {},
     expressFlow: [],
-    pickupFlow: []
+    pickupFlow: [],
+    orderLogs: []
   },
 
   onLoad(options) {
@@ -16,21 +17,59 @@ Page({
     this.loadOrderDetail(orderId);
   },
 
-  // 加载订单详情
+  // 加载订单详情（对接后台 /orders/detail）
   loadOrderDetail(orderId) {
     var that = this;
     console.log('加载订单详情，订单ID：' + orderId);
 
-    // 先从本地存储的订单列表中查找
+    wx.request({
+      url: app.globalData.apiBase + '/orders/detail?orderId=' + orderId,
+      success: function(res) {
+        var data = res.data || {};
+        if (!data.success || !data.order) {
+          // 后端未返回时，回退本地缓存
+          that.loadFromCache(orderId);
+          return;
+        }
+        var order = data.order;
+        // detail 接口的 items 同时放在顶层，兼容合并
+        if ((!order.items || order.items.length === 0) && data.items) {
+          order.items = data.items;
+        }
+
+        // 处理图片URL
+        if (order.items && order.items.length > 0) {
+          order.items = order.items.map(function(item) {
+            if (item.image && item.image.indexOf('http') !== 0) {
+              item.image = 'https://lenscabin.com' + item.image;
+            }
+            return item;
+          });
+        }
+
+        that.setData({ order: order });
+        that.updateStatusInfo(order);
+        that.updateFlow(order);
+        console.log('订单详情加载完成：', JSON.stringify(order));
+      },
+      fail: function(err) {
+        console.log('订单详情API请求失败:', err);
+        that.loadFromCache(orderId);
+      }
+    });
+  },
+
+  // 本地缓存回退（容错）
+  loadFromCache(orderId) {
+    var that = this;
     var orders = wx.getStorageSync('orders') || [];
     var order = orders.find(function(o) { return o.id == orderId; });
-    
+
     if (!order) {
       wx.showToast({ title: '未找到订单', icon: 'none' });
       return;
     }
 
-    // 处理图片URL
     if (order.items && order.items.length > 0) {
       order.items = order.items.map(function(item) {
         if (item.image && item.image.indexOf('http') !== 0) {
@@ -43,13 +82,13 @@ Page({
     this.setData({ order: order });
     this.updateStatusInfo(order);
     this.updateFlow(order);
-    console.log('订单详情加载完成：', JSON.stringify(order));
   },
 
 
     updateStatusInfo(order) {
     var statusMap = {
       'pending': { icon: '💰', text: '待付款', desc: '请在30分钟内完成支付' },
+      'processing': { icon: '⚙️', text: '加工中', desc: '镜片加工、镜框装配与质检中' },
       'paid': { icon: '📦', text: '待发货', desc: '商家正在准备发货' },
       'shipped': { icon: '🚚', text: '待收货', desc: '商品正在配送中' },
       'completed': { icon: '✅', text: '已完成', desc: '感谢您的购买，欢迎再次光临' },
@@ -59,30 +98,52 @@ Page({
     this.setData({ statusInfo: statusInfo });
   },
 
-  // 更新流程信息
+  // 更新流程信息（时间全部取后台真实字段，无值不编造假时间）
   updateFlow(order) {
-    // 物流配送流程（包含加工进度）
+    var status = order.status;
+    var payTime = order.payTime || '';
+    var procStart = order.processingStartAt || '';
+    var procEnd = order.processingEndAt || '';
+    var arrivedAt = order.arrivedAt || '';
+    var pickedUpAt = order.pickedUpAt || '';
+    // 从后台操作记录里找关键节点时间（更真实）
+    var logs = order.logs || [];
+    function logTime(action) {
+      var found = '';
+      logs.forEach(function(l) { if (l.action === action && l.time && !found) found = l.time; });
+      return found;
+    }
+    var paidLogTime = logTime('支付成功') || payTime;
+    var procLogTime = logTime('开始加工') || procStart;
+    var shipLogTime = logTime('订单发货') || '';
+
+    var inProc = status === 'processing';
+    var afterProc = status === 'shipped' || status === 'completed';
+
+    // 物流配送流程（含加工进度）
     var expressFlow = [
-      { id: 1, name: '提交订单', completed: true, time: order.createdAt },
-      { id: 2, name: '支付成功', completed: order.status !== 'pending', time: order.payTime || '' },
-      { id: 3, name: '加工中', completed: order.status === 'processing' || order.status === 'shipped' || order.status === 'completed', current: order.status === 'processing', time: order.status === 'processing' || order.status === 'shipped' || order.status === 'completed' ? '2026-09-16 11:00:00' : '', desc: '镜片加工、镜框装配中' },
-      { id: 4, name: '加工完成', completed: order.status === 'shipped' || order.status === 'completed', time: order.status === 'shipped' || order.status === 'completed' ? '2026-09-16 13:00:00' : '', desc: '质检合格，准备发货' },
-      { id: 5, name: '商家发货', completed: order.status === 'shipped' || order.status === 'completed', time: order.status === 'shipped' || order.status === 'completed' ? '2026-09-16 14:00:00' : '', desc: order.logistics ? order.logistics.company : '' },
-      { id: 6, name: '配送中', completed: order.status === 'shipped' || order.status === 'completed', current: order.status === 'shipped', time: order.logistics ? order.logistics.lastTime : '', desc: order.logistics ? order.logistics.lastStatus : '' },
-      { id: 7, name: '已签收', completed: order.status === 'completed', current: order.status === 'completed', time: order.status === 'completed' ? '2026-09-17 10:30:00' : '' }
+      { id: 1, name: '提交订单', completed: true, time: order.createdAt || '' },
+      { id: 2, name: '支付成功', completed: status !== 'pending', time: paidLogTime },
+      { id: 3, name: '加工中', completed: inProc || afterProc, current: inProc, time: procLogTime, desc: '镜片加工、镜框装配中' },
+      { id: 4, name: '加工完成', completed: afterProc, time: procEnd, desc: '质检合格，准备发货' },
+      { id: 5, name: '商家发货', completed: afterProc, time: shipLogTime, desc: order.expressCompany ? (order.expressCompany + (order.expressNo ? ' ' + order.expressNo : '')) : '' },
+      { id: 6, name: '配送中', completed: afterProc, current: status === 'shipped' },
+      { id: 7, name: '已签收', completed: status === 'completed', current: status === 'completed', time: arrivedAt }
     ];
 
     // 门店自取流程
     var pickupFlow = [
-      { id: 1, name: '提交订单', completed: true, time: order.createdAt },
-      { id: 2, name: '支付成功', completed: order.status !== 'pending', time: order.payTime || '' },
-      { id: 3, name: '备货完成', completed: order.status === 'paid' || order.status === 'completed', current: order.status === 'paid', time: order.status === 'paid' ? '2026-09-16 12:00:00' : '', desc: '商品已备好，请到店取货' },
-      { id: 4, name: '已取货', completed: order.status === 'completed', current: order.status === 'completed', time: order.status === 'completed' ? '2026-09-17 15:30:00' : '' }
+      { id: 1, name: '提交订单', completed: true, time: order.createdAt || '' },
+      { id: 2, name: '支付成功', completed: status !== 'pending', time: paidLogTime },
+      { id: 3, name: '加工中', completed: inProc || afterProc || status === 'completed', current: inProc, time: procLogTime, desc: '镜片加工、镜框装配中' },
+      { id: 4, name: '备货完成', completed: status === 'paid' || afterProc || status === 'completed', current: status === 'paid', time: procEnd, desc: '商品已备好，请到店取货' },
+      { id: 5, name: '已取货', completed: status === 'completed', current: status === 'completed', time: pickedUpAt }
     ];
 
     this.setData({
       expressFlow: expressFlow,
-      pickupFlow: pickupFlow
+      pickupFlow: pickupFlow,
+      orderLogs: logs
     });
   },
 
@@ -155,26 +216,32 @@ Page({
     var that = this;
     var order = this.data.order;
     
-    wx.showModal({
-      title: '申请退款',
-      editable: true,
-      placeholderText: '请输入退款原因',
-      success: function(res) {
-        if (res.confirm && res.content) {
-          // 调用后端退款接口
-          wx.request({
-            url: app.globalData.apiBase + '/aftersale/create',
-            method: 'POST',
-            data: {
-              type: 'refund',
-              customerName: order.shippingName || '',
-              customerPhone: order.shippingPhone || (app.globalData.userInfo && app.globalData.userInfo.phone) || '',
-              storeId: 1,
-              orderId: order.id,
-              reason: res.content,
-              refundType: 'RETURN',
-              refundAmount: order.totalAmount
-            },
+    // 选择退费模式：退货退款 / 换货
+    wx.showActionSheet({
+      itemList: ['退货退款', '换货'],
+      success: function(sel) {
+        var refundType = sel.tapIndex === 1 ? 'EXCHANGE' : 'RETURN';
+        var title = refundType === 'EXCHANGE' ? '申请换货' : '申请退款';
+        wx.showModal({
+          title: title,
+          editable: true,
+          placeholderText: '请输入原因',
+          success: function(res) {
+            if (res.confirm && res.content) {
+              // 调用后端售后接口
+              wx.request({
+                url: app.globalData.apiBase + '/aftersale/create',
+                method: 'POST',
+                data: {
+                  type: 'refund',
+                  customerName: order.shippingName || '',
+                  customerPhone: order.shippingPhone || (app.globalData.userInfo && app.globalData.userInfo.phone) || '',
+                  storeId: 1,
+                  orderId: order.id,
+                  reason: res.content,
+                  refundType: refundType,
+                  refundAmount: order.totalAmount
+                },
             success: function(res) {
               if (res.data && res.data.success) {
                 wx.showToast({ title: '退款申请已提交', icon: 'success' });
@@ -193,6 +260,8 @@ Page({
         }
       }
     });
+    }
+  });
   },
 
   // 联系客服

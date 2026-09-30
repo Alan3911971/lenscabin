@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><title th:text="|${pageTitle} - LensCabin|">会话详情</title>
+<link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+<link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+<style>
+.cs-chat{max-width:860px;margin:0 auto}
+.cs-info{font-size:13px;color:#475569}
+.cs-info b{color:#0f172a}
+.cs-msg{display:flex;margin-bottom:18px}
+.cs-msg-left{justify-content:flex-start}
+.cs-msg-right{justify-content:flex-end}
+.cs-bubble{max-width:70%;padding:12px 16px;border-radius:12px;font-size:14px;line-height:1.6;word-break:break-all}
+.cs-bubble-user{background:#1a1a1a;color:#fff;border-bottom-right-radius:4px}
+.cs-bubble-ai{background:#fff;color:#333;border:1px solid #e2e8f0;border-bottom-left-radius:4px}
+.cs-bubble-human{background:#dcfce7;color:#14532d;border:1px solid #bbf7d0;border-bottom-left-radius:4px}
+.cs-tag{font-size:11px;margin-bottom:2px;color:#94a3b8}
+.cs-media{max-width:260px;border-radius:8px}
+.cs-file{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;background:#f1f5f9;border-radius:8px;color:#1d4ed8}
+.cs-reply{display:flex;gap:10px;align-items:flex-start}
+.cs-reply textarea{flex:1;min-height:80px;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;font-size:14px;resize:vertical}
+</style>
+</head>
+<body>
+<div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div>
+<div class="admin-main"><div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+<div class="admin-content">
+
+<div th:if="${success}" class="alert alert-success py-2 small" th:text="${success}">成功</div>
+<div th:if="${error}" class="alert alert-danger py-2 small" th:text="${error}">错误</div>
+
+<div class="cs-chat">
+
+<!-- 会话信息 -->
+<div class="card border-0 shadow-sm mb-3"><div class="card-body py-2 d-flex flex-wrap gap-3 align-items-center">
+<div class="cs-info"><b>用户：</b><span th:text="${session.userName ?: '访客'}">访客</span></div>
+<div class="cs-info"><b>电话：</b><span th:text="${session.phone ?: '-'}">-</span></div>
+<div class="cs-info"><b>用户ID：</b><span th:text="${session.userId ?: '-'}">-</span></div>
+<div class="cs-info"><b>状态：</b>
+<span th:if="${session.status == 'WAITING'}" class="badge badge-waiting" style="background:#fef3c7;color:#b45309">待接入</span>
+<span th:if="${session.status == 'HUMAN'}" class="badge" style="background:#dbeafe;color:#1d4ed8">人工中</span>
+<span th:if="${session.status == 'CLOSED'}" class="badge" style="background:#e2e8f0;color:#64748b">已结束</span>
+</div>
+<div class="cs-info"><b>创建：</b><span th:text="${session.createdAt}">-</span></div>
+<div class="ms-auto d-flex gap-2">
+<a class="btn btn-sm btn-outline-secondary" th:href="@{/admin/store/customer-service}"><i class="fas fa-arrow-left me-1"></i>返回</a>
+<form method="post" th:action="@{/admin/store/customer-service/{id}/close(id=${session.id})}" th:if="${session.status != 'CLOSED'}" class="d-inline">
+<button class="btn btn-sm btn-outline-danger" type="submit"><i class="fas fa-times me-1"></i>结束会话</button>
+</form>
+<form method="post" th:action="@{/admin/store/customer-service/{id}/reopen(id=${session.id})}" th:if="${session.status == 'CLOSED'}" class="d-inline">
+<button class="btn btn-sm btn-outline-success" type="submit"><i class="fas fa-undo me-1"></i>重新打开</button>
+</form>
+</div>
+</div></div>
+
+<!-- 消息记录 -->
+<div class="card border-0 shadow-sm mb-3"><div class="card-body" style="background:#f8fafc;border-radius:12px;min-height:340px;max-height:520px;overflow-y:auto">
+<div th:each="m : ${messages}" class="cs-msg"
+    th:classappend="${m.sender == 'user'} ? 'cs-msg-right' : 'cs-msg-left'">
+<div style="max-width:100%">
+<div class="cs-tag" th:switch="${m.sender}">
+<span th:case="'user'">用户</span>
+<span th:case="'ai'">AI 客服</span>
+<span th:case="'human'">人工客服</span>
+</div>
+<div class="cs-bubble" th:classappend="${m.sender == 'user'} ? 'cs-bubble-user' : (${m.sender == 'human'} ? 'cs-bubble-human' : 'cs-bubble-ai')">
+<!-- 文本 -->
+<span th:if="${m.type == null or m.type == 'text'}" th:text="${m.content}">内容</span>
+<!-- 图片 -->
+<img th:if="${m.type == 'image'}" class="cs-media" th:src="${m.mediaUrl ?: m.content}" alt="图片"/>
+<!-- 视频 -->
+<video th:if="${m.type == 'video'}" class="cs-media" th:src="${m.mediaUrl ?: m.content}" controls style="max-height:220px"></video>
+<!-- 音频 -->
+<audio th:if="${m.type == 'audio'}" th:src="${m.mediaUrl ?: m.content}" controls style="max-width:260px"></audio>
+<!-- 文件 -->
+<a th:if="${m.type == 'file'}" class="cs-file" th:href="${m.mediaUrl}" target="_blank">
+<i class="fas fa-paperclip me-1"></i><span th:text="${m.content ?: '文件'}">文件</span>
+</a>
+</div>
+</div>
+</div>
+<div th:if="${#lists.isEmpty(messages)}" class="text-center text-muted small py-4">暂无消息</div>
+</div></div>
+
+<!-- 回复框 -->
+<form class="card border-0 shadow-sm" method="post" th:action="@{/admin/store/customer-service/{id}/reply(id=${session.id})}">
+<div class="card-body">
+<div class="cs-reply">
+<textarea name="content" placeholder="输入回复内容，回车发送（AI会话将转入人工模式）..." required></textarea>
+<button class="btn btn-primary" type="submit" style="min-width:96px;height:80px"><i class="fas fa-paper-plane me-1"></i>发送</button>
+</div>
+<div class="small text-muted mt-2"><i class="fas fa-info-circle me-1"></i>回复后该会话将标记为「人工中」，消费者端小程序/网页将实时收到回复（5秒轮询）。</div>
+</div>
+</form>
+
+</div>
+</div></div></div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>

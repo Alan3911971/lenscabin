@@ -46,8 +46,8 @@ Page({
             mainImage: mainImage,
             image2: p.image2 || '',
             image3: p.image3 || '',
-            price: p.price ? fen2yuan(p.price) : (p.retailPrice ? fen2yuan(p.retailPrice) : '0'),
-            originalPrice: p.original_price ? fen2yuan(p.original_price) : (p.marketPrice ? fen2yuan(p.marketPrice) : null),
+            price: p.price ? fen2yuan(p.price) : (p.retailPrice ? yuanStr(p.retailPrice) : '0'),
+            originalPrice: p.original_price ? fen2yuan(p.original_price) : (p.marketPrice ? yuanStr(p.marketPrice) : null),
             description: descHtml(p.description) || '精选优质材料，舒适佩戴体验',
             material: p.material || '',
             shape: p.shape || '',
@@ -114,8 +114,8 @@ Page({
             mainImage: mainImage,
             image2: '',
             image3: '',
-            price: p.price ? fen2yuan(p.price) : (p.retailPrice ? fen2yuan(p.retailPrice) : (p.salePrice ? fen2yuan(p.salePrice) : '0')),
-            originalPrice: p.original_price ? fen2yuan(p.original_price) : (p.marketPrice ? fen2yuan(p.marketPrice) : (p.originalPrice ? Number(p.originalPrice).toFixed(0) : null)),
+            price: p.price ? fen2yuan(p.price) : (p.retailPrice ? yuanStr(p.retailPrice) : (p.salePrice ? fen2yuan(p.salePrice) : '0')),
+            originalPrice: p.original_price ? fen2yuan(p.original_price) : (p.marketPrice ? yuanStr(p.marketPrice) : (p.originalPrice ? yuanStr(p.originalPrice) : null)),
             description: descHtml(p.description) || descHtml(p.desc) || '精选优质材料，舒适佩戴体验',
             material: p.material || '',
             shape: p.shape || '',
@@ -231,6 +231,19 @@ Page({
     wx.switchTab({ url: '/pages/cart/cart' });
   },
 
+  // 咨询客服（跳转客服聊天页，携带当前商品上下文，与PC商品页「咨询客服」一致）
+  goCustomerService() {
+    if (this.data.product) {
+      wx.setStorageSync('cs_consult_product', {
+        id: this.data.product.id,
+        name: this.data.product.name,
+        price: this.data.product.price,
+        image: this.data.product.mainImage || ''
+      });
+    }
+    wx.navigateTo({ url: '/pages/customer-service/customer-service' });
+  },
+
   // 返回商品列表
   goBack() {
     wx.navigateBack();
@@ -257,6 +270,14 @@ function descHtml(html) {
   return String(html)
     .replace(/src="\/(uploads\/)/g, 'src="https://lenscabin.com/$1')
     .replace(/src='\/(uploads\/)/g, "src='https://lenscabin.com/$1");
+}
+
+// 元展示（后端已为元，如 398.00 -> "398"）：不做除100
+function yuanStr(n) {
+  if (!n && n !== 0) return '';
+  var v = Number(n);
+  if (isNaN(v)) return '';
+  return v.toFixed(2).replace(/\.?0+$/, '');
 }
 
 // 分转元（去尾零）：100 -> "1"，12800 -> "128"

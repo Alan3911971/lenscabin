@@ -1,0 +1,193 @@
+// LensCabin 试镜舱 - 小程序入口
+App({
+  globalData: {
+    // API基础地址
+    apiBase: 'https://lenscabin.com/api/v1',
+    siteBase: 'https://lenscabin.com',
+
+    // 用户信息
+    userInfo: null,
+    openid: null,
+    storeId: null,
+    token: null,
+
+    // 购物车
+    cartCount: 0,
+
+    // 系统信息
+    systemInfo: null,
+    menuButtonBounding: null,
+
+    // 功能开关（AI 试戴等；默认关闭，onLaunch 从后台拉取最新）
+    featureFlags: { aiTryon: false }
+  },
+
+  onLaunch() {
+    var that = this;
+
+    // 获取系统信息
+    try {
+      that.globalData.systemInfo = wx.getSystemInfoSync();
+      that.globalData.menuButtonBounding = wx.getMenuButtonBoundingClientRect();
+    } catch (e) {
+      console.error('获取系统信息失败', e);
+    }
+
+    // 检查本地登录状态
+    var userInfo = wx.getStorageSync('userInfo');
+    var token = wx.getStorageSync('token');
+    if (userInfo && token) {
+      that.globalData.userInfo = userInfo;
+      that.globalData.token = token;
+      that.globalData.openid = userInfo.openid || null;
+      that.globalData.storeId = userInfo.storeId || null;
+    }
+
+    // 检查本地登录状态（不自动发起授权，需要用户主动点击登录）
+    var localUserInfo = wx.getStorageSync('userInfo');
+    var localToken = wx.getStorageSync('token');
+    if (localUserInfo) {
+      that.globalData.userInfo = localUserInfo;
+      that.globalData.token = localToken || null;
+      console.log('恢复本地登录状态:', localUserInfo.nickname || '未知用户');
+    }
+
+    // 拉取功能开关（AI 试戴等）
+    that.loadFeatureFlags();
+
+    // 更新购物车数量
+    that.updateCartCount();
+  },
+
+  onShow() {
+    // 页面显示时更新购物车数量
+    this.updateCartCount();
+  },
+
+  // 拉取功能开关：先用缓存保证首帧，再异步更新；失败保持缓存/默认
+  loadFeatureFlags: function() {
+    var that = this;
+    var cached = wx.getStorageSync('featureFlags');
+    if (cached) {
+      that.globalData.featureFlags = cached;
+    }
+    wx.request({
+      url: that.globalData.apiBase + '/store/feature-flags?storeId=' + (that.globalData.storeId || 1),
+      method: 'GET',
+      success: function(res) {
+        if (res.data && res.data.success && res.data.flags) {
+          that.globalData.featureFlags = res.data.flags;
+          wx.setStorageSync('featureFlags', res.data.flags);
+          that.refreshTabBar();
+          // 通知当前页面刷新功能入口
+          try {
+            var pages = getCurrentPages();
+            var cur = pages[pages.length - 1];
+            if (cur && cur.applyFeatureFlags) cur.applyFeatureFlags(that.globalData.featureFlags);
+          } catch (e) {}
+        }
+      }
+    });
+  },
+
+  // 刷新当前页自定义 tabBar
+  refreshTabBar: function() {
+    try {
+      var pages = getCurrentPages();
+      var cur = pages[pages.length - 1];
+      if (cur && cur.getTabBar) {
+        var tb = cur.getTabBar();
+        if (tb && tb.updateFromApp) tb.updateFromApp();
+      }
+    } catch (e) {}
+  },
+
+  // 更新购物车数量
+  updateCartCount: function() {
+    var cart = wx.getStorageSync('cart') || [];
+    var count = 0;
+    for (var i = 0; i < cart.length; i++) {
+      count += cart[i].quantity || 1;
+    }
+    this.globalData.cartCount = count;
+
+    // 自定义 tabBar：刷新组件上的购物车角标
+    this.refreshTabBar();
+  },
+
+  // 添加到购物车
+  addToCart: function(product) {
+    var cart = wx.getStorageSync('cart') || [];
+    var idx = cart.findIndex(function(item) {
+      return item.id == product.id;
+    });
+
+    if (idx >= 0) {
+      cart[idx].quantity += 1;
+    } else {
+      cart.push({
+        id: product.id,
+        name: product.name,
+        price: Number(product.price),
+        image: product.mainImage || product.image,
+        quantity: 1,
+        brand: product.brand || '',
+        color: product.color || null
+      });
+    }
+
+    wx.setStorageSync('cart', cart);
+    this.updateCartCount();
+    return cart;
+  },
+
+  // 从购物车移除
+  removeFromCart: function(productId) {
+    var cart = wx.getStorageSync('cart') || [];
+    cart = cart.filter(function(item) {
+      return item.id != productId;
+    });
+    wx.setStorageSync('cart', cart);
+    this.updateCartCount();
+    return cart;
+  },
+
+  // 清空购物车
+  clearCart: function() {
+    wx.setStorageSync('cart', []);
+    this.updateCartCount();
+  },
+
+  // 检查登录状态
+  checkLogin: function() {
+    return !!this.globalData.userInfo;
+  },
+
+  // 要求登录：跳转到登录页，登录成功后返回当前页面
+  requireLogin: function() {
+    if (!this.checkLogin()) {
+      wx.showModal({
+        title: '需要登录',
+        content: '该功能需要登录后才能使用，是否立即登录？',
+        confirmText: '去登录',
+        success: function(res) {
+          if (res.confirm) {
+            wx.navigateTo({ url: '/pages/login/login' });
+          }
+        }
+      });
+      return false;
+    }
+    return true;
+  },
+
+  // 全局错误处理
+  onError: function(msg) {
+    console.error('小程序错误:', msg);
+  },
+
+  // 全局未处理的Promise拒绝
+  onUnhandledRejection: function(res) {
+    console.error('未处理的Promise拒绝:', res);
+  }
+});

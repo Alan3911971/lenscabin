@@ -11,22 +11,62 @@ Page({
     codeSending: false,
     codeCountdown: 0,
     hasAuthorizedProfile: false,
-    tempUserInfo: null
+    authAvatar: '',
+    nickName: '',
+    tempUserInfo: null,
+    agreeChecked: false
   },
 
-  // 第一步：授权头像昵称
-  requestProfileAuth() {
-    var that = this;
-    wx.getUserProfile({
-      desc: '用于完善会员资料',
-      success: function(res) {
-        that.setData({
-          hasAuthorizedProfile: true,
-          tempUserInfo: res.userInfo
+  // 昵称输入（input type=nickname，可自动使用微信昵称）
+  onNicknameInput(e) {
+    this.setData({ nickName: e.detail.value || '' });
+  },
+
+  // 校验是否已勾选同意用户协议和隐私政策
+  checkAgree() {
+    if (!this.data.agreeChecked) {
+      wx.showToast({ title: '请先阅读并同意《用户协议》和《隐私政策》', icon: 'none', duration: 2500 });
+      return false;
+    }
+    return true;
+  },
+
+  // 勾选/取消同意
+  toggleAgree() {
+    this.setData({ agreeChecked: !this.data.agreeChecked });
+  },
+
+  // 查看协议
+  openAgreement(e) {
+    var type = e.currentTarget.dataset.type;
+    if (type === 'privacy') {
+      // 打开微信平台配置的《小程序用户隐私保护指引》
+      if (wx.openPrivacyContract) {
+        wx.openPrivacyContract({
+          fail: function() {
+            wx.showToast({ title: '请先在后台配置隐私保护指引', icon: 'none' });
+          }
         });
-        wx.showToast({ title: '头像授权成功', icon: 'success' });
+      } else {
+        wx.showToast({ title: '当前版本不支持查看', icon: 'none' });
       }
-    });
+    } else {
+      wx.showModal({
+        title: '用户协议',
+        content: '欢迎使用 LensCabin 试镜舱。使用本小程序即表示您理解并同意：您提供的个人信息将仅用于订单履约、会员服务与售后保障，我们将依法保护您的隐私与数据安全。',
+        showCancel: false,
+        confirmText: '知道了'
+      });
+    }
+  },
+
+  // 一键授权头像（微信原生头像选择器）
+  onChooseAvatar(e) {
+    var url = e.detail.avatarUrl;
+    if (url) {
+      this.setData({ authAvatar: url, hasAuthorizedProfile: true });
+      wx.showToast({ title: '头像已选择', icon: 'success' });
+    }
   },
 
   // 切换登录方式
@@ -92,6 +132,7 @@ Page({
   // 手机号验证码登录
   phoneLogin() {
     var that = this;
+    if (!this.checkAgree()) return;
     var phone = this.data.phone;
     var code = this.data.code;
     if (!phone || phone.length !== 11) {
@@ -141,6 +182,7 @@ Page({
   // 手机号密码登录
   passwordLogin() {
     var that = this;
+    if (!this.checkAgree()) return;
     var phone = this.data.phone;
     var password = this.data.password;
     if (!phone || phone.length !== 11) {
@@ -190,6 +232,7 @@ Page({
   // 手机号快捷登录（getPhoneNumber 授权 + 绑定）
   onGetPhone(e) {
     var that = this;
+    if (!this.checkAgree()) return;
     if (this.data.logging) return;
     if (e.detail.errMsg && e.detail.errMsg.indexOf('ok') < 0) {
       wx.showToast({ title: '未获取到手机号', icon: 'none' });
@@ -209,7 +252,7 @@ Page({
         wx.request({
           url: app.globalData.apiBase + '/wechat/mini-login',
           method: 'POST',
-          data: { code: loginRes.code, storeId: app.globalData.storeId || 1 },
+          data: { code: loginRes.code, storeId: app.globalData.storeId || 1, nickName: that.data.nickName || '' },
           success: function(loginData) {
             if (loginData.data && loginData.data.success) {
               var openid = loginData.data.openid;
@@ -224,7 +267,27 @@ Page({
               wx.setStorageSync('userId', userId);
               wx.setStorageSync('openid', openid);
               wx.setStorageSync('token', app.globalData.token);
-              // 2. 绑定手机号
+              // 2. 若已选头像，立即上传（登录态已建立）
+              if (that.data.authAvatar) {
+                wx.uploadFile({
+                  url: app.globalData.apiBase + '/wechat/avatar-upload',
+                  filePath: that.data.authAvatar,
+                  name: 'file',
+                  formData: { openid: openid },
+                  success: function(upRes) {
+                    try {
+                      var up = JSON.parse(upRes.data);
+                      if (up.success && up.user) {
+                        var u2 = up.user;
+                        app.globalData.userInfo = u2;
+                        wx.setStorageSync('userInfo', u2);
+                      }
+                    } catch (err) {}
+                  },
+                  fail: function() {}
+                });
+              }
+              // 3. 绑定手机号
               that.bindPhoneNumber(phoneCode, openid);
             } else {
               that.setData({ logging: false });
@@ -259,12 +322,43 @@ Page({
           user.phone = res.data.phone;
           app.globalData.userInfo = user;
           wx.setStorageSync('userInfo', user);
+          // 上传微信头像（若已选择）
+          if (that.data.authAvatar) {
+            wx.uploadFile({
+              url: app.globalData.apiBase + '/wechat/avatar-upload',
+              filePath: that.data.authAvatar,
+              name: 'file',
+              formData: { openid: openid },
+              success: function(upRes2) {
+                try {
+                  var up2 = JSON.parse(upRes2.data);
+                  if (up2.success && up2.user) {
+                    var u2 = up2.user;
+                    app.globalData.userInfo = u2;
+                    wx.setStorageSync('userInfo', u2);
+                  }
+                } catch (err) {}
+              },
+              fail: function() {}
+            });
+          }
           wx.showToast({ title: '登录成功', icon: 'success' });
           that.goBack();
         } else {
           console.log('手机号绑定失败:', res.data && res.data.error);
-          wx.showToast({ title: '登录成功（手机号绑定失败）', icon: 'none' });
-          that.goBack();
+          var errMsg = (res.data && res.data.error) || '';
+          if (errMsg.indexOf('验证') >= 0) {
+            that.setData({ logging: false, loginType: 'phone' });
+            wx.showModal({
+              title: '手机号需短信验证',
+              content: '该手机号在微信侧需要短信验证，请使用「手机号验证码」方式登录。',
+              showCancel: false,
+              confirmText: '知道了'
+            });
+          } else {
+            wx.showToast({ title: '登录成功（手机号绑定失败）', icon: 'none' });
+            that.goBack();
+          }
         }
       },
       fail: function() {
@@ -285,84 +379,67 @@ Page({
     }
   },
 
-  // 微信登录（真实 jscode2session）
+  // 微信登录（真实 jscode2session + 最新头像昵称授权规范，不再使用已废弃的 wx.getUserProfile）
   login() {
     if (this.data.logging) return;
     this.setData({ logging: true });
     var that = this;
-
-    wx.getUserProfile({
-      desc: '用于完善会员资料',
-      success: function(profileRes) {
-        var userInfo = profileRes.userInfo;
-        wx.login({
-          success: function(loginRes) {
-            if (loginRes.code) {
-              var profileInfo = that.data.tempUserInfo || userInfo || {};
-              wx.request({
-                url: app.globalData.apiBase + '/wechat/mini-login',
-                method: 'POST',
-                data: {
-                  code: loginRes.code,
-                  storeId: app.globalData.storeId || 1,
-                  avatar: profileInfo.avatarUrl || '',
-                  nickName: profileInfo.nickName || ''
-                },
-                success: function(res) {
-                  that.setData({ logging: false });
-                  if (res.data && res.data.success) {
-                    var user = res.data.user || {};
-                    // 合并微信授权获取的头像和昵称
-                    user.avatar = (that.data.tempUserInfo && that.data.tempUserInfo.avatarUrl) || userInfo.avatarUrl || user.avatar;
-                    user.nickName = (that.data.tempUserInfo && that.data.tempUserInfo.nickName) || userInfo.nickName || user.nickName;
-                    var userId = res.data.userId;
-                    app.globalData.userInfo = user;
-                    app.globalData.openid = res.data.openid;
-                    app.globalData.userId = userId;
-                    app.globalData.token = 'site_' + userId + '_' + Date.now();
-                    app.globalData.storeId = res.data.storeId || app.globalData.storeId;
-
-                    wx.setStorageSync('userInfo', user);
-                    wx.setStorageSync('userId', userId);
-                    wx.setStorageSync('openid', res.data.openid);
-                    wx.setStorageSync('token', app.globalData.token);
-
-                    wx.showToast({ title: '登录成功', icon: 'success' });
-                    // 登录成功后返回之前的页面
-                    setTimeout(function() {
-                      that.goBack();
-                    }, 800);
-                  } else {
-                    console.log('后端登录失败:', res.data && res.data.error);
-                    that.saveLocalUser(userInfo);
-                  }
-                },
-                fail: function(err) {
-                  that.setData({ logging: false });
-                  console.log('后端登录请求失败:', err);
-                  that.saveLocalUser(userInfo);
-                }
-              });
-            } else {
+    var avatar = that.data.authAvatar || '';
+    var nickName = that.data.nickName || '';
+    wx.login({
+      success: function(loginRes) {
+        if (loginRes.code) {
+          wx.request({
+            url: app.globalData.apiBase + '/wechat/mini-login',
+            method: 'POST',
+            data: {
+              code: loginRes.code,
+              storeId: app.globalData.storeId || 1,
+              avatar: avatar,
+              nickName: nickName
+            },
+            success: function(res) {
               that.setData({ logging: false });
-              wx.showToast({ title: '登录失败，请重试', icon: 'none' });
+              if (res.data && res.data.success) {
+                var user = res.data.user || {};
+                if (avatar) { user.avatar = avatar; }
+                if (nickName) { user.nickName = nickName; }
+                var userId = res.data.userId;
+                app.globalData.userInfo = user;
+                app.globalData.openid = res.data.openid;
+                app.globalData.userId = userId;
+                app.globalData.token = 'site_' + userId + '_' + Date.now();
+                app.globalData.storeId = res.data.storeId || app.globalData.storeId;
+
+                wx.setStorageSync('userInfo', user);
+                wx.setStorageSync('userId', userId);
+                wx.setStorageSync('openid', res.data.openid);
+                wx.setStorageSync('token', app.globalData.token);
+
+                wx.showToast({ title: '登录成功', icon: 'success' });
+                setTimeout(function() {
+                  that.goBack();
+                }, 800);
+              } else {
+                console.log('后端登录失败:', res.data && res.data.error);
+                that.saveLocalUser({ avatarUrl: avatar, nickName: nickName });
+              }
+            },
+            fail: function(err) {
+              that.setData({ logging: false });
+              console.log('后端登录请求失败:', err);
+              that.saveLocalUser({ avatarUrl: avatar, nickName: nickName });
             }
-          },
-          fail: function(err) {
-            that.setData({ logging: false });
-            console.log('wx.login失败:', err);
-            wx.showToast({ title: '登录失败，请重试', icon: 'none' });
-          }
-        });
+          });
+        } else {
+          that.setData({ logging: false });
+          wx.showToast({ title: '登录失败，请重试', icon: 'none' });
+        }
       },
       fail: function(err) {
         that.setData({ logging: false });
-        console.log('获取用户信息失败:', err);
-        if (err.errMsg && err.errMsg.indexOf('deny') >= 0) {
-          wx.showToast({ title: '您已拒绝授权，无法登录', icon: 'none' });
-        } else {
-          wx.showToast({ title: '获取用户信息失败', icon: 'none' });
-        }
+        console.log('wx.login失败:', err);
+        wx.showToast({ title: '登录失败，请重试', icon: 'none' });
       }
     });
   },

@@ -19,6 +19,7 @@ import java.util.Optional;
 public class FeatureFlagApiController {
 
     public static final String KEY_AI_TRYON = "feature_ai_tryon";
+    public static final String KEY_CUSTOMER_MULTIMEDIA = "feature_customer_multimedia";
 
     private final StoreConfigRepository configRepo;
 
@@ -30,6 +31,7 @@ public class FeatureFlagApiController {
     public Map<String, Object> flags(@RequestParam(defaultValue = "1") Long storeId) {
         Map<String, Object> flags = new HashMap<>();
         flags.put("aiTryon", readBool(storeId, KEY_AI_TRYON, false));
+        flags.put("customerMultimedia", readBool(storeId, KEY_CUSTOMER_MULTIMEDIA, false));
 
         Map<String, Object> resp = new HashMap<>();
         resp.put("success", true);

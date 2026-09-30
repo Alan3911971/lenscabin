@@ -1,6 +1,11 @@
 package com.lenscabin.api.controller;
 
 import com.lenscabin.api.service.WechatMiniProgramService;
+import com.lenscabin.common.entity.MemberWallet;
+import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.repository.MemberWalletRepository;
+import com.lenscabin.common.repository.StoreMemberRepository;
+import java.math.BigDecimal;
 import com.lenscabin.api.service.WechatMpService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -19,11 +24,17 @@ public class ApiWechatController {
 
     private final WechatMiniProgramService miniProgramService;
     private final WechatMpService mpService;
+    private final StoreMemberRepository storeMemberRepo;
+    private final MemberWalletRepository memberWalletRepo;
 
     public ApiWechatController(WechatMiniProgramService miniProgramService,
-                               WechatMpService mpService) {
+                               WechatMpService mpService,
+                               StoreMemberRepository storeMemberRepo,
+                               MemberWalletRepository memberWalletRepo) {
         this.miniProgramService = miniProgramService;
         this.mpService = mpService;
+        this.storeMemberRepo = storeMemberRepo;
+        this.memberWalletRepo = memberWalletRepo;
     }
 
     /**
@@ -79,6 +90,38 @@ public class ApiWechatController {
         return ResponseEntity.badRequest().body(result);
     }
 
+    /**
+     * 小程序会员钱包与积分
+     * GET /api/v1/wechat/wallet?openid=xxx&storeId=1
+     */
+    @GetMapping("/wallet")
+    public ResponseEntity<Map<String, Object>> wallet(@RequestParam String openid,
+                                                       @RequestParam(value = "storeId", defaultValue = "1") Long storeId) {
+        Map<String, Object> r = new HashMap<>();
+        if (openid == null || openid.isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "error", "openid 不能为空"));
+        }
+        StoreMember member = storeMemberRepo.findByStoreIdAndWechatOpenid(storeId, openid).orElse(null);
+        if (member == null) {
+            r.put("success", true);
+            r.put("exists", false);
+            r.put("cashBalance", BigDecimal.ZERO);
+            r.put("bonusBalance", BigDecimal.ZERO);
+            r.put("frozenBalance", BigDecimal.ZERO);
+            r.put("totalBalance", BigDecimal.ZERO);
+            r.put("points", 0);
+            return ResponseEntity.ok(r);
+        }
+        MemberWallet wallet = memberWalletRepo.findByMemberIdAndStoreId(member.getId(), storeId).orElse(null);
+        r.put("success", true);
+        r.put("exists", true);
+        r.put("cashBalance", wallet != null ? wallet.getCashBalance() : BigDecimal.ZERO);
+        r.put("bonusBalance", wallet != null ? wallet.getBonusBalance() : BigDecimal.ZERO);
+        r.put("frozenBalance", wallet != null ? wallet.getFrozenBalance() : BigDecimal.ZERO);
+        r.put("totalBalance", wallet != null ? wallet.getTotalBalance() : BigDecimal.ZERO);
+        r.put("points", member.getPoints() != null ? member.getPoints() : 0);
+        return ResponseEntity.ok(r);
+    }
     /**
      * 小程序头像上传
      * POST /api/v1/wechat/avatar-upload (multipart/form-data)
