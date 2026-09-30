@@ -104,6 +104,36 @@ public class WechatApiClient {
         return httpPostBytes(WECHAT_API_BASE + path + "?access_token=" + urlEncode(token), jsonBody);
     }
 
+    /**
+     * 小程序登录 code 换取 openid（jscode2session）
+     * 使用 lc_store_wechat_config 中的小程序 appId/secret；失败返回 null
+     */
+    public String code2Openid(Long storeId, String code) {
+        if (storeId == null || isEmpty(code)) return null;
+        StoreWechatConfig cfg = findConfig(storeId);
+        if (cfg == null || isEmpty(cfg.getMiniAppId()) || isEmpty(cfg.getMiniAppSecret())) {
+            log.warn("[WechatApiClient] 门店 {} 小程序未配置 appId/secret，无法换取 openid", storeId);
+            return null;
+        }
+        String url = "https://api.weixin.qq.com/sns/jscode2session?appid=" + urlEncode(cfg.getMiniAppId())
+                + "&secret=" + urlEncode(cfg.getMiniAppSecret())
+                + "&js_code=" + urlEncode(code)
+                + "&grant_type=authorization_code";
+        String resp = httpGet(url);
+        if (resp == null || resp.contains("errcode")) {
+            log.error("[WechatApiClient] code2Openid 失败 storeId={}: {}", storeId, resp);
+            return null;
+        }
+        try {
+            var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree(resp);
+            String openid = json.path("openid").asText("");
+            return openid.isEmpty() ? null : openid;
+        } catch (Exception e) {
+            log.error("[WechatApiClient] 解析 jscode2session 失败 storeId={}: {}", storeId, e.getMessage());
+            return null;
+        }
+    }
+
     // ====== Token 刷新 ======
 
     private synchronized String refreshMpToken(Long storeId) {

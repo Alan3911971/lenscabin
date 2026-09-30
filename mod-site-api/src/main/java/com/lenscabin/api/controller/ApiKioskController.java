@@ -132,14 +132,26 @@ public class ApiKioskController {
 
     /**
      * 小程序端确认登录
-     * 请求: {"openid":"...", "userId":123, "nickname":"...", "avatar":"..."}
-     * 响应: {"success":true, "status":"CONFIRMED"} | {"success":false, "error":"会话不存在或已过期"}
+     * 请求: {"code":"wx.login 的 code", "openid":"可选，传入则优先使用", "userId":123, "nickname":"...", "avatar":"..."}
+     * 响应: {"success":true, "status":"CONFIRMED", "userToken":"...", "user":{nickname, avatar}} | {"success":false, "error":"..."}
      */
     @PostMapping("/{id}/confirm")
     public ResponseEntity<Map<String, Object>> confirm(@PathVariable String id,
                                                        @RequestBody Map<String, Object> body) {
         Map<String, Object> r = new LinkedHashMap<>();
         String openid = body.get("openid") != null ? String.valueOf(body.get("openid")) : null;
+        String code = body.get("code") != null ? String.valueOf(body.get("code")) : null;
+
+        // 未显式传 openid 时，用小程序 wx.login 的 code 换取 openid
+        if ((openid == null || openid.isBlank()) && code != null && !code.isBlank()) {
+            openid = wechatApiClient.code2Openid(kioskSessionService.getStoreId(id), code);
+            if (openid == null) {
+                r.put("success", false);
+                r.put("error", "登录凭证校验失败，请重试");
+                return ResponseEntity.ok(r);
+            }
+        }
+
         Long userId = null;
         if (body.get("userId") != null) {
             try {
@@ -160,6 +172,13 @@ public class ApiKioskController {
                 AuditLogger.Result.SUCCESS, null, "user", userId != null ? String.valueOf(userId) : null, null, null);
         r.put("success", true);
         r.put("status", "CONFIRMED");
+        Map<String, Object> snap = kioskSessionService.getSnapshot(id);
+        if (snap.get("userToken") != null) {
+            r.put("userToken", snap.get("userToken"));
+        }
+        if (snap.get("user") != null) {
+            r.put("user", snap.get("user"));
+        }
         return ResponseEntity.ok(r);
     }
 

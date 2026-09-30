@@ -29,6 +29,10 @@ Page({
       glassesType: 'myopia' // 眼镜类型默认近视镜
     },
     paramsConfirmed: false, // 参数是否已确认
+    // 试戴参数选项（默认值；后台「店铺配置-试戴参数设置」可增删改，启动时动态拉取覆盖）
+    genderOptions: [{ value: 'male', label: '男' }, { value: 'female', label: '女' }],
+    ageOptions: [{ value: 'children', label: '儿童' }, { value: 'adult', label: '成人' }, { value: 'elder', label: '老人' }],
+    typeOptions: [{ value: 'myopia', label: '近视镜' }, { value: 'sunglasses', label: '太阳镜' }, { value: 'swimming', label: '泳镜' }, { value: 'children', label: '儿童镜' }],
     // 摄像头拍照模式
     showCamera: false, // 是否显示摄像头预览
     countdown: 0, // 倒计时秒数
@@ -47,11 +51,33 @@ Page({
     return true;
   },
 
+  // ─── 拉取后台试戴参数配置（性别/年龄段/眼镜类型，三端共用） ───
+  loadTryonOptions: function() {
+    var that = this;
+    var app = getApp();
+    wx.request({
+      url: app.globalData.apiBase + '/store/tryon-options?storeId=1',
+      method: 'GET',
+      success: function(res) {
+        var data = res.data;
+        if (!data || !data.success || !data.data) return;
+        var d = data.data;
+        var patch = {};
+        if (d.gender && d.gender.length) patch.genderOptions = d.gender;
+        if (d.age && d.age.length) patch.ageOptions = d.age;
+        if (d.type && d.type.length) patch.typeOptions = d.type;
+        if (Object.keys(patch).length) that.setData(patch);
+      }
+    });
+  },
+
   // ─── onLoad - 处理从商品详情页跳转过来的直接试戴 ───
   onLoad: function(options) {
     console.log('AI试戴页面加载，参数:', JSON.stringify(options));
     // 功能开关：关闭态直接拦截
     if (!this.guardTryon()) return;
+    // 拉取后台试戴参数配置（性别/年龄段/眼镜类型）
+    this.loadTryonOptions();
     // 必须微信授权登录
     var token = wx.getStorageSync('token');
     var userInfo = wx.getStorageSync('userInfo');
@@ -206,13 +232,16 @@ Page({
   analyzeFace: function(photoBase64) {
     var that = this;
     
-    // 直接试戴模式：跳过推荐，直接试戴指定商品
+    // 直接试戴模式：先试戴指定商品，同时填充推荐列表供继续试戴
     if (this.data.directTryon && this.data.productId) {
       console.log('直接试戴模式，商品ID：' + this.data.productId);
+      var defaultFrames = this.getDefaultFrames();
       this.setData({
         analyzing: false,
         photoBase64: photoBase64,
         selectedFrame: this.data.productId,
+        frames: defaultFrames,
+        recommendationCount: defaultFrames.length,
         faceResult: { faceShape: 'direct', faceName: '直接试戴', advice: '正在为您试戴指定商品', confidence: 100 }
       });
       // 自动提交试戴

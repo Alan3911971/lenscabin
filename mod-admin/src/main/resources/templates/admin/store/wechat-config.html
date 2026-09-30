@@ -17,7 +17,7 @@
                             <form th:action="@{/admin/store/wechat/save}" method="post">
                                 <div class="mb-3">
                                     <label class="form-label">选择门店</label>
-                                    <select name="storeId" class="form-select">
+                                    <select name="storeId" class="form-select" id="storeSelect" onchange="location.href='/admin/store/wechat?storeId='+this.value">
                                         <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}"
                                             th:selected="${s.id == config.storeId}">门店</option>
                                     </select>
@@ -34,6 +34,14 @@
                                     <div class="col-md-6"><label class="form-label">小程序Secret</label><input type="text" name="miniAppSecret" class="form-control" th:value="${config.miniAppSecret}"></div>
                                     <div class="col-md-6"><label class="form-label">小程序名称</label><input type="text" name="miniAppName" class="form-control" th:value="${config.miniAppName}"></div>
                                 </div>
+                                <h6 class="mb-3 border-bottom pb-2"><i class="fas fa-video text-danger me-2"></i>抖音小程序配置</h6>
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-6"><label class="form-label">抖音AppID</label><input type="text" name="douyinAppId" class="form-control" th:value="${config.douyinAppId}" placeholder="tt4b7c3dc1d5044bf901"></div>
+                                    <div class="col-md-6"><label class="form-label">抖音AppSecret</label><input type="text" name="douyinAppSecret" class="form-control" th:value="${config.douyinAppSecret}"></div>
+                                    <div class="col-md-6"><label class="form-label">抖音小程序名称</label><input type="text" name="douyinAppName" class="form-control" th:value="${config.douyinAppName}" placeholder="试镜舱"></div>
+                                    <div class="col-md-6"><label class="form-label">体验版二维码</label><input type="text" name="douyinAppQrcode" class="form-control" th:value="${config.douyinAppQrcode}" placeholder="https://..."></div>
+                                    <div class="col-md-12"><label class="form-label">服务器域名（JSON）</label><input type="text" name="douyinServerDomain" class="form-control" th:value="${config.douyinServerDomain}" placeholder='{"request":"https://lenscabin.com"}"></div>
+                                </div>
                                 <h6 class="mb-3 border-bottom pb-2"><i class="fas fa-envelope me-2"></i>模板消息/自动回复</h6>
                                 <div class="mb-3">
                                     <label class="form-label">模板消息配置（JSON）</label>
@@ -47,11 +55,92 @@
                             </form>
                         </div>
                     </div>
+
+                    <!-- ⚙️ 试戴参数设置（网站/小程序/App 三端试戴参数弹窗共用） -->
+                    <div class="card border-0 shadow-sm mt-3">
+                        <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-glasses me-2"></i>试戴参数设置</h6></div>
+                        <div class="card-body">
+                            <p class="text-muted small mb-3">配置「选择试戴参数」弹窗中的性别 / 年龄段 / 眼镜类型选项，网站、小程序、App(kiosk) 三端实时生效。未配置时使用默认选项。</p>
+                            <form th:action="@{/admin/store/tryon-options/save}" method="post">
+                                <input type="hidden" name="storeId" id="tryonStoreId">
+                                <input type="hidden" name="optionsJson" id="optionsJson">
+                                <div class="row g-4">
+                                    <div class="col-md-4">
+                                        <h6 class="fw-bold mb-2">性别</h6>
+                                        <div id="genderRows"></div>
+                                        <button type="button" class="btn btn-sm btn-outline-primary mt-2" onclick="addRow('gender','男','male')"><i class="fas fa-plus me-1"></i>添加选项</button>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <h6 class="fw-bold mb-2">年龄段</h6>
+                                        <div id="ageRows"></div>
+                                        <button type="button" class="btn btn-sm btn-outline-primary mt-2" onclick="addRow('age','成人','adult')"><i class="fas fa-plus me-1"></i>添加选项</button>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <h6 class="fw-bold mb-2">眼镜类型</h6>
+                                        <div id="typeRows"></div>
+                                        <button type="button" class="btn btn-sm btn-outline-primary mt-2" onclick="addRow('type','太阳镜','sunglasses')"><i class="fas fa-plus me-1"></i>添加选项</button>
+                                    </div>
+                                </div>
+                                <div class="mt-3">
+                                    <button type="submit" class="btn btn-primary" onclick="collectOptions()"><i class="fas fa-save me-1"></i>保存试戴参数</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
 <div th:replace="~{admin/layout :: scripts}"></div>
+<script th:inline="javascript">
+    /* 试戴参数可视化编辑：性别/年龄段/眼镜类型 增删改 */
+    var TRYON_DEFAULT = {
+        gender:[{value:'male',label:'男'},{value:'female',label:'女'}],
+        age:[{value:'children',label:'儿童'},{value:'adult',label:'成人'},{value:'elder',label:'老人'}],
+        type:[{value:'myopia',label:'近视镜'},{value:'sunglasses',label:'太阳镜'},{value:'swimming',label:'泳镜'},{value:'children',label:'儿童镜'}]
+    };
+    var TRYON_CURRENT = /*[[${tryonOptionsJson}]]*/ null;
+    try { TRYON_CURRENT = TRYON_CURRENT ? JSON.parse(TRYON_CURRENT) : null; } catch(e){ TRYON_CURRENT = null; }
+    var GROUPS = ['gender','age','type'];
+    function initOptions(){
+        GROUPS.forEach(function(g){
+            var list = (TRYON_CURRENT && TRYON_CURRENT[g]) || TRYON_DEFAULT[g];
+            var box = document.getElementById(g + 'Rows');
+            box.innerHTML = '';
+            list.forEach(function(o){ appendRowHtml(g, box, o.label||'', o.value||''); });
+        });
+    }
+    function rowHtml(g, label, value){
+        return '<div class="input-group input-group-sm mb-2">' +
+            '<input type="text" class="form-control opt-label" placeholder="显示名" value="' + esc(label) + '">' +
+            '<input type="text" class="form-control opt-value" placeholder="值" value="' + esc(value) + '" style="max-width:110px">' +
+            '<button type="button" class="btn btn-outline-danger" onclick="this.closest(\'.input-group\').remove()"><i class="fas fa-trash"></i></button>' +
+            '</div>';
+    }
+    function appendRowHtml(g, box, label, value){ box.insertAdjacentHTML('beforeend', rowHtml(g, label, value)); }
+    function addRow(g, label, value){
+        var box = document.getElementById(g + 'Rows');
+        appendRowHtml(g, box, label, value);
+    }
+    function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+    function collectOptions(){
+        // 门店取顶部下拉框当前值
+        var sel = document.getElementById('storeSelect');
+        document.getElementById('tryonStoreId').value = sel ? sel.value : '1';
+        var out = {};
+        GROUPS.forEach(function(g){
+            out[g] = [];
+            document.querySelectorAll('#' + g + 'Rows .input-group').forEach(function(row){
+                var label = row.querySelector('.opt-label').value.trim();
+                var value = row.querySelector('.opt-value').value.trim();
+                if(!label && !value) return;
+                out[g].push({value: value || label, label: label || value});
+            });
+        });
+        document.getElementById('optionsJson').value = JSON.stringify(out);
+    }
+    initOptions();
+</script>
 </body>
 </html>

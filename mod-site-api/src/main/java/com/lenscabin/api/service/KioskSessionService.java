@@ -43,16 +43,16 @@ public class KioskSessionService {
         cleaner.scheduleWithFixedDelay(this::cleanup, 60, 60, TimeUnit.SECONDS);
     }
 
-    /** 创建会话（WAITING），返回 sessionId */
+    /** 创建会话（WAITING），返回短 sessionId（16 位，满足小程序码 scene≤32 字符限制："kiosk:"+16=22 字符） */
     public String createSession(Long storeId) {
-        String id = UUID.randomUUID().toString().replace("-", "");
+        String id = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         sessions.put(id, new Entry(storeId, "WAITING", null, null, null, null, System.currentTimeMillis()));
         return id;
     }
 
     /**
      * 获取会话快照；不存在或已过期返回 EXPIRED
-     * 返回结构: {status: WAITING|CONFIRMED|EXPIRED, user?: {nickname, avatar}}
+     * 返回结构: {status: WAITING|CONFIRMED|EXPIRED, user?: {nickname, avatar}, userToken?: string}
      */
     public Map<String, Object> getSnapshot(String id) {
         Entry e = sessions.get(id);
@@ -68,12 +68,25 @@ public class KioskSessionService {
             user.put("nickname", e.nickname);
             user.put("avatar", e.avatar);
             r.put("user", user);
+            r.put("userToken", e.userToken);
         }
         return r;
     }
 
+    /** 获取会话所属门店；会话不存在或已过期返回 null */
+    public Long getStoreId(String id) {
+        Entry e = sessions.get(id);
+        if (e == null) return null;
+        if (System.currentTimeMillis() - e.createdAt > EXPIRE_MS) {
+            sessions.remove(id);
+            return null;
+        }
+        return e.storeId;
+    }
+
     /**
      * 小程序端确认登录；成功返回 true，会话不存在/已过期返回 false
+     * 确认时自动生成用户 token（userToken），试戴机页面登录态使用
      */
     public boolean confirm(String id, String openid, Long userId, String nickname, String avatar) {
         Entry e = sessions.get(id);
@@ -87,6 +100,9 @@ public class KioskSessionService {
         e.userId = userId;
         e.nickname = nickname;
         e.avatar = avatar;
+        if (e.userToken == null) {
+            e.userToken = UUID.randomUUID().toString().replace("-", "");
+        }
         return true;
     }
 
@@ -117,6 +133,7 @@ public class KioskSessionService {
         volatile Long userId;
         volatile String nickname;
         volatile String avatar;
+        volatile String userToken;
         final long createdAt;
 
         Entry(Long storeId, String status, String openid, Long userId,
