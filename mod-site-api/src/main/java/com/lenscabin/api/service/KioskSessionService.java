@@ -1,9 +1,12 @@
 package com.lenscabin.api.service;
 
+import com.lenscabin.common.entity.User;
+import com.lenscabin.common.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -33,13 +36,16 @@ public class KioskSessionService {
 
     private final Map<String, Entry> sessions = new ConcurrentHashMap<>();
 
+    private final UserRepository customerRepo;
+
     private final ScheduledExecutorService cleaner = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "kiosk-session-cleaner");
         t.setDaemon(true);
         return t;
     });
 
-    public KioskSessionService() {
+    public KioskSessionService(UserRepository customerRepo) {
+        this.customerRepo = customerRepo;
         cleaner.scheduleWithFixedDelay(this::cleanup, 60, 60, TimeUnit.SECONDS);
     }
 
@@ -65,6 +71,7 @@ public class KioskSessionService {
         r.put("status", e.status);
         if ("CONFIRMED".equals(e.status)) {
             Map<String, Object> user = new LinkedHashMap<>();
+            user.put("id", e.userId);
             user.put("nickname", e.nickname);
             user.put("avatar", e.avatar);
             r.put("user", user);
@@ -97,9 +104,39 @@ public class KioskSessionService {
         }
         e.status = "CONFIRMED";
         e.openid = openid;
-        e.userId = userId;
         e.nickname = nickname;
         e.avatar = avatar;
+        // 按 openid 查找/创建会员，保证试戴记录能关联到顾客身份（与小程序 mini-login 同一数据源）
+        if (openid != null && !openid.isBlank()) {
+            try {
+                User u = customerRepo.findByOpenid(openid).orElse(null);
+                if (u == null) {
+                    u = new User();
+                    u.setOpenid(openid);
+                    u.setRole("CUSTOMER");
+                    u.setStatus("ACTIVE");
+                    u.setPassword("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy");
+                    u.setSiteId(e.storeId);
+                    u.setNickname(nickname);
+                    u.setAvatar(avatar);
+                    u.setLastVisitAt(LocalDateTime.now());
+                    u.setCreatedAt(LocalDateTime.now());
+                    u = customerRepo.save(u);
+                } else {
+                    if (nickname != null && !nickname.isBlank()) u.setNickname(nickname);
+                    if (avatar != null && !avatar.isBlank()) u.setAvatar(avatar);
+                    u.setLastVisitAt(LocalDateTime.now());
+                    if (u.getSiteId() == null) u.setSiteId(e.storeId);
+                    customerRepo.save(u);
+                }
+                e.userId = u.getId();
+            } catch (Exception ex) {
+                log.warn("[KioskSession] 按openid同步用户失败，回退客户端userId: {}", ex.getMessage());
+                e.userId = userId;
+            }
+        } else {
+            e.userId = userId;
+        }
         if (e.userToken == null) {
             e.userToken = UUID.randomUUID().toString().replace("-", "");
         }

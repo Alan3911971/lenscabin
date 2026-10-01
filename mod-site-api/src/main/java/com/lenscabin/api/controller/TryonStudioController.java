@@ -277,6 +277,7 @@ public class TryonStudioController {
             } else {
                 Long siteId = TenantFilter.getCurrentSiteId();
                 if (siteId != null) rec.setStoreId(siteId);
+                else rec.setStoreId(1L); // 试戴机/匿名调用兜底到门店1
             }
             rec.setDurationSec(20);
             rec.setCreatedAt(java.time.LocalDateTime.now());
