@@ -2511,9 +2511,19 @@ function kioskInit(){
   var lb=document.createElement('div');lb.id='kioskLogoutBtn';lb.textContent='\u9000\u51fa\u767b\u5f55';
   lb.onclick=function(){ kioskLogout(false); };
   document.body.appendChild(lb);
-  // 闲置自动退出：主界面5分钟无操作自动回到扫码登录页，有操作即重新计时
+  // 闲置自动退出：主界面 N 分钟无操作自动回到扫码登录页，有操作即重新计时
+  // 时长由后台「店铺配置-试戴机空闲自动退出设置」控制，未配置/拉取失败默认 5 分钟
   window.__kioskIdleMs=5*60*1000;
   window.__kioskIdleTimer=null;
+  try{
+    fetch('/api/v1/store/kiosk-config?storeId='+(new URLSearchParams(location.search).get('storeId')||localStorage.getItem('tryon_storeId')||1),{cache:'no-store'})
+      .then(function(r){return r.json()})
+      .then(function(d){
+        if(d&&d.success&&d.data&&typeof d.data.idleMinutes==='number'&&d.data.idleMinutes>=1){
+          window.__kioskIdleMs=d.data.idleMinutes*60*1000;
+        }
+      }).catch(function(){});
+  }catch(e){}
   window.kioskResetIdle=function(){
     if(window.__kioskIdleTimer)clearTimeout(window.__kioskIdleTimer);
     window.__kioskIdleTimer=setTimeout(function(){

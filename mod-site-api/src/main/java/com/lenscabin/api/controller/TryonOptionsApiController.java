@@ -19,6 +19,9 @@ import java.util.*;
 public class TryonOptionsApiController {
 
     public static final String KEY_TRYON_OPTIONS = "tryon_options";
+    /** 试戴机空闲自动退出时长（分钟），lc_store_config key=kiosk_idle_minutes，缺省 5 分钟 */
+    public static final String KEY_KIOSK_IDLE_MINUTES = "kiosk_idle_minutes";
+    public static final int DEFAULT_KIOSK_IDLE_MINUTES = 5;
 
     private final StoreConfigRepository configRepo;
     private final ObjectMapper om = new ObjectMapper();
@@ -34,6 +37,32 @@ public class TryonOptionsApiController {
         resp.put("storeId", storeId);
         resp.put("data", readOptions(storeId));
         return resp;
+    }
+
+    /** 试戴机(kiosk)运行配置：空闲自动退出分钟数（后台店铺配置可改，默认5） */
+    @GetMapping("/kiosk-config")
+    public Map<String, Object> kioskConfig(@RequestParam(defaultValue = "1") Long storeId) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("idleMinutes", readKioskIdleMinutes(storeId));
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("success", true);
+        resp.put("storeId", storeId);
+        resp.put("data", data);
+        return resp;
+    }
+
+    /** 读取空闲自动退出分钟数：配置非法/缺失时返回默认 5 */
+    public int readKioskIdleMinutes(Long storeId) {
+        Optional<StoreConfig> c = configRepo.findByStoreIdAndConfigKey(storeId, KEY_KIOSK_IDLE_MINUTES);
+        if (c.isPresent() && c.get().getConfigValue() != null && !c.get().getConfigValue().isBlank()) {
+            try {
+                int m = Integer.parseInt(c.get().getConfigValue().trim());
+                if (m >= 1 && m <= 120) return m;
+            } catch (Exception ignored) {
+                // 非法配置回落默认
+            }
+        }
+        return DEFAULT_KIOSK_IDLE_MINUTES;
     }
 
     private Map<String, Object> readOptions(Long storeId) {

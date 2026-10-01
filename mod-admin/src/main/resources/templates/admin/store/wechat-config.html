@@ -87,6 +87,27 @@
                             </form>
                         </div>
                     </div>
+
+                    <!-- ⏱️ 试戴机空闲自动退出设置（kiosk 闲置分钟数） -->
+                    <div class="card border-0 shadow-sm mt-3">
+                        <div class="card-header bg-white py-3"><h6 class="mb-0 fw-bold"><i class="fas fa-clock me-2"></i>试戴机空闲自动退出设置</h6></div>
+                        <div class="card-body">
+                            <p class="text-muted small mb-3">iPad 试戴机主界面无人操作达到设定时长后，自动退出登录回到扫码页；顾客任意操作都会重新计时。默认 5 分钟。</p>
+                            <form th:action="@{/admin/store/wechat/kiosk-idle/save}" method="post">
+                                <input type="hidden" name="storeId" id="kioskIdleStoreId">
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-auto">
+                                        <input type="number" class="form-control" name="idleMinutes" id="kioskIdleMinutes"
+                                               min="1" max="120" value="0" required>
+                                    </div>
+                                    <div class="col-auto"><span class="text-muted">分钟</span></div>
+                                    <div class="col-auto">
+                                        <button type="submit" class="btn btn-primary" onclick="setKioskStoreId()"><i class="fas fa-save me-1"></i>保存</button>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -102,6 +123,11 @@
     };
     var TRYON_CURRENT = /*[[${tryonOptionsJson}]]*/ null;
     try { TRYON_CURRENT = TRYON_CURRENT ? JSON.parse(TRYON_CURRENT) : null; } catch(e){ TRYON_CURRENT = null; }
+    /* 试戴机空闲分钟数：默认5 */
+    var KIOSK_IDLE_MINUTES = /*[[${kioskIdleMinutes}]]*/ 5;
+    if (document.getElementById('kioskIdleMinutes')) {
+        document.getElementById('kioskIdleMinutes').value = KIOSK_IDLE_MINUTES || 5;
+    }
     var GROUPS = ['gender','age','type'];
     function initOptions(){
         GROUPS.forEach(function(g){
@@ -124,6 +150,10 @@
         appendRowHtml(g, box, label, value);
     }
     function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+    function setKioskStoreId(){
+        var sel = document.getElementById('storeSelect');
+        document.getElementById('kioskIdleStoreId').value = sel ? sel.value : '1';
+    }
     function collectOptions(){
         // 门店取顶部下拉框当前值
         var sel = document.getElementById('storeSelect');

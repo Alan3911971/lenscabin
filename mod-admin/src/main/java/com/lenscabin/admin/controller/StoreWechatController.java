@@ -18,6 +18,9 @@ import java.util.Optional;
 public class StoreWechatController {
 
     public static final String KEY_TRYON_OPTIONS = "tryon_options";
+    /** 试戴机空闲自动退出时长（分钟） */
+    public static final String KEY_KIOSK_IDLE_MINUTES = "kiosk_idle_minutes";
+    public static final int DEFAULT_KIOSK_IDLE_MINUTES = 5;
 
     private final StoreWechatConfigRepository wechatRepo;
     private final StoreRepository storeRepository;
@@ -38,8 +41,46 @@ public class StoreWechatController {
         model.addAttribute("config", config);
         model.addAttribute("stores", storeRepository.findAll());
         model.addAttribute("tryonOptionsJson", readTryonOptions(storeId));
+        model.addAttribute("kioskIdleMinutes", readKioskIdleMinutes(storeId));
         model.addAttribute("pageTitle", "微信配置");
         return "admin/store/wechat-config";
+    }
+
+    /** 试戴机空闲自动退出分钟数：读取（非法/缺失返回默认5） */
+    private int readKioskIdleMinutes(Long storeId) {
+        Optional<StoreConfig> c = storeConfigRepo.findByStoreIdAndConfigKey(storeId, KEY_KIOSK_IDLE_MINUTES);
+        if (c.isPresent() && c.get().getConfigValue() != null && !c.get().getConfigValue().isBlank()) {
+            try {
+                int m = Integer.parseInt(c.get().getConfigValue().trim());
+                if (m >= 1 && m <= 120) return m;
+            } catch (Exception ignored) {
+                // 非法配置回落默认
+            }
+        }
+        return DEFAULT_KIOSK_IDLE_MINUTES;
+    }
+
+    /** 试戴机空闲自动退出分钟数：保存（1-120分钟） */
+    @PostMapping("/kiosk-idle/save")
+    public String saveKioskIdle(@RequestParam Long storeId,
+                                @RequestParam int idleMinutes,
+                                RedirectAttributes ra) {
+        if (idleMinutes < 1 || idleMinutes > 120) {
+            ra.addFlashAttribute("error", "空闲分钟数需在 1-120 之间");
+            return "redirect:/admin/store/wechat?storeId=" + storeId;
+        }
+        StoreConfig cfg = storeConfigRepo.findByStoreIdAndConfigKey(storeId, KEY_KIOSK_IDLE_MINUTES)
+                .orElseGet(() -> {
+                    StoreConfig n = new StoreConfig();
+                    n.setStoreId(storeId);
+                    n.setConfigKey(KEY_KIOSK_IDLE_MINUTES);
+                    n.setDescription("试戴机空闲自动退出时长(分钟)");
+                    return n;
+                });
+        cfg.setConfigValue(String.valueOf(idleMinutes));
+        storeConfigRepo.save(cfg);
+        ra.addFlashAttribute("success", "试戴机空闲设置保存成功");
+        return "redirect:/admin/store/wechat?storeId=" + storeId;
     }
 
     /** 试戴参数配置：读取（未配置返回空，前端展示默认值） */
