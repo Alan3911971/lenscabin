@@ -64,11 +64,11 @@ Page({
               if (d.userToken) {
                 wx.setStorageSync('kiosk_userToken', d.userToken);
               }
-              that.setData({ status: 'success', msg: '授权成功' });
-              // 授权成功后返回小程序首页（试戴机端已同步进入试戴）
+              that.setData({ status: 'success', msg: '扫码授权成功' });
+              // 授权成功后：自动登录小程序并返回首页（试戴机端已同步进入试戴）
               setTimeout(function () {
-                wx.reLaunch({ url: '/pages/index/index' });
-              }, 1500);
+                that.autoLoginAndHome(nickname, avatar);
+              }, 800);
             } else {
               that.setData({ status: 'error', msg: d.error || '授权失败' });
             }
@@ -80,6 +80,50 @@ Page({
       },
       fail: function() {
         that.setData({ status: 'error', msg: '微信授权失败，请重试' });
+      }
+    });
+  },
+
+  // 静默登录小程序（wx.login 新 code 调 wechat/mini-login，自动查/建用户）并返回首页
+  autoLoginAndHome: function(nickname, avatar) {
+    var that = this;
+    wx.login({
+      success: function(lr) {
+        if (!lr.code) {
+          wx.reLaunch({ url: '/pages/index/index' });
+          return;
+        }
+        wx.request({
+          url: app.globalData.apiBase + '/wechat/mini-login',
+          method: 'POST',
+          data: {
+            code: lr.code,
+            storeId: app.globalData.storeId || 1,
+            avatar: avatar || '',
+            nickName: nickname || ''
+          },
+          success: function(r2) {
+            var d2 = r2.data || {};
+            if (d2.success) {
+              var user = d2.user || { nickname: '微信用户' };
+              app.globalData.userInfo = user;
+              app.globalData.userId = d2.userId;
+              app.globalData.openid = d2.openid || null;
+              app.globalData.token = 'site_' + d2.userId + '_' + Date.now();
+              wx.setStorageSync('userInfo', user);
+              wx.setStorageSync('userId', d2.userId);
+              wx.setStorageSync('token', app.globalData.token);
+              if (d2.openid) wx.setStorageSync('openid', d2.openid);
+            }
+            wx.reLaunch({ url: '/pages/index/index' });
+          },
+          fail: function() {
+            wx.reLaunch({ url: '/pages/index/index' });
+          }
+        });
+      },
+      fail: function() {
+        wx.reLaunch({ url: '/pages/index/index' });
       }
     });
   },
