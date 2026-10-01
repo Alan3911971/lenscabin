@@ -65,6 +65,10 @@ Page({
                 wx.setStorageSync('kiosk_userToken', d.userToken);
               }
               that.setData({ status: 'success', msg: '授权成功' });
+              // 授权成功后返回小程序首页（试戴机端已同步进入试戴）
+              setTimeout(function () {
+                wx.reLaunch({ url: '/pages/index/index' });
+              }, 1500);
             } else {
               that.setData({ status: 'error', msg: d.error || '授权失败' });
             }
