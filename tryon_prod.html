@@ -2509,13 +2509,38 @@ function kioskInit(){
   if(location.search.indexOf('kiosk')<0)return;
   // 退出登录按钮：清除本地登录态并回到登录页
   var lb=document.createElement('div');lb.id='kioskLogoutBtn';lb.textContent='\u9000\u51fa\u767b\u5f55';
-  lb.onclick=function(){
-    localStorage.removeItem('lenscabin_user');
-    localStorage.removeItem('lenscabin_token');
-    showLoginOverlay();
-  };
+  lb.onclick=function(){ kioskLogout(false); };
   document.body.appendChild(lb);
+  // 闲置自动退出：主界面5分钟无操作自动回到扫码登录页，有操作即重新计时
+  window.__kioskIdleMs=5*60*1000;
+  window.__kioskIdleTimer=null;
+  window.kioskResetIdle=function(){
+    if(window.__kioskIdleTimer)clearTimeout(window.__kioskIdleTimer);
+    window.__kioskIdleTimer=setTimeout(function(){
+      var u=null;try{u=JSON.parse(localStorage.getItem('lenscabin_user')||'{}')}catch(e){}
+      if(!u||!(u.id||u.userId||u.phone)){return;}
+      kioskLogout(true);
+    },window.__kioskIdleMs);
+  };
+  window.kioskStopIdle=function(){
+    if(window.__kioskIdleTimer)clearTimeout(window.__kioskIdleTimer);
+    window.__kioskIdleTimer=null;
+  };
+  ['click','touchstart','touchmove','keydown','mousemove','scroll','wheel'].forEach(function(ev){
+    document.addEventListener(ev,function(){
+      if(window.__kioskIdleTimer)window.kioskResetIdle();
+    },{passive:true});
+  });
   loadAllProducts();
+}
+// kiosk 退出登录：idle=true 表示闲置自动退出
+function kioskLogout(idle){
+  localStorage.removeItem('lenscabin_user');
+  localStorage.removeItem('lenscabin_token');
+  if(idle){
+    try{showStatus('ok','\u23f1 \u957f\u65f6\u95f4\u672a\u64cd\u4f5c\uff0c\u5df2\u81ea\u52a8\u9000\u51fa\u767b\u5f55');setTimeout(hideStatus,3000);}catch(e){}
+  }
+  showLoginOverlay();
 }
 function kioskMergeGroups(gs){
   if(!__allProducts.length)return gs;
@@ -3278,6 +3303,8 @@ function hideLoginOverlay(){
   if (loginPollTimer) {
     clearInterval(loginPollTimer);
   }
+  // 进入主界面后启动闲置计时（kiosk 5分钟无操作自动退出）
+  if (window.kioskResetIdle) window.kioskResetIdle();
 }
 
 // 显示登录引导页（退出登录/未登录时调用）
@@ -3291,6 +3318,8 @@ function showLoginOverlay(){
   var ui = $('loginUserInfo'); if (ui) ui.classList.remove('show');
   // 重置屏保空闲计时
   if (typeof resetLoginIdleTimer === 'function') resetLoginIdleTimer();
+  // 回到登录页后停止 kiosk 主界面闲置计时
+  if (window.kioskStopIdle) window.kioskStopIdle();
   // 切换到扫码登录面板并生成新登录码
   if (typeof switchLoginTab === 'function') switchLoginTab('qrcode');
   else if (typeof generateLoginToken === 'function') generateLoginToken();
