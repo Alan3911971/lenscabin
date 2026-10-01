@@ -5,3 +5,20 @@
 解决：带 ?v=fix20261001 参数重新导航 → 修复生效（canvas=280px）。
 结论：生产验证必须 cache-bust；用户浏览器旧 tab 需强制刷新。
 
+=== 2026-10-01 踩坑：页面不全屏（body display:flex 收缩子元素） ===
+现象：生产 monitor 内容 div 862px/视口1456px，右侧大片空白。
+根因：merchant.css 全局 body{display:flex}，AI 页面最外层 div 作为 flex 子项按内容固有宽度收缩（6 页 53%~80%）。
+解决：最外层 div 样式前缀加 flex:1 强制撑满。验证：6 页 outerW=1456px=100%。
+教训：新增页面若外层 div 无 flex:1，在 body flex 布局下必然收缩；新建模板时必须带 flex:1。
+
+=== 2026-10-01 踩坑：ssh 会话 cp 大文件被截断（备份损坏） ===
+现象：备份 jar 后 bak-20261001-flexfull 只有 39MB（源 96MB），cp 返回 0 但文件不完整。
+排查：再 cp 一份验证 = 39MB，确认备份文件本身损坏（ssh 会话中断导致 cp 被截断）。
+解决：rm 损坏备份 → 用更早完整备份 bak-20261001-monitor(96MB) 重建。
+教训：ssh 会话中 cp 大文件可能静默截断，备份后必须 stat -c %s 校验字节数；回滚点以多版本备份为准。
+
+=== 2026-10-01 踩坑：PowerShell 传 ssh 远程命令的引号与保留变量 ===
+现象：① awk '{print $2}' 在 PowerShell 单引号 here-string 里 $2 被剥 → OLDPID 取空 → kill usage 错误 → 新老双进程风险；② $pid 是 PowerShell 只读保留变量，赋值报错。
+解决：取 PID 与 kill 分步执行；每步后 ps + ss -tlnp 复查进程数与 8090 端口；命名避开 $pid。
+教训：远程 bash 命令通过 PowerShell 传参时，awk 引号优先用双引号包 awk 程序、$2 转义 \$2；进程操作后必须复查。
+
