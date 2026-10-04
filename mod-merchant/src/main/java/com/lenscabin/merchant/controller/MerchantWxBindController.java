@@ -65,6 +65,8 @@ public class MerchantWxBindController {
         if (storeId == null) storeId = 1L;
         List<Map<String, Object>> list = new ArrayList<>();
         for (StoreStaffWxBinding b : bindingRepo.findByStoreIdOrderByCreatedAtDesc(storeId)) {
+            // Agent 团队绑定（wx_appid=TEAM:xxx）不属于公众号绑定，不在此页展示
+            if (b.getWxAppid() != null && b.getWxAppid().startsWith("TEAM:")) continue;
             Map<String, Object> m = new HashMap<>();
             m.put("id", b.getId());
             m.put("staffId", b.getStaffId());

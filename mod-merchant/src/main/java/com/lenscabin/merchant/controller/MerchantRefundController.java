@@ -2,20 +2,25 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.StoreRefund;
 import com.lenscabin.common.entity.Order;
+import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.PaymentRecord;
 import com.lenscabin.common.repository.StoreRefundRepository;
 import com.lenscabin.common.repository.OrderRepository;
+import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.PaymentRecordRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.RefundService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.PrintWriter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /** 退款管理 - 售后/退款处理 */
@@ -23,17 +28,35 @@ import java.util.stream.Collectors;
 @RequestMapping("/merchant/refunds")
 public class MerchantRefundController {
 
+    private static final Logger log = LoggerFactory.getLogger(MerchantRefundController.class);
+
     private final StoreRefundRepository refundRepo;
     private final OrderRepository orderRepo;
+    private final SpectacleOrderRepository spectacleOrderRepo;
     private final PaymentRecordRepository paymentRecordRepo;
     private final RefundService refundService;
 
     public MerchantRefundController(StoreRefundRepository refundRepo, OrderRepository orderRepo,
+                                    SpectacleOrderRepository spectacleOrderRepo,
                                     PaymentRecordRepository paymentRecordRepo, RefundService refundService) {
         this.refundRepo = refundRepo;
         this.orderRepo = orderRepo;
+        this.spectacleOrderRepo = spectacleOrderRepo;
         this.paymentRecordRepo = paymentRecordRepo;
         this.refundService = refundService;
+    }
+
+    /**
+     * 按退款单 orderId 解析订单（优先 lc_spectacle_order 后台主表，回退 lc_order）
+     * P0-3 修复：退款单 order_id 指向 lc_spectacle_order，原实现只用 lc_order 导致查空静默跳过
+     */
+    private Optional<SpectacleOrder> resolveSpectacleOrder(Long orderId) {
+        if (orderId == null) return Optional.empty();
+        Optional<SpectacleOrder> so = spectacleOrderRepo.findById(orderId);
+        if (so.isPresent()) return so;
+        // 兼容：orderId 若实为 lc_order.id，按 orderNo 反查 spectacle 订单
+        return orderRepo.findById(orderId)
+                .flatMap(o -> spectacleOrderRepo.findByOrderNo(o.getOrderNo()));
     }
 
     @GetMapping({"", "/"})
@@ -46,10 +69,10 @@ public class MerchantRefundController {
         Long storeId = MerchantSessionUtils.currentStoreId();
         List<StoreRefund> list = storeId != null ? refundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
 
-        // 填充关联订单号
+        // 填充关联订单号（P0-3：优先 lc_spectacle_order）
         for (StoreRefund r : list) {
             if (r.getOrderId() != null) {
-                orderRepo.findById(r.getOrderId()).ifPresent(o -> r.setOrderNo(o.getOrderNo()));
+                resolveSpectacleOrder(r.getOrderId()).ifPresent(o -> r.setOrderNo(o.getOrderNo()));
             }
         }
 
@@ -111,13 +134,16 @@ public class MerchantRefundController {
         if (refund == null) {
             return "redirect:/merchant/refunds";
         }
-        // 填充关联订单号和支付单号
+        // 填充关联订单号和支付单号（P0-3：优先 lc_spectacle_order；transactionId 从支付流水取）
         if (refund.getOrderId() != null) {
-            orderRepo.findById(refund.getOrderId()).ifPresent(o -> {
+            resolveSpectacleOrder(refund.getOrderId()).ifPresent(o -> {
                 refund.setOrderNo(o.getOrderNo());
-                // 如果退款单没有支付单号，从订单中读取
+                // 如果退款单没有支付单号，从支付流水表中读取
                 if (refund.getTransactionId() == null || refund.getTransactionId().isBlank()) {
-                    refund.setTransactionId(o.getTransactionId());
+                    List<PaymentRecord> prs = paymentRecordRepo.findByOrderIdOrderByCreatedAtDesc(o.getId());
+                    if (!prs.isEmpty()) {
+                        refund.setTransactionId(prs.get(0).getTransactionId());
+                    }
                 }
             });
         }
@@ -137,10 +163,10 @@ public class MerchantRefundController {
         Long storeId = MerchantSessionUtils.currentStoreId();
         List<StoreRefund> list = storeId != null ? refundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
 
-        // 填充关联订单号
+        // 填充关联订单号（P0-3：优先 lc_spectacle_order）
         for (StoreRefund r : list) {
             if (r.getOrderId() != null) {
-                orderRepo.findById(r.getOrderId()).ifPresent(o -> r.setOrderNo(o.getOrderNo()));
+                resolveSpectacleOrder(r.getOrderId()).ifPresent(o -> r.setOrderNo(o.getOrderNo()));
             }
         }
 
@@ -186,20 +212,20 @@ public class MerchantRefundController {
         refundRepo.findById(id).ifPresent(r -> {
             if ("approve".equals(action)) {
                 r.setStatus("APPROVED");
-                // 同时更新关联订单状态为退款中
+                // 同时更新关联订单状态为退款中（P0-3：lc_spectacle_order 为主，lc_order 兼容）
                 if (r.getOrderId() != null) {
-                    orderRepo.findById(r.getOrderId()).ifPresent(o -> {
-                        o.setStatus("REFUNDING");
-                        orderRepo.save(o);
+                    resolveSpectacleOrder(r.getOrderId()).ifPresent(so -> {
+                        so.setStatus("REFUNDING");
+                        spectacleOrderRepo.save(so);
                     });
                 }
             } else if ("complete".equals(action)) {
                 r.setStatus("COMPLETED");
                 // 退款完成，更新订单状态为已退款
                 if (r.getOrderId() != null) {
-                    orderRepo.findById(r.getOrderId()).ifPresent(o -> {
-                        o.setStatus("REFUNDED");
-                        orderRepo.save(o);
+                    resolveSpectacleOrder(r.getOrderId()).ifPresent(so -> {
+                        so.setStatus("REFUNDED");
+                        spectacleOrderRepo.save(so);
                     });
                 }
             } else {
@@ -222,46 +248,56 @@ public class MerchantRefundController {
             if ("RETURN_SHIPPED".equals(r.getStatus())) {
                 // 执行真实退款
                 if (r.getOrderId() != null) {
-                    orderRepo.findById(r.getOrderId()).ifPresent(o -> {
-                        try {
-                            String refundNo = "RF" + System.currentTimeMillis();
-                            String platform = r.getPlatform() != null ? r.getPlatform() : "WECHAT";
+                    // P0-3 修复：订单以 lc_spectacle_order 为准（退款单 order_id 指向它），查不到时记录日志
+                    Optional<SpectacleOrder> opt = resolveSpectacleOrder(r.getOrderId());
+                    if (opt.isEmpty()) {
+                        log.error("[Refund] 退款单 id={} 关联订单 {} 不存在（lc_spectacle_order/lc_order 均无）", id, r.getOrderId());
+                        ra.addFlashAttribute("error", "关联订单不存在，无法退款（order_id=" + r.getOrderId() + "）");
+                        return;
+                    }
+                    SpectacleOrder o = opt.get();
+                    try {
+                        String refundNo = "RF" + System.currentTimeMillis();
+                        String platform = r.getPlatform() != null ? r.getPlatform() : "WECHAT";
 
-                            // 从支付流水表获取正确的out_trade_no（支付宝/微信支付时使用的商户订单号）
-                            String outTradeNo = o.getOrderNo();
-                            List<PaymentRecord> records = paymentRecordRepo.findByOrderIdOrderByCreatedAtDesc(o.getId());
-                            for (PaymentRecord pr : records) {
-                                if (platform.equalsIgnoreCase(pr.getPlatform())) {
-                                    outTradeNo = pr.getOutTradeNo();
-                                    break;
-                                }
+                        // 从支付流水表获取正确的out_trade_no（支付宝/微信支付时使用的商户订单号）
+                        String outTradeNo = o.getOrderNo();
+                        List<PaymentRecord> records = paymentRecordRepo.findByOrderIdOrderByCreatedAtDesc(o.getId());
+                        for (PaymentRecord pr : records) {
+                            if (platform.equalsIgnoreCase(pr.getPlatform())) {
+                                outTradeNo = pr.getOutTradeNo();
+                                break;
                             }
-
-                            RefundService.RefundResult result = refundService.refund(
-                                o.getSiteId() != null ? o.getSiteId() : 1L,
-                                outTradeNo,
-                                r.getRefundAmount() != null ? r.getRefundAmount() : o.getTotalAmount(),
-                                o.getTotalAmount(),
-                                r.getReason(),
-                                refundNo,
-                                platform
-                            );
-                            if (result.isSuccess()) {
-                                r.setRefundTransactionId(result.getRefundTransactionId());
-                                r.setStatus("COMPLETED");
-                                r.setReturnReceivedAt(java.time.LocalDateTime.now());
-                                r.setHandledBy(MerchantSessionUtils.currentUsername());
-                                refundRepo.save(r);
-                                o.setStatus("REFUNDED");
-                                orderRepo.save(o);
-                                ra.addFlashAttribute("success", "已确认收货，真实退款完成，退款单号: " + result.getRefundTransactionId());
-                            } else {
-                                ra.addFlashAttribute("error", "真实退款失败: " + result.getMessage() + "（订单状态未变更，请检查支付配置后重试）");
-                            }
-                        } catch (Exception e) {
-                            ra.addFlashAttribute("error", "退款异常: " + e.getMessage());
                         }
-                    });
+                        log.info("[Refund] 退款单 id={} 订单={} 平台={} outTradeNo={} 金额={}", id, o.getOrderNo(), platform, outTradeNo, r.getRefundAmount());
+
+                        RefundService.RefundResult result = refundService.refund(
+                            o.getStoreId() != null ? o.getStoreId() : 1L,
+                            outTradeNo,
+                            r.getRefundAmount() != null ? r.getRefundAmount() : o.getTotalAmount(),
+                            o.getTotalAmount(),
+                            r.getReason(),
+                            refundNo,
+                            platform
+                        );
+                        if (result.isSuccess()) {
+                            r.setRefundTransactionId(result.getRefundTransactionId());
+                            r.setStatus("COMPLETED");
+                            r.setReturnReceivedAt(java.time.LocalDateTime.now());
+                            r.setHandledBy(MerchantSessionUtils.currentUsername());
+                            refundRepo.save(r);
+                            o.setStatus("REFUNDED");
+                            spectacleOrderRepo.save(o);
+                            log.info("[Refund] 退款单 id={} 退款成功 tx={}", id, result.getRefundTransactionId());
+                            ra.addFlashAttribute("success", "已确认收货，真实退款完成，退款单号: " + result.getRefundTransactionId());
+                        } else {
+                            log.error("[Refund] 退款单 id={} 真实退款失败: {}", id, result.getMessage());
+                            ra.addFlashAttribute("error", "真实退款失败: " + result.getMessage() + "（订单状态未变更，请检查支付配置后重试）");
+                        }
+                    } catch (Exception e) {
+                        log.error("[Refund] 退款单 id={} 退款异常", id, e);
+                        ra.addFlashAttribute("error", "退款异常: " + e.getMessage());
+                    }
                 } else {
                     r.setStatus("COMPLETED");
                     r.setReturnReceivedAt(java.time.LocalDateTime.now());

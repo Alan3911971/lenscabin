@@ -226,8 +226,8 @@ public class TryonDeviceApiController {
             frameImageUrl = frameImage.startsWith("http") ? frameImage : "https://lenscabin.com" + frameImage;
         }
 
-        // 前置余额检查（门店余额）
-
+        // 前置余额检查（门店余额）——P0-2 修复：只检查不扣费，扣费统一由 HuoshanTryonService 成功后执行一次
+        // （原实现这里先扣 1 次 DEVICE，火山服务成功后内部再扣 1 次 STORE_TRYON → 双扣；失败也不返还）
         StoreQuotaTryon quota = tryonQuotaRepo.findByStoreId(device.getStoreId()).orElse(null);
 
         if (quota == null || quota.getBalance() < 1) {
@@ -235,26 +235,6 @@ public class TryonDeviceApiController {
             return ResponseEntity.ok(Map.of("success", false, "message", "门店余额不足，请联系商家充值", "quotaRemaining", quota != null ? quota.getBalance() : 0));
 
         }
-
-        // 先扣额度再调API，防止透支
-
-        quota.setBalance(quota.getBalance() - 1);
-
-        quota.setTotalConsumed(quota.getTotalConsumed() + 1);
-
-        tryonQuotaRepo.save(quota);
-
-        QuotaConsumption c0 = new QuotaConsumption();
-
-        c0.setStoreId(device.getStoreId()); c0.setQuotaType("TRYON");
-
-        c0.setTryonCount(1); c0.setSource("DEVICE");
-
-        c0.setRemark("device " + deviceSn + " tryon " + (frameName != null ? frameName : ""));
-
-        consumptionRepo.save(c0);
-
-
 
         // 调用火山 SeedEdit 3.0（异步：提交→轮询）
         HuoshanTryonService.HuoshanResult result = huoshanTryon.tryOn(

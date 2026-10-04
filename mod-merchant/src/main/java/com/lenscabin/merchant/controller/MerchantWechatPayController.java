@@ -125,9 +125,9 @@ public class MerchantWechatPayController {
         try {
             logger.info("查询支付订单状态，订单号：{}", orderNo);
 
-            // 根据备注中的订单号查询购买记录
+            // 根据备注中的订单号查询购买记录（remark = "微信支付订单号：LC..."，按尾匹配，忽略前缀）
             StoreQuotaPurchase purchase = storeQuotaPurchaseRepository.findAll().stream()
-                    .filter(p -> orderNo.equals(p.getRemark()))
+                    .filter(p -> p.getRemark() != null && p.getRemark().endsWith(orderNo))
                     .findFirst()
                     .orElse(null);
 

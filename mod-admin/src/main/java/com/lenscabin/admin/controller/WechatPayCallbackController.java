@@ -82,6 +82,20 @@ public class WechatPayCallbackController {
                 // 门店购买额度
                 Long purchaseId = Long.parseLong(outTradeNo.replace("STORE_", ""));
                 processStorePurchase(purchaseId, transactionId, tradeState, totalFee);
+            } else if (outTradeNo.startsWith("LC")) {
+                // P0-1 修复：C 端/门店后台充值 Native 单（LC 前缀），remark 记录为 "微信支付订单号：LC..."
+                // 按 remark 尾匹配订单号定位购买记录，自动到账
+                StoreQuotaPurchase purchase = storePurchaseRepo.findAll().stream()
+                        .filter(p -> p.getRemark() != null && p.getRemark().endsWith(outTradeNo))
+                        .findFirst()
+                        .orElse(null);
+                if (purchase != null) {
+                    processStorePurchase(purchase.getId(), transactionId, tradeState, totalFee);
+                } else {
+                    result.put("code", "FAIL");
+                    result.put("message", "LC订单未找到购买记录: " + outTradeNo);
+                    return ResponseEntity.ok(result);
+                }
             }
 
             result.put("code", "SUCCESS");
@@ -100,7 +114,8 @@ public class WechatPayCallbackController {
     private void processFactoryPurchase(Long purchaseId, String transactionId,
                                          String tradeState, BigDecimal totalFee) {
         QuotaPurchase purchase = purchaseRepo.findById(purchaseId).orElse(null);
-        if (purchase == null || !"UNPAID".equals(purchase.getPaymentStatus())) {
+        // P0-1 修复：生成端写 PENDING 而非 UNPAID；已 PAID 防重复到账
+        if (purchase == null || "PAID".equals(purchase.getPaymentStatus())) {
             return;
         }
 
@@ -140,7 +155,8 @@ public class WechatPayCallbackController {
     private void processStorePurchase(Long purchaseId, String transactionId,
                                        String tradeState, BigDecimal totalFee) {
         StoreQuotaPurchase purchase = storePurchaseRepo.findById(purchaseId).orElse(null);
-        if (purchase == null || !"UNPAID".equals(purchase.getPaymentStatus())) {
+        // P0-1 修复：生成端写 PENDING 而非 UNPAID；已 PAID 防重复到账
+        if (purchase == null || "PAID".equals(purchase.getPaymentStatus())) {
             return;
         }
 
