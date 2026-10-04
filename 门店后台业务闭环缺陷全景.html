@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>门店后台业务闭环缺陷全景</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif; background:#F7F7F5; color:#1A1B1C; padding:24px 16px; }
+  .wrap { max-width:980px; margin:0 auto; }
+  h1 { font-size:22px; margin-bottom:4px; }
+  .sub { font-size:13px; color:#5F6670; margin-bottom:20px; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:20px; font-size:12px; font-weight:600; color:#fff; }
+  .b-p0 { background:#A14E50; } .b-p1 { background:#9A6A2F; } .b-p2 { background:#4F6B9A; } .b-p3 { background:#5F6670; }
+  .b-ok { background:#35705A; } .b-err { background:#A14E50; } .b-warn { background:#9A6A2F; }
+
+  .section-title { font-size:16px; font-weight:700; margin:28px 0 12px; display:flex; align-items:center; gap:8px; }
+  .section-title .line { flex:1; height:1px; background:#E4E3DD; }
+
+  /* 闭环链路 */
+  .chain { background:#fff; border:1px solid #E4E3DD; border-radius:8px; margin-bottom:10px; padding:12px 14px; display:flex; align-items:flex-start; gap:12px; }
+  .chain .mark { font-size:18px; width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; flex-shrink:0; margin-top:2px; }
+  .mark.ok { background:#35705A; } .mark.err { background:#A14E50; } .mark.warn { background:#9A6A2F; }
+  .chain .body { flex:1; }
+  .chain .name { font-size:14px; font-weight:700; margin-bottom:3px; }
+  .chain .name .tag { font-size:11px; font-weight:600; margin-left:8px; vertical-align:2px; }
+  .chain .desc { font-size:13px; color:#5F6670; line-height:1.5; }
+  .chain .ev { font-size:12px; color:#A14E50; background:#FBEDED; border-radius:4px; padding:2px 8px; margin-top:5px; display:inline-block; }
+
+  /* 优先级矩阵 */
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+  .card { background:#fff; border:1px solid #E4E3DD; border-radius:8px; padding:12px; }
+  .card .head { font-size:13px; font-weight:700; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; }
+  .card .item { font-size:12px; color:#1A1B1C; padding:5px 0; border-bottom:1px dashed #E4E3DD; line-height:1.4; }
+  .card .item:last-child { border-bottom:none; }
+  .card .item .d { color:#5F6670; font-size:11px; }
+
+  /* 数据证据条 */
+  .data-band { background:#fff; border:1px solid #E4E3DD; border-radius:8px; padding:12px 14px; margin-top:12px; }
+  .data-band .t { font-size:13px; font-weight:700; margin-bottom:8px; }
+  .data-row { display:flex; flex-wrap:wrap; gap:8px 20px; font-size:12px; color:#5F6670; }
+  .data-row b { color:#1A1B1C; font-size:14px; }
+  .foot { margin-top:20px; font-size:11px; color:#5F6670; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>门店后台业务闭环缺陷全景（已取证）</h1>
+  <div class="sub">评估对象 sj.lenscabin.com/merchant · 源码审查 + 生产库抽查（2026-09）· 双证：代码证据 + 生产数据</div>
+
+  <div class="section-title">一、核心业务闭环链路现状 <span class="line"></span></div>
+
+  <div class="chain">
+    <div class="mark err">✗</div>
+    <div class="body">
+      <div class="name">① C端下单 → 双写 lc_order + lc_spectacle_order <span class="tag" style="color:#A14E50">同步断裂</span></div>
+      <div class="desc">返回前端的 orderId 是<b>内存计数器</b>（重启归零、与库ID无关）；后台订单同步 try-catch <b>静默失败</b>。</div>
+      <div class="ev">生产：lc_order=82，后台表=88，仅76条对得上 → 6条前端订单后台丢失</div>
+    </div>
+  </div>
+
+  <div class="chain">
+    <div class="mark err">✗</div>
+    <div class="body">
+      <div class="name">② 支付下单 → 三套通道并存（V2扫码/V2 JSAPI/V3 Native）<span class="tag" style="color:#9A6A2F">密钥散落</span></div>
+      <div class="desc">支付密钥在 <b>3 处源码硬编码</b>（商户号 1440071102 + V2 Key）；out_trade_no 前缀格式不统一（LC/WX/MP）。</div>
+    </div>
+  </div>
+
+  <div class="chain">
+    <div class="mark ok">✓</div>
+    <div class="body">
+      <div class="name">③ 支付回调 → 双表更新 + 写支付流水 <span class="tag" style="color:#35705A">基本可用</span></div>
+      <div class="desc">V2 回调按 orderNo 同步更新两表；V3 回调按 out_trade_no 更新支付流水+双表。个别漏同步。</div>
+      <div class="ev">生产：前端已付 11 条 vs 后台已付 10 条 → 1 条状态未同步</div>
+    </div>
+  </div>
+
+  <div class="chain">
+    <div class="mark err">✗</div>
+    <div class="body">
+      <div class="name">④ 门店充值 → LC 前缀订单号 <span class="tag" style="color:#A14E50">永不到账（P0）</span></div>
+      <div class="desc">回调只认 <b>FACTORY_/STORE_ 前缀（全仓死代码，无生成方）</b>，且初始状态 PENDING≠要求的 UNPAID；queryOrder 用 remark 精确比对必失败。</div>
+      <div class="ev">生产：3 笔充值全部 PENDING（含 50 元/100次 + 2 次 0.5元）→ 支付成功也不到账</div>
+    </div>
+  </div>
+
+  <div class="chain">
+    <div class="mark err">✗</div>
+    <div class="body">
+      <div class="name">⑤ AI试戴（试戴机）→ 前置扣1次 + 服务内再扣1次 <span class="tag" style="color:#A14E50">双重扣费（P0）</span></div>
+      <div class="desc">TryonDeviceApiController 先扣额度再调 API；HuoshanTryonService 成功后又 deductStoreQuota 再扣；API 失败时额度<b>不返还</b>。</div>
+      <div class="ev">生产：9-22 当天 DEVICE=7 + STORE_TRYON=7 完全配对 → 7 次试戴消耗 14 次额度</div>
+    </div>
+  </div>
+
+  <div class="chain">
+    <div class="mark err">✗</div>
+    <div class="body">
+      <div class="name">⑥ AI试戴（web/小程序）→ storeId=null <span class="tag" style="color:#9A6A2F">免费试戴</span></div>
+      <div class="desc">入口调火山时 storeId 传 null → 不检查余额、不扣费；记录依赖前端主动上报（可漏报）；null 记录并入每个门店列表（串数据）。</div>
+    </div>
+  </div>
+
+  <div class="chain">
+    <div class="mark err">✗</div>
+    <div class="body">
+      <div class="name">⑦ 售后退款 → 确认收货真实退款 <span class="tag" style="color:#A14E50">静默失效（P0·已定位根因）</span></div>
+      <div class="desc">receive/17 用 <b>OrderRepository(lc_order).findById(103)</b>，但退款单 order_id=103 指向 <b>lc_spectacle_order</b>（双表割裂）→ 查空 → <b>ifPresent 整体静默跳过</b>：不退款、不落日志、无任何页面提示。</div>
+      <div class="ev">实证：TK17 点击确认收货（含 confirm 弹窗+表单/XHR 三次）→ 302 重定向但 lc_store_refund 仍 RETURN_SHIPPED、refund_transaction_id NULL、服务端零日志；lc_order 无 id=103（该单号在 lc_order 是 id=97）</div>
+    </div>
+  </div>
+
+  <div class="section-title">二、缺陷优先级矩阵 <span class="line"></span></div>
+  <div class="grid">
+    <div class="card">
+      <div class="head">P0 · 资金/账目受损 <span class="badge b-p0">立即修复</span></div>
+      <div class="item">门店扫码充值成功永不到账<span class="d"><br>LC前缀回调不识别 + PENDING≠UNPAID + remark比对失败</span></div>
+      <div class="item">售后退款确认收货静默失效<span class="d"><br>orderRepo(lc_order) 查 lc_spectacle_order 的 order_id → 空 → 退款不执行、无日志、无反馈</span></div>
+      <div class="item">试戴机每次试戴扣 2 次额度<span class="d"><br>前置扣 + 服务内重复扣，失败不返还</span></div>
+    </div>
+    <div class="card">
+      <div class="head">P1 · 闭环断裂/数据不一致 <span class="badge b-p1">本周</span></div>
+      <div class="item">下单返回 orderId=内存计数器<span class="d"><br>重启归零、与库ID错位，订单号错乱根源</span></div>
+      <div class="item">订单双表不同步<span class="d"><br>同步静默失败丢单；状态错位；payment_record 混存两套id</span></div>
+      <div class="item">web 试戴不扣费/记录可漏报/串门店</div>
+    </div>
+    <div class="card">
+      <div class="head">P2 · 安全/健壮性 <span class="badge b-p2">本月</span></div>
+      <div class="item">支付密钥 3 处源码硬编码</div>
+      <div class="item">订单删除保护状态列表与真实状态机不符<span class="d"><br>已付订单存在误删风险</span></div>
+      <div class="item">订单状态无状态机校验、无变更日志</div>
+    </div>
+    <div class="card">
+      <div class="head">P3 · 体验/规范 <span class="badge b-p3">择机</span></div>
+      <div class="item">订单列表全表内存过滤<span class="d"><br>数据量大时明显卡顿</span></div>
+      <div class="item">门店配置明文存 AppSecret<span class="d"><br>页面回显，建议加密+脱敏</span></div>
+    </div>
+  </div>
+
+  <div class="data-band">
+    <div class="t">三、生产数据证据（只读抽查 2026-09）</div>
+    <div class="data-row">
+      <span>充值 PENDING：<b>3 笔</b>（含 50 元）</span>
+      <span>试戴双扣：<b>9 次配对</b>（9/22·9/28·9/30）</span>
+      <span>lc_order：<b>82</b></span>
+      <span>lc_spectacle_order：<b>88</b></span>
+      <span>两表匹配：<b>76</b>（丢 6）</span>
+      <span>已付：前端 <b>11</b> / 后台 <b>10</b></span>
+      <span>支付流水最新：<b>5 条全 CREATED</b></span>
+    </div>
+  </div>
+
+  <div class="foot">数据来源：源码审查（mod-merchant / mod-site-api / mod-admin / mod-saas-core）+ 生产库 SELECT 审计（_audit_merchant.py）。报告全文见《门店后台业务闭环评估报告.md》。</div>
+</div>
+</body>
+</html>
