@@ -966,9 +966,10 @@ function renderContents() {
             + '<div style="font-size:13px;font-weight:500;color:#09090b;">🎬 成片</div>'
             + '<div style="font-size:11px;color:#71717a;margin-top:4px;">' + plEsc(vs) + (PL_TASK.videoUrl ? ' · <a href="' + plEsc(PL_TASK.videoUrl) + '" target="_blank" style="color:#db2777;">查看</a>' : '') + '</div></div>';
     }
-    if (PL_TASK.lastError) {
-        html += '<div style="padding:12px;background:#fef2f2;border-radius:8px;border-left:3px solid #ef4444;font-size:12px;color:#b91c1c;">最近失败：' + plEsc(plShort(PL_TASK.lastError, 120)) + (PL_TASK.retryCount ? '（已重试 ' + PL_TASK.retryCount + ' 次）' : '') + '</div>'
-            + '<div style="margin-top:8px;"><span onclick="plRerun()" style="display:inline-block;font-size:12px;padding:5px 12px;background:#ef4444;color:#fff;border-radius:6px;cursor:pointer;">🔄 重跑失败步骤</span></div>';
+    if (plIsStuck(PL_TASK)) {
+        var fs = plFailedStep(PL_TASK);
+        html += '<div style="padding:12px;background:#fef2f2;border-radius:8px;border-left:3px solid #ef4444;font-size:12px;color:#b91c1c;">最近失败：' + (PL_TASK.lastError ? plEsc(plShort(PL_TASK.lastError, 120)) : '任务卡在步骤' + fs + '，状态 ' + plEsc(PL_TASK.status || 'FAILED')) + (PL_TASK.retryCount ? '（已重试 ' + PL_TASK.retryCount + ' 次）' : '') + '</div>'
+            + '<div style="margin-top:8px;"><span onclick="plRerun(' + fs + ')" style="display:inline-block;font-size:12px;padding:5px 12px;background:#ef4444;color:#fff;border-radius:6px;cursor:pointer;">🔄 重跑步骤' + fs + '</span></div>';
     }
     box.innerHTML = html;
 }
@@ -1141,6 +1142,7 @@ function plProcessBar(t) {
 
 function plGenProcess(t) {
     if (!t) return '';
+    var fs = plFailedStep(t);
     var h = '<div style="margin-top:16px;padding:12px;background:#fafafa;border:1px solid #e4e4e7;border-radius:10px;">';
     h += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">'
        + '<span style="font-size:13px;font-weight:600;color:#09090b;">🧭 生成过程</span>'
@@ -1165,7 +1167,7 @@ function plGenProcess(t) {
            + (out ? '<span onclick="plToggleGen(\'' + gid + '\')" style="font-size:11px;color:#2563eb;cursor:pointer;">查看产出</span>' : '')
            + (inp ? '<span onclick="plToggleGen(\'' + iid + '\')" style="font-size:11px;color:#7c3aed;cursor:pointer;">查看指令</span>' : '')
            + (note ? '<span style="font-size:11px;color:#d97706;">审核备注：' + plEsc(plShort(note, 40)) + '</span>' : '')
-           + (stt === 'FAILED' ? '<span onclick="plRerun(' + s.n + ')" style="font-size:11px;padding:2px 8px;background:#ef4444;color:#fff;border-radius:4px;cursor:pointer;">🔄 重跑这一步</span>' : '')
+           + ((stt === 'FAILED' || (t.status === 'FAILED' && s.n === fs)) ? '<span onclick="plRerun(' + s.n + ')" style="font-size:11px;padding:2px 8px;background:#ef4444;color:#fff;border-radius:4px;cursor:pointer;">🔄 重跑这一步</span>' : '')
            + '</div>';
         if (out) {
             h += '<div id="' + gid + '" style="display:none;margin-top:6px;padding:8px;background:#fff;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;line-height:1.7;color:#374151;white-space:pre-wrap;max-height:240px;overflow-y:auto;">' + plEsc(out) + '</div>';
@@ -1187,12 +1189,12 @@ function plGenProcess(t) {
            + (t.videoUrl ? '<a href="' + plEsc(t.videoUrl) + '" target="_blank" style="font-size:11px;color:#db2777;">播放 / 下载</a>' : '')
            + '</div></div>';
     }
-    if (t.lastError) {
+    if (plIsStuck(t)) {
         h += '<div style="position:relative;margin-bottom:10px;">'
            + '<span style="position:absolute;left:-19px;top:6px;width:8px;height:8px;border-radius:50%;background:#ef4444;"></span>'
-           + '<div style="font-size:12px;color:#b91c1c;">最近失败：' + plEsc(plShort(t.lastError, 160))
+           + '<div style="font-size:12px;color:#b91c1c;">最近失败：' + (t.lastError ? plEsc(plShort(t.lastError, 160)) : '任务卡在步骤' + fs + '（' + (PL_STEPS[fs - 1] ? PL_STEPS[fs - 1].name : '') + '），状态 ' + plEsc(t.status || 'FAILED'))
            + (t.retryCount ? '（已重试 ' + t.retryCount + ' 次）' : '') + '</div>'
-           + '<div style="margin-top:6px;"><span onclick="plRerun()" style="display:inline-block;font-size:12px;padding:5px 12px;background:#ef4444;color:#fff;border-radius:6px;cursor:pointer;">🔄 重跑失败步骤</span>'
+           + '<div style="margin-top:6px;"><span onclick="plRerun(' + fs + ')" style="display:inline-block;font-size:12px;padding:5px 12px;background:#ef4444;color:#fff;border-radius:6px;cursor:pointer;">🔄 重跑步骤' + fs + '</span>'
            + '<span style="margin-left:8px;font-size:11px;color:#a16207;">重跑会覆盖该步内容并清空后续步骤</span></div></div>';
     }
     var ps = t.publishStatus || '';
@@ -1211,6 +1213,31 @@ function plToggleGen(id) {
     var el = document.getElementById(id);
     if (!el) return;
     el.style.display = (el.style.display === 'block') ? 'none' : 'block';
+}
+
+/* 是否处于"卡住/失败"状态：任务 STATUS=FAILED、任一步骤 FAILED、或有 lastError 都算。
+   老任务的失败只写了 status=FAILED（步骤状态仍 PENDING、lastError 为空），只看单一条件会漏判。 */
+function plIsStuck(t) {
+    if (!t) return false;
+    if (t.lastError) return true;
+    if (t.status === 'FAILED') return true;
+    for (var i = 0; i < PL_STEPS.length; i++) {
+        if (plSt(t, PL_STEPS[i].n) === 'FAILED') return true;
+    }
+    return false;
+}
+/* 该重跑哪一步：优先第一个 FAILED 的步骤 → 第一个 PENDING 的步骤 → currentStep+1 */
+function plFailedStep(t) {
+    if (!t) return 0;
+    var i, s;
+    for (i = 0; i < PL_STEPS.length; i++) {
+        if (plSt(t, PL_STEPS[i].n) === 'FAILED') return PL_STEPS[i].n;
+    }
+    for (i = 0; i < PL_STEPS.length; i++) {
+        s = plSt(t, PL_STEPS[i].n);
+        if (s === 'PENDING') return PL_STEPS[i].n;
+    }
+    return (t.currentStep || 0) + 1;
 }
 
 /* 一键重跑失败步骤：复用后端 regenerate（会清空该步及后续步骤后重新生成） */
