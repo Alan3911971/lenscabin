@@ -1,8 +1,8 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-09T20:20:14+08:00",
+  "updated_at": "2026-10-09T21:23:59+08:00",
   "hermes_wake": true,
-  "notes": "【编译锁 20:20 释放 workbuddy(codex-d1)】LC-AI-RERUN-1009 完成。说明：线上 deleted=0 的9条任务无失败态，重跑按钮按设计不出现；要看按钮需把软删失败任务临时放开（写生产库），已按规矩28请示用户，未擅自动手。浏览器工具已用 CDP 直连方案修好，脚本 _cdp.py（venv D:////tools////pyvenv////wb）。",
+  "notes": "【编译锁 2026-10-09 21:45 释放 workbuddy(codex-d1)】LC-API-ERR-1009 完成。经验：① 未登录的接口不要 302，要 401 JSON；② 滚动容器里 scrollIntoView 后必须等滚动停稳再取坐标并用 elementFromPoint 校验，否则真实鼠标会点空（表现\"点了没反应\"）；③ toast 只显示 1.2s，采集要赶在跳转前。",
   "tasks": [
     {
       "id": "LC-DU-001",
@@ -208,6 +208,21 @@
       "result": "已正规重新部署 20:12（jar 7be9bed6…/97,620,500 B，备份 bak-20261009-2007-rerun3，类清单197vs197零丢失，基线比对无人插队，active/ERROR 0）。首次按规矩30做真实后台演示：CDP真实浏览器登录生产后台→创作流水线→真实点击任务→操作过程/生成过程/二次调整三面板均在。线上页面JS直调验证：成功任务 stuck=false（按钮不显示，正确）；老失败任务形态 stuck=true 目标步骤2（原漏判场景，修复生效）。",
       "waiting": [],
       "finished_at": "2026-10-09T20:20:14+08:00"
+    },
+    {
+      "id": "LC-API-ERR-1009",
+      "title": "修复「Unexpected token <」：未登录API返回401 JSON + 前端识别引导重新登录",
+      "status": "done",
+      "worker": "workbuddy(codex-d1)",
+      "priority": "P0",
+      "modules": [
+        "mod-merchant"
+      ],
+      "desc": "用户报错：创作流水线出现「网络错误：Unexpected token <, DOCTYPE is not valid JSON」。根因是 MerchantAuthInterceptor 未登录时对 /merchant/** 一律 302 到登录页，未区分 /merchant/api/**，接口返回登录页 HTML，前端 r.json() 解析失败。",
+      "started_at": "2026-10-09T21:25:00+08:00",
+      "finished_at": "2026-10-09T21:23:59+08:00",
+      "result": "已部署 21:12（jar 669021e1…/97,621,088 B，备份 bak-20261009-2110-apierr，类清单 197vs197 零丢失，生产基线与本地仅差本次改动确认无人插队，active/ERROR 0）。后端：未登录的 /merchant/api/** 返回 401 JSON，页面路径仍 302。前端：plApi 识别 401/登录页HTML/非JSON → 提示「登录已过期，正在跳转登录页…」+跳转。真实浏览器现场验证：提示已从 Unexpected token 变为登录已过期。另完成重跑按钮真实鼠标全链路演示（临时放开 CP886FEDCF 并完全还原）。",
+      "waiting": []
     }
   ]
 }

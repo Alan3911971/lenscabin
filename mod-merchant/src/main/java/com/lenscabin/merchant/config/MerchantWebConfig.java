@@ -77,6 +77,15 @@ class MerchantAuthInterceptor implements HandlerInterceptor {
                 || uri.startsWith("/merchant/ai-files/")) return true;
         Object user = request.getSession().getAttribute("merchantUser");
         if (user == null) {
+            // 接口请求不能 302 到登录页：前端 fetch 会拿到登录页 HTML，
+            // r.json() 直接抛 "Unexpected token '<', \"<!DOCTYPE \"... is not valid JSON"。
+            // 这里对 /merchant/api/** 返回 401 JSON，让前端能识别并引导重新登录。
+            if (uri.startsWith("/merchant/api/")) {
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"success\":false,\"message\":\"登录已过期，请重新登录\",\"code\":401}");
+                return false;
+            }
             response.sendRedirect("/merchant/login");
             return false;
         }
