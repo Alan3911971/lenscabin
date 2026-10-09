@@ -938,14 +938,19 @@ function renderTopics() {
         return;
     }
     var html = '';
+    var canSel = plCanSelectTopic();
+    if (!canSel) {
+        html += '<div style="padding:8px 10px;margin-bottom:8px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:11px;color:#92400e;">'
+            + '该任务已过了选题阶段（第 ' + (PL_TASK.currentStep || 0) + '/5 步），不能再改选题；如需换一批选题，用「🔄 重跑步骤1」重新生成。</div>';
+    }
     for (var i = 0; i < topics.length; i++) {
         var sel = (PL_TOPIC === i);
         var isCur = (PL_TASK.selectedTopic && PL_TASK.selectedTopic === topics[i]);
-        html += '<div onclick="selectTopic(this);plPickTopic(' + i + ')" style="padding:12px;margin-bottom:8px;background:' + (sel ? '#f5f3ff' : '#fff') + ';border-radius:8px;border-left:3px solid ' + (sel ? '#8b5cf6' : (isCur ? '#22c55e' : '#d4d4d8')) + ';cursor:pointer;position:relative;">'
+        html += '<div onclick="selectTopic(this);plPickTopic(' + i + ')" title="' + (canSel ? '点击选定这个选题' : '该任务已过了选题阶段，不能改选') + '" style="padding:12px;margin-bottom:8px;background:' + (sel ? '#f5f3ff' : '#fff') + ';border-radius:8px;border-left:3px solid ' + (sel ? '#8b5cf6' : (isCur ? '#22c55e' : '#d4d4d8')) + ';cursor:pointer;position:relative;' + (canSel ? '' : 'opacity:.62;') + '">'
             + '<div style="display:flex;justify-content:space-between;align-items:center;"><div style="min-width:0;">'
             + '<div style="font-size:13px;font-weight:500;color:#09090b;">' + plEsc(plShort(topics[i], 40)) + '</div>'
             + '<div style="font-size:11px;color:#71717a;margin-top:2px;">选题 ' + (i + 1) + (isCur ? ' · 已选定' : ' · 待选定') + '</div>'
-            + '</div><span class="item-actions" onclick="openItemMenu(event, \'topic\')">⋯</span></div></div>';
+            + '</div><span class="item-actions" onclick="openItemMenu(event, \'topic\', ' + i + ')">⋯</span></div></div>';
     }
     box.innerHTML = html;
 }
@@ -970,7 +975,7 @@ function renderContents() {
             + '<div style="font-size:11px;color:#71717a;margin-top:4px;">'
             + '<span style="padding:2px 6px;background:' + col + '22;color:' + col + ';border-radius:4px;">' + (PL_ST_LABEL[stt] || stt) + '</span>'
             + '<span style="margin-left:8px;">' + words + ' 字</span>'
-            + '</div></div><span class="item-actions" onclick="openItemMenu(event, \'content\')">⋯</span></div></div>';
+            + '</div></div><span class="item-actions" onclick="openItemMenu(event, \'content\', ' + s.n + ')">⋯</span></div></div>';
     }
     var vs = PL_TASK.videoStatus || 'NONE';
     if (vs !== 'NONE') {
@@ -1422,10 +1427,12 @@ function loadPlatforms() {
         var h = '';
         for (var i = 0; i < names.length; i++) {
             var nm = names[i];
+            var list = plAccListOf(accs[nm]);
+            var sub = list.length ? (list.length + ' 个账号' + (list[0].name ? '：' + list[0].name + (list.length > 1 ? ' 等' : '') : '')) : '未配置';
             h += '<div style="padding:16px;background:#fff;border:1px solid #e4e4e7;border-radius:12px;text-align:center;">'
                 + '<div style="font-size:26px;margin-bottom:8px;">' + (PL_PLAT_ICON[nm] || '📣') + '</div>'
                 + '<div style="font-size:14px;font-weight:600;color:#09090b;">' + plEsc(nm) + '</div>'
-                + '<div style="font-size:12px;color:#16a34a;margin-top:4px;">✓ 已配置</div>'
+                + '<div style="font-size:12px;color:' + (list.length ? '#16a34a' : '#71717a') + ';margin-top:4px;">' + (list.length ? '✓ ' : '') + plEsc(sub) + '</div>'
                 + '</div>';
         }
         box.innerHTML = h;
@@ -1438,11 +1445,20 @@ function plPickTask(taskId) {
     PL_TOPIC = -1;
     renderKwds(); renderTopics(); renderContents(); renderDetail(); renderTopicSelect();
 }
+/* 只有「步骤1 + 待审核」阶段才能选/改选题——后端 selectTopic 就是这个条件，
+   已完成任务点选题以前会打到后端抛异常再兜成 500，这里前端先拦住。 */
+function plCanSelectTopic() {
+    return !!PL_TASK && (PL_TASK.currentStep || 0) === 1 && PL_TASK.status === 'REVIEW';
+}
 function plPickTopic(idx) {
     PL_TOPIC = idx;
     renderTopics();
     var topics = plSplitTopics(plOut(PL_TASK, 1));
     if (!PL_TASK || !topics[idx]) return;
+    if (!plCanSelectTopic()) {
+        showToast('该任务已过了选题阶段（第 ' + (PL_TASK.currentStep || 0) + '/5 步），如需换选题请重跑步骤1');
+        return;
+    }
     var val = topics[idx];
     plApi('POST', PL_API + '/' + PL_TASK.taskId + '/select', { selectedTopic: val }, function () {
         showToast('已选定选题：' + plShort(val, 20));
@@ -1701,25 +1717,27 @@ function openItemMenu(e, type, id) {
     menu.className = 'dropdown-menu';
     let items = [];
     if(type === 'group') {
-        items = ['新增子分组', '编辑分组'];
+        /* 分组列是任务状态筛选（前端常量，无后端对象），没有可真实执行的动作：
+           按"不留假按钮"原则，直接不弹菜单，不再显示「尚未接入后端」的占位项。 */
+        return;
     } else if(type === 'keyword') {
-        items = ['编辑关键词', '删除关键词'];
+        items = ['删除任务'];
     } else if(type === 'topic') {
         items = ['编辑大纲', '删除选题'];
     } else if(type === 'content') {
         items = ['编辑内容', '删除内容'];
     }
+    if(items.length === 0) return;
     items.forEach(item => {
         let d = document.createElement('div');
         d.innerText = item;
         d.onclick = () => {
             menu.remove();
-            if(item === '新增子分组' || item === '编辑分组') { openGroupAddModal(); }
-            else if(item === '编辑关键词') { openKeywordAddModal(); }
-            else if(item === '删除关键词') { openDeleteConfirm('任务', '删除后该任务不再展示（数据保留可恢复），确定删除吗？', 'task', id); }
-            else if(item === '编辑大纲' || item === '编辑内容') { openContentEditModal(); }
-            else if(item === '删除选题') { openDeleteConfirm('选题', '删除选题后其下大纲将一并删除，确定删除吗？'); }
-            else if(item === '删除内容') { openDeleteConfirm('内容', '删除后该内容将从内容列表移除，确定删除吗？'); }
+            if(item === '删除任务') { openDeleteConfirm('任务', '删除后该任务不再展示（数据保留可恢复），确定删除吗？', 'task', id); }
+            else if(item === '编辑大纲') { plPickStep(1); openContentEditModal(); }
+            else if(item === '编辑内容') { plPickStep(id); openContentEditModal(); }
+            else if(item === '删除选题') { openDeleteConfirm('选题', '该选题会从候选列表移除；若它正是已选定的选题，选定状态会一并取消。确定删除吗？', 'topic', id); }
+            else if(item === '删除内容') { openDeleteConfirm('内容', '将清空步骤' + id + '及其后所有步骤的产出（之后可重新生成），确定删除吗？', 'content', id); }
             else { showToast(item + '：该操作尚未接入后端'); }
         };
         menu.appendChild(d);
@@ -1801,6 +1819,29 @@ function confirmDeleteAction() {
         });
         return;
     }
+    if (DEL_TARGET.kind === 'topic') {
+        if (!PL_TASK) { showToast('请先选择一个任务'); return; }
+        var ts = plSplitTopics(plOut(PL_TASK, 1));
+        var tv = ts[DEL_TARGET.id];
+        if (!tv) { showToast('未取到该选题'); return; }
+        if (!plCanSelectTopic()) { showToast('当前不在选题选择阶段，不能删除选题'); return; }
+        plApi('POST', PL_API + '/' + PL_TASK.taskId + '/topic/remove', { topic: tv }, function () {
+            showToast('选题已删除');
+            DEL_TARGET = null;
+            loadPipeline();
+        });
+        return;
+    }
+    if (DEL_TARGET.kind === 'content') {
+        if (!PL_TASK) { showToast('请先选择一个任务'); return; }
+        var st = DEL_TARGET.id;
+        plApi('DELETE', PL_API + '/' + PL_TASK.taskId + '/step/' + st, null, function () {
+            showToast('步骤' + st + '及后续内容已清空');
+            DEL_TARGET = null;
+            loadPipeline();
+        });
+        return;
+    }
     showToast('该删除项尚未接入后端');
 }
 function openTopicGenModal() { document.getElementById('topicGenModal').style.display = 'flex'; }
@@ -1876,26 +1917,94 @@ function optimizeContent() {
         showToast('正文已重新生成');
     });
 }
+/* ===== 审核通过并发布：一平台可绑多账号，默认全选，可临时取消 ===== */
+function plAccListOf(v) {
+    if (!v) return [];
+    if (typeof v === 'string') return v.trim() ? [{ id: v.trim(), name: '' }] : [];
+    if (Object.prototype.toString.call(v) === '[object Array]') {
+        var out = [];
+        for (var i = 0; i < v.length; i++) {
+            var x = v[i];
+            var o = (typeof x === 'string') ? { id: x, name: '' } : { id: (x && x.id) || '', name: (x && x.name) || '' };
+            if (o.id.trim()) out.push({ id: o.id.trim(), name: o.name });
+        }
+        return out;
+    }
+    return [];
+}
+function plPublishConfirm(map) {
+    var box = document.getElementById('pubSelList');
+    var tip = document.getElementById('pubSelTip');
+    var keys = Object.keys(map || {});
+    var h = '';
+    for (var i = 0; i < keys.length; i++) {
+        var p = keys[i];
+        var accs = plAccListOf(map[p]);
+        if (!accs.length) continue;
+        h += '<div style="border:1px solid #e4e4e7;border-radius:10px;padding:12px;margin-bottom:10px;">'
+            + '<div style="font-size:13px;font-weight:600;color:#09090b;margin-bottom:6px;">' + (PL_PLAT_ICON[p] || '📣') + ' ' + plEsc(p) + '</div>';
+        for (var k = 0; k < accs.length; k++) {
+            var label = accs[k].name ? (accs[k].name + '（' + plShort(accs[k].id, 10) + '）') : plShort(accs[k].id, 18);
+            h += '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;color:#374151;cursor:pointer;">'
+                + '<input type="checkbox" class="pubSelBox" data-p="' + plEsc(p) + '" data-id="' + plEsc(accs[k].id) + '" checked onchange="plPublishCount()">'
+                + '<span>' + plEsc(label) + '</span></label>';
+        }
+        h += '</div>';
+    }
+    if (box) box.innerHTML = h || '<div style="font-size:13px;color:#71717a;">没有已绑定账号</div>';
+    if (tip) tip.textContent = '默认全选，取消勾选的账号本次不发布。发布后可在「分发」页看每个账号的结果。';
+    plPublishCount();
+    openModal('publishSelectModal');
+}
+function plPublishCount() {
+    var els = document.querySelectorAll('.pubSelBox');
+    var n = 0;
+    for (var i = 0; i < els.length; i++) { if (els[i].checked) n++; }
+    var el = document.getElementById('pubSelCount');
+    if (el) el.textContent = '已选 ' + n + ' 个账号';
+}
+function plPublishDo() {
+    var els = document.querySelectorAll('.pubSelBox');
+    var accounts = {};
+    var platforms = [];
+    for (var i = 0; i < els.length; i++) {
+        if (!els[i].checked) continue;
+        var p = els[i].getAttribute('data-p');
+        var id = els[i].getAttribute('data-id');
+        if (!accounts[p]) { accounts[p] = []; platforms.push(p); }
+        accounts[p].push(id);
+    }
+    if (platforms.length === 0) { showToast('至少选择一个账号'); return; }
+    closeModal('publishSelectModal');
+    plPublishSend({ platforms: platforms, accounts: accounts });
+}
+function plPublishSend(body) {
+    if (!PL_TASK) { showToast('请先选择一个任务'); return; }
+    var tid = PL_TASK.taskId;
+    showToast('审核通过，正在发布…');
+    plApi('POST', PL_API + '/' + tid + '/publish', body, function () {
+        PL_TASK = null;
+        loadPipeline();
+        showToast('已发布，请在详情区下方查看各平台结果');
+    });
+}
+
 function auditContent(action) {
     if (!PL_TASK) { showToast('请先选择一个任务'); return; }
     var tid = PL_TASK.taskId;
     if (action === 'approve') {
         if (plTaskState(PL_TASK) === 'COMPLETED') {
             plApi('GET', PL_API + '/publish-config', null, function (cfg) {
-                var accs = (cfg && cfg.accounts) ? Object.keys(cfg.accounts) : [];
-                var targets = [];
-                for (var i = 0; i < accs.length; i++) { if (accs[i]) targets.push(accs[i]); }
-                if (!targets.length) {
+                var map = (cfg && cfg.accounts) ? cfg.accounts : {};
+                var keys = Object.keys(map);
+                var has = false;
+                for (var i = 0; i < keys.length; i++) { if (plAccListOf(map[keys[i]]).length) { has = true; break; } }
+                if (!has) {
                     if (!confirm('该门店还没有绑定发布平台账号。\n审核通过后将无法自动发布，只能用「📦 发布素材包」复制人工发。\n仍需继续吗？')) return;
-                } else if (!confirm('审核通过后将发布到：' + targets.join('、') + '\n继续？')) {
+                    plPublishSend({});
                     return;
                 }
-                showToast('审核通过，正在发布…');
-                plApi('POST', PL_API + '/' + tid + '/publish', { platforms: targets }, function () {
-                    PL_TASK = null;
-                    loadPipeline();
-                    showToast('已发布，请在详情区下方查看各平台结果');
-                });
+                plPublishConfirm(map);
             });
             return;
         }
@@ -3328,6 +3437,27 @@ function closePerson(){ document.getElementById('personMask').style.display = 'n
         <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
             <button onclick="closeModal('deleteConfirmModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
             <button onclick="confirmDeleteAction()" style="padding:10px 20px;border:none;background:#ef4444;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">确认删除</button>
+        </div>
+    </div>
+</div>
+
+<!-- 审核通过并发布：选择要发到的账号（一平台可多账号，默认全选，可临时取消） -->
+<div id="publishSelectModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:460px;max-width:92vw;max-height:84vh;display:flex;flex-direction:column;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">审核通过并发布</div>
+            <button onclick="closeModal('publishSelectModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:16px 24px;overflow-y:auto;flex:1;">
+            <div id="pubSelTip" style="font-size:12px;color:#71717a;margin-bottom:12px;"></div>
+            <div id="pubSelList"></div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span id="pubSelCount" style="font-size:12px;color:#71717a;"></span>
+            <div style="display:flex;gap:8px;">
+                <button onclick="closeModal('publishSelectModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+                <button onclick="plPublishDo()" style="padding:10px 20px;border:none;background:#16a34a;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">确认发布</button>
+            </div>
         </div>
     </div>
 </div>

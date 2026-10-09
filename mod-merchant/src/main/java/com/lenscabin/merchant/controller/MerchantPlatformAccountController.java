@@ -261,10 +261,12 @@ public class MerchantPlatformAccountController {
     @PostMapping("/api/platform-accounts/heartbeat")
     @ResponseBody
     public Map<String, Object> heartbeat(@RequestBody Map<String, Object> body) {
-        String code = body.get("platform") == null ? "" : body.get("platform").toString();
+        String input = body.get("platform") == null ? "" : body.get("platform").toString();
+        // Python 发布器传的是中文名，库里存编码；与 bind-scan 用同一套转换，否则心跳永远失败
+        String code = PLATFORMS.containsKey(input) ? input : NAME_TO_CODE.get(input);
         PlatformAccount a = accountRepo.findByStoreIdAndPlatform(1L, code).orElse(null);
         if (a == null || !"ACTIVE".equals(a.getStatus())) {
-            return Map.of("success", false, "message", "平台未绑定或已解绑");
+            return Map.of("success", false, "message", "平台未绑定或已解绑: " + input);
         }
         a.setLastActiveAt(LocalDateTime.now());
         accountRepo.save(a);

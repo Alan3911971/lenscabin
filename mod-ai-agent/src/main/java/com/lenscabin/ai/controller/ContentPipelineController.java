@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -350,6 +351,138 @@ public class ContentPipelineController {
     }
 
     /**
+     * 删除一条候选选题（仅「步骤1 待审核」阶段可用）
+     */
+    @PostMapping("/{taskId}/topic/remove")
+    public ResponseEntity<Map<String, Object>> removeTopic(
+            @PathVariable String taskId,
+            @RequestBody Map<String, Object> requestBody,
+            HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            HttpSession session = request.getSession();
+            Long storeId = (Long) session.getAttribute("storeId");
+            if (storeId == null) {
+                result.put("success", false);
+                result.put("message", "未登录");
+                return ResponseEntity.status(401).body(result);
+            }
+            ContentPipeline exist = pipelineRepository.findByTaskId(taskId).orElse(null);
+            if (exist == null) {
+                result.put("success", false);
+                result.put("message", "任务不存在: " + taskId);
+                return ResponseEntity.status(404).body(result);
+            }
+            if (exist.getStoreId() != null && !exist.getStoreId().equals(storeId)) {
+                result.put("success", false);
+                result.put("message", "无权操作其它门店的任务");
+                return ResponseEntity.status(403).body(result);
+            }
+            String topic = (String) requestBody.get("topic");
+            ContentPipeline pipeline = pipelineService.removeTopic(taskId, topic);
+            result.put("success", true);
+            result.put("data", pipeline);
+            result.put("message", "选题已删除");
+            return ResponseEntity.ok(result);
+        } catch (RuntimeException e) {
+            log.warn("删除选题失败: {} - {}", taskId, e.getMessage());
+            result.put("success", false);
+            result.put("message", e.getMessage());
+            return ResponseEntity.status(400).body(result);
+        } catch (Exception e) {
+            log.error("删除选题失败", e);
+            result.put("success", false);
+            result.put("message", "删除失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
+     * 清空指定步骤及其后所有步骤的产出（内容列表 ⋯ 菜单「删除内容」）
+     */
+    @DeleteMapping("/{taskId}/step/{step}")
+    public ResponseEntity<Map<String, Object>> clearStep(
+            @PathVariable String taskId,
+            @PathVariable int step,
+            HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            HttpSession session = request.getSession();
+            Long storeId = (Long) session.getAttribute("storeId");
+            if (storeId == null) {
+                result.put("success", false);
+                result.put("message", "未登录");
+                return ResponseEntity.status(401).body(result);
+            }
+            ContentPipeline exist = pipelineRepository.findByTaskId(taskId).orElse(null);
+            if (exist == null) {
+                result.put("success", false);
+                result.put("message", "任务不存在: " + taskId);
+                return ResponseEntity.status(404).body(result);
+            }
+            if (exist.getStoreId() != null && !exist.getStoreId().equals(storeId)) {
+                result.put("success", false);
+                result.put("message", "无权操作其它门店的任务");
+                return ResponseEntity.status(403).body(result);
+            }
+            ContentPipeline pipeline = pipelineService.clearStep(taskId, step);
+            result.put("success", true);
+            result.put("data", pipeline);
+            result.put("message", "步骤" + step + "及后续内容已清空");
+            return ResponseEntity.ok(result);
+        } catch (RuntimeException e) {
+            log.warn("清空步骤失败: {} step={} - {}", taskId, step, e.getMessage());
+            result.put("success", false);
+            result.put("message", e.getMessage());
+            return ResponseEntity.status(400).body(result);
+        } catch (Exception e) {
+            log.error("清空步骤失败", e);
+            result.put("success", false);
+            result.put("message", "清空失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
+     * 分发页发布台账：本门店全部发布记录（最新在前）
+     */
+    @GetMapping("/publish-tasks")
+    public ResponseEntity<Map<String, Object>> publishTasks(HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            HttpSession session = request.getSession();
+            Long storeId = (Long) session.getAttribute("storeId");
+            if (storeId == null) {
+                result.put("success", false);
+                result.put("message", "未登录");
+                return ResponseEntity.status(401).body(result);
+            }
+            List<AiPublishTask> tasks = aiPublishTaskRepository.findByStoreIdOrderByIdDesc(storeId);
+            List<Map<String, Object>> list = new ArrayList<>();
+            for (AiPublishTask t : tasks) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", t.getId());
+                m.put("taskId", t.getTaskId());
+                m.put("platform", t.getPlatform());
+                m.put("title", t.getTitle());
+                m.put("status", t.getStatus());
+                m.put("result", t.getResult());
+                m.put("createdAt", t.getCreatedAt() == null ? null : t.getCreatedAt().toString());
+                m.put("videoUrl", t.getVideoUrl());
+                list.add(m);
+            }
+            result.put("success", true);
+            result.put("data", list);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("获取发布台账失败", e);
+            result.put("success", false);
+            result.put("message", "获取失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
      * 驳回当前步骤
      */
     @PostMapping("/{taskId}/reject")
@@ -430,7 +563,8 @@ public class ContentPipelineController {
                     }
                 }
             }
-            ContentPipeline pipeline = pipelineService.finalApprove(taskId, platforms);
+            Map<String, List<String>> selected = parseSelectedAccounts(requestBody);
+            ContentPipeline pipeline = pipelineService.finalApprove(taskId, platforms, selected);
 
             // 附上台账，前端直接展示"发到哪了、成功没成功"
             List<AiPublishTask> tasks = aiPublishTaskRepository.findByTaskIdOrderByIdAsc(taskId);
@@ -444,6 +578,30 @@ public class ContentPipelineController {
             result.put("message", "发布失败: " + e.getMessage());
             return ResponseEntity.status(500).body(result);
         }
+    }
+
+    /**
+     * 解析 body 里的 accounts：{"抖音":["id1","id2"]} → 平台→本次要发的账号ID。
+     * 传 null / 空 表示该平台全部已绑账号都发。
+     */
+    private Map<String, List<String>> parseSelectedAccounts(Map<String, Object> body) {
+        if (body == null) return null;
+        Object accObj = body.get("accounts");
+        if (!(accObj instanceof Map)) return null;
+        Map<String, List<String>> res = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> e : ((Map<?, ?>) accObj).entrySet()) {
+            List<String> ids = new ArrayList<>();
+            Object v = e.getValue();
+            if (v instanceof List) {
+                for (Object o : (List<?>) v) {
+                    if (o != null && !o.toString().trim().isEmpty()) ids.add(o.toString().trim());
+                }
+            } else if (v != null && !v.toString().trim().isEmpty()) {
+                ids.add(v.toString().trim());
+            }
+            if (!ids.isEmpty() && e.getKey() != null) res.put(String.valueOf(e.getKey()), ids);
+        }
+        return res.isEmpty() ? null : res;
     }
 
     /**
@@ -575,7 +733,7 @@ public class ContentPipelineController {
                 return ResponseEntity.badRequest().body(result);
             }
 
-            Map<String, Object> publishResult = yixiaoerPublishService.publish(pipeline, platforms);
+            Map<String, Object> publishResult = yixiaoerPublishService.publish(pipeline, platforms, parseSelectedAccounts(requestBody));
             result.put("success", true);
             result.put("data", publishResult);
             return ResponseEntity.ok(result);
@@ -607,7 +765,7 @@ public class ContentPipelineController {
             config.put("apiKey", apiKey);
             config.put("apiKeyMasked", apiKey.length() > 8 ? apiKey.substring(0, 4) + "****" + apiKey.substring(apiKey.length() - 4) : apiKey);
             StoreConfig accCfg = storeConfigRepository.findByStoreIdAndConfigKey(storeId, YixiaoerPublishService.KEY_ACCOUNTS).orElse(null);
-            config.put("accounts", yixiaoerPublishService.getStoreAccounts(storeId));
+            config.put("accounts", yixiaoerPublishService.getStoreAccountList(storeId));
             result.put("success", true);
             result.put("data", config);
             return ResponseEntity.ok(result);
@@ -647,33 +805,16 @@ public class ContentPipelineController {
                 storeConfigRepository.save(cfg);
             }
 
+            /* 平台账号：一平台可绑多个（[{id,name}]），保存前统一规范化，
+               旧的「平台→单个账号ID」配置读进来会自动转成单元素数组，不会丢。 */
             Object accountsObj = requestBody.get("accounts");
             if (accountsObj instanceof Map) {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> accounts = (Map<String, Object>) accountsObj;
-                StringBuilder sb = new StringBuilder("{");
-                boolean first = true;
-                for (Map.Entry<String, Object> e : accounts.entrySet()) {
-                    String v = e.getValue() != null ? e.getValue().toString().trim() : "";
-                    if (v.isEmpty()) continue;
-                    if (!first) sb.append(",");
-                    sb.append("\"").append(e.getKey().replace("\"", "\\\"")).append("\":\"").append(v).append("\"");
-                    first = false;
-                }
-                sb.append("}");
-                if (!first) { // 至少有一个账号
-                    StoreConfig cfg = storeConfigRepository.findByStoreIdAndConfigKey(storeId, YixiaoerPublishService.KEY_ACCOUNTS)
-                            .orElse(new StoreConfig());
-                    cfg.setStoreId(storeId);
-                    cfg.setConfigKey(YixiaoerPublishService.KEY_ACCOUNTS);
-                    cfg.setConfigValue(sb.toString());
-                    cfg.setDescription("蚁小二平台账号映射(JSON)");
-                    storeConfigRepository.save(cfg);
-                }
+                yixiaoerPublishService.saveStoreAccounts(storeId, accountsObj);
             }
 
             result.put("success", true);
             result.put("message", "发布配置已保存");
+            result.put("accounts", yixiaoerPublishService.getStoreAccountList(storeId));
             return ResponseEntity.ok(result);
         } catch (Exception e) {
             log.error("保存发布配置失败", e);

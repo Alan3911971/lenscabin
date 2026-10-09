@@ -24,6 +24,14 @@ public class AiPublishTask {
     @Column(length = 20, nullable = false)
     private String platform;
 
+    /** 同一平台可绑多个账号：这里记录实际发布用的那个账号 ID（旧数据为空） */
+    @Column(name = "account_id", length = 64)
+    private String accountId;
+
+    /** 账号备注名（如「门店主号」），便于区分同平台的多个号 */
+    @Column(name = "account_name", length = 100)
+    private String accountName;
+
     @Column(name = "video_url", length = 500, nullable = false)
     private String videoUrl;
 

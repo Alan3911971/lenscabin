@@ -116,27 +116,104 @@ public class YixiaoerPublishService {
     private String yxerProjectDir() { return getSaasConfig(CFG_PROJECT_DIR, DEFAULT_PROJECT_DIR); }
     private String yxerConfigPath() { return getSaasConfig(CFG_CONFIG_PATH, DEFAULT_CONFIG_PATH); }
 
-    /** 读取店铺的平台账号映射（JSON: 平台名→账号ID） */
+    /** 读取店铺的平台账号映射（JSON: 平台名→账号ID）。保留旧签名：取该平台第一个账号。 */
     public Map<String, String> getStoreAccounts(Long storeId) {
         Map<String, String> result = new LinkedHashMap<>();
-        String accountsJson = getStoreConfig(storeId, KEY_ACCOUNTS);
-        if (accountsJson == null || accountsJson.isEmpty()) {
-            return result;
-        }
-        try {
-            JsonNode node = JSON.readTree(accountsJson);
-            if (node.isObject()) {
-                node.fields().forEachRemaining(e -> {
-                    String v = e.getValue().asText("").trim();
-                    if (!v.isEmpty()) {
-                        result.put(e.getKey(), v);
-                    }
-                });
+        Map<String, List<Map<String, String>>> list = getStoreAccountList(storeId);
+        for (Map.Entry<String, List<Map<String, String>>> e : list.entrySet()) {
+            if (!e.getValue().isEmpty()) {
+                result.put(e.getKey(), e.getValue().get(0).get("id"));
             }
-        } catch (Exception e) {
-            log.warn("解析店铺[{}]蚁小二账号配置失败: {}", storeId, e.getMessage());
         }
         return result;
+    }
+
+    /**
+     * 读取店铺的平台账号列表（一平台可绑多个账号）。
+     * 存储格式：{"抖音":[{"id":"69c9...","name":"门店主号"},{"id":"...","name":"员工号"}]}
+     * 兼容旧格式：值为纯字符串（单账号），或数组元素为纯字符串（无备注名）。
+     */
+    public Map<String, List<Map<String, String>>> getStoreAccountList(Long storeId) {
+        return normalizeAccounts(readAccountsRaw(storeId));
+    }
+
+    /** 读取原始 JSON 并解析成 JsonNode；解析失败返回 null */
+    private JsonNode readAccountsRaw(Long storeId) {
+        String accountsJson = getStoreConfig(storeId, KEY_ACCOUNTS);
+        if (accountsJson == null || accountsJson.isEmpty()) {
+            return null;
+        }
+        try {
+            return JSON.readTree(accountsJson);
+        } catch (Exception e) {
+            log.warn("解析店铺[{}]蚁小二账号配置失败: {}", storeId, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 把任意历史/新格式规范化成 {平台: [{id,name}, ...]}：
+     * ① {"抖音":"abc"}                        → {"抖音":[{id:abc,name:""}]}
+     * ② {"抖音":["abc","def"]}                 → {"抖音":[{id:abc},{id:def}]}
+     * ③ {"抖音":[{"id":"abc","name":"主号"}]}   → 原样保留
+     */
+    public static Map<String, List<Map<String, String>>> normalizeAccounts(Object raw) {
+        Map<String, List<Map<String, String>>> result = new LinkedHashMap<>();
+        if (!(raw instanceof JsonNode)) return result;
+        JsonNode node = (JsonNode) raw;
+        if (node == null || !node.isObject()) return result;
+        node.fields().forEachRemaining(e -> {
+            String platform = e.getKey();
+            if (platform == null || platform.trim().isEmpty()) return;
+            JsonNode v = e.getValue();
+            List<Map<String, String>> accs = new ArrayList<>();
+            if (v.isArray()) {
+                for (JsonNode it : v) {
+                    Map<String, String> a = parseAccountNode(it);
+                    if (a != null) accs.add(a);
+                }
+            } else {
+                Map<String, String> a = parseAccountNode(v);
+                if (a != null) accs.add(a);
+            }
+            if (!accs.isEmpty()) result.put(platform.trim(), accs);
+        });
+        return result;
+    }
+
+    private static Map<String, String> parseAccountNode(JsonNode it) {
+        if (it == null || it.isNull()) return null;
+        String id;
+        String name = "";
+        if (it.isObject()) {
+            id = it.path("id").asText("").trim();
+            name = it.path("name").asText("").trim();
+        } else {
+            id = it.asText("").trim();
+        }
+        if (id.isEmpty()) return null;
+        Map<String, String> a = new LinkedHashMap<>();
+        a.put("id", id);
+        a.put("name", name);
+        return a;
+    }
+
+    /** 保存店铺账号配置（前端传来的任意结构先规范化再落库） */
+    public Map<String, List<Map<String, String>>> saveStoreAccounts(Long storeId, Object raw) {
+        JsonNode node = (raw instanceof JsonNode) ? (JsonNode) raw : JSON.valueToTree(raw);
+        Map<String, List<Map<String, String>>> normalized = normalizeAccounts(node);
+        saveStoreConfig(storeId, KEY_ACCOUNTS, JSON.valueToTree(normalized).toString());
+        return normalized;
+    }
+
+    /** 写店铺配置（存在则更新，不存在则新建） */
+    private void saveStoreConfig(Long storeId, String key, String value) {
+        StoreConfig cfg = storeConfigRepo.findByStoreIdAndConfigKey(storeId, key).orElse(new StoreConfig());
+        cfg.setStoreId(storeId);
+        cfg.setConfigKey(key);
+        cfg.setConfigValue(value);
+        cfg.setDescription("蚁小二平台账号映射(JSON，一平台可多账号)");
+        storeConfigRepo.save(cfg);
     }
 
     /**
@@ -146,6 +223,14 @@ public class YixiaoerPublishService {
      * @return 发布结果 Map（taskId/platforms/items: 各平台结果）
      */
     public Map<String, Object> publish(ContentPipeline pipeline, List<String> platforms) {
+        return publish(pipeline, platforms, null);
+    }
+
+    /**
+     * 一键发布（一平台可绑多账号）。
+     * @param selected 平台→本次要发的账号ID列表；为 null 或不含该平台时，表示发该平台全部账号
+     */
+    public Map<String, Object> publish(ContentPipeline pipeline, List<String> platforms, Map<String, List<String>> selected) {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("taskId", pipeline.getTaskId());
         result.put("platforms", platforms);
@@ -162,8 +247,8 @@ public class YixiaoerPublishService {
         if (apiKey == null || apiKey.isEmpty()) {
             throw new RuntimeException("未配置蚁小二 apiKey，请先在「店铺配置-AI发布账号」中设置");
         }
-        Map<String, String> accounts = getStoreAccounts(pipeline.getStoreId());
-        if (accounts.isEmpty()) {
+        Map<String, List<Map<String, String>>> accountList = getStoreAccountList(pipeline.getStoreId());
+        if (accountList.isEmpty()) {
             throw new RuntimeException("未配置平台账号，请先在「店铺配置-AI发布账号」中绑定平台账号");
         }
 
@@ -206,15 +291,33 @@ public class YixiaoerPublishService {
             List<String> succeeded = new ArrayList<>();
             List<String> failed = new ArrayList<>();
             for (String platform : platforms) {
+                List<Map<String, String>> accs = accountList.getOrDefault(platform, Collections.emptyList());
+                if (accs.isEmpty()) {
+                    Map<String, Object> miss = new LinkedHashMap<>();
+                    miss.put("platform", platform);
+                    miss.put("status", "FAILED");
+                    miss.put("message", "店铺未绑定该平台账号，请到「AI 发布配置」里添加");
+                    items.add(miss);
+                    failed.add(platform);
+                    continue;
+                }
+                for (Map<String, String> acc : accs) {
+                String accountId = acc.get("id");
+                String accountName = acc.get("name") == null ? "" : acc.get("name");
+                if (selected != null && selected.containsKey(platform) && !selected.get(platform).contains(accountId)) {
+                    continue; // 本次发布时用户取消勾选了该账号
+                }
+                String label = accountName.isEmpty() ? platform : (platform + "·" + accountName);
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("platform", platform);
+                item.put("accountId", accountId);
+                item.put("accountName", accountName);
                 try {
                     if (online != null && !online.contains(platform)) {
                         throw new RuntimeException("该平台账号已掉线（status≠1），请到「店铺配置-AI发布账号」重新授权后再发布");
                     }
-                    String accountId = accounts.get(platform);
                     if (accountId == null || accountId.isEmpty()) {
-                        throw new RuntimeException("店铺未绑定该平台账号，请到店铺配置中添加");
+                        throw new RuntimeException("账号 ID 为空，请到「AI 发布配置」重新绑定");
                     }
                     Map<String, Object> payload = buildPayload(platform, accountId, title, description,
                             videoKey, videoWidth, videoHeight, videoSize, duration,
@@ -235,15 +338,16 @@ public class YixiaoerPublishService {
                     }
                     item.put("status", "SUCCESS");
                     item.put("message", "已提交发布");
-                    succeeded.add(platform);
-                    log.info("流水线[{}]发布到[{}]成功", pipeline.getTaskId(), platform);
+                    succeeded.add(label);
+                    log.info("流水线[{}]发布到[{}]成功", pipeline.getTaskId(), label);
                 } catch (Exception e) {
                     item.put("status", "FAILED");
                     item.put("message", e.getMessage());
-                    failed.add(platform);
-                    log.error("流水线[{}]发布到[{}]失败: {}", pipeline.getTaskId(), platform, e.getMessage());
+                    failed.add(label);
+                    log.error("流水线[{}]发布到[{}]失败: {}", pipeline.getTaskId(), label, e.getMessage());
                 }
                 items.add(item);
+                }
             }
 
             result.put("items", items);

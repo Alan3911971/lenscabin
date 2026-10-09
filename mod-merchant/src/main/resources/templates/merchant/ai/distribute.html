@@ -24,10 +24,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Ping
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid #e4e4e7; margin-bottom: 16px; }
 .tab { padding: 9px 18px; font-size: 14px; color: #71717a; cursor: pointer; border-bottom: 2px solid transparent; }
 .tab.active { color: #09090b; font-weight: 600; border-bottom-color: #7c3aed; }
-.platform-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-.platform-card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 18px; display: flex; justify-content: space-between; align-items: center; }
+.platform-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.platform-card { background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+@media (max-width: 1180px) { .platform-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 760px) { .platform-grid { grid-template-columns: 1fr; } }
 .platform-card .p-info { display: flex; align-items: center; gap: 12px; }
-.platform-card .p-icon { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 600; }
+.platform-card .p-icon { width: 56px; height: 56px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 600; flex: none; }
+.platform-card .p-icon.p-icon-img { padding: 0; }
+.platform-card .p-icon-img { background: #fff; border: 1px solid #f0f0f2; }
+.platform-card .p-icon-img img { width: 36px; height: 36px; object-fit: contain; display: block; }
 .platform-card .p-name { font-size: 14px; font-weight: 600; }
 .platform-card .p-desc { font-size: 12px; color: #71717a; margin-top: 2px; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -96,79 +101,34 @@ tr:last-child td { border-bottom: none; }
 
             <!-- 平台账号 -->
             <div id="pub-account" class="tab-panel">
-                <div class="platform-grid">
-                    <div class="platform-card">
-                        <div class="p-info">
-                            <div class="p-icon" style="background:#e8f5e9;color:#2e7d32;">微</div>
-                            <div>
-                                <div class="p-name">微信小程序</div>
-                                <div class="p-desc">AppID: wx9f54c7127b829f57</div>
-                            </div>
-                        </div>
-                        <div><span class="tag tag-green">已绑定</span> <span class="link" style="margin-left:8px;" onclick="openModal('wxMiniModal')">重新绑定</span></div>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:12px;flex-wrap:wrap;">
+                    <div style="font-size:13px;color:#71717a;">绑定各平台<b>个人账号</b>（服务端浏览器出码 → 手机 App 扫码登录），创作流水线审核通过后自动发布；连续 7 天未运行登录态会失效，需重新扫码</div>
+                    <div style="display:flex;gap:8px;">
+                        <button class="btn btn-sm" onclick="loadAccounts()">🔄 刷新状态</button>
+                        <button class="btn btn-sm" onclick="location.href='/merchant/platform-accounts'">账号管理</button>
                     </div>
-                    <div class="platform-card">
-                        <div class="p-info">
-                            <div class="p-icon" style="background:#fff1f1;color:#e83e3e;">抖</div>
-                            <div>
-                                <div class="p-name">抖音小程序</div>
-                                <div class="p-desc">未绑定 · 绑定后可发布抖音内容</div>
-                            </div>
-                        </div>
-                        <div><button class="btn btn-primary btn-sm" onclick="openModal('dyMiniModal')">绑定</button></div>
-                    </div>
-                    <div class="platform-card">
-                        <div class="p-info">
-                            <div class="p-icon" style="background:#e8f4fd;color:#1e80ff;">公</div>
-                            <div>
-                                <div class="p-name">微信公众号</div>
-                                <div class="p-desc">未绑定 · 绑定后可发布图文文章</div>
-                            </div>
-                        </div>
-                        <div><button class="btn btn-primary btn-sm" onclick="openModal('wxGzhModal')">绑定</button></div>
-                    </div>
-                    <div class="platform-card">
-                        <div class="p-info">
-                            <div class="p-icon" style="background:#fef7e6;color:#ff6b35;">红</div>
-                            <div>
-                                <div class="p-name">小红书</div>
-                                <div class="p-desc">未绑定 · 绑定后可发布图文笔记</div>
-                            </div>
-                        </div>
-                        <div><button class="btn btn-primary btn-sm" onclick="openModal('xhsModal')">绑定</button></div>
-                    </div>
+                </div>
+                <div class="platform-grid" id="platGrid">
+                    <div style="grid-column:1/-1;padding:24px;text-align:center;color:#a1a1aa;font-size:13px;">加载中…</div>
                 </div>
             </div>
 
             <!-- 发布任务 -->
             <div id="pub-task" class="tab-panel" style="display:none;">
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px;" id="pubStats"></div>
+                <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;" id="pubChips"></div>
                 <div class="card">
                     <div class="card-head">
-                        <div class="title">📤 发布任务</div>
-                        <button class="btn btn-primary" onclick="openModal('publishModal')">+ 新增发布</button>
+                        <div class="title">📤 发布台账</div>
+                        <div style="display:flex;gap:8px;">
+                            <button class="btn btn-sm" onclick="loadPublishTasks()">🔄 刷新</button>
+                            <button class="btn btn-sm" onclick="location.href='/merchant/ai/pipeline?tab=pipeline'">去创作流水线</button>
+                        </div>
                     </div>
                     <table>
-                        <thead><tr><th>内容标题</th><th>目标平台</th><th>内容类型</th><th>状态</th><th>计划发布时间</th><th>操作</th></tr></thead>
-                        <tbody>
-                            <tr>
-                                <td><b>配近视镜前要弄清的几个基本参数</b></td>
-                                <td>微信公众号</td><td>图文</td>
-                                <td><span class="tag tag-orange">待发布</span></td><td>2026-10-01 10:00</td>
-                                <td><span class="link" onclick="showToast('立即发布（演示数据）')">立即发布</span> · <span class="link danger" onclick="showToast('取消发布（演示数据）')">取消</span></td>
-                            </tr>
-                            <tr>
-                                <td><b>不同用眼场景下近视镜的选择思路</b></td>
-                                <td>微信小程序</td><td>文章</td>
-                                <td><span class="tag tag-green">已发布</span></td><td>2026-09-28 09:00</td>
-                                <td><span class="link" onclick="showToast('查看数据（演示数据）')">查看数据</span></td>
-                            </tr>
-                            <tr>
-                                <td><b>太阳镜 UV400 防晒指南</b></td>
-                                <td>抖音小程序</td><td>视频</td>
-                                <td><span class="tag tag-red">发布失败</span><span class="link" style="margin-left:6px;" onclick="showToast('失败原因：抖音小程序未绑定（演示数据）')">查看原因</span></td>
-                                <td>2026-09-26 18:00</td>
-                                <td><span class="link" onclick="showToast('重试发布（演示数据）')">重试</span></td>
-                            </tr>
+                        <thead><tr><th>内容标题</th><th>目标平台</th><th>状态</th><th>结果 / 失败原因</th><th>发布时间</th><th>操作</th></tr></thead>
+                        <tbody id="taskTbody">
+                            <tr><td colspan="6" style="text-align:center;color:#a1a1aa;padding:24px;">加载中…</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -177,110 +137,21 @@ tr:last-child td { border-bottom: none; }
     </div>
 </div>
 
-<!-- 微信小程序绑定 -->
-<div class="modal-mask" id="wxMiniModal">
+<!-- 发布结果 / 失败原因全文 -->
+<div class="modal-mask" id="resultModal">
     <div class="modal">
-        <div class="modal-head"><h3>绑定微信小程序</h3><button class="close" onclick="closeModal('wxMiniModal')">×</button></div>
+        <div class="modal-head"><h3 id="resultTitle">发布结果</h3><button class="close" onclick="closeModal('resultModal')">×</button></div>
         <div class="modal-body">
-            <div class="icon-note">
-                <div class="step"><b>①</b> 登录微信公众平台（mp.weixin.qq.com）</div>
-                <div class="step"><b>②</b> 开发 → 开发管理 → 复制 AppID / AppSecret</div>
-                <div class="step"><b>③</b> 粘贴到下方完成绑定</div>
-            </div>
-            <div class="form-group"><label>AppID</label><input value="wx9f54c7127b829f57"></div>
-            <div class="form-group"><label>AppSecret</label><input type="password" placeholder="请输入 AppSecret"></div>
-            <div class="form-group"><label>小程序名称</label><input value="LensCabin 眼镜商城"></div>
+            <div id="resultMeta" style="font-size:12px;color:#71717a;margin-bottom:10px;"></div>
+            <pre id="resultBody" style="white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.7;background:#fafafa;border:1px solid #e4e4e7;border-radius:8px;padding:12px;margin:0;max-height:50vh;overflow:auto;"></pre>
         </div>
         <div class="modal-foot">
-            <button class="btn" onclick="closeModal('wxMiniModal')">取消</button>
-            <button class="btn btn-primary" onclick="closeModal('wxMiniModal');showToast('微信小程序绑定成功（演示数据）')">确认绑定</button>
+            <button class="btn" onclick="closeModal('resultModal')">关闭</button>
         </div>
     </div>
 </div>
 
-<!-- 抖音小程序绑定 -->
-<div class="modal-mask" id="dyMiniModal">
-    <div class="modal">
-        <div class="modal-head"><h3>绑定抖音小程序</h3><button class="close" onclick="closeModal('dyMiniModal')">×</button></div>
-        <div class="modal-body">
-            <div class="icon-note">
-                <div class="step"><b>①</b> 登录抖音开放平台（developer.open-douyin.com）</div>
-                <div class="step"><b>②</b> 应用开发 → 复制 AppID / Client Secret</div>
-                <div class="step"><b>③</b> 粘贴到下方完成绑定</div>
-            </div>
-            <div class="form-group"><label>AppID</label><input placeholder="请输入抖音小程序 AppID"></div>
-            <div class="form-group"><label>Client Secret</label><input type="password" placeholder="请输入 Client Secret"></div>
-            <div class="form-group"><label>小程序名称</label><input placeholder="请输入小程序名称"></div>
-        </div>
-        <div class="modal-foot">
-            <button class="btn" onclick="closeModal('dyMiniModal')">取消</button>
-            <button class="btn btn-primary" onclick="closeModal('dyMiniModal');showToast('抖音小程序绑定成功（演示数据）')">确认绑定</button>
-        </div>
-    </div>
-</div>
-
-<!-- 公众号绑定 -->
-<div class="modal-mask" id="wxGzhModal">
-    <div class="modal">
-        <div class="modal-head"><h3>绑定微信公众号</h3><button class="close" onclick="closeModal('wxGzhModal')">×</button></div>
-        <div class="modal-body">
-            <div class="icon-note">
-                <div class="step"><b>①</b> 登录微信公众平台（mp.weixin.qq.com）</div>
-                <div class="step"><b>②</b> 设置与开发 → 公众号开发信息 → 复制 AppID / AppSecret</div>
-            </div>
-            <div class="form-group"><label>AppID</label><input placeholder="请输入公众号 AppID"></div>
-            <div class="form-group"><label>AppSecret</label><input type="password" placeholder="请输入 AppSecret"></div>
-        </div>
-        <div class="modal-foot">
-            <button class="btn" onclick="closeModal('wxGzhModal')">取消</button>
-            <button class="btn btn-primary" onclick="closeModal('wxGzhModal');showToast('公众号绑定成功（演示数据）')">确认绑定</button>
-        </div>
-    </div>
-</div>
-
-<!-- 小红书绑定 -->
-<div class="modal-mask" id="xhsModal">
-    <div class="modal">
-        <div class="modal-head"><h3>绑定小红书账号</h3><button class="close" onclick="closeModal('xhsModal')">×</button></div>
-        <div class="modal-body">
-            <div class="form-group"><label>小红书账号</label><input placeholder="请输入小红书账号名称"></div>
-            <div class="form-group"><label>Cookie / Token</label><input type="password" placeholder="粘贴授权凭证"></div>
-            <div class="hint" style="font-size:12px;color:#a1a1aa;margin-top:-8px;margin-bottom:14px;">小红书开放平台能力有限，需使用授权凭证方式接入</div>
-        </div>
-        <div class="modal-foot">
-            <button class="btn" onclick="closeModal('xhsModal')">取消</button>
-            <button class="btn btn-primary" onclick="closeModal('xhsModal');showToast('小红书绑定成功（演示数据）')">确认绑定</button>
-        </div>
-    </div>
-</div>
-
-<!-- 新增发布 -->
-<div class="modal-mask" id="publishModal">
-    <div class="modal">
-        <div class="modal-head"><h3>新增发布</h3><button class="close" onclick="closeModal('publishModal')">×</button></div>
-        <div class="modal-body">
-            <div class="form-group"><label>选择内容</label>
-                <select><option>配近视镜前要弄清的几个基本参数（图文）</option><option>不同用眼场景下近视镜的选择思路（文章）</option><option>近视镜日常保养与存放的实用方法（文章）</option></select>
-            </div>
-            <div class="form-group"><label>目标平台（可多选）</label>
-                <select multiple size="4" style="height:auto;">
-                    <option>微信公众号</option><option>微信小程序</option><option>抖音小程序</option><option>小红书</option>
-                </select>
-                <div style="font-size:12px;color:#a1a1aa;margin-top:4px;">按住 Ctrl 可多选；未绑定账号的平台无法选择</div>
-            </div>
-            <div class="form-row">
-                <div class="form-group"><label>发布时间</label><input type="datetime-local" value="2026-10-01T10:00"></div>
-                <div class="form-group"><label>发布方式</label><select><option>定时发布</option><option>立即发布</option></select></div>
-            </div>
-        </div>
-        <div class="modal-foot">
-            <button class="btn" onclick="closeModal('publishModal')">取消</button>
-            <button class="btn btn-primary" onclick="closeModal('publishModal');showToast('发布任务已创建（演示数据）')">创建发布</button>
-        </div>
-    </div>
-</div>
-
-<script>
+<script th:inline="none">
 function showToast(msg) {
     let t = document.getElementById('globalToast');
     if(!t) {
@@ -305,6 +176,459 @@ function closeModal(id){ document.getElementById(id).classList.remove('show'); }
 document.querySelectorAll('.modal-mask').forEach(function(m){
     m.addEventListener('click', function(e){ if(e.target === m){ m.classList.remove('show'); } });
 });
+
+/* ===== 真实数据接入（增量新增，不动原有函数） ===== */
+var DS_API = '/merchant/api/ai/pipeline';
+var DS_DEMO = null;
+/* 平台清单：以蚁小二 3.2.20 实测为准（yxer schema get <平台中文名> <类型> 返回 ok 即通道可用）
+ * types: video=可发视频 imageText=图文 article=文章；本项目当前只发视频，无 video 的仅展示
+ * verified: 本项目已实测跑通（validate+dry-run）的平台，其余通道可用但未经本项目实测 */
+var DS_IMG_BASE = '/merchant/img/platform/';
+/* 图标取自各平台官方站点图标，本地化存放于 static/merchant/img/platform/；暂无图标的用品牌色首字兜底 */
+var DS_GROUPS = [
+    { name: '短视频', fg: '#18181b', items: [
+        ['抖音', 'douyin.png', 'video,imageText,article'],
+        ['快手', 'kuaishou.png', 'video,imageText'],
+        ['快手-Open', 'kuaishou.png', 'video'],
+        ['视频号', 'shipinhao.svg', 'video,imageText'],
+        ['哔哩哔哩', 'bilibili.png', 'video,article'],
+        ['哔哩哔哩-Open', 'bilibili.png', 'video'],
+        ['小红书', 'xiaohongshu.png', 'video,imageText'],
+        ['小红书商家号', 'xhs_shop.png', 'video'],
+        ['腾讯微视', '', 'video'],
+        ['美拍', 'meipai.png', 'video'],
+        ['皮皮虾', '', 'video'],
+        ['AcFun', 'acfun.png', 'video,article'],
+        ['多多视频', '', 'video']
+    ]},
+    { name: '长视频 / 影视', fg: '#4338ca', items: [
+        ['腾讯视频', 'tencentvideo.png', 'video'],
+        ['爱奇艺', 'iqiyi.png', 'video,article'],
+        ['搜狐视频', 'souhuvideo.png', 'video']
+    ]},
+    { name: '资讯号', fg: '#ea580c', items: [
+        ['百家号', 'baijiahao.png', 'video,imageText,article'],
+        ['头条号', 'toutiaohao.png', 'video,imageText,article'],
+        ['企鹅号', '', 'video,article'],
+        ['大鱼号', '', 'video,article'],
+        ['网易号', '', 'video,article'],
+        ['搜狐号', 'souhuhao.png', 'video,article'],
+        ['一点号', 'yidianhao.png', 'video,article'],
+        ['车家号', 'chejiahao.png', 'video,article'],
+        ['易车号', 'yichehao.png', 'video,article'],
+        ['蜂网', '', 'video'],
+        ['快传号', '', 'article'],
+        ['雪球号', 'xueqiuhao.png', 'article']
+    ]},
+    { name: '社交 / 社区', fg: '#a21caf', items: [
+        ['新浪微博', 'sinaweibo.svg', 'video,imageText,article'],
+        ['知乎', 'zhihu.png', 'video,imageText,article'],
+        ['得物', '', 'video'],
+        ['美柚', 'meiyou.png', 'video'],
+        ['微信公众号', 'weixingzh.svg', 'imageText,article'],
+        ['豆瓣', 'douban.png', 'article'],
+        ['简书', 'jianshu.png', 'article'],
+        ['CSDN', 'csdn.png', 'article']
+    ]},
+    { name: '电商内容', fg: '#d97706', items: [
+        ['淘宝光合', 'taobao.png', 'video,imageText']
+    ]},
+    { name: '海外', fg: '#0891b2', items: [
+        ['YouTube', 'youtube.svg', 'video'],
+        ['TikTok', 'tiktok.svg', 'video'],
+        ['Facebook', 'facebook.svg', 'video'],
+        ['Instagram', 'instagram.svg', 'video']
+    ]},
+    { name: '暂无发布通道', fg: '#a1a1aa', noChannel: true, items: [
+        ['美团', 'meituan.svg', ''],
+        ['京东', '', ''],
+        ['拼多多', '', ''],
+        ['淘宝', 'taobao.png', ''],
+        ['微信', 'weixin.svg', ''],
+        ['西瓜视频', 'ixigua.png', '']
+    ]}
+];
+var DS_PLATFORMS = [];
+(function () {
+    for (var g = 0; g < DS_GROUPS.length; g++) {
+        var grp = DS_GROUPS[g];
+        for (var i = 0; i < grp.items.length; i++) {
+            var it = grp.items[i];
+            DS_PLATFORMS.push({
+                name: it[0], icon: it[1] || '', types: it[2] || '',
+                fg: grp.fg, group: grp.name,
+                noChannel: !!grp.noChannel
+            });
+        }
+    }
+})();
+/* 图标地址：预览页会把图标内联进 __ICON_DATA，生产走真实静态路径 */
+function dsIconUrl(f) {
+    if (window.__ICON_DATA && window.__ICON_DATA[f]) return window.__ICON_DATA[f];
+    return DS_IMG_BASE + f;
+}
+function dsIcon(p, gray) {
+    var gs = gray ? 'filter:grayscale(1);opacity:.65;' : '';
+    if (p.icon) {
+        return '<div class="p-icon p-icon-img"><img src="' + dsIconUrl(p.icon) + '" alt="" style="' + gs + '"></div>';
+    }
+    var ch = String(p.name).replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '').charAt(0) || '·';
+    return '<div class="p-icon" style="background:' + p.fg + ';color:#fff;">' + dsEsc(ch) + '</div>';
+}
+function dsIconSm(p) {
+    if (p.icon) return '<img src="' + dsIconUrl(p.icon) + '" style="width:16px;height:16px;object-fit:contain;vertical-align:-3px;margin-right:4px;" alt="">';
+    var ch = String(p.name).replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '').charAt(0) || '·';
+    return '<span style="display:inline-flex;width:16px;height:16px;border-radius:4px;background:' + p.fg + ';color:#fff;font-size:10px;align-items:center;justify-content:center;vertical-align:-3px;margin-right:4px;">' + dsEsc(ch) + '</span>';
+}
+var DS_TASKS = [];
+var DS_FILTER = 'ALL';
+
+function dsApi(method, url, body, cb, errCb) {
+    if (DS_DEMO) {
+        var d = (url.indexOf('publish-tasks') >= 0) ? (DS_DEMO.tasks || []) : { apiKeyMasked: 'DEMO****DEMO', accounts: DS_DEMO.accounts || {} };
+        setTimeout(function () { if (cb) cb(d); }, 120);
+        return;
+    }
+    var opts = { method: method, headers: {}, credentials: 'same-origin' };
+    if (body !== null && body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    fetch(url, opts).then(function (r) {
+        var ct = (r.headers.get('content-type') || '');
+        if (r.status === 401 || (r.url && r.url.indexOf('/merchant/login') >= 0) || ct.indexOf('json') < 0) {
+            showToast('登录已过期，正在跳转登录页…');
+            setTimeout(function () { location.href = '/merchant/login'; }, 1200);
+            return null;
+        }
+        return r.json();
+    }).then(function (j) {
+        if (!j) return;
+        if (j.success) { if (cb) cb(j.data); }
+        else { showToast((j && j.message) ? j.message : '请求失败'); if (errCb) errCb(j); }
+    }).catch(function (e) { showToast('网络错误：' + e.message); if (errCb) errCb(null); });
+}
+function dsEsc(s) {
+    return String(s === null || s === undefined ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function dsShort(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.substring(0, n) + '…' : s; }
+function dsFmt(v) { if (!v) return ''; return String(v).replace('T', ' ').substring(0, 16); }
+function dsStatusMeta(st) {
+    if (st === 'PUBLISHED') return { label: '已发布', cls: 'tag-green' };
+    if (st === 'FAILED') return { label: '发布失败', cls: 'tag-red' };
+    return { label: '待发布', cls: 'tag-orange' };
+}
+/* ===== 个人账号体系（与 /merchant/platform-accounts 页面同一套后端接口） =====
+ * 存储：lc_platform_account；绑定：服务端浏览器出二维码 → 手机 App 扫码登录；
+ * 发布：/opt/lenscabin-ai-publisher 的 Playwright Agent（当前已注册 6 个平台）。 */
+var DS_PA_API = '/merchant/api/platform-accounts';
+var DS_PA_LIST = [];       // 已绑账号原始列表
+var DS_PA_ACC = {};        // code -> 账号（仅 ACTIVE）
+var DS_PA_STATE = {};      // code -> valid | expired | missing
+/* 平台清单与后端 MerchantPlatformAccountController.PLATFORMS 对齐：[编码, 中文名, 图标文件, 是否已接入自动发布] */
+var DS_PA_PLATFORMS = [
+    ['DOUYIN', '抖音', 'douyin.png', 1],
+    ['KUAISHOU', '快手', 'kuaishou.png', 1],
+    ['XIAOHONGSHU', '小红书', 'xiaohongshu.png', 1],
+    ['BILIBILI', '哔哩哔哩', 'bilibili.png', 1],
+    ['TOUTIAO', '头条号', 'toutiaohao.png', 1],
+    ['CHANNELS', '视频号', 'shipinhao.svg', 1],
+    ['WEIBO', '微博', 'sinaweibo.svg', 0],
+    ['ZHIHU', '知乎', 'zhihu.png', 0],
+    ['BAIJIAHAO', '百家号', 'baijiahao.png', 0],
+    ['XIGUA', '西瓜视频', 'ixigua.png', 0],
+    ['HUOSHAN', '火山引擎', '', 0],
+    ['WECHAT_OA', '微信公众号', 'weixingzh.svg', 0],
+    ['QIEHAO', '企鹅号', '', 0],
+    ['DAYUHAO', '大鱼号', '', 0],
+    ['WANGYIHAO', '网易号', '', 0],
+    ['SOHUHAO', '搜狐号', 'souhuhao.png', 0],
+    ['JIANSHU', '简书', 'jianshu.png', 0],
+    ['DOUBAN', '豆瓣', 'douban.png', 0],
+    ['DIANPING', '大众点评', '', 0],
+    ['DEWU', '得物', '', 0],
+    ['XIANYU', '闲鱼', '', 0],
+    ['PDD', '拼多多', '', 0],
+    ['VIPSHOP', '唯品会', '', 0],
+    ['QQZONE', 'QQ空间', 'qqzone.png', 0],
+    ['MOMO', '陌陌', '', 0],
+    ['SOUL', 'Soul', '', 0],
+    ['LISHIPIN', '梨视频', '', 0],
+    ['MIAOPAI', '秒拍', '', 0],
+    ['MEIPAI', '美拍', 'meipai.png', 0],
+    ['DINGTALK', '钉钉', '', 0],
+    ['WECOM', '企业微信', 'wecom.png', 0],
+    ['FEISHU', '飞书', 'feishu.png', 0],
+    ['QQKD', 'QQ看点', '', 0],
+    ['XIMALAYA', '喜马拉雅', 'ximalaya.png', 0],
+    ['WECHAT_MINI', '微信小程序', 'weixin.svg', 0],
+    ['DOUYIN_MINI', '抖音小程序', 'douyin.png', 0],
+    ['DOUYINSHOP', '抖音小店', 'douyin.png', 0],
+    ['KUAISHOUSHOP', '快手小店', 'kuaishou.png', 0],
+    ['XHSSHOP', '小红书店铺', 'xhs_shop.png', 0]
+];
+function dsPaMeta(code) {
+    for (var i = 0; i < DS_PA_PLATFORMS.length; i++) { if (DS_PA_PLATFORMS[i][0] === code) return DS_PA_PLATFORMS[i]; }
+    return null;
+}
+function dsPaItem(code) {
+    var m = dsPaMeta(code);
+    return m ? { name: m[1], icon: m[2], fg: '#52525b' } : { name: code, icon: '', fg: '#52525b' };
+}
+/* 个人账号接口返回 {success,list:[]} / {success,available,missing,expired}，与 pipeline 的 {data} 结构不同，单独封装 */
+function dsPaApi(method, url, body, cb) {
+    if (DS_DEMO) { setTimeout(function () { if (cb) cb(dsPaDemo(method, url, body)); }, 120); return; }
+    var opts = { method: method, headers: {}, credentials: 'same-origin' };
+    if (body !== null && body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+    fetch(url, opts).then(function (r) {
+        var ct = (r.headers.get('content-type') || '');
+        if (r.status === 401 || (r.url && r.url.indexOf('/merchant/login') >= 0) || ct.indexOf('json') < 0) {
+            showToast('登录已过期，正在跳转登录页…');
+            setTimeout(function () { location.href = '/merchant/login'; }, 1200);
+            return null;
+        }
+        return r.json();
+    }).then(function (j) {
+        if (!j) return;
+        if (j.success === false && j.message) { showToast(j.message); return; }
+        if (cb) cb(j);
+    }).catch(function (e) { showToast('网络错误：' + e.message); });
+}
+function loadAccounts() {
+    dsPaApi('GET', DS_PA_API, null, function (d) {
+        DS_PA_LIST = (d && d.list) ? d.list : [];
+        DS_PA_ACC = {};
+        DS_PA_STATE = {};
+        for (var i = 0; i < DS_PA_LIST.length; i++) {
+            var a = DS_PA_LIST[i];
+            if (a.status !== 'ACTIVE') continue;           // UNBOUND 不进已绑表
+            DS_PA_ACC[a.platform] = a;
+            /* 后端按「连续 7 天未运行」判定登录态：VALID / EXPIRED / UNBOUND */
+            DS_PA_STATE[a.platform] = (a.loginState === 'VALID') ? 'valid' : 'expired';
+        }
+        renderAccounts();
+    });
+}
+function renderAccounts() {
+    var box = document.getElementById('platGrid');
+    if (!box) return;
+    var h = '';
+    var sections = [
+        { title: '✅ 已接入自动发布', desc: '审核通过后由服务端浏览器自动发布', live: 1 },
+        { title: '🔜 可扫码绑定 · 发布通道接入中', desc: '可先绑定个人账号，发布能力开发中', live: 0 }
+    ];
+    for (var s = 0; s < sections.length; s++) {
+        var sec = sections[s];
+        var items = [];
+        for (var i = 0; i < DS_PA_PLATFORMS.length; i++) {
+            if ((DS_PA_PLATFORMS[i][3] ? 1 : 0) === sec.live) items.push(DS_PA_PLATFORMS[i]);
+        }
+        h += '<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:' + (s ? '14px' : '0') + ';">'
+            + '<span style="font-size:13px;font-weight:600;color:#09090b;">' + sec.title + '</span>'
+            + '<span style="font-size:12px;color:#a1a1aa;">' + items.length + ' 个平台</span>'
+            + '<span style="font-size:12px;color:#a1a1aa;">· ' + sec.desc + '</span></div>';
+        for (var k = 0; k < items.length; k++) { h += dsPaCard(items[k], sec.live); }
+    }
+    box.innerHTML = h;
+}
+function dsPaCard(item, live) {
+    var code = item[0], name = item[1];
+    var a = DS_PA_ACC[code];
+    var st = DS_PA_STATE[code] || (a ? 'expired' : 'missing');
+    var badge, sub, btns;
+    if (!a) {
+        badge = '<span class="tag" style="background:#f4f4f5;color:#71717a;">未绑定</span>';
+        sub = live ? '未绑定 · 审核通过后会跳过该平台' : '未绑定 · 可先扫码绑定个人账号';
+    } else if (st === 'valid') {
+        badge = '<span class="tag tag-green">已登录·保持中</span>';
+        sub = dsEsc(a.accountName || '已绑定') + '<span style="color:#a1a1aa;"> · 最近活跃 ' + dsShort(dsFmt(a.lastActiveAt) || '—', 16) + '</span>';
+    } else {
+        badge = '<span class="tag tag-red">登录态过期</span>';
+        sub = dsEsc(a.accountName || '已绑定') + '<span style="color:#dc2626;"> · 需重新扫码</span>';
+    }
+    if (a) {
+        btns = '<span class="link" onclick="dsScanBind(\'' + code + '\')">重新扫码</span>'
+            + '<span class="link danger" style="margin-left:8px;" onclick="dsUnbind(' + a.id + ',\'' + dsEsc(name) + '\')">解绑</span>';
+    } else {
+        btns = '<button class="btn btn-primary btn-sm" onclick="dsScanBind(\'' + code + '\')">绑定账号</button>';
+    }
+    return '<div class="platform-card" style="flex-direction:column;align-items:stretch;gap:10px;">'
+        + '<div class="p-info">' + dsIcon(dsPaItem(code))
+        + '<div style="min-width:0;"><div class="p-name">' + dsEsc(name) + '</div>'
+        + '<div class="p-desc">' + sub + '</div></div></div>'
+        + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">'
+        + badge + '<div style="white-space:nowrap;">' + btns + '</div></div></div>';
+}
+/* ===== 扫码绑定：服务端浏览器出二维码 → 手机 App 扫码 → 自动写绑定记录 =====
+ * 同时提供 noVNC 远程桌面（可折叠），需要时可直接操作服务端浏览器切"扫码登录"tab */
+function dsScanBind(code) {
+    var m = dsPaMeta(code);
+    if (!m) return;
+    if (DS_DEMO) { showToast('预览模式：不会真的启动扫码'); return; }
+    showToast('正在启动「' + m[1] + '」登录页…');
+    dsPaApi('POST', DS_PA_API + '/scan-start', { platform: code }, function (d) {
+        if (!d || d.success === false) { showToast((d && d.message) || '启动扫码失败'); return; }
+        dsShowScanModal(code, m[1], d.qrUrl);
+    });
+}
+function dsShowScanModal(code, name, qrUrl) {
+    var old = document.getElementById('dsScanModal');
+    if (old) old.remove();
+    var wrap = document.createElement('div');
+    wrap.id = 'dsScanModal';
+    wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:2000;display:flex;align-items:center;justify-content:center;';
+    wrap.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;width:1000px;max-width:96vw;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.2);max-height:96vh;overflow-y:auto;">'
+        + '<div style="font-size:15px;font-weight:600;margin-bottom:6px;">' + dsEsc(name) + ' 扫码绑定</div>'
+        + '<div style="font-size:12px;color:#71717a;margin-bottom:10px;">用手机「' + dsEsc(name) + '」App 扫描下方二维码，并在手机上点确认登录</div>'
+        + '<div style="margin-bottom:10px;"><img id="dsScanImg" src="' + dsEsc(qrUrl || '') + '" alt="二维码" style="width:240px;height:240px;object-fit:contain;border:1px solid #e4e4e7;border-radius:10px;background:#fff;"></div>'
+        + '<details style="text-align:left;margin-bottom:10px;"><summary style="cursor:pointer;font-size:12px;color:#2563eb;">二维码没出来？展开远程桌面直接操作服务端浏览器</summary>'
+        + '<div style="margin-top:8px;height:520px;background:#000;border-radius:10px;overflow:hidden;">'
+        + '<iframe src="/novnc/vnc.html?autoconnect=true&resize=remote&path=novnc/websockify" style="width:100%;height:100%;border:0;" allowfullscreen></iframe></div></details>'
+        + '<div id="dsScanState" style="font-size:12px;color:#71717a;margin-bottom:10px;">已启动，等待扫码…</div>'
+        + '<div style="display:flex;gap:8px;justify-content:center;">'
+        + '<button class="btn btn-primary btn-sm" onclick="dsConfirmBind(\'' + code + '\')">我已扫码完成</button>'
+        + '<button class="btn btn-sm" onclick="var m=document.getElementById(\'dsScanModal\');if(m)m.remove();">关闭</button></div></div>';
+    document.body.appendChild(wrap);
+    dsPollScan(code, name);
+}
+function dsPollScan(code, name) {
+    var tries = 0;
+    var timer = setInterval(function () {
+        tries++;
+        var el = document.getElementById('dsScanState');
+        if (!el) { clearInterval(timer); return; }
+        if (tries > 120) { clearInterval(timer); el.innerHTML = '<span style="color:#dc2626;">绑定超时，请关闭后重试</span>'; return; }
+        dsPaApi('GET', DS_PA_API + '/scan-status?platform=' + code, null, function (d) {
+            var st = document.getElementById('dsScanState');
+            if (!st) { clearInterval(timer); return; }
+            var state = (d && d.state) || 'idle';
+            if (state === 'done') {
+                clearInterval(timer);
+                st.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ 扫码成功，账号已绑定</span>';
+                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 1200);
+            } else if (state === 'timeout') {
+                clearInterval(timer);
+                st.innerHTML = '<span style="color:#dc2626;">扫码超时，请关闭后重试</span>';
+            } else if (state === 'waiting_scan') {
+                st.textContent = '请用手机「' + name + '」App 扫码登录…';
+                var img = document.getElementById('dsScanImg');
+                if (img && d.qrUrl) { img.src = d.qrUrl + '?t=' + Date.now(); }
+            } else if (state === 'starting') {
+                st.textContent = '正在打开登录页…';
+            }
+        });
+    }, 3000);
+}
+function dsConfirmBind(code) {
+    var st = document.getElementById('dsScanState');
+    if (st) st.innerHTML = '<span style="color:#2563eb;font-weight:600;">正在确认绑定…</span>';
+    dsPaApi('POST', DS_PA_API + '/bind-scan', { platform: code }, function (d) {
+        var el = document.getElementById('dsScanState');
+        if (!el) return;
+        if (d && d.success) {
+            el.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ ' + dsEsc(d.platformName || '账号') + ' 已绑定</span>';
+            setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 1000);
+        } else {
+            el.innerHTML = '<span style="color:#dc2626;">绑定失败：' + dsEsc((d && d.message) || '未知错误') + '</span>';
+        }
+    });
+}
+function dsUnbind(id, name) {
+    if (DS_DEMO) { showToast('预览模式：不会真的解绑'); return; }
+    if (!confirm('确认解除「' + name + '」账号绑定？\n解绑后发布时会跳过该平台，需要重新扫码才能恢复。')) return;
+    dsPaApi('POST', DS_PA_API + '/unbind', { id: id }, function () {
+        showToast('已解绑「' + name + '」');
+        loadAccounts();
+    });
+}
+/* 预览模式：返回注入的数据快照（只读），不发起真实请求 */
+function dsPaDemo(method, url) {
+    var D = DS_DEMO || {};
+    if (url.indexOf('/scan-') >= 0 || url.indexOf('/bind') >= 0 || url.indexOf('/unbind') >= 0) return { success: false, message: '预览模式：不会真的操作' };
+    return { success: true, list: D.paList || [] };
+}
+function loadPublishTasks() {
+    dsApi('GET', DS_API + '/publish-tasks', null, function (list) {
+        DS_TASKS = list || [];
+        renderPubStats(); renderPubChips(); renderPubTasks();
+    }, function () {
+        DS_TASKS = [];
+        renderPubStats(); renderPubChips(); renderPubTasks();
+    });
+}
+function renderPubStats() {
+    var box = document.getElementById('pubStats');
+    if (!box) return;
+    var all = DS_TASKS.length, ok = 0, fail = 0, pend = 0;
+    for (var i = 0; i < DS_TASKS.length; i++) {
+        var s = DS_TASKS[i].status;
+        if (s === 'PUBLISHED') ok++; else if (s === 'FAILED') fail++; else pend++;
+    }
+    var defs = [ ['全部', all, '#09090b'], ['已发布', ok, '#16a34a'], ['发布失败', fail, '#dc2626'], ['待发布', pend, '#ea580c'] ];
+    var h = '';
+    for (var k = 0; k < defs.length; k++) {
+        h += '<div style="padding:14px 16px;background:#fff;border:1px solid #e4e4e7;border-radius:10px;">'
+            + '<div style="font-size:22px;font-weight:600;color:' + defs[k][2] + ';">' + defs[k][1] + '</div>'
+            + '<div style="font-size:12px;color:#71717a;margin-top:2px;">' + defs[k][0] + '</div></div>';
+    }
+    box.innerHTML = h;
+}
+function renderPubChips() {
+    var box = document.getElementById('pubChips');
+    if (!box) return;
+    var defs = [ ['ALL', '全部'], ['PUBLISHED', '已发布'], ['FAILED', '发布失败'], ['PENDING', '待发布'] ];
+    var h = '';
+    for (var k = 0; k < defs.length; k++) {
+        var on = (DS_FILTER === defs[k][0]);
+        h += '<div onclick="filterTasks(\'' + defs[k][0] + '\')" style="padding:6px 16px;border-radius:20px;font-size:13px;cursor:pointer;'
+            + 'background:' + (on ? '#f4f4f5' : '#fff') + ';color:' + (on ? '#52525b' : '#71717a') + ';border:1px solid ' + (on ? 'transparent' : '#e4e4e7') + ';">'
+            + defs[k][1] + '</div>';
+    }
+    box.innerHTML = h;
+}
+function filterTasks(f) { DS_FILTER = f; renderPubChips(); renderPubTasks(); }
+function renderPubTasks() {
+    var box = document.getElementById('taskTbody');
+    if (!box) return;
+    var list = [];
+    for (var i = 0; i < DS_TASKS.length; i++) {
+        if (DS_FILTER === 'ALL' || DS_TASKS[i].status === DS_FILTER) list.push(DS_TASKS[i]);
+    }
+    if (list.length === 0) { box.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#a1a1aa;padding:24px;">该筛选下暂无发布记录</td></tr>'; return; }
+    var h = '';
+    for (var k = 0; k < list.length; k++) {
+        var t = list[k];
+        var m = dsStatusMeta(t.status);
+        var pf = DS_PLATFORMS.filter(function (p) { return p.name === t.platform; })[0];
+        var icon = pf ? dsIconSm(pf) : '📣 ';
+        var res = dsShort(t.result || '', 42);
+        var acct = t.accountName || (t.accountId ? dsShort(t.accountId, 10) : '');
+        h += '<tr><td><b>' + dsEsc(dsShort(t.title, 26)) + '</b>'
+            + (t.taskId ? '<div style="font-size:11px;color:#a1a1aa;margin-top:2px;">' + dsEsc(t.taskId) + '</div>' : '') + '</td>'
+            + '<td>' + icon + ' ' + dsEsc(t.platform) + (acct ? '<div style="font-size:11px;color:#a1a1aa;margin-top:2px;">' + dsEsc(acct) + '</div>' : '') + '</td>'
+            + '<td><span class="tag ' + m.cls + '">' + m.label + '</span></td>'
+            + '<td style="max-width:260px;color:' + (t.status === 'FAILED' ? '#dc2626' : '#71717a') + ';">' + dsEsc(res || '—')
+            + (t.result ? ' <span class="link" onclick="openResult(' + t.id + ')">详情</span>' : '') + '</td>'
+            + '<td>' + dsEsc(dsFmt(t.createdAt)) + '</td>'
+            + '<td>' + (t.videoUrl ? '<a class="link" href="' + dsEsc(t.videoUrl) + '" target="_blank">看视频</a> ' : '')
+            + '<span class="link" onclick="gotoContent()">看内容</span></td></tr>';
+    }
+    box.innerHTML = h;
+}
+function openResult(id) {
+    var t = DS_TASKS.filter(function (x) { return x.id === id; })[0];
+    if (!t) return;
+    var el = document.getElementById('resultTitle');
+    if (el) el.textContent = t.platform + ' · 发布结果';
+    var mt = document.getElementById('resultMeta');
+    if (mt) mt.textContent = dsEsc(t.title) + ' ｜ ' + dsEsc(t.taskId || '') + ' ｜ ' + dsEsc(dsFmt(t.createdAt));
+    var bd = document.getElementById('resultBody');
+    if (bd) bd.textContent = t.result || '（无返回信息）';
+    openModal('resultModal');
+}
+function gotoContent() { location.href = '/merchant/ai/pipeline?tab=pipeline'; }
+
+loadAccounts();
+loadPublishTasks();
 </script>
 </body>
 </html>

@@ -15,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -295,6 +296,89 @@ public class ContentPipelineService {
         return pipelineRepository.save(pipeline);
     }
 
+    /** 台账索引：平台 + 账号ID（一平台多账号时按账号区分） */
+    private String plLedgerKey(String platform, String accountId) {
+        return platform + "|" + (accountId == null ? "" : accountId);
+    }
+
+    /** 新建一条发布台账并落库 */
+    private AiPublishTask newPublishTask(ContentPipeline pipeline, String platform, String accountId, String accountName,
+                                         String title, String content, String videoUrl) {
+        AiPublishTask t = new AiPublishTask();
+        t.setTaskId(pipeline.getTaskId());
+        t.setStoreId(pipeline.getStoreId());
+        t.setPlatform(platform);
+        t.setAccountId(accountId);
+        t.setAccountName(accountName);
+        t.setTitle(title.length() > 200 ? title.substring(0, 200) : title);
+        t.setDescription(content);
+        t.setVideoUrl(videoUrl.length() > 500 ? videoUrl.substring(0, 500) : videoUrl);
+        t.setStatus("PENDING");
+        t.setResult("待发布");
+        return aiPublishTaskRepository.save(t);
+    }
+
+    /**
+     * 清空指定步骤及后续步骤的产出（内容列表 ⋯ 菜单里的「删除内容」）。
+     * 后续步骤依赖前序产出，一并清空并置为 PENDING；删第 1 步时回到选题选择阶段。
+     *
+     * @param taskId 任务号
+     * @param step   步骤号 1-5
+     */
+    public ContentPipeline clearStep(String taskId, int step) {
+        ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
+                .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
+        if (step < 1 || step > 5) {
+            throw new RuntimeException("步骤号不合法: " + step);
+        }
+        for (int i = step; i <= 5; i++) {
+            setStepOutput(pipeline, i, "");
+            setStepStatus(pipeline, i, "PENDING", null);
+        }
+        pipeline.setCurrentStep(step);
+        pipeline.setStatus(step == 1 ? "REVIEW" : "PENDING");
+        pipeline.setLastError(null);
+        return pipelineRepository.save(pipeline);
+    }
+
+    /**
+     * 从步骤1的候选选题里移除某一条（选题列 ⋯ 菜单里的「删除选题」）。
+     * 与 selectTopic 同阶段校验：只有处于「步骤1 待审核」时才允许增删选题。
+     *
+     * @param taskId 任务号
+     * @param topic  要移除的选题原文（与前端 plSplitTopics 拆分后的文本一致）
+     */
+    public ContentPipeline removeTopic(String taskId, String topic) {
+        ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
+                .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
+        if (pipeline.getCurrentStep() != 1 || !"REVIEW".equals(pipeline.getStatus())) {
+            throw new RuntimeException("当前不在选题选择阶段，不能删除选题");
+        }
+        if (topic == null || topic.isEmpty()) {
+            throw new RuntimeException("请指定要删除的选题");
+        }
+        String out = pipeline.getStep1Output() == null ? "" : pipeline.getStep1Output();
+        StringBuilder sb = new StringBuilder();
+        boolean removed = false;
+        for (String line : out.split("\r?\n")) {
+            String t = line.replaceAll("^\\s*[-*·]\\s*", "").replace("**", "")
+                    .replaceAll("^\\s*(选题|标题)?\\s*\\d+\\s*[.、．:：)]\\s*", "").trim();
+            if (t.equals(topic)) {
+                removed = true;
+                continue;
+            }
+            sb.append(line).append("\n");
+        }
+        if (!removed) {
+            throw new RuntimeException("未找到该选题: " + topic);
+        }
+        pipeline.setStep1Output(sb.toString().trim());
+        if (topic.equals(pipeline.getSelectedTopic())) {
+            pipeline.setSelectedTopic(null);
+        }
+        return pipelineRepository.save(pipeline);
+    }
+
     /**
      * 重新生成指定步骤（失败重跑 / 人工要求重跑）。
      * 会清空该步及后续所有步骤的输出与状态，然后重新执行该步。
@@ -410,6 +494,13 @@ public class ContentPipelineService {
      * @param platforms 目标平台中文名列表；为空时自动取店铺已配置的全部平台账号
      */
     public ContentPipeline finalApprove(String taskId, List<String> platforms) {
+        return finalApprove(taskId, platforms, null);
+    }
+
+    /**
+     * @param selectedAccounts 平台→本次要发的账号ID列表；为 null 或不含该平台时，表示该平台全部账号都发
+     */
+    public ContentPipeline finalApprove(String taskId, List<String> platforms, Map<String, List<String>> selectedAccounts) {
         ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
                 .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
 
@@ -428,7 +519,7 @@ public class ContentPipelineService {
         }
         if (targets.isEmpty()) {
             try {
-                Map<String, String> accounts = yixiaoerPublishService.getStoreAccounts(pipeline.getStoreId());
+                Map<String, List<Map<String, String>>> accounts = yixiaoerPublishService.getStoreAccountList(pipeline.getStoreId());
                 if (accounts != null) {
                     for (String k : accounts.keySet()) {
                         if (k != null && !k.trim().isEmpty() && !targets.contains(k.trim())) targets.add(k.trim());
@@ -445,26 +536,37 @@ public class ContentPipelineService {
         if (content == null || content.isEmpty()) content = cleanOutput(pipeline.getFinalContent());
         String videoUrl = pipeline.getVideoUrl() != null ? pipeline.getVideoUrl() : "";
 
-        // ③ 逐平台建台账
+        // ③ 逐「平台 × 账号」建台账（一平台可绑多账号，每个账号落一条）
+        Map<String, List<Map<String, String>>> accountList = new LinkedHashMap<>();
+        try {
+            accountList = yixiaoerPublishService.getStoreAccountList(pipeline.getStoreId());
+        } catch (Exception e) {
+            log.warn("流水线[{}]读取店铺平台账号失败: {}", taskId, e.getMessage());
+        }
         Map<String, AiPublishTask> ledger = new LinkedHashMap<>();
         for (String p : targets) {
-            AiPublishTask t = new AiPublishTask();
-            t.setTaskId(pipeline.getTaskId());
-            t.setStoreId(pipeline.getStoreId());
-            t.setPlatform(p);
-            t.setTitle(title.length() > 200 ? title.substring(0, 200) : title);
-            t.setDescription(content);
-            t.setVideoUrl(videoUrl.length() > 500 ? videoUrl.substring(0, 500) : videoUrl);
-            t.setStatus("PENDING");
-            t.setResult("待发布");
-            ledger.put(p, aiPublishTaskRepository.save(t));
+            List<Map<String, String>> accs = accountList.getOrDefault(p, Collections.emptyList());
+            if (accs.isEmpty()) {
+                // 该平台没绑账号：仍落一条平台级台账，结果会记「未绑定该平台账号」
+                ledger.put(plLedgerKey(p, ""), newPublishTask(pipeline, p, "", "", title, content, videoUrl));
+                continue;
+            }
+            for (Map<String, String> acc : accs) {
+                String aid = acc.get("id") == null ? "" : acc.get("id");
+                String aname = acc.get("name") == null ? "" : acc.get("name");
+                if (selectedAccounts != null && selectedAccounts.containsKey(p)
+                        && !selectedAccounts.get(p).contains(aid)) {
+                    continue; // 发布时用户取消勾选了该账号
+                }
+                ledger.put(plLedgerKey(p, aid), newPublishTask(pipeline, p, aid, aname, title, content, videoUrl));
+            }
         }
 
         // ④ 尝试自动发布（失败不阻断审核，仅记失败原因）
         List<Map<String, Object>> items = new ArrayList<>();
         if (!targets.isEmpty()) {
             try {
-                Map<String, Object> r = yixiaoerPublishService.publish(pipeline, targets);
+                Map<String, Object> r = yixiaoerPublishService.publish(pipeline, targets, selectedAccounts);
                 Object rawItems = r != null ? r.get("items") : null;
                 if (rawItems instanceof List) {
                     @SuppressWarnings("unchecked")
@@ -474,7 +576,9 @@ public class ContentPipelineService {
                 for (Map<String, Object> item : items) {
                     Object pObj = item.get("platform");
                     if (pObj == null) continue;
-                    AiPublishTask t = ledger.get(String.valueOf(pObj));
+                    Object aObj = item.get("accountId");
+                    AiPublishTask t = ledger.get(plLedgerKey(String.valueOf(pObj), aObj == null ? "" : String.valueOf(aObj)));
+                    if (t == null) t = ledger.get(plLedgerKey(String.valueOf(pObj), ""));
                     if (t == null) continue;
                     boolean ok = "SUCCESS".equals(String.valueOf(item.get("status")));
                     t.setStatus(ok ? "PUBLISHED" : "FAILED");
