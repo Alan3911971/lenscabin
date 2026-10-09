@@ -77,6 +77,37 @@ class CDP:
         time.sleep(wait_ms / 1000.0)
         return p
 
+    def type_text(self, selector, text, wait_ms=500):
+        """真实键盘输入：先真实点击聚焦并清空，再逐字符 dispatchKeyEvent（keyDown/char/keyUp）。
+        不用 Input.insertText —— 它在某些页面上会把文本插入两次。"""
+        self.click(selector, wait_ms=200)
+        self.js("(function(){var e=document.querySelector(%s);if(e){e.focus();"
+                "e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));}})()" % json.dumps(selector))
+        # 只发 char：keyDown+char 一起发会让每个字符被输入两次（实测变成 ssjjddzz）
+        for ch in text:
+            self.send("Input.dispatchKeyEvent", {"type": "char", "text": ch}, wait=False)
+            time.sleep(0.03)
+        time.sleep(wait_ms / 1000.0)
+
+    def click_text(self, text, selector="*", wait_ms=1200):
+        """按可见文本点击元素（页面上没 id/class 时用）"""
+        idx = self.js("(function(){var a=Array.from(document.querySelectorAll(%s));"
+                      "for(var i=0;i<a.length;i++){if((a[i].textContent||'').trim()===%s)return i;}"
+                      "for(var i=0;i<a.length;i++){if((a[i].textContent||'').indexOf(%s)>=0)return i;}"
+                      "return -1;})()" % (json.dumps(selector), json.dumps(text), json.dumps(text)))
+        if idx is None or idx < 0:
+            raise RuntimeError("找不到文本元素: " + text)
+        p = self.js("(function(){var a=Array.from(document.querySelectorAll(%s));var e=a[%d];"
+                    "e.scrollIntoView({block:'center'});var r=e.getBoundingClientRect();"
+                    "return {x:r.left+r.width/2,y:r.top+r.height/2};})()" % (json.dumps(selector), idx))
+        for t in ("mousePressed", "mouseReleased"):
+            self.send("Input.dispatchMouseEvent", {
+                "type": t, "x": p["x"], "y": p["y"], "button": "left",
+                "clickCount": 1, "buttons": 1 if t == "mousePressed" else 0
+            }, wait=False)
+        time.sleep(wait_ms / 1000.0)
+        return p
+
     def shot(self, path, full=False):
         r = self.send("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": full})
         data = base64.b64decode(r["data"])
