@@ -2,7 +2,7 @@
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
   "updated_at": "2026-10-09T08:36:20+08:00",
   "hermes_wake": true,
-  "notes": "【编译锁已释放 2026-10-09 15:50 workbuddy(codex-d1)】LC-AI-GENPROC-1009 部署完成，锁已释放。⚠️P0提醒：本次 ddl-auto=update 给 lc_ai_content_pipeline 建了 deleted 列（初始 NULL），导致全表 19 条被 deleted=0 过滤、列表空白；已备份表(lc_ai_content_pipeline_bak_20261009)并 UPDATE 老数据+改为 NOT NULL DEFAULT 0 修复。任何人再加软删/状态字段，务必同时处理老数据并部署后立即验证列表条数。备份包：/opt/lenscabin/backup/mod-merchant.jar.bak-20261009-1545-genproc。",
+  "notes": "【编译锁已释放 2026-10-09 16:50 workbuddy(codex-d1)】LC-AI-TUNE-1009 部署完成，锁已释放，其他会话可正常取锁。⚠️P0防范提醒：本次 scp 上传 97MB jar 在 3分16秒时被连接重置截断成 57MB，而 exit code 显示 0（上传命令接了管道 | tail，退出码被吞）——**靠 sha256 比对才拦下**，未覆盖生产 jar。任何人上传后必须：远端 ls -la 比字节数 + sha256sum 比对，两者都对上才 mv。重传加 -o ServerAliveInterval=15 -o ServerAliveCountMax=20。备份包：/opt/lenscabin/backup/mod-merchant.jar.bak-20261009-1635-tune。",
   "tasks": [
     {
       "id": "LC-DU-001",
@@ -165,7 +165,7 @@
     {
       "id": "LC-AI-DEL-1009",
       "title": "删除分组/删除关键词可用：任务软删 + 分组移除删除项",
-      "status": "in_progress",
+      "status": "done",
       "worker": "workbuddy(codex-d1)",
       "modules": [
         "mod-ai-agent",
@@ -184,6 +184,14 @@
       "status": "done",
       "priority": "P1",
       "result": "已部署 15:46。pipeline.html 3256 行（生产15:21基线+增量），plProcessBar/plGenProcess/plToggleGen 就位，他人 deleteWxAccount x2/wxWsPath x2 保留，类清单 197 vs 197 零丢失。DELETE /merchant/api/ai/pipeline/{taskId} 实测 200。"
+    },
+    {
+      "id": "LC-AI-TUNE-1009",
+      "title": "内容详情二次调整输入窗口 + 按指令重新生成",
+      "worker": "workbuddy(codex-d1)",
+      "status": "done",
+      "priority": "P1",
+      "result": "已部署 16:45。pipeline.html 3345 行（生产15:45基线+增量），detailTune/plTuneBox/plTuneRegen 就位，他人 deleteWxAccount×2/wxWsPath×2 保留，类清单 197 vs 197 零丢失。regenerate+instruction 实测 200/41.3s，step3 产出 613→368 字且按指令口语化。"
     }
   ]
 }
