@@ -2,7 +2,7 @@
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
   "updated_at": "2026-10-09T08:36:20+08:00",
   "hermes_wake": true,
-  "notes": "【编译锁已释放 2026-10-09 08:35 workbuddy(codex-d1)，锁文件不存在=空闲】LC-AI-VIDEO-REVIEW 编译部署完成。部署包备份：/opt/lenscabin/backup/mod-merchant.jar.bak-pre-videoplayer-20261009-083405。注意：pipeline.html 现已以生产 08:18 基线为准（含 deleteWxAccount），本地旧版 3087 行已同步覆盖，请勿再基于旧版叠加。【2026-10-09 09:45 workbuddy 补记账】已提交 1aa4a21（创作流水线 P0 修复 + 视频播放器 + 三份共享文档补记）与 8cf89e9（规矩新增 24/25 条）。规矩新增要点：① 新会话第一步 ls 仓库根定位五件套并逐份读完，注入的 memory 摘要不能替代阅读；② 跨会话经验当天必须写进踩坑日志+共享记忆；③ 多会话编译前必须 comm -13 比对生产 jar 类清单 vs 本地源码（10-09 实锤丢 MerchantWxAccountDeleteController）。尚未双推 GitHub/NAS，待用户授权。",
+  "notes": "【编译锁已释放 2026-10-09 15:50 workbuddy(codex-d1)】LC-AI-GENPROC-1009 部署完成，锁已释放。⚠️P0提醒：本次 ddl-auto=update 给 lc_ai_content_pipeline 建了 deleted 列（初始 NULL），导致全表 19 条被 deleted=0 过滤、列表空白；已备份表(lc_ai_content_pipeline_bak_20261009)并 UPDATE 老数据+改为 NOT NULL DEFAULT 0 修复。任何人再加软删/状态字段，务必同时处理老数据并部署后立即验证列表条数。备份包：/opt/lenscabin/backup/mod-merchant.jar.bak-20261009-1545-genproc。",
   "tasks": [
     {
       "id": "LC-DU-001",
@@ -160,7 +160,30 @@
       ],
       "started_at": "2026-10-09T09:36:00+08:00",
       "finished_at": "2026-10-09T09:45:00+08:00",
-      "result": "提交 1aa4a21（代码+模板+踩坑日志/共享记忆/知识图谱补记）与 8cf89e9（规矩 24/25 条）。pipeline.html 内联 JS node --check PASS（220,507 字符）。未双推，待授权。"
+      "result": "提交 1aa4a21（代码+模板+踩坑日志/共享记忆/知识图谱补记）与 8cf89e9（规矩 24/25 条）。pipeline.html 内联 JS node --check PASS（220,507 字符）。双推 GitHub+NAS 已完成（f50edbb，两端 0 0）。"
+    },
+    {
+      "id": "LC-AI-DEL-1009",
+      "title": "删除分组/删除关键词可用：任务软删 + 分组移除删除项",
+      "status": "in_progress",
+      "worker": "workbuddy(codex-d1)",
+      "modules": [
+        "mod-ai-agent",
+        "mod-common",
+        "mod-merchant"
+      ],
+      "desc": "用户要求删除能用。语义确认：分组列=任务状态筛选器（PL_GROUPS 常量）不可删，移除「删除分组」菜单项；关键词列实际渲染任务列表，「删除关键词」接后端真删该任务（软删）。后端新增 deleted 字段 + DELETE /{taskId} + 列表过滤 deleted=0。",
+      "started_at": "2026-10-09T14:35:00+08:00",
+      "notes": "基线：生产 jar 14:15 部署版 pipeline.html 3129 行，已拉取并与本地校验一致。改动 5 文件 +80/-9，node --check PASS。预览 _preview_delete.html 已交付，【未编译未部署，等用户确认】。部署时需验证 lc_ai_content_pipeline 新增 deleted 列（ddl-auto=update 应自动加，缺失则先备份表再 ALTER）。",
+      "result": ""
+    },
+    {
+      "id": "LC-AI-GENPROC-1009",
+      "title": "内容详情操作过程/生成过程时间线 + 任务软删",
+      "worker": "workbuddy(codex-d1)",
+      "status": "done",
+      "priority": "P1",
+      "result": "已部署 15:46。pipeline.html 3256 行（生产15:21基线+增量），plProcessBar/plGenProcess/plToggleGen 就位，他人 deleteWxAccount x2/wxWsPath x2 保留，类清单 197 vs 197 零丢失。DELETE /merchant/api/ai/pipeline/{taskId} 实测 200。"
     }
   ]
 }
