@@ -122,6 +122,10 @@ public class ContentPipeline {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt = LocalDateTime.now();
 
+    /** 软删标记：0=正常，1=已删除。删除后列表不再展示，数据保留可恢复 */
+    @Column(name = "deleted")
+    private Integer deleted = 0;
+
     @PreUpdate
     public void preUpdate() { this.updatedAt = LocalDateTime.now(); }
 }

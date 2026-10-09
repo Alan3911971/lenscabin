@@ -62,7 +62,7 @@ public class ContentPipelineController {
                 return ResponseEntity.status(401).body(result);
             }
 
-            List<ContentPipeline> list = pipelineRepository.findByStoreIdOrderByCreatedAtDesc(storeId);
+            List<ContentPipeline> list = pipelineRepository.findByStoreIdAndDeletedOrderByCreatedAtDesc(storeId, 0);
             result.put("success", true);
             result.put("data", list);
             result.put("total", list.size());
@@ -71,6 +71,33 @@ public class ContentPipelineController {
             log.error("获取任务列表失败", e);
             result.put("success", false);
             result.put("message", "获取失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
+     * 删除任务（软删：deleted=1，列表不再展示，数据保留可恢复）
+     */
+    @DeleteMapping("/{taskId}")
+    public ResponseEntity<Map<String, Object>> deleteTask(@PathVariable String taskId, HttpServletRequest request) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            HttpSession session = request.getSession();
+            Long storeId = (Long) session.getAttribute("storeId");
+            if (storeId == null) {
+                result.put("success", false);
+                result.put("message", "未登录");
+                return ResponseEntity.status(401).body(result);
+            }
+
+            pipelineService.deleteTask(taskId, storeId);
+            result.put("success", true);
+            result.put("message", "已删除");
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("删除任务失败: " + taskId, e);
+            result.put("success", false);
+            result.put("message", "删除失败: " + e.getMessage());
             return ResponseEntity.status(500).body(result);
         }
     }

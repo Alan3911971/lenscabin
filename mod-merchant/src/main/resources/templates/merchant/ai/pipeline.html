@@ -568,6 +568,7 @@ body { margin:0; background:#f8fafc; font-family:-apple-system,BlinkMacSystemFon
             <div id="detailCol" style="flex:1;overflow-y:auto;padding:16px;">
                 <div style="margin-bottom:16px;">
                     <h2 id="detailTitle" style="font-size:18px;font-weight:600;color:#09090b;margin:0 0 12px 0;">请从「内容列表」中选择一条内容</h2>
+                    <div id="detailProc" style="margin-bottom:12px;"></div>
                     <div style="display:flex;gap:8px;flex-wrap:wrap;">
                         <button onclick="genMedia('image')" style="padding:6px 12px;background:#faf5ff;color:#7c3aed;border:1px solid #e9d5ff;border-radius:6px;font-size:12px;cursor:pointer;">✨ AI生成配图</button>
                         <button onclick="genMedia('video')" style="padding:6px 12px;background:#fce7f3;color:#db2777;border:1px solid #fbcfe8;border-radius:6px;font-size:12px;cursor:pointer;">🎬 脚本生成视频</button>
@@ -582,6 +583,7 @@ body { margin:0; background:#f8fafc; font-family:-apple-system,BlinkMacSystemFon
                 </div>
                 <div id="detailOps" style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;"></div>
                 <div id="detailPub" style="margin-top:12px;"></div>
+                <div id="detailGen"></div>
                 <div style="margin-top:24px;padding-top:16px;border-top:1px solid #e4e4e7;display:grid;grid-template-columns:1fr 1fr;gap:12px;">
                     <button onclick="auditContent('approve')" style="padding:12px;background:#16a34a;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;">✅ 审核通过发布</button>
                     <button onclick="auditContent('reject')" style="padding:12px;background:#ef4444;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;">❌ 驳回</button>
@@ -906,7 +908,7 @@ function renderKwds() {
             + '<div style="display:flex;justify-content:space-between;align-items:center;"><div style="min-width:0;">'
             + '<div style="font-size:13px;font-weight:500;color:#09090b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + plEsc(plShort(t.title, 22)) + '</div>'
             + '<div style="font-size:11px;color:#71717a;margin-top:2px;">第 ' + (t.currentStep || 0) + '/5 步 · ' + plFmtTime(t.createdAt) + '</div>'
-            + '</div><span class="item-actions" onclick="openItemMenu(event, \'keyword\')">⋯</span></div></div>';
+            + '</div><span class="item-actions" onclick="openItemMenu(event, \'keyword\', \'' + t.taskId + '\')">⋯</span></div></div>';
     }
     box.innerHTML = html;
 }
@@ -972,13 +974,18 @@ function renderDetail() {
     var titleEl = document.getElementById('detailTitle');
     var bodyEl = document.getElementById('detailBody');
     var opsEl = document.getElementById('detailOps');
+    var procEl = document.getElementById('detailProc');
+    var genEl = document.getElementById('detailGen');
     if (!titleEl || !bodyEl) return;
     if (!PL_TASK) {
         titleEl.textContent = '请从「内容列表」中选择一条内容';
         bodyEl.innerHTML = '<p style="color:#71717a;">在左侧「关键词」列选择任务 →「选题与大纲」列选择选题 →「内容列表」列选择步骤，这里会显示该步骤的完整正文。</p>';
         if (opsEl) opsEl.innerHTML = '';
+        if (procEl) procEl.innerHTML = '';
+        if (genEl) genEl.innerHTML = '';
         return;
     }
+    if (procEl) procEl.innerHTML = plProcessBar(PL_TASK);
     var step = PL_STEPS.filter(function (s) { return s.n === PL_STEP; })[0] || PL_STEPS[0];
     var out = plOut(PL_TASK, step.n);
     var stt = plSt(PL_TASK, step.n);
@@ -1010,6 +1017,107 @@ function renderDetail() {
     }
     var pubEl = document.getElementById('detailPub');
     if (pubEl) pubEl.innerHTML = plPublishBox(PL_TASK);
+    if (genEl) genEl.innerHTML = plGenProcess(PL_TASK);
+}
+
+
+function plProcessBar(t) {
+    if (!t) return '';
+    var h = '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">';
+    h += '<span style="font-size:12px;color:#71717a;margin-right:2px;">操作过程</span>';
+    for (var i = 0; i < PL_STEPS.length; i++) {
+        var s = PL_STEPS[i];
+        var stt = plSt(t, s.n);
+        var col = PL_ST_COLOR[stt] || '#d4d4d8';
+        var sel = (PL_STEP === s.n);
+        h += '<span onclick="plPickStep(' + s.n + ')" title="点击切换到步骤' + s.n + '"'
+           + ' style="cursor:pointer;font-size:11px;padding:4px 8px;border-radius:6px;'
+           + 'background:' + col + (sel ? '33' : '18') + ';color:' + col + ';'
+           + 'border:1px solid ' + col + (sel ? 'aa' : '55') + ';'
+           + (sel ? 'font-weight:600;' : '') + '">'
+           + (i + 1) + '. ' + s.name + ' · ' + (PL_ST_LABEL[stt] || stt) + '</span>';
+        if (i < PL_STEPS.length - 1) {
+            h += '<span style="color:#d4d4d8;font-size:11px;">›</span>';
+        }
+    }
+    var vs = t.videoStatus || '';
+    if (vs && vs !== 'NONE') {
+        h += '<span style="font-size:11px;padding:4px 8px;border-radius:6px;background:#fce7f3;color:#db2777;border:1px solid #fbcfe8;">🎬 成片 · ' + plEsc(vs) + '</span>';
+    }
+    h += '</div>';
+    return h;
+}
+
+
+function plGenProcess(t) {
+    if (!t) return '';
+    var h = '<div style="margin-top:16px;padding:12px;background:#fafafa;border:1px solid #e4e4e7;border-radius:10px;">';
+    h += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">'
+       + '<span style="font-size:13px;font-weight:600;color:#09090b;">🧭 生成过程</span>'
+       + '<span style="font-size:11px;color:#71717a;">' + plEsc(t.taskId || '')
+       + ' · 创建 ' + plFmtTime(t.createdAt) + ' · 更新 ' + plFmtTime(t.updatedAt) + '</span></div>';
+    h += '<div style="border-left:2px solid #e4e4e7;padding-left:14px;">';
+    for (var i = 0; i < PL_STEPS.length; i++) {
+        var s = PL_STEPS[i];
+        var stt = plSt(t, s.n);
+        var out = plOut(t, s.n);
+        var inp = t['step' + s.n + 'Input'] || '';
+        var note = t['step' + s.n + 'ReviewNote'] || '';
+        var col = PL_ST_COLOR[stt] || '#d4d4d8';
+        var words = out ? out.replace(/\s/g, '').length : 0;
+        var gid = 'genOut' + s.n, iid = 'genIn' + s.n;
+        h += '<div style="position:relative;margin-bottom:10px;">'
+           + '<span style="position:absolute;left:-19px;top:6px;width:8px;height:8px;border-radius:50%;background:' + col + ';"></span>'
+           + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
+           + '<span style="font-size:12px;font-weight:500;color:#09090b;">步骤' + s.n + ' · ' + s.name + '</span>'
+           + '<span style="font-size:11px;padding:2px 6px;background:' + col + '22;color:' + col + ';border-radius:4px;">' + (PL_ST_LABEL[stt] || stt) + '</span>'
+           + '<span style="font-size:11px;color:#a1a1aa;">' + words + ' 字</span>'
+           + (out ? '<span onclick="plToggleGen(\'' + gid + '\')" style="font-size:11px;color:#2563eb;cursor:pointer;">查看产出</span>' : '')
+           + (inp ? '<span onclick="plToggleGen(\'' + iid + '\')" style="font-size:11px;color:#7c3aed;cursor:pointer;">查看指令</span>' : '')
+           + (note ? '<span style="font-size:11px;color:#d97706;">审核备注：' + plEsc(plShort(note, 40)) + '</span>' : '')
+           + '</div>';
+        if (out) {
+            h += '<div id="' + gid + '" style="display:none;margin-top:6px;padding:8px;background:#fff;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;line-height:1.7;color:#374151;white-space:pre-wrap;max-height:240px;overflow-y:auto;">' + plEsc(out) + '</div>';
+        }
+        if (inp) {
+            h += '<div id="' + iid + '" style="display:none;margin-top:6px;padding:8px;background:#faf5ff;border:1px solid #e9d5ff;border-radius:6px;font-size:11px;line-height:1.6;color:#4c1d95;white-space:pre-wrap;max-height:240px;overflow-y:auto;">' + plEsc(inp) + '</div>';
+        }
+        h += '</div>';
+    }
+    var vs = t.videoStatus || '';
+    if (vs && vs !== 'NONE') {
+        var vcol = (vs === 'SUCCESS') ? '#22c55e' : ((vs === 'FAILED') ? '#ef4444' : '#f59e0b');
+        h += '<div style="position:relative;margin-bottom:10px;">'
+           + '<span style="position:absolute;left:-19px;top:6px;width:8px;height:8px;border-radius:50%;background:' + vcol + ';"></span>'
+           + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
+           + '<span style="font-size:12px;font-weight:500;color:#09090b;">🎬 成片生成</span>'
+           + '<span style="font-size:11px;padding:2px 6px;background:' + vcol + '22;color:' + vcol + ';border-radius:4px;">' + plEsc(vs) + '</span>'
+           + (t.videoTaskId ? '<span style="font-size:11px;color:#a1a1aa;">任务号 ' + plEsc(String(t.videoTaskId)) + '</span>' : '')
+           + (t.videoUrl ? '<a href="' + plEsc(t.videoUrl) + '" target="_blank" style="font-size:11px;color:#db2777;">播放 / 下载</a>' : '')
+           + '</div></div>';
+    }
+    if (t.lastError) {
+        h += '<div style="position:relative;margin-bottom:10px;">'
+           + '<span style="position:absolute;left:-19px;top:6px;width:8px;height:8px;border-radius:50%;background:#ef4444;"></span>'
+           + '<div style="font-size:12px;color:#b91c1c;">最近失败：' + plEsc(plShort(t.lastError, 160))
+           + (t.retryCount ? '（已重试 ' + t.retryCount + ' 次）' : '') + '</div></div>';
+    }
+    var ps = t.publishStatus || '';
+    if (ps && ps !== 'DRAFT' && ps !== 'REVIEW') {
+        h += '<div style="position:relative;">'
+           + '<span style="position:absolute;left:-19px;top:6px;width:8px;height:8px;border-radius:50%;background:#2563eb;"></span>'
+           + '<div style="font-size:12px;color:#1e40af;">发布：' + plEsc(ps)
+           + (t.publishPlatforms ? ' · ' + plEsc(t.publishPlatforms) : '') + '</div></div>';
+    }
+    h += '</div></div>';
+    return h;
+}
+
+
+function plToggleGen(id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.style.display = (el.style.display === 'block') ? 'none' : 'block';
 }
 
 /* 成片预览：内容详情里直接播放审核（增量新增，不改动原有逻辑） */
@@ -1435,13 +1543,13 @@ function selectContentType(el, type) {
     el.style.border = '1px solid #7c3aed';
     el.style.background = '#faf5ff';
 }
-function openItemMenu(e, type) {
+function openItemMenu(e, type, id) {
     e.stopPropagation();
     let menu = document.createElement('div');
     menu.className = 'dropdown-menu';
     let items = [];
     if(type === 'group') {
-        items = ['新增子分组', '编辑分组', '删除分组'];
+        items = ['新增子分组', '编辑分组'];
     } else if(type === 'keyword') {
         items = ['编辑关键词', '删除关键词'];
     } else if(type === 'topic') {
@@ -1455,9 +1563,8 @@ function openItemMenu(e, type) {
         d.onclick = () => {
             menu.remove();
             if(item === '新增子分组' || item === '编辑分组') { openGroupAddModal(); }
-            else if(item === '删除分组') { openDeleteConfirm('关键词分组', '删除后该分组下关键词将移至默认分组，确定删除吗？'); }
             else if(item === '编辑关键词') { openKeywordAddModal(); }
-            else if(item === '删除关键词') { openDeleteConfirm('关键词', '删除后该关键词关联的选题与内容将保留，确定删除吗？'); }
+            else if(item === '删除关键词') { openDeleteConfirm('任务', '删除后该任务不再展示（数据保留可恢复），确定删除吗？', 'task', id); }
             else if(item === '编辑大纲' || item === '编辑内容') { openContentEditModal(); }
             else if(item === '删除选题') { openDeleteConfirm('选题', '删除选题后其下大纲将一并删除，确定删除吗？'); }
             else if(item === '删除内容') { openDeleteConfirm('内容', '删除后该内容将从内容列表移除，确定删除吗？'); }
@@ -1521,14 +1628,28 @@ function openFullscreen(el) {
     document.getElementById('fullscreenBody').innerHTML = html;
     modal.style.display = 'flex';
 }
-function openDeleteConfirm(name, msg) {
+var DEL_TARGET = null;
+function openDeleteConfirm(name, msg, kind, id) {
     document.getElementById('deleteConfirmTitle').innerText = '删除' + name;
     document.getElementById('deleteConfirmMsg').innerText = msg;
+    DEL_TARGET = kind ? { kind: kind, id: id } : null;
     document.getElementById('deleteConfirmModal').style.display = 'flex';
 }
 function confirmDeleteAction() {
-    showToast('删除依赖对应数据表，本轮未接入');
     closeModal('deleteConfirmModal');
+    if (!DEL_TARGET) { showToast('该删除项尚未接入后端'); return; }
+    if (DEL_TARGET.kind === 'task') {
+        if (!DEL_TARGET.id) { showToast('未取到任务标识，无法删除'); return; }
+        var delId = DEL_TARGET.id;
+        plApi('DELETE', PL_API + '/' + delId, null, function () {
+            showToast('已删除');
+            if (PL_TASK && PL_TASK.taskId === delId) PL_TASK = null;
+            DEL_TARGET = null;
+            loadPipeline();
+        });
+        return;
+    }
+    showToast('该删除项尚未接入后端');
 }
 function openTopicGenModal() { document.getElementById('topicGenModal').style.display = 'flex'; }
 function openContentGenModal() { document.getElementById('contentGenModal').style.display = 'flex'; }
@@ -2249,6 +2370,19 @@ function loadWxAccountData(platform, accId, cb){
         });
     })();
 }
+/* 每个账号独立虚拟机：显示映射与总控 display_for 一致（微信 id8→:99、id>=12→100+(id-12)；QQ id>=12→200+(id-12)），websockify 端口 = 6080+(display-99) */
+function wxWsPath(accId, platform){
+    var disp;
+    if(platform === 'qq'){
+        disp = 200 + (accId - 12);
+        if(disp < 200) disp = 200;
+    } else {
+        disp = accId === 8 ? 99 : (100 + (accId - 12));
+        if(disp < 99) disp = 99;
+    }
+    var port = 6080 + (disp - 99);
+    return 'ws/' + port;
+}
 function renderWxBoundHtml(platform){
     var st = WX_PLAT[platform];
     var acc = null;
@@ -2286,7 +2420,7 @@ function renderWxBoundHtml(platform){
     var s = '';
     s += '<div style="border:1px solid #d4d4d8;border-radius:12px;overflow:hidden;background:#f7f7f7;display:flex;flex-direction:column;width:1383px;max-width:100%;height:901px;">';
     s += '<div style="position:relative;background:#0b0b0b;overflow:hidden;flex:1 1 auto;min-height:0;">';
-    s += '<iframe id="wxVncFrame" src="/novnc/vnc_lite.html?autoconnect=true&host=sj.lenscabin.com&port=443&path=websockify&resize=scale&reconnect=true&v=' + Date.now() + '" style="width:100%;height:100%;border:none;display:block;"></iframe>';
+    s += '<iframe id="wxVncFrame" src="/novnc/vnc_lite.html?autoconnect=true&host=sj.lenscabin.com&port=443&path=' + wxWsPath(acc.id, platform) + '&resize=scale&reconnect=true&v=' + Date.now() + '" style="width:100%;height:100%;border:none;display:block;"></iframe>';
     s += '<div style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,0.55);color:#fff;font-size:11px;padding:3px 8px;border-radius:6px;pointer-events:none;">虚拟机实时' + platName + '界面 · 可直接点击操作 · Agent 执行任务时请勿操作</div>';
     s += '</div>';
     s += '<div style="display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;background:#faf5ff;border:1px solid #ede9fe;border-radius:10px;flex-shrink:0;">';

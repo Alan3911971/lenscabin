@@ -302,6 +302,23 @@ public class ContentPipelineService {
      * @param taskId 任务号
      * @param step   步骤号 1-5；为 null 时表示重跑"当前失败/待执行的下一步"
      */
+    /**
+     * 软删任务（deleted=1）：列表不再展示，数据保留可恢复。
+     * 带门店校验，防止跨门店删除。
+     */
+    public ContentPipeline deleteTask(String taskId, Long storeId) {
+        ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
+                .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
+
+        if (storeId != null && pipeline.getStoreId() != null && !storeId.equals(pipeline.getStoreId())) {
+            throw new RuntimeException("无权删除其它门店的任务");
+        }
+
+        pipeline.setDeleted(1);
+        pipeline.setUpdatedAt(java.time.LocalDateTime.now());
+        return pipelineRepository.save(pipeline);
+    }
+
     public ContentPipeline regenerate(String taskId, Integer step) {
         ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
                 .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
