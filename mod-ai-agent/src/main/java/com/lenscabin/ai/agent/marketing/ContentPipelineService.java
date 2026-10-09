@@ -320,6 +320,15 @@ public class ContentPipelineService {
     }
 
     public ContentPipeline regenerate(String taskId, Integer step) {
+        return regenerate(taskId, step, null);
+    }
+
+    /**
+     * 重新生成指定步骤。
+     * instruction 非空时表示「人工二次调整重新生成」——调整要求会追加进提示词，
+     * AI 在原有产出基础上按指令重写，而不是从零重新发挥。
+     */
+    public ContentPipeline regenerate(String taskId, Integer step, String instruction) {
         ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
                 .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
 
@@ -339,12 +348,14 @@ public class ContentPipelineService {
             throw new RuntimeException("步骤" + (target - 1) + "尚未完成，不能生成步骤" + target);
         }
 
-        log.info("流水线任务[{}]重新生成步骤{}（原重试次数={}）", taskId, target, pipeline.getRetryCount());
+        log.info("流水线任务[{}]重新生成步骤{}（原重试次数={}，二次调整指令={}）",
+                taskId, target, pipeline.getRetryCount(),
+                (instruction == null || instruction.trim().isEmpty()) ? "无" : instruction.trim());
         clearStepsFrom(pipeline, target);
         pipeline.setCurrentStep(target - 1);
         pipeline.setStatus("PENDING");
         pipelineRepository.save(pipeline);
-        return executeNextStep(pipeline);
+        return executeNextStep(pipeline, instruction);
     }
 
     /**
@@ -541,6 +552,13 @@ public class ContentPipelineService {
      * 执行下一步
      */
     private ContentPipeline executeNextStep(ContentPipeline pipeline) {
+        return executeNextStep(pipeline, null);
+    }
+
+    /**
+     * 执行下一步。instruction 为人工二次调整指令，非空时追加进该步提示词末尾。
+     */
+    private ContentPipeline executeNextStep(ContentPipeline pipeline, String instruction) {
         int nextStep = pipeline.getCurrentStep() + 1;
         if (nextStep > 5) {
             throw new RuntimeException("所有步骤已完成");
@@ -551,8 +569,8 @@ public class ContentPipelineService {
         pipelineRepository.save(pipeline);
 
         try {
-            // 构建输入
-            String input = buildStepInput(pipeline, nextStep);
+            // 构建输入（带人工二次调整指令时一并写入，便于在生成过程里回看）
+            String input = buildStepInput(pipeline, nextStep, instruction);
             setStepInput(pipeline, nextStep, input);
 
             // 调用AI
@@ -626,6 +644,15 @@ public class ContentPipelineService {
      * 构建步骤输入
      */
     private String buildStepInput(ContentPipeline pipeline, int step) {
+        return buildStepInput(pipeline, step, null);
+    }
+
+    /**
+     * 构建步骤输入（支持人工二次调整指令）。
+     * instruction 非空时，把调整要求追加到提示词末尾，让 AI 在原有产出基础上按要求重写，
+     * 而不是从零重新发挥——这是「二次调整重新生成」与普通重新生成的唯一区别。
+     */
+    private String buildStepInput(ContentPipeline pipeline, int step, String instruction) {
         // 用 title（原始需求）而不是 step1Input——后者在第1步执行后已被覆盖成完整提示词，
         // 直接复用会导致提示词嵌套，模型跑偏。
         String userInput = pipeline.getTitle();
@@ -656,7 +683,13 @@ public class ContentPipelineService {
             String videoScript = cleanOutput(pipeline.getStep4Output());
             body = "请根据以下种草文案和短视频脚本，给出专业的发布优化建议，包括：1.最佳发布时间（分平台）；2.平台选择策略（小红书/抖音/视频号/公众号）；3.标签和话题建议；4.互动引导话术；5.封面图设计建议；6.投流建议。建议要具体可执行。直接输出优化建议，不要提问。注意：整体控制在400字以内，每条建议精炼为1-2句。\n\n种草文案：\n" + content + "\n\n短视频脚本：\n" + videoScript;
         }
-        return ROLE_PREFIX + body;
+        String base = ROLE_PREFIX + body;
+        if (instruction != null && !instruction.trim().isEmpty()) {
+            base += "\n\n【人工二次调整要求（必须严格满足）】\n" + instruction.trim()
+                  + "\n\n请在你原本要输出的内容基础上，严格按上述调整要求重新生成；"
+                  + "保持原有的格式与结构要求，未涉及的部分保留原意，不要推倒重来。";
+        }
+        return base;
     }
 
     /**

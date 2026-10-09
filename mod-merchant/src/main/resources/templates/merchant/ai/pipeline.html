@@ -582,6 +582,7 @@ body { margin:0; background:#f8fafc; font-family:-apple-system,BlinkMacSystemFon
                     <p style="color:#71717a;">在左侧「关键词」列选择任务 →「选题与大纲」列选择选题 →「内容列表」列选择步骤，这里会显示该步骤的完整正文，可直接审核通过 / 驳回 / 重新生成 / 人工改写。</p>
                 </div>
                 <div id="detailOps" style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;"></div>
+                <div id="detailTune" style="margin-top:12px;"></div>
                 <div id="detailPub" style="margin-top:12px;"></div>
                 <div id="detailGen"></div>
                 <div style="margin-top:24px;padding-top:16px;border-top:1px solid #e4e4e7;display:grid;grid-template-columns:1fr 1fr;gap:12px;">
@@ -976,6 +977,7 @@ function renderDetail() {
     var opsEl = document.getElementById('detailOps');
     var procEl = document.getElementById('detailProc');
     var genEl = document.getElementById('detailGen');
+    var tuneEl = document.getElementById('detailTune');
     if (!titleEl || !bodyEl) return;
     if (!PL_TASK) {
         titleEl.textContent = '请从「内容列表」中选择一条内容';
@@ -983,6 +985,7 @@ function renderDetail() {
         if (opsEl) opsEl.innerHTML = '';
         if (procEl) procEl.innerHTML = '';
         if (genEl) genEl.innerHTML = '';
+        if (tuneEl) tuneEl.innerHTML = '';
         return;
     }
     if (procEl) procEl.innerHTML = plProcessBar(PL_TASK);
@@ -1017,7 +1020,93 @@ function renderDetail() {
     }
     var pubEl = document.getElementById('detailPub');
     if (pubEl) pubEl.innerHTML = plPublishBox(PL_TASK);
+    if (tuneEl) tuneEl.innerHTML = plTuneBox(PL_TASK);
     if (genEl) genEl.innerHTML = plGenProcess(PL_TASK);
+}
+
+/* 二次调整：内容详情里的输入窗口，可直接改文字保存，也可写指令让 AI 按指令重写（增量新增） */
+var PL_TUNE_QUICK = [
+    '语气更口语化，像朋友聊天一样',
+    '更专业权威，增加验光/镜片行业术语',
+    '精简篇幅，控制在300字以内',
+    '增加产品卖点与门店地理位置',
+    '换个角度重新切入，避免和上次雷同',
+    '结尾加强互动引导和提问',
+    '去掉夸张表述，更真实克制'
+];
+function plTuneBox(t) {
+    if (!t) return '';
+    var step = PL_STEPS.filter(function (s) { return s.n === PL_STEP; })[0] || PL_STEPS[0];
+    var out = plOut(t, step.n);
+    var h = '<div style="padding:12px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;">';
+    h += '<div onclick="plTuneToggle()" style="display:flex;align-items:center;gap:8px;cursor:pointer;">';
+    h += '<span style="font-size:13px;font-weight:600;color:#92400e;">🛠 二次调整（步骤' + step.n + ' · ' + step.name + '）</span>';
+    h += '<span style="font-size:11px;color:#a16207;">直接改文字保存，或写指令让 AI 按你的要求重写</span>';
+    h += '<span id="tuneArrow" style="margin-left:auto;font-size:11px;color:#a16207;">收起 ▲</span>';
+    h += '</div>';
+    h += '<div id="tunePanel">';
+    h += '<div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">';
+    for (var i = 0; i < PL_TUNE_QUICK.length; i++) {
+        h += '<span onclick="plTuneQuick(' + i + ')" style="cursor:pointer;font-size:11px;padding:4px 8px;border-radius:6px;background:#fff;border:1px solid #fcd34d;color:#92400e;">' + plEsc(PL_TUNE_QUICK[i]) + '</span>';
+    }
+    h += '</div>';
+    h += '<textarea id="tuneIns" rows="2" placeholder="写你的调整要求，例如：语气更口语化，去掉促销味，重点讲验光专业性" style="width:100%;margin-top:8px;padding:8px;border:1px solid #fcd34d;border-radius:6px;font-size:12px;font-family:inherit;resize:vertical;"></textarea>';
+    h += '<div style="margin-top:8px;display:flex;align-items:center;gap:8px;">';
+    h += '<span style="font-size:11px;color:#a16207;">当前内容（可直接修改后保存，改完状态变「人工改写」）</span>';
+    h += '<span onclick="plTuneReset()" style="margin-left:auto;cursor:pointer;font-size:11px;color:#92400e;text-decoration:underline;">↩ 还原为 AI 原文</span>';
+    h += '</div>';
+    h += '<textarea id="tuneDoc" rows="9" style="width:100%;margin-top:6px;padding:10px;border:1px solid #fcd34d;border-radius:6px;font-size:13px;line-height:1.7;font-family:inherit;resize:vertical;">' + plEsc(out) + '</textarea>';
+    h += '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">';
+    h += '<button onclick="plTuneSave()" style="padding:7px 12px;background:#fff;color:#374151;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;cursor:pointer;">💾 保存我的修改</button>';
+    h += '<button onclick="plTuneRegen()" style="padding:7px 12px;background:#d97706;color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer;">🔄 按指令重新生成</button>';
+    h += '<span style="font-size:11px;color:#a16207;">按指令重跑会覆盖本步内容并清空后续步骤</span>';
+    h += '</div>';
+    h += '</div></div>';
+    return h;
+}
+function plTuneToggle() {
+    var p = document.getElementById('tunePanel'), a = document.getElementById('tuneArrow');
+    if (!p) return;
+    var hide = (p.style.display === 'none');
+    p.style.display = hide ? '' : 'none';
+    if (a) a.textContent = hide ? '收起 ▲' : '展开 ▼';
+}
+function plTuneQuick(i) {
+    var el = document.getElementById('tuneIns');
+    if (!el) return;
+    var txt = PL_TUNE_QUICK[i] || '';
+    el.value = el.value ? (el.value.replace(/[；;]\s*$/, '') + '；' + txt) : txt;
+    el.focus();
+}
+function plTuneReset() {
+    var el = document.getElementById('tuneDoc');
+    if (el && PL_TASK) el.value = plOut(PL_TASK, PL_STEP);
+    showToast('已还原为 AI 原文（未保存）');
+}
+function plTuneSave() {
+    if (!PL_TASK) { showToast('请先选择一个任务'); return; }
+    var el = document.getElementById('tuneDoc');
+    var v = el ? el.value : '';
+    if (!v.trim()) { showToast('内容不能为空'); return; }
+    if (v === plOut(PL_TASK, PL_STEP)) { showToast('内容没有改动'); return; }
+    showToast('保存中…');
+    plApi('POST', PL_API + '/' + PL_TASK.taskId + '/step/' + PL_STEP + '/edit', { content: v }, function () {
+        showToast('已保存，该步骤状态改为「人工改写」');
+        loadPipeline();
+    });
+}
+function plTuneRegen() {
+    if (!PL_TASK) { showToast('请先选择一个任务'); return; }
+    var el = document.getElementById('tuneIns');
+    var v = el ? el.value.trim() : '';
+    if (!v) { showToast('请先填写调整要求；不写指令请点上方「🔄 重新生成」'); return; }
+    if (!confirm('将按你的调整要求重新生成步骤' + PL_STEP + '，该步及后续步骤内容会被覆盖，继续？')) return;
+    showToast('正在按调整要求重新生成…');
+    plApi('POST', PL_API + '/' + PL_TASK.taskId + '/regenerate', { step: PL_STEP, instruction: v }, function () {
+        showToast('已按调整要求重新生成');
+        if (el) el.value = '';
+        loadPipeline();
+    });
 }
 
 

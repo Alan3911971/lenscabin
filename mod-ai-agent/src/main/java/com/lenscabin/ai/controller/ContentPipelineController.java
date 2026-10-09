@@ -242,7 +242,15 @@ public class ContentPipelineController {
                     try { step = Integer.parseInt(String.valueOf(s)); } catch (NumberFormatException ignore) {}
                 }
             }
-            ContentPipeline pipeline = pipelineService.regenerate(taskId, step);
+            // 人工二次调整指令：非空时 AI 在原有产出基础上按指令重写
+            String instruction = null;
+            if (requestBody != null && requestBody.get("instruction") != null) {
+                instruction = String.valueOf(requestBody.get("instruction"));
+                if (instruction.length() > 1000) {
+                    instruction = instruction.substring(0, 1000);
+                }
+            }
+            ContentPipeline pipeline = pipelineService.regenerate(taskId, step, instruction);
             result.put("success", true);
             result.put("data", pipeline);
             return ResponseEntity.ok(result);
