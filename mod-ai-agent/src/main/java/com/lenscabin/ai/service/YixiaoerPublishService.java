@@ -200,7 +200,8 @@ public class YixiaoerPublishService {
             String title = extractTitle(pipeline);
             String description = extractDescription(pipeline);
 
-            // 4. 逐平台发布
+            // 4. 逐平台发布（先做账号在线预检，掉线的直接给出可执行指引，不再浪费上传）
+            Set<String> online = onlinePlatforms();
             List<Map<String, Object>> items = new ArrayList<>();
             List<String> succeeded = new ArrayList<>();
             List<String> failed = new ArrayList<>();
@@ -208,6 +209,9 @@ public class YixiaoerPublishService {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("platform", platform);
                 try {
+                    if (online != null && !online.contains(platform)) {
+                        throw new RuntimeException("该平台账号已掉线（status≠1），请到「店铺配置-AI发布账号」重新授权后再发布");
+                    }
                     String accountId = accounts.get(platform);
                     if (accountId == null || accountId.isEmpty()) {
                         throw new RuntimeException("店铺未绑定该平台账号，请到店铺配置中添加");
@@ -258,6 +262,34 @@ public class YixiaoerPublishService {
                 pipelineRepository.save(pipeline);
             }
             return result;
+        }
+    }
+
+    /** 查询当前 apiKey 下"在线（status=1）"的平台名集合；查不到返回 null 表示降级不做预检 */
+    private Set<String> onlinePlatforms() {
+        try {
+            Map<String, Object> resp = runYxer("accounts");
+            Object data = resp.get("data");
+            if (!(data instanceof List)) {
+                return null;
+            }
+            Set<String> set = new LinkedHashSet<>();
+            for (Object o : (List<?>) data) {
+                if (!(o instanceof Map)) continue;
+                Map<?, ?> m = (Map<?, ?>) o;
+                Object pf = m.get("platformName");
+                Object st = m.get("status");
+                int status = (st instanceof Number) ? ((Number) st).intValue()
+                        : Integer.parseInt(String.valueOf(st).trim());
+                if (pf != null && status == 1) {
+                    set.add(String.valueOf(pf));
+                }
+            }
+            log.info("平台账号在线预检: {}", set);
+            return set;
+        } catch (Exception e) {
+            log.warn("查询平台账号在线状态失败，跳过预检: {}", e.getMessage());
+            return null;
         }
     }
 
@@ -423,15 +455,46 @@ public class YixiaoerPublishService {
         }
     }
 
+    private static final java.util.regex.Pattern MSG_PAT =
+            java.util.regex.Pattern.compile("\"message\"\\s*:\\s*\"([^\"]{1,200})\"");
+    private static final java.util.regex.Pattern DETAIL_PAT =
+            java.util.regex.Pattern.compile("\"details\"\\s*:\\s*\\[\\s*\"([^\"]{1,200})\"");
+
+    /**
+     * 提取人话错误原因。
+     * 注意：yxer 部分子命令把错误JSON写到 stderr，runYxer 会整坨塞进 error.message，
+     * 所以这里要能"再抠一层"，并附带 details（如账号掉线的具体原因）。
+     */
     private String extractYxerError(Map<String, Object> resp) {
+        String raw = resp.toString();
+        String msg = null;
         try {
             Object err = resp.get("error");
             if (err instanceof Map) {
-                Object msg = ((Map<?, ?>) err).get("message");
-                if (msg != null) return msg.toString();
+                Object m = ((Map<?, ?>) err).get("message");
+                if (m != null && !m.toString().isEmpty()) msg = m.toString();
             }
         } catch (Exception ignored) {}
-        return resp.toString();
+        if (msg == null) {
+            java.util.regex.Matcher m = MSG_PAT.matcher(raw);
+            if (m.find()) msg = m.group(1);
+        }
+        if (msg == null) {
+            msg = raw.length() > 200 ? raw.substring(0, 200) : raw;
+            return msg;
+        }
+        // message 本身还是一坨JSON时再抠一层
+        java.util.regex.Matcher inner = MSG_PAT.matcher(msg);
+        if (inner.find()) msg = inner.group(1);
+        // 附明细（如 "account xxx: status=2; publish requires status=1"）
+        java.util.regex.Matcher d = DETAIL_PAT.matcher(raw);
+        if (d.find()) {
+            String detail = d.group(1);
+            if (!detail.equals(msg) && !msg.contains(detail)) {
+                msg = msg + "（" + detail + "）";
+            }
+        }
+        return msg;
     }
 
     /** 把payload写到临时json文件（yxer publish 需要文件路径参数） */

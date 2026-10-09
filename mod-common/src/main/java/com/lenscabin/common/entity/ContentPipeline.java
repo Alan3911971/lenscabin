@@ -108,6 +108,14 @@ public class ContentPipeline {
     @Column(name = "publish_result", columnDefinition = "TEXT")
     private String publishResult;
 
+    /** 失败重跑次数（每次步骤执行失败 +1，步骤成功后清零） */
+    @Column(name = "retry_count")
+    private Integer retryCount = 0;
+
+    /** 最近一次失败原因（步骤号 + 摘要，最长500） */
+    @Column(name = "last_error", length = 500)
+    private String lastError;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt = LocalDateTime.now();
 

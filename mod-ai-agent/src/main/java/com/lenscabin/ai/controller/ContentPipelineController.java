@@ -197,6 +197,61 @@ public class ContentPipelineController {
     }
 
     /**
+     * 重新生成指定步骤（失败重跑 / 人工要求重跑）
+     * body: {"step": 3}  —— step 可省略，默认重跑当前待执行的下一步
+     */
+    @PostMapping("/{taskId}/regenerate")
+    public ResponseEntity<Map<String, Object>> regenerate(
+            @PathVariable String taskId,
+            @RequestBody(required = false) Map<String, Object> requestBody) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            Integer step = null;
+            if (requestBody != null && requestBody.get("step") != null) {
+                Object s = requestBody.get("step");
+                if (s instanceof Number) {
+                    step = ((Number) s).intValue();
+                } else {
+                    try { step = Integer.parseInt(String.valueOf(s)); } catch (NumberFormatException ignore) {}
+                }
+            }
+            ContentPipeline pipeline = pipelineService.regenerate(taskId, step);
+            result.put("success", true);
+            result.put("data", pipeline);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("重新生成步骤失败", e);
+            result.put("success", false);
+            result.put("message", "重新生成失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
+     * 人工直接改写某一步输出（改错别字不用重跑 AI）
+     * body: {"content": "改写后的正文"}
+     */
+    @PostMapping("/{taskId}/step/{step}/edit")
+    public ResponseEntity<Map<String, Object>> editStep(
+            @PathVariable String taskId,
+            @PathVariable int step,
+            @RequestBody Map<String, Object> requestBody) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            String content = requestBody != null ? (String) requestBody.get("content") : null;
+            ContentPipeline pipeline = pipelineService.editStep(taskId, step, content);
+            result.put("success", true);
+            result.put("data", pipeline);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            log.error("编辑步骤失败", e);
+            result.put("success", false);
+            result.put("message", "保存失败: " + e.getMessage());
+            return ResponseEntity.status(500).body(result);
+        }
+    }
+
+    /**
      * 审核通过当前步骤
      */
     @PostMapping("/{taskId}/approve")
@@ -308,12 +363,26 @@ public class ContentPipelineController {
      * 最终审核通过并发布
      */
     @PostMapping("/{taskId}/publish")
-    public ResponseEntity<Map<String, Object>> publish(@PathVariable String taskId) {
+    public ResponseEntity<Map<String, Object>> publish(
+            @PathVariable String taskId,
+            @RequestBody(required = false) Map<String, Object> requestBody) {
         Map<String, Object> result = new HashMap<>();
         try {
-            ContentPipeline pipeline = pipelineService.finalApprove(taskId);
+            List<String> platforms = new java.util.ArrayList<>();
+            if (requestBody != null && requestBody.get("platforms") instanceof List) {
+                for (Object p : (List<?>) requestBody.get("platforms")) {
+                    if (p != null && !p.toString().trim().isEmpty()) {
+                        platforms.add(p.toString().trim());
+                    }
+                }
+            }
+            ContentPipeline pipeline = pipelineService.finalApprove(taskId, platforms);
+
+            // 附上台账，前端直接展示"发到哪了、成功没成功"
+            List<AiPublishTask> tasks = aiPublishTaskRepository.findByTaskIdOrderByIdAsc(taskId);
             result.put("success", true);
             result.put("data", pipeline);
+            result.put("tasks", tasks);
             return ResponseEntity.ok(result);
         } catch (Exception e) {
             log.error("发布失败", e);

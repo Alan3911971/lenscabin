@@ -5,14 +5,19 @@ import com.lenscabin.ai.core.AgentPluginRegistry;
 import com.lenscabin.ai.core.AgentRequest;
 import com.lenscabin.ai.core.AgentResponse;
 import com.lenscabin.ai.service.VideoGenerationService;
+import com.lenscabin.ai.service.YixiaoerPublishService;
+import com.lenscabin.common.entity.AiPublishTask;
 import com.lenscabin.common.entity.ContentPipeline;
+import com.lenscabin.common.repository.AiPublishTaskRepository;
 import com.lenscabin.common.repository.ContentPipelineRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -32,6 +37,12 @@ public class ContentPipelineService {
     @Autowired
     private com.lenscabin.ai.service.VideoGenerationService videoGenService;
 
+    @Autowired
+    private AiPublishTaskRepository aiPublishTaskRepository;
+
+    @Autowired
+    private YixiaoerPublishService yixiaoerPublishService;
+
     // 5个步骤的配置
     private static final String[][] STEPS = {
             {"creative_ideas", "选题策划", "MARKETING_CREATIVE_IDEAS"},
@@ -41,12 +52,27 @@ public class ContentPipelineService {
             {"marketing_psychology", "发布优化", "MARKETING_MARKETING_PSYCHOLOGY"}
     };
 
+    /** 步骤中文名（与 STEPS 对应），用于错误信息与前端展示 */
+    public static final String[] STEP_LABELS = {"选题策划", "标题生成", "正文创作", "视频脚本", "发布优化"};
+
+    private static final com.fasterxml.jackson.databind.ObjectMapper OM =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
     /**
      * 创建任务
      */
     public ContentPipeline createTask(String title, String mode, Long storeId, Long userId) {
         return createTask(title, mode, storeId, userId, null);
     }
+
+    /**
+     * 角色约束前缀：避免模型把任务指令当成"用户提问"来回答（历史上出现过输出
+     * "用户在询问我…/回顾上下文…"这类思维残留）。所有步骤输入统一前置。
+     */
+    private static final String ROLE_PREFIX =
+            "你是一名眼镜零售门店的内容运营专家，正在执行一条固定的内容生产流水线任务。\n"
+            + "下面给出的是【任务指令】，不是用户提问，不要回答、不要反问、不要复述指令。\n"
+            + "直接输出任务要求的结果正文，不要输出思考过程，不要出现 <think> 标签。\n\n";
 
     /**
      * 创建任务（含产品图）
@@ -270,9 +296,92 @@ public class ContentPipelineService {
     }
 
     /**
+     * 重新生成指定步骤（失败重跑 / 人工要求重跑）。
+     * 会清空该步及后续所有步骤的输出与状态，然后重新执行该步。
+     *
+     * @param taskId 任务号
+     * @param step   步骤号 1-5；为 null 时表示重跑"当前失败/待执行的下一步"
+     */
+    public ContentPipeline regenerate(String taskId, Integer step) {
+        ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
+                .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
+
+        if ("RUNNING".equals(pipeline.getStatus())) {
+            throw new RuntimeException("任务正在执行中，请稍候");
+        }
+        int cur = pipeline.getCurrentStep() == null ? 0 : pipeline.getCurrentStep();
+        int target = (step == null || step <= 0) ? cur + 1 : step;
+        if (target < 1 || target > 5) {
+            throw new RuntimeException("没有可重新生成的步骤");
+        }
+        if (target > 1 && !"FAILED".equals(getStepStatus(pipeline, target - 1))
+                && !"APPROVED".equals(getStepStatus(pipeline, target - 1))
+                && !"AUTO_APPROVED".equals(getStepStatus(pipeline, target - 1))
+                && !"REVIEW".equals(getStepStatus(pipeline, target - 1))
+                && !"EDITED".equals(getStepStatus(pipeline, target - 1))) {
+            throw new RuntimeException("步骤" + (target - 1) + "尚未完成，不能生成步骤" + target);
+        }
+
+        log.info("流水线任务[{}]重新生成步骤{}（原重试次数={}）", taskId, target, pipeline.getRetryCount());
+        clearStepsFrom(pipeline, target);
+        pipeline.setCurrentStep(target - 1);
+        pipeline.setStatus("PENDING");
+        pipelineRepository.save(pipeline);
+        return executeNextStep(pipeline);
+    }
+
+    /**
+     * 人工直接改写某一步的输出（改个错别字不用再跑一次 AI）。
+     * 改后该步状态置为 EDITED，后续步骤不受影响。
+     */
+    public ContentPipeline editStep(String taskId, int step, String content) {
+        ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
+                .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
+        if (step < 1 || step > 5) {
+            throw new RuntimeException("步骤不存在: " + step);
+        }
+        if (content == null || content.trim().isEmpty()) {
+            throw new RuntimeException("内容不能为空");
+        }
+        setStepOutput(pipeline, step, content);
+        setStepStatus(pipeline, step, "EDITED", "人工编辑");
+        // 改的是最后一步时，同步刷新最终正文
+        if (step == 5 && (pipeline.getFinalContent() != null && !pipeline.getFinalContent().isEmpty())) {
+            pipeline.setFinalContent(pipeline.getStep5Output());
+        }
+        log.info("流水线任务[{}]步骤{}被人工改写", taskId, step);
+        return pipelineRepository.save(pipeline);
+    }
+
+    /** 读取某步骤状态 */
+    private String getStepStatus(ContentPipeline pipeline, int step) {
+        switch (step) {
+            case 1: return pipeline.getStep1Status();
+            case 2: return pipeline.getStep2Status();
+            case 3: return pipeline.getStep3Status();
+            case 4: return pipeline.getStep4Status();
+            case 5: return pipeline.getStep5Status();
+            default: return null;
+        }
+    }
+
+    /**
      * 最终审核通过并发布
      */
     public ContentPipeline finalApprove(String taskId) {
+        return finalApprove(taskId, null);
+    }
+
+    /**
+     * 最终审核通过并发布。
+     * 这是「生产 → 审核 → 发布」的最后一道闸：审核通过后必须真的产生发布出口。
+     * ① 为每个目标平台在 lc_ai_publish_task 建一条台账（此前完全不落账 = 内容没有出口）
+     * ② 具备条件（已配 apiKey 且已有视频）时调用蚁小二自动发布，逐平台回填成功/失败
+     * ③ 不具备条件时台账记为待人工发布，内容仍可通过 publish-kit 素材包发出去
+     *
+     * @param platforms 目标平台中文名列表；为空时自动取店铺已配置的全部平台账号
+     */
+    public ContentPipeline finalApprove(String taskId, List<String> platforms) {
         ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
                 .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
 
@@ -280,9 +389,135 @@ public class ContentPipelineService {
             throw new RuntimeException("任务尚未完成，不能最终审核");
         }
 
-        pipeline.setPublishStatus("PUBLISHED");
-        pipeline.setStatus("PUBLISHED");
+        // ① 确定目标平台：入参 → 店铺账号映射
+        List<String> targets = new ArrayList<>();
+        if (platforms != null) {
+            for (String p : platforms) {
+                if (p != null && !p.trim().isEmpty() && !targets.contains(p.trim())) {
+                    targets.add(p.trim());
+                }
+            }
+        }
+        if (targets.isEmpty()) {
+            try {
+                Map<String, String> accounts = yixiaoerPublishService.getStoreAccounts(pipeline.getStoreId());
+                if (accounts != null) {
+                    for (String k : accounts.keySet()) {
+                        if (k != null && !k.trim().isEmpty() && !targets.contains(k.trim())) targets.add(k.trim());
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("流水线[{}]读取店铺平台账号失败: {}", taskId, e.getMessage());
+            }
+        }
+
+        // ② 发布素材（标题 / 正文 / 视频）
+        String title = extractPublishTitle(pipeline);
+        String content = cleanOutput(pipeline.getStep3Output());
+        if (content == null || content.isEmpty()) content = cleanOutput(pipeline.getFinalContent());
+        String videoUrl = pipeline.getVideoUrl() != null ? pipeline.getVideoUrl() : "";
+
+        // ③ 逐平台建台账
+        Map<String, AiPublishTask> ledger = new LinkedHashMap<>();
+        for (String p : targets) {
+            AiPublishTask t = new AiPublishTask();
+            t.setTaskId(pipeline.getTaskId());
+            t.setStoreId(pipeline.getStoreId());
+            t.setPlatform(p);
+            t.setTitle(title.length() > 200 ? title.substring(0, 200) : title);
+            t.setDescription(content);
+            t.setVideoUrl(videoUrl.length() > 500 ? videoUrl.substring(0, 500) : videoUrl);
+            t.setStatus("PENDING");
+            t.setResult("待发布");
+            ledger.put(p, aiPublishTaskRepository.save(t));
+        }
+
+        // ④ 尝试自动发布（失败不阻断审核，仅记失败原因）
+        List<Map<String, Object>> items = new ArrayList<>();
+        if (!targets.isEmpty()) {
+            try {
+                Map<String, Object> r = yixiaoerPublishService.publish(pipeline, targets);
+                Object rawItems = r != null ? r.get("items") : null;
+                if (rawItems instanceof List) {
+                    @SuppressWarnings("unchecked")
+                    List<Map<String, Object>> its = (List<Map<String, Object>>) rawItems;
+                    items = its;
+                }
+                for (Map<String, Object> item : items) {
+                    Object pObj = item.get("platform");
+                    if (pObj == null) continue;
+                    AiPublishTask t = ledger.get(String.valueOf(pObj));
+                    if (t == null) continue;
+                    boolean ok = "SUCCESS".equals(String.valueOf(item.get("status")));
+                    t.setStatus(ok ? "PUBLISHED" : "FAILED");
+                    t.setResult(String.valueOf(item.getOrDefault("message", "")));
+                    aiPublishTaskRepository.save(t);
+                }
+            } catch (Exception e) {
+                log.warn("流水线[{}]自动发布未执行: {}", taskId, e.getMessage());
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("platform", String.join(",", targets));
+                item.put("status", "MANUAL");
+                item.put("message", "未自动发布：" + e.getMessage() + "（可复制素材包人工发布）");
+                items.add(item);
+                for (AiPublishTask t : ledger.values()) {
+                    t.setStatus("PENDING");
+                    t.setResult("待人工发布：" + e.getMessage());
+                    aiPublishTaskRepository.save(t);
+                }
+            }
+        }
+
+        // ⑤ 回填流水线发布字段（按真实结果落账，绝不允许"全失败却记发布成功"）
+        int okCount = 0;
+        List<String> succeededPlatforms = new ArrayList<>();
+        boolean manual = false;
+        for (Map<String, Object> item : items) {
+            String stt = String.valueOf(item.getOrDefault("status", ""));
+            if ("SUCCESS".equals(stt)) {
+                okCount++;
+                Object pObj = item.get("platform");
+                if (pObj != null) succeededPlatforms.add(String.valueOf(pObj));
+            } else if ("MANUAL".equals(stt)) {
+                manual = true;
+            }
+        }
+        String publishStatus;
+        if (targets.isEmpty()) {
+            publishStatus = "NO_PLATFORM";
+        } else if (manual && okCount == 0) {
+            publishStatus = "MANUAL";
+        } else if (okCount >= targets.size()) {
+            publishStatus = "PUBLISHED";
+        } else if (okCount > 0) {
+            publishStatus = "PARTIAL";
+        } else {
+            publishStatus = "FAILED";
+        }
+        pipeline.setPublishPlatforms(String.join(",", succeededPlatforms));
+        try {
+            pipeline.setPublishResult(OM.writeValueAsString(items));
+        } catch (Exception e) {
+            pipeline.setPublishResult("[]");
+        }
+        pipeline.setPublishStatus(publishStatus);
+        // 只有真的发出去了才置 PUBLISHED；没发出去的保持 COMPLETED，方便修好后重发
+        if ("PUBLISHED".equals(publishStatus) || "PARTIAL".equals(publishStatus)) {
+            pipeline.setStatus("PUBLISHED");
+        }
+        log.info("流水线[{}]最终审核通过，目标{}个/成功{}个，publishStatus={}",
+                taskId, targets.size(), okCount, publishStatus);
         return pipelineRepository.save(pipeline);
+    }
+
+    /** 发布标题：取步骤2（标题生成）的第一条，去掉序号前缀 */
+    private String extractPublishTitle(ContentPipeline pipeline) {
+        String raw = cleanOutput(pipeline.getStep2Output());
+        if (raw.isEmpty()) raw = pipeline.getTitle() != null ? pipeline.getTitle() : "";
+        if (raw.isEmpty()) return "未命名内容";
+        String first = raw.split("\\n")[0].trim();
+        first = first.replaceAll("^\\d+[.、．)]\\s*", "").replaceAll("^[（(]?\\d+[）)]?\\s*", "").trim();
+        return first.isEmpty() ? raw.split("\\n")[0].trim() : first;
     }
 
     /**
@@ -308,20 +543,19 @@ public class ContentPipelineService {
             String output = callAgent(agentType, input, pipeline.getStoreId(), pipeline.getUserId(),
                     pipeline.getTaskId() + "_" + nextStep);
 
-            // 保存输出
+            // 保存输出（setStepOutput 内部已清洗思维链）
             setStepOutput(pipeline, nextStep, output);
             setStepStatus(pipeline, nextStep, "REVIEW", null);
             pipeline.setStatus("REVIEW");
+            clearError(pipeline);
 
             log.info("流水线任务[{}]步骤{}完成: {}", pipeline.getTaskId(), nextStep, STEPS[nextStep - 1][1]);
             return pipelineRepository.save(pipeline);
 
         } catch (Exception e) {
             log.error("流水线任务[{}]步骤{}失败: {}", pipeline.getTaskId(), nextStep, e.getMessage());
-            setStepStatus(pipeline, nextStep, "FAILED", e.getMessage());
-            // 失败后currentStep回退，状态改为PENDING，用户可以重新执行
-            pipeline.setCurrentStep(nextStep - 1);
-            pipeline.setStatus("PENDING");
+            // 失败：标记该步 FAILED + 清理后续步骤残留 + 记录错误与重试次数，可一键重跑
+            markStepFailed(pipeline, nextStep, e.getMessage());
             return pipelineRepository.save(pipeline);
         }
     }
@@ -357,13 +591,16 @@ public class ContentPipelineService {
             // 所有步骤完成，进入最后审核
             pipeline.setCurrentStep(6);
             pipeline.setPublishStatus("REVIEW");
+            clearError(pipeline);
             // 触发视频生成（最后审核模式同样自动出片）
             triggerVideoGeneration(pipeline);
             return pipelineRepository.save(pipeline);
 
         } catch (Exception e) {
             log.error("流水线任务[{}]全自动执行失败: {}", pipeline.getTaskId(), e.getMessage());
-            pipeline.setStatus("FAILED");
+            // 记录失败发生在哪一步，并清理其后步骤的残留
+            int failedStep = Math.min(Math.max(pipeline.getCurrentStep() == null ? 1 : pipeline.getCurrentStep(), 1), 5);
+            markStepFailed(pipeline, failedStep, e.getMessage());
             return pipelineRepository.save(pipeline);
         }
     }
@@ -372,9 +609,13 @@ public class ContentPipelineService {
      * 构建步骤输入
      */
     private String buildStepInput(ContentPipeline pipeline, int step) {
-        String userInput = pipeline.getStep1Input();
+        // 用 title（原始需求）而不是 step1Input——后者在第1步执行后已被覆盖成完整提示词，
+        // 直接复用会导致提示词嵌套，模型跑偏。
+        String userInput = pipeline.getTitle();
+        if (userInput == null || userInput.isEmpty()) userInput = pipeline.getStep1Input();
+        String body;
         if (step == 1) {
-            return "请为以下产品需求生成5个内容选题，编号为选题1-5。每个选题必须包含：选题标题、内容方向、内容框架、适合平台、传播亮点。5个选题要有明显差异化，覆盖不同内容类型（如场景种草、知识科普、情感共鸣、测评对比、时尚搭配等）。直接输出5个完整选题，不要提问，不要输出思考过程。注意：整体控制在500字以内，每个选题精炼为2-3行，不要长篇大论。\n\n产品需求：" + userInput;
+            body = "请为以下产品需求生成5个内容选题，编号为选题1-5。每个选题必须包含：选题标题、内容方向、内容框架、适合平台、传播亮点。5个选题要有明显差异化，覆盖不同内容类型（如场景种草、知识科普、情感共鸣、测评对比、时尚搭配等）。直接输出5个完整选题，不要提问，不要输出思考过程。注意：整体控制在500字以内，每个选题精炼为2-3行，不要长篇大论。\n\n产品需求：" + userInput;
         } else if (step == 2) {
             String topics = cleanOutput(pipeline.getStep1Output());
             String selected = pipeline.getSelectedTopic();
@@ -382,22 +623,23 @@ public class ContentPipelineService {
             String focus = (selected != null && !selected.isEmpty())
                     ? "用户已选择以下选题，请重点围绕它生成标题：\n" + selected + "\n\n（其他4个选题可以各生成1个备选标题）"
                     : "请为以下选题生成爆款标题";
-            return "请根据以下内容选题，生成5个高点击率爆款标题，标题要吸引眼球、包含关键词、符合平台风格。直接输出标题列表，不要提问。注意：每个标题不超过25字，整体控制在200字以内。\n\n" + focus + "\n\n全部选题：\n" + topics;
+            body = "请根据以下内容选题，生成5个高点击率爆款标题，标题要吸引眼球、包含关键词、符合平台风格。直接输出标题列表，不要提问。注意：每个标题不超过25字，整体控制在200字以内。\n\n" + focus + "\n\n全部选题：\n" + topics;
         } else if (step == 3) {
             String titles = cleanOutput(pipeline.getStep2Output());
             String selected = pipeline.getSelectedTopic();
             String focus = (selected != null && !selected.isEmpty())
                     ? "用户已选择这个选题，请围绕它创作：\n" + selected
                     : "请从以下标题中选择最合适的一个进行创作";
-            return "请根据以下标题和产品需求，创作一篇小红书种草文案，包含吸引人的开头、详细的产品介绍、使用场景、真实感受、互动引导和相关标签。文案要生动具体，有代入感。直接输出完整文案，不要提问。注意：整体控制在400字以内，精炼有重点，不要凑字数。\n\n产品需求：" + userInput + "\n\n" + focus + "\n\n备选标题：\n" + titles;
+            body = "请根据以下标题和产品需求，创作一篇小红书种草文案，包含吸引人的开头、详细的产品介绍、使用场景、真实感受、互动引导和相关标签。文案要生动具体，有代入感。直接输出完整文案，不要提问。注意：整体控制在400字以内，精炼有重点，不要凑字数。\n\n产品需求：" + userInput + "\n\n" + focus + "\n\n备选标题：\n" + titles;
         } else if (step == 4) {
             String content = cleanOutput(pipeline.getStep3Output());
-            return "请根据以下种草文案，生成一个60秒短视频拍摄脚本，包含分镜序号、时长、画面描述、台词/旁白、字幕、背景音乐建议、拍摄技巧。脚本要可直接用于拍摄，节奏紧凑有吸引力。直接输出完整脚本，不要提问。注意：整体控制在400字以内，分镜精简为4-6个。\n\n种草文案：\n" + content;
+            body = "请根据以下种草文案，生成一个60秒短视频拍摄脚本，包含分镜序号、时长、画面描述、台词/旁白、字幕、背景音乐建议、拍摄技巧。脚本要可直接用于拍摄，节奏紧凑有吸引力。直接输出完整脚本，不要提问。注意：整体控制在400字以内，分镜精简为4-6个。\n\n种草文案：\n" + content;
         } else {
             String content = cleanOutput(pipeline.getStep3Output());
             String videoScript = cleanOutput(pipeline.getStep4Output());
-            return "请根据以下种草文案和短视频脚本，给出专业的发布优化建议，包括：1.最佳发布时间（分平台）；2.平台选择策略（小红书/抖音/视频号/公众号）；3.标签和话题建议；4.互动引导话术；5.封面图设计建议；6.投流建议。建议要具体可执行。直接输出优化建议，不要提问。注意：整体控制在400字以内，每条建议精炼为1-2句。\n\n种草文案：\n" + content + "\n\n短视频脚本：\n" + videoScript;
+            body = "请根据以下种草文案和短视频脚本，给出专业的发布优化建议，包括：1.最佳发布时间（分平台）；2.平台选择策略（小红书/抖音/视频号/公众号）；3.标签和话题建议；4.互动引导话术；5.封面图设计建议；6.投流建议。建议要具体可执行。直接输出优化建议，不要提问。注意：整体控制在400字以内，每条建议精炼为1-2句。\n\n种草文案：\n" + content + "\n\n短视频脚本：\n" + videoScript;
         }
+        return ROLE_PREFIX + body;
     }
 
     /**
@@ -406,14 +648,28 @@ public class ContentPipelineService {
      */
     private String cleanOutput(String output) {
         if (output == null) return "";
-        String cleaned = output.replaceAll("<think>[\\s\\S]*?</think>", "").trim();
+        String raw = output;
+
+        // 1) 移除成对的思考块：<think>…</think> / <thinking>…</thinking>（大小写不敏感）
+        String cleaned = raw
+                .replaceAll("(?is)<\\s*think\\s*>[\\s\\S]*?<\\s*/\\s*think\\s*>", "")
+                .replaceAll("(?is)<\\s*thinking\\s*>[\\s\\S]*?<\\s*/\\s*thinking\\s*>", "");
+        // 2) 移除未闭合的思考块（模型被截断）：从 <think> 一直到结尾
+        cleaned = cleaned.replaceAll("(?is)<\\s*think(ing)?\\s*>[\\s\\S]*$", "");
+        // 3) 兜底：残留的孤立标签
+        cleaned = cleaned.replaceAll("(?i)</?\\s*think(ing)?\\s*>", "");
+
+        cleaned = collapseBlank(cleaned.trim());
         if (!cleaned.isEmpty()) return cleaned;
-        // 全在think内：提取think内容兜底，去掉开头明显的思考引导句
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<think>([\\s\\S]*?)</think>").matcher(output);
+
+        // 4) 正文全被写进思考块：提取 think 内容兜底，去掉开头的思考引导句
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?is)<\\s*think(ing)?\\s*>([\\s\\S]*?)(<\\s*/\\s*think(ing)?\\s*>|$)")
+                .matcher(raw);
         if (m.find()) {
-            String inner = m.group(1).trim();
+            String inner = collapseBlank(m.group(2).trim());
             if (!inner.isEmpty()) {
-                // 去掉"用户需要我...""现在我需要...""让我..."等思考引导句（到第一个正式结构标记为止）
+                // 去掉"用户需要我…""现在我需要…""让我…""好的，我…"等思考引导句
                 String[] markers = {"**选题", "**标题", "**正文", "选题1", "标题1", "1.", "1、", "# ", "【", "今天", "这款", "眼镜"};
                 int cut = -1;
                 for (String mk : markers) {
@@ -425,6 +681,12 @@ public class ContentPipelineService {
             }
         }
         return "";
+    }
+
+    /** 连续空行压成一行，去掉行尾空格 */
+    private String collapseBlank(String s) {
+        if (s == null) return "";
+        return s.replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{3,}", "\n\n").trim();
     }
 
     /**
@@ -515,15 +777,48 @@ public class ContentPipelineService {
         }
     }
 
-    // 辅助方法：设置步骤输出
+    // 辅助方法：设置步骤输出（入口统一清洗思维链，保证库里存的永远是干净正文）
     private void setStepOutput(ContentPipeline pipeline, int step, String output) {
+        String cleaned = cleanOutput(output);
         switch (step) {
-            case 1: pipeline.setStep1Output(output); break;
-            case 2: pipeline.setStep2Output(output); break;
-            case 3: pipeline.setStep3Output(output); break;
-            case 4: pipeline.setStep4Output(output); break;
-            case 5: pipeline.setStep5Output(output); break;
+            case 1: pipeline.setStep1Output(cleaned); break;
+            case 2: pipeline.setStep2Output(cleaned); break;
+            case 3: pipeline.setStep3Output(cleaned); break;
+            case 4: pipeline.setStep4Output(cleaned); break;
+            case 5: pipeline.setStep5Output(cleaned); break;
         }
+    }
+
+    /**
+     * 清空某步骤之后（含该步骤）的所有残留状态/输出/输入。
+     * 用于失败后重跑：避免留下"step2=FAILED 但 step3=REVIEW"这类脏状态。
+     * @param fromStep 需要清空的起始步骤；传 0 表示从步骤1开始全清
+     */
+    private void clearStepsFrom(ContentPipeline pipeline, int fromStep) {
+        for (int s = Math.max(fromStep, 1); s <= 5; s++) {
+            setStepOutput(pipeline, s, null);
+            setStepInput(pipeline, s, null);
+            setStepStatus(pipeline, s, "PENDING", "");
+        }
+    }
+
+    /**
+     * 步骤执行失败统一处理：标记失败、清理下游残留、记录错误与重试次数
+     */
+    private void markStepFailed(ContentPipeline pipeline, int step, String error) {
+        String err = (error == null || error.isEmpty()) ? "未知错误" : error;
+        if (err.length() > 400) err = err.substring(0, 400);
+        setStepStatus(pipeline, step, "FAILED", err);
+        clearStepsFrom(pipeline, step + 1);
+        pipeline.setCurrentStep(step - 1);
+        pipeline.setStatus("FAILED");
+        pipeline.setRetryCount((pipeline.getRetryCount() == null ? 0 : pipeline.getRetryCount()) + 1);
+        pipeline.setLastError("步骤" + step + "（" + STEP_LABELS[step - 1] + "）失败：" + err);
+    }
+
+    /** 步骤成功：清理上一次的错误标记 */
+    private void clearError(ContentPipeline pipeline) {
+        pipeline.setLastError(null);
     }
 
     // 辅助方法：获取步骤输出
