@@ -803,8 +803,20 @@ function plApi(method, url, body, cb, errCb) {
         opts.headers['Content-Type'] = 'application/json';
         opts.body = JSON.stringify(body);
     }
-    fetch(url, opts).then(function (r) { return r.json(); }).then(function (j) {
-        if (j && j.success) { if (cb) cb(j.data); }
+    fetch(url, opts).then(function (r) {
+        /* 会话失效时后端会把接口请求重定向到 /merchant/login 并返回登录页 HTML，
+           直接 r.json() 会抛 "Unexpected token '<', "<!DOCTYPE"... is not valid JSON"。
+           这里先识别重定向/非 JSON 响应，给出可读提示并引导重新登录。 */
+        var ct = (r.headers.get('content-type') || '');
+        if ((r.url && r.url.indexOf('/merchant/login') >= 0) || ct.indexOf('json') < 0) {
+            showToast('登录已过期，正在跳转登录页…');
+            setTimeout(function () { location.href = '/merchant/login'; }, 1200);
+            return null;
+        }
+        return r.json();
+    }).then(function (j) {
+        if (!j) return;
+        if (j.success) { if (cb) cb(j.data); }
         else { showToast(((j && j.message) ? j.message : '请求失败')); if (errCb) errCb(j); }
     }).catch(function (e) { showToast('网络错误：' + e.message); if (errCb) errCb(null); });
 }

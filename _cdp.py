@@ -7,10 +7,11 @@ r"""
 依赖：websocket-client（装在 D:\tools\pyvenv\wb）
 注意：必须带 --remote-allow-origins=*，否则 WebSocket 握手 403。
 """
-import json, base64, time, urllib.request, urllib.parse
+import json, base64, time, urllib.request, urllib.parse, os
 
 HOST = "127.0.0.1"
-PORT = 9222
+# 端口可用环境变量覆盖：同一台机器上 headless(9222) 与有头窗口(9223) 可并存
+PORT = int(os.environ.get("CDP_PORT", "9222"))
 
 # 本机直连，不走任何代理
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -30,6 +31,7 @@ class CDP:
         # Chrome 会校验 Origin，头部带 origin 会被 403；suppress_origin 去掉该头
         self.ws = websocket.create_connection(ws_url, timeout=timeout, suppress_origin=True)
         self.id = 0
+        self.events = []          # 被动收到的事件（Network/Console 等）都存这里
 
     def send(self, method, params=None, wait=True):
         self.id += 1
@@ -42,10 +44,43 @@ class CDP:
                 if "error" in msg:
                     raise RuntimeError("%s -> %s" % (method, msg["error"]))
                 return msg.get("result", {})
+            self.events.append(msg)
+
+    def drain(self, seconds=3.0):
+        """把接下来 seconds 秒内推送的事件收进 self.events（不阻塞太久）"""
+        end = time.time() + seconds
+        while time.time() < end:
+            self.ws.settimeout(max(0.2, end - time.time()))
+            try:
+                self.events.append(json.loads(self.ws.recv()))
+            except Exception:
+                break
+        self.ws.settimeout(30)
 
     def enable(self):
         self.send("Page.enable")
         self.send("Runtime.enable")
+
+    def bring_to_front(self):
+        """把窗口/标签切到前台，让用户肉眼能看到操作"""
+        try:
+            self.send("Page.bringToFront")
+        except Exception:
+            pass
+
+    def highlight(self, selector, color="#ef4444", ms=2200):
+        """给元素加闪烁描边并滚动到视野中央，便于肉眼定位"""
+        self.js("(function(){var e=document.querySelector(%s);if(!e)return null;"
+                "e.scrollIntoView({block:'center',behavior:'smooth'});"
+                "e.style.outline='3px solid %s';e.style.outlineOffset='3px';"
+                "e.style.boxShadow='0 0 0 6px rgba(239,68,68,.25)';return true;})()"
+                % (json.dumps(selector), color))
+        time.sleep(ms / 1000.0)
+
+    def clear_mark(self):
+        self.js("(function(){var a=document.querySelectorAll('*');"
+                "for(var i=0;i<a.length;i++){var s=a[i].style;"
+                "if(s&&s.outline){s.outline='';s.outlineOffset='';s.boxShadow='';}}return 1;})()")
 
     def goto(self, url, wait_ms=2500):
         self.send("Page.navigate", {"url": url})
