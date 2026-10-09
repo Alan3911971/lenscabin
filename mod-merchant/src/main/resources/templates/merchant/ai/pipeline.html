@@ -797,7 +797,7 @@ var PL_ST_COLOR = { PENDING: '#d4d4d8', RUNNING: '#f59e0b', REVIEW: '#8b5cf6', A
 var PL_ST_LABEL = { PENDING: '待生成', RUNNING: '生成中', REVIEW: '待审核', APPROVED: '已通过', EDITED: '人工改写', FAILED: '生成失败' };
 var PL_PLAT_ICON = { '抖音': '🎵', '快手': '⚡', '小红书': '📕', 'B站': '📺', '视频号': '📹', '头条号': '📰', '微信': '💬', '微博': '🌐', '知乎': '💡', '百家号': '📰' };
 
-function plApi(method, url, body, cb) {
+function plApi(method, url, body, cb, errCb) {
     var opts = { method: method, headers: {}, credentials: 'same-origin' };
     if (body !== null && body !== undefined) {
         opts.headers['Content-Type'] = 'application/json';
@@ -805,8 +805,8 @@ function plApi(method, url, body, cb) {
     }
     fetch(url, opts).then(function (r) { return r.json(); }).then(function (j) {
         if (j && j.success) { if (cb) cb(j.data); }
-        else { showToast(((j && j.message) ? j.message : '请求失败')); }
-    }).catch(function (e) { showToast('网络错误：' + e.message); });
+        else { showToast(((j && j.message) ? j.message : '请求失败')); if (errCb) errCb(j); }
+    }).catch(function (e) { showToast('网络错误：' + e.message); if (errCb) errCb(null); });
 }
 function plEsc(s) {
     return String(s === null || s === undefined ? '' : s)
@@ -967,7 +967,8 @@ function renderContents() {
             + '<div style="font-size:11px;color:#71717a;margin-top:4px;">' + plEsc(vs) + (PL_TASK.videoUrl ? ' · <a href="' + plEsc(PL_TASK.videoUrl) + '" target="_blank" style="color:#db2777;">查看</a>' : '') + '</div></div>';
     }
     if (PL_TASK.lastError) {
-        html += '<div style="padding:12px;background:#fef2f2;border-radius:8px;border-left:3px solid #ef4444;font-size:12px;color:#b91c1c;">最近失败：' + plEsc(plShort(PL_TASK.lastError, 120)) + (PL_TASK.retryCount ? '（已重试 ' + PL_TASK.retryCount + ' 次）' : '') + '</div>';
+        html += '<div style="padding:12px;background:#fef2f2;border-radius:8px;border-left:3px solid #ef4444;font-size:12px;color:#b91c1c;">最近失败：' + plEsc(plShort(PL_TASK.lastError, 120)) + (PL_TASK.retryCount ? '（已重试 ' + PL_TASK.retryCount + ' 次）' : '') + '</div>'
+            + '<div style="margin-top:8px;"><span onclick="plRerun()" style="display:inline-block;font-size:12px;padding:5px 12px;background:#ef4444;color:#fff;border-radius:6px;cursor:pointer;">🔄 重跑失败步骤</span></div>';
     }
     box.innerHTML = html;
 }
@@ -1164,6 +1165,7 @@ function plGenProcess(t) {
            + (out ? '<span onclick="plToggleGen(\'' + gid + '\')" style="font-size:11px;color:#2563eb;cursor:pointer;">查看产出</span>' : '')
            + (inp ? '<span onclick="plToggleGen(\'' + iid + '\')" style="font-size:11px;color:#7c3aed;cursor:pointer;">查看指令</span>' : '')
            + (note ? '<span style="font-size:11px;color:#d97706;">审核备注：' + plEsc(plShort(note, 40)) + '</span>' : '')
+           + (stt === 'FAILED' ? '<span onclick="plRerun(' + s.n + ')" style="font-size:11px;padding:2px 8px;background:#ef4444;color:#fff;border-radius:4px;cursor:pointer;">🔄 重跑这一步</span>' : '')
            + '</div>';
         if (out) {
             h += '<div id="' + gid + '" style="display:none;margin-top:6px;padding:8px;background:#fff;border:1px solid #e4e4e7;border-radius:6px;font-size:12px;line-height:1.7;color:#374151;white-space:pre-wrap;max-height:240px;overflow-y:auto;">' + plEsc(out) + '</div>';
@@ -1189,7 +1191,9 @@ function plGenProcess(t) {
         h += '<div style="position:relative;margin-bottom:10px;">'
            + '<span style="position:absolute;left:-19px;top:6px;width:8px;height:8px;border-radius:50%;background:#ef4444;"></span>'
            + '<div style="font-size:12px;color:#b91c1c;">最近失败：' + plEsc(plShort(t.lastError, 160))
-           + (t.retryCount ? '（已重试 ' + t.retryCount + ' 次）' : '') + '</div></div>';
+           + (t.retryCount ? '（已重试 ' + t.retryCount + ' 次）' : '') + '</div>'
+           + '<div style="margin-top:6px;"><span onclick="plRerun()" style="display:inline-block;font-size:12px;padding:5px 12px;background:#ef4444;color:#fff;border-radius:6px;cursor:pointer;">🔄 重跑失败步骤</span>'
+           + '<span style="margin-left:8px;font-size:11px;color:#a16207;">重跑会覆盖该步内容并清空后续步骤</span></div></div>';
     }
     var ps = t.publishStatus || '';
     if (ps && ps !== 'DRAFT' && ps !== 'REVIEW') {
@@ -1207,6 +1211,26 @@ function plToggleGen(id) {
     var el = document.getElementById(id);
     if (!el) return;
     el.style.display = (el.style.display === 'block') ? 'none' : 'block';
+}
+
+/* 一键重跑失败步骤：复用后端 regenerate（会清空该步及后续步骤后重新生成） */
+var PL_RERUNNING = false;
+function plRerun(step) {
+    if (!PL_TASK) { showToast('请先选择一个任务'); return; }
+    if (PL_RERUNNING) { showToast('正在重跑中，请稍候…'); return; }
+    var s = (step === undefined || step === null || !step) ? ((PL_TASK.currentStep || 0) + 1) : step;
+    if (s < 1 || s > 5) { showToast('没有可重跑的步骤'); return; }
+    var name = (PL_STEPS[s - 1] && PL_STEPS[s - 1].name) ? PL_STEPS[s - 1].name : ('步骤' + s);
+    if (PL_TASK.status === 'RUNNING') { showToast('任务正在执行中，请稍候'); return; }
+    PL_RERUNNING = true;
+    showToast('正在重跑步骤' + s + '（' + name + '）…');
+    plApi('POST', PL_API + '/' + PL_TASK.taskId + '/regenerate', { step: s }, function () {
+        PL_RERUNNING = false;
+        showToast('步骤' + s + '（' + name + '）已重新生成');
+        loadPipeline();
+    }, function () {
+        PL_RERUNNING = false;
+    });
 }
 
 /* 成片预览：内容详情里直接播放审核（增量新增，不改动原有逻辑） */

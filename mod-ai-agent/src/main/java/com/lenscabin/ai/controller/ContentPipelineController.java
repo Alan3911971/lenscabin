@@ -90,6 +90,25 @@ public class ContentPipelineController {
                 return ResponseEntity.status(401).body(result);
             }
 
+            // 先校验存在性/归属，避免不存在的任务被 catch 成 500
+            ContentPipeline exist = pipelineRepository.findByTaskId(taskId).orElse(null);
+            if (exist == null) {
+                result.put("success", false);
+                result.put("message", "任务不存在: " + taskId);
+                return ResponseEntity.status(404).body(result);
+            }
+            if (exist.getStoreId() != null && !exist.getStoreId().equals(storeId)) {
+                result.put("success", false);
+                result.put("message", "无权删除其它门店的任务");
+                return ResponseEntity.status(403).body(result);
+            }
+            if (exist.getDeleted() != null && exist.getDeleted() == 1) {
+                // 幂等：已删除直接返回成功，前端刷新即可
+                result.put("success", true);
+                result.put("message", "该任务已删除");
+                return ResponseEntity.ok(result);
+            }
+
             pipelineService.deleteTask(taskId, storeId);
             result.put("success", true);
             result.put("message", "已删除");
