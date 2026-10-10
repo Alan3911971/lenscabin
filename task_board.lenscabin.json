@@ -1,8 +1,8 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-10T10:15:52+08:00",
+  "updated_at": "2026-10-10T10:57:28+08:00",
   "hermes_wake": true,
-  "notes": "【编译锁 2026-10-10 09:55 获取 workbuddy-codex-d1】LC-PUB-UNIFY-1010 已完成（用户授权，10:15 释放编译锁）。本轮三件事：① finalApprove 账号源统一到 lc_platform_account（含 accountKey），不再调蚁小二，台账置 PENDING 交 /opt/lenscabin-ai-publisher 执行，流水线只记 DISPATCHED（没真发出去绝不记 PUBLISHED）；② 发布器新增 sync_pipeline() 把台账真实结果回填 lc_ai_content_pipeline；③ 多账户版 Java 已部署（jar a71cc30e，197vs197 类清单零丢失，26 条账号 accountKey 回填 default）。★教训：a) 「补丁已写好」≠「补丁已生效」——_patch_scan_bind3/4 实际从未上传生产，真实演示当场暴露（抖音新账号回调 accountKey 变 default、大众点评仍出假码），已补应用并生产校验 slot=24/account_key=9/qrv=6/_decode_qr=3；b) 另一个会话 09:33~09:37 在并发点扫码（西瓜视频/火山引擎等），坐标点击验证会被打偏，改用「前端函数直调 + 服务端 API 断言」；c) build_lock.bat 在 Git Bash 下编码错乱，del 展开成 * 误删 3 个 _analyze_*.py（已 git 还原），改用手写锁文件。上一条经验（Thymeleaf 内联 [[ 吞 JS / 返回 URL 前必须确认资源真存在 / is_logged_in 必须正向证据）仍然有效。",
+  "notes": "【编译锁 2026-10-10 09:55 获取 workbuddy-codex-d1】LC-PUB-UNIFY-1010 已完成（用户授权，10:15 释放编译锁）。本轮三件事：① finalApprove 账号源统一到 lc_platform_account（含 accountKey），不再调蚁小二，台账置 PENDING 交 /opt/lenscabin-ai-publisher 执行，流水线只记 DISPATCHED（没真发出去绝不记 PUBLISHED）；② 发布器新增 sync_pipeline() 把台账真实结果回填 lc_ai_content_pipeline；③ 多账户版 Java 已部署（jar a71cc30e，197vs197 类清单零丢失，26 条账号 accountKey 回填 default）。★教训：a) 「补丁已写好」≠「补丁已生效」——_patch_scan_bind3/4 实际从未上传生产，真实演示当场暴露（抖音新账号回调 accountKey 变 default、大众点评仍出假码），已补应用并生产校验 slot=24/account_key=9/qrv=6/_decode_qr=3；b) 另一个会话 09:33~09:37 在并发点扫码（西瓜视频/火山引擎等），坐标点击验证会被打偏，改用「前端函数直调 + 服务端 API 断言」；c) build_lock.bat 在 Git Bash 下编码错乱，del 展开成 * 误删 3 个 _analyze_*.py（已 git 还原），改用手写锁文件。上一条经验（Thymeleaf 内联 [[ 吞 JS / 返回 URL 前必须确认资源真存在 / is_logged_in 必须正向证据）仍然有效。\n【编译锁 2026-10-10 10:28 获取 workbuddy-codex-d1】LC-SCAN-TIP-1010 进行中（用户授权部署）。背景：用户反馈「多账号绑定，抖音扫码登录后没有提示成功」。定位到 3 个真实缺陷：①脚本「真扫码成功」与「本来就登录着」都写 state=done+qrv=no，后端无法区分，一律判成 alreadyLogged，用户扫完码看到的却是「该账号已登录，无需扫码」；②成功提示只显示 1.2~1.5 秒就自动关弹窗且无 toast，用户根本看不到；③脚本异常退出（最常见=同一账号登录环境被另一个进程占用，Chromium 报 existing browser session）一个标记都不写，后端回 idle，前端完全无提示，用户干等。修复：脚本 scan_bind.py 已应用 _patch_scan_bind5（prelog_/scanned_ 标记 + main 外层异常写 err_ + 抖音扫码tab多选择器，生产已生效）；Java MerchantPlatformAccountController：scanStart 清 prelog_/scanned_/bound_，scanStatus 用 scanned_/prelog_ 区分 done 来源并新增 bound 字段，bindScan 落库后写 bound_ 并打日志；distribute.html：真扫码成功显示「✓扫码成功，账号已绑定」+toast+停留2.8s，alreadyLogged 显示「本来就登录着」+toast+2.5s，新增 idle 兜底（12 次仍 idle 即如实提示进程没起来）。★部署时机约束：用户 10:29 正在给拼多多新账号扫码（slot=拼多多__amv1s01mu179，qrv=ok 等扫码），此时重启会让 bind-scan 回调打到正在重启的服务上导致绑定丢失 —— 必须等该进程 done/结束后再 mv+restart。",
   "tasks": [
     {
       "id": "LC-DU-001",
@@ -274,6 +274,58 @@
       ],
       "notes": "已完成并端到端验证。① finalApprove 账号源改 personalAccounts()（lc_platform_account ACTIVE，id=accountKey），去掉 yixiaoerPublishService，台账置 PENDING 交发布器，流水线只记 DISPATCHED；② Controller publish-platforms 同链路、POST publish-config 停用、GET 去掉 apiKey；③ 发布器 db.py sync_pipeline() + main.py 两处调用（受控验证 CP78FD14A6→FAILED / CP23A3EDBE→PARTIAL）；④ 前端 plStatusLabel/已派发态/账号 label 显示主号。部署：jar e5d3c5c6，类清单 197vs197 零丢失，备份 bak-20261010-1000-pubunify，服务 10:05:52 启动 ERROR 0。真实验证：审核弹窗6平台全显示「XX账号（主号）」→只留抖音→DISPATCHED→发布器 10:10:35 调度、10:12:06 成功→[sync_pipeline] PUBLISHED→流水线 status/publish_status 双 PUBLISHED、publish_platforms=抖音。⚠副作用：抖音 prepare 是直接发布，本次真发了一条抖音内容（台账 id=23）。",
       "waiting": []
+    },
+    {
+      "id": "LC-SCAN-TIP-1010",
+      "title": "扫码绑定「成功无提示」修复（真扫码/已登录区分 + 提示时长 + 异常兜底）",
+      "bot": "workbuddy-codex-d1",
+      "status": "done",
+      "progress": 100,
+      "depends_on": [],
+      "priority": "p0",
+      "tags": [
+        "后端",
+        "前端",
+        "扫码脚本",
+        "多账户"
+      ],
+      "notes": "已部署（jar 28f37277，197vs197 零丢失，10:51 active/ERROR=0）。修完①②：真扫码成功/已登录区分（prelog_/scanned_/justScanned/alreadyLogged/bound）+ 提示停留2.5~2.8s+toast + 异常兜底err_/idle提示。③抖音短信验证码入口未做（需新授权）：脚本会点「接收短信验证码」但无人写 /tmp/scan_bind/sms_code_抖音.txt，必然600s超时。附带：拼多多登录页应为「多多视频号」而非 www.pinduoduo.com 消费者官网（连续3次timeout）。",
+      "waiting": []
+    },
+    {
+      "id": "LC-SMS-CODE-1010",
+      "title": "抖音风控短信验证码入口（后端接口+脚本标记+前端输入框）",
+      "bot": "workbuddy-codex-d1",
+      "status": "pending",
+      "progress": 0,
+      "depends_on": [],
+      "priority": "p0",
+      "tags": [
+        "后端",
+        "前端",
+        "扫码脚本"
+      ],
+      "notes": "待用户授权。闭环后抖音新账号扫码才不会卡到超时。",
+      "waiting": [
+        "用户授权部署"
+      ]
+    },
+    {
+      "id": "LC-PDD-VIDEO-1010",
+      "title": "拼多多登录页改为「多多视频号」创作者后台",
+      "bot": "workbuddy-codex-d1",
+      "status": "pending",
+      "progress": 0,
+      "depends_on": [],
+      "priority": "p1",
+      "tags": [
+        "扫码脚本",
+        "平台适配"
+      ],
+      "notes": "用户明确：拼多多应对接多多视频号。候选地址 https://live.pinduoduo.com/creator/index 、https://creator.pinduoduo.com/ 。需先确认再实测出码。",
+      "waiting": [
+        "用户确认后台地址"
+      ]
     }
   ]
 }

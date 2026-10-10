@@ -550,7 +550,7 @@ function dsScanPhase(html, lock) {
     if (lock) ph.dataset.locked = '1';
 }
 function dsPollScan(code, name, qrUrl, accountKey) {
-    var tries = 0, lastQr = '';
+    var tries = 0, lastQr = '', idleN = 0;
     var timer = setInterval(function () {
         tries++;
         var el = document.getElementById('dsScanState');
@@ -562,17 +562,32 @@ function dsPollScan(code, name, qrUrl, accountKey) {
             var state = (d && d.state) || 'idle';
             if (state === 'error') {
                 clearInterval(timer);
-                st.innerHTML = '<span style="color:#dc2626;">' + dsEsc((d && d.message) || '扫码失败') + '</span>';
-                dsScanPhase('<span style="color:#dc2626;">无法生成二维码</span><br><span style="font-size:11px;color:#a1a1aa;">该平台暂不支持扫码绑定</span>', true);
-            } else if (state === 'done' && d && d.alreadyLogged) {
-                clearInterval(timer);
-                st.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ 该账号已登录，无需扫码</span>';
-                dsScanPhase('<span style="color:#16a34a;">已登录</span><br><span style="font-size:11px;color:#a1a1aa;">无需扫码，可直接发布</span>', true);
-                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 1500);
-            } else if (state === 'done') {
+                st.innerHTML = '<span style="color:#dc2626;">✕ ' + dsEsc((d && d.message) || '扫码失败') + '</span>';
+                dsScanPhase('<span style="color:#dc2626;">无法继续</span><br><span style="font-size:11px;color:#a1a1aa;line-height:1.7;">'
+                    + dsEsc((d && d.message) || '') + '</span>', true);
+                showToast('扫码启动失败：' + ((d && d.message) || '未知原因'));
+            } else if (state === 'done' && d && d.justScanned) {
+                /* 用户真的扫了码（脚本在轮询里检测到登录）→ 必须明确提示「绑定成功」。
+                   2026-10-10 修复：以前 done 一律被当成「本来就登录着」，用户扫完码看到的却是
+                   「该账号已登录，无需扫码」，而且 1.2 秒就自动关了弹窗，等于没有反馈。 */
                 clearInterval(timer);
                 st.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ 扫码成功，账号已绑定</span>';
-                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 1200);
+                dsScanPhase('<span style="color:#16a34a;font-size:22px;">✓</span><br>'
+                    + '<span style="font-size:13px;color:#16a34a;font-weight:600;">' + dsEsc(name) + ' 绑定成功</span><br>'
+                    + '<span style="font-size:11px;color:#a1a1aa;">' + (d && d.bound ? '已写入账号列表' : '正在写入账号列表…') + '</span>', true);
+                showToast('✓ ' + name + ' 扫码绑定成功');
+                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 2800);
+            } else if (state === 'done' && d && d.alreadyLogged) {
+                clearInterval(timer);
+                st.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ 该账号本来就登录着，无需扫码</span>';
+                dsScanPhase('<span style="color:#16a34a;">已登录</span><br><span style="font-size:11px;color:#a1a1aa;">这个账号的登录态还在有效期内，可直接发布</span>', true);
+                showToast('✓ ' + name + ' 已登录，无需扫码');
+                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 2500);
+            } else if (state === 'done') {
+                clearInterval(timer);
+                st.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ 扫码完成</span>';
+                showToast('✓ ' + name + ' 扫码完成');
+                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 2500);
             } else if (state === 'timeout') {
                 clearInterval(timer);
                 st.innerHTML = '<span style="color:#dc2626;">扫码超时，请关闭后重试</span>';
@@ -594,6 +609,21 @@ function dsPollScan(code, name, qrUrl, accountKey) {
                 }
             } else if (state === 'starting') {
                 st.textContent = '正在打开登录页…（约需 15~60 秒）';
+            } else if (state === 'idle') {
+                /* 服务端压根没有这个 slot 的状态：最常见的是扫码进程启动就失败了
+                   （同一账号的登录环境被上一个进程占用 → Chromium 直接退出）。
+                   以前这里什么都不显示，用户就一直干等，以为还在生成二维码。 */
+                idleN++;
+                if (idleN >= 12) {
+                    clearInterval(timer);
+                    st.innerHTML = '<span style="color:#dc2626;">✕ 扫码进程没有启动成功</span>';
+                    dsScanPhase('<span style="color:#dc2626;">没有收到服务端状态</span><br>'
+                        + '<span style="font-size:11px;color:#a1a1aa;line-height:1.7;">请关闭本弹窗后重试。<br>'
+                        + '若反复出现，多半是上一个扫码进程还没退出<br>（同一账号不能同时开两个登录页）</span>', true);
+                    showToast('扫码进程没有启动，请关闭重试');
+                } else {
+                    st.textContent = '正在唤起服务端登录页…（' + (idleN * 3) + 's）';
+                }
             }
         });
     }, 3000);

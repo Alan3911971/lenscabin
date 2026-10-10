@@ -284,9 +284,13 @@ public class MerchantPlatformAccountController {
         if (!accountName.isEmpty()) PENDING_NAMES.put(slot, accountName);
         try {
             // 清除旧状态与旧二维码，避免把上一次的残留图当成新码展示（曾显示过 20 天前的死码）
+            // prelog_/scanned_/bound_ 是 2026-10-10 新增的「这次扫码到底发生了什么」标记，
+            // 不清会把上一次的结果带进本次判断（真扫码成功被判成「本来就登录着」）
             exec("rm -f /tmp/scan_bind/state_" + slot + " /tmp/scan_bind/qr_" + slot
                     + " /tmp/scan_bind/done_" + slot + " /tmp/scan_bind/err_" + slot
-                    + " /tmp/scan_bind/noqr_" + slot + " /tmp/scan_bind/qrv_" + slot);
+                    + " /tmp/scan_bind/noqr_" + slot + " /tmp/scan_bind/qrv_" + slot
+                    + " /tmp/scan_bind/prelog_" + slot + " /tmp/scan_bind/scanned_" + slot
+                    + " /tmp/scan_bind/bound_" + slot);
             new java.io.File(QR_DIR, "scan_" + slot + ".png").delete();
             ProcessBuilder pb = new ProcessBuilder("nohup", "python3",
                     "/opt/lenscabin-ai-publisher/scan_bind.py", name, accountKey)
@@ -342,8 +346,18 @@ public class MerchantPlatformAccountController {
         m.put("state", state == null ? "idle" : state);
         m.put("qrReady", qrReady);
         m.put("qrUrl", "/merchant/ai-files/qr/scan_" + slot + ".png");
-        // done 但没有可用二维码 = 该账号本来就登录着，脚本不会截图，前端应提示「无需扫码」
-        if ("done".equals(state) && !qrReady) m.put("alreadyLogged", true);
+        /* ⭐ 2026-10-10 修复「扫码成功却提示『已登录无需扫码』」：
+           脚本两种情况都写 state=done + qrv=no，光看这两个没法区分，用户真扫了码也被当成"本来就登录着"。
+           现在脚本额外写标记：scanned_ = 用户在本次会话里真的扫了码；prelog_ = 一打开就已经登录着。 */
+        if ("done".equals(state)) {
+            if ("1".equals(readMark("scanned_" + slot))) {
+                m.put("justScanned", true);      // 真扫码成功 → 前端显示"扫码成功，账号已绑定"
+            } else {
+                m.put("alreadyLogged", true);    // 本来就登录着 → 前端显示"无需扫码"
+            }
+        }
+        // 库里是否真的写成功了（bind-scan 回调落库后由后端写标记）
+        m.put("bound", "1".equals(readMark("bound_" + slot)));
         // 页面打开了但没找到二维码元素：如实说，别让用户对着空白/风景图猜
         if ("no_qr".equals(state)) m.put("message", "已打开该平台登录页，但没找到二维码（可能需要先选「扫码登录」，或该平台只能用账号密码登录）");
         return m;
@@ -386,6 +400,9 @@ public class MerchantPlatformAccountController {
         a.setLastActiveAt(LocalDateTime.now());
         a.setBindAt(a.getBindAt() != null ? a.getBindAt() : LocalDateTime.now());
         accountRepo.save(a);
+        // 落库成功标记：前端轮询 done 时据此显示「已绑定」，避免脚本说成功、库里其实没写成功
+        writeMark("bound_" + slotOf(name, accountKey), "1");
+        log.info("bind_scan ok {} key={} id={} name={}", name, accountKey, a.getId(), a.getAccountName());
         return Map.of("success", true, "accountKey", accountKey, "message", name + "账号扫码绑定成功");
     }
 
@@ -405,6 +422,17 @@ public class MerchantPlatformAccountController {
         a.setLastActiveAt(LocalDateTime.now());
         accountRepo.save(a);
         return Map.of("success", true, "message", "heartbeat ok");
+    }
+
+    private static void writeMark(String name, String value) {
+        try {
+            java.io.File dir = new java.io.File("/tmp/scan_bind");
+            if (!dir.exists()) dir.mkdirs();
+            java.nio.file.Files.write(new java.io.File(dir, name).toPath(),
+                    value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            // 标记写失败不影响主流程
+        }
     }
 
     private static String readMark(String name) {
