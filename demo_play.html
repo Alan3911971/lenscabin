@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>创作流水线 · 内容详情播放审核（自动演示）</title>
+<style>
+  * { box-sizing: border-box; }
+  html,body { margin:0; padding:0; height:100%; background:#f4f4f5; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  .wrap { display:flex; flex-direction:column; height:100vh; }
+
+  .topbar { display:flex; align-items:center; gap:14px; padding:10px 18px; background:#fff; border-bottom:1px solid #e4e4e7; flex:0 0 auto; }
+  .topbar h1 { font-size:15px; font-weight:700; color:#09090b; margin:0; white-space:nowrap; }
+  .badge { font-size:11px; padding:3px 8px; border-radius:5px; background:#f0fdf4; color:#16a34a; border:1px solid #bbf7d0; white-space:nowrap; }
+  .ctrl { display:flex; gap:8px; margin-left:auto; }
+  button.b { padding:7px 14px; border:1px solid #d4d4d8; background:#fff; color:#3f3f46; border-radius:7px; font-size:13px; cursor:pointer; }
+  button.b:hover { background:#f4f4f5; }
+  button.b.pri { background:#7c3aed; color:#fff; border-color:#7c3aed; }
+  button.b.pri:hover { background:#6d28d9; }
+
+  .now { display:flex; align-items:center; gap:10px; padding:9px 18px; background:#1e1b4b; color:#fff; flex:0 0 auto; }
+  .now .idx { font-size:12px; font-weight:700; background:#7c3aed; padding:3px 9px; border-radius:5px; white-space:nowrap; }
+  .now .txt { font-size:13.5px; font-weight:600; }
+  .now .note { font-size:12px; color:#c7d2fe; }
+
+  .main { flex:1 1 auto; display:flex; min-height:0; }
+  .side { flex:0 0 250px; background:#fff; border-right:1px solid #e4e4e7; overflow:auto; padding:12px 0; }
+  .side .sh { font-size:11px; color:#a1a1aa; padding:0 16px 8px; letter-spacing:.5px; }
+  .st { padding:9px 16px; font-size:13px; color:#71717a; border-left:3px solid transparent; display:flex; gap:8px; align-items:flex-start; }
+  .st .n { font-size:11px; color:#a1a1aa; min-width:16px; }
+  .st.done { color:#16a34a; }
+  .st.done .n { color:#16a34a; }
+  .st.cur { background:#f5f3ff; border-left-color:#7c3aed; color:#5b21b6; font-weight:600; }
+  .st.cur .n { color:#7c3aed; }
+
+  .stage { flex:1 1 auto; position:relative; min-width:0; background:#e4e4e7; }
+  iframe { width:100%; height:100%; border:0; display:block; background:#fff; }
+  .ov { position:absolute; inset:0; pointer-events:none; overflow:hidden; }
+
+  .hl { position:absolute; border:2px solid #7c3aed; border-radius:6px; box-shadow:0 0 0 3px rgba(124,58,237,.22), 0 0 22px rgba(124,58,237,.55); transition:all .35s ease; opacity:0; }
+  .hl.on { opacity:1; }
+
+  .cur { position:absolute; left:0; top:0; width:26px; height:26px; opacity:0; transition:opacity .2s; z-index:20; }
+  .cur.on { opacity:1; }
+  .cur svg { width:26px; height:26px; filter:drop-shadow(0 2px 4px rgba(0,0,0,.4)); }
+  .rip { position:absolute; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; border:2px solid #7c3aed; z-index:19; }
+
+  .tip { position:absolute; max-width:330px; padding:9px 13px; background:rgba(24,24,27,.94); color:#fff; font-size:12.5px; line-height:1.6; border-radius:8px; opacity:0; transition:opacity .25s; z-index:21; }
+  .tip.on { opacity:1; }
+
+  .msg { position:absolute; left:50%; top:14px; transform:translateX(-50%); padding:10px 18px; background:rgba(124,58,237,.95); color:#fff; font-size:13px; border-radius:8px; z-index:30; opacity:0; transition:opacity .3s; }
+  .msg.on { opacity:1; }
+  .msg.warn { background:rgba(220,38,38,.95); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <h1>🎬 内容详情 · 播放审核 自动演示</h1>
+    <span class="badge">真实生产后台 · 真实数据</span>
+    <div class="ctrl">
+      <button class="b pri" id="btnStart">▶ 开始演示</button>
+      <button class="b" id="btnPause">⏸ 暂停</button>
+      <button class="b" id="btnNext">⏭ 下一步</button>
+      <button class="b" id="btnReplay">↻ 重播</button>
+    </div>
+  </div>
+
+  <div class="now">
+    <span class="idx" id="nowIdx">就绪</span>
+    <span class="txt" id="nowTxt">点击「▶ 开始演示」，我会用鼠标逐步操作下面的真实后台</span>
+    <span class="note" id="nowNote"></span>
+  </div>
+
+  <div class="main">
+    <div class="side">
+      <div class="sh">演示步骤</div>
+      <div id="steps"></div>
+    </div>
+    <div class="stage" id="stage">
+      <iframe id="fr" src="/p/merchant/ai/pipeline"></iframe>
+      <div class="ov" id="ov">
+        <div class="hl" id="hl"></div>
+        <div class="tip" id="tip"></div>
+        <div class="msg" id="msg"></div>
+        <div class="cur" id="cur">
+          <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M5 2 L5 20 L9.2 15.8 L12.2 22.5 L14.8 21.3 L11.9 14.9 L18 14.6 Z"
+                  fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+var SCRIPT = [
+  { t:'进入「创作流水线」', sel:'#tabbtn-pipeline', act:'click', wait:1600,
+    note:'鼠标点击顶部 Tab，切换到创作流水线' },
+  { t:'打开一条待审内容', sel:'#draftList button', act:'click', wait:2400,
+    note:'在内容列表点「去处理」，打开这条内容的详情' },
+  { t:'播放成片（内容详情内嵌播放器）', sel:'#detailBody video', act:'play', wait:7000,
+    note:'点击播放器 ▶ 直接播放。这就是这次新增的「内容详情里播放审核」',
+    fallback: function () {
+      /* 列表第一条可能没出片，兜底打开一条确认有视频的任务 */
+      try { fr.contentWindow.plOpenTask('CP55390A42'); } catch (e) {}
+    } },
+  { t:'边看片边审文案（切到步骤3）', sel:'#contentCol > div:nth-child(3)', act:'click', wait:3000,
+    note:'切换步骤看正文时，视频仍固定在详情顶部' },
+  { t:'审核按钮（演示只悬停，不真点）', sel:'#detailBody button[onclick*="approve"]', act:'hover', wait:3200,
+    note:'绿色按钮真的会发布到平台账号，演示不点击' }
+];
+
+var fr = document.getElementById('fr');
+var hl = document.getElementById('hl'), cur = document.getElementById('cur');
+var tip = document.getElementById('tip'), msg = document.getElementById('msg');
+var ov = document.getElementById('ov'), stage = document.getElementById('stage');
+
+var i = 0, running = false, paused = false, timer = null, skipWait = false;
+
+/* 步骤清单 */
+var sb = document.getElementById('steps');
+SCRIPT.forEach(function (s, k) {
+  var d = document.createElement('div');
+  d.className = 'st'; d.id = 'st' + k;
+  d.innerHTML = '<span class="n">' + (k + 1) + '</span><span>' + s.t + '</span>';
+  sb.appendChild(d);
+});
+function markSteps() {
+  SCRIPT.forEach(function (s, k) {
+    var d = document.getElementById('st' + k);
+    d.className = 'st' + (k < i ? ' done' : (k === i ? ' cur' : ''));
+  });
+}
+markSteps();
+
+function say(text, isWarn) {
+  msg.textContent = text;
+  msg.className = 'msg on' + (isWarn ? ' warn' : '');
+  clearTimeout(say._t);
+  say._t = setTimeout(function () { msg.className = 'msg' + (isWarn ? ' warn' : ''); }, 2600);
+}
+
+function moveTo(x, y, dur) {
+  cur.className = 'cur on';
+  cur.style.transition = 'transform ' + dur + 'ms cubic-bezier(.4,0,.2,1)';
+  cur.style.transform = 'translate(' + (x - 3) + 'px,' + (y - 3) + 'px)';
+  return new Promise(function (r) { setTimeout(r, dur + 60); });
+}
+
+function ripple(x, y) {
+  var d = document.createElement('div');
+  d.className = 'rip';
+  d.style.left = x + 'px'; d.style.top = y + 'px';
+  ov.appendChild(d);
+  var st = performance.now();
+  (function anim(t) {
+    var k = (t - st) / 520;
+    if (k >= 1) { d.remove(); return; }
+    d.style.transform = 'scale(' + (1 + k * 4) + ')';
+    d.style.opacity = String(1 - k);
+    requestAnimationFrame(anim);
+  })(st);
+}
+
+/* 在 iframe 内定位元素，返回父页面坐标 */
+function locate(sel, idx) {
+  var doc = fr.contentDocument;
+  if (!doc) return null;
+  var el = doc.querySelector(sel);
+  if (!el) return null;
+  try { el.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) {}
+  var r = el.getBoundingClientRect();
+  var f = fr.getBoundingClientRect();
+  var s = stage.getBoundingClientRect();
+  return {
+    el: el,
+    x: f.left - s.left + r.left + Math.min(r.width / 2, 90),
+    y: f.top - s.top + r.top + Math.min(r.height / 2, 22),
+    cx: f.left - s.left + r.left + r.width / 2,
+    cy: f.top - s.top + r.top + r.height / 2,
+    top: f.top - s.top + r.top, left: f.left - s.left + r.left,
+    w: r.width, h: r.height
+  };
+}
+
+function highlight(p, showTip, tipText) {
+  if (!p) { hl.className = 'hl'; tip.className = 'tip'; return; }
+  hl.className = 'hl on';
+  hl.style.left = (p.left - 4) + 'px';
+  hl.style.top = (p.top - 4) + 'px';
+  hl.style.width = (p.w + 8) + 'px';
+  hl.style.height = (p.h + 8) + 'px';
+  if (showTip) {
+    tip.textContent = tipText || '';
+    tip.className = 'tip on';
+    var ty = p.top - 52;
+    if (ty < 6) ty = p.top + p.h + 10;
+    tip.style.left = Math.max(8, p.left) + 'px';
+    tip.style.top = ty + 'px';
+  } else {
+    tip.className = 'tip';
+  }
+}
+
+function sleep(ms) {
+  return new Promise(function (r) { timer = setTimeout(r, ms); });
+}
+
+/* 等待元素出现（页面有轮询重绘） */
+function waitSel(sel, ms) {
+  var end = Date.now() + (ms || 8000);
+  return new Promise(function (res) {
+    (function poll() {
+      var p = locate(sel);
+      if (p) return res(p);
+      if (Date.now() > end) return res(null);
+      setTimeout(poll, 400);
+    })();
+  });
+}
+
+function setNow() {
+  var s = SCRIPT[i];
+  document.getElementById('nowIdx').textContent = '第 ' + (i + 1) + '/' + SCRIPT.length + ' 步';
+  document.getElementById('nowTxt').textContent = s ? s.t : '演示完成 ✅';
+  document.getElementById('nowNote').textContent = s ? s.note : '';
+}
+
+async function step() {
+  if (i >= SCRIPT.length) {
+    running = false;
+    document.getElementById('nowIdx').textContent = '完成';
+    document.getElementById('nowTxt').textContent = '演示完成 ✅ —— 内容详情里已可直接播放成片并审核';
+    document.getElementById('nowNote').textContent = '';
+    hl.className = 'hl'; tip.className = 'tip';
+    say('演示结束：视频可在详情内直接播放审核');
+    return;
+  }
+  var s = SCRIPT[i];
+  setNow(); markSteps();
+
+  var p = await waitSel(s.sel, 10000);
+  if (!p && s.fallback) {
+    say('这条没出片，换一条有视频的内容', false);
+    try { s.fallback(); } catch (e) {}
+    await sleep(2600);
+    p = await waitSel(s.sel, 8000);
+  }
+  if (!p) {
+    say('没找到元素：' + s.sel + '（页面可能已刷新，重试中）', true);
+    await sleep(1500);
+    p = await waitSel(s.sel, 6000);
+    if (!p) { i++; return step(); }
+  }
+
+  highlight(p, true, s.note);
+  await moveTo(p.x, p.y, 620);
+  await sleep(260);
+  ripple(p.x, p.y);
+
+  if (s.act === 'click') {
+    try { p.el.click(); } catch (e) { try { p.el.dispatchEvent(new MouseEvent('click', { bubbles: true })); } catch (e2) {} }
+  } else if (s.act === 'play') {
+    try {
+      p.el.muted = true;
+      p.el.currentTime = 0;
+      var pr = p.el.play();
+      if (pr && pr.catch) pr.catch(function () {});
+    } catch (e) {}
+    say('▶ 正在播放成片…');
+  } else if (s.act === 'hover') {
+    say('⛔ 演示到此为止：真点会发布到你的平台账号', true);
+  }
+
+  await sleep(s.wait || 1500);
+  i++;
+  return step();
+}
+
+async function run() {
+  if (running) return;
+  running = true; paused = false;
+  cur.className = 'cur on';
+  while (i < SCRIPT.length && running) {
+    await step();
+    while (paused && running) { await sleep(300); }
+  }
+  running = false;
+}
+
+document.getElementById('btnStart').onclick = function () { run(); };
+document.getElementById('btnPause').onclick = function () {
+  paused = !paused;
+  this.textContent = paused ? '▶ 继续' : '⏸ 暂停';
+};
+document.getElementById('btnNext').onclick = function () { skipWait = true; i++; markSteps(); setNow(); };
+document.getElementById('btnReplay').onclick = function () { i = 0; markSteps(); setNow(); run(); };
+
+/* iframe 就绪后自动开跑 */
+fr.onload = function () {
+  say('后台页面已加载，3 秒后开始演示');
+  setTimeout(function () { run(); }, 3000);
+};
+</script>
+</body>
+</html>

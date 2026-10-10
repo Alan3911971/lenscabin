@@ -1218,7 +1218,7 @@ function plGenProcess(t) {
     if (ps && ps !== 'DRAFT' && ps !== 'REVIEW') {
         h += '<div style="position:relative;">'
            + '<span style="position:absolute;left:-19px;top:6px;width:8px;height:8px;border-radius:50%;background:#2563eb;"></span>'
-           + '<div style="font-size:12px;color:#1e40af;">发布：' + plEsc(ps)
+           + '<div style="font-size:12px;color:#1e40af;">发布：' + plEsc(plStatusLabel(ps))
            + (t.publishPlatforms ? ' · ' + plEsc(t.publishPlatforms) : '') + '</div></div>';
     }
     h += '</div></div>';
@@ -1303,17 +1303,22 @@ function plPublishBox(t) {
     var items = [];
     try { items = t.publishResult ? JSON.parse(t.publishResult) : []; } catch (e) { items = []; }
     var noPlat = (ps === 'NO_PLATFORM');
-    var h = '<div style="padding:10px 12px;background:' + (noPlat ? '#fffbeb' : '#f8fafc') + ';border:1px solid ' + (noPlat ? '#fde68a' : '#e2e8f0') + ';border-radius:8px;font-size:12px;">';
+    var dispatched = (ps === 'DISPATCHED');
+    var h = '<div style="padding:10px 12px;background:' + (noPlat ? '#fffbeb' : (dispatched ? '#eff6ff' : '#f8fafc')) + ';border:1px solid ' + (noPlat ? '#fde68a' : (dispatched ? '#bfdbfe' : '#e2e8f0')) + ';border-radius:8px;font-size:12px;">';
     h += '<div style="font-weight:600;color:#0f172a;margin-bottom:6px;">发布结果</div>';
     if (noPlat) {
-        h += '<div style="color:#b45309;">该门店还没有绑定发布平台账号，本次只完成审核，未产生发布。请到「AI 发布配置」绑定平台账号后再审核，或用「📦 发布素材包」复制人工发。</div>';
-    } else if (!items.length) {
-        h += '<div style="color:#71717a;">目标平台：' + plEsc(t.publishPlatforms || '') + '｜状态：' + plEsc(ps) + '</div>';
-    } else {
+        h += '<div style="color:#b45309;">该门店还没有绑定可自动发布的个人账号，本次只完成审核，未产生发布。请到「分发 → 平台账号绑定」扫码绑定后再审核，或用「📦 发布素材包」复制人工发。</div>';
+    } else if (dispatched) {
+        h += '<div style="color:#1d4ed8;margin-bottom:6px;">已派发给发布器，正在打开各平台登录页上传（通常 1~3 分钟）。发布器每完成一个账号会把真实结果写回这里，状态会自动刷新。</div>';
+    }
+    if (!dispatched && !noPlat && !items.length) {
+        h += '<div style="color:#71717a;">目标平台：' + plEsc(t.publishPlatforms || '') + '｜状态：' + plEsc(plStatusLabel(ps)) + '</div>';
+    } else if (items.length) {
         for (var i = 0; i < items.length; i++) {
             var st = String(items[i].status || '');
             var ok = (st === 'SUCCESS' || st === 'PUBLISHED');
-            var color = ok ? '#16a34a' : (st === 'MANUAL' ? '#b45309' : '#dc2626');
+            var mid = (st === 'MANUAL' || st === 'DISPATCHED' || st === 'PENDING' || st === 'UPLOADING' || st === 'PUBLISHING' || st === 'AWAIT_CONFIRM' || st === 'CONFIRMED' || st === 'UPLOADED');
+            var color = ok ? '#16a34a' : (mid ? '#2563eb' : '#dc2626');
             h += '<div style="display:flex;gap:8px;padding:3px 0;border-top:' + (i ? '1px dashed #e2e8f0' : 'none') + ';">'
                 + '<span style="flex:0 0 76px;color:#0f172a;">' + plEsc(String(items[i].platform || '')) + '</span>'
                 + '<span style="flex:0 0 64px;color:' + color + ';font-weight:600;">' + plEsc(plPubLabel(st)) + '</span>'
@@ -1323,8 +1328,25 @@ function plPublishBox(t) {
     h += '</div>';
     return h;
 }
+/* 流水线级发布状态中文（DISPATCHED = 已派发给发布器，还没有真实结果） */
+function plStatusLabel(ps) {
+    if (ps === 'DISPATCHED') return '已派发·发布器执行中';
+    if (ps === 'PUBLISHED') return '已全部发布';
+    if (ps === 'PARTIAL') return '部分成功';
+    if (ps === 'FAILED') return '发布失败';
+    if (ps === 'MANUAL') return '待人工发布';
+    if (ps === 'NO_PLATFORM') return '无可发布账号';
+    return ps || '';
+}
 function plPubLabel(st) {
     if (st === 'SUCCESS' || st === 'PUBLISHED') return '已发布';
+    if (st === 'DISPATCHED') return '已派发';
+    if (st === 'PENDING') return '等待执行';
+    if (st === 'UPLOADING') return '上传中';
+    if (st === 'UPLOADED') return '已上传';
+    if (st === 'AWAIT_CONFIRM') return '待确认';
+    if (st === 'CONFIRMED') return '已确认';
+    if (st === 'PUBLISHING') return '发布中';
     if (st === 'MANUAL') return '待人工发';
     if (st === 'FAILED') return '发布失败';
     return st || '待发布';
@@ -1944,7 +1966,9 @@ function plPublishConfirm(map) {
         h += '<div style="border:1px solid #e4e4e7;border-radius:10px;padding:12px;margin-bottom:10px;">'
             + '<div style="font-size:13px;font-weight:600;color:#09090b;margin-bottom:6px;">' + (PL_PLAT_ICON[p] || '📣') + ' ' + plEsc(p) + '</div>';
         for (var k = 0; k < accs.length; k++) {
-            var label = accs[k].name ? (accs[k].name + '（' + plShort(accs[k].id, 10) + '）') : plShort(accs[k].id, 18);
+            // 2026-10-10：账号 id 就是 accountKey，default = 主号；备注名才是给人看的
+            var ak = String(accs[k].id || '');
+            var label = accs[k].name ? (accs[k].name + (ak === 'default' ? '（主号）' : '（' + plShort(ak, 10) + '）')) : (ak === 'default' ? '主号' : plShort(ak, 18));
             h += '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;color:#374151;cursor:pointer;">'
                 + '<input type="checkbox" class="pubSelBox" data-p="' + plEsc(p) + '" data-id="' + plEsc(accs[k].id) + '" checked onchange="plPublishCount()">'
                 + '<span>' + plEsc(label) + '</span></label>';

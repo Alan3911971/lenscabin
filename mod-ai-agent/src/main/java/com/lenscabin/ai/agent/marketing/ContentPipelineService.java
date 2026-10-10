@@ -4,12 +4,14 @@ import com.lenscabin.ai.core.AgentPlugin;
 import com.lenscabin.ai.core.AgentPluginRegistry;
 import com.lenscabin.ai.core.AgentRequest;
 import com.lenscabin.ai.core.AgentResponse;
+import com.lenscabin.ai.service.AiSimulatePublishService;
 import com.lenscabin.ai.service.VideoGenerationService;
-import com.lenscabin.ai.service.YixiaoerPublishService;
 import com.lenscabin.common.entity.AiPublishTask;
 import com.lenscabin.common.entity.ContentPipeline;
+import com.lenscabin.common.entity.PlatformAccount;
 import com.lenscabin.common.repository.AiPublishTaskRepository;
 import com.lenscabin.common.repository.ContentPipelineRepository;
+import com.lenscabin.common.repository.PlatformAccountRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -41,8 +43,12 @@ public class ContentPipelineService {
     @Autowired
     private AiPublishTaskRepository aiPublishTaskRepository;
 
+    /**
+     * 发布账号来源（2026-10-10 统一）：一律取「个人账号绑定」lc_platform_account，
+     * 与分发页绑的那套同源，含多账户 accountKey。蚁小二账号体系不再参与自动发布。
+     */
     @Autowired
-    private YixiaoerPublishService yixiaoerPublishService;
+    private PlatformAccountRepository platformAccountRepo;
 
     // 5个步骤的配置
     private static final String[][] STEPS = {
@@ -487,11 +493,12 @@ public class ContentPipelineService {
     /**
      * 最终审核通过并发布。
      * 这是「生产 → 审核 → 发布」的最后一道闸：审核通过后必须真的产生发布出口。
-     * ① 为每个目标平台在 lc_ai_publish_task 建一条台账（此前完全不落账 = 内容没有出口）
-     * ② 具备条件（已配 apiKey 且已有视频）时调用蚁小二自动发布，逐平台回填成功/失败
-     * ③ 不具备条件时台账记为待人工发布，内容仍可通过 publish-kit 素材包发出去
+     * ① 账号源 = 个人账号绑定（lc_platform_account，含多账户 accountKey），蚁小二不再参与
+     * ② 为每个「目标平台 × 账号」在 lc_ai_publish_task 建一条 PENDING 台账
+     * ③ 交给 /opt/lenscabin-ai-publisher 轮询执行（上传 → 停在发布前 → 确认后点发布）
+     * ④ 流水线 publish_status 只记 DISPATCHED；真发出去了由发布器回填 PUBLISHED/PARTIAL/FAILED
      *
-     * @param platforms 目标平台中文名列表；为空时自动取店铺已配置的全部平台账号
+     * @param platforms 目标平台中文名列表；为空时自动取店铺已绑个人账号的全部平台
      */
     public ContentPipeline finalApprove(String taskId, List<String> platforms) {
         return finalApprove(taskId, platforms, null);
@@ -508,7 +515,11 @@ public class ContentPipelineService {
             throw new RuntimeException("任务尚未完成，不能最终审核");
         }
 
-        // ① 确定目标平台：入参 → 店铺账号映射
+        // ① 账号源（2026-10-10 统一）：个人账号绑定 lc_platform_account，含多账户 accountKey。
+        //    蚁小二账号体系不再参与自动发布。
+        Map<String, List<Map<String, String>>> accountList = personalAccounts(pipeline.getStoreId());
+
+        // 目标平台：入参 → 该门店已绑个人账号的平台
         List<String> targets = new ArrayList<>();
         if (platforms != null) {
             for (String p : platforms) {
@@ -518,15 +529,8 @@ public class ContentPipelineService {
             }
         }
         if (targets.isEmpty()) {
-            try {
-                Map<String, List<Map<String, String>>> accounts = yixiaoerPublishService.getStoreAccountList(pipeline.getStoreId());
-                if (accounts != null) {
-                    for (String k : accounts.keySet()) {
-                        if (k != null && !k.trim().isEmpty() && !targets.contains(k.trim())) targets.add(k.trim());
-                    }
-                }
-            } catch (Exception e) {
-                log.warn("流水线[{}]读取店铺平台账号失败: {}", taskId, e.getMessage());
+            for (String k : accountList.keySet()) {
+                if (k != null && !k.trim().isEmpty() && !targets.contains(k.trim())) targets.add(k.trim());
             }
         }
 
@@ -536,19 +540,19 @@ public class ContentPipelineService {
         if (content == null || content.isEmpty()) content = cleanOutput(pipeline.getFinalContent());
         String videoUrl = pipeline.getVideoUrl() != null ? pipeline.getVideoUrl() : "";
 
-        // ③ 逐「平台 × 账号」建台账（一平台可绑多账号，每个账号落一条）
-        Map<String, List<Map<String, String>>> accountList = new LinkedHashMap<>();
-        try {
-            accountList = yixiaoerPublishService.getStoreAccountList(pipeline.getStoreId());
-        } catch (Exception e) {
-            log.warn("流水线[{}]读取店铺平台账号失败: {}", taskId, e.getMessage());
-        }
+        // ③ 逐「平台 × 账号」建台账（一平台可绑多账号，每个账号落一条；accountId 存 accountKey，
+        //    与发布器 db.py 的 account_id 对齐 —— 发布器按它取该账号的登录态）
         Map<String, AiPublishTask> ledger = new LinkedHashMap<>();
         for (String p : targets) {
             List<Map<String, String>> accs = accountList.getOrDefault(p, Collections.emptyList());
             if (accs.isEmpty()) {
-                // 该平台没绑账号：仍落一条平台级台账，结果会记「未绑定该平台账号」
-                ledger.put(plLedgerKey(p, ""), newPublishTask(pipeline, p, "", "", title, content, videoUrl));
+                // 该平台没绑账号：落一条台账并直接标 FAILED。
+                // 不能留 PENDING —— 发布器会去捡，捡到一条没有账号的任务只会产生无意义的失败。
+                AiPublishTask t = newPublishTask(pipeline, p, "", "", title, content, videoUrl);
+                t.setStatus("FAILED");
+                t.setResult("该平台未绑定个人账号，跳过发布（请先在分发页扫码绑定）");
+                aiPublishTaskRepository.save(t);
+                ledger.put(plLedgerKey(p, ""), t);
                 continue;
             }
             for (Map<String, String> acc : accs) {
@@ -562,84 +566,90 @@ public class ContentPipelineService {
             }
         }
 
-        // ④ 尝试自动发布（失败不阻断审核，仅记失败原因）
+        // ④ 派发（2026-10-10 统一）：不再同步调蚁小二，改为把台账置 PENDING 交给
+        //    /opt/lenscabin-ai-publisher 轮询执行。这里只如实记「已派发」，
+        //    真正的成功/失败由发布器执行完回填（release 侧 sync_pipeline）。
+        //    ⚠ 规矩：没真发出去之前，绝不能把状态记成 PUBLISHED。
         List<Map<String, Object>> items = new ArrayList<>();
-        if (!targets.isEmpty()) {
-            try {
-                Map<String, Object> r = yixiaoerPublishService.publish(pipeline, targets, selectedAccounts);
-                Object rawItems = r != null ? r.get("items") : null;
-                if (rawItems instanceof List) {
-                    @SuppressWarnings("unchecked")
-                    List<Map<String, Object>> its = (List<Map<String, Object>>) rawItems;
-                    items = its;
-                }
-                for (Map<String, Object> item : items) {
-                    Object pObj = item.get("platform");
-                    if (pObj == null) continue;
-                    Object aObj = item.get("accountId");
-                    AiPublishTask t = ledger.get(plLedgerKey(String.valueOf(pObj), aObj == null ? "" : String.valueOf(aObj)));
-                    if (t == null) t = ledger.get(plLedgerKey(String.valueOf(pObj), ""));
-                    if (t == null) continue;
-                    boolean ok = "SUCCESS".equals(String.valueOf(item.get("status")));
-                    t.setStatus(ok ? "PUBLISHED" : "FAILED");
-                    t.setResult(String.valueOf(item.getOrDefault("message", "")));
-                    aiPublishTaskRepository.save(t);
-                }
-            } catch (Exception e) {
-                log.warn("流水线[{}]自动发布未执行: {}", taskId, e.getMessage());
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("platform", String.join(",", targets));
-                item.put("status", "MANUAL");
-                item.put("message", "未自动发布：" + e.getMessage() + "（可复制素材包人工发布）");
+        int dispatched = 0;
+        for (AiPublishTask t : ledger.values()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("platform", t.getPlatform());
+            item.put("accountId", t.getAccountId() == null ? "" : t.getAccountId());
+            if (t.getAccountId() == null || t.getAccountId().isEmpty()) {
+                // ③ 里已记失败（该平台没绑账号），照实回显，不派发
+                item.put("status", "FAILED");
+                item.put("message", "该平台未绑定个人账号，跳过发布");
                 items.add(item);
-                for (AiPublishTask t : ledger.values()) {
-                    t.setStatus("PENDING");
-                    t.setResult("待人工发布：" + e.getMessage());
-                    aiPublishTaskRepository.save(t);
-                }
+                continue;
             }
+            t.setStatus("PENDING");
+            t.setResult("已派发给发布器，等待执行");
+            aiPublishTaskRepository.save(t);
+            item.put("status", "DISPATCHED");
+            item.put("message", "已派发给发布器（" + t.getPlatform() + "），等待执行");
+            items.add(item);
+            dispatched++;
+        }
+        if (ledger.isEmpty()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("platform", "");
+            item.put("status", "NO_PLATFORM");
+            item.put("message", "该门店没有绑定任何可自动发布的个人账号，本次只完成审核");
+            items.add(item);
         }
 
-        // ⑤ 回填流水线发布字段（按真实结果落账，绝不允许"全失败却记发布成功"）
-        int okCount = 0;
-        List<String> succeededPlatforms = new ArrayList<>();
-        boolean manual = false;
-        for (Map<String, Object> item : items) {
-            String stt = String.valueOf(item.getOrDefault("status", ""));
-            if ("SUCCESS".equals(stt)) {
-                okCount++;
-                Object pObj = item.get("platform");
-                if (pObj != null) succeededPlatforms.add(String.valueOf(pObj));
-            } else if ("MANUAL".equals(stt)) {
-                manual = true;
-            }
-        }
+        // ⑤ 回填流水线发布字段（只记"已派发"，绝不谎报成功）
         String publishStatus;
-        if (targets.isEmpty()) {
+        if (dispatched == 0) {
+            // 没选平台 / 账号一个都没勾 / 平台都没绑账号 → 没有出口，如实记 NO_PLATFORM
             publishStatus = "NO_PLATFORM";
-        } else if (manual && okCount == 0) {
-            publishStatus = "MANUAL";
-        } else if (okCount >= targets.size()) {
-            publishStatus = "PUBLISHED";
-        } else if (okCount > 0) {
-            publishStatus = "PARTIAL";
         } else {
-            publishStatus = "FAILED";
+            publishStatus = "DISPATCHED";
         }
-        pipeline.setPublishPlatforms(String.join(",", succeededPlatforms));
         try {
             pipeline.setPublishResult(OM.writeValueAsString(items));
         } catch (Exception e) {
             pipeline.setPublishResult("[]");
         }
         pipeline.setPublishStatus(publishStatus);
-        // 只有真的发出去了才置 PUBLISHED；没发出去的保持 COMPLETED，方便修好后重发
-        if ("PUBLISHED".equals(publishStatus) || "PARTIAL".equals(publishStatus)) {
-            pipeline.setStatus("PUBLISHED");
-        }
-        log.info("流水线[{}]最终审核通过，目标{}个/成功{}个，publishStatus={}",
-                taskId, targets.size(), okCount, publishStatus);
+        // publishPlatforms 保持不动：真发出去之后由发布器回填，避免这里清掉历史真实结果
+        log.info("流水线[{}]最终审核通过，目标{}个平台/派发{}条台账，publishStatus={}",
+                taskId, targets.size(), dispatched, publishStatus);
         return pipelineRepository.save(pipeline);
+    }
+
+    /**
+     * 发布账号源（2026-10-10 统一到个人账号体系）。
+     * 取该门店 lc_platform_account 中 ACTIVE 的账号，按平台聚合；只保留已接入自动发布通道的平台
+     * （以 {@link AiSimulatePublishService#PLATFORM_CODE} 为准），避免列出没有发布通道的平台。
+     *
+     * @return 中文平台名 → [{id=accountKey, name=备注名}]
+     */
+    private Map<String, List<Map<String, String>>> personalAccounts(Long storeId) {
+        Map<String, List<Map<String, String>>> map = new LinkedHashMap<>();
+        try {
+            for (PlatformAccount a : platformAccountRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, "ACTIVE")) {
+                String cn = null;
+                for (Map.Entry<String, String> e : AiSimulatePublishService.PLATFORM_CODE.entrySet()) {
+                    if (e.getValue().equals(a.getPlatform())) { cn = e.getKey(); break; }
+                }
+                if (cn == null) continue;
+                String key = (a.getAccountKey() == null || a.getAccountKey().trim().isEmpty())
+                        ? "default" : a.getAccountKey().trim();
+                String name = a.getAccountName();
+                if (name == null || name.trim().isEmpty()) {
+                    name = "default".equals(key) ? (cn + "主号") : (cn + "（" + key + "）");
+                }
+                Map<String, String> m = new LinkedHashMap<>();
+                m.put("id", key);
+                m.put("name", name);
+                map.computeIfAbsent(cn, k -> new ArrayList<>()).add(m);
+            }
+        } catch (Exception e) {
+            log.warn("读取门店[{}]个人账号绑定失败: {}", storeId, e.getMessage());
+        }
+        return map;
     }
 
     /** 发布标题：取步骤2（标题生成）的第一条，去掉序号前缀 */

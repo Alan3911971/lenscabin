@@ -1,8 +1,8 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-10T08:12:00+08:00",
+  "updated_at": "2026-10-10T10:15:52+08:00",
   "hermes_wake": true,
-  "notes": "【编译锁 2026-10-10 08:08 释放 workbuddy(codex-d1)】LC-SCAN-QR-1010 完成（第三次部署，用户授权）。★本次两条铁律：① 凡「返回资源 URL」的接口，必须在返回前确认资源真存在，否则就是谎报（scan-start 返回 success+qrUrl 但文件没生成；与 10-08 publish 谎报 PUBLISHED 同源）；② 判「已登录」必须有正向证据，绝不能用「没有登录特征就当已登录」的反向排除法——scan_bind.py 的 is_logged_in 因此把拼多多首页误判为已登录，往库里写了一条假绑定（id=26，已解绑）。另：curl 请求中文名图片路径返回 400 是假线索（curl 不自动编码，浏览器会），判断图片能否显示必须用浏览器。上一条经验（Thymeleaf 内联 [[ 吞 JS）仍然有效。",
+  "notes": "【编译锁 2026-10-10 09:55 获取 workbuddy-codex-d1】LC-PUB-UNIFY-1010 已完成（用户授权，10:15 释放编译锁）。本轮三件事：① finalApprove 账号源统一到 lc_platform_account（含 accountKey），不再调蚁小二，台账置 PENDING 交 /opt/lenscabin-ai-publisher 执行，流水线只记 DISPATCHED（没真发出去绝不记 PUBLISHED）；② 发布器新增 sync_pipeline() 把台账真实结果回填 lc_ai_content_pipeline；③ 多账户版 Java 已部署（jar a71cc30e，197vs197 类清单零丢失，26 条账号 accountKey 回填 default）。★教训：a) 「补丁已写好」≠「补丁已生效」——_patch_scan_bind3/4 实际从未上传生产，真实演示当场暴露（抖音新账号回调 accountKey 变 default、大众点评仍出假码），已补应用并生产校验 slot=24/account_key=9/qrv=6/_decode_qr=3；b) 另一个会话 09:33~09:37 在并发点扫码（西瓜视频/火山引擎等），坐标点击验证会被打偏，改用「前端函数直调 + 服务端 API 断言」；c) build_lock.bat 在 Git Bash 下编码错乱，del 展开成 * 误删 3 个 _analyze_*.py（已 git 还原），改用手写锁文件。上一条经验（Thymeleaf 内联 [[ 吞 JS / 返回 URL 前必须确认资源真存在 / is_logged_in 必须正向证据）仍然有效。",
   "tasks": [
     {
       "id": "LC-DU-001",
@@ -257,6 +257,23 @@
       "result": "已部署 08:02（jar ce0b8415…/97,698,688B，备份 bak-20261010-0756-scanfix，类清单 197vs197 零丢失，active/ERROR 0/启动10.9s）。后端：PLATFORMS 39→29（撤下10个无独立创作者登录页的）、新增 SCAN_SUPPORTED 白名单、scanStart 先校验（QQZONE/XHSSHOP 实测返回 success:false）、scanStatus 加 qrReady/alreadyLogged/err 识别、新增 scan-platforms 接口。前端：弹窗四态 + img onload/onerror 兜底 + 仅 qrReady 才加载图。脚本：补拼多多/唯品会/喜马拉雅、已登录与成功分支删旧二维码、修 browser.close→ctx.close，备份 scan_bind.py.bak-20261010-0800。真实演示：29 卡片、available 返回 missing 6 个、点抖音显示占位后提示已登录（不再显示旧码）。git 0307960 双推一致。★新发现：is_logged_in 反向排除法把拼多多首页误判已登录 → 写入假绑定 id=26（已用 unbind 解绑，status=UNBOUND）。",
       "waiting": [],
       "second_round": "08:20 第二轮（纯脚本改动，不编译）：is_logged_in 改正向证据判定（LOGIN_EVIDENCE_TEXTS + LOGGED_URL_MARKERS，结尾 return False），备份 scan_bind.py.bak2-20261010-0820，补丁 _patch_scan_bind2.py。实测：① 拼多多（首页）已不再写假绑定（ACTIVE 仍 23），改为 waiting_scan 并出真二维码 163×163；② 唯品会回归 24s 出码 151×150；③ 真浏览器点「绑定账号」：t+3~18s 显示「正在打开登录页…（约需 15~60 秒）」占位 → t+21s 图片真实显示（截图 _demo_qr_visible.png）。数据复核：ACTIVE 23 条、未绑定 6 个（PDD/VIPSHOP/DINGTALK/WECOM/FEISHU/XIMALAYA）、无假绑定残留、演示进程已清理。"
+    },
+    {
+      "id": "LC-PUB-UNIFY-1010",
+      "title": "最终审核统一到个人账号体系 + 发布器结果回填（含多账户三链路收尾）",
+      "bot": "workbuddy-codex-d1",
+      "status": "done",
+      "progress": 100,
+      "depends_on": [],
+      "priority": "p0",
+      "tags": [
+        "后端",
+        "前端",
+        "发布器",
+        "多账户"
+      ],
+      "notes": "已完成并端到端验证。① finalApprove 账号源改 personalAccounts()（lc_platform_account ACTIVE，id=accountKey），去掉 yixiaoerPublishService，台账置 PENDING 交发布器，流水线只记 DISPATCHED；② Controller publish-platforms 同链路、POST publish-config 停用、GET 去掉 apiKey；③ 发布器 db.py sync_pipeline() + main.py 两处调用（受控验证 CP78FD14A6→FAILED / CP23A3EDBE→PARTIAL）；④ 前端 plStatusLabel/已派发态/账号 label 显示主号。部署：jar e5d3c5c6，类清单 197vs197 零丢失，备份 bak-20261010-1000-pubunify，服务 10:05:52 启动 ERROR 0。真实验证：审核弹窗6平台全显示「XX账号（主号）」→只留抖音→DISPATCHED→发布器 10:10:35 调度、10:12:06 成功→[sync_pipeline] PUBLISHED→流水线 status/publish_status 双 PUBLISHED、publish_platforms=抖音。⚠副作用：抖音 prepare 是直接发布，本次真发了一条抖音内容（台账 id=23）。",
+      "waiting": []
     }
   ]
 }

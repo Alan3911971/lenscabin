@@ -1,0 +1,135 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>发布账号选择 · 预览</title></head>
+<body style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;background:#f8fafc;">
+<div style="background:#fffbeb;border-bottom:1px solid #fde68a;padding:10px 20px;font-size:12px;color:#92400e;">
+静态预览：审核通过并发布时弹出的账号选择框。账号数据为示例（含一个编造的「员工小号」用于展示多账号形态），默认全选，可逐个取消。
+</div>
+<div style="padding:24px;">
+  <div style="font-size:14px;color:#374151;margin-bottom:12px;">下面是弹窗本身（点「确认发布」不会真的发布，仅提示）：</div>
+</div>
+<!-- 审核通过并发布：选择要发到的账号（一平台可多账号，默认全选，可临时取消） -->
+<div id="publishSelectModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:460px;max-width:92vw;max-height:84vh;display:flex;flex-direction:column;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">审核通过并发布</div>
+            <button onclick="closeModal('publishSelectModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:16px 24px;overflow-y:auto;flex:1;">
+            <div id="pubSelTip" style="font-size:12px;color:#71717a;margin-bottom:12px;"></div>
+            <div id="pubSelList"></div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span id="pubSelCount" style="font-size:12px;color:#71717a;"></span>
+            <div style="display:flex;gap:8px;">
+                <button onclick="closeModal('publishSelectModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+                <button onclick="plPublishDo()" style="padding:10px 20px;border:none;background:#16a34a;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">确认发布</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<script>
+function openModal(id){ document.getElementById(id).style.display='flex'; }
+function closeModal(id){ document.getElementById(id).style.display='none'; }
+function showToast(msg){ alert(msg); }
+var PL_PLAT_ICON = { '抖音': '🎵', '快手': '⚡', '小红书': '📕', 'B站': '📺', '视频号': '📹', '头条号': '📰', '微信': '💬', '微博': '🌐', '知乎': '💡', '百家号': '📰' };
+function plEsc(s) {
+    return String(s === null || s === undefined ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function plShort(s, n) {
+    s = String(s || '').replace(/\s+/g, ' ').trim();
+    return s.length > n ? s.substring(0, n) + '…' : s;
+}
+/* ===== 审核通过并发布：一平台可绑多账号，默认全选，可临时取消 ===== */
+function plAccListOf(v) {
+    if (!v) return [];
+    if (typeof v === 'string') return v.trim() ? [{ id: v.trim(), name: '' }] : [];
+    if (Object.prototype.toString.call(v) === '[object Array]') {
+        var out = [];
+        for (var i = 0; i < v.length; i++) {
+            var x = v[i];
+            var o = (typeof x === 'string') ? { id: x, name: '' } : { id: (x && x.id) || '', name: (x && x.name) || '' };
+            if (o.id.trim()) out.push({ id: o.id.trim(), name: o.name });
+        }
+        return out;
+    }
+    return [];
+}
+function plPublishConfirm(map) {
+    var box = document.getElementById('pubSelList');
+    var tip = document.getElementById('pubSelTip');
+    var keys = Object.keys(map || {});
+    var h = '';
+    for (var i = 0; i < keys.length; i++) {
+        var p = keys[i];
+        var accs = plAccListOf(map[p]);
+        if (!accs.length) continue;
+        h += '<div style="border:1px solid #e4e4e7;border-radius:10px;padding:12px;margin-bottom:10px;">'
+            + '<div style="font-size:13px;font-weight:600;color:#09090b;margin-bottom:6px;">' + (PL_PLAT_ICON[p] || '📣') + ' ' + plEsc(p) + '</div>';
+        for (var k = 0; k < accs.length; k++) {
+            var label = accs[k].name ? (accs[k].name + '（' + plShort(accs[k].id, 10) + '）') : plShort(accs[k].id, 18);
+            h += '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13px;color:#374151;cursor:pointer;">'
+                + '<input type="checkbox" class="pubSelBox" data-p="' + plEsc(p) + '" data-id="' + plEsc(accs[k].id) + '" checked onchange="plPublishCount()">'
+                + '<span>' + plEsc(label) + '</span></label>';
+        }
+        h += '</div>';
+    }
+    if (box) box.innerHTML = h || '<div style="font-size:13px;color:#71717a;">没有已绑定账号</div>';
+    if (tip) tip.textContent = '默认全选，取消勾选的账号本次不发布。发布后可在「分发」页看每个账号的结果。';
+    plPublishCount();
+    openModal('publishSelectModal');
+}
+function plPublishCount() {
+    var els = document.querySelectorAll('.pubSelBox');
+    var n = 0;
+    for (var i = 0; i < els.length; i++) { if (els[i].checked) n++; }
+    var el = document.getElementById('pubSelCount');
+    if (el) el.textContent = '已选 ' + n + ' 个账号';
+}
+function plPublishDo() {
+    var els = document.querySelectorAll('.pubSelBox');
+    var accounts = {};
+    var platforms = [];
+    for (var i = 0; i < els.length; i++) {
+        if (!els[i].checked) continue;
+        var p = els[i].getAttribute('data-p');
+        var id = els[i].getAttribute('data-id');
+        if (!accounts[p]) { accounts[p] = []; platforms.push(p); }
+        accounts[p].push(id);
+    }
+    if (platforms.length === 0) { showToast('至少选择一个账号'); return; }
+    closeModal('publishSelectModal');
+    plPublishSend({ platforms: platforms, accounts: accounts });
+}
+function plPublishSend(body) {
+    if (!PL_TASK) { showToast('请先选择一个任务'); return; }
+    var tid = PL_TASK.taskId;
+    showToast('审核通过，正在发布…');
+    plApi('POST', PL_API + '/' + tid + '/publish', body, function () {
+        PL_TASK = null;
+        loadPipeline();
+        showToast('已发布，请在详情区下方查看各平台结果');
+    });
+}
+
+
+var PUB_DEMO = {
+  "抖音": [{"id": "69c92aac398e5ae930132536", "name": "门店主号"}, {"id": "69c92aac398e5ae930139999", "name": "员工小号"}],
+  "快手": [{"id": "69c92af5546bcc77c0b1bd7b", "name": "门店主号"}],
+  "小红书": [{"id": "69c92b95398e5ae9301332b6", "name": "门店种草号"}],
+  "哔哩哔哩": [{"id": "69c92bbf1b69ccf11cfdf632", "name": ""}],
+  "头条号": [{"id": "69c92bfd398e5ae9301339bb", "name": ""}]
+};
+function plPublishDo(){
+  var els=document.querySelectorAll('.pubSelBox'), accounts={}, platforms=[];
+  for(var i=0;i<els.length;i++){ if(!els[i].checked) continue;
+    var p=els[i].getAttribute('data-p'), id=els[i].getAttribute('data-id');
+    if(!accounts[p]){ accounts[p]=[]; platforms.push(p); } accounts[p].push(id); }
+  if(!platforms.length){ alert('至少选择一个账号'); return; }
+  alert('本次将发布到：\n'+Object.keys(accounts).map(function(p){ return p+'（'+accounts[p].length+' 个账号）'; }).join('\n'));
+}
+plPublishConfirm(PUB_DEMO);
+</script>
+</body></html>

@@ -2,7 +2,6 @@ package com.lenscabin.ai.controller;
 
 import com.lenscabin.ai.agent.marketing.ContentPipelineService;
 import com.lenscabin.ai.service.AiSimulatePublishService;
-import com.lenscabin.ai.service.YixiaoerPublishService;
 import com.lenscabin.common.entity.AiPublishTask;
 import com.lenscabin.common.entity.ContentPipeline;
 import com.lenscabin.common.entity.StoreConfig;
@@ -35,9 +34,6 @@ public class ContentPipelineController {
 
     @Autowired
     private ContentPipelineRepository pipelineRepository;
-
-    @Autowired
-    private YixiaoerPublishService yixiaoerPublishService;
 
     @Autowired
     private StoreConfigRepository storeConfigRepository;
@@ -692,8 +688,10 @@ public class ContentPipelineController {
     }
 
     /**
-     * 一键发布到多平台（蚁小二，店铺配置的账号）
-     * body: {"platforms": ["快手", "抖音"]}
+     * 一键发布到多平台 —— 2026-10-10 起与「最终审核」走同一条链路：
+     * 账号取个人账号绑定（含 accountKey），台账置 PENDING 交给 /opt/lenscabin-ai-publisher 执行。
+     * 不再调蚁小二。
+     * body: {"platforms": ["快手","抖音"], "accounts": {"抖音":["default","a1b2"]}}
      */
     @PostMapping("/{taskId}/publish-platforms")
     public ResponseEntity<Map<String, Object>> publishPlatforms(
@@ -737,9 +735,11 @@ public class ContentPipelineController {
                 return ResponseEntity.badRequest().body(result);
             }
 
-            Map<String, Object> publishResult = yixiaoerPublishService.publish(pipeline, platforms, parseSelectedAccounts(requestBody));
+            pipeline = pipelineService.finalApprove(taskId, platforms, parseSelectedAccounts(requestBody));
+            List<AiPublishTask> tasks = aiPublishTaskRepository.findByTaskIdOrderByIdAsc(taskId);
             result.put("success", true);
-            result.put("data", publishResult);
+            result.put("data", pipeline);
+            result.put("tasks", tasks);
             return ResponseEntity.ok(result);
         } catch (Exception e) {
             log.error("多平台发布失败: {}", e.getMessage());
@@ -764,11 +764,7 @@ public class ContentPipelineController {
                 return ResponseEntity.status(401).body(result);
             }
             Map<String, Object> config = new LinkedHashMap<>();
-            StoreConfig apiCfg = storeConfigRepository.findByStoreIdAndConfigKey(storeId, YixiaoerPublishService.KEY_API).orElse(null);
-            String apiKey = apiCfg != null ? apiCfg.getConfigValue() : "";
-            config.put("apiKey", apiKey);
-            config.put("apiKeyMasked", apiKey.length() > 8 ? apiKey.substring(0, 4) + "****" + apiKey.substring(apiKey.length() - 4) : apiKey);
-            StoreConfig accCfg = storeConfigRepository.findByStoreIdAndConfigKey(storeId, YixiaoerPublishService.KEY_ACCOUNTS).orElse(null);
+            // 2026-10-10 统一：不再返回蚁小二 apiKey（该链路已不参与自动发布）
             // 2026-10-10 多账户：发布账号改为取「个人账号绑定」（分发页绑的那套），
             // 一个平台可返回多个账号；id = accountKey（发布器按它取对应登录态），name = 备注名。
             // 只返回已接入自动发布的平台（以 PLATFORM_CODE 为准），避免列出还没发布通道的平台。
@@ -804,50 +800,25 @@ public class ContentPipelineController {
     }
 
     /**
-     * 保存店铺的AI发布配置（蚁小二apiKey + 平台账号映射）
-     * body: {"apiKey":"xxx", "accounts":{"快手":"id1","抖音":"id2"}}
-     */    @PostMapping("/publish-config")
+     * 保存店铺的AI发布配置 —— 2026-10-10 起停用。
+     * 发布账号已统一到「个人账号绑定」（lc_platform_account，分发页扫码绑那套），
+     * 蚁小二 apiKey / 账号映射不再被任何发布链路读取。这里如实拒绝，避免留下"存了但没人用"的假入口。
+     */
+    @PostMapping("/publish-config")
     public ResponseEntity<Map<String, Object>> savePublishConfig(
             @RequestBody Map<String, Object> requestBody,
             HttpServletRequest request) {
         Map<String, Object> result = new HashMap<>();
-        try {
-            HttpSession session = request.getSession();
-            Long storeId = (Long) session.getAttribute("storeId");
-            if (storeId == null) {
-                result.put("success", false);
-                result.put("message", "未登录");
-                return ResponseEntity.status(401).body(result);
-            }
-
-            String apiKey = (String) requestBody.get("apiKey");
-            if (apiKey != null && !apiKey.isEmpty()) {
-                StoreConfig cfg = storeConfigRepository.findByStoreIdAndConfigKey(storeId, YixiaoerPublishService.KEY_API)
-                        .orElse(new StoreConfig());
-                cfg.setStoreId(storeId);
-                cfg.setConfigKey(YixiaoerPublishService.KEY_API);
-                cfg.setConfigValue(apiKey.trim());
-                cfg.setDescription("蚁小二apiKey（店铺AI发布）");
-                storeConfigRepository.save(cfg);
-            }
-
-            /* 平台账号：一平台可绑多个（[{id,name}]），保存前统一规范化，
-               旧的「平台→单个账号ID」配置读进来会自动转成单元素数组，不会丢。 */
-            Object accountsObj = requestBody.get("accounts");
-            if (accountsObj instanceof Map) {
-                yixiaoerPublishService.saveStoreAccounts(storeId, accountsObj);
-            }
-
-            result.put("success", true);
-            result.put("message", "发布配置已保存");
-            result.put("accounts", yixiaoerPublishService.getStoreAccountList(storeId));
-            return ResponseEntity.ok(result);
-        } catch (Exception e) {
-            log.error("保存发布配置失败", e);
+        HttpSession session = request.getSession();
+        Long storeId = (Long) session.getAttribute("storeId");
+        if (storeId == null) {
             result.put("success", false);
-            result.put("message", "保存失败: " + e.getMessage());
-            return ResponseEntity.status(500).body(result);
+            result.put("message", "未登录");
+            return ResponseEntity.status(401).body(result);
         }
+        result.put("success", false);
+        result.put("message", "发布账号已统一到「分发 → 平台账号绑定」，请在那里扫码绑定；此接口已停用");
+        return ResponseEntity.badRequest().body(result);
     }
 
     /**
