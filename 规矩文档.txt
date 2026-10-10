@@ -215,10 +215,28 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     ③ 换 display 不必改 Java：后端 `ProcessBuilder` 里 `pb.environment().put("DISPLAY", ":99")` 是硬编码，
        在脚本顶部覆盖 `os.environ['DISPLAY'] = os.environ.get('LC_SCAN_DISPLAY', ':55')` 即可（零编译）。
        根治要改 Java 的硬编码 → 记为待办，下次编译时一并做。
-    ④ **常驻图形栈（Xvfb / x11vnc / websockify）必须写成 systemd unit + `Restart=always`**：
-       在 ssh 会话里用 `setsid nohup ... &` 起的 Xvfb 会在 SSH 断开后被回收——本次实测新起的 `:55` **17 秒后**
-       Xvfb 就没了、x11vnc 报 `caught XIO error`、websockify `In exit`。排查时先看 `dmesg`/`free -m` 排除 OOM。
+    ④ **★本次最大的坑：新起的 display 会被微信 Agent 守护进程当"孤儿"清理（排查任何"Xvfb 起不住"先看这条）**
+       —— `:55` 建好后**每 30 秒"正常退出"一次**（exit code 0、无任何 stdout/stderr、无 X 日志、auditd 抓不到 kill，
+       加 `-nolisten tcp` / `-noreset` / `env -i` 干净环境、换 display 号、换 fd 上限**全都无效**），
+       真凶是 **`/opt/wx-agent/wx_agent_manager.py`（微信营销 Agent 守护进程，常驻）每 30 秒一轮的 `cleanup_orphans()`**：
+       它把「所有不在微信账号 display 列表里的 Xvfb / x11vnc / websockify(端口 6080-6189)」一律当孤儿清理。
+       **一句话定位**：`grep -i orphan /tmp/wx_agent_manager.log` —— 出现 `cleanup orphan xvfb :55` 就是它。
+       **正确做法**：要新起 display，必须在 `cleanup_orphans()` 里加例外（本次加了 `SCAN_DISPLAY = 55` / `SCAN_WS_PORT = 6095`，
+       分别在「孤儿 Xvfb」「孤儿 noVNC 端口」「孤儿 x11vnc」三处 `continue`），改完 **`bash /opt/wx-agent/start_manager.sh` 重启才生效**。
+       常驻图形栈自身用 systemd `Restart=always` 托管（`lenscabin-scan-{xvfb,x11vnc,novnc}.service`）。
+       ★ 别把这个坑误记成"SSH 会话回收"或"OOM"——本次第一版排查结论就是错的，已更正。
     ⑤ 改 nginx 的 `/novnc/` 是安全的（只换"页面从哪来 + 默认 ws 走哪"），但 `sj.lenscabin.com` 的
        `/websockify`、`/ws/<port>` 是**微信面板的 ws 通道，任何情况下不要动**；改完必须 `nginx -t` + reload，
        并 curl 验三个通道：新扫码通道 200、旧微信面板 6080 仍 200。
     ⑥ 验收标准：`env DISPLAY=:99` 起一个 Chrome，确认窗口落在 `:55`、`:99` 上只剩微信窗口。
+
+36. **"已登录"类判定必须先确认页面正文拿到了，不能只凭 URL（2026-10-10 实锤，又一条假成功）**：
+    `scan_bind.py::is_logged_in()` 在浏览器崩溃/白屏/还没加载完时 `page.evaluate` 抛异常 → `body = ''`，
+    于是登录文案与登录输入框检查全部落空，直接走到正向证据的 URL 判定 `for m in LOGGED_URL_MARKERS: if m in url: return True`——
+    而该列表含 **`'creator'`**，抖音登录页 URL 恰好是 `creator.douyin.com/creator-micro/...` →
+    **一个从未登录过的全新 profile 被判成"已登录"**，`notify_java` 随即写入一条**假绑定记录**：
+    用户看到"该账号本来就登录着，无需扫码"，实际上库里那条没有任何登录态，直到发布时才失败。
+    修法（零编译）：拿到 body 后 `if not body.strip(): return False`。
+    ★ 铁律：凡是"凭 URL / 凭状态字段判断当前处于什么状态"的逻辑，都必须先有"页面正文可用"作前提；
+      正文拿不到时一律当作"未知/未登录"，宁可多走一遍流程，也不能写假记录。
+    ★ 同类教训（见第 34 条）：多账号索引漏列时，回调 500 而前端照样提示"已登录"——**假成功是这个项目最高频的事故形态**。

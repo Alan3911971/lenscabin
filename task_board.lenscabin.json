@@ -18,15 +18,15 @@
         "noVNC",
         "systemd"
       ],
-      "notes": "现象：后台点抖音「＋新增账号」→ 展开远程桌面，看到微信已登录界面与抖音登录页重叠。根因：scan_bind.py 的 Chrome 与微信营销 Agent 8 号共用 Xvfb :99（微信窗口铺满整屏），扫码弹窗 noVNC iframe → /novnc/ → nginx → 127.0.0.1:6080 → x11vnc -display :99。已做（零编译、不动微信）：① 新建扫码专用 Xvfb :55 + x11vnc 5955 + websockify 6095；② 用 systemd 三个 unit 托管（lenscabin-scan-xvfb/x11vnc/novnc.service，Restart=always）——首次用 setsid nohup 起，SSH 断开后 17 秒 Xvfb 就被回收，故改 systemd；③ lenscabin.com.conf / sj.lenscabin.com.conf 共 3 处 /novnc/ 改指 6095，/websockify 与 /ws/<port> 保持 6080 不动，nginx -t 通过并 reload；④ scan_bind.py 顶部覆盖 DISPLAY（后端 ProcessBuilder 硬编码 :99，改 Java 才能根治，列为待办）；⑤ 验收：传 DISPLAY=:99 起 Chrome，窗口落在 :55，:99 只剩 Weixin；三个通道 curl 200（lenscabin.com/novnc、sj/novnc、微信面板 6080）。nginx 备份 /opt/lenscabin/backup/nginx/*.bak-20261010-144443。",
+      "notes": "现象：后台点抖音「＋新增账号」→ 展开远程桌面，看到微信已登录界面与抖音登录页重叠。根因：scan_bind.py 的 Chrome 与微信营销 Agent 8 号共用 Xvfb :99（微信窗口铺满整屏），扫码弹窗 noVNC iframe → /novnc/ → nginx → 127.0.0.1:6080 → x11vnc -display :99。已做（零编译、不动微信）：① 新建扫码专用 Xvfb :55 + x11vnc 5955 + websockify 6095；② 用 systemd 三个 unit 托管（lenscabin-scan-xvfb/x11vnc/novnc.service，Restart=always）——首次用 setsid nohup 起，SSH 断开后 17 秒 Xvfb 就被回收，故改 systemd；③ lenscabin.com.conf / sj.lenscabin.com.conf 共 3 处 /novnc/ 改指 6095，/websockify 与 /ws/<port> 保持 6080 不动，nginx -t 通过并 reload；④ scan_bind.py 顶部覆盖 DISPLAY（后端 ProcessBuilder 硬编码 :99，改 Java 才能根治，列为待办）；⑤ 验收：传 DISPLAY=:99 起 Chrome，窗口落在 :55，:99 只剩 Weixin；三个通道 curl 200（lenscabin.com/novnc、sj/novnc、微信面板 6080）。nginx 备份 /opt/lenscabin/backup/nginx/*.bak-20261010-144443。★★真凶更正（第一版结论错了）：新起的 :55 每 30 秒被 wx_agent_manager.py 的 cleanup_orphans() 当孤儿清理（该守护进程每 30 秒一轮，把不在微信账号 display 列表里的所有 Xvfb/x11vnc/websockify(6080-6189) 全清），症状是 X server 优雅 exit 0、无日志、auditd 抓不到 kill。已在 cleanup_orphans() 加例外 SCAN_DISPLAY=55/SCAN_WS_PORT=6095（孤儿 Xvfb/孤儿 noVNC/孤儿 x11vnc 三处 continue），bash /opt/wx-agent/start_manager.sh 重启后 :55 连续 80 秒 active、NRestarts=0。定位命令：grep -i orphan /tmp/wx_agent_manager.log。备份 wx_agent_manager.py.bak-20261010-150606-scandisplay。",
       "waiting": []
     },
     {
       "id": "LC-SCAN-FAKE-LOGIN-1010",
-      "title": "【待用户确认】scan_bind.py 假登录：页面空白时凭 URL 含 creator 判已登录并写假绑定",
+      "title": "修复 scan_bind.py 假登录：页面空白时凭 URL 含 creator 判已登录并写假绑定",
       "bot": "workbuddy-agent-scan-display",
-      "status": "pending",
-      "progress": 0,
+      "status": "done",
+      "progress": 100,
       "depends_on": [],
       "priority": "p0",
       "tags": [
@@ -34,7 +34,7 @@
         "脚本",
         "假成功"
       ],
-      "notes": "验证桌面隔离时实跑 scan_bind.py 抖音 __deskcheck（全新 profile）发现：打出 ALREADY_LOGGED 并 notify_java 写了条绑定记录（已清理）。根因在 is_logged_in()：页面崩溃/空白时 page.evaluate 抛异常 → body='' → LOGIN_TEXTS 不命中、login_inputs=0 → 落到正向证据的 URL 判定 for m in LOGGED_URL_MARKERS: if m in url: return True，而 LOGGED_URL_MARKERS 含 'creator'，抖音登录页 URL 恰为 creator.douyin.com/creator-micro/... → 判已登录。影响：用户点「＋新增账号」可能立刻显示「该账号本来就登录着，无需扫码」，实际无登录态，发布时才失败。拟修（一行、零编译）：拿到 body 后 if not body.strip(): return False。等用户确认后再动。",
+      "notes": "验证桌面隔离时实跑 scan_bind.py 抖音 __deskcheck（全新 profile）发现：打出 ALREADY_LOGGED 并 notify_java 写了条绑定记录（已清理）。根因在 is_logged_in()：页面崩溃/空白时 page.evaluate 抛异常 → body='' → LOGIN_TEXTS 不命中、login_inputs=0 → 落到正向证据的 URL 判定 for m in LOGGED_URL_MARKERS: if m in url: return True，而 LOGGED_URL_MARKERS 含 'creator'，抖音登录页 URL 恰为 creator.douyin.com/creator-micro/... → 判已登录。影响：用户点「＋新增账号」可能立刻显示「该账号本来就登录着，无需扫码」，实际无登录态，发布时才失败。已修（用户 14:52 点头）：拿到 body 后 if not body.strip(): return False，页面拿不到正文一律视为未登录。备份 scan_bind.py.bak-20261010-145156-fakelogin。15:08 真实起扫码验收：日志无 ALREADY_LOGGED、二维码正常生成、库里假记录数 0、测试残留已清理。",
       "waiting": []
     },
     {
