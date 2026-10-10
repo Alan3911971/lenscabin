@@ -10,7 +10,15 @@ import java.time.LocalDateTime;
  */
 @Data
 @Entity
-@Table(name = "lc_platform_account")
+/**
+ * 唯一键必须带上 account_key（2026-10-10 修复）：
+ * 生产库里原来只有 (store_id, platform) 两列唯一，导致同一平台绑定第二个账号时
+ * 插入报 Duplicate entry '1-DOUYIN' for key 'uk_platform' → 回调 500、账号绑不上。
+ * 这里显式声明三列约束，保证实体定义与生产库索引一致（ddl-auto=update 时也不会再建旧的双列索引）。
+ */
+@Table(name = "lc_platform_account",
+       uniqueConstraints = @UniqueConstraint(name = "uk_platform",
+                                             columnNames = {"store_id", "platform", "account_key"}))
 public class PlatformAccount {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
