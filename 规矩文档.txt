@@ -259,3 +259,17 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
        **wins 为空就什么都不做**（宁可不清理，也不能误伤）。
     ④ 排查副产品：`import -window <被遮挡的窗口>` 会得到近乎空白的图（几十~几百字节），
        别把这种空白图当成"页面没渲染"或"弹窗"。
+
+38. **"二维码/验证码出不来"先确认页面停在哪一步，再动参数（2026-10-10 快手实锤）**：
+    `crop_qr 裁剪区解不出二维码` 这类报错**不等于**裁剪参数错、也不等于窗口被遮挡（Playwright 截图走 CDP，
+    不受遮挡影响）。快手这次的真凶是 **`PLATFORM_PAGES['快手']` 配成了介绍页**
+    `cp.kuaishou.com/profile`（未登录时只有【立即登录】按钮，根本没有二维码）。
+    ① **定位顺序**：先把该会话窗口 raise 到最前截图 / 用 **headless 复现**（不占 `:55`、不打扰用户），
+       看清页面到底是登录页、介绍页、还是风控页，再决定改什么。
+    ② 平台登录地址要配**登录页深链**而不是官网/介绍页。快手正确地址（headless 实测跳转）：
+       `https://passport.kuaishou.com/pc/account/login/?sid=kuaishou.web.cp.api&callback=...`（页内有「扫码登录」tab）。
+       对应 `PLATFORM_CROP['快手']` 为 `(0.68,0.22,0.95,0.58)`（二维码在**右侧卡片**；旧值 `(0.38,0.28,0.66,0.60)` 解不出）。
+    ③ **调裁剪参数用离线法**：headless 截图 → 本地按候选区域 crop（放大 3 倍）→
+       `cv2.QRCodeDetector().detectAndDecode` 逐个数出"能解码"，比在真机上反复改配置重跑快一个数量级。
+    ④ 改完必须**真实跑一次会话**验收（本例 `clicked scan tab: 扫码登录` → `QR_READY` → 解码出 `qr.kuaishou.com/l/...`），
+       并把测试会话的 profile / 标记 / 二维码 / 库记录全部清理干净。

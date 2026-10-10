@@ -5,6 +5,22 @@
   "notes": "【编译锁 2026-10-10 09:55 获取 workbuddy-codex-d1】LC-PUB-UNIFY-1010 已完成（用户授权，10:15 释放编译锁）。本轮三件事：① finalApprove 账号源统一到 lc_platform_account（含 accountKey），不再调蚁小二，台账置 PENDING 交 /opt/lenscabin-ai-publisher 执行，流水线只记 DISPATCHED（没真发出去绝不记 PUBLISHED）；② 发布器新增 sync_pipeline() 把台账真实结果回填 lc_ai_content_pipeline；③ 多账户版 Java 已部署（jar a71cc30e，197vs197 类清单零丢失，26 条账号 accountKey 回填 default）。★教训：a) 「补丁已写好」≠「补丁已生效」——_patch_scan_bind3/4 实际从未上传生产，真实演示当场暴露（抖音新账号回调 accountKey 变 default、大众点评仍出假码），已补应用并生产校验 slot=24/account_key=9/qrv=6/_decode_qr=3；b) 另一个会话 09:33~09:37 在并发点扫码（西瓜视频/火山引擎等），坐标点击验证会被打偏，改用「前端函数直调 + 服务端 API 断言」；c) build_lock.bat 在 Git Bash 下编码错乱，del 展开成 * 误删 3 个 _analyze_*.py（已 git 还原），改用手写锁文件。上一条经验（Thymeleaf 内联 [[ 吞 JS / 返回 URL 前必须确认资源真存在 / is_logged_in 必须正向证据）仍然有效。\n【编译锁 2026-10-10 10:28 获取 workbuddy-codex-d1】LC-SCAN-TIP-1010 进行中（用户授权部署）。背景：用户反馈「多账号绑定，抖音扫码登录后没有提示成功」。定位到 3 个真实缺陷：①脚本「真扫码成功」与「本来就登录着」都写 state=done+qrv=no，后端无法区分，一律判成 alreadyLogged，用户扫完码看到的却是「该账号已登录，无需扫码」；②成功提示只显示 1.2~1.5 秒就自动关弹窗且无 toast，用户根本看不到；③脚本异常退出（最常见=同一账号登录环境被另一个进程占用，Chromium 报 existing browser session）一个标记都不写，后端回 idle，前端完全无提示，用户干等。修复：脚本 scan_bind.py 已应用 _patch_scan_bind5（prelog_/scanned_ 标记 + main 外层异常写 err_ + 抖音扫码tab多选择器，生产已生效）；Java MerchantPlatformAccountController：scanStart 清 prelog_/scanned_/bound_，scanStatus 用 scanned_/prelog_ 区分 done 来源并新增 bound 字段，bindScan 落库后写 bound_ 并打日志；distribute.html：真扫码成功显示「✓扫码成功，账号已绑定」+toast+停留2.8s，alreadyLogged 显示「本来就登录着」+toast+2.5s，新增 idle 兜底（12 次仍 idle 即如实提示进程没起来）。★部署时机约束：用户 10:29 正在给拼多多新账号扫码（slot=拼多多__amv1s01mu179，qrv=ok 等扫码），此时重启会让 bind-scan 回调打到正在重启的服务上导致绑定丢失 —— 必须等该进程 done/结束后再 mv+restart。\n\n【编译锁 2026-10-10 11:36 获取 workbuddy-codex-d1】LC-SMS-CODE-1010 抖音风控短信验证码闭环：① scan_bind.py 已应用补丁6（验证码文件按 slot 隔离 sms_code_<slot>.txt + 点发送后写 sms_req_<slot>/state=sms_required + 支持重试与重填 + 等码期延长时间）；② 后端 scan-status 回传 smsRequired/smsPhone，新增 POST sms-code（4~8 位数字校验）、sms-resend；③ distribute.html 扫码弹窗新增验证码窗口（手机号提示+输入框+提交并登录+重新发送），轮询不停等登录完成。用户 11:35 已授权部署。部署前已确认无扫码进程在跑、服务 active。\n\n【LC-SMS-CODE-1010 完成 2026-10-10 11:52，编译锁已释放】如需触发：正常点「绑定账号」即可，风控时自动弹窗；应急手工写法 echo 验证码 > /tmp/scan_bind/sms_code_<slot>.txt（按 slot 不是平台名）。演示残留已清理，账号表未污染。下一个待办 LC-PDD-VIDEO-1010（拼多多改多多视频号，等用户确认创作者后台地址）。\n\n【编译锁 2026-10-10 12:10 获取 workbuddy-codex-d1】LC-SMS-NOSEND-1010：\n① scan_bind.py 补丁7 已应用（备份 .bak-20261010-1205-nosend）：抖音风控弹窗先探测页面是否已有验证码输入框，有则直接标记 sms_required 不点任何按钮；无才退回点击。\n② distribute.html：标题改「填写短信验证码」、提示改为「验证码已发到你的手机…」、「重新发送」降为角落小字链、输入框支持回车提交+自动聚焦、二维码区改「请输入验证码」。\n⚠ 部署注意：12:08/12:09 用户正在扫码绑抖音(amv1vjc9t375/amv1vkud3929)，替换重启必须等服务端的扫码进程归零，否则 bind-scan 回调打到重启中的服务会丢绑定。\n\n【LC-SMS-NOSEND-1010 完成 2026-10-10 12:40】用户选择「立刻强制重启」，扫码进程已 kill 并清理标记（那两条抖音绑定需重新扫一次）。编译锁稍后释放。\n已知：抖音风控短信只能靠真实扫码触发，脚本 skip send 分支待下次真实风控时在日志里确认 SMS_REQUIRED(skip send...)。",
   "tasks": [
     {
+      "id": "LC-SCAN-KS-1010",
+      "title": "修复快手扫码出不来二维码：登录 URL 配成介绍页 + 裁剪区错位",
+      "bot": "workbuddy-agent-scan-dialog",
+      "status": "done",
+      "progress": 100,
+      "depends_on": [],
+      "priority": "p0",
+      "tags": [
+        "扫码",
+        "脚本",
+        "快手"
+      ],
+      "notes": "现象：用户点「＋新增账号」绑快手，crop_qr 每 12 秒报『裁剪区解不出二维码 快手』直到 10 分钟超时（会话 state=no_qr）。先怀疑窗口被别的会话遮挡是错的（Playwright 截图走 CDP 不受遮挡影响）。真凶：PLATFORM_PAGES['快手'] 配的是 cp.kuaishou.com/profile —— 未登录时是【快手创作者服务平台】介绍页，页面只有一颗【立即登录】，根本没进登录页，自然没有二维码。无头(headless)复现确认跳转：cp.kuaishou.com/profile →点【立即登录】→ https://passport.kuaishou.com/pc/account/login/?sid=kuaishou.web.cp.api&callback=... （该页有「扫码登录」tab）。修复：① 补丁15 PLATFORM_PAGES['快手'] 直接配该登录页 URL；② 补丁16 PLATFORM_CROP['快手'] 由 (0.38,0.28,0.66,0.60)（正中偏左，离线解码 FAIL）改为 (0.68,0.22,0.95,0.58)（二维码在右侧卡片）——依据是把 headless 登录页截图离线裁剪+放大3倍后用 cv2.QRCodeDetector 逐个候选解码（旧区域 FAIL，A/B/C 三个候选均解出 http://qr.kuaishou.com/l/Ty_DE88ZL9ZAmGN，取最宽松的 A）。实测验收（15:28，env DISPLAY=:99 起 scan_bind.py 快手 __kst）：日志 clicked scan tab: 扫码登录 → QR_READY，产物独立解码 = http://qr.kuaishou.com/l/Yvg18KP9rxM1OyiF。测试会话的 profile/标记/二维码/库记录已全部清理（库里 __% 记录=0）。备份 scan_bind.py.bak-20261010-152636-kuaishou / -1530-kuaishou-crop。★方法：二维码出不来先确认页面停在哪一步（raise 窗口截图或 headless 复现），再谈裁剪参数；调参数用离线截图+解码验证。",
+      "waiting": []
+    },
+    {
       "id": "LC-SCAN-DIALOG-1010",
       "title": "扫码窗口「先清原生弹窗再开始」：Open xdg-open? 自动清理",
       "bot": "workbuddy-agent-scan-dialog",
