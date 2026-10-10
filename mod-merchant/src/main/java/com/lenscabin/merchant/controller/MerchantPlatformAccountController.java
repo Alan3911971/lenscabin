@@ -32,13 +32,8 @@ public class MerchantPlatformAccountController {
         put("DOUYIN", "抖音");
         put("KUAISHOU", "快手");
         put("CHANNELS", "视频号");
-        put("DUODUO_VIDEO", "多多视频号");
         put("BILIBILI", "哔哩哔哩");
         put("XIGUA", "西瓜视频");
-        put("HUOSHAN", "火山引擎");
-        put("HUOSHAN_APP", "抖音火山版");
-        put("MIAOPAI", "秒拍");
-        put("MEIPAI", "美拍");
         put("PEARVIDEO", "梨视频");
         // 图文资讯
         put("TOUTIAO", "头条号");
@@ -53,15 +48,12 @@ public class MerchantPlatformAccountController {
         put("CSDN", "CSDN");
         put("JUEJIN", "掘金");
         put("SEGFAULT", "SegmentFault");
-        put("INFOQ", "InfoQ");
         put("OSCHINA", "开源中国");
         // 种草社区
         put("XIAOHONGSHU", "小红书");
         put("WEIBO", "微博");
         put("DOUBAN", "豆瓣");
         put("TIEBA", "贴吧");
-        put("TIANYA", "天涯社区");
-        put("OASIS", "绿洲");
         // 电商本地生活
         put("TAOBAO_LIVE", "淘宝直播");
         put("JD_LIVE", "京东直播");
@@ -70,27 +62,16 @@ public class MerchantPlatformAccountController {
         put("XIANYU", "闲鱼");
         put("DIANPING", "大众点评");
         put("MEITUAN", "美团");
-        put("DOUYIN_SHOP", "抖音小店");
-        put("KS_SHOP", "快手小店");
-        put("XHS_SHOP", "小红书商家");
         // 直播
-        put("HUYA", "虎牙直播");
-        put("DOUYU", "斗鱼直播");
-        put("QQ_LIVE", "企鹅直播");
-        put("YY_LIVE", "YY直播");
-        put("HUAJIAO", "花椒直播");
         // 社交
         put("MOMO", "陌陌");
-        put("TANTAN", "探探");
         put("SOUL", "Soul");
         put("QQZONE", "QQ空间");
-        put("QQKD", "QQ看点");
         // 办公协作
         put("WECOM", "企业微信");
         put("DINGTALK", "钉钉");
         put("FEISHU", "飞书");
         // 音频
-        put("XIMALAYA", "喜马拉雅");
     }};
 
     /** 扫码脚本 scan_bind.py 真正支持出二维码的平台（PLATFORM_PAGES 里有登录页的）。
@@ -98,20 +79,21 @@ public class MerchantPlatformAccountController {
      *  新增平台必须同时加进脚本，否则点了「绑定账号」只会得到一个永远空白的二维码框。
      *  2026-10-10：扩到 46 个（55 个平台中剔除 9 个 PC 端拿不到二维码的，见 SCAN_BLOCKED）。 */
     public static final java.util.Set<String> SCAN_SUPPORTED = java.util.Set.of(
-            "DOUYIN",            "KUAISHOU",            "CHANNELS",            "DUODUO_VIDEO",            "BILIBILI",            "XIGUA",            "HUOSHAN",
-            "MEIPAI",            "PEARVIDEO",            "TOUTIAO",            "BAIJIAHAO",            "QIEHAO",            "DAYUHAO",
-            "WANGYIHAO",            "SOHUHAO",            "WECHAT_OA",            "JIANSHU",            "ZHIHU",            "CSDN",
-            "JUEJIN",            "SEGFAULT",            "OSCHINA",            "XIAOHONGSHU",            "WEIBO",            "DOUBAN",
-            "TIEBA",            "OASIS",            "TAOBAO_LIVE",            "JD_LIVE",            "VIPSHOP",            "DEWU",
-            "XIANYU",            "DIANPING",            "MEITUAN",            "DOUYIN_SHOP",            "KS_SHOP",            "XHS_SHOP",
-            "HUYA",            "QQ_LIVE",            "YY_LIVE",            "TANTAN",            "SOUL",            "QQZONE",
-            "WECOM",            "DINGTALK",            "FEISHU",            "XIMALAYA");
+            
+            "DOUYIN", "KUAISHOU", "CHANNELS", "BILIBILI", "XIGUA", "PEARVIDEO",
+            "TOUTIAO", "BAIJIAHAO", "QIEHAO", "DAYUHAO", "WANGYIHAO", "SOHUHAO",
+            "WECHAT_OA", "JIANSHU", "ZHIHU", "CSDN", "JUEJIN", "SEGFAULT",
+            "OSCHINA", "XIAOHONGSHU", "WEIBO", "DOUBAN", "TIEBA", "TAOBAO_LIVE",
+            "JD_LIVE", "VIPSHOP", "DEWU", "XIANYU", "DIANPING", "MEITUAN",
+            "SOUL", "QQZONE", "WECOM", "DINGTALK", "FEISHU"
+        );
 
     /** 探测确认 PC 端拿不到登录二维码的平台（2026-10-10 真实浏览器批量探测 57 个的结论）。
      *  不是代码问题：这些平台要么只有 App 端扫码、要么站点已关停、要么登录页不提供二维码。
      *  界面上按钮置灰并说明原因，避免用户点了之后对着空白框干等。 */
     public static final java.util.Set<String> SCAN_BLOCKED = java.util.Set.of(
-            "DOUYU", "HUAJIAO", "HUOSHAN_APP", "INFOQ", "MIAOPAI", "MOMO", "QQKD", "TIANYA");
+            "MOMO"
+        );
 
     /** 平台中文名 → 编码（Python 扫码服务用中文名，Java 存编码） */
     private static final Map<String, String> NAME_TO_CODE = new HashMap<>() {{
@@ -122,12 +104,8 @@ public class MerchantPlatformAccountController {
      *  （实测有 1 条 TAOBAOLIVE，新码是 TAOBAO_LIVE），不映射会显示成 null 并让心跳失败。 */
     private static final Map<String, String> CODE_ALIAS = Map.of(
             "TAOBAOLIVE", "TAOBAO_LIVE",
-            "PDD", "DUODUO_VIDEO",
-            "LISHIPIN", "PEARVIDEO",
-            "DOUYINSHOP", "DOUYIN_SHOP",
-            "KUAISHOUSHOP", "KS_SHOP",
-            "XHSSHOP", "XHS_SHOP",
-            "QQKANDIAN", "QQKD");
+            "LISHIPIN", "PEARVIDEO"
+    );
 
     /** 任意写法（标准码 / 中文名 / 旧编码）→ 标准编码；认不出来就原样返回 */
     private static String normCode(String input) {

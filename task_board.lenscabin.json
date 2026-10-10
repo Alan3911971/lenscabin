@@ -2,7 +2,7 @@
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
   "updated_at": "2026-10-10T10:57:28+08:00",
   "hermes_wake": true,
-  "notes": "[2026-10-10 21:00 workbuddy-agent] LC-PEAR-1010 完成（梨视频扫码修复，只改服务端 scan_bind.py，未编译未重启生产，PEARVIDEO 本就在 SCAN_SUPPORTED）。★给其他会话的两条通用结论：① 判断平台能否扫码，先看有没有**第三方授权入口**（微信/QQ/微博）——没独立登录页的平台（梨视频就是）靠这条路救得回来，别直接判 no_qr；②「能不能用手机号登录」必须逐平台实测滑块：梨视频浮层**有滑块**不可行，美团登录页**无滑块**可行。★备份顺序坑：scp 上传后再 cp 备份 = 备份的是新版，等于没备份；必须先备份旧版再上传。★待用户确认：美团「后台填手机号」模式预览已出（_preview_bind_meituan.html），确认后才改前端+后端+脚本三处并编译部署，目前**未动任何正式模板/Java**。★遗留（本轮未动）：userdata_dir_map 还有若干平台漏配（会共用 default_userdata），需逐个补。",
+  "notes": "[2026-10-10 21:45 workbuddy-agent] LC-DEL19-1010 **已部署上线**（pid 3297436，21:42:36 Started，无新增 ERROR，两页模板已删关键词全 0、清单各 36 条）。编译锁已释放。★给其他会话：改平台清单是 **6 处**同步——总表 + Java + 绑定页(DS_PA_PLATFORMS 与死代码 PLATFORM_META) + 分发页(DS_PA_PLATFORMS 与 DS_GROUPS) + 服务端 scan_bind.py；DS_GROUPS 是独立的「可发布平台能力清单」（含海外平台），被第 253 行引用，漏改会在界面上残留已删平台；「企鹅号」(QIEHAO 图文) ≠ 「企鹅」(直播)，别误删。★校验口径：unzip -p jar 内模板 + grep -a（不带 -a 对 BOM+CRLF 模板恒返回 0）。★未决：库里 DUODUO_VIDEO(id=26)、HUOSHAN 两条孤儿记录留着未删，等用户定。",
   "tasks": [
     {
       "id": "LC-SCAN-KS-1010",
@@ -471,6 +471,24 @@
       ],
       "notes": "现象：梨视频在绑定页点扫码一直 no_qr。根因：脚本 PLATFORM_PAGES 配的是首页 https://www.pearvideo.com/ ，而梨视频**没有独立登录页**（/user/login、/login 都 302 回首页，passport.pearvideo.com 域名不存在），登录是首页点「登录」弹 JS 浮层 showLoginDiv()，浮层里是第三方授权 societylogin('WEIXIN'/'TENCENT'/'SINA')。首页整页 cv2 解码 = None（只有 App 下载二维码），不点授权必然抓不到码。修复：前置动作调 societylogin('WEIXIN') → 跳 open.weixin.qq.com/connect/qrconnect?appid=wx4149b74644fc2af2 → 出真二维码；PLATFORM_CROP 补 (0.44,0.42,0.56,0.59) 兜底（1280x900 像素框 x567~706/y385~524）；userdata 补 pear_userdata（★原先漏配，一直 fallback 到 default_userdata 共用登录态）；通用「扫码登录」tab 切换排除梨视频。PEARVIDEO 本就在 SCAN_SUPPORTED，**只改脚本，零编译零重启**。验收：pear called societylogin(WEIXIN) → qr ok sel=img[src*=\"qr\" i] box=160x160 → state=waiting_scan / qrv=ok，落盘图 cv2 解码 = .../connect/confirm?uuid=081UNXrS2uCyll2p。★方法论：没有独立登录页的平台，先看有没有微信/QQ/微博第三方授权入口——授权页二维码是标准码、解码率高，是最可行路径。★反例：梨视频手机号登录**带滑块**（不可行），美团**无滑块**（可行）——是否支持手机号登录须逐平台实测。",
       "waiting": []
+    },
+    {
+      "id": "LC-DEL19-1010",
+      "title": "删除 19 个平台（14 个 + 5 个直播）：四处同步 + 服务端脚本同步",
+      "bot": "workbuddy-agent",
+      "status": "done",
+      "progress": 100,
+      "depends_on": [],
+      "priority": "p0",
+      "tags": [
+        "平台清单",
+        "删除",
+        "部署待确认"
+      ],
+      "notes": "【已完成部署 2026-10-10 21:45】删除 19 个平台（14 个 + 5 个直播）：喜马拉雅/QQ看点/探探/小红书商家/快手小店/抖音小店/天涯社区/绿洲/InfoQ/美拍/秒拍/抖音火山版/火山引擎/多多视频号 + 虎牙/斗鱼/企鹅/YY/花椒。★已上线：备份 backup/mod-merchant.jar.bak-20261010-2135-pre-del19 → scp（md5 一致 1e249c035a9321a2f5a85355784aa5ec）→ deploy_merchant.sh → 21:42:36 Started pid 3297436，systemctl active、无新增 ERROR。部署前校验：类清单 103/103 零丢失、jar 内 .bak=0、字节码 12 个已删 code 全 0。线上复核：两页模板 9 个已删关键词全 0、清单各 36 条。★部署前追加清理两处漏网：绑定页 PLATFORM_META 死代码里的 XIMALAYA/PDD；分发页 DS_GROUPS（被引用）里的小红书商家号/美拍/多多视频/拼多多（47→43，企鹅号保留）。规模：平台 55→36 / SCAN_SUPPORTED 47→35 / SCAN_BLOCKED 8→1（只剩 MOMO）/ 分类 8→6。★未决：库里 2 条孤儿记录 DUODUO_VIDEO(id=26)、HUOSHAN 是否清理（已问用户，未答复）。",
+      "waiting": [
+        "库里 2 条孤儿记录是否清理"
+      ]
     }
   ]
 }
