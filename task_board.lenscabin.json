@@ -2,7 +2,7 @@
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
   "updated_at": "2026-10-10T10:57:28+08:00",
   "hermes_wake": true,
-  "notes": "[编译锁 2026-10-10 20:20 已释放 workbuddy-duoduovideo] LC-PDD-VIDEO-1010 完成。★★★ 本轮重大发现：src/main/resources/ 下藏着 63 个 .bak（最早 2026-08-04），Maven 一直把它们打进 jar；且 resources 插件只复制不清理——移走源文件后 target/classes 里的旧副本仍会进 jar（已清 target 下 26 个）。已全部移到 _backups/from-templates/；.gitignore 补 *.bak.* / _backups/；★校验 jar 干净必须用 unzip -l jar | grep -c \"\\.bak\"（不带连字符，用 .bak- 会漏掉点号格式一大批）。★遗留待清理（本轮未动，非遗漏）：绑定页 PLATFORM_META / PLATFORM_CATS 已是零引用死代码，其中 PLATFORM_META 还留着旧 \"PDD: 拼多多\" 条目——界面上不会显示（零引用），下次动绑定页时一并删掉，别为它单独重启一次生产。★生成器 _gen_platform_patch.py 仍不可完全重入（B/C 步骤已失效），动清单前先修它或改用手工精确替换。遗留：9→8 个无扫码入口平台，界面角标已同步。",
+  "notes": "[2026-10-10 21:00 workbuddy-agent] LC-PEAR-1010 完成（梨视频扫码修复，只改服务端 scan_bind.py，未编译未重启生产，PEARVIDEO 本就在 SCAN_SUPPORTED）。★给其他会话的两条通用结论：① 判断平台能否扫码，先看有没有**第三方授权入口**（微信/QQ/微博）——没独立登录页的平台（梨视频就是）靠这条路救得回来，别直接判 no_qr；②「能不能用手机号登录」必须逐平台实测滑块：梨视频浮层**有滑块**不可行，美团登录页**无滑块**可行。★备份顺序坑：scp 上传后再 cp 备份 = 备份的是新版，等于没备份；必须先备份旧版再上传。★待用户确认：美团「后台填手机号」模式预览已出（_preview_bind_meituan.html），确认后才改前端+后端+脚本三处并编译部署，目前**未动任何正式模板/Java**。★遗留（本轮未动）：userdata_dir_map 还有若干平台漏配（会共用 default_userdata），需逐个补。",
   "tasks": [
     {
       "id": "LC-SCAN-KS-1010",
@@ -454,6 +454,23 @@
       "summary": "已部署：jar 197vs197 零丢失，19:32 Started MerchantApplication，ERROR 仅 4 条静态资源 404（启动瞬间旧请求，直连 8090 复测 200）。绑定页原 bound[platform]=a 只留最后一个账号（抖音主号+雨萱只显示一个），且弹窗无短信填码入口；现整块复用分发页账号模块（loadAccounts/dsPaCard/dsAddAccount/dsScanBind/dsShowScanModal/dsPollScan/dsSubmitSmsCode/dsUnbind…），两页行为完全一致。备份 platform-accounts.html.bak-20261010-192140-bindv2、jar backup/bak-pre-bindv2-20261010-193221。",
       "created": "2026-10-10 19:21",
       "finished": "2026-10-10 19:35"
+    },
+    {
+      "id": "LC-PEAR-1010",
+      "title": "梨视频扫码绑定修复：无独立登录页，改走微信第三方授权出码",
+      "bot": "workbuddy-agent",
+      "status": "done",
+      "progress": 100,
+      "depends_on": [],
+      "priority": "p1",
+      "tags": [
+        "扫码",
+        "脚本",
+        "梨视频",
+        "第三方授权"
+      ],
+      "notes": "现象：梨视频在绑定页点扫码一直 no_qr。根因：脚本 PLATFORM_PAGES 配的是首页 https://www.pearvideo.com/ ，而梨视频**没有独立登录页**（/user/login、/login 都 302 回首页，passport.pearvideo.com 域名不存在），登录是首页点「登录」弹 JS 浮层 showLoginDiv()，浮层里是第三方授权 societylogin('WEIXIN'/'TENCENT'/'SINA')。首页整页 cv2 解码 = None（只有 App 下载二维码），不点授权必然抓不到码。修复：前置动作调 societylogin('WEIXIN') → 跳 open.weixin.qq.com/connect/qrconnect?appid=wx4149b74644fc2af2 → 出真二维码；PLATFORM_CROP 补 (0.44,0.42,0.56,0.59) 兜底（1280x900 像素框 x567~706/y385~524）；userdata 补 pear_userdata（★原先漏配，一直 fallback 到 default_userdata 共用登录态）；通用「扫码登录」tab 切换排除梨视频。PEARVIDEO 本就在 SCAN_SUPPORTED，**只改脚本，零编译零重启**。验收：pear called societylogin(WEIXIN) → qr ok sel=img[src*=\"qr\" i] box=160x160 → state=waiting_scan / qrv=ok，落盘图 cv2 解码 = .../connect/confirm?uuid=081UNXrS2uCyll2p。★方法论：没有独立登录页的平台，先看有没有微信/QQ/微博第三方授权入口——授权页二维码是标准码、解码率高，是最可行路径。★反例：梨视频手机号登录**带滑块**（不可行），美团**无滑块**（可行）——是否支持手机号登录须逐平台实测。",
+      "waiting": []
     }
   ]
 }
