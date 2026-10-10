@@ -21,6 +21,9 @@ import java.util.*;
 public class MerchantPlatformAccountController {
     private static final Logger log = LoggerFactory.getLogger(MerchantPlatformAccountController.class);
 
+    /** 扫码二维码输出目录，与 /opt/lenscabin-ai-publisher/scan_bind.py 的 QR_DIR 一致 */
+    private static final String QR_DIR = "/opt/lenscabin/uploads/ai/qr";
+
     /** 支持的平台及展示名 */
     public static final LinkedHashMap<String, String> PLATFORMS = new LinkedHashMap<>() {{
         // 已接入平台
@@ -48,23 +51,25 @@ public class MerchantPlatformAccountController {
         put("XIANYU", "闲鱼");
         put("PDD", "拼多多");
         put("VIPSHOP", "唯品会");
-        put("QQZONE", "QQ空间");
         put("MOMO", "陌陌");
         put("SOUL", "Soul");
-        put("LISHIPIN", "梨视频");
-        put("MIAOPAI", "秒拍");
-        put("MEIPAI", "美拍");
         put("DINGTALK", "钉钉");
         put("WECOM", "企业微信");
         put("FEISHU", "飞书");
-        put("QQKD", "QQ看点");
         put("XIMALAYA", "喜马拉雅");
-        put("WECHAT_MINI", "微信小程序");
-        put("DOUYIN_MINI", "抖音小程序");
-        put("DOUYINSHOP", "抖音小店");
-        put("KUAISHOUSHOP", "快手小店");
-        put("XHSSHOP", "小红书店铺");
     }};
+
+    /** 扫码脚本 scan_bind.py 真正支持出二维码的平台（PLATFORM_PAGES 里有登录页的）。
+     *  必须与 /opt/lenscabin-ai-publisher/scan_bind.py 的 PLATFORM_PAGES 保持一致：
+     *  新增平台必须同时加进脚本，否则点了「绑定账号」只会得到一个永远空白的二维码框。
+     *  2026-10-10 撤下 10 个无独立创作者登录页的平台（QQ空间/梨视频/秒拍/美拍/QQ看点/
+     *  微信小程序/抖音小程序/抖音小店/快手小店/小红书店铺），保留的均已补进脚本。 */
+    public static final java.util.Set<String> SCAN_SUPPORTED = java.util.Set.of(
+            "DOUYIN", "KUAISHOU", "XIAOHONGSHU", "BILIBILI", "TOUTIAO", "CHANNELS",
+            "WEIBO", "ZHIHU", "BAIJIAHAO", "XIGUA", "HUOSHAN", "WECHAT_OA",
+            "QIEHAO", "DAYUHAO", "WANGYIHAO", "SOHUHAO", "JIANSHU", "DOUBAN",
+            "DIANPING", "DEWU", "XIANYU", "PDD", "VIPSHOP", "MOMO", "SOUL",
+            "DINGTALK", "WECOM", "FEISHU", "XIMALAYA");
 
     /** 平台中文名 → 编码（Python 扫码服务用中文名，Java 存编码） */
     private static final Map<String, String> NAME_TO_CODE = new HashMap<>() {{
@@ -195,9 +200,15 @@ public class MerchantPlatformAccountController {
         if (name == null) {
             return Map.of("success", false, "message", "不支持的平台: " + code);
         }
+        // 2026-10-10 新增：脚本没有该平台登录页时直接失败，不再谎报 success 给前端一个空白二维码框
+        if (!SCAN_SUPPORTED.contains(code)) {
+            return Map.of("success", false, "message", name + " 暂不支持扫码绑定（该平台无独立登录页）");
+        }
         try {
-            // 清除旧状态，启动扫码进程
-            exec("rm -f /tmp/scan_bind/state_" + name + " /tmp/scan_bind/qr_" + name + " /tmp/scan_bind/done_" + name);
+            // 清除旧状态与旧二维码，避免把上一次的残留图当成新码展示（曾显示过 20 天前的死码）
+            exec("rm -f /tmp/scan_bind/state_" + name + " /tmp/scan_bind/qr_" + name
+                    + " /tmp/scan_bind/done_" + name + " /tmp/scan_bind/err_" + name);
+            new java.io.File(QR_DIR, "scan_" + name + ".png").delete();
             ProcessBuilder pb = new ProcessBuilder("nohup", "python3",
                     "/opt/lenscabin-ai-publisher/scan_bind.py", name)
                     .redirectErrorStream(true)
@@ -205,12 +216,21 @@ public class MerchantPlatformAccountController {
             pb.environment().put("DISPLAY", ":99");
             Process p = pb.start();
             log.info("scan_start {} pid={}", name, p.pid());
-            return Map.of("success", true, "platform", code,
+            // 二维码由脚本异步生成（打开登录页最长 45s + sleep 15s），这里只回 starting，
+            // 前端靠 scan-status 的 qrReady 判断何时真正可显示，避免一开始就请求一张还不存在的图
+            return Map.of("success", true, "platform", code, "state", "starting", "qrReady", false,
                     "qrUrl", "/merchant/ai-files/qr/scan_" + name + ".png");
         } catch (Exception e) {
             log.error("scan_start failed", e);
             return Map.of("success", false, "message", "启动扫码失败: " + e.getMessage());
         }
+    }
+
+    /** 扫码脚本支持的平台列表：前端用它决定「绑定账号」按钮是否可用，防止三处清单不同步 */
+    @GetMapping("/api/platform-accounts/scan-platforms")
+    @ResponseBody
+    public Map<String, Object> scanPlatforms() {
+        return Map.of("success", true, "platforms", new ArrayList<>(SCAN_SUPPORTED));
     }
 
     /** 扫码状态轮询：waiting_scan/done/timeout/starting */
@@ -219,10 +239,26 @@ public class MerchantPlatformAccountController {
     public Map<String, Object> scanStatus(@RequestParam String platform) {
         String name = PLATFORMS.get(platform);
         if (name == null) return Map.of("success", false, "message", "不支持的平台");
+        // 脚本以 unknown platform 退出时会留 err_ 标记，如实告诉前端，别让它继续转圈等一张不存在的图
+        String err = readMark("err_" + name);
+        if (err != null) {
+            Map<String, Object> m = new HashMap<>();
+            m.put("success", true);
+            m.put("state", "error");
+            m.put("message", "该平台暂不支持扫码绑定（扫码脚本未配置登录页）");
+            m.put("qrReady", false);
+            return m;
+        }
         String state = readMark("state_" + name);
-        String qr = readMark("qr_" + name);
-        return Map.of("success", true, "state", state == null ? "idle" : state,
-                "qrUrl", qr == null ? "/merchant/ai-files/qr/scan_" + name + ".png" : qr);
+        boolean qrReady = new java.io.File(QR_DIR, "scan_" + name + ".png").exists();
+        Map<String, Object> m = new HashMap<>();
+        m.put("success", true);
+        m.put("state", state == null ? "idle" : state);
+        m.put("qrReady", qrReady);
+        m.put("qrUrl", "/merchant/ai-files/qr/scan_" + name + ".png");
+        // done 且没有二维码文件 = 该账号本来就登录着，脚本不会截图，前端应提示「无需扫码」
+        if ("done".equals(state) && !qrReady) m.put("alreadyLogged", true);
+        return m;
     }
 
     /** 扫码成功回调（Python 扫码服务调用）：写入绑定记录 */

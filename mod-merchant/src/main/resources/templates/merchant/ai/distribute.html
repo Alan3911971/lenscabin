@@ -349,22 +349,12 @@ var DS_PA_PLATFORMS = [
     ['XIANYU', '闲鱼', '', 0],
     ['PDD', '拼多多', '', 0],
     ['VIPSHOP', '唯品会', '', 0],
-    ['QQZONE', 'QQ空间', 'qqzone.png', 0],
     ['MOMO', '陌陌', '', 0],
     ['SOUL', 'Soul', '', 0],
-    ['LISHIPIN', '梨视频', '', 0],
-    ['MIAOPAI', '秒拍', '', 0],
-    ['MEIPAI', '美拍', 'meipai.png', 0],
     ['DINGTALK', '钉钉', '', 0],
     ['WECOM', '企业微信', 'wecom.png', 0],
     ['FEISHU', '飞书', 'feishu.png', 0],
-    ['QQKD', 'QQ看点', '', 0],
-    ['XIMALAYA', '喜马拉雅', 'ximalaya.png', 0],
-    ['WECHAT_MINI', '微信小程序', 'weixin.svg', 0],
-    ['DOUYIN_MINI', '抖音小程序', 'douyin.png', 0],
-    ['DOUYINSHOP', '抖音小店', 'douyin.png', 0],
-    ['KUAISHOUSHOP', '快手小店', 'kuaishou.png', 0],
-    ['XHSSHOP', '小红书店铺', 'xhs_shop.png', 0]
+    ['XIMALAYA', '喜马拉雅', 'ximalaya.png', 0]
 ];
 function dsPaMeta(code) {
     for (var i = 0; i < DS_PA_PLATFORMS.length; i++) { if (DS_PA_PLATFORMS[i][0] === code) return DS_PA_PLATFORMS[i]; }
@@ -479,7 +469,9 @@ function dsShowScanModal(code, name, qrUrl) {
     wrap.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;width:1000px;max-width:96vw;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.2);max-height:96vh;overflow-y:auto;">'
         + '<div style="font-size:15px;font-weight:600;margin-bottom:6px;">' + dsEsc(name) + ' 扫码绑定</div>'
         + '<div style="font-size:12px;color:#71717a;margin-bottom:10px;">用手机「' + dsEsc(name) + '」App 扫描下方二维码，并在手机上点确认登录</div>'
-        + '<div style="margin-bottom:10px;"><img id="dsScanImg" src="' + dsEsc(qrUrl || '') + '" alt="二维码" style="width:240px;height:240px;object-fit:contain;border:1px solid #e4e4e7;border-radius:10px;background:#fff;"></div>'
+        + '<div style="margin-bottom:10px;"><div style="position:relative;width:240px;height:240px;margin:0 auto;border:1px solid #e4e4e7;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;">'
+        + '<img id="dsScanImg" alt="二维码" style="width:240px;height:240px;object-fit:contain;display:none;">'
+        + '<div id="dsScanPh" style="font-size:12px;color:#71717a;text-align:center;line-height:1.7;padding:0 18px;">二维码生成中…<br><span style="font-size:11px;color:#a1a1aa;">服务端正在打开登录页<br>通常需要 15~60 秒</span></div></div></div>'
         + '<details style="text-align:left;margin-bottom:10px;"><summary style="cursor:pointer;font-size:12px;color:#2563eb;">二维码没出来？展开远程桌面直接操作服务端浏览器</summary>'
         + '<div style="margin-top:8px;height:520px;background:#000;border-radius:10px;overflow:hidden;">'
         + '<iframe src="/novnc/vnc.html?autoconnect=true&resize=remote&path=novnc/websockify" style="width:100%;height:100%;border:0;" allowfullscreen></iframe></div></details>'
@@ -488,10 +480,34 @@ function dsShowScanModal(code, name, qrUrl) {
         + '<button class="btn btn-primary btn-sm" onclick="dsConfirmBind(\'' + code + '\')">我已扫码完成</button>'
         + '<button class="btn btn-sm" onclick="var m=document.getElementById(\'dsScanModal\');if(m)m.remove();">关闭</button></div></div>';
     document.body.appendChild(wrap);
-    dsPollScan(code, name);
+    // 图片加载失败（文件还没生成 / 不存在）时保持占位，别让用户对着一个空白框猜
+    var img0 = document.getElementById('dsScanImg');
+    if (img0) {
+        img0.onerror = function () {
+            img0.style.display = 'none';
+            var ph = document.getElementById('dsScanPh');
+            if (ph && !ph.dataset.locked) ph.innerHTML = '二维码生成中…<br><span style="font-size:11px;color:#a1a1aa;">服务端正在打开登录页<br>通常需要 15~60 秒</span>';
+        };
+        img0.onload = function () {
+            if (img0.naturalWidth > 0) {
+                img0.style.display = 'block';
+                var ph = document.getElementById('dsScanPh');
+                if (ph) ph.style.display = 'none';
+            }
+        };
+    }
+    dsPollScan(code, name, qrUrl);
 }
-function dsPollScan(code, name) {
-    var tries = 0;
+/* 二维码占位区控制：locked 后不再被 onerror 覆盖（错误提示要稳定显示） */
+function dsScanPhase(html, lock) {
+    var ph = document.getElementById('dsScanPh');
+    if (!ph) return;
+    ph.style.display = '';
+    ph.innerHTML = html;
+    if (lock) ph.dataset.locked = '1';
+}
+function dsPollScan(code, name, qrUrl) {
+    var tries = 0, shown = false;
     var timer = setInterval(function () {
         tries++;
         var el = document.getElementById('dsScanState');
@@ -501,7 +517,16 @@ function dsPollScan(code, name) {
             var st = document.getElementById('dsScanState');
             if (!st) { clearInterval(timer); return; }
             var state = (d && d.state) || 'idle';
-            if (state === 'done') {
+            if (state === 'error') {
+                clearInterval(timer);
+                st.innerHTML = '<span style="color:#dc2626;">' + dsEsc((d && d.message) || '扫码失败') + '</span>';
+                dsScanPhase('<span style="color:#dc2626;">无法生成二维码</span><br><span style="font-size:11px;color:#a1a1aa;">该平台暂不支持扫码绑定</span>', true);
+            } else if (state === 'done' && d && d.alreadyLogged) {
+                clearInterval(timer);
+                st.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ 该账号已登录，无需扫码</span>';
+                dsScanPhase('<span style="color:#16a34a;">已登录</span><br><span style="font-size:11px;color:#a1a1aa;">无需扫码，可直接发布</span>', true);
+                setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 1500);
+            } else if (state === 'done') {
                 clearInterval(timer);
                 st.innerHTML = '<span style="color:#16a34a;font-weight:600;">✓ 扫码成功，账号已绑定</span>';
                 setTimeout(function () { var m = document.getElementById('dsScanModal'); if (m) m.remove(); loadAccounts(); }, 1200);
@@ -510,10 +535,13 @@ function dsPollScan(code, name) {
                 st.innerHTML = '<span style="color:#dc2626;">扫码超时，请关闭后重试</span>';
             } else if (state === 'waiting_scan') {
                 st.textContent = '请用手机「' + name + '」App 扫码登录…';
-                var img = document.getElementById('dsScanImg');
-                if (img && d.qrUrl) { img.src = d.qrUrl + '?t=' + Date.now(); }
+                // 只有后端确认文件真的存在才去加载，避免显示上一次的残留旧码
+                if (d && d.qrReady && d.qrUrl && !shown) {
+                    var img = document.getElementById('dsScanImg');
+                    if (img) { shown = true; img.src = d.qrUrl + '?t=' + Date.now(); }
+                }
             } else if (state === 'starting') {
-                st.textContent = '正在打开登录页…';
+                st.textContent = '正在打开登录页…（约需 15~60 秒）';
             }
         });
     }, 3000);
