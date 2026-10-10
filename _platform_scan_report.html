@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>29 平台扫码登录 · 实测清单（2026-10-10）</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;background:#fafafa;color:#09090b;margin:0;padding:24px;line-height:1.6;}
+.wrap{max-width:1240px;margin:0 auto;}
+h1{font-size:20px;margin:0 0 4px;}
+h2{font-size:15px;margin:26px 0 10px;display:flex;align-items:center;gap:8px;}
+.sub{font-size:13px;color:#71717a;margin-bottom:16px;}
+.tip{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:12px 14px;font-size:13px;color:#92400e;margin:14px 0;line-height:1.75;}
+.tip b{color:#78350f;}
+.tip.red{background:#fef2f2;border-color:#fecaca;color:#991b1b;}
+.tip.red b{color:#7f1d1d;}
+table{border-collapse:collapse;width:100%;font-size:12.5px;background:#fff;}
+th,td{border:1px solid #e4e4e7;padding:7px 10px;text-align:left;vertical-align:top;}
+th{background:#f4f4f5;font-weight:600;position:sticky;top:0;}
+td a{color:#2563eb;text-decoration:none;word-break:break-all;}
+td a:hover{text-decoration:underline;}
+.ok{color:#15803d;font-weight:600;}
+.no{color:#b91c1c;font-weight:600;}
+.warn{color:#b45309;font-weight:600;}
+.mut{color:#a1a1aa;}
+.badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;white-space:nowrap;}
+.b-green{background:#dcfce7;color:#15803d;}
+.b-red{background:#fee2e2;color:#b91c1c;}
+.b-amber{background:#fef3c7;color:#b45309;}
+.b-blue{background:#dbeafe;color:#1d4ed8;}
+.b-gray{background:#f4f4f5;color:#71717a;}
+.sum{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0 8px;}
+.card{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:14px;}
+.card .n{font-size:24px;font-weight:700;}
+.card .t{font-size:12.5px;color:#71717a;margin-top:2px;}
+.n-green{color:#15803d;} .n-amber{color:#b45309;} .n-red{color:#b91c1c;} .n-blue{color:#1d4ed8;}
+code{background:#f4f4f5;padding:1px 5px;border-radius:4px;font-size:12px;}
+.ask{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:14px 18px;margin-top:14px;}
+.ask ol{margin:8px 0 0;padding-left:22px;}
+.ask li{margin-bottom:8px;font-size:13px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>29 个平台扫码登录 · 实测清单</h1>
+  <div class="sub">2026-10-10 08:25~08:40 生产实测（真浏览器、逐个跑生产扫码脚本，共 29 个平台）· 测试数据零污染（绑定记录 26 条 / ACTIVE 23 条，前后一致）</div>
+
+  <div class="sum">
+    <div class="card"><div class="n n-green">11</div><div class="t">服务端已保持登录<br>扫码即提示"已登录"</div></div>
+    <div class="card"><div class="n n-green">3</div><div class="t">能出真二维码<br>扫码可直接绑定</div></div>
+    <div class="card"><div class="n n-amber">14</div><div class="t">截不到二维码<br>截的是整页/插画</div></div>
+    <div class="card"><div class="n n-red">1</div><div class="t">页面打不开<br>企鹅号加载超时</div></div>
+  </div>
+
+  <div class="tip red">
+    <b>必须先说清一件事：脚本判定"二维码就绪"是不可靠的。</b><br>
+    现在的逻辑是「截页面一块区域 → 文件存在就当成功」。实测发现：
+    <b>大众点评截到的是首页风景图、网易号截到的是整张密码登录页、得物截到的是插画 logo、企业微信截到的是苹果图标</b>——
+    这些在后台都显示成"二维码已就绪"，但手机扫不出任何东西。<br>
+    我抽查了全部 17 张"出码"的图（逐张量尺寸 + 人工看图），<b>只有 3 张是真的二维码</b>。
+    这属于接口谎报的同一种病，必须改掉：<b>抓不到二维码元素就明确报"未找到二维码"，而不是截一坨图冒充</b>。
+  </div>
+
+  <h2><span class="badge b-green">A 组</span> 服务端已保持登录 · 扫码会提示"已登录，无需扫码"（11 个）</h2>
+  <table>
+    <tr><th style="width:110px;">平台</th><th style="width:300px;">当前配置的登录页（后台地址）</th><th style="width:90px;">实测</th><th>说明 / 需要你做什么</th></tr>
+    <tr><td>抖音</td><td><a href="https://creator.douyin.com/creator-micro/content/upload" target="_blank">creator.douyin.com/creator-micro/content/upload</a></td><td><span class="ok">已登录</span></td><td>服务端浏览器登录态有效。若要绑第二个账号，需要多账户改造（见预览页）</td></tr>
+    <tr><td>快手</td><td><a href="https://cp.kuaishou.com/profile" target="_blank">cp.kuaishou.com/profile</a></td><td><span class="ok">已登录</span></td><td>同上</td></tr>
+    <tr><td>小红书</td><td><a href="https://creator.xiaohongshu.com/new/home" target="_blank">creator.xiaohongshu.com/new/home</a></td><td><span class="ok">已登录</span></td><td>同上</td></tr>
+    <tr><td>哔哩哔哩</td><td><a href="https://member.bilibili.com/platform/home" target="_blank">member.bilibili.com/platform/home</a></td><td><span class="ok">已登录</span></td><td>同上</td></tr>
+    <tr><td>头条号</td><td><a href="https://mp.toutiao.com/profile_v4/" target="_blank">mp.toutiao.com/profile_v4/</a></td><td><span class="ok">已登录</span></td><td>同上</td></tr>
+    <tr><td>视频号</td><td><a href="https://channels.weixin.qq.com/" target="_blank">channels.weixin.qq.com</a></td><td><span class="ok">已登录</span></td><td>同上</td></tr>
+    <tr><td>微博</td><td><a href="https://weibo.com/login.php" target="_blank">weibo.com/login.php</a></td><td><span class="ok">已登录</span></td><td>同上</td></tr>
+    <tr><td>知乎</td><td><a href="https://www.zhihu.com/signin" target="_blank">zhihu.com/signin</a></td><td><span class="ok">已登录</span></td><td>同上</td></tr>
+    <tr><td>百家号</td><td><a href="https://baijiahao.baidu.com/" target="_blank">baijiahao.baidu.com</a></td><td><span class="ok">已登录</span></td><td>同上</td></tr>
+    <tr><td>西瓜视频</td><td><a href="https://studio.ixigua.com/" target="_blank">studio.ixigua.com</a></td><td><span class="ok">已登录</span></td><td>同上</td></tr>
+    <tr><td>搜狐号</td><td><a href="https://mp.sohu.com/" target="_blank">mp.sohu.com</a></td><td><span class="ok">已登录</span></td><td>同上</td></tr>
+  </table>
+
+  <h2><span class="badge b-green">B 组</span> 能出真二维码 · 现在就能扫码绑定（3 个）</h2>
+  <table>
+    <tr><th style="width:110px;">平台</th><th style="width:300px;">当前配置的登录页（后台地址）</th><th style="width:150px;">实测</th><th>说明</th></tr>
+    <tr><td>拼多多</td><td><a href="https://www.pinduoduo.com/" target="_blank">pinduoduo.com</a></td><td><span class="ok">真二维码 163×163</span></td><td>首页自带扫码登录弹窗，抓取正确</td></tr>
+    <tr><td>唯品会</td><td><a href="https://passport.vip.com/login" target="_blank">passport.vip.com/login</a></td><td><span class="ok">真二维码 151×150</span></td><td>登录页直达，抓取正确</td></tr>
+    <tr><td>微信公众号</td><td><a href="https://mp.weixin.qq.com/" target="_blank">mp.weixin.qq.com</a></td><td><span class="ok">真二维码 122×123</span></td><td>登录页直达，抓取正确</td></tr>
+  </table>
+
+  <h2><span class="badge b-amber">C 组</span> 截不到二维码 · 后台会显示"已就绪"但手机扫不出来（14 个）</h2>
+  <div class="tip">
+    <b>这一组就是"不知道怎么处理的"，需要你帮忙看一眼。</b><br>
+    两种可能：① 页面确实有扫码入口，但我抓取的区域不对（需要我改抓取逻辑 / 先点开"扫码登录"tab）；
+    ② 页面本来就没有二维码（只能账号密码登录）。<br>
+    <b>请你在浏览器点开下面这些地址，告诉我：能不能看到二维码？在哪个 tab 下？</b>
+  </div>
+  <table>
+    <tr><th style="width:110px;">平台</th><th style="width:290px;">当前配置的登录页（后台地址）</th><th style="width:170px;">截到的是什么</th><th>我的判断 / 建议</th></tr>
+    <tr><td>喜马拉雅</td><td><a href="https://passport.ximalaya.com/login" target="_blank">passport.ximalaya.com/login</a></td><td><span class="warn">整页截图 1024×1224</span></td><td>登录页有扫码 tab，但默认可能是密码登录 —— 需你确认扫码入口</td></tr>
+    <tr><td>大鱼号</td><td><a href="https://mp.dayu.com/" target="_blank">mp.dayu.com</a></td><td><span class="warn">整页截图 1024×1224</span></td><td>创作者后台，登录页应有二维码 —— 需你确认</td></tr>
+    <tr><td>火山引擎</td><td><a href="https://www.volcengine.com/" target="_blank">volcengine.com</a></td><td><span class="warn">整页截图 1024×1224</span></td><td><span class="no">建议撤下</span>：企业云服务，没有内容发布入口</td></tr>
+    <tr><td>豆瓣</td><td><a href="https://www.douban.com/" target="_blank">douban.com</a></td><td><span class="warn">整页截图 1024×1224</span></td><td><span class="no">建议撤下</span>：无创作者发布后台，绑了也发不了</td></tr>
+    <tr><td>简书</td><td><a href="https://www.jianshu.com/" target="_blank">jianshu.com</a></td><td><span class="warn">整页截图 1024×1224</span></td><td><span class="no">建议撤下</span>：同上</td></tr>
+    <tr><td>大众点评</td><td><a href="https://www.dianping.com/" target="_blank">dianping.com</a></td><td><span class="warn">首页风景图</span></td><td><span class="no">建议撤下</span>：商家端在另一个系统，无个人内容发布</td></tr>
+    <tr><td>陌陌</td><td><a href="https://www.immomo.com/" target="_blank">immomo.com</a></td><td><span class="warn">整页截图 1024×1224</span></td><td>无 Web 创作者后台 —— 建议撤下</td></tr>
+    <tr><td>Soul</td><td><a href="https://www.soulapp.cn/" target="_blank">soulapp.cn</a></td><td><span class="warn">整页截图 1024×1224</span></td><td>无 Web 创作者后台 —— 建议撤下</td></tr>
+    <tr><td>闲鱼</td><td><a href="https://www.goofish.com/" target="_blank">goofish.com</a></td><td><span class="warn">整页截图 1024×1224</span></td><td>个人交易平台，无内容发布 —— 建议撤下</td></tr>
+    <tr><td>得物</td><td><a href="https://www.dewu.com/" target="_blank">dewu.com</a></td><td><span class="warn">插画 logo 251×251</span></td><td>同上 —— 建议撤下</td></tr>
+    <tr><td>钉钉</td><td><a href="https://www.dingtalk.com/" target="_blank">dingtalk.com</a></td><td><span class="warn">整页截图 1024×1224</span></td><td><span class="no">建议撤下</span>：企业 IM，不是内容平台</td></tr>
+    <tr><td>企业微信</td><td><a href="https://work.weixin.qq.com/" target="_blank">work.weixin.qq.com</a></td><td><span class="warn">苹果图标 161×160</span></td><td><span class="no">建议撤下</span>：同上</td></tr>
+    <tr><td>飞书</td><td><a href="https://www.feishu.cn/" target="_blank">feishu.cn</a></td><td><span class="warn">整页截图 1024×1224</span></td><td><span class="no">建议撤下</span>：同上</td></tr>
+    <tr><td>网易号</td><td><a href="https://mp.163.com/" target="_blank">mp.163.com</a></td><td><span class="warn">整张密码登录页 1280×720</span></td><td>登录页只有「邮箱+密码」，<b>没有二维码入口</b> —— 建议撤下或改密码登录</td></tr>
+  </table>
+
+  <h2><span class="badge b-red">D 组</span> 页面打不开（1 个）</h2>
+  <table>
+    <tr><th style="width:110px;">平台</th><th style="width:290px;">当前配置的登录页（后台地址）</th><th style="width:170px;">实测</th><th>说明</th></tr>
+    <tr><td>企鹅号</td><td><a href="https://om.qq.com/" target="_blank">om.qq.com</a></td><td><span class="no">加载超时</span></td><td>打开 45 秒仍未加载完（页面卡住）。需你打开看看是否已改版/迁移</td></tr>
+  </table>
+
+  <div class="ask">
+    <h2 style="margin-top:0;">需要你协作的 4 件事</h2>
+    <ol>
+      <li><b>C 组的 14 个平台</b>：点开登录页看看有没有二维码、在哪个 tab。你告诉我结果，我按结果改抓取逻辑（或先点开"扫码登录"tab），抓不到的就撤下——<b>不留"点了显示已就绪、其实扫不出"的假按钮</b>。</li>
+      <li><b>两个"建议撤下"的去留</b>：火山引擎 / 豆瓣 / 简书 / 大众点评 / 陌陌 / Soul / 闲鱼 / 得物 / 钉钉 / 企业微信 / 飞书 这 11 个我判断没有内容发布入口，建议从绑定列表撤掉。你要是想留其中某几个，告诉我。</li>
+      <li><b>多账户改造范围</b>：见另一个预览页（每个平台可绑多个账号）。需要你定：① 一个平台最多几个账号；② 现有 23 个老账号建议统一标"主号"（沿用现有登录态，不打断可用状态），你是否同意。</li>
+      <li><b>发布链路也要跟着改</b>：扫码绑定只是"绑"，真正发布是另一个服务（<code>/opt/lenscabin-ai-publisher</code>）在跑，它现在也是<b>按平台取登录态</b>（<code>profiles/抖音.json</code>）。所以要让"绑了第二个账号也能发"，发布侧必须同时改。这个我会一起做。</li>
+    </ol>
+  </div>
+
+  <div class="tip" style="margin-top:16px;">
+    <b>本轮我没有改任何代码，也没有部署。</b>上面所有结论都来自生产实测（只读验证 + 测试前快照、测试后清理）。
+    要动手改，等你把上面 4 件事定了，我先出预览、你点头再编译部署。
+  </div>
+</div>
+</body>
+</html>
