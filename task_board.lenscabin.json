@@ -5,6 +5,39 @@
   "notes": "【编译锁 2026-10-10 09:55 获取 workbuddy-codex-d1】LC-PUB-UNIFY-1010 已完成（用户授权，10:15 释放编译锁）。本轮三件事：① finalApprove 账号源统一到 lc_platform_account（含 accountKey），不再调蚁小二，台账置 PENDING 交 /opt/lenscabin-ai-publisher 执行，流水线只记 DISPATCHED（没真发出去绝不记 PUBLISHED）；② 发布器新增 sync_pipeline() 把台账真实结果回填 lc_ai_content_pipeline；③ 多账户版 Java 已部署（jar a71cc30e，197vs197 类清单零丢失，26 条账号 accountKey 回填 default）。★教训：a) 「补丁已写好」≠「补丁已生效」——_patch_scan_bind3/4 实际从未上传生产，真实演示当场暴露（抖音新账号回调 accountKey 变 default、大众点评仍出假码），已补应用并生产校验 slot=24/account_key=9/qrv=6/_decode_qr=3；b) 另一个会话 09:33~09:37 在并发点扫码（西瓜视频/火山引擎等），坐标点击验证会被打偏，改用「前端函数直调 + 服务端 API 断言」；c) build_lock.bat 在 Git Bash 下编码错乱，del 展开成 * 误删 3 个 _analyze_*.py（已 git 还原），改用手写锁文件。上一条经验（Thymeleaf 内联 [[ 吞 JS / 返回 URL 前必须确认资源真存在 / is_logged_in 必须正向证据）仍然有效。\n【编译锁 2026-10-10 10:28 获取 workbuddy-codex-d1】LC-SCAN-TIP-1010 进行中（用户授权部署）。背景：用户反馈「多账号绑定，抖音扫码登录后没有提示成功」。定位到 3 个真实缺陷：①脚本「真扫码成功」与「本来就登录着」都写 state=done+qrv=no，后端无法区分，一律判成 alreadyLogged，用户扫完码看到的却是「该账号已登录，无需扫码」；②成功提示只显示 1.2~1.5 秒就自动关弹窗且无 toast，用户根本看不到；③脚本异常退出（最常见=同一账号登录环境被另一个进程占用，Chromium 报 existing browser session）一个标记都不写，后端回 idle，前端完全无提示，用户干等。修复：脚本 scan_bind.py 已应用 _patch_scan_bind5（prelog_/scanned_ 标记 + main 外层异常写 err_ + 抖音扫码tab多选择器，生产已生效）；Java MerchantPlatformAccountController：scanStart 清 prelog_/scanned_/bound_，scanStatus 用 scanned_/prelog_ 区分 done 来源并新增 bound 字段，bindScan 落库后写 bound_ 并打日志；distribute.html：真扫码成功显示「✓扫码成功，账号已绑定」+toast+停留2.8s，alreadyLogged 显示「本来就登录着」+toast+2.5s，新增 idle 兜底（12 次仍 idle 即如实提示进程没起来）。★部署时机约束：用户 10:29 正在给拼多多新账号扫码（slot=拼多多__amv1s01mu179，qrv=ok 等扫码），此时重启会让 bind-scan 回调打到正在重启的服务上导致绑定丢失 —— 必须等该进程 done/结束后再 mv+restart。\n\n【编译锁 2026-10-10 11:36 获取 workbuddy-codex-d1】LC-SMS-CODE-1010 抖音风控短信验证码闭环：① scan_bind.py 已应用补丁6（验证码文件按 slot 隔离 sms_code_<slot>.txt + 点发送后写 sms_req_<slot>/state=sms_required + 支持重试与重填 + 等码期延长时间）；② 后端 scan-status 回传 smsRequired/smsPhone，新增 POST sms-code（4~8 位数字校验）、sms-resend；③ distribute.html 扫码弹窗新增验证码窗口（手机号提示+输入框+提交并登录+重新发送），轮询不停等登录完成。用户 11:35 已授权部署。部署前已确认无扫码进程在跑、服务 active。\n\n【LC-SMS-CODE-1010 完成 2026-10-10 11:52，编译锁已释放】如需触发：正常点「绑定账号」即可，风控时自动弹窗；应急手工写法 echo 验证码 > /tmp/scan_bind/sms_code_<slot>.txt（按 slot 不是平台名）。演示残留已清理，账号表未污染。下一个待办 LC-PDD-VIDEO-1010（拼多多改多多视频号，等用户确认创作者后台地址）。\n\n【编译锁 2026-10-10 12:10 获取 workbuddy-codex-d1】LC-SMS-NOSEND-1010：\n① scan_bind.py 补丁7 已应用（备份 .bak-20261010-1205-nosend）：抖音风控弹窗先探测页面是否已有验证码输入框，有则直接标记 sms_required 不点任何按钮；无才退回点击。\n② distribute.html：标题改「填写短信验证码」、提示改为「验证码已发到你的手机…」、「重新发送」降为角落小字链、输入框支持回车提交+自动聚焦、二维码区改「请输入验证码」。\n⚠ 部署注意：12:08/12:09 用户正在扫码绑抖音(amv1vjc9t375/amv1vkud3929)，替换重启必须等服务端的扫码进程归零，否则 bind-scan 回调打到重启中的服务会丢绑定。\n\n【LC-SMS-NOSEND-1010 完成 2026-10-10 12:40】用户选择「立刻强制重启」，扫码进程已 kill 并清理标记（那两条抖音绑定需重新扫一次）。编译锁稍后释放。\n已知：抖音风控短信只能靠真实扫码触发，脚本 skip send 分支待下次真实风控时在日志里确认 SMS_REQUIRED(skip send...)。",
   "tasks": [
     {
+      "id": "LC-SCAN-DISPLAY-1010",
+      "title": "扫码桌面与微信 Agent 隔离：新建 Xvfb :55，不再共用 :99",
+      "bot": "workbuddy-agent-scan-display",
+      "status": "done",
+      "progress": 100,
+      "depends_on": [],
+      "priority": "p1",
+      "tags": [
+        "运维",
+        "扫码",
+        "noVNC",
+        "systemd"
+      ],
+      "notes": "现象：后台点抖音「＋新增账号」→ 展开远程桌面，看到微信已登录界面与抖音登录页重叠。根因：scan_bind.py 的 Chrome 与微信营销 Agent 8 号共用 Xvfb :99（微信窗口铺满整屏），扫码弹窗 noVNC iframe → /novnc/ → nginx → 127.0.0.1:6080 → x11vnc -display :99。已做（零编译、不动微信）：① 新建扫码专用 Xvfb :55 + x11vnc 5955 + websockify 6095；② 用 systemd 三个 unit 托管（lenscabin-scan-xvfb/x11vnc/novnc.service，Restart=always）——首次用 setsid nohup 起，SSH 断开后 17 秒 Xvfb 就被回收，故改 systemd；③ lenscabin.com.conf / sj.lenscabin.com.conf 共 3 处 /novnc/ 改指 6095，/websockify 与 /ws/<port> 保持 6080 不动，nginx -t 通过并 reload；④ scan_bind.py 顶部覆盖 DISPLAY（后端 ProcessBuilder 硬编码 :99，改 Java 才能根治，列为待办）；⑤ 验收：传 DISPLAY=:99 起 Chrome，窗口落在 :55，:99 只剩 Weixin；三个通道 curl 200（lenscabin.com/novnc、sj/novnc、微信面板 6080）。nginx 备份 /opt/lenscabin/backup/nginx/*.bak-20261010-144443。",
+      "waiting": []
+    },
+    {
+      "id": "LC-SCAN-FAKE-LOGIN-1010",
+      "title": "【待用户确认】scan_bind.py 假登录：页面空白时凭 URL 含 creator 判已登录并写假绑定",
+      "bot": "workbuddy-agent-scan-display",
+      "status": "pending",
+      "progress": 0,
+      "depends_on": [],
+      "priority": "p0",
+      "tags": [
+        "扫码",
+        "脚本",
+        "假成功"
+      ],
+      "notes": "验证桌面隔离时实跑 scan_bind.py 抖音 __deskcheck（全新 profile）发现：打出 ALREADY_LOGGED 并 notify_java 写了条绑定记录（已清理）。根因在 is_logged_in()：页面崩溃/空白时 page.evaluate 抛异常 → body='' → LOGIN_TEXTS 不命中、login_inputs=0 → 落到正向证据的 URL 判定 for m in LOGGED_URL_MARKERS: if m in url: return True，而 LOGGED_URL_MARKERS 含 'creator'，抖音登录页 URL 恰为 creator.douyin.com/creator-micro/... → 判已登录。影响：用户点「＋新增账号」可能立刻显示「该账号本来就登录着，无需扫码」，实际无登录态，发布时才失败。拟修（一行、零编译）：拿到 body 后 if not body.strip(): return False。等用户确认后再动。",
+      "waiting": []
+    },
+    {
       "id": "LC-UK-ACCTKEY-1010",
       "title": "修复多账号绑定失败：lc_platform_account 唯一索引缺 account_key",
       "bot": "workbuddy-agent-uk-acctkey",

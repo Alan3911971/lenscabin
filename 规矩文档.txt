@@ -205,3 +205,20 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
        注意 `pgrep -f` 要匹配**完整命令**（含 `python3` 和绝对路径），否则会把 ssh/bash -c 那条命令行也算成扫码进程，永远等不到归零。
 
 32. **浏览器守护进程不可用时的取证升级方案（2026-10-10）**：`agent-browser` 出现 `open` 长时间无响应、`close --all` 后仍 SIGTERM 时，不得原地重复重试（规矩 29），改用自带的本地 Chrome 直接取证：`C:\Users\Administrator\.agent-browser\browsers\chrome-*\chrome.exe --headless=new --dump-dom`（配合 `--virtual-time-budget`）跑真实页面函数并断言 DOM，或用 `--screenshot` 出图。三个已知坑：① `--screenshot` 必须给**绝对路径**，相对路径静默不产出；② `--dump-dom` 可能在 `window.onload` 之前就取 DOM，自检代码要写成**立即执行 IIFE**；③ 静态预览页若从正式模板抽取函数，必须把被调函数一并抽出或打桩（本次漏了 `dsPollScan`，报 `xxx is not defined`，表现为"页面什么都没渲染"，极难排查）。
+
+35. **虚拟桌面（display）不得跨业务共用；常驻图形栈必须 systemd 托管（2026-10-10 用户报"扫码页和微信页重叠"）**：
+    ① 扫码脚本 `scan_bind.py` 的 Chrome 与**微信营销 Agent 8 号**原来共用 Xvfb **`:99`**（微信窗口 1917×1080 铺满整屏），
+       商户端扫码弹窗里「展开远程桌面」的 noVNC 直接把微信界面显示出来了 → 用户看到的"登录页跟微信已登录页面重叠"。
+       **这不是前端样式问题，是服务端两个业务抢同一块 display。**
+    ② 分配纪律：**一个 display 只服务一个业务**。当前定案 `:99`=微信 8 号、`:55`=扫码、`:117`=微信 29 号、`:216`=QQ（完整表见 `知识图谱.md`）。
+       新增任何 display 前先 `ls /tmp/.X11-unix/` + `ss -lntp | grep -E '59|60'` 看占用，别踩已有的。
+    ③ 换 display 不必改 Java：后端 `ProcessBuilder` 里 `pb.environment().put("DISPLAY", ":99")` 是硬编码，
+       在脚本顶部覆盖 `os.environ['DISPLAY'] = os.environ.get('LC_SCAN_DISPLAY', ':55')` 即可（零编译）。
+       根治要改 Java 的硬编码 → 记为待办，下次编译时一并做。
+    ④ **常驻图形栈（Xvfb / x11vnc / websockify）必须写成 systemd unit + `Restart=always`**：
+       在 ssh 会话里用 `setsid nohup ... &` 起的 Xvfb 会在 SSH 断开后被回收——本次实测新起的 `:55` **17 秒后**
+       Xvfb 就没了、x11vnc 报 `caught XIO error`、websockify `In exit`。排查时先看 `dmesg`/`free -m` 排除 OOM。
+    ⑤ 改 nginx 的 `/novnc/` 是安全的（只换"页面从哪来 + 默认 ws 走哪"），但 `sj.lenscabin.com` 的
+       `/websockify`、`/ws/<port>` 是**微信面板的 ws 通道，任何情况下不要动**；改完必须 `nginx -t` + reload，
+       并 curl 验三个通道：新扫码通道 200、旧微信面板 6080 仍 200。
+    ⑥ 验收标准：`env DISPLAY=:99` 起一个 Chrome，确认窗口落在 `:55`、`:99` 上只剩微信窗口。
