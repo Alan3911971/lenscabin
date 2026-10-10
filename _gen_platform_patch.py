@@ -19,7 +19,7 @@ PLATS = [(p['code'], p['name'], p['icon'], p['color'], c['id'])
 LIVE = {'DOUYIN', 'KUAISHOU', 'XIAOHONGSHU', 'BILIBILI', 'TOUTIAO', 'CHANNELS'}
 # 探测结论：PC 端拿不到登录二维码，点绑定只会白等（2026-10-10 批量探测，57 个跑了真实浏览器）
 BLOCKED = {'DOUYU', 'HUAJIAO', 'MOMO', 'TIANYA', 'INFOQ',
-           'HUOSHAN_APP', 'PDD', 'QQKD', 'MIAOPAI'}
+           'HUOSHAN_APP', 'QQKD', 'MIAOPAI'}
 
 CAT_CN = dict(CATS)
 
@@ -76,7 +76,7 @@ scan_block = (
     '    /** 扫码脚本 scan_bind.py 真正支持出二维码的平台（PLATFORM_PAGES 里有登录页的）。\n'
     '     *  必须与 /opt/lenscabin-ai-publisher/scan_bind.py 的 PLATFORM_PAGES 保持一致：\n'
     '     *  新增平台必须同时加进脚本，否则点了「绑定账号」只会得到一个永远空白的二维码框。\n'
-    '     *  2026-10-10：扩到 46 个（55 个平台中剔除 9 个 PC 端拿不到二维码的，见 SCAN_BLOCKED）。 */\n'
+    '     *  2026-10-10：扩到 47 个（55 个平台中剔除 8 个 PC 端拿不到二维码的，见 SCAN_BLOCKED）。 */\n'
     '    public static final java.util.Set<String> SCAN_SUPPORTED = java.util.Set.of(\n'
     + ',\n'.join(packed) + ');\n\n'
     '    /** 探测确认 PC 端拿不到登录二维码的平台（2026-10-10 真实浏览器批量探测 57 个的结论）。\n'
@@ -85,7 +85,11 @@ scan_block = (
     '    public static final java.util.Set<String> SCAN_BLOCKED = java.util.Set.of(\n'
     '            ' + ', '.join('"%s"' % c for c in sorted(BLOCKED)) + ');'
 )
-m = re.search(r'^    /\*\* 扫码脚本 scan_bind\.py 真正支持出二维码的平台.*?^            "DINGTALK", "WECOM", "FEISHU", "XIMALAYA"\);', src, re.S | re.M)
+# 2026-10-10 19:50 修：旧锚点写死了「单空格格式」的 SCAN_SUPPORTED 尾行，
+# 生成一次后文件就变成多空格格式，二次运行必然断言失败（生成器不可重入）。
+# 改为以「SCAN_BLOCKED 定义结尾的 );」为锚，不依赖任何一行的具体排版。
+m = re.search(r'^    /\*\* 扫码脚本 scan_bind\.py 真正支持出二维码的平台.*?'
+              r'SCAN_BLOCKED = java\.util\.Set\.of\(\n[^)]*\);', src, re.S | re.M)
 assert m, 'A2 SCAN_SUPPORTED block not found'
 src = src[:m.start()] + scan_block + src[m.end():]
 

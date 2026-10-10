@@ -330,3 +330,14 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
        本次两个 `.bak-*` 混进了生产 jar，已统一移到项目根 `_backups/`。
     ⑤ ★ **`unzip -p jar 模板 | grep -c '关键字'` 对带 BOM + CRLF 的模板会返回 0**（被当二进制），
        别据此误判"新代码没打进 jar"。用 **`grep -a -c`**。
+
+42. **备份文件一律不准放在 `src/main/resources/` 下（2026-10-10 立，血泪）**：
+    2026-10-10 20:00 发现 `mod-merchant/src/main/resources/` 下藏着 **63 个 `.bak`**（最早 2026-08-04），
+    Maven **原样把它们打进 jar 的 `BOOT-INF/classes/`**；且 resources 插件**只复制不清理**——
+    把源文件移走后，`target/classes/` 里上一次复制的旧副本**仍会继续进 jar**，
+    必须手动删 `target/` 下的 `.bak`（或 clean）才能真正干净。
+    ① 备份统一放项目根 `_backups/`（可保留相对目录结构），**绝不放在 `src/main/resources/` /
+       `templates/` / `static/` 下**。
+    ② **校验 jar 干净用 `unzip -l jar | grep -c '\.bak'`（不带连字符！）**。
+       只 grep `.bak-` 会漏掉 `.bak.20260815-xxx`（点号分隔）格式的一大批——本轮就是这么漏判的。
+    ③ 移动/删除源文件后**必须重新 `mvn package` 并复核 jar**，别以为改了 src 就干净了。

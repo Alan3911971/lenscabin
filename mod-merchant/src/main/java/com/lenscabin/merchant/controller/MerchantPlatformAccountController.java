@@ -32,6 +32,7 @@ public class MerchantPlatformAccountController {
         put("DOUYIN", "抖音");
         put("KUAISHOU", "快手");
         put("CHANNELS", "视频号");
+        put("DUODUO_VIDEO", "多多视频号");
         put("BILIBILI", "哔哩哔哩");
         put("XIGUA", "西瓜视频");
         put("HUOSHAN", "火山引擎");
@@ -64,7 +65,6 @@ public class MerchantPlatformAccountController {
         // 电商本地生活
         put("TAOBAO_LIVE", "淘宝直播");
         put("JD_LIVE", "京东直播");
-        put("PDD", "拼多多");
         put("VIPSHOP", "唯品会");
         put("DEWU", "得物");
         put("XIANYU", "闲鱼");
@@ -98,7 +98,7 @@ public class MerchantPlatformAccountController {
      *  新增平台必须同时加进脚本，否则点了「绑定账号」只会得到一个永远空白的二维码框。
      *  2026-10-10：扩到 46 个（55 个平台中剔除 9 个 PC 端拿不到二维码的，见 SCAN_BLOCKED）。 */
     public static final java.util.Set<String> SCAN_SUPPORTED = java.util.Set.of(
-            "DOUYIN",            "KUAISHOU",            "CHANNELS",            "BILIBILI",            "XIGUA",            "HUOSHAN",
+            "DOUYIN",            "KUAISHOU",            "CHANNELS",            "DUODUO_VIDEO",            "BILIBILI",            "XIGUA",            "HUOSHAN",
             "MEIPAI",            "PEARVIDEO",            "TOUTIAO",            "BAIJIAHAO",            "QIEHAO",            "DAYUHAO",
             "WANGYIHAO",            "SOHUHAO",            "WECHAT_OA",            "JIANSHU",            "ZHIHU",            "CSDN",
             "JUEJIN",            "SEGFAULT",            "OSCHINA",            "XIAOHONGSHU",            "WEIBO",            "DOUBAN",
@@ -111,7 +111,7 @@ public class MerchantPlatformAccountController {
      *  不是代码问题：这些平台要么只有 App 端扫码、要么站点已关停、要么登录页不提供二维码。
      *  界面上按钮置灰并说明原因，避免用户点了之后对着空白框干等。 */
     public static final java.util.Set<String> SCAN_BLOCKED = java.util.Set.of(
-            "DOUYU", "HUAJIAO", "HUOSHAN_APP", "INFOQ", "MIAOPAI", "MOMO", "PDD", "QQKD", "TIANYA");
+            "DOUYU", "HUAJIAO", "HUOSHAN_APP", "INFOQ", "MIAOPAI", "MOMO", "QQKD", "TIANYA");
 
     /** 平台中文名 → 编码（Python 扫码服务用中文名，Java 存编码） */
     private static final Map<String, String> NAME_TO_CODE = new HashMap<>() {{
@@ -122,6 +122,7 @@ public class MerchantPlatformAccountController {
      *  （实测有 1 条 TAOBAOLIVE，新码是 TAOBAO_LIVE），不映射会显示成 null 并让心跳失败。 */
     private static final Map<String, String> CODE_ALIAS = Map.of(
             "TAOBAOLIVE", "TAOBAO_LIVE",
+            "PDD", "DUODUO_VIDEO",
             "LISHIPIN", "PEARVIDEO",
             "DOUYINSHOP", "DOUYIN_SHOP",
             "KUAISHOUSHOP", "KS_SHOP",

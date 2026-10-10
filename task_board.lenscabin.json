@@ -2,7 +2,7 @@
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
   "updated_at": "2026-10-10T10:57:28+08:00",
   "hermes_wake": true,
-  "notes": "[编译锁 2026-10-10 19:35 已释放 workbuddy-bindv2] LC-BIND-UNIFY-1010 完成。★坑：从别页整块抽函数时用「动态定位下一函数名-1」，别手写行号（写了两次都截断，node --check 才抓到）；抽完先数 { } 是否相等。★备份文件别放 templates/ 下，会被打进 jar（已全部移到 _backups/）。遗留：LC-PDD-VIDEO-1010 拼多多改多多视频号仍 pending。",
+  "notes": "[编译锁 2026-10-10 20:20 已释放 workbuddy-duoduovideo] LC-PDD-VIDEO-1010 完成。★★★ 本轮重大发现：src/main/resources/ 下藏着 63 个 .bak（最早 2026-08-04），Maven 一直把它们打进 jar；且 resources 插件只复制不清理——移走源文件后 target/classes 里的旧副本仍会进 jar（已清 target 下 26 个）。已全部移到 _backups/from-templates/；.gitignore 补 *.bak.* / _backups/；★校验 jar 干净必须用 unzip -l jar | grep -c \"\\.bak\"（不带连字符，用 .bak- 会漏掉点号格式一大批）。★遗留待清理（本轮未动，非遗漏）：绑定页 PLATFORM_META / PLATFORM_CATS 已是零引用死代码，其中 PLATFORM_META 还留着旧 \"PDD: 拼多多\" 条目——界面上不会显示（零引用），下次动绑定页时一并删掉，别为它单独重启一次生产。★生成器 _gen_platform_patch.py 仍不可完全重入（B/C 步骤已失效），动清单前先修它或改用手工精确替换。遗留：9→8 个无扫码入口平台，界面角标已同步。",
   "tasks": [
     {
       "id": "LC-SCAN-KS-1010",
@@ -395,9 +395,9 @@
     },
     {
       "id": "LC-PDD-VIDEO-1010",
-      "title": "拼多多登录页改为「多多视频号」创作者后台",
+      "title": "拼多多 → 多多视频号（PC 端真实可扫码）",
       "bot": "workbuddy-codex-d1",
-      "status": "pending",
+      "status": "done",
       "progress": 0,
       "depends_on": [],
       "priority": "p1",
@@ -408,7 +408,10 @@
       "notes": "用户明确：拼多多应对接多多视频号。候选地址 https://live.pinduoduo.com/creator/index 、https://creator.pinduoduo.com/ 。需先确认再实测出码。",
       "waiting": [
         "用户确认后台地址"
-      ]
+      ],
+      "owner": "workbuddy-duoduovideo",
+      "summary": "已部署：jar 197vs197 类零丢失，20:18:03 Started MerchantApplication，ERROR=4 全为静态资源 404（既有）。拼多多(PDD, 配的是 www.pinduoduo.com 官网首页→拿不到码) → 多多视频号(DUODUO_VIDEO)，登录页 live.pinduoduo.com/creator/index，必须点「我是达人」（商家跳 mms 被滑块拦、机构不出码）。Java PLATFORMS/SCAN_SUPPORTED 加 DUODUO_VIDEO、SCAN_BLOCKED 删 PDD(剩8)、CODE_ALIAS 加 PDD→DUODUO_VIDEO；绑定页/分发页/预览清单同步；scan_bind.py 五处改（登录页/裁剪区/userdata/专属身份点击/排除通用tab）；库 id=26 订正为 DUODUO_VIDEO。仍 55 平台 / SCAN_SUPPORTED 47。jar 备份 backup/bak-pre-duoduovideo-20261010-201803；脚本备份 backup/scan_bind.py.bak-20261010-1955-duoduovideo。",
+      "finished": "2026-10-10 20:20"
     },
     {
       "id": "LC-SMS-NOSEND-1010",
