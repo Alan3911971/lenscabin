@@ -25,6 +25,14 @@ public class PlatformAccount {
     @Column(length = 100)
     private String platformName;
 
+    /**
+     * 多账户标识（2026-10-10）：同一门店同一平台下区分不同账号。
+     * <p>'default' = 主号（历史数据迁移值，读取时 null 也按 default 处理）。
+     * 与扫码脚本的 slot 约定：slot = 平台名（default 时）或 平台名__accountKey。</p>
+     */
+    @Column(name = "account_key", length = 60)
+    private String accountKey = "default";
+
     @Column(nullable = false, length = 200)
     private String accountName;
 

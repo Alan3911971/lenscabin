@@ -321,9 +321,8 @@ function dsStatusMeta(st) {
  * 存储：lc_platform_account；绑定：服务端浏览器出二维码 → 手机 App 扫码登录；
  * 发布：/opt/lenscabin-ai-publisher 的 Playwright Agent（当前已注册 6 个平台）。 */
 var DS_PA_API = '/merchant/api/platform-accounts';
-var DS_PA_LIST = [];       // 已绑账号原始列表
-var DS_PA_ACC = {};        // code -> 账号（仅 ACTIVE）
-var DS_PA_STATE = {};      // code -> valid | expired | missing
+var DS_PA_LIST = [];       // 账号原始列表（含 UNBOUND）
+var DS_PA_BYPLAT = {};     // code -> [账号,...]（仅 ACTIVE；2026-10-10 多账户：一个平台可挂多个账号）
 /* 平台清单与后端 MerchantPlatformAccountController.PLATFORMS 对齐：[编码, 中文名, 图标文件, 是否已接入自动发布] */
 var DS_PA_PLATFORMS = [
     ['DOUYIN', '抖音', 'douyin.png', 1],
@@ -386,14 +385,12 @@ function dsPaApi(method, url, body, cb) {
 function loadAccounts() {
     dsPaApi('GET', DS_PA_API, null, function (d) {
         DS_PA_LIST = (d && d.list) ? d.list : [];
-        DS_PA_ACC = {};
-        DS_PA_STATE = {};
+        DS_PA_BYPLAT = {};
         for (var i = 0; i < DS_PA_LIST.length; i++) {
             var a = DS_PA_LIST[i];
             if (a.status !== 'ACTIVE') continue;           // UNBOUND 不进已绑表
-            DS_PA_ACC[a.platform] = a;
-            /* 后端按「连续 7 天未运行」判定登录态：VALID / EXPIRED / UNBOUND */
-            DS_PA_STATE[a.platform] = (a.loginState === 'VALID') ? 'valid' : 'expired';
+            if (!DS_PA_BYPLAT[a.platform]) DS_PA_BYPLAT[a.platform] = [];
+            DS_PA_BYPLAT[a.platform].push(a);              // 多账户：同平台可挂多个
         }
         renderAccounts();
     });
@@ -422,52 +419,98 @@ function renderAccounts() {
 }
 function dsPaCard(item, live) {
     var code = item[0], name = item[1];
-    var a = DS_PA_ACC[code];
-    var st = DS_PA_STATE[code] || (a ? 'expired' : 'missing');
-    var badge, sub, btns;
-    if (!a) {
-        badge = '<span class="tag" style="background:#f4f4f5;color:#71717a;">未绑定</span>';
-        sub = live ? '未绑定 · 审核通过后会跳过该平台' : '未绑定 · 可先扫码绑定个人账号';
-    } else if (st === 'valid') {
-        badge = '<span class="tag tag-green">已登录·保持中</span>';
-        sub = dsEsc(a.accountName || '已绑定') + '<span style="color:#a1a1aa;"> · 最近活跃 ' + dsShort(dsFmt(a.lastActiveAt) || '—', 16) + '</span>';
-    } else {
-        badge = '<span class="tag tag-red">登录态过期</span>';
-        sub = dsEsc(a.accountName || '已绑定') + '<span style="color:#dc2626;"> · 需重新扫码</span>';
-    }
-    if (a) {
-        btns = '<span class="link" onclick="dsScanBind(\'' + code + '\')">重新扫码</span>'
-            + '<span class="link danger" style="margin-left:8px;" onclick="dsUnbind(' + a.id + ',\'' + dsEsc(name) + '\')">解绑</span>';
-    } else {
-        btns = '<button class="btn btn-primary btn-sm" onclick="dsScanBind(\'' + code + '\')">绑定账号</button>';
-    }
-    return '<div class="platform-card" style="flex-direction:column;align-items:stretch;gap:10px;">'
+    var accs = DS_PA_BYPLAT[code] || [];
+    var validCnt = 0;
+    for (var v = 0; v < accs.length; v++) { if (accs[v].loginState === 'VALID') validCnt++; }
+    var sub = accs.length
+        ? (accs.length + ' 个账号' + (validCnt ? (' · ' + validCnt + ' 个登录中') : ' · 均需重新扫码'))
+        : (live ? '未绑定 · 审核通过后会跳过该平台' : '未绑定 · 可扫码绑定个人账号');
+    var h = '<div class="platform-card" style="flex-direction:column;align-items:stretch;gap:10px;">'
         + '<div class="p-info">' + dsIcon(dsPaItem(code))
         + '<div style="min-width:0;"><div class="p-name">' + dsEsc(name) + '</div>'
-        + '<div class="p-desc">' + sub + '</div></div></div>'
-        + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">'
-        + badge + '<div style="white-space:nowrap;">' + btns + '</div></div></div>';
+        + '<div class="p-desc">' + sub + '</div></div></div>';
+    if (accs.length) {
+        h += '<div style="border-top:1px dashed #e4e4e7;padding-top:8px;display:flex;flex-direction:column;gap:8px;">';
+        for (var k = 0; k < accs.length; k++) {
+            var a = accs[k];
+            var valid = a.loginState === 'VALID';
+            h += '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;background:#fafafa;border:1px solid #f4f4f5;border-radius:8px;padding:8px 10px;">'
+                + '<div style="min-width:0;">'
+                + '<div style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">'
+                + dsEsc(a.accountName || '未命名账号')
+                + (valid ? '<span class="tag tag-green">已登录·保持中</span>' : '<span class="tag tag-red">登录态过期</span>')
+                + '</div>'
+                + '<div style="font-size:11px;color:#a1a1aa;margin-top:3px;">最近活跃 '
+                + dsEsc(dsShort(dsFmt(a.lastActiveAt) || '—', 16)) + (valid ? '' : ' · 需重新扫码') + '</div></div>'
+                + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap;">'
+                + '<span class="link" onclick="dsScanBind(\'' + code + '\',\'' + dsEsc(a.accountKey || 'default') + '\')">重新扫码</span>'
+                + '<span class="link danger" onclick="dsUnbind(' + a.id + ')">解绑</span>'
+                + '</div></div>';
+        }
+        h += '</div>'
+            + '<button class="btn btn-sm" style="border-style:dashed;color:#52525b;width:100%;" onclick="dsAddAccount(\'' + code + '\')">＋ 新增账号</button>';
+    } else {
+        h += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">'
+            + '<span class="tag" style="background:#f4f4f5;color:#71717a;">未绑定</span>'
+            + '<button class="btn btn-primary btn-sm" onclick="dsAddAccount(\'' + code + '\')">绑定账号</button></div>';
+    }
+    h += '</div>';
+    return h;
 }
 /* ===== 扫码绑定：服务端浏览器出二维码 → 手机 App 扫码 → 自动写绑定记录 =====
  * 同时提供 noVNC 远程桌面（可折叠），需要时可直接操作服务端浏览器切"扫码登录"tab */
-function dsScanBind(code) {
+/* 「＋ 新增账号」：先让用户起个备注名，再生成一个独立的 accountKey 去扫码绑定。
+ * accountKey 用时间戳+随机数生成（纯 ASCII），备注名单独存 accountName —— 两者分开，避免中文进路径。 */
+function dsAddAccount(code) {
     var m = dsPaMeta(code);
     if (!m) return;
     if (DS_DEMO) { showToast('预览模式：不会真的启动扫码'); return; }
+    var accs = DS_PA_BYPLAT[code] || [];
+    var old = document.getElementById('dsAddModal');
+    if (old) old.remove();
+    var wrap = document.createElement('div');
+    wrap.id = 'dsAddModal';
+    wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:2100;display:flex;align-items:center;justify-content:center;';
+    wrap.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;width:430px;max-width:94vw;box-shadow:0 8px 30px rgba(0,0,0,.2);">'
+        + '<div style="font-size:15px;font-weight:600;margin-bottom:4px;">为「' + dsEsc(m[1]) + '」新增账号</div>'
+        + '<div style="font-size:12px;color:#71717a;margin-bottom:12px;line-height:1.7;">该平台当前已绑 ' + accs.length + ' 个账号。<br>新账号会有自己独立的登录态，与已有账号互不影响。</div>'
+        + '<input id="dsAddName" placeholder="账号备注名，如：门店号-城南" style="width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid #e4e4e7;border-radius:8px;font-size:13px;margin-bottom:12px;">'
+        + '<div style="display:flex;gap:8px;justify-content:flex-end;">'
+        + '<button class="btn btn-sm" onclick="var m=document.getElementById(\'dsAddModal\');if(m)m.remove();">取消</button>'
+        + '<button class="btn btn-primary btn-sm" onclick="dsAddGo(\'' + code + '\')">生成二维码</button></div></div>';
+    document.body.appendChild(wrap);
+    setTimeout(function () { var i = document.getElementById('dsAddName'); if (i) i.focus(); }, 50);
+}
+function dsAddGo(code) {
+    var inp = document.getElementById('dsAddName');
+    var nm = inp ? (inp.value || '').trim() : '';
+    if (!nm) { showToast('请先填写账号备注名'); return; }
+    var key = 'a' + Date.now().toString(36) + Math.floor(Math.random() * 1000);
+    var mdl = document.getElementById('dsAddModal');
+    if (mdl) mdl.remove();
+    dsScanBind(code, key, nm);
+}
+function dsScanBind(code, accountKey, accountName) {
+    var m = dsPaMeta(code);
+    if (!m) return;
+    if (DS_DEMO) { showToast('预览模式：不会真的启动扫码'); return; }
+    accountKey = accountKey || 'default';
     showToast('正在启动「' + m[1] + '」登录页…');
-    dsPaApi('POST', DS_PA_API + '/scan-start', { platform: code }, function (d) {
+    var body = { platform: code, accountKey: accountKey };
+    if (accountName) body.accountName = accountName;
+    dsPaApi('POST', DS_PA_API + '/scan-start', body, function (d) {
         if (!d || d.success === false) { showToast((d && d.message) || '启动扫码失败'); return; }
-        dsShowScanModal(code, m[1], d.qrUrl);
+        dsShowScanModal(code, m[1], d.qrUrl, accountKey, accountName || '');
     });
 }
-function dsShowScanModal(code, name, qrUrl) {
+function dsShowScanModal(code, name, qrUrl, accountKey, accountName) {
     var old = document.getElementById('dsScanModal');
     if (old) old.remove();
     var wrap = document.createElement('div');
     wrap.id = 'dsScanModal';
     wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:2000;display:flex;align-items:center;justify-content:center;';
     wrap.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;width:1000px;max-width:96vw;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.2);max-height:96vh;overflow-y:auto;">'
-        + '<div style="font-size:15px;font-weight:600;margin-bottom:6px;">' + dsEsc(name) + ' 扫码绑定</div>'
+        + '<div style="font-size:15px;font-weight:600;margin-bottom:6px;">' + dsEsc(name) + (accountName ? ' · ' + dsEsc(accountName) : '') + ' 扫码绑定</div>'
         + '<div style="font-size:12px;color:#71717a;margin-bottom:10px;">用手机「' + dsEsc(name) + '」App 扫描下方二维码，并在手机上点确认登录</div>'
         + '<div style="margin-bottom:10px;"><div style="position:relative;width:240px;height:240px;margin:0 auto;border:1px solid #e4e4e7;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;">'
         + '<img id="dsScanImg" alt="二维码" style="width:240px;height:240px;object-fit:contain;display:none;">'
@@ -477,7 +520,7 @@ function dsShowScanModal(code, name, qrUrl) {
         + '<iframe src="/novnc/vnc.html?autoconnect=true&resize=remote&path=novnc/websockify" style="width:100%;height:100%;border:0;" allowfullscreen></iframe></div></details>'
         + '<div id="dsScanState" style="font-size:12px;color:#71717a;margin-bottom:10px;">已启动，等待扫码…</div>'
         + '<div style="display:flex;gap:8px;justify-content:center;">'
-        + '<button class="btn btn-primary btn-sm" onclick="dsConfirmBind(\'' + code + '\')">我已扫码完成</button>'
+        + '<button class="btn btn-primary btn-sm" onclick="dsConfirmBind(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">我已扫码完成</button>'
         + '<button class="btn btn-sm" onclick="var m=document.getElementById(\'dsScanModal\');if(m)m.remove();">关闭</button></div></div>';
     document.body.appendChild(wrap);
     // 图片加载失败（文件还没生成 / 不存在）时保持占位，别让用户对着一个空白框猜
@@ -496,7 +539,7 @@ function dsShowScanModal(code, name, qrUrl) {
             }
         };
     }
-    dsPollScan(code, name, qrUrl);
+    dsPollScan(code, name, qrUrl, accountKey || 'default');
 }
 /* 二维码占位区控制：locked 后不再被 onerror 覆盖（错误提示要稳定显示） */
 function dsScanPhase(html, lock) {
@@ -506,14 +549,14 @@ function dsScanPhase(html, lock) {
     ph.innerHTML = html;
     if (lock) ph.dataset.locked = '1';
 }
-function dsPollScan(code, name, qrUrl) {
-    var tries = 0, shown = false;
+function dsPollScan(code, name, qrUrl, accountKey) {
+    var tries = 0, lastQr = '';
     var timer = setInterval(function () {
         tries++;
         var el = document.getElementById('dsScanState');
         if (!el) { clearInterval(timer); return; }
         if (tries > 120) { clearInterval(timer); el.innerHTML = '<span style="color:#dc2626;">绑定超时，请关闭后重试</span>'; return; }
-        dsPaApi('GET', DS_PA_API + '/scan-status?platform=' + code, null, function (d) {
+        dsPaApi('GET', DS_PA_API + '/scan-status?platform=' + code + '&accountKey=' + encodeURIComponent(accountKey || 'default'), null, function (d) {
             var st = document.getElementById('dsScanState');
             if (!st) { clearInterval(timer); return; }
             var state = (d && d.state) || 'idle';
@@ -533,12 +576,21 @@ function dsPollScan(code, name, qrUrl) {
             } else if (state === 'timeout') {
                 clearInterval(timer);
                 st.innerHTML = '<span style="color:#dc2626;">扫码超时，请关闭后重试</span>';
+            } else if (state === 'no_qr') {
+                // 页面打开了但没找到二维码：如实说明 + 引导手动登录，不继续假装「生成中」
+                st.innerHTML = '<span style="color:#b45309;">已打开登录页，但没找到二维码</span>';
+                dsScanPhase('<span style="color:#b45309;">自动没找到二维码</span><br><span style="font-size:11px;color:#a1a1aa;line-height:1.7;">'
+                    + dsEsc((d && d.message) || '') + '<br>可展开下面的远程桌面手动登录</span>', true);
             } else if (state === 'waiting_scan') {
                 st.textContent = '请用手机「' + name + '」App 扫码登录…';
-                // 只有后端确认文件真的存在才去加载，避免显示上一次的残留旧码
-                if (d && d.qrReady && d.qrUrl && !shown) {
+                // 只有后端确认「图里真的是二维码」（opencv 解码通过）才去加载，
+                // 既避免显示残留旧码，也避免把整页截图/插画当成二维码给用户
+                if (d && d.qrReady && d.qrUrl && d.qrUrl !== lastQr) {
+                    lastQr = d.qrUrl;
                     var img = document.getElementById('dsScanImg');
-                    if (img) { shown = true; img.src = d.qrUrl + '?t=' + Date.now(); }
+                    if (img) { img.style.display = 'block'; img.src = d.qrUrl + '?t=' + Date.now(); }
+                    var ph = document.getElementById('dsScanPh');
+                    if (ph) { ph.style.display = 'none'; ph.dataset.locked = ''; }
                 }
             } else if (state === 'starting') {
                 st.textContent = '正在打开登录页…（约需 15~60 秒）';
@@ -546,10 +598,10 @@ function dsPollScan(code, name, qrUrl) {
         });
     }, 3000);
 }
-function dsConfirmBind(code) {
+function dsConfirmBind(code, accountKey) {
     var st = document.getElementById('dsScanState');
     if (st) st.innerHTML = '<span style="color:#2563eb;font-weight:600;">正在确认绑定…</span>';
-    dsPaApi('POST', DS_PA_API + '/bind-scan', { platform: code }, function (d) {
+    dsPaApi('POST', DS_PA_API + '/bind-scan', { platform: code, accountKey: accountKey || 'default' }, function (d) {
         var el = document.getElementById('dsScanState');
         if (!el) return;
         if (d && d.success) {
@@ -560,11 +612,20 @@ function dsConfirmBind(code) {
         }
     });
 }
-function dsUnbind(id, name) {
+function dsUnbind(id) {
     if (DS_DEMO) { showToast('预览模式：不会真的解绑'); return; }
-    if (!confirm('确认解除「' + name + '」账号绑定？\n解绑后发布时会跳过该平台，需要重新扫码才能恢复。')) return;
+    // 记录名从本地列表查（账号备注名可能带引号，不能拼进 onclick 字符串）
+    var label = '该账号';
+    for (var i = 0; i < DS_PA_LIST.length; i++) {
+        if (DS_PA_LIST[i].id === id) {
+            var p = dsPaMeta(DS_PA_LIST[i].platform);
+            label = (p ? p[1] : DS_PA_LIST[i].platform) + ' · ' + (DS_PA_LIST[i].accountName || '未命名账号');
+            break;
+        }
+    }
+    if (!confirm('确认解除「' + label + '」的绑定？\n解绑后发布时会跳过该账号，需要重新扫码才能恢复。')) return;
     dsPaApi('POST', DS_PA_API + '/unbind', { id: id }, function () {
-        showToast('已解绑「' + name + '」');
+        showToast('已解绑「' + label + '」');
         loadAccounts();
     });
 }

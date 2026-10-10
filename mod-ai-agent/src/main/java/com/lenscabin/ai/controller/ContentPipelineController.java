@@ -48,6 +48,10 @@ public class ContentPipelineController {
     @Autowired
     private AiPublishTaskRepository aiPublishTaskRepository;
 
+    /** 个人账号绑定（2026-10-10 多账户）：发布账号来源统一到这里，一平台可绑多个账号 */
+    @Autowired
+    private com.lenscabin.common.repository.PlatformAccountRepository platformAccountRepo;
+
     /**
      * 获取任务列表
      */
@@ -765,7 +769,29 @@ public class ContentPipelineController {
             config.put("apiKey", apiKey);
             config.put("apiKeyMasked", apiKey.length() > 8 ? apiKey.substring(0, 4) + "****" + apiKey.substring(apiKey.length() - 4) : apiKey);
             StoreConfig accCfg = storeConfigRepository.findByStoreIdAndConfigKey(storeId, YixiaoerPublishService.KEY_ACCOUNTS).orElse(null);
-            config.put("accounts", yixiaoerPublishService.getStoreAccountList(storeId));
+            // 2026-10-10 多账户：发布账号改为取「个人账号绑定」（分发页绑的那套），
+            // 一个平台可返回多个账号；id = accountKey（发布器按它取对应登录态），name = 备注名。
+            // 只返回已接入自动发布的平台（以 PLATFORM_CODE 为准），避免列出还没发布通道的平台。
+            Map<String, Object> paAccounts = new LinkedHashMap<>();
+            java.time.LocalDateTime paCutoff = java.time.LocalDateTime.now().minusDays(7);
+            for (com.lenscabin.common.entity.PlatformAccount a :
+                    platformAccountRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, "ACTIVE")) {
+                String cn = null;
+                for (Map.Entry<String, String> e : AiSimulatePublishService.PLATFORM_CODE.entrySet()) {
+                    if (e.getValue().equals(a.getPlatform())) { cn = e.getKey(); break; }
+                }
+                if (cn == null) continue;
+                String aKey = (a.getAccountKey() == null || a.getAccountKey().trim().isEmpty()) ? "default" : a.getAccountKey();
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", aKey);
+                m.put("name", a.getAccountName());
+                m.put("accountKey", aKey);
+                m.put("loginState", (a.getLastActiveAt() != null && a.getLastActiveAt().isAfter(paCutoff)) ? "VALID" : "EXPIRED");
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> lst = (List<Map<String, Object>>) paAccounts.computeIfAbsent(cn, k -> new ArrayList<Map<String, Object>>());
+                lst.add(m);
+            }
+            config.put("accounts", paAccounts);
             result.put("success", true);
             result.put("data", config);
             return ResponseEntity.ok(result);

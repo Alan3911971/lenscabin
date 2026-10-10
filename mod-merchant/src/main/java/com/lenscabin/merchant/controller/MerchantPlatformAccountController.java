@@ -81,8 +81,41 @@ public class MerchantPlatformAccountController {
     /** 登录态保鲜天数：连续 N 天未运行则标记过期，停止使用该平台登录态 */
     private static final int LOGIN_TTL_DAYS = 7;
 
+    /** 主号标识：一个平台的第一个账号。历史数据该列为 NULL，读取时同样按主号处理 */
+    public static final String DEFAULT_KEY = "default";
+
+    /** 待绑定账号的备注名暂存：slot -> accountName。
+     *  扫码脚本回调（bind-scan）只带平台与 accountKey，用户填的备注名由发起扫码时暂存于此，绑定时落库。 */
+    private static final Map<String, String> PENDING_NAMES = new java.util.concurrent.ConcurrentHashMap<>();
+
     public MerchantPlatformAccountController(PlatformAccountRepository accountRepo) {
         this.accountRepo = accountRepo;
+    }
+
+    /** 规范化账号标识：只允许字母数字下划线连字符（防止拼进路径造成穿越），空/非法回落到主号 */
+    private static String normKey(Object raw) {
+        if (raw == null) return DEFAULT_KEY;
+        String k = raw.toString().trim().replaceAll("[^A-Za-z0-9_-]", "_");
+        if (k.isEmpty()) return DEFAULT_KEY;
+        return k.length() > 40 ? k.substring(0, 40) : k;
+    }
+
+    /** 记录里的账号标识（NULL 视为主号） */
+    private static String keyOf(PlatformAccount a) {
+        return (a.getAccountKey() == null || a.getAccountKey().trim().isEmpty()) ? DEFAULT_KEY : a.getAccountKey();
+    }
+
+    /** 扫码脚本侧的资源槽位：主号 = 平台名（沿用它已有的登录态目录），其它 = 平台名__账号标识 */
+    private static String slotOf(String platformName, String accountKey) {
+        return DEFAULT_KEY.equals(accountKey) ? platformName : platformName + "__" + accountKey;
+    }
+
+    /** 按「门店 + 平台 + 账号标识」取记录（兼容历史 NULL 行） */
+    private PlatformAccount findAccount(Long storeId, String platform, String accountKey) {
+        for (PlatformAccount a : accountRepo.findByStoreIdAndPlatformOrderByIdAsc(storeId, platform)) {
+            if (keyOf(a).equals(accountKey)) return a;
+        }
+        return null;
     }
 
     /** 绑定管理页面 */
@@ -117,17 +150,20 @@ public class MerchantPlatformAccountController {
         String platform = (String) body.get("platform");
         String accountName = body.get("accountName") == null ? "" : body.get("accountName").toString().trim();
         String remark = body.get("remark") == null ? null : body.get("remark").toString().trim();
+        String accountKey = normKey(body.get("accountKey"));
         if (platform == null || !PLATFORMS.containsKey(platform)) {
             return Map.of("success", false, "message", "不支持的平台: " + platform);
         }
         if (accountName.isEmpty()) {
             return Map.of("success", false, "message", "请填写账号名称");
         }
-        PlatformAccount a = accountRepo.findByStoreIdAndPlatform(storeId, platform).orElse(null);
+        // 按「平台 + 账号标识」定位：同名平台的不同账号互不覆盖
+        PlatformAccount a = findAccount(storeId, platform, accountKey);
         if (a == null) {
             a = new PlatformAccount();
             a.setStoreId(storeId);
             a.setPlatform(platform);
+            a.setAccountKey(accountKey);
             a.setBindAt(LocalDateTime.now());
         }
         a.setAccountName(accountName);
@@ -164,31 +200,68 @@ public class MerchantPlatformAccountController {
         return Map.of("success", true, "message", "已解绑");
     }
 
+    /** 修改账号备注名（多账户下用于区分同平台的多个账号） */
+    @PostMapping("/api/platform-accounts/rename")
+    @ResponseBody
+    public Map<String, Object> rename(@RequestBody Map<String, Object> body, HttpSession session) {
+        Long storeId = (Long) session.getAttribute("storeId");
+        if (storeId == null) storeId = 1L;
+        if (body.get("id") == null) return Map.of("success", false, "message", "缺少 id");
+        Long id = Long.valueOf(body.get("id").toString());
+        String accountName = body.get("accountName") == null ? "" : body.get("accountName").toString().trim();
+        if (accountName.isEmpty()) return Map.of("success", false, "message", "备注名不能为空");
+        if (accountName.length() > 60) accountName = accountName.substring(0, 60);
+        PlatformAccount a = accountRepo.findById(id).orElse(null);
+        if (a == null || !storeId.equals(a.getStoreId())) {
+            return Map.of("success", false, "message", "记录不存在");
+        }
+        a.setAccountName(accountName);
+        accountRepo.save(a);
+        return Map.of("success", true, "message", "备注名已更新");
+    }
+
     /** 可用平台检测（发布流水线前置）：返回登录态有效(VALID)的平台 */
     @GetMapping("/api/platform-accounts/available")
     @ResponseBody
     public Map<String, Object> available(HttpSession session) {
         Long storeId = (Long) session.getAttribute("storeId");
         if (storeId == null) storeId = 1L;
+        // 2026-10-10 多账户：按平台聚合该平台下全部账号，只要有一个账号登录态有效，该平台就算可用
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(LOGIN_TTL_DAYS);
+        Map<String, List<PlatformAccount>> byPlatform = new LinkedHashMap<>();
+        for (PlatformAccount a : accountRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, "ACTIVE")) {
+            byPlatform.computeIfAbsent(a.getPlatform(), k -> new ArrayList<>()).add(a);
+        }
         List<String> available = new ArrayList<>();
         List<String> missing = new ArrayList<>();
         List<String> expired = new ArrayList<>();
-        Map<String, PlatformAccount> actives = new HashMap<>();
-        for (PlatformAccount a : accountRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, "ACTIVE")) {
-            actives.put(a.getPlatform(), a);
-        }
+        Map<String, Object> accounts = new LinkedHashMap<>();
         for (Map.Entry<String, String> e : PLATFORMS.entrySet()) {
-            PlatformAccount a = actives.get(e.getKey());
-            if (a != null && a.getLastActiveAt() != null
-                    && a.getLastActiveAt().isAfter(LocalDateTime.now().minusDays(LOGIN_TTL_DAYS))) {
-                available.add(e.getKey());
-            } else if (a != null) {
-                expired.add(e.getKey());
-            } else {
-                missing.add(e.getKey());
+            List<PlatformAccount> list = byPlatform.getOrDefault(e.getKey(), new ArrayList<>());
+            List<Map<String, Object>> accList = new ArrayList<>();
+            boolean anyValid = false;
+            for (PlatformAccount a : list) {
+                boolean valid = a.getLastActiveAt() != null && a.getLastActiveAt().isAfter(cutoff);
+                Map<String, Object> m = new HashMap<>();
+                m.put("id", a.getId());
+                m.put("accountKey", keyOf(a));
+                m.put("accountName", a.getAccountName());
+                m.put("loginState", valid ? "VALID" : "EXPIRED");
+                accList.add(m);
+                if (valid) anyValid = true;
             }
+            if (!accList.isEmpty()) accounts.put(e.getKey(), accList);
+            if (anyValid) available.add(e.getKey());
+            else if (!list.isEmpty()) expired.add(e.getKey());
+            else missing.add(e.getKey());
         }
-        return Map.of("success", true, "available", available, "missing", missing, "expired", expired);
+        Map<String, Object> r = new HashMap<>();
+        r.put("success", true);
+        r.put("available", available);
+        r.put("missing", missing);
+        r.put("expired", expired);
+        r.put("accounts", accounts);
+        return r;
     }
 
     /** 扫码绑定：启动服务端浏览器打开平台登录页，返回二维码图片URL供用户扫码 */
@@ -204,22 +277,29 @@ public class MerchantPlatformAccountController {
         if (!SCAN_SUPPORTED.contains(code)) {
             return Map.of("success", false, "message", name + " 暂不支持扫码绑定（该平台无独立登录页）");
         }
+        // 多账户：一个平台可并存多个登录态，用 slot 隔离（主号沿用平台名，不打断已有登录态）
+        String accountKey = normKey(body.get("accountKey"));
+        String slot = slotOf(name, accountKey);
+        String accountName = body.get("accountName") == null ? "" : body.get("accountName").toString().trim();
+        if (!accountName.isEmpty()) PENDING_NAMES.put(slot, accountName);
         try {
             // 清除旧状态与旧二维码，避免把上一次的残留图当成新码展示（曾显示过 20 天前的死码）
-            exec("rm -f /tmp/scan_bind/state_" + name + " /tmp/scan_bind/qr_" + name
-                    + " /tmp/scan_bind/done_" + name + " /tmp/scan_bind/err_" + name);
-            new java.io.File(QR_DIR, "scan_" + name + ".png").delete();
+            exec("rm -f /tmp/scan_bind/state_" + slot + " /tmp/scan_bind/qr_" + slot
+                    + " /tmp/scan_bind/done_" + slot + " /tmp/scan_bind/err_" + slot
+                    + " /tmp/scan_bind/noqr_" + slot + " /tmp/scan_bind/qrv_" + slot);
+            new java.io.File(QR_DIR, "scan_" + slot + ".png").delete();
             ProcessBuilder pb = new ProcessBuilder("nohup", "python3",
-                    "/opt/lenscabin-ai-publisher/scan_bind.py", name)
+                    "/opt/lenscabin-ai-publisher/scan_bind.py", name, accountKey)
                     .redirectErrorStream(true)
-                    .redirectOutput(new java.io.File("/tmp/scan_bind_" + name + ".log"));
+                    .redirectOutput(new java.io.File("/tmp/scan_bind_" + slot + ".log"));
             pb.environment().put("DISPLAY", ":99");
             Process p = pb.start();
-            log.info("scan_start {} pid={}", name, p.pid());
+            log.info("scan_start {} slot={} key={} pid={}", name, slot, accountKey, p.pid());
             // 二维码由脚本异步生成（打开登录页最长 45s + sleep 15s），这里只回 starting，
             // 前端靠 scan-status 的 qrReady 判断何时真正可显示，避免一开始就请求一张还不存在的图
-            return Map.of("success", true, "platform", code, "state", "starting", "qrReady", false,
-                    "qrUrl", "/merchant/ai-files/qr/scan_" + name + ".png");
+            return Map.of("success", true, "platform", code, "accountKey", accountKey,
+                    "state", "starting", "qrReady", false,
+                    "qrUrl", "/merchant/ai-files/qr/scan_" + slot + ".png");
         } catch (Exception e) {
             log.error("scan_start failed", e);
             return Map.of("success", false, "message", "启动扫码失败: " + e.getMessage());
@@ -236,11 +316,14 @@ public class MerchantPlatformAccountController {
     /** 扫码状态轮询：waiting_scan/done/timeout/starting */
     @GetMapping("/api/platform-accounts/scan-status")
     @ResponseBody
-    public Map<String, Object> scanStatus(@RequestParam String platform) {
+    public Map<String, Object> scanStatus(@RequestParam String platform,
+                                          @RequestParam(required = false) String accountKey) {
         String name = PLATFORMS.get(platform);
         if (name == null) return Map.of("success", false, "message", "不支持的平台");
+        String key = normKey(accountKey);
+        String slot = slotOf(name, key);
         // 脚本以 unknown platform 退出时会留 err_ 标记，如实告诉前端，别让它继续转圈等一张不存在的图
-        String err = readMark("err_" + name);
+        String err = readMark("err_" + slot);
         if (err != null) {
             Map<String, Object> m = new HashMap<>();
             m.put("success", true);
@@ -249,15 +332,20 @@ public class MerchantPlatformAccountController {
             m.put("qrReady", false);
             return m;
         }
-        String state = readMark("state_" + name);
-        boolean qrReady = new java.io.File(QR_DIR, "scan_" + name + ".png").exists();
+        String state = readMark("state_" + slot);
+        // ⭐ 2026-10-10：qrReady 以脚本的「内容校验」结果为准 —— 脚本用 opencv 解码确认过图里真是二维码才写 ok，
+        //   只判断文件存在会把整页截图/插画当成二维码（实测大众点评截到首页风景图也显示"已就绪"）
+        boolean qrReady = "ok".equals(readMark("qrv_" + slot));
         Map<String, Object> m = new HashMap<>();
         m.put("success", true);
+        m.put("accountKey", key);
         m.put("state", state == null ? "idle" : state);
         m.put("qrReady", qrReady);
-        m.put("qrUrl", "/merchant/ai-files/qr/scan_" + name + ".png");
-        // done 且没有二维码文件 = 该账号本来就登录着，脚本不会截图，前端应提示「无需扫码」
+        m.put("qrUrl", "/merchant/ai-files/qr/scan_" + slot + ".png");
+        // done 但没有可用二维码 = 该账号本来就登录着，脚本不会截图，前端应提示「无需扫码」
         if ("done".equals(state) && !qrReady) m.put("alreadyLogged", true);
+        // 页面打开了但没找到二维码元素：如实说，别让用户对着空白/风景图猜
+        if ("no_qr".equals(state)) m.put("message", "已打开该平台登录页，但没找到二维码（可能需要先选「扫码登录」，或该平台只能用账号密码登录）");
         return m;
     }
 
@@ -277,20 +365,28 @@ public class MerchantPlatformAccountController {
             return Map.of("success", false, "message", "不支持的平台: " + input);
         }
         Long storeId = 1L; // 扫码服务本地回调，默认门店1
-        PlatformAccount a = accountRepo.findByStoreIdAndPlatform(storeId, code).orElse(null);
+        // 多账户：回调携带 accountKey，按「平台 + 账号标识」写入，不会覆盖同平台的其它账号
+        String accountKey = normKey(body.get("accountKey"));
+        PlatformAccount a = findAccount(storeId, code, accountKey);
         if (a == null) {
             a = new PlatformAccount();
             a.setStoreId(storeId);
             a.setPlatform(code);
+            a.setAccountKey(accountKey);
             a.setBindAt(LocalDateTime.now());
         }
-        a.setAccountName(name + "账号");
+        String pending = PENDING_NAMES.remove(slotOf(name, accountKey));
+        if (pending != null && !pending.isEmpty()) {
+            a.setAccountName(pending);   // 用户在「新增账号」里填的备注名优先
+        } else if (a.getAccountName() == null || a.getAccountName().trim().isEmpty()) {
+            a.setAccountName(name + (DEFAULT_KEY.equals(accountKey) ? "账号" : "账号-" + accountKey));
+        }
         a.setRemark("扫码授权绑定");
         a.setStatus("ACTIVE");
         a.setLastActiveAt(LocalDateTime.now());
         a.setBindAt(a.getBindAt() != null ? a.getBindAt() : LocalDateTime.now());
         accountRepo.save(a);
-        return Map.of("success", true, "message", name + "账号扫码绑定成功");
+        return Map.of("success", true, "accountKey", accountKey, "message", name + "账号扫码绑定成功");
     }
 
     /** 心跳：发布流水线运行时调用，更新登录态保鲜时间（7天内有效） */
@@ -300,9 +396,11 @@ public class MerchantPlatformAccountController {
         String input = body.get("platform") == null ? "" : body.get("platform").toString();
         // Python 发布器传的是中文名，库里存编码；与 bind-scan 用同一套转换，否则心跳永远失败
         String code = PLATFORMS.containsKey(input) ? input : NAME_TO_CODE.get(input);
-        PlatformAccount a = accountRepo.findByStoreIdAndPlatform(1L, code).orElse(null);
+        // 多账户：发布器心跳要指明是哪个账号（不同账号登录态各自保鲜）
+        String accountKey = normKey(body.get("accountKey"));
+        PlatformAccount a = findAccount(1L, code, accountKey);
         if (a == null || !"ACTIVE".equals(a.getStatus())) {
-            return Map.of("success", false, "message", "平台未绑定或已解绑: " + input);
+            return Map.of("success", false, "message", "平台未绑定或已解绑: " + input + " / " + accountKey);
         }
         a.setLastActiveAt(LocalDateTime.now());
         accountRepo.save(a);
@@ -328,6 +426,7 @@ public class MerchantPlatformAccountController {
         m.put("id", a.getId());
         m.put("platform", a.getPlatform());
         m.put("platformName", PLATFORMS.getOrDefault(a.getPlatform(), a.getPlatform()));
+        m.put("accountKey", keyOf(a));
         m.put("accountName", a.getAccountName());
         m.put("status", a.getStatus());
         m.put("remark", a.getRemark());
