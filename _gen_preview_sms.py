@@ -61,7 +61,7 @@ code{background:#f4f4f5;padding:1px 5px;border-radius:4px;font-size:12px;}
 <div class="wrap">
   <h1>预览：抖音多账号扫码绑定 · 短信验证码填写窗口</h1>
   <div class="desc">
-    抖音风控时会弹「身份验证」→ 服务端自动点「接收短信验证码」→ 页面弹出下方黄色窗口收码 →
+    抖音风控时会弹「身份验证」，此时短信**已经发到手机**、页面上就是这个输入框 → 弹出下方黄色窗口直接收码 →
     用户填码点<b>「提交并登录」</b> → 服务端把码填进浏览器并点确认完成登录。<br>
     本页的弹窗与三个新函数全部<b>从正式模板 distribute.html 原样抽取</b>，看到的即上线版本。
     接口请求已被替换成本地模拟，不会打到生产。
@@ -115,7 +115,7 @@ function openModal(){
   if(img){ img.removeAttribute('onerror'); img.style.display='block'; img.src='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="#fff"/><g fill="#18181b"><rect x="30" y="30" width="60" height="60"/><rect x="150" y="30" width="60" height="60"/><rect x="30" y="150" width="60" height="60"/><rect x="90" y="90" width="20" height="20"/><rect x="130" y="110" width="20" height="20"/><rect x="90" y="130" width="20" height="20"/></g><text x="120" y="225" font-size="12" text-anchor="middle" fill="#71717a">示意二维码</text></svg>'); }
 }
 function scene1(){ openModal(); var st=document.getElementById('dsScanState'); if(st) st.textContent='请用手机「抖音」App 扫码登录…'; }
-function scene2(){ openModal(); dsShowSmsBox('188****8888'); var st=document.getElementById('dsScanState'); if(st) st.innerHTML='<span style="color:#b45309;font-weight:600;">需要短信验证码，请在上方填写后提交</span>'; }
+function scene2(){ openModal(); dsShowSmsBox('188****8888'); var st=document.getElementById('dsScanState'); if(st) st.innerHTML='<span style="color:#b45309;font-weight:600;">请填写手机收到的验证码后提交</span>'; }
 function scene3(){ openModal(); dsShowSmsBox('RETRY'); var st=document.getElementById('dsScanState'); if(st) st.innerHTML='<span style="color:#b45309;font-weight:600;">需要短信验证码，请在上方填写后提交</span>'; }
 function scene4(){
   scene2();

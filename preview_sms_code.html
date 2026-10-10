@@ -20,7 +20,7 @@ code{background:#f4f4f5;padding:1px 5px;border-radius:4px;font-size:12px;}
 <div class="wrap">
   <h1>预览：抖音多账号扫码绑定 · 短信验证码填写窗口</h1>
   <div class="desc">
-    抖音风控时会弹「身份验证」→ 服务端自动点「接收短信验证码」→ 页面弹出下方黄色窗口收码 →
+    抖音风控时会弹「身份验证」，此时短信**已经发到手机**、页面上就是这个输入框 → 弹出下方黄色窗口直接收码 →
     用户填码点<b>「提交并登录」</b> → 服务端把码填进浏览器并点确认完成登录。<br>
     本页的弹窗与三个新函数全部<b>从正式模板 distribute.html 原样抽取</b>，看到的即上线版本。
     接口请求已被替换成本地模拟，不会打到生产。
@@ -96,15 +96,18 @@ function dsShowScanModal(code, name, qrUrl, accountKey, accountName) {
         + '<div id="dsScanPh" style="font-size:12px;color:#71717a;text-align:center;line-height:1.7;padding:0 18px;">二维码生成中…<br><span style="font-size:11px;color:#a1a1aa;">服务端正在打开登录页<br>通常需要 15~60 秒</span></div></div></div>'
         /* 短信验证码窗口：平台（抖音最常见）风控要求短信验证时才由轮询显示出来。
            2026-10-10 新增——以前脚本点完「接收短信验证码」后干等一个没人写的文件，
-           页面上也完全没有填码入口，用户只能眼睁睁等到超时。 */
+           页面上也完全没有填码入口，用户只能眼睁睁等到超时。
+           2026-10-10 12:05 按用户要求改文案：抖音风控时短信**已经发到手机**了，
+           这里就是一个纯填码框，不出现任何「发送短信」的动作提示；
+           「重新发送」降为角落小号文字链，仅作没收到短信时的兜底。 */
         + '<div id="dsSmsBox" style="display:none;margin:0 auto 10px;max-width:310px;padding:14px;border:1px solid #fcd34d;background:#fffbeb;border-radius:10px;text-align:left;">'
-        + '<div style="font-size:13px;font-weight:600;color:#b45309;margin-bottom:4px;">需要短信验证码</div>'
-        + '<div id="dsSmsTip" style="font-size:12px;color:#71717a;line-height:1.6;margin-bottom:10px;">服务端已点「接收短信验证码」，请把手机收到的验证码填在下面。</div>'
-        + '<input id="dsSmsInput" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="请输入验证码" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:18px;letter-spacing:4px;text-align:center;">'
+        + '<div style="font-size:13px;font-weight:600;color:#b45309;margin-bottom:4px;">填写短信验证码</div>'
+        + '<div id="dsSmsTip" style="font-size:12px;color:#71717a;line-height:1.6;margin-bottom:10px;">' + dsEsc(name) + '已把验证码发到你的手机，查看短信后直接填写即可。</div>'
+        + '<input id="dsSmsInput" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="请输入验证码" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:18px;letter-spacing:4px;text-align:center;" onkeydown="if(event.key===\'Enter\'){dsSubmitSmsCode(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\');}">'
         + '<div style="display:flex;gap:8px;margin-top:10px;">'
-        + '<button id="dsSmsSubmit" class="btn btn-primary btn-sm" style="flex:1;" onclick="dsSubmitSmsCode(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">提交并登录</button>'
-        + '<button class="btn btn-sm" onclick="dsResendSmsCode(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">重新发送</button></div>'
-        + '<div id="dsSmsMsg" style="font-size:12px;margin-top:8px;color:#71717a;"></div></div>'
+        + '<button id="dsSmsSubmit" class="btn btn-primary btn-sm" style="flex:1;" onclick="dsSubmitSmsCode(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">提交并登录</button></div>'
+        + '<div id="dsSmsMsg" style="font-size:12px;margin-top:8px;color:#71717a;"></div>'
+        + '<div style="margin-top:6px;font-size:11px;color:#a1a1aa;">没收到短信？<a href="javascript:void(0)" style="color:#2563eb;text-decoration:none;" onclick="dsResendSmsCode(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">点此重新发送</a></div></div>'
         + '<details style="text-align:left;margin-bottom:10px;"><summary style="cursor:pointer;font-size:12px;color:#2563eb;">二维码没出来？展开远程桌面直接操作服务端浏览器</summary>'
         + '<div style="margin-top:8px;height:520px;background:#000;border-radius:10px;overflow:hidden;">'
         + '<iframe src="/novnc/vnc.html?autoconnect=true&resize=remote&path=novnc/websockify" style="width:100%;height:100%;border:0;" allowfullscreen></iframe></div></details>'
@@ -141,11 +144,11 @@ function dsShowSmsBox(phone) {
     var tip = document.getElementById('dsSmsTip');
     if (tip) {
         if (phone && phone !== 'RETRY') {
-            tip.innerHTML = '验证码已发送至 <b>' + dsEsc(phone) + '</b>，请查收短信后填写。';
+            tip.innerHTML = '验证码已发到 <b>' + dsEsc(phone) + '</b>，查看短信后直接填写即可。';
         } else if (phone === 'RETRY') {
             tip.innerHTML = '<span style="color:#b45309;">上一次填的验证码没通过（错误或已过期），请重新填写。</span>';
         } else {
-            tip.innerHTML = '服务端已点「接收短信验证码」，请把手机收到的验证码填在下面。';
+            tip.innerHTML = '请查看手机短信，把收到的验证码填写在下面。';
         }
     }
     // 风控弹窗出现后二维码已经失效，别让用户继续对着一张死码
@@ -154,13 +157,15 @@ function dsShowSmsBox(phone) {
     var ph = document.getElementById('dsScanPh');
     if (ph) {
         ph.style.display = '';
-        ph.innerHTML = '<span style="color:#b45309;">已触发短信验证</span><br>'
-            + '<span style="font-size:11px;color:#a1a1aa;line-height:1.7;">请在下方填写验证码<br>二维码已暂停</span>';
+        ph.innerHTML = '<span style="color:#b45309;">请输入验证码</span><br>'
+            + '<span style="font-size:11px;color:#a1a1aa;line-height:1.7;">验证码已发到你的手机<br>二维码已暂停</span>';
         ph.dataset.locked = '1';   // 锁住，避免被轮询/onerror 的"生成中"文案覆盖
     }
     if (!window._dsSmsShown) {
         window._dsSmsShown = 1;
-        showToast('该账号需要短信验证，请在弹窗里填写验证码');
+        showToast('请填写手机收到的验证码');
+        var inp0 = document.getElementById('dsSmsInput');
+        if (inp0) setTimeout(function () { inp0.focus(); }, 100);
     }
     // 提交后 30 秒还没登录成功，基本就是码错了/过期了，放开按钮让用户再填一次
     if (window._dsSmsSubmitAt && Date.now() - window._dsSmsSubmitAt > 30000) {
@@ -201,7 +206,7 @@ function dsResendSmsCode(code, accountKey) {
         var msg = document.getElementById('dsSmsMsg');
         if (d && d.success) {
             if (msg) msg.innerHTML = '<span style="color:#2563eb;">已请求重新发送，请留意新短信</span>';
-            showToast('已请求重新发送验证码');
+            showToast('已请求重新发送，请留意新短信');
             window._dsSmsSubmitAt = 0;
         } else {
             if (msg) msg.innerHTML = '<span style="color:#dc2626;">' + dsEsc((d && d.message) || '重发失败') + '</span>';
@@ -216,7 +221,7 @@ function openModal(){
   if(img){ img.removeAttribute('onerror'); img.style.display='block'; img.src='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="#fff"/><g fill="#18181b"><rect x="30" y="30" width="60" height="60"/><rect x="150" y="30" width="60" height="60"/><rect x="30" y="150" width="60" height="60"/><rect x="90" y="90" width="20" height="20"/><rect x="130" y="110" width="20" height="20"/><rect x="90" y="130" width="20" height="20"/></g><text x="120" y="225" font-size="12" text-anchor="middle" fill="#71717a">示意二维码</text></svg>'); }
 }
 function scene1(){ openModal(); var st=document.getElementById('dsScanState'); if(st) st.textContent='请用手机「抖音」App 扫码登录…'; }
-function scene2(){ openModal(); dsShowSmsBox('188****8888'); var st=document.getElementById('dsScanState'); if(st) st.innerHTML='<span style="color:#b45309;font-weight:600;">需要短信验证码，请在上方填写后提交</span>'; }
+function scene2(){ openModal(); dsShowSmsBox('188****8888'); var st=document.getElementById('dsScanState'); if(st) st.innerHTML='<span style="color:#b45309;font-weight:600;">请填写手机收到的验证码后提交</span>'; }
 function scene3(){ openModal(); dsShowSmsBox('RETRY'); var st=document.getElementById('dsScanState'); if(st) st.innerHTML='<span style="color:#b45309;font-weight:600;">需要短信验证码，请在上方填写后提交</span>'; }
 function scene4(){
   scene2();
