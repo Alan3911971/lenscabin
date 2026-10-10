@@ -24,57 +24,119 @@ public class MerchantPlatformAccountController {
     /** 扫码二维码输出目录，与 /opt/lenscabin-ai-publisher/scan_bind.py 的 QR_DIR 一致 */
     private static final String QR_DIR = "/opt/lenscabin/uploads/ai/qr";
 
-    /** 支持的平台及展示名 */
+    /** 支持的平台及展示名 —— 唯一数据源：_platform_catalog.json（8 类 55 个，2026-10-10 统一）。
+     *  改平台清单请改总表再生成，不要手改这里；四处（后端/绑定页/分发页/scan_bind.py）必须同步。
+     *  中文名唯一（NAME_TO_CODE 依赖），新增平台编码必须是大写字母+下划线。 */
     public static final LinkedHashMap<String, String> PLATFORMS = new LinkedHashMap<>() {{
-        // 已接入平台
+        // 短视频
         put("DOUYIN", "抖音");
         put("KUAISHOU", "快手");
-        put("XIAOHONGSHU", "小红书");
-        put("BILIBILI", "哔哩哔哩");
-        put("TOUTIAO", "头条号");
         put("CHANNELS", "视频号");
-        // 待接入平台（流程已通，扫码脚本待开发）
-        put("WEIBO", "微博");
-        put("ZHIHU", "知乎");
-        put("BAIJIAHAO", "百家号");
+        put("BILIBILI", "哔哩哔哩");
         put("XIGUA", "西瓜视频");
         put("HUOSHAN", "火山引擎");
-        put("WECHAT_OA", "微信公众号");
+        put("HUOSHAN_APP", "抖音火山版");
+        put("MIAOPAI", "秒拍");
+        put("MEIPAI", "美拍");
+        put("PEARVIDEO", "梨视频");
+        // 图文资讯
+        put("TOUTIAO", "头条号");
+        put("BAIJIAHAO", "百家号");
         put("QIEHAO", "企鹅号");
         put("DAYUHAO", "大鱼号");
         put("WANGYIHAO", "网易号");
         put("SOHUHAO", "搜狐号");
+        put("WECHAT_OA", "微信公众号");
         put("JIANSHU", "简书");
+        put("ZHIHU", "知乎");
+        put("CSDN", "CSDN");
+        put("JUEJIN", "掘金");
+        put("SEGFAULT", "SegmentFault");
+        put("INFOQ", "InfoQ");
+        put("OSCHINA", "开源中国");
+        // 种草社区
+        put("XIAOHONGSHU", "小红书");
+        put("WEIBO", "微博");
         put("DOUBAN", "豆瓣");
-        put("DIANPING", "大众点评");
-        put("DEWU", "得物");
-        put("XIANYU", "闲鱼");
+        put("TIEBA", "贴吧");
+        put("TIANYA", "天涯社区");
+        put("OASIS", "绿洲");
+        // 电商本地生活
+        put("TAOBAO_LIVE", "淘宝直播");
+        put("JD_LIVE", "京东直播");
         put("PDD", "拼多多");
         put("VIPSHOP", "唯品会");
+        put("DEWU", "得物");
+        put("XIANYU", "闲鱼");
+        put("DIANPING", "大众点评");
+        put("MEITUAN", "美团");
+        put("DOUYIN_SHOP", "抖音小店");
+        put("KS_SHOP", "快手小店");
+        put("XHS_SHOP", "小红书商家");
+        // 直播
+        put("HUYA", "虎牙直播");
+        put("DOUYU", "斗鱼直播");
+        put("QQ_LIVE", "企鹅直播");
+        put("YY_LIVE", "YY直播");
+        put("HUAJIAO", "花椒直播");
+        // 社交
         put("MOMO", "陌陌");
+        put("TANTAN", "探探");
         put("SOUL", "Soul");
-        put("DINGTALK", "钉钉");
+        put("QQZONE", "QQ空间");
+        put("QQKD", "QQ看点");
+        // 办公协作
         put("WECOM", "企业微信");
+        put("DINGTALK", "钉钉");
         put("FEISHU", "飞书");
+        // 音频
         put("XIMALAYA", "喜马拉雅");
     }};
 
     /** 扫码脚本 scan_bind.py 真正支持出二维码的平台（PLATFORM_PAGES 里有登录页的）。
      *  必须与 /opt/lenscabin-ai-publisher/scan_bind.py 的 PLATFORM_PAGES 保持一致：
      *  新增平台必须同时加进脚本，否则点了「绑定账号」只会得到一个永远空白的二维码框。
-     *  2026-10-10 撤下 10 个无独立创作者登录页的平台（QQ空间/梨视频/秒拍/美拍/QQ看点/
-     *  微信小程序/抖音小程序/抖音小店/快手小店/小红书店铺），保留的均已补进脚本。 */
+     *  2026-10-10：扩到 46 个（55 个平台中剔除 9 个 PC 端拿不到二维码的，见 SCAN_BLOCKED）。 */
     public static final java.util.Set<String> SCAN_SUPPORTED = java.util.Set.of(
-            "DOUYIN", "KUAISHOU", "XIAOHONGSHU", "BILIBILI", "TOUTIAO", "CHANNELS",
-            "WEIBO", "ZHIHU", "BAIJIAHAO", "XIGUA", "HUOSHAN", "WECHAT_OA",
-            "QIEHAO", "DAYUHAO", "WANGYIHAO", "SOHUHAO", "JIANSHU", "DOUBAN",
-            "DIANPING", "DEWU", "XIANYU", "PDD", "VIPSHOP", "MOMO", "SOUL",
-            "DINGTALK", "WECOM", "FEISHU", "XIMALAYA");
+            "DOUYIN",            "KUAISHOU",            "CHANNELS",            "BILIBILI",            "XIGUA",            "HUOSHAN",
+            "MEIPAI",            "PEARVIDEO",            "TOUTIAO",            "BAIJIAHAO",            "QIEHAO",            "DAYUHAO",
+            "WANGYIHAO",            "SOHUHAO",            "WECHAT_OA",            "JIANSHU",            "ZHIHU",            "CSDN",
+            "JUEJIN",            "SEGFAULT",            "OSCHINA",            "XIAOHONGSHU",            "WEIBO",            "DOUBAN",
+            "TIEBA",            "OASIS",            "TAOBAO_LIVE",            "JD_LIVE",            "VIPSHOP",            "DEWU",
+            "XIANYU",            "DIANPING",            "MEITUAN",            "DOUYIN_SHOP",            "KS_SHOP",            "XHS_SHOP",
+            "HUYA",            "QQ_LIVE",            "YY_LIVE",            "TANTAN",            "SOUL",            "QQZONE",
+            "WECOM",            "DINGTALK",            "FEISHU",            "XIMALAYA");
+
+    /** 探测确认 PC 端拿不到登录二维码的平台（2026-10-10 真实浏览器批量探测 57 个的结论）。
+     *  不是代码问题：这些平台要么只有 App 端扫码、要么站点已关停、要么登录页不提供二维码。
+     *  界面上按钮置灰并说明原因，避免用户点了之后对着空白框干等。 */
+    public static final java.util.Set<String> SCAN_BLOCKED = java.util.Set.of(
+            "DOUYU", "HUAJIAO", "HUOSHAN_APP", "INFOQ", "MIAOPAI", "MOMO", "PDD", "QQKD", "TIANYA");
 
     /** 平台中文名 → 编码（Python 扫码服务用中文名，Java 存编码） */
     private static final Map<String, String> NAME_TO_CODE = new HashMap<>() {{
         for (Map.Entry<String, String> e : PLATFORMS.entrySet()) put(e.getValue(), e.getKey());
     }};
+
+    /** 旧编码 → 标准编码。2026-10-10 统一成 55 个平台总表后，库里可能还留着旧编码
+     *  （实测有 1 条 TAOBAOLIVE，新码是 TAOBAO_LIVE），不映射会显示成 null 并让心跳失败。 */
+    private static final Map<String, String> CODE_ALIAS = Map.of(
+            "TAOBAOLIVE", "TAOBAO_LIVE",
+            "LISHIPIN", "PEARVIDEO",
+            "DOUYINSHOP", "DOUYIN_SHOP",
+            "KUAISHOUSHOP", "KS_SHOP",
+            "XHSSHOP", "XHS_SHOP",
+            "QQKANDIAN", "QQKD");
+
+    /** 任意写法（标准码 / 中文名 / 旧编码）→ 标准编码；认不出来就原样返回 */
+    private static String normCode(String input) {
+        if (input == null || input.isEmpty()) return input;
+        if (PLATFORMS.containsKey(input)) return input;
+        String byName = NAME_TO_CODE.get(input);
+        if (byName != null) return byName;
+        String byAlias = CODE_ALIAS.get(input.toUpperCase());
+        return byAlias != null ? byAlias : input;
+    }
 
     private final PlatformAccountRepository accountRepo;
 
@@ -318,7 +380,8 @@ public class MerchantPlatformAccountController {
     @GetMapping("/api/platform-accounts/scan-platforms")
     @ResponseBody
     public Map<String, Object> scanPlatforms() {
-        return Map.of("success", true, "platforms", new ArrayList<>(SCAN_SUPPORTED));
+        return Map.of("success", true, "platforms", new ArrayList<>(SCAN_SUPPORTED),
+                "blocked", new ArrayList<>(SCAN_BLOCKED));
     }
 
     /** 扫码状态轮询：waiting_scan/done/timeout/starting */
@@ -428,7 +491,7 @@ public class MerchantPlatformAccountController {
     @ResponseBody
     public Map<String, Object> submitSmsCode(@RequestBody Map<String, Object> body) {
         String input = body.get("platform") == null ? "" : body.get("platform").toString();
-        String code = PLATFORMS.containsKey(input) ? input : NAME_TO_CODE.get(input);
+        String code = normCode(input);
         String name = PLATFORMS.get(code);
         if (name == null) return Map.of("success", false, "message", "不支持的平台: " + input);
         String accountKey = normKey(body.get("accountKey"));
@@ -448,7 +511,7 @@ public class MerchantPlatformAccountController {
     @ResponseBody
     public Map<String, Object> resendSmsCode(@RequestBody Map<String, Object> body) {
         String input = body.get("platform") == null ? "" : body.get("platform").toString();
-        String code = PLATFORMS.containsKey(input) ? input : NAME_TO_CODE.get(input);
+        String code = normCode(input);
         String name = PLATFORMS.get(code);
         if (name == null) return Map.of("success", false, "message", "不支持的平台: " + input);
         String accountKey = normKey(body.get("accountKey"));
@@ -463,7 +526,7 @@ public class MerchantPlatformAccountController {
     public Map<String, Object> heartbeat(@RequestBody Map<String, Object> body) {
         String input = body.get("platform") == null ? "" : body.get("platform").toString();
         // Python 发布器传的是中文名，库里存编码；与 bind-scan 用同一套转换，否则心跳永远失败
-        String code = PLATFORMS.containsKey(input) ? input : NAME_TO_CODE.get(input);
+        String code = normCode(input);
         // 多账户：发布器心跳要指明是哪个账号（不同账号登录态各自保鲜）
         String accountKey = normKey(body.get("accountKey"));
         PlatformAccount a = findAccount(1L, code, accountKey);
@@ -504,7 +567,7 @@ public class MerchantPlatformAccountController {
         Map<String, Object> m = new HashMap<>();
         m.put("id", a.getId());
         m.put("platform", a.getPlatform());
-        m.put("platformName", PLATFORMS.getOrDefault(a.getPlatform(), a.getPlatform()));
+        m.put("platformName", PLATFORMS.getOrDefault(normCode(a.getPlatform()), a.getPlatform()));
         m.put("accountKey", keyOf(a));
         m.put("accountName", a.getAccountName());
         m.put("status", a.getStatus());

@@ -294,3 +294,23 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
        旧逻辑扫码 4 秒就抢跑点「接收短信验证码」，把扫码登录硬掰成短信登录，用户观感是"我明明扫了怎么又让我收短信"。
     ⑥ ★ **通用铁律**：`except: continue` / `except: pass` 会把"点了但没点中"伪装成"顺利执行"，是本项目
        仅次于"假成功"的第二大事故形态。关键交互的每一步要么成功、要么留下可判读的日志。
+
+40. **平台清单只准有一个数据源：改 `_platform_catalog.json` 再跑生成器，禁止手改四处（2026-10-10 立）**：
+    2026-10-10 盘点发现同一份平台清单在三处各写各的、数量对不上：绑定页 `PLATFORM_META` **39** /
+    后端 `PLATFORMS` + 分发页 `DS_PA_PLATFORMS` **29** / 脚本 `PLATFORM_PAGES` **57**（还带重复项）。
+    ① **唯一数据源 = `_platform_catalog.json`**（8 类 55 个，字段 code/name/icon/color，
+       code 必须大写字母+下划线、name 必须唯一——`NAME_TO_CODE` 依赖 name 唯一）。
+    ② **改清单的流程**：改 JSON → 跑 `_gen_platform_patch.py` → 生成器按锚点替换三处代码块
+       （后端 `PLATFORMS`/`SCAN_SUPPORTED`/`SCAN_BLOCKED`、绑定页 `PLATFORM_META`+`PLATFORM_CATS`、
+       分发页 `DS_PA_PLATFORMS`+`DS_PA_CATS`）→ 脚本侧 `PLATFORM_PAGES` 用 `_patch_platform_pages.py` 同步
+       → `node --check` 验两个模板 → 编译部署。**任何一处都不许手敲。**
+    ③ ★ **写跨文件批量改模板的脚本，第一步先归一行尾**：`platform-accounts.html` 是 **CRLF**，
+       另两个是 LF；不归一的话多行锚点里混着 `\r\n`，`assert` 全部匹配失败（本轮实踩）。
+       正确姿势：读入统一转 LF 处理 → 记住原行尾 → 写回按原行尾还原。
+    ④ **新增平台编码必须检查库里有没有历史旧码**：统一编码后，库里残留旧码（如 `TAOBAOLIVE`）
+       会让 `PLATFORMS.get()` 返回 null。**两条都要做**：加 `CODE_ALIAS`+`normCode()` 兜底，
+       **并且**把库里旧数据 UPDATE 成标准码——只做别名的话，前端 `DS_PA_BYPLAT` 按后端返回的
+       `platform` 建索引、模板按新码渲染，会出现"库里绑了、界面显示未绑定"的隐性 bug。
+    ⑤ **探测确认拿不到二维码的平台不许假装能绑**：放进 `SCAN_BLOCKED`（不放进 `SCAN_SUPPORTED`），
+       界面角标「无扫码入口」+ 点击直接说明原因。别让用户点了之后对着空白二维码框干等
+       （2026-10-10 探测：斗鱼/花椒/陌陌/天涯/InfoQ/抖音火山版/拼多多/QQ看点/秒拍 共 9 个）。
