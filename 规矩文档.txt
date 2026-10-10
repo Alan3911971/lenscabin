@@ -240,3 +240,22 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     ★ 铁律：凡是"凭 URL / 凭状态字段判断当前处于什么状态"的逻辑，都必须先有"页面正文可用"作前提；
       正文拿不到时一律当作"未知/未登录"，宁可多走一遍流程，也不能写假记录。
     ★ 同类教训（见第 34 条）：多账号索引漏列时，回调 500 而前端照样提示"已登录"——**假成功是这个项目最高频的事故形态**。
+
+37. **浏览器原生弹窗必须从 X 层关，且按键只能发给"本会话"的窗口（2026-10-10 用户要求"弹窗先处理掉再开始"）**：
+    扫码窗口里的 `Open xdg-open?`（平台登录页自动唤起 App 触发）会阻塞渲染、挡住二维码，必须在
+    ① `page.goto` 后 ② 等 15s 后 ③ 切扫码 tab 后抓码前 ④ 轮询刷码时（约 10s 一次）先清掉。
+    ① **以下四条路都已实测无效，别再试**：`--disable-features=ExternalProtocolDialog`（不存在该 feature）、
+       `page.keyboard.press('Escape')`（按键进网页，够不到浏览器 UI）、Chromium 策略 `URLBlocklist`
+       （Playwright 自带 Chromium **不读** `/etc/chromium/policies`）、`xdotool search --name 'xdg-open'`
+       （**它是 Chrome 自绘的 views 模态框，X 层没有独立 window**）。
+    ② **唯一有效**：`xdotool key --window <wid> Escape`，或截图 + OCR 读到 `xdg-open` 后点它的 Cancel
+       （窗口内坐标 + `xdotool getwindowgeometry --shell` 换算成屏幕坐标）。**只有 OCR 命中才动作**，
+       绝不能无条件发 Escape（本项目就吃过"点完发送后无条件 Esc 把填码流程关掉"的亏）。
+    ③ **★ 按键必须精确到本会话窗口**：同一个 Xvfb 上可能同时开着多个账号的扫码窗口，且窗口坐标常常完全重叠
+       （实测 15:20 `:55` 上快手 + 抖音两个真实会话都是 X=10,Y=10,1288x1031）。用
+       `xdotool search --name Chrome` 广播按键会**打到别人正在操作的窗口上**。
+       正确做法：`_my_window_ids(userdata_dir)` —— 遍历 `/proc/*/cmdline`，只认同时含 `chrome-linux64/chrome`
+       与**本会话 `--user-data-dir`** 的进程，再 `xdotool search --onlyvisible --pid <pid>` 取窗口；
+       **wins 为空就什么都不做**（宁可不清理，也不能误伤）。
+    ④ 排查副产品：`import -window <被遮挡的窗口>` 会得到近乎空白的图（几十~几百字节），
+       别把这种空白图当成"页面没渲染"或"弹窗"。
