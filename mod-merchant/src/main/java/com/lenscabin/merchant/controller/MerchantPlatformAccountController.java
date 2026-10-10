@@ -290,7 +290,11 @@ public class MerchantPlatformAccountController {
                     + " /tmp/scan_bind/done_" + slot + " /tmp/scan_bind/err_" + slot
                     + " /tmp/scan_bind/noqr_" + slot + " /tmp/scan_bind/qrv_" + slot
                     + " /tmp/scan_bind/prelog_" + slot + " /tmp/scan_bind/scanned_" + slot
-                    + " /tmp/scan_bind/bound_" + slot);
+                    + " /tmp/scan_bind/bound_" + slot
+                    // 2026-10-10 短信验证码：上一次残留的「等码」标记必须清掉，
+                    // 否则新一次扫码还没出码，前端就先弹出上一次的验证码框；残留的验证码文件同理。
+                    + " /tmp/scan_bind/sms_req_" + slot + " /tmp/scan_bind/sms_retry_" + slot
+                    + " /tmp/scan_bind/sms_code_" + slot + ".txt");
             new java.io.File(QR_DIR, "scan_" + slot + ".png").delete();
             ProcessBuilder pb = new ProcessBuilder("nohup", "python3",
                     "/opt/lenscabin-ai-publisher/scan_bind.py", name, accountKey)
@@ -356,6 +360,17 @@ public class MerchantPlatformAccountController {
                 m.put("alreadyLogged", true);    // 本来就登录着 → 前端显示"无需扫码"
             }
         }
+        /* ⭐ 2026-10-10 短信验证码闭环：
+           平台（抖音最常见）风控要求短信验证时，脚本会点「接收短信验证码」并写 sms_req_<slot>
+           （内容=页面上显示的手机号，如 188****8888，抠不到就是空串），同时把 state 置成 sms_required。
+           以前脚本点完就干等一个没人写的验证码文件，前端毫不知情，用户对着二维码等到超时。
+           现在后端把这个状态回传，前端据此弹出「填写验证码」窗口。 */
+        String smsReq = readMark("sms_req_" + slot);
+        if (smsReq != null && !"done".equals(state)) {
+            m.put("state", "sms_required");
+            m.put("smsRequired", true);
+            m.put("smsPhone", smsReq);   // "RETRY" 表示上一次填的码没通过，请重新输入
+        }
         // 库里是否真的写成功了（bind-scan 回调落库后由后端写标记）
         m.put("bound", "1".equals(readMark("bound_" + slot)));
         // 页面打开了但没找到二维码元素：如实说，别让用户对着空白/风景图猜
@@ -404,6 +419,42 @@ public class MerchantPlatformAccountController {
         writeMark("bound_" + slotOf(name, accountKey), "1");
         log.info("bind_scan ok {} key={} id={} name={}", name, accountKey, a.getId(), a.getAccountName());
         return Map.of("success", true, "accountKey", accountKey, "message", name + "账号扫码绑定成功");
+    }
+
+    /** 提交短信验证码：用户在扫码弹窗里填的码写进 /tmp/scan_bind/sms_code_<slot>.txt，
+     *  扫码脚本下一次轮询（3 秒内）就会读走、填进页面并点确认，完成风控登录。
+     *  2026-10-10 新增：以前这条链路根本不存在，脚本点完「接收短信验证码」后干等到超时。 */
+    @PostMapping("/api/platform-accounts/sms-code")
+    @ResponseBody
+    public Map<String, Object> submitSmsCode(@RequestBody Map<String, Object> body) {
+        String input = body.get("platform") == null ? "" : body.get("platform").toString();
+        String code = PLATFORMS.containsKey(input) ? input : NAME_TO_CODE.get(input);
+        String name = PLATFORMS.get(code);
+        if (name == null) return Map.of("success", false, "message", "不支持的平台: " + input);
+        String accountKey = normKey(body.get("accountKey"));
+        String sms = body.get("code") == null ? "" : body.get("code").toString().trim();
+        // 只保留数字：4~8 位（各平台长度不一），长度不对直接拒收，别把脏数据写进脚本要读的文件
+        String digits = sms.replaceAll("[^0-9]", "");
+        if (digits.length() < 4 || digits.length() > 8) {
+            return Map.of("success", false, "message", "验证码应为 4~8 位数字");
+        }
+        writeMark("sms_code_" + slotOf(name, accountKey) + ".txt", digits);
+        log.info("sms_code submitted {} key={} len={}", name, accountKey, digits.length());
+        return Map.of("success", true, "message", "验证码已提交，正在完成登录");
+    }
+
+    /** 重新发送验证码：写 sms_retry_<slot>，脚本消费后重置状态再点一次「接收短信验证码」 */
+    @PostMapping("/api/platform-accounts/sms-resend")
+    @ResponseBody
+    public Map<String, Object> resendSmsCode(@RequestBody Map<String, Object> body) {
+        String input = body.get("platform") == null ? "" : body.get("platform").toString();
+        String code = PLATFORMS.containsKey(input) ? input : NAME_TO_CODE.get(input);
+        String name = PLATFORMS.get(code);
+        if (name == null) return Map.of("success", false, "message", "不支持的平台: " + input);
+        String accountKey = normKey(body.get("accountKey"));
+        writeMark("sms_retry_" + slotOf(name, accountKey), "1");
+        log.info("sms_resend requested {} key={}", name, accountKey);
+        return Map.of("success", true, "message", "已请求重新发送验证码");
     }
 
     /** 心跳：发布流水线运行时调用，更新登录态保鲜时间（7天内有效） */

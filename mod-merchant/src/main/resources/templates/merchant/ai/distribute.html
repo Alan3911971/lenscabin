@@ -506,6 +506,9 @@ function dsScanBind(code, accountKey, accountName) {
 function dsShowScanModal(code, name, qrUrl, accountKey, accountName) {
     var old = document.getElementById('dsScanModal');
     if (old) old.remove();
+    // 每次重新开弹窗都要清掉上一次短信验证的痕迹，否则新扫码会直接弹出上次的验证码框
+    window._dsSmsShown = 0;
+    window._dsSmsSubmitAt = 0;
     var wrap = document.createElement('div');
     wrap.id = 'dsScanModal';
     wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:2000;display:flex;align-items:center;justify-content:center;';
@@ -515,6 +518,17 @@ function dsShowScanModal(code, name, qrUrl, accountKey, accountName) {
         + '<div style="margin-bottom:10px;"><div style="position:relative;width:240px;height:240px;margin:0 auto;border:1px solid #e4e4e7;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;">'
         + '<img id="dsScanImg" alt="二维码" style="width:240px;height:240px;object-fit:contain;display:none;">'
         + '<div id="dsScanPh" style="font-size:12px;color:#71717a;text-align:center;line-height:1.7;padding:0 18px;">二维码生成中…<br><span style="font-size:11px;color:#a1a1aa;">服务端正在打开登录页<br>通常需要 15~60 秒</span></div></div></div>'
+        /* 短信验证码窗口：平台（抖音最常见）风控要求短信验证时才由轮询显示出来。
+           2026-10-10 新增——以前脚本点完「接收短信验证码」后干等一个没人写的文件，
+           页面上也完全没有填码入口，用户只能眼睁睁等到超时。 */
+        + '<div id="dsSmsBox" style="display:none;margin:0 auto 10px;max-width:310px;padding:14px;border:1px solid #fcd34d;background:#fffbeb;border-radius:10px;text-align:left;">'
+        + '<div style="font-size:13px;font-weight:600;color:#b45309;margin-bottom:4px;">需要短信验证码</div>'
+        + '<div id="dsSmsTip" style="font-size:12px;color:#71717a;line-height:1.6;margin-bottom:10px;">服务端已点「接收短信验证码」，请把手机收到的验证码填在下面。</div>'
+        + '<input id="dsSmsInput" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="请输入验证码" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:18px;letter-spacing:4px;text-align:center;">'
+        + '<div style="display:flex;gap:8px;margin-top:10px;">'
+        + '<button id="dsSmsSubmit" class="btn btn-primary btn-sm" style="flex:1;" onclick="dsSubmitSmsCode(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">提交并登录</button>'
+        + '<button class="btn btn-sm" onclick="dsResendSmsCode(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">重新发送</button></div>'
+        + '<div id="dsSmsMsg" style="font-size:12px;margin-top:8px;color:#71717a;"></div></div>'
         + '<details style="text-align:left;margin-bottom:10px;"><summary style="cursor:pointer;font-size:12px;color:#2563eb;">二维码没出来？展开远程桌面直接操作服务端浏览器</summary>'
         + '<div style="margin-top:8px;height:520px;background:#000;border-radius:10px;overflow:hidden;">'
         + '<iframe src="/novnc/vnc.html?autoconnect=true&resize=remote&path=novnc/websockify" style="width:100%;height:100%;border:0;" allowfullscreen></iframe></div></details>'
@@ -532,6 +546,8 @@ function dsShowScanModal(code, name, qrUrl, accountKey, accountName) {
             if (ph && !ph.dataset.locked) ph.innerHTML = '二维码生成中…<br><span style="font-size:11px;color:#a1a1aa;">服务端正在打开登录页<br>通常需要 15~60 秒</span>';
         };
         img0.onload = function () {
+            // 已进入短信验证阶段：二维码此时已失效，别让 onload 把图又显示回来盖住填码提示
+            if (window._dsSmsShown) { img0.style.display = 'none'; return; }
             if (img0.naturalWidth > 0) {
                 img0.style.display = 'block';
                 var ph = document.getElementById('dsScanPh');
@@ -566,6 +582,11 @@ function dsPollScan(code, name, qrUrl, accountKey) {
                 dsScanPhase('<span style="color:#dc2626;">无法继续</span><br><span style="font-size:11px;color:#a1a1aa;line-height:1.7;">'
                     + dsEsc((d && d.message) || '') + '</span>', true);
                 showToast('扫码启动失败：' + ((d && d.message) || '未知原因'));
+            } else if (state === 'sms_required' || (d && d.smsRequired)) {
+                /* 平台风控要短信验证：弹出填码窗口，并且**不能停轮询**——
+                   用户提交后脚本还要几秒才填码、点确认、完成登录，停了就永远看不到成功提示。 */
+                dsShowSmsBox(d && d.smsPhone);
+                st.innerHTML = '<span style="color:#b45309;font-weight:600;">需要短信验证码，请在上方填写后提交</span>';
             } else if (state === 'done' && d && d.justScanned) {
                 /* 用户真的扫了码（脚本在轮询里检测到登录）→ 必须明确提示「绑定成功」。
                    2026-10-10 修复：以前 done 一律被当成「本来就登录着」，用户扫完码看到的却是
@@ -627,6 +648,81 @@ function dsPollScan(code, name, qrUrl, accountKey) {
             }
         });
     }, 3000);
+}
+/* ===== 短信验证码窗口（抖音等平台风控触发） =====
+ * 链路：脚本点「接收短信验证码」→ 写 sms_req_<slot> → 后端 scan-status 回传 smsRequired
+ *      → 这里弹窗收码 → 后端 /sms-code 写进脚本轮询的文件 → 脚本填码点确认 → 登录成功 */
+function dsShowSmsBox(phone) {
+    var box = document.getElementById('dsSmsBox');
+    if (!box) return;
+    box.style.display = '';
+    var tip = document.getElementById('dsSmsTip');
+    if (tip) {
+        if (phone && phone !== 'RETRY') {
+            tip.innerHTML = '验证码已发送至 <b>' + dsEsc(phone) + '</b>，请查收短信后填写。';
+        } else if (phone === 'RETRY') {
+            tip.innerHTML = '<span style="color:#b45309;">上一次填的验证码没通过（错误或已过期），请重新填写。</span>';
+        } else {
+            tip.innerHTML = '服务端已点「接收短信验证码」，请把手机收到的验证码填在下面。';
+        }
+    }
+    // 风控弹窗出现后二维码已经失效，别让用户继续对着一张死码
+    var img = document.getElementById('dsScanImg');
+    if (img) img.style.display = 'none';
+    var ph = document.getElementById('dsScanPh');
+    if (ph) {
+        ph.style.display = '';
+        ph.innerHTML = '<span style="color:#b45309;">已触发短信验证</span><br>'
+            + '<span style="font-size:11px;color:#a1a1aa;line-height:1.7;">请在下方填写验证码<br>二维码已暂停</span>';
+        ph.dataset.locked = '1';   // 锁住，避免被轮询/onerror 的"生成中"文案覆盖
+    }
+    if (!window._dsSmsShown) {
+        window._dsSmsShown = 1;
+        showToast('该账号需要短信验证，请在弹窗里填写验证码');
+    }
+    // 提交后 30 秒还没登录成功，基本就是码错了/过期了，放开按钮让用户再填一次
+    if (window._dsSmsSubmitAt && Date.now() - window._dsSmsSubmitAt > 30000) {
+        var btn = document.getElementById('dsSmsSubmit');
+        if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.textContent = '提交并登录'; }
+        var msg = document.getElementById('dsSmsMsg');
+        if (msg) msg.innerHTML = '<span style="color:#b45309;">验证码可能错误或已过期，请重新输入</span>';
+        window._dsSmsSubmitAt = 0;
+        var inp = document.getElementById('dsSmsInput');
+        if (inp) { inp.value = ''; inp.focus(); }
+    }
+}
+function dsSubmitSmsCode(code, accountKey) {
+    var inp = document.getElementById('dsSmsInput');
+    var v = inp ? (inp.value || '').trim() : '';
+    if (!v) { showToast('请先填写验证码'); if (inp) inp.focus(); return; }
+    var btn = document.getElementById('dsSmsSubmit');
+    if (btn) { btn.disabled = true; btn.style.opacity = '.6'; btn.textContent = '提交中…'; }
+    dsPaApi('POST', DS_PA_API + '/sms-code',
+        { platform: code, accountKey: accountKey || 'default', code: v }, function (d) {
+        var msg = document.getElementById('dsSmsMsg');
+        var b2 = document.getElementById('dsSmsSubmit');
+        if (d && d.success) {
+            window._dsSmsSubmitAt = Date.now();
+            if (msg) msg.innerHTML = '<span style="color:#16a34a;">✓ 已提交，正在完成登录…</span>';
+            showToast('验证码已提交，等待登录完成');
+        } else {
+            if (b2) { b2.disabled = false; b2.style.opacity = ''; b2.textContent = '提交并登录'; }
+            if (msg) msg.innerHTML = '<span style="color:#dc2626;">' + dsEsc((d && d.message) || '提交失败') + '</span>';
+        }
+    });
+}
+function dsResendSmsCode(code, accountKey) {
+    dsPaApi('POST', DS_PA_API + '/sms-resend',
+        { platform: code, accountKey: accountKey || 'default' }, function (d) {
+        var msg = document.getElementById('dsSmsMsg');
+        if (d && d.success) {
+            if (msg) msg.innerHTML = '<span style="color:#2563eb;">已请求重新发送，请留意新短信</span>';
+            showToast('已请求重新发送验证码');
+            window._dsSmsSubmitAt = 0;
+        } else {
+            if (msg) msg.innerHTML = '<span style="color:#dc2626;">' + dsEsc((d && d.message) || '重发失败') + '</span>';
+        }
+    });
 }
 function dsConfirmBind(code, accountKey) {
     var st = document.getElementById('dsScanState');
