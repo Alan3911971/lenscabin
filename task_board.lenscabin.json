@@ -2,7 +2,7 @@
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
   "updated_at": "2026-10-10T10:57:28+08:00",
   "hermes_wake": true,
-  "notes": "[2026-10-10 22:05 workbuddy-agent] LC-MEITUAN-PHONE-1010 已部署：美团改走「手机号登录模式」（前端弹窗收手机号 → 后端校验写 phone_<slot>.txt → 脚本填号点发送 → 用户回填验证码 → 点 #iloginBtn）。新增后端常量 PHONE_LOGIN（唯一数据源，前端通过 /scan-platforms 的 phoneLogin 读取，不写死）。★给其他会话：① scan_bind.py 是 CRLF，打补丁必须统一换行再匹配（已写进踩坑日志）；② 给脚本加平台分支要做成自包含块自己 return，别去包裹/缩进主流程；③ douyin_verify 虽叫 douyin 实为通用短信填码函数，但确认按钮列表不含美团「登录 / 注册」，美团必须自己点 #iloginBtn；④ 能否用手机号登录要逐平台实测——美团无滑块（可全自动），梨视频有滑块（只能走微信扫码）。★待用户用真手机号实跑验证短信登录闭环。另：LC-ORPHAN-CLEAN-1010 已备份并清理 2 条孤儿记录（45→43）。",
+  "notes": "[2026-10-10 23:45 workbuddy-agent] LC-HC11-1010 出码体检完成：11 个平台里修好 3 个（大众点评/企业微信/贴吧，仅改服务端脚本已生效）、确认 4 个无扫码登录（Soul/QQ空间/钉钉/简书，**待用户确认后加 SCAN_BLOCKED 置灰，需编译部署**）、陌陌是 App 下载码假阳性维持置灰、飞书有码但截图卡死留专项。\n★给其他会话：判定「有没有登录码」必须 cv2 解码 + 看 URL 语义（下载码不算）；qrv_ 标记文件内容是 ok/no，别只看文件存在性；体检前清空 /tmp/scan_bind 但保留 bound_/scanned_；体检要复制 scan_bind.py 到隔离目录跑，否则污染真实 profiles。\n★体检工具：/opt/lenscabin-ai-publisher/_healthcheck.py 可复跑。",
   "tasks": [
     {
       "id": "LC-SCAN-KS-1010",
@@ -522,6 +522,51 @@
       ],
       "notes": "用户 22:00 指令「备份后清掉」。备份 backup/lc_platform_account-FULL-20261010-2155.sql （全表）+ lc_platform_account-orphans2-20261010-2155.sql（仅 2 条），然后 DELETE FROM lc_platform_account WHERE platform IN ('DUODUO_VIDEO','HUOSHAN')，45→43 条、残留 0。删的是 id=11 HUOSHAN（火山引擎账号，status=ACTIVE 但 token 全 NULL，假绑定）和 id=26 DUODUO_VIDEO（多多视频号，status=UNBOUND）。",
       "waiting": []
+    },
+    {
+      "id": "LC-HC11-1010",
+      "title": "11 个平台出码体检：修好 3 个、确认 4 个无扫码登录、陌陌假阳性、飞书专项",
+      "bot": "workbuddy-agent",
+      "status": "done",
+      "progress": 100,
+      "depends_on": [],
+      "priority": "p1",
+      "tags": [
+        "平台清单",
+        "扫码绑定",
+        "体检"
+      ],
+      "notes": "2026-10-10 自查发起：静态审 36 个入口，挑 11 个「配官网首页」的做出码体检。\n★修好 3 个（仅改服务端 scan_bind.py，零编译，已上传生效，备份 backup/scan_bind.py.bak-20261010-2340-pre-hc3）：\n  大众点评 → www.dianping.com/login CROP(0.71,0.28,0.86,0.48)\n  企业微信 → work.weixin.qq.com/login CROP(0.40,0.23,0.60,0.53)\n  贴吧     → passport.baidu.com/v2/?login CROP(0.61,0.27,0.73,0.45)\n  复验三家 qrv=ok（企业微信 crop_qr decoded ok (768,810)、贴吧 (462,486)）。\n★确认无扫码登录 4 个（Soul/QQ空间/钉钉/简书）→ 建议加进 Java SCAN_BLOCKED 置灰，**需改 Java + 编译部署，等用户明确确认，尚未动**。\n★陌陌 = 假阳性：首页码是 immomo.com/download/qrcode（App 下载码），维持 BLOCKED 不动。\n★飞书 = 专项待处理：accounts.feishu.cn 有真码 {\"qrlogin\":{\"token\":...}}，但 locator/page screenshot 一律 Timeout（页面持续动画，等不到稳定帧），暂不可自动化。\n★体检工具留在服务端 /opt/lenscabin-ai-publisher/_healthcheck.py，可复跑。"
+    },
+    {
+      "id": "LC-BLOCK4-PENDING",
+      "title": "待用户确认：Soul/QQ空间/钉钉/简书 4 个无扫码登录平台加入 SCAN_BLOCKED 置灰",
+      "bot": "workbuddy-agent",
+      "status": "pending",
+      "progress": 0,
+      "depends_on": [],
+      "priority": "p2",
+      "tags": [
+        "平台清单",
+        "待用户确认",
+        "需部署"
+      ],
+      "notes": "体检确认这 4 个平台确实没有网页扫码登录（Soul 官网 404、QQ空间 goto 超时且无码、钉钉跳授权页无码、简书只有手机号/密码登录）。建议加入 MerchantPlatformAccountController.SCAN_BLOCKED，前端卡片置灰。\n**改 Java 必须编译部署，按规矩第 1 条需用户明确确认，当前未动任何 Java 代码。**\n改动点：SCAN_BLOCKED = Set.of(\"MOMO\") → 追加 \"SOUL\",\"QZONE\",\"DINGTALK\",\"JIANSHU\"（code 以 _platform_catalog.json 实际值为准）。"
+    },
+    {
+      "id": "LC-FEISHU-PENDING",
+      "title": "待处理：飞书有真码但截图机制卡死，需专项方案",
+      "bot": "workbuddy-agent",
+      "status": "pending",
+      "progress": 0,
+      "depends_on": [],
+      "priority": "p2",
+      "tags": [
+        "平台清单",
+        "扫码绑定",
+        "专项"
+      ],
+      "notes": "accounts.feishu.cn 确实有登录二维码（canvas 解码 = {\"qrlogin\":{\"token\":...}}），但 locator.screenshot 与 page.screenshot 全部 Timeout（30s/60s 都超，日志 waiting for fonts to load / 页面持续动画导致 playwright 等不到稳定帧）。\n可行方向：① 用 canvas.toDataURL() 直接从 DOM 取图，绕开截图；② screenshot 加 animations='disabled' 或 caret='initial'；③ 改用 CDP Page.captureScreenshot。\n当前未改任何代码。"
     }
   ]
 }
