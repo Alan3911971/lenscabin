@@ -95,6 +95,15 @@ public class MerchantPlatformAccountController {
             "MOMO"
         );
 
+    /** 2026-10-10 新增：手机号登录模式。这些平台的登录页根本没有二维码，只有「手机号 + 短信验证码」
+     *  （实测美团创作者开放平台 czz.meituan.com/new/login 无滑块风控，可全程自动化）。
+     *  流程：前端先弹手机号输入窗 → 后端校验后写 phone_<slot>.txt → 脚本读取、填号、点「发送验证码」
+     *  → 用户回填验证码 → 脚本提交完成登录。验证码环节复用扫码那套 sms_req / sms-code 契约。
+     *  唯一数据源：前端由 /scan-platforms 的 phoneLogin 字段决定谁走这个模式，不写死。 */
+    public static final java.util.Set<String> PHONE_LOGIN = java.util.Set.of(
+            "MEITUAN"
+        );
+
     /** 平台中文名 → 编码（Python 扫码服务用中文名，Java 存编码） */
     private static final Map<String, String> NAME_TO_CODE = new HashMap<>() {{
         for (Map.Entry<String, String> e : PLATFORMS.entrySet()) put(e.getValue(), e.getKey());
@@ -323,6 +332,21 @@ public class MerchantPlatformAccountController {
         String slot = slotOf(name, accountKey);
         String accountName = body.get("accountName") == null ? "" : body.get("accountName").toString().trim();
         if (!accountName.isEmpty()) PENDING_NAMES.put(slot, accountName);
+        /* 2026-10-10 手机号登录模式：前端先收手机号再启动脚本。
+           号码写进 phone_<slot>.txt 交给脚本（脚本是独立进程，只能靠文件传参）。 */
+        String phone = body.get("phone") == null ? "" : body.get("phone").toString().trim();
+        if (!phone.isEmpty()) {
+            if (!PHONE_LOGIN.contains(code)) {
+                return Map.of("success", false, "message", name + " 不支持手机号登录");
+            }
+            // 只认中国大陆 11 位手机号，别让脏数据进脚本
+            if (!phone.matches("1[3-9]\\d{9}")) {
+                return Map.of("success", false, "message", "请填写正确的 11 位手机号");
+            }
+            writeMark("phone_" + slot + ".txt", phone);
+            log.info("scan_start {} slot={} phone mode, phone={}****{}", name, slot,
+                    phone.substring(0, 3), phone.substring(7));
+        }
         try {
             // 清除旧状态与旧二维码，避免把上一次的残留图当成新码展示（曾显示过 20 天前的死码）
             // prelog_/scanned_/bound_ 是 2026-10-10 新增的「这次扫码到底发生了什么」标记，
@@ -335,7 +359,9 @@ public class MerchantPlatformAccountController {
                     // 2026-10-10 短信验证码：上一次残留的「等码」标记必须清掉，
                     // 否则新一次扫码还没出码，前端就先弹出上一次的验证码框；残留的验证码文件同理。
                     + " /tmp/scan_bind/sms_req_" + slot + " /tmp/scan_bind/sms_retry_" + slot
-                    + " /tmp/scan_bind/sms_code_" + slot + ".txt");
+                    + " /tmp/scan_bind/sms_code_" + slot + ".txt"
+                    // 2026-10-10 手机号登录：上一次填的手机号必须清掉，否则脚本会拿旧号码去发短信
+                    + " /tmp/scan_bind/phone_" + slot + ".txt");
             new java.io.File(QR_DIR, "scan_" + slot + ".png").delete();
             ProcessBuilder pb = new ProcessBuilder("nohup", "python3",
                     "/opt/lenscabin-ai-publisher/scan_bind.py", name, accountKey)
@@ -360,7 +386,9 @@ public class MerchantPlatformAccountController {
     @ResponseBody
     public Map<String, Object> scanPlatforms() {
         return Map.of("success", true, "platforms", new ArrayList<>(SCAN_SUPPORTED),
-                "blocked", new ArrayList<>(SCAN_BLOCKED));
+                "blocked", new ArrayList<>(SCAN_BLOCKED),
+                // 2026-10-10 手机号登录模式平台清单，前端据此决定先弹手机号窗还是直接扫码
+                "phoneLogin", new ArrayList<>(PHONE_LOGIN));
     }
 
     /** 扫码状态轮询：waiting_scan/done/timeout/starting */

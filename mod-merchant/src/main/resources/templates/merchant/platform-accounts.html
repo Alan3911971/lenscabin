@@ -380,17 +380,21 @@ function dsScanBind(code, accountKey, accountName) {
     if (!m) return;
     if (DS_DEMO) { showToast('预览模式：不会真的启动扫码'); return; }
     accountKey = accountKey || 'default';
+    /* 2026-10-10 手机号登录模式：美团创作者平台这类登录页根本没有二维码，
+       只有「手机号 + 短信验证码」。走独立弹窗先收手机号，再收验证码，不动扫码链路。 */
+    if (dsIsPhoneLogin(code)) { dsShowPhoneModal(code, m[1], accountKey, accountName || ''); return; }
     showToast('正在启动「' + m[1] + '」登录页…');
     var body = { platform: code, accountKey: accountKey };
     if (accountName) body.accountName = accountName;
     dsPaApi('POST', DS_PA_API + '/scan-start', body, function (d) {
         if (!d || d.success === false) { showToast((d && d.message) || '启动扫码失败'); return; }
-        dsShowScanModal(code, m[1], d.qrUrl, accountKey, accountName || '');
+        dsShowScanModal(code, m[1], d.qrUrl, accountKey, accountName || '', dsIsPhoneLogin(code));
     });
 }
-function dsShowScanModal(code, name, qrUrl, accountKey, accountName) {
+function dsShowScanModal(code, name, qrUrl, accountKey, accountName, phoneMode) {
     var old = document.getElementById('dsScanModal');
     if (old) old.remove();
+    window._dsPhoneMode = phoneMode ? 1 : 0;
     // 每次重新开弹窗都要清掉上一次短信验证的痕迹，否则新扫码会直接弹出上次的验证码框
     window._dsSmsShown = 0;
     window._dsSmsSubmitAt = 0;
@@ -398,9 +402,11 @@ function dsShowScanModal(code, name, qrUrl, accountKey, accountName) {
     wrap.id = 'dsScanModal';
     wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:2000;display:flex;align-items:center;justify-content:center;';
     wrap.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;width:1000px;max-width:96vw;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.2);max-height:96vh;overflow-y:auto;">'
-        + '<div style="font-size:15px;font-weight:600;margin-bottom:6px;">' + dsEsc(name) + (accountName ? ' · ' + dsEsc(accountName) : '') + ' 扫码绑定</div>'
-        + '<div style="font-size:12px;color:#71717a;margin-bottom:10px;">用手机「' + dsEsc(name) + '」App 扫描下方二维码，并在手机上点确认登录</div>'
-        + '<div style="margin-bottom:10px;"><div style="position:relative;width:240px;height:240px;margin:0 auto;border:1px solid #e4e4e7;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;">'
+        + '<div style="font-size:15px;font-weight:600;margin-bottom:6px;">' + dsEsc(name) + (accountName ? ' · ' + dsEsc(accountName) : '') + (phoneMode ? ' 手机号登录' : ' 扫码绑定') + '</div>'
+        + '<div style="font-size:12px;color:#71717a;margin-bottom:10px;">' + (phoneMode
+            ? '服务端浏览器正在用你填写的手机号登录，验证码会发到该手机号'
+            : '用手机「' + dsEsc(name) + '」App 扫描下方二维码，并在手机上点确认登录') + '</div>'
+        + '<div style="margin-bottom:10px;' + (phoneMode ? 'display:none;' : '') + '"><div style="position:relative;width:240px;height:240px;margin:0 auto;border:1px solid #e4e4e7;border-radius:10px;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;">'
         + '<img id="dsScanImg" alt="二维码" style="width:240px;height:240px;object-fit:contain;display:none;">'
         + '<div id="dsScanPh" style="font-size:12px;color:#71717a;text-align:center;line-height:1.7;padding:0 18px;">二维码生成中…<br><span style="font-size:11px;color:#a1a1aa;">服务端正在打开登录页<br>通常需要 15~60 秒</span></div></div></div>'
         /* 短信验证码窗口：平台（抖音最常见）风控要求短信验证时才由轮询显示出来。
@@ -422,7 +428,7 @@ function dsShowScanModal(code, name, qrUrl, accountKey, accountName) {
         + '<iframe src="/novnc/vnc.html?autoconnect=true&resize=remote&path=novnc/websockify" style="width:100%;height:100%;border:0;" allowfullscreen></iframe></div></details>'
         + '<div id="dsScanState" style="font-size:12px;color:#71717a;margin-bottom:10px;">已启动，等待扫码…</div>'
         + '<div style="display:flex;gap:8px;justify-content:center;">'
-        + '<button class="btn btn-primary btn-sm" onclick="dsConfirmBind(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">我已扫码完成</button>'
+        + (phoneMode ? '' : '<button class="btn btn-primary btn-sm" onclick="dsConfirmBind(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\')">我已扫码完成</button>')
         + '<button class="btn btn-sm" onclick="var m=document.getElementById(\'dsScanModal\');if(m)m.remove();">关闭</button></div></div>';
     document.body.appendChild(wrap);
     // 图片加载失败（文件还没生成 / 不存在）时保持占位，别让用户对着一个空白框猜
@@ -470,6 +476,12 @@ function dsPollScan(code, name, qrUrl, accountKey) {
                 dsScanPhase('<span style="color:#dc2626;">无法继续</span><br><span style="font-size:11px;color:#a1a1aa;line-height:1.7;">'
                     + dsEsc((d && d.message) || '') + '</span>', true);
                 showToast('扫码启动失败：' + ((d && d.message) || '未知原因'));
+            } else if (state === 'phone_required') {
+                /* 手机号登录模式：服务端浏览器已打开登录页，正在填手机号 / 点「发送验证码」。
+                   这期间根本没有二维码，不能显示「二维码生成中」骗用户干等。 */
+                st.textContent = '正在登录页填写手机号并发送验证码…';
+                dsScanPhase('<span style="color:#2563eb;">等待服务端操作</span><br>'
+                    + '<span style="font-size:11px;color:#a1a1aa;line-height:1.7;">已打开 ' + dsEsc(name) + ' 登录页<br>短信发出后这里会弹出验证码输入框</span>');
             } else if (state === 'sms_required' || (d && d.smsRequired)) {
                 /* 平台风控要短信验证：弹出填码窗口，并且**不能停轮询**——
                    用户提交后脚本还要几秒才填码、点确认、完成登录，停了就永远看不到成功提示。 */
@@ -541,6 +553,73 @@ function dsPollScan(code, name, qrUrl, accountKey) {
  * 链路：抖音风控弹窗出现 → 脚本写 sms_req_<slot>（页面已有验证码输入框时**不点任何发送按钮**）
  *      → 后端 scan-status 回传 smsRequired
  *      → 这里弹窗收码 → 后端 /sms-code 写进脚本轮询的文件 → 脚本填码点确认 → 登录成功 */
+/* ===== 手机号登录模式（美团等无二维码平台）=====
+ * 2026-10-10：美团创作者开放平台（czz.meituan.com/new/login）登录页只有「手机号 + 短信验证码」，
+ *   压根没有二维码 —— 原来的扫码弹窗在那儿只能显示「没找到二维码」，用户束手无策。
+ * 独立流程：后台填手机号 → 服务端浏览器点「发送验证码」→ 用户在后台回填验证码 → 完成登录。
+ * 验证码环节完全复用扫码那套 sms_req / sms-code 契约，不另起炉灶。
+ * 哪些平台走这个模式由后端 /scan-platforms 的 phoneLogin 决定（唯一数据源，前端不写死）。 */
+var DS_PA_PHONE_LOGIN = [];
+function dsIsPhoneLogin(code) { return DS_PA_PHONE_LOGIN.indexOf(code) >= 0; }
+function dsLoadScanMeta() {
+    dsPaApi('GET', DS_PA_API + '/scan-platforms', null, function (d) {
+        if (!d) return;
+        DS_PA_PHONE_LOGIN = d.phoneLogin || [];
+    });
+}
+/* 后台填的手机号是 11 位明文，展示时打码，别把完整号码摊在提示里 */
+function dsMaskPhone(p) {
+    p = (p || '').trim();
+    return (/^1[3-9]\d{9}$/.test(p)) ? (p.slice(0, 3) + '****' + p.slice(7)) : p;
+}
+/* 步骤一：收手机号。与扫码弹窗完全独立（独立 DOM id dsPhoneModal），互不影响 */
+function dsShowPhoneModal(code, name, accountKey, accountName) {
+    var old = document.getElementById('dsPhoneModal');
+    if (old) old.remove();
+    var wrap = document.createElement('div');
+    wrap.id = 'dsPhoneModal';
+    wrap.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:2050;display:flex;align-items:center;justify-content:center;';
+    wrap.innerHTML = '<div style="background:#fff;border-radius:14px;padding:20px;width:420px;max-width:94vw;box-shadow:0 8px 30px rgba(0,0,0,.2);">'
+        + '<div style="font-size:15px;font-weight:600;margin-bottom:4px;">' + dsEsc(name) + ' · 手机号登录</div>'
+        + '<div style="font-size:12px;color:#71717a;margin-bottom:14px;line-height:1.7;">该平台登录页没有二维码，需要用手机号接收短信验证码。<br>填好后，服务端浏览器会自动完成登录并保存登录态。</div>'
+        + '<input id="dsPhoneInput" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="请输入手机号" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:16px;letter-spacing:1px;text-align:center;margin-bottom:10px;" onkeydown="if(event.key===\'Enter\'){dsPhoneSend(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\',\'' + dsEsc(accountName || '') + '\');}">'
+        + '<div id="dsPhoneMsg" style="font-size:12px;color:#71717a;margin-bottom:12px;"></div>'
+        + '<div style="display:flex;gap:8px;justify-content:flex-end;">'
+        + '<button class="btn btn-sm" onclick="var m=document.getElementById(\'dsPhoneModal\');if(m)m.remove();">取消</button>'
+        + '<button id="dsPhoneSendBtn" class="btn btn-primary btn-sm" onclick="dsPhoneSend(\'' + code + '\',\'' + dsEsc(accountKey || 'default') + '\',\'' + dsEsc(accountName || '') + '\')">发送验证码</button></div></div>';
+    document.body.appendChild(wrap);
+    setTimeout(function () { var i = document.getElementById('dsPhoneInput'); if (i) i.focus(); }, 50);
+}
+/* 步骤二：把手机号交给后端启动脚本（后端会校验格式并写给脚本读的 phone_<slot>.txt） */
+function dsPhoneSend(code, accountKey, accountName) {
+    var inp = document.getElementById('dsPhoneInput');
+    var v = inp ? (inp.value || '').trim().replace(/\D/g, '') : '';
+    if (!/^1[3-9]\d{9}$/.test(v)) {
+        var msg = document.getElementById('dsPhoneMsg');
+        if (msg) msg.innerHTML = '<span style="color:#dc2626;">请填写正确的 11 位手机号</span>';
+        if (inp) inp.focus();
+        return;
+    }
+    var btn = document.getElementById('dsPhoneSendBtn');
+    if (btn) { btn.disabled = true; btn.style.opacity = '.6'; btn.textContent = '发送中…'; }
+    var m = dsPaMeta(code);
+    var body = { platform: code, accountKey: accountKey || 'default', phone: v };
+    if (accountName) body.accountName = accountName;
+    dsPaApi('POST', DS_PA_API + '/scan-start', body, function (d) {
+        var b2 = document.getElementById('dsPhoneSendBtn');
+        if (!d || d.success === false) {
+            if (b2) { b2.disabled = false; b2.style.opacity = ''; b2.textContent = '发送验证码'; }
+            var mg = document.getElementById('dsPhoneMsg');
+            if (mg) mg.innerHTML = '<span style="color:#dc2626;">' + dsEsc((d && d.message) || '启动失败') + '</span>';
+            return;
+        }
+        var mdl = document.getElementById('dsPhoneModal');
+        if (mdl) mdl.remove();
+        dsShowScanModal(code, m ? m[1] : code, d.qrUrl, accountKey || 'default', accountName || '', true);
+    });
+}
+dsLoadScanMeta();
+
 function dsShowSmsBox(phone) {
     var box = document.getElementById('dsSmsBox');
     if (!box) return;
@@ -548,7 +627,7 @@ function dsShowSmsBox(phone) {
     var tip = document.getElementById('dsSmsTip');
     if (tip) {
         if (phone && phone !== 'RETRY') {
-            tip.innerHTML = '验证码已发到 <b>' + dsEsc(phone) + '</b>，查看短信后直接填写即可。';
+            tip.innerHTML = '验证码已发到 <b>' + dsEsc(dsMaskPhone(phone)) + '</b>，查看短信后直接填写即可。';
         } else if (phone === 'RETRY') {
             tip.innerHTML = '<span style="color:#b45309;">上一次填的验证码没通过（错误或已过期），请重新填写。</span>';
         } else {

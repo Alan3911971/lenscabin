@@ -2,7 +2,7 @@
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
   "updated_at": "2026-10-10T10:57:28+08:00",
   "hermes_wake": true,
-  "notes": "[2026-10-10 21:45 workbuddy-agent] LC-DEL19-1010 **已部署上线**（pid 3297436，21:42:36 Started，无新增 ERROR，两页模板已删关键词全 0、清单各 36 条）。编译锁已释放。★给其他会话：改平台清单是 **6 处**同步——总表 + Java + 绑定页(DS_PA_PLATFORMS 与死代码 PLATFORM_META) + 分发页(DS_PA_PLATFORMS 与 DS_GROUPS) + 服务端 scan_bind.py；DS_GROUPS 是独立的「可发布平台能力清单」（含海外平台），被第 253 行引用，漏改会在界面上残留已删平台；「企鹅号」(QIEHAO 图文) ≠ 「企鹅」(直播)，别误删。★校验口径：unzip -p jar 内模板 + grep -a（不带 -a 对 BOM+CRLF 模板恒返回 0）。★未决：库里 DUODUO_VIDEO(id=26)、HUOSHAN 两条孤儿记录留着未删，等用户定。",
+  "notes": "[2026-10-10 22:05 workbuddy-agent] LC-MEITUAN-PHONE-1010 已部署：美团改走「手机号登录模式」（前端弹窗收手机号 → 后端校验写 phone_<slot>.txt → 脚本填号点发送 → 用户回填验证码 → 点 #iloginBtn）。新增后端常量 PHONE_LOGIN（唯一数据源，前端通过 /scan-platforms 的 phoneLogin 读取，不写死）。★给其他会话：① scan_bind.py 是 CRLF，打补丁必须统一换行再匹配（已写进踩坑日志）；② 给脚本加平台分支要做成自包含块自己 return，别去包裹/缩进主流程；③ douyin_verify 虽叫 douyin 实为通用短信填码函数，但确认按钮列表不含美团「登录 / 注册」，美团必须自己点 #iloginBtn；④ 能否用手机号登录要逐平台实测——美团无滑块（可全自动），梨视频有滑块（只能走微信扫码）。★待用户用真手机号实跑验证短信登录闭环。另：LC-ORPHAN-CLEAN-1010 已备份并清理 2 条孤儿记录（45→43）。",
   "tasks": [
     {
       "id": "LC-SCAN-KS-1010",
@@ -489,6 +489,39 @@
       "waiting": [
         "库里 2 条孤儿记录是否清理"
       ]
+    },
+    {
+      "id": "LC-MEITUAN-PHONE-1010",
+      "title": "美团手机号登录模式：前端弹窗 + 后端传参 + 脚本自包含分支",
+      "bot": "workbuddy-agent",
+      "status": "done",
+      "progress": 100,
+      "depends_on": [],
+      "priority": "p0",
+      "tags": [
+        "平台绑定",
+        "手机号登录",
+        "美团"
+      ],
+      "notes": "美团创作者开放平台 czz.meituan.com/new/login 没有二维码，只有手机号+短信验证码，扫码流程必然 no_qr。2026-10-10 22:05 完成三处改造并部署：① 前端（绑定页+分发页）新增 DS_PA_PHONE_LOGIN/dsIsPhoneLogin/dsShowPhoneModal/dsPhoneSend/dsMaskPhone，dsShowScanModal 加 phoneMode，手机号模式隐藏二维码框与「我已扫码完成」，轮询新增 phone_required 状态；② 后端新增 PHONE_LOGIN=Set.of(\"MEITUAN\")，scan-start 收 phone 参数（校验 1[3-9]\\d{9}、写 phone_<slot>.txt），scan-platforms 多返回 phoneLogin；③ 服务端 scan_bind.py 插入自包含美团分支（1147→1342 行）：等 phone 文件→填号→勾 #inputChecked→点 #sendCodeBtnText→写 sms_req→等 sms_code→填码→点 #iloginBtn→判定（最多 3 轮）。契约复用抖音短信那套 phone_/sms_req_/sms_code_ 文件。实测该页无滑块风控。★未验证环节：真手机号收到短信后能否成功登录（需用户用自己号码实跑一次）。",
+      "waiting": [
+        "用户用真手机号实跑一次验证短信登录闭环"
+      ]
+    },
+    {
+      "id": "LC-ORPHAN-CLEAN-1010",
+      "title": "清理已删平台的 2 条孤儿账号记录（备份后删除）",
+      "bot": "workbuddy-agent",
+      "status": "done",
+      "progress": 100,
+      "depends_on": [],
+      "priority": "p2",
+      "tags": [
+        "数据库",
+        "孤儿数据"
+      ],
+      "notes": "用户 22:00 指令「备份后清掉」。备份 backup/lc_platform_account-FULL-20261010-2155.sql （全表）+ lc_platform_account-orphans2-20261010-2155.sql（仅 2 条），然后 DELETE FROM lc_platform_account WHERE platform IN ('DUODUO_VIDEO','HUOSHAN')，45→43 条、残留 0。删的是 id=11 HUOSHAN（火山引擎账号，status=ACTIVE 但 token 全 NULL，假绑定）和 id=26 DUODUO_VIDEO（多多视频号，status=UNBOUND）。",
+      "waiting": []
     }
   ]
 }
