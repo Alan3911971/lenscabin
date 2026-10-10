@@ -314,3 +314,19 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     ⑤ **探测确认拿不到二维码的平台不许假装能绑**：放进 `SCAN_BLOCKED`（不放进 `SCAN_SUPPORTED`），
        界面角标「无扫码入口」+ 点击直接说明原因。别让用户点了之后对着空白二维码框干等
        （2026-10-10 探测：斗鱼/花椒/陌陌/天涯/InfoQ/抖音火山版/拼多多/QQ看点/秒拍 共 9 个）。
+
+41. **跨页面复用代码要"整块抽取"，不许手抄；抽取区间必须动态定位（2026-10-10 立）**：
+    2026-10-10 把绑定页的账号模块换成分发页那套，`_patch_bind_page.py` 从 `ai/distribute.html`
+    按函数边界整块抽取后注入。**手抄两份必然走样**（这次原绑定页就是因为自己写了一份，
+    才出现"同平台多账号只保留最后一个""弹窗没有短信填码入口"两个缺陷）。
+    ① **抽取区间用动态定位**：`line_of('下一个函数名') - 1`。
+       ★ 手写行号**连错两次**——第一次多带了 `loadPublishTasks` 的开头、第二次漏掉 `dsPaDemo` 的结尾 `}`，
+       都是靠 `node --check` 报 `Unexpected end of input` 才发现的。
+    ② **抽完先数 `{` 与 `}` 是否相等**（差 1 就是截断了），再跑 `node --check`。
+    ③ 移植后必须处理"两页不一致的地方"：容器 id（本例 `platGrid`→`platformGrid`）、
+       布局模式（分类头用 `grid-column:1/-1`，**bootstrap 的 `row` 里不生效，容器必须改 grid**）、
+       依赖的 CSS class（`.tag` / `.platform-card` / `.p-icon` / `.link` 要一并补）。
+    ④ ★ **备份文件不要放在 `src/main/resources/templates/` 下**——会被原样打进 jar。
+       本次两个 `.bak-*` 混进了生产 jar，已统一移到项目根 `_backups/`。
+    ⑤ ★ **`unzip -p jar 模板 | grep -c '关键字'` 对带 BOM + CRLF 的模板会返回 0**（被当二进制），
+       别据此误判"新代码没打进 jar"。用 **`grep -a -c`**。
