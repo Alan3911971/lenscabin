@@ -273,3 +273,24 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
        `cv2.QRCodeDetector().detectAndDecode` 逐个数出"能解码"，比在真机上反复改配置重跑快一个数量级。
     ④ 改完必须**真实跑一次会话**验收（本例 `clicked scan tab: 扫码登录` → `QR_READY` → 解码出 `qr.kuaishou.com/l/...`），
        并把测试会话的 profile / 标记 / 二维码 / 库记录全部清理干净。
+
+39. **Playwright 点击"抖音这类 React 自绘 UI"的按钮，别信 `button:has-text()`；关键交互失败必须落日志（2026-10-10 实锤）**：
+    用户报「输入了验证码，界面一直卡着」。`抖音__amv22rggo293` 日志显示 `got sms code len=6` →
+    `sms code submitted`，但页面毫无变化。**决定性证据：全天 5 次填码，无一次出现 `sms confirm clicked via ...`**
+    —— 验证码只被"填"进框、从未"提交"。
+    ① **根因**：抖音登录组件（creator.douyin.com）的按钮是 `<DIV class="g77P7XoZ">`，**不是 `<button>`**。
+       无头实测：`page.locator('button:has-text("登录")').count() == 0`；`page.locator('text="登录"').count() == 1`。
+       旧候选列表里 `button:has-text("验证")` 匹配 0；`text=登录`（**无引号＝子串匹配**）命中的是背景页
+       「验证码登录」tab，被遮罩层挡住 → `click(timeout=4000)` 抛异常 → **被 `except: continue` 静默吞掉**。
+    ② **正确点法（三保险，顺序执行）**：`button:has-text("验证")` → **`text="验证"`（带引号＝精确匹配，能命中 DIV）**
+       → **DOM 兜底**：`document.querySelectorAll('button,div,span,a,li')` 中取
+       `offsetParent!==null && (innerText||'').trim()==='验证'` 的最后一个，直接 `el.click()`（不挑标签名，绕过遮罩）。
+    ③ **填码必须回填校验**：不要用 `ins[0]` 盲兜底（页面没有「请输入验证码」placeholder 时会把码填进手机号框）。
+       回填 `t.value` 并打日志 `sms code filled target/ok/val/ph`。
+    ④ **点了失败不许当成功**：未点中时**不置 `code_filled`**，保留 sms_file 每 3 秒重试，并打
+       `sms confirm NOT clicked, will retry`；点击后读页面反馈，命中"验证码错误/已过期"打 `sms code rejected by page`。
+       重填判定不能只认 `'身份验证'/'安全验证'`——抖音实际弹窗标题是「**接收短信验证码**」，旧条件**永远命中不了**（＝卡死无人管）。
+    ⑤ **扫码后先给手机确认留 20 秒**（`vgate_<slot>` 时间戳）：抖音先要「在手机上进行确认」，手机点一下即登录。
+       旧逻辑扫码 4 秒就抢跑点「接收短信验证码」，把扫码登录硬掰成短信登录，用户观感是"我明明扫了怎么又让我收短信"。
+    ⑥ ★ **通用铁律**：`except: continue` / `except: pass` 会把"点了但没点中"伪装成"顺利执行"，是本项目
+       仅次于"假成功"的第二大事故形态。关键交互的每一步要么成功、要么留下可判读的日志。
