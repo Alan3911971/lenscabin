@@ -1,8 +1,8 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-10T07:40:00+08:00",
+  "updated_at": "2026-10-10T08:12:00+08:00",
   "hermes_wake": true,
-  "notes": "【编译锁 2026-10-10 07:36 释放 workbuddy(codex-d1)】LC-AI-DIST48-1010 完成（两次部署，均有用户授权）。★重要经验：Thymeleaf 模板里的内联 JS 只要出现 [[ 就会被当表达式内联解析（默认开启），本次导致分发页渲染输出截断、整块 JS 不执行、页面卡「加载中…」；本地 node --check 完全拦不住，必须 curl 拉服务端响应看是否被截断。修法：script 一律加 th:inline=\"none\"，并避免 [[ 连写。另：模板内联 JS 改动后，部署完必须真实打开页面看（服务 active + 日志无错 ≠ 页面能用）。",
+  "notes": "【编译锁 2026-10-10 08:08 释放 workbuddy(codex-d1)】LC-SCAN-QR-1010 完成（第三次部署，用户授权）。★本次两条铁律：① 凡「返回资源 URL」的接口，必须在返回前确认资源真存在，否则就是谎报（scan-start 返回 success+qrUrl 但文件没生成；与 10-08 publish 谎报 PUBLISHED 同源）；② 判「已登录」必须有正向证据，绝不能用「没有登录特征就当已登录」的反向排除法——scan_bind.py 的 is_logged_in 因此把拼多多首页误判为已登录，往库里写了一条假绑定（id=26，已解绑）。另：curl 请求中文名图片路径返回 400 是假线索（curl 不自动编码，浏览器会），判断图片能否显示必须用浏览器。上一条经验（Thymeleaf 内联 [[ 吞 JS）仍然有效。",
   "tasks": [
     {
       "id": "LC-DU-001",
@@ -238,8 +238,26 @@
       "desc": "分发页平台网格改一排3个 + 真实logo + 切个人账号体系（扫码绑定）；流水线占位按钮收尾（三点菜单真动作、选题阶段拦截）+ 多账号发布选择弹窗；后端支持一平台多账号 + heartbeat 中文名修复",
       "started_at": "2026-10-10T06:45:00+08:00",
       "finished_at": "2026-10-10T07:40:00+08:00",
-      "result": "已部署（两次，均用户授权）：① 06:58 jar 8a5c83d2…/97,697,440B（备份 bak-20261010-0655-dist48）；② 07:28 jar 6f6696bc…/97,697,460B（备份 bak-20261010-0722-dist48v1）。两次类清单 197vs197 零丢失、生产基线核对无人插队、active/ERROR 0。第一次部署后真实演示发现分发页 JS 被 Thymeleaf [[ 内联吞掉（页面卡加载中）→ 已修并第二次部署。真实演示（规矩30，CDP有头Chrome）：39 卡片 / 24 图标全加载成功 / 23 账号登录态过期 / 16 未绑定，真实鼠标点「绑定账号」弹扫码窗，台账 21 条真实数据（17已发布/4失败）。git 0946c04 双推 GitHub+NAS 一致。遗留：scan-start 谎报成功（二维码文件未生成）。",
+      "result": "已部署（两次，均用户授权）：① 06:58 jar 8a5c83d2…/97,697,440B（备份 bak-20261010-0655-dist48）；② 07:28 jar 6f6696bc…/97,697,460B（备份 bak-20261010-0722-dist48v1）。两次类清单 197vs197 零丢失、生产基线核对无人插队、active/ERROR 0。第一次部署后真实演示发现分发页 JS 被 Thymeleaf [[ 内联吞掉（页面卡加载中）→ 已修并第二次部署。真实演示（规矩30，CDP有头Chrome）：39 卡片 / 24 图标全加载成功 / 23 账号登录态过期 / 16 未绑定，真实鼠标点「绑定账号」弹扫码窗，台账 21 条真实数据（17已发布/4失败）。git 0946c04 双推 GitHub+NAS 一致。",
       "waiting": []
+    },
+    {
+      "id": "LC-SCAN-QR-1010",
+      "title": "扫码二维码空白修复：接口不再谎报 + 平台清单 39→29 + 弹窗四态",
+      "status": "done",
+      "worker": "workbuddy(codex-d1)",
+      "priority": "P1",
+      "modules": [
+        "mod-merchant",
+        "lenscabin-ai-publisher"
+      ],
+      "desc": "用户问「扫码二维码为什么没有显示出来」。查清四条根因：① 后端39平台 vs scan_bind.py 平台表交集仅26，13个平台脚本取不到登录页直接退出；② 已登录分支不截图 → 前端显示20天前残留旧码；③ 出图要 goto(45s)+sleep(15)，弹窗立刻请求；④ scanStart 谎报成功。",
+      "started_at": "2026-10-10T07:45:00+08:00",
+      "finished_at": "2026-10-10T08:12:00+08:00",
+      "result": "已部署 08:02（jar ce0b8415…/97,698,688B，备份 bak-20261010-0756-scanfix，类清单 197vs197 零丢失，active/ERROR 0/启动10.9s）。后端：PLATFORMS 39→29（撤下10个无独立创作者登录页的）、新增 SCAN_SUPPORTED 白名单、scanStart 先校验（QQZONE/XHSSHOP 实测返回 success:false）、scanStatus 加 qrReady/alreadyLogged/err 识别、新增 scan-platforms 接口。前端：弹窗四态 + img onload/onerror 兜底 + 仅 qrReady 才加载图。脚本：补拼多多/唯品会/喜马拉雅、已登录与成功分支删旧二维码、修 browser.close→ctx.close，备份 scan_bind.py.bak-20261010-0800。真实演示：29 卡片、available 返回 missing 6 个、点抖音显示占位后提示已登录（不再显示旧码）。git 0307960 双推一致。★新发现：is_logged_in 反向排除法把拼多多首页误判已登录 → 写入假绑定 id=26（已用 unbind 解绑，status=UNBOUND）。",
+      "waiting": [
+        "第二轮待授权：修 is_logged_in 为正向证据判定；复核拼多多/唯品会/喜马拉雅登录页（要配真登录页而非首页，出不了二维码就撤下）"
+      ]
     }
   ]
 }
