@@ -372,6 +372,7 @@ AUTOMATION_BLOCK = START + COMMON_CSS + COMMON_TAIL + r"""
 
   function apply(D) {
     FB = 0;
+    window.__aiAuto = D;
     findTables();
     if (TASK_TBODY) {
       if (!D.tasks || !D.tasks.length) { fb(); TASK_TBODY.title = '暂无真实自动化任务，显示原版演示数据'; }
@@ -384,7 +385,9 @@ AUTOMATION_BLOCK = START + COMMON_CSS + COMMON_TAIL + r"""
             + '<td>' + esc(t.freq) + '</td><td>' + esc(t.keywords) + '</td><td>' + esc(t.contentType) + '</td>'
             + '<td><span class="tag ' + (run ? 'tag-green' : 'tag-gray') + '">' + (run ? '运行中' : '已暂停') + '</span></td>'
             + '<td>' + esc(t.lastRun) + '</td>'
-            + '<td><span class="link" onclick="aiTaskStatus(' + t.id + ',\'' + (run ? 'pause' : 'resume') + '\')">'
+            + '<td><span class="link" onclick="aiTaskRun(' + t.id + ')" '
+            + 'title="真实调用 AI 跑一次：只生成第 1 步选题，不出视频、不发布，后续需到内容生产流水线页人工审核">立即执行</span> · '
+            + '<span class="link" onclick="aiTaskStatus(' + t.id + ',\'' + (run ? 'pause' : 'resume') + '\')">'
             + (run ? '暂停' : '启用') + '</span> · '
             + '<span class="link danger" onclick="aiTaskDelete(' + t.id + ')">删除</span></td></tr>';
         }).join('');
@@ -419,6 +422,28 @@ AUTOMATION_BLOCK = START + COMMON_CSS + COMMON_TAIL + r"""
     }
   }
 
+  /* 「立即执行一次」：真实调用 AI 生成第 1 步选题（产生少量 token 费用，不出视频、不发布） */
+  window.aiTaskRun = function (id) {
+    var name = '', list = (window.__aiAuto && window.__aiAuto.tasks) || [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) name = list[i].name;
+    if (!confirm('立即执行一次「' + name + '」？\n\n'
+      + '· 会真实调用 AI 生成第 1 步选题，产生少量 token 费用\n'
+      + '· 不会自动生成视频、不会自动发布\n'
+      + '· 生成后请到「内容生产流水线」页人工审核再继续')) return;
+    toast('正在真实执行，约 10~60 秒，请稍候…');
+    fetch('/merchant/api/ai/automation/run', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: 'id=' + encodeURIComponent(id)
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j && j.success) {
+        toast((j.message || '执行完成') + (j.preview ? '\n选题预览：' + j.preview : ''));
+        setTimeout(function () { location.reload(); }, 2500);
+      } else {
+        toast('执行失败：' + ((j && j.error) || '未知错误'));
+      }
+    }).catch(function (e) { toast('网络异常：' + e); });
+  };
   window.aiTaskStatus = function (id, action) {
     post('/merchant/api/ai/automation/status', { id: id, action: action },
       action === 'pause' ? '任务已暂停' : '任务已启用');
