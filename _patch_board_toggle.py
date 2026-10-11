@@ -6,9 +6,10 @@
 
 真实数据不再写死快照，改为 fetch('/merchant/api/board/stats') 取后端实时值；
 取数失败会明确告警并回退演示数据（防止把演示数据误当真数据）。
-真实模式下：
-  · 有真实数据来源的区块（趋势图 / 门店排行 / 订单明细）→ 填真实值
-  · 其余所有 .panel → 统一盖「暂无数据（生产库无记录）」，绝不编数字
+真实模式下（2026-10-11 用户定版）：
+  · 有真实数据的区块（KPI / 排行 / 表格 / 图表）→ 填真实值
+  · 暂时没有真实数据来源的模块 → **原样保留原版演示数据**（用户明确要求，不做遮罩、不置「—」）
+    并在切换按钮角标上显示回落项数量「真实数据 · N 项为示例」，保证知情不误判
   · 趋势图的「今日/近7日/近30日」切换被锁（真实口径固定近 14 天），避免点回假数据
 """
 import io
@@ -29,7 +30,8 @@ BLOCK = START + r"""
      演示模式 = 原版渲染结果（写死的示例数据，仅用于给客户演示）
      真实模式 = 后端 /merchant/api/board/stats 实时取数
      维度 = 单门店大屏(/merchant/stores/{id}/fullscreen)自动只取该门店；商家大屏取全厂汇总
-     无数据来源的模块照实显示「暂无数据」（不隐藏面板、不编数字）
+     无真实数据来源的模块 = 原样保留原版演示数据（用户定版 2026-10-11）
+        · 并在切换按钮角标显示回落数量「真实数据 · N 项为示例」，保证知情、不误判
      取数失败 = 角标红字告警 + 打开演示水印（防止把演示数据误当真数据）
      ============================================================ -->
 <style>
@@ -71,6 +73,9 @@ BLOCK = START + r"""
   var sm = location.pathname.match(/\/stores\/(\d+)\/fullscreen/);
   var STORE_ID = sm ? sm[1] : null;
   var apiUrl = API + (STORE_ID ? ('?storeId=' + STORE_ID) : '');
+  /* 回落计数：真实模式下「没有真实数据来源」的模块数量（这些模块沿用原版演示数据） */
+  var FB = 0;
+  function fb() { FB++; }
 
   function noDataLi() { return '<li class="rank-empty">暂无数据（生产库无记录）</li>'; }
 
@@ -82,8 +87,9 @@ BLOCK = START + r"""
   };
   function renderRankEl(el, d, id) {
     if (!d || !d.length) {
-      var t = EMPTY_TEXT[id];
-      el.innerHTML = t ? '<li class="rank-empty">' + t + '</li>' : noDataLi();
+      /* 用户定版：没有真实数据来源 → 原样保留原版演示数据（不清空、不遮罩） */
+      fb();
+      el.title = '该模块暂无真实数据来源，当前显示的是原版演示数据';
       return;
     }
     el.innerHTML = d.map(function (x, i) {
@@ -198,8 +204,9 @@ BLOCK = START + r"""
       function (x) { return x.innerText.trim(); }) : [];
     var n = ths.length || 5;
     if (!rows || !rows.length) {
-      el.innerHTML = '<tr><td colspan="' + n + '" style="text-align:center;padding:18px;'
-        + 'color:#71717a;font-size:12px">暂无记录（当前 0 条，业务数据产生后自动显示）</td></tr>';
+      /* 用户定版：没有真实数据来源 → 原样保留原版演示数据行（不清空、不遮罩） */
+      fb();
+      el.title = '该表暂无真实数据来源，当前显示的是原版演示数据';
       return 'empty';
     }
     el.innerHTML = rows.map(function (row) {
@@ -220,7 +227,8 @@ BLOCK = START + r"""
   }
 
   function applyReal(D) {
-    /* KPI 卡：有真实值的填真值；没有真实值的必须置「—」，绝不允许残留示例数字 */
+    FB = 0;   /* 每轮重新统计（echarts 异步初始化会重试多轮） */
+    /* KPI 卡：有真实值的填真值；没有真实值的保留原版演示数据（用户定版） */
     Array.prototype.forEach.call(document.querySelectorAll('.kpi-card'), function (card) {
       var lab = card.querySelector('.kpi-label');
       if (!lab) return;
@@ -228,13 +236,8 @@ BLOCK = START + r"""
       var val = card.querySelector('.kpi-value');
       var sub = card.querySelector('.kpi-sub');
       if (!rv) {
-        if (val) {
-          var u0 = val.querySelector('.unit');
-          val.innerHTML = '—' + (u0 ? u0.outerHTML : '');
-        }
-        if (sub) sub.textContent = '暂无数据来源';
-        card.style.opacity = '.5';
-        card.title = '该指标暂无真实数据来源，未使用示例数字';
+        fb();
+        card.title = '该指标暂无真实数据来源，当前显示的是原版演示数据';
         return;
       }
       if (val) {
@@ -258,8 +261,10 @@ BLOCK = START + r"""
       var t = title.innerText.trim();
       if (t.indexOf('库存预警') === 0) {
         var n = (D.ranks && D.ranks.stockAlert) ? D.ranks.stockAlert.length : 0;
-        tag.textContent = n > 0 ? (n + ' 款低于安全库存') : '无低库存';
-        tag.className = 'tag ' + (n > 0 ? 'tag-red' : 'tag-green');
+        if (n > 0) {          /* 无真实低库存数据时保留原版标签，避免出现「无低库存」配演示列表的矛盾 */
+          tag.textContent = n + ' 款低于安全库存';
+          tag.className = 'tag tag-red';
+        }
       } else if (t.indexOf('退款监控') === 0 && D.kpi && D.kpi['退款率']) {
         tag.textContent = '退款率 ' + D.kpi['退款率'][0];
       }
@@ -274,12 +279,20 @@ BLOCK = START + r"""
       Object.keys(D.charts).forEach(function (id) {
         var ok = setChart(id, D.charts[id]);
         if (ok === false) pending.push(id);                 // 实例还没起来 → 下一轮再试
-        else if (ok === 'empty' || ok === 'stale') maskChart(id);   // 换不进去就照实标暂无数据
+        else if (ok === 'empty' || ok === 'stale') {
+          /* 无真实数据 / 替换失败 → 保留原版演示图形（用户定版），只记数 */
+          fb();
+          var ce = document.getElementById(id);
+          if (ce) ce.title = '该图暂无真实数据来源，当前显示的是原版演示数据';
+        }
       });
     }
-    /* 页面上存在、但后端确实没有数据来源的图表 → 照实标注「暂无数据」（不拆面板） */
+    /* 页面上存在、但后端确实没有数据来源的图表 → 原样保留原版演示数据（用户定版） */
     Array.prototype.forEach.call(document.querySelectorAll('[id^="chart"]'), function (el) {
-      if (!D.charts || !D.charts[el.id]) maskChart(el.id);
+      if (!D.charts || !D.charts[el.id]) {
+        fb();
+        el.title = '该图暂无真实数据来源，当前显示的是原版演示数据';
+      }
     });
     return pending;
   }
@@ -311,11 +324,24 @@ BLOCK = START + r"""
       flash('真实数据固定「近 14 天」');
     }, true);
   }
+  /* 真实模式角标：有回落模块时明示「部分为示例」，避免把演示数字当真数据（悬停看明细） */
+  function flagReal() {
+    var f = document.getElementById('boardModeFlag');
+    if (!f) return;
+    f.className = 'real';
+    if (FB > 0) {
+      f.textContent = '真实数据（部分为示例）';
+      f.title = '本页 ' + FB + ' 个模块暂无真实数据来源，沿用原版演示数据；其余均为后端实时数据';
+    } else {
+      f.textContent = '真实数据';
+      f.title = '全部模块均为后端实时数据';
+    }
+  }
   function syncUI() {
     var btn = document.getElementById('boardModeBtn');
     if (btn) btn.textContent = (mode === 'real') ? '切到演示数据' : '切回真实数据';
     if (mode === 'demo') { setFlag('demo', '演示数据（非真实）'); setWatermark(true); }
-    else { setFlag('real', '真实数据'); setWatermark(false); }
+    else { flagReal(); setWatermark(false); }
   }
 
   var btnEl = document.getElementById('boardModeBtn');
@@ -336,10 +362,11 @@ BLOCK = START + r"""
       tries++;
       if (D) {
         var pending = applyReal(D);
-        if (!pending || pending.length === 0) return;
+        if (!pending || pending.length === 0) { flagReal(); return; }
         if (tries >= 8) {
-          /* 重试到上限仍拿不到实例 → 一律遮罩，绝不放任示例数据留在页面上 */
-          pending.forEach(maskChart);
+          /* 重试到上限仍拿不到 echarts 实例 → 这些图沿用原版演示数据（用户定版），明示计数 */
+          pending.forEach(function (id) { fb(); });
+          flagReal();
           return;
         }
       }

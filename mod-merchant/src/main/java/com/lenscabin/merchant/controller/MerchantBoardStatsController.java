@@ -268,19 +268,19 @@ public class MerchantBoardStatsController {
             charts.put("chartStoreCompare", chartStoreCompare);
 
             Map<String, Object> chartChannel = pie("订单来源分布",
-                    jdbc.queryForList("SELECT IFNULL(NULLIF(order_source,''),'未知') AS n, COUNT(*) AS v "
+                    jdbc.queryForList("SELECT " + zh("order_source") + " AS n, COUNT(*) AS v "
                             + "FROM lc_spectacle_order" + orderW + " GROUP BY n ORDER BY v DESC"));
             charts.put("chartChannel", chartChannel);
             charts.put("chartOrderChannel", chartChannel);
 
             // 该图标题是「按金额占比」→ 传金额（万元），与图上的「万」单位一致
             charts.put("chartOrderType", pie("订单类型分布",
-                    jdbc.queryForList("SELECT IFNULL(NULLIF(order_type,''),'普通订单') AS n, "
+                    jdbc.queryForList("SELECT " + zh("order_type") + " AS n, "
                             + "ROUND(IFNULL(SUM(total_amount),0)/10000,2) AS v FROM lc_spectacle_order"
                             + orderW + " GROUP BY n ORDER BY v DESC")));
 
             charts.put("chartIncomeType", pie("订单类型金额",
-                    jdbc.queryForList("SELECT IFNULL(NULLIF(order_type,''),'普通订单') AS n, "
+                    jdbc.queryForList("SELECT " + zh("order_type") + " AS n, "
                             + "ROUND(IFNULL(SUM(total_amount),0),2) AS v FROM lc_spectacle_order" + orderW
                             + " GROUP BY n ORDER BY v DESC")));
 
@@ -426,7 +426,7 @@ public class MerchantBoardStatsController {
             // ---------- 表格 ----------
             List<Map<String, Object>> ods = jdbc.queryForList(
                     "SELECT o.order_no, o.status, o.total_amount, o.created_at, "
-                            + "IFNULL(NULLIF(o.order_type,''),'NORMAL') AS ot, IFNULL(NULLIF(o.order_source,''),'-') AS os, "
+                            + zh("o.order_type") + " AS ot, " + zh("o.order_source") + " AS os, "
                             + "IFNULL(s.store_name,'-') AS sn, IFNULL(NULLIF(o.staff_name,''),'-') AS sf "
                             + "FROM lc_spectacle_order o LEFT JOIN lc_store s ON s.id = o.store_id"
                             + (single ? " WHERE o.store_id = " + targetStore : " WHERE o.store_id IN (" + allIds + ")")
@@ -662,6 +662,21 @@ public class MerchantBoardStatsController {
 
     private String str(Object o) {
         return o == null ? "" : String.valueOf(o);
+    }
+
+    /**
+     * 库内枚举 → 中文展示名（SQL 内联 CASE，兼容 MySQL 5.7；GROUP BY 用别名，故 select 与 group 天然一致）。
+     * 覆盖订单类型 / 渠道 / 来源三类枚举：NORMAL / WALK_IN / GUIDE / ONLINE / AGENT / STORE。
+     */
+    private String zh(String col) {
+        return "CASE " + col
+                + " WHEN 'NORMAL' THEN '普通订单'"
+                + " WHEN 'WALK_IN' THEN '到店散客'"
+                + " WHEN 'GUIDE' THEN '导购开单'"
+                + " WHEN 'ONLINE' THEN '线上订单'"
+                + " WHEN 'AGENT' THEN '智能体'"
+                + " WHEN 'STORE' THEN '门店订单'"
+                + " ELSE IFNULL(NULLIF(" + col + ",''),'其他') END";
     }
 
     private double num(Object o) {
