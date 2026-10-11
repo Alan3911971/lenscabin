@@ -405,3 +405,18 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     ★ 必须「**读当前生产 jar → 只替换 1 个条目 → 输出**」：这样天然保留其他会话刚部署的内容；
       若拿本地旧 jar 当基座，就会把人家的部署冲掉。
     ★ **同时也要改本地源码并提交**，否则别人下次编译会把这行覆盖回去（jar 补丁是应急，源码才是根本）。
+
+48. **排查"平台/生产故障"前，先确认复现环境与生产一致（headless vs 有头）（2026-10-11 飞书实锤）**：
+    任务板挂了近一天的 `LC-FEISHU-PENDING`「飞书有真码但截图机制卡死」，复查发现**纯属环境差异**：
+    ① 同一页面同一时刻，`headless=True` 下 Playwright `page.screenshot`（普通 / `animations='disabled'`）
+       **两种都 Timeout 20s**，Call log 停在 `waiting for font`；而 `headless=False`（= 生产 `DISPLAY=:55` 同款）
+       **0.1s 就成功**并解出真码。生产 `scan_bind.py` 用的是 `headless=False`，所以飞书**一直能出码**。
+    ② → **判定"某平台扫码坏了 / 生产有故障"之前，先问一句：我这次的复现模式，跟生产是同一套吗？**
+       （headless/有头、DISPLAY 号、UA、viewport、profile 是否隔离）。用隔离体检脚本跑 headless 得出的结论，
+       不能直接当成生产结论写进任务板——这条 pending 就是这样被误导了一整天。
+    ③ **取图三级兜底**：`page.screenshot()` → `animations='disabled'`+clip → **CDP `Page.captureScreenshot`
+       （`fromSurface=False`）**。CDP 直接向渲染器要帧，不受 "waiting for font" 约束（两模式均 0.1~0.2s）。
+       `canvas.toDataURL()` **不可靠**（飞书实测拿到 3.2KB 却 raw/白底合成都解不出）——别在 canvas 上绕。
+    ④ **演示"扫码出码"必须点「＋ 新增账号」**：绑定页上「重新扫码」对**已登录**账号会被 `alreadyLogged`
+       静默跳过（不出码是正确行为，不是 bug）。曾因此白等 108 秒并差点又误判一次。
+       新增账号流程 = 点「＋ 新增账号」→ 填备注名 → 点「生成二维码」→ 12s 出真码。
