@@ -44,6 +44,15 @@
 - mod-merchant 是 fat jar，模板会遮蔽 mod-ai-agent 的同名模板：改 AI 页面必须改 mod-merchant 版本。
 - 全项目 clean 编译会挂，**只编 `-pl mod-merchant -am`**（`-am` 会带上 mod-common / mod-ai-agent 的新代码）。
 - 验证新接口是否上线：解包 `BOOT-INF/lib/mod-ai-agent-*.jar` 后 `strings` 类文件查方法名；curl 探针会被登录过滤器统一 302，**不能用来判断映射是否存在**。
+- **本机 JDK（2026-10-11 实锤）**：能用的只有 `D:\devtools\jdk`（Temurin 17.0.20.1，完整）。PATH 里排在前面的
+  `C:/tools/jdk-17.0.12+7` **缺 `lib/modules`**，任何 `java`/`javac` 调用都报 `Failed setting boot class path`，
+  且**退出码 0、无 stderr** —— 会把"根本没跑起来"伪装成"检查通过"。编译固定用：
+  `PATH="/d/devtools/jdk/bin:$PATH" JAVA_HOME="D:\\devtools\\jdk" /c/tools/apache-maven-3.9.5/bin/mvn -Pprod -DskipTests -pl mod-merchant -am package`
+- **SSH / SCP 到生产（2026-10-11 实锤）**：必须带
+  `-o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa -o KexAlgorithms=+diffie-hellman-group1-sha1`
+  （否则报 `Connection reset by peer`，**看起来像认证失败，实为算法协商失败**）；
+  **`scp` 走 SFTP 通道在老服务端不可用**，改用 stdin 管道：`ssh ... "cat > /tmp/x" < 本地文件`，
+  多文件合并成一次连接：`tar czf - -C _up . | ssh ... "tar xzf - -C /tmp"`；SSH 会间歇性 banner 超时，失败隔 30~45s 重试、尽量合并连接。
 
 ## ⚠️ 并发会话冲突（2026-10-08 实际踩到）
 - **有另一个 Agent 会话（git 提交者 `Hermes`）在同时改同一批页面**，会在你部署后接着部署（12:38/12:46/12:56 三次启动都不是我做的）。改 `pipeline.html` 前**必须先拉生产当前版本做基线**：
@@ -65,3 +74,16 @@
 - **蚁小二错误信息在 stderr**：`extractYxerError` 必须支持"再抠一层"（error.message 本身可能是一坨 JSON）+ 附 `details`，否则落库是 500 字 JSON 没法看。
 - **纯 curl 跑通姿势**（比浏览器稳，可复用）：`curl -c lc.txt -X POST -d "username=admin&password=XXX" http://127.0.0.1:18090/merchant/login`（302 成功，无 CSRF）→ 打 `/merchant/api/ai/pipeline/*`。Git Bash 的 `/tmp` 对 Windows python 不可见，脚本里用相对路径。
 - 本地无 bcrypt 时用 managed venv：`C:\Users\Administrator\.workbuddy\binaries\python\envs\default\Scripts\python.exe`（已装 bcrypt）。
+
+## 关键表名（易记错，2026-10-11 实测更正）
+- **内容生产流水线表 = `lc_ai_content_pipeline`**（`lc_content_pipeline` **不存在**，报 1146）。字段：task_id/status/current_step/mode/title/step1_output…；
+  「立即执行」产出落这里，status=REVIEW + current_step=1 + mode=STEP_REVIEW，可在流水线页继续人工审核。
+- 自动化任务与执行历史共用 `lc_agent_task`：定义行 status ∈ SCHEDULED/PAUSED/RUNNING，执行行 status ∈ COMPLETED/FAILED
+  且 title 前缀 `[立即执行]`、triggered_by=manual-run。SQL **不按门店过滤**（任何门店都能看到全部行）。
+- AI 配置在 `lc_saas_config`，键：`ai.api_key` / `ai.api_url`（ark 火山）、`ai.omniroute.*`、`ai.video.*`（doubao-seedance）、`ai.brand.*`、`ai.enabled.products`。改配置前先 `SELECT config_key FROM lc_saas_config WHERE config_key LIKE 'ai.%'`，**别自造键**。
+
+## 真跑事实（2026-10-11 20:27，用户授权过的一次）
+- 自动化页点「立即执行」→ 22 秒返回，真实调用火山 ark 大模型生成第 1 步选题，产出流水线号 `CP819056A7`。
+- ⚠️ 执行历史「结果」列目前显示 **「消耗 0 tokens」**：`tokens_used` 恒写 0（未接真实 token 统计），
+  形同假数据。应改为显示**耗时**（`output_content` 已有「耗时 Xs」）。**待用户点头再改**。
+- 演示数据行：`lc_agent_task` id=1（title 含「演示数据，可删除」）+ id=2（真跑执行记录）。用户可自行在页面删除。

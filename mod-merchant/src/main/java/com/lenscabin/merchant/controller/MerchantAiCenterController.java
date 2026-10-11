@@ -4,6 +4,7 @@ import com.lenscabin.merchant.service.AgentTaskRunService;
 import com.lenscabin.merchant.service.AgentTaskScheduler;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
@@ -46,6 +47,9 @@ public class MerchantAiCenterController {
         this.runner = runner;
         this.schedulerProvider = schedulerProvider;
     }
+
+    /** 新增成员时给初始密码用（与 MerchantStaffController 保持同一算法，避免两套加密并存） */
+    private static final BCryptPasswordEncoder PWD = new BCryptPasswordEncoder();
 
     private static final DecimalFormat MONEY = new DecimalFormat("#,##0.00");
     private static final SimpleDateFormat FT = new SimpleDateFormat("yyyy-MM-dd HH:mm");
@@ -480,6 +484,247 @@ public class MerchantAiCenterController {
             return m;
         }
         return s.status();
+    }
+
+    /* ============================ 成员管理页 ============================ */
+
+    /**
+     * 成员管理：成员列表（lc_store_staff）+ 微信绑定列表（lc_staff_wx_binding）。
+     * 此前 ai/member.html 的表格是写死的「张运营/李内容/王验光师」，按钮全是 showToast('…（演示数据）')。
+     * 本接口按门店返回真实员工，并把解绑 / 停用 / 新增 / 编辑做成真实写入。
+     */
+    @GetMapping("/member")
+    public Map<String, Object> member() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        try {
+            Long factoryId = requireLogin(r);
+            if (factoryId == null) return r;
+            Long storeId = resolveStoreId();
+
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT s.id, s.username, IFNULL(s.real_name,'') AS rn, IFNULL(s.phone,'') AS ph, "
+                            + "IFNULL(s.role,'') AS role, IFNULL(s.status,'') AS st, s.created_at, "
+                            + "b.openid AS openid, IFNULL(b.status,'') AS bst, b.bind_at "
+                            + "FROM lc_store_staff s "
+                            + "LEFT JOIN lc_staff_wx_binding b ON b.staff_id = s.id AND b.status = 'ACTIVE' "
+                            + "WHERE s.store_id = ? ORDER BY s.id", storeId);
+
+            List<Object> members = new ArrayList<>();
+            int active = 0, bound = 0;
+            for (Map<String, Object> m : rows) {
+                String st = str(m.get("st"));
+                if ("ACTIVE".equalsIgnoreCase(st)) active++;
+                String openid = str(m.get("openid"));
+                boolean wx = !openid.isEmpty() && "ACTIVE".equalsIgnoreCase(str(m.get("bst")));
+                if (wx) bound++;
+                Map<String, Object> x = new LinkedHashMap<>();
+                x.put("id", m.get("id"));
+                x.put("name", str(m.get("rn")).isEmpty() ? str(m.get("username")) : str(m.get("rn")));
+                x.put("username", str(m.get("username")));
+                x.put("desc", zhRole(str(m.get("role"))));
+                x.put("phone", maskPhone(str(m.get("ph"))));
+                x.put("role", zhRole(str(m.get("role"))));
+                x.put("roleCode", str(m.get("role")));
+                x.put("status", "ACTIVE".equalsIgnoreCase(st) ? "正常" : ("DISABLED".equalsIgnoreCase(st) ? "已停用" : st));
+                x.put("active", "ACTIVE".equalsIgnoreCase(st));
+                x.put("wxBound", wx);
+                x.put("openid", openid.isEmpty() ? "" : (openid.length() > 12 ? openid.substring(0, 12) + "…" : openid));
+                x.put("joined", m.get("created_at") == null ? "—" : ft(m.get("created_at")));
+                members.add(x);
+            }
+
+            // 微信绑定明细（含历史记录，便于看到「谁解绑过」）
+            List<Object> binds = new ArrayList<>();
+            for (Map<String, Object> m : jdbc.queryForList(
+                    "SELECT b.id, b.staff_id, b.openid, IFNULL(b.status,'') AS bst, b.bind_at, b.unbind_at, "
+                            + "IFNULL(s.real_name,'') AS rn, IFNULL(s.phone,'') AS ph "
+                            + "FROM lc_staff_wx_binding b LEFT JOIN lc_store_staff s ON s.id = b.staff_id "
+                            + "WHERE b.store_id = ? ORDER BY b.id DESC LIMIT 100", storeId)) {
+                Map<String, Object> x = new LinkedHashMap<>();
+                x.put("id", m.get("id"));
+                x.put("staffId", m.get("staff_id"));
+                x.put("name", str(m.get("rn")).isEmpty() ? ("员工#" + str(m.get("staff_id"))) : str(m.get("rn")));
+                x.put("phone", maskPhone(str(m.get("ph"))));
+                String oid = str(m.get("openid"));
+                x.put("openid", oid.length() > 12 ? oid.substring(0, 12) + "…" : oid);
+                x.put("status", "ACTIVE".equalsIgnoreCase(str(m.get("bst"))) ? "已绑定" : "已解绑");
+                x.put("on", "ACTIVE".equalsIgnoreCase(str(m.get("bst"))));
+                x.put("bindAt", m.get("bind_at") == null ? "—" : ft(m.get("bind_at")));
+                binds.add(x);
+            }
+
+            Map<String, Object> stats = new LinkedHashMap<>();
+            stats.put("total", rows.size());
+            stats.put("active", active);
+            stats.put("bound", bound);
+
+            r.put("storeId", storeId);
+            r.put("members", members);
+            r.put("bindings", binds);
+            r.put("stats", stats);
+            r.put("roles", realRoles());
+            r.put("success", true);
+            r.put("generatedAt", FT.format(new Date()));
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", "成员数据读取失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /** 新增成员（无 id）或编辑成员（有 id：改姓名/手机号/角色） */
+    @PostMapping("/member/save")
+    public Map<String, Object> memberSave(@RequestParam Map<String, String> f) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        try {
+            Long factoryId = requireLogin(r);
+            if (factoryId == null) return r;
+            Long storeId = resolveStoreId();
+            String id = str(f.get("id"));
+            String realName = cut(str(f.get("realName")), 50);
+            String phone = cut(str(f.get("phone")), 20);
+            String role = cut(str(f.get("role")), 20);
+            if (role.isEmpty()) role = "GUIDE";
+
+            if (id.isEmpty()) {
+                String username = cut(str(f.get("username")), 50);
+                if (username.isEmpty()) username = phone;
+                if (username.isEmpty()) {
+                    r.put("success", false);
+                    r.put("error", "请填写手机号或登录账号");
+                    return r;
+                }
+                List<Long> dup = jdbc.queryForList(
+                        "SELECT id FROM lc_store_staff WHERE store_id=? AND username=? LIMIT 1", Long.class, storeId, username);
+                if (!dup.isEmpty()) {
+                    r.put("success", false);
+                    r.put("error", "登录账号「" + username + "」已存在");
+                    return r;
+                }
+                String pwd = str(f.get("password"));
+                if (pwd.isEmpty()) pwd = "123456";
+                jdbc.update("INSERT INTO lc_store_staff (username, password, real_name, phone, role, status, store_id, "
+                                + "must_change_password, created_at, updated_at) VALUES (?,?,?,?,?,'ACTIVE',?,1,NOW(),NOW())",
+                        username, PWD.encode(pwd), realName, phone, role, storeId);
+                r.put("message", "成员已添加，初始密码：" + pwd + "（已设为首次登录必须修改）");
+                r.put("initPassword", pwd);
+            } else {
+                int n = jdbc.update("UPDATE lc_store_staff SET real_name=?, phone=?, role=?, updated_at=NOW() "
+                        + "WHERE id=? AND store_id=?", realName, phone, role, Long.valueOf(id), storeId);
+                if (n == 0) {
+                    r.put("success", false);
+                    r.put("error", "未找到该成员或不属于当前门店");
+                    return r;
+                }
+                r.put("message", "成员资料已保存");
+            }
+            r.put("success", true);
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", "保存失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /** 停用 / 启用成员（软操作：不删行，可随时恢复——删人会连带丢失历史归属） */
+    @PostMapping("/member/status")
+    public Map<String, Object> memberStatus(@RequestParam("id") Long id,
+                                            @RequestParam("enable") boolean enable) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        try {
+            Long factoryId = requireLogin(r);
+            if (factoryId == null) return r;
+            Long storeId = resolveStoreId();
+            int n = jdbc.update("UPDATE lc_store_staff SET status=?, updated_at=NOW() WHERE id=? AND store_id=?",
+                    enable ? "ACTIVE" : "DISABLED", id, storeId);
+            if (n == 0) {
+                r.put("success", false);
+                r.put("error", "未找到该成员或不属于当前门店");
+                return r;
+            }
+            r.put("success", true);
+            r.put("message", enable ? "成员已启用" : "成员已停用（记录保留，可随时重新启用）");
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", "操作失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /** 解除微信绑定（软解绑：保留绑定历史，不删行） */
+    @PostMapping("/member/wx/unbind")
+    public Map<String, Object> wxUnbind(@RequestParam("id") Long id) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        try {
+            Long factoryId = requireLogin(r);
+            if (factoryId == null) return r;
+            Long storeId = resolveStoreId();
+            int n = jdbc.update("UPDATE lc_staff_wx_binding SET status='UNBOUND', unbind_at=NOW() "
+                    + "WHERE id=? AND store_id=? AND status='ACTIVE'", id, storeId);
+            if (n == 0) {
+                r.put("success", false);
+                r.put("error", "未找到该绑定记录（可能已解绑）");
+                return r;
+            }
+            r.put("success", true);
+            r.put("message", "已解除微信绑定");
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", "解绑失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /** 当前门店：会话门店优先，回落该厂商第一个门店 */
+    private Long resolveStoreId() {
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        if (storeId != null) return storeId;
+        Long fid = MerchantSessionUtils.currentFactoryId();
+        if (fid != null) {
+            List<Long> s = jdbc.queryForList("SELECT id FROM lc_store WHERE factory_id=? ORDER BY id LIMIT 1", Long.class, fid);
+            if (!s.isEmpty()) return s.get(0);
+        }
+        List<Long> s = jdbc.queryForList("SELECT id FROM lc_store ORDER BY id LIMIT 1", Long.class);
+        return s.isEmpty() ? 0L : s.get(0);
+    }
+
+    /** 角色英文枚举 → 中文（枚举取自 lc_store_staff 真实取值，不臆造） */
+    private String zhRole(String c) {
+        if (c == null || c.isEmpty()) return "未设置";
+        switch (c.toUpperCase()) {
+            case "MANAGER": return "店长";
+            case "STORE_ADMIN": return "门店管理员";
+            case "GUIDE": return "导购";
+            case "OPTICIAN": return "验光师";
+            case "ADMIN": return "管理员";
+            case "OWNER": return "创建人";
+            default: return c;
+        }
+    }
+
+    /** 真实角色枚举（供前端展示，避免沿用页面写死的「创建人/管理员/编辑/访客」误导） */
+    private List<Object> realRoles() {
+        List<Object> list = new ArrayList<>();
+        try {
+            for (Map<String, Object> m : jdbc.queryForList(
+                    "SELECT role, COUNT(*) c FROM lc_store_staff GROUP BY role ORDER BY c DESC")) {
+                Map<String, Object> x = new LinkedHashMap<>();
+                x.put("code", str(m.get("role")));
+                x.put("name", zhRole(str(m.get("role"))));
+                x.put("count", m.get("c"));
+                list.add(x);
+            }
+        } catch (Exception ignore) {
+        }
+        return list;
+    }
+
+    /** 手机号脱敏：138****1234（后台列表不展示完整号码） */
+    private String maskPhone(String p) {
+        if (p == null || p.isEmpty()) return "—";
+        String v = p.trim();
+        if (v.length() < 7) return v;
+        return v.substring(0, 3) + "****" + v.substring(v.length() - 4);
     }
 
     /* ============================ 工具 ============================ */

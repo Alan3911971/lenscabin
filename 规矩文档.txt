@@ -509,3 +509,33 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     跑一次脚本就会把模板**按脚本版本重写**（本轮 automation 注入层 11353→11105 字符，肉眼完全看不出来）。
     改完重跑脚本后，必须再 grep 关键标记（如 `renderSched`）确认没被冲掉，并 `node --check` 过一遍 JS。
     ★ 附：JS 里别写 `\$`（Python 字符串落进 JS 会多带一个反斜杠，直接 SyntaxError）。
+
+55. **新增注入块必须以 `START + … + END` 收尾，并连跑两遍验幂等（2026-10-11 血泪）**：
+    漏写 `+ END` 会让第二次跑脚本时 `START in txt and END in txt` 判定 False → 走「追加」分支 →
+    **同一份块被塞两次**（本轮 member.html 45609→60587，两个 IIFE 同时执行）。
+    ★ 判别：`grep -c AI_CENTER_TOGGLE_START` = 2 而 `AI_CENTER_TOGGLE_END` = 0。
+    ★ 急救：`git checkout -- <模板>` 回原版（先确认该模板没被别的会话改过），补 END 后重跑。
+    ★ 验收：改完**连跑两遍脚本**，第二遍必须打印「已替换（N -> N 字符）」且总字符数不变。
+
+56. **模板里禁止出现紧邻的 `[[`（含注释），且上线前必须跑离线 Thymeleaf 渲染校验（2026-10-11 部署后实锤，血泪）**：
+    裸 **`[[`** 是 Thymeleaf 内联表达式起始符。注入 JS 里写 `var map = [['GUIDE','导购'], ...];`
+    会导致**从 `[[` 到文件尾整段脚本被吞**（上线页面 45331 字节 vs 源 48823，尾部停在半句话），
+    表现为「接口返回真实数据、服务正常、页面却仍是原版假数据」，且**一个 fetch 都没发**、控制台零报错，极难排查。
+    ★ 改注释时我第二次又把 `[[` 写进注释里，同一个坑踩两遍 —— **注释里也不能写**。
+    ★ 官方合法写法是 `/*[[${xxx}]]*/`（chat.html / draft-review.html 在用），**裸 `[[` 一律禁止**。
+    ★ **静态预览页不经过 Thymeleaf，这类问题 100% 验不出来 —— 预览通过 ≠ 上线能用。**
+    ★ 硬要求：AI/商户模板改动上线前必跑 `_ThyCheck.java`（`SpringTemplateEngine` + `StringTemplateResolver`
+      渲染 `AI_CENTER_TOGGLE` 片段，检查 IN/OUT 长度差与关键函数是否 LOST）：
+      ```
+      unzip -o -q mod-merchant/target/mod-merchant-1.0.0-SNAPSHOT.jar \
+        "BOOT-INF/lib/thymeleaf*.jar" "BOOT-INF/lib/attoparser*.jar" "BOOT-INF/lib/unbescape*.jar" \
+        "BOOT-INF/lib/slf4j-api*.jar" "BOOT-INF/lib/thymeleaf-spring6*.jar" \
+        "BOOT-INF/lib/spring-core*.jar" "BOOT-INF/lib/spring-expression*.jar" \
+        "BOOT-INF/lib/spring-context*.jar" "BOOT-INF/lib/spring-beans*.jar" "BOOT-INF/lib/spring-web-*.jar" -d _thymelib
+      /d/devtools/jdk/bin/javac.exe -encoding UTF-8 -cp "_thymelib/BOOT-INF/lib/*" -d _thyout _ThyCheck.java
+      /d/devtools/jdk/bin/java.exe -Dfile.encoding=UTF-8 -cp "_thymelib/BOOT-INF/lib/*;_thyout" _ThyCheck <模板...>
+      ```
+      三坑：① `javac` 必须 `-encoding UTF-8`（默认 GBK 报"不可映射字符"）；② Spring 项目**没有 ognl**，
+      必须用 `SpringTemplateEngine`（普通 `TemplateEngine` 会 `NoClassDefFoundError: ognl/ClassResolver`）；
+      ③ 全文渲染会因 `th:replace="~{layout}"` 失败，**只渲染注入片段**。
+    ★ 该工具已用旧 `[[` 写法**反向验证过**（立刻报"渲染异常"），不是摆设。
