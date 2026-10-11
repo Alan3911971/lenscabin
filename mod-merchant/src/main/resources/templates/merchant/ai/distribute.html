@@ -436,6 +436,7 @@ function renderAccounts() {
 }
 function dsPaCard(item, live) {
     var code = item[0], name = item[1];
+    var blocked = dsIsBlocked(code);
     var accs = DS_PA_BYPLAT[code] || [];
     var validCnt = 0;
     for (var v = 0; v < accs.length; v++) { if (accs[v].loginState === 'VALID') validCnt++; }
@@ -455,7 +456,8 @@ function dsPaCard(item, live) {
         + '<div class="p-info">' + dsIcon(dsPaItem(code))
         + '<div style="min-width:0;"><div class="p-name">' + dsEsc(name) + '</div>'
         + '<div class="p-desc">' + sub + '</div>'
-        + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">' + bindTag + chanTag + '</div>'
+        + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;">' + bindTag + chanTag
+        + (blocked ? '<span class="tag" style="background:#fee2e2;color:#dc2626;">\ud83d\udeab \u65e0\u626b\u7801\u5165\u53e3</span>' : '') + '</div>'
         + '</div></div>';
     if (accs.length) {
         h += '<div style="border-top:1px dashed #e4e4e7;padding-top:8px;display:flex;flex-direction:column;gap:8px;">';
@@ -471,16 +473,22 @@ function dsPaCard(item, live) {
                 + '<div style="font-size:11px;color:#a1a1aa;margin-top:3px;">最近活跃 '
                 + dsEsc(dsShort(dsFmt(a.lastActiveAt) || '—', 16)) + (valid ? '' : ' · 需重新扫码') + '</div></div>'
                 + '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap;">'
-                + '<span class="link" onclick="dsScanBind(\'' + code + '\',\'' + dsEsc(a.accountKey || 'default') + '\')">重新扫码</span>'
+                + (blocked
+                    ? '<span style="color:#a1a1aa;cursor:not-allowed;">\u65e0\u6cd5\u626b\u7801</span>'
+                    : '<span class="link" onclick="dsScanBind(\'' + code + '\',\'' + dsEsc(a.accountKey || 'default') + '\')">\u91cd\u65b0\u626b\u7801</span>')
                 + '<span class="link danger" onclick="dsUnbind(' + a.id + ')">解绑</span>'
                 + '</div></div>';
         }
         h += '</div>'
-            + '<button class="btn btn-sm" style="border-style:dashed;color:#52525b;width:100%;" onclick="dsAddAccount(\'' + code + '\')">＋ 新增账号</button>';
+            + (blocked
+                ? '<button class="btn btn-sm" style="border-style:dashed;color:#a1a1aa;width:100%;cursor:not-allowed;" onclick="dsNoScanTip(\'' + dsEsc(name) + '\')">\uff0b \u65b0\u589e\u8d26\u53f7\uff08\u65e0\u626b\u7801\u5165\u53e3\uff09</button>'
+                : '<button class="btn btn-sm" style="border-style:dashed;color:#52525b;width:100%;" onclick="dsAddAccount(\'' + code + '\')">\uff0b \u65b0\u589e\u8d26\u53f7</button>');
     } else {
         h += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">'
             + '<span class="tag" style="background:#f4f4f5;color:#71717a;">未绑定</span>'
-            + '<button class="btn btn-primary btn-sm" onclick="dsAddAccount(\'' + code + '\')">绑定账号</button></div>';
+            + (blocked
+                ? '<button class="btn btn-sm" style="background:#f4f4f5;color:#a1a1aa;cursor:not-allowed;" onclick="dsNoScanTip(\'' + dsEsc(name) + '\')">\u65e0\u626b\u7801\u5165\u53e3</button>'
+                : '<button class="btn btn-primary btn-sm" onclick="dsAddAccount(\'' + code + '\')">\u7ed1\u5b9a\u8d26\u53f7</button>') + '</div>';
     }
     h += '</div>';
     return h;
@@ -492,6 +500,8 @@ function dsPaCard(item, live) {
 function dsAddAccount(code) {
     var m = dsPaMeta(code);
     if (!m) return;
+    /* 无扫码入口平台直接拦在这里，别再启动脚本白等一场 */
+    if (dsIsBlocked(code)) { dsNoScanTip(m[1]); return; }
     if (DS_DEMO) { showToast('预览模式：不会真的启动扫码'); return; }
     var accs = DS_PA_BYPLAT[code] || [];
     var old = document.getElementById('dsAddModal');
@@ -521,6 +531,8 @@ function dsAddGo(code) {
 function dsScanBind(code, accountKey, accountName) {
     var m = dsPaMeta(code);
     if (!m) return;
+    /* 无扫码入口平台直接拦在这里，别再启动脚本白等一场 */
+    if (dsIsBlocked(code)) { dsNoScanTip(m[1]); return; }
     if (DS_DEMO) { showToast('预览模式：不会真的启动扫码'); return; }
     accountKey = accountKey || 'default';
     /* 2026-10-10 手机号登录模式：美团创作者平台这类登录页根本没有二维码，
@@ -704,10 +716,20 @@ function dsPollScan(code, name, qrUrl, accountKey) {
  * 哪些平台走这个模式由后端 /scan-platforms 的 phoneLogin 决定（唯一数据源，前端不写死）。 */
 var DS_PA_PHONE_LOGIN = [];
 function dsIsPhoneLogin(code) { return DS_PA_PHONE_LOGIN.indexOf(code) >= 0; }
+/* 2026-10-11 无扫码入口平台：由后端 /scan-platforms 的 blocked 决定（唯一数据源，前端不写死）。
+   这些平台经真实浏览器实测拿不到登录二维码（判据＝cv2 解码 + URL 语义，
+   例如陌陌首页那个码解出来是 App 下载码）。以前前端完全没读这个字段，
+   点了照样走扫码流程，用户只会得到一个永远空白的二维码框和一句「没找到二维码」。 */
+var DS_PA_BLOCKED = [];
+function dsIsBlocked(code) { return DS_PA_BLOCKED.indexOf(code) >= 0; }
+function dsNoScanTip(name) {
+    showToast('\u300c' + name + '\u300dPC \u7aef\u6ca1\u6709\u626b\u7801\u767b\u5f55\u5165\u53e3\uff0c\u5b9e\u6d4b\u62ff\u4e0d\u5230\u4e8c\u7ef4\u7801\uff0c\u6682\u4e0d\u652f\u6301\u626b\u7801\u7ed1\u5b9a');
+}
 function dsLoadScanMeta() {
     dsPaApi('GET', DS_PA_API + '/scan-platforms', null, function (d) {
         if (!d) return;
         DS_PA_PHONE_LOGIN = d.phoneLogin || [];
+        DS_PA_BLOCKED = d.blocked || [];
     });
 }
 /* 后台填的手机号是 11 位明文，展示时打码，别把完整号码摊在提示里 */

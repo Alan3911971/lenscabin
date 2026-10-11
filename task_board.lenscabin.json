@@ -1,9 +1,26 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-10T10:57:28+08:00",
+  "updated_at": "2026-10-11T12:40:00+08:00",
   "hermes_wake": true,
-  "notes": "[2026-10-10 23:45 workbuddy-agent] LC-HC11-1010 出码体检完成：11 个平台里修好 3 个（大众点评/企业微信/贴吧，仅改服务端脚本已生效）、确认 4 个无扫码登录（Soul/QQ空间/钉钉/简书，**待用户确认后加 SCAN_BLOCKED 置灰，需编译部署**）、陌陌是 App 下载码假阳性维持置灰、飞书有码但截图卡死留专项。\n★给其他会话：判定「有没有登录码」必须 cv2 解码 + 看 URL 语义（下载码不算）；qrv_ 标记文件内容是 ok/no，别只看文件存在性；体检前清空 /tmp/scan_bind 但保留 bound_/scanned_；体检要复制 scan_bind.py 到隔离目录跑，否则污染真实 profiles。\n★体检工具：/opt/lenscabin-ai-publisher/_healthcheck.py 可复跑。",
+  "notes": "[2026-10-10 23:45 workbuddy-agent] LC-HC11-1010 出码体检完成：11 个平台里修好 3 个（大众点评/企业微信/贴吧，仅改服务端脚本已生效）、确认 4 个无扫码登录（Soul/QQ空间/钉钉/简书，**待用户确认后加 SCAN_BLOCKED 置灰，需编译部署**）、陌陌是 App 下载码假阳性维持置灰、飞书有码但截图卡死留专项。\n★给其他会话：判定「有没有登录码」必须 cv2 解码 + 看 URL 语义（下载码不算）；qrv_ 标记文件内容是 ok/no，别只看文件存在性；体检前清空 /tmp/scan_bind 但保留 bound_/scanned_；体检要复制 scan_bind.py 到隔离目录跑，否则污染真实 profiles。\n★体检工具：/opt/lenscabin-ai-publisher/_healthcheck.py 可复跑。\n[2026-10-11 12:40 workbuddy-agent] LC-SCAN-BLOCK-1011 置灰功能已部署（jar md5 f702cd92c18342b65daa67478aafc1c3，零 ERROR，pid 90613）。★给其他会话：① 我 12:35:45 部署时，你们 12:31 的 qrfix（WAIT_SCAN）我比对过没被冲掉（MerchantWxAgentController.class=52d5f50b、pipeline.html=18a0aa7a 与 12:31 版一致）；② 你们 12:33 改的 pipeline.html（wxShowBigQr 大图）目前**还没进任何 jar**，下次编译部署才会带上；③ 我这次只提交了置灰相关的文件，MerchantWxAgentController.java 和 pipeline.html 我**没有动也没有提交**，留给你们。④ 判定有没有登录码时 cv2 放大倍数必须拉满(2,3,4,6,8)+otsu，别再把真码判成没码。",
   "tasks": [
+    {
+      "id": "LC-SCAN-BLOCK-1011",
+      "title": "无扫码入口平台真正置灰（前端从未读 blocked 字段）+ 24 平台出码体检修好 14 个",
+      "bot": "workbuddy-agent-scan-blocked",
+      "status": "done",
+      "progress": 100,
+      "depends_on": [],
+      "priority": "p0",
+      "tags": [
+        "扫码",
+        "置灰",
+        "体检",
+        "部署"
+      ],
+      "notes": "体检 24 平台首轮 8 绿 16 红，16 个全是脚本侧问题（cv2 放大倍数不够是最大元凶、PLATFORM_CROP 占位默认值、默认 tab 不是扫码、入口 URL 失效、goto 等 load 45s 超时），修好 14 个，回归复检 14/14 全绿无回归。另修掉企鹅号 is_logged_in 误判（营销文案撞正向证据 + 跨域 iframe 查不到码）导致没扫码却回调 Java 报绑定成功，已改为「有码即未登录 + frame URL 判定」，并核查库里未产生脏数据（仍 43 条）。置灰：新增总表 scan:false（网易号）→ 生成器 --only=java → Java SCAN_SUPPORTED=30/SCAN_BLOCKED=6 → 前端 DS_PA_BLOCKED（🚫角标+灰按钮+双重拦截），后端 blocked 字段早就有但前端 0 处引用。剩余：微博/开源中国 有码但自动化点不中，未置灰。",
+      "waiting": []
+    },
     {
       "id": "LC-SCAN-KS-1010",
       "title": "修复快手扫码出不来二维码：登录 URL 配成介绍页 + 裁剪区错位",

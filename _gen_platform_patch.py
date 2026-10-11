@@ -8,7 +8,7 @@
      —— C 的 dsPaCard / renderAccounts 直接复用用户已确认的预览文件 _preview_distribute_catalog.html
 改动原则：只替换清单与渲染函数块，其余 DOM/样式/函数名一律不动。
 """
-import json, re, io, os
+import json, re, io, os, sys
 
 CAT = json.load(open('_platform_catalog.json', encoding='utf-8'))
 CATS = [(c['id'], c['name']) for c in CAT['categories']]
@@ -17,9 +17,13 @@ PLATS = [(p['code'], p['name'], p['icon'], p['color'], c['id'])
 
 # 自动发布通道（只有这 6 个真正能发）
 LIVE = {'DOUYIN', 'KUAISHOU', 'XIAOHONGSHU', 'BILIBILI', 'TOUTIAO', 'CHANNELS'}
-# 探测结论：PC 端拿不到登录二维码，点绑定只会白等（2026-10-10 批量探测，57 个跑了真实浏览器）
-BLOCKED = {'DOUYU', 'HUAJIAO', 'MOMO', 'TIANYA', 'INFOQ',
-           'HUOSHAN_APP', 'QQKD', 'MIAOPAI'}
+# 2026-10-11：BLOCKED 不再是硬编码常量，改从总表读（规矩 40 唯一数据源）。
+# 总表里 scan:false 的平台 = 真实浏览器探测确认 PC 端拿不到登录二维码的，
+# 点「绑定账号」只会让用户对着空白框干等。判据必须是 cv2 解码 + URL 语义：
+#   陌陌首页那个码解出来是 immomo.com/download/qrcode（App 下载码），不算登录码。
+BLOCKED = {p['code'] for c in CAT['categories'] for p in c['platforms']
+           if p.get('scan') is False}
+assert BLOCKED, '总表里没有任何 scan:false 的平台，检查 _platform_catalog.json'
 
 CAT_CN = dict(CATS)
 
@@ -69,17 +73,22 @@ for code, name, icon, color, cid in PLATS:
     cur = cid
     scan_lines.append('            "%s",' % code)
 # 每行放 6 个，保持可读
+# 2026-10-11：原来直接 ''.join 会把每个元素前缀的 12 个缩进空格也拼进去，
+# 输出成 "DOUYIN",            "KUAISHOU", 这种一堆空格的排版（语法没问题但很难看，diff 也大）。
+# 改成先 strip 再用单空格连接，行首统一补缩进。
 packed = []
 for i in range(0, len(scan_lines), 6):
-    packed.append(''.join(scan_lines[i:i + 6]).rstrip(','))
+    packed.append('            '
+                  + ' '.join(x.strip() for x in scan_lines[i:i + 6]).rstrip(','))
 scan_block = (
     '    /** 扫码脚本 scan_bind.py 真正支持出二维码的平台（PLATFORM_PAGES 里有登录页的）。\n'
     '     *  必须与 /opt/lenscabin-ai-publisher/scan_bind.py 的 PLATFORM_PAGES 保持一致：\n'
-    '     *  新增平台必须同时加进脚本，否则点了「绑定账号」只会得到一个永远空白的二维码框。\n'
-    '     *  2026-10-10：扩到 47 个（55 个平台中剔除 8 个 PC 端拿不到二维码的，见 SCAN_BLOCKED）。 */\n'
+    '     *  新增平台必须同时加进脚本，否则点了「绑定账号」只会得到一个永远空白的二维码框。\n' +
+    ('     *  %d 个平台中剔除 %d 个 PC 端拿不到二维码的，见 SCAN_BLOCKED）。 */\n'
+     % (len(PLATS), len(BLOCKED))) +
     '    public static final java.util.Set<String> SCAN_SUPPORTED = java.util.Set.of(\n'
     + ',\n'.join(packed) + ');\n\n'
-    '    /** 探测确认 PC 端拿不到登录二维码的平台（2026-10-10 真实浏览器批量探测 57 个的结论）。\n'
+    '    /** 探测确认 PC 端拿不到登录二维码的平台（真实浏览器实测，判据＝cv2 解码 + URL 语义）。\n'
     '     *  不是代码问题：这些平台要么只有 App 端扫码、要么站点已关停、要么登录页不提供二维码。\n'
     '     *  界面上按钮置灰并说明原因，避免用户点了之后对着空白框干等。 */\n'
     '    public static final java.util.Set<String> SCAN_BLOCKED = java.util.Set.of(\n'
@@ -97,10 +106,22 @@ src = src[:m.start()] + scan_block + src[m.end():]
 old_api = '        return Map.of("success", true, "platforms", new ArrayList<>(SCAN_SUPPORTED));'
 new_api = ('        return Map.of("success", true, "platforms", new ArrayList<>(SCAN_SUPPORTED),\n'
            '                "blocked", new ArrayList<>(SCAN_BLOCKED));')
-if new_api not in src:                      # 可重入
+# 2026-10-11：该接口已被美团改造加了 phoneLogin，整段字符串与 new_api 不再完全相同，
+# 逐个字符串比对必然失败。改成「只要已经返回 blocked 就跳过」的幂等判断。
+if '"blocked", new ArrayList<>(SCAN_BLOCKED)' not in src:
     assert old_api in src, 'A3 scan-platforms not found'
     src = src.replace(old_api, new_api)
 w(JAVA, src, EOL_JAVA)
+
+# 2026-10-11：B/C 步骤暂时失效，全量跑会破坏两个模板 ——
+#   B 改的是绑定页 PLATFORM_META（零引用死代码）；
+#   C 的清单来自预览文件快照 _preview_distribute_catalog.html，会把在线模板回退成旧版。
+# 只动 Java 清单时加 --only=java，避免误伤。
+if '--only=java' in sys.argv:
+    print('\n[--only=java] 只生成 Java，已跳过 B/C 步骤')
+    print('平台 %d 个 / 可扫码 %d 个 / 无扫码入口 %d 个：%s'
+          % (len(PLATS), len(scan_ok), len(BLOCKED), sorted(BLOCKED)))
+    sys.exit(0)
 
 # ============ B. 绑定页 ============
 BIND = 'mod-merchant/src/main/resources/templates/merchant/platform-accounts.html'
@@ -218,5 +239,5 @@ dst = dst[:m.start()] + card_fn.rstrip() + dst[m.end():]
 
 w(DIST, dst, EOL_DIST)
 
-print('\n生成完成：55 个平台 / %d 类 / 可扫码 %d 个 / 无扫码入口 %d 个'
-      % (len(CATS), len(scan_ok), len(BLOCKED)))
+print('\n生成完成：%d 个平台 / %d 类 / 可扫码 %d 个 / 无扫码入口 %d 个'
+      % (len(PLATS), len(CATS), len(scan_ok), len(BLOCKED)))

@@ -62,7 +62,6 @@ public class MerchantPlatformAccountController {
         put("XIANYU", "闲鱼");
         put("DIANPING", "大众点评");
         put("MEITUAN", "美团");
-        // 直播
         // 社交
         put("MOMO", "陌陌");
         put("SOUL", "Soul");
@@ -71,29 +70,24 @@ public class MerchantPlatformAccountController {
         put("WECOM", "企业微信");
         put("DINGTALK", "钉钉");
         put("FEISHU", "飞书");
-        // 音频
     }};
 
     /** 扫码脚本 scan_bind.py 真正支持出二维码的平台（PLATFORM_PAGES 里有登录页的）。
      *  必须与 /opt/lenscabin-ai-publisher/scan_bind.py 的 PLATFORM_PAGES 保持一致：
      *  新增平台必须同时加进脚本，否则点了「绑定账号」只会得到一个永远空白的二维码框。
-     *  2026-10-10：扩到 46 个（55 个平台中剔除 9 个 PC 端拿不到二维码的，见 SCAN_BLOCKED）。 */
+     *  36 个平台中剔除 6 个 PC 端拿不到二维码的，见 SCAN_BLOCKED）。 */
     public static final java.util.Set<String> SCAN_SUPPORTED = java.util.Set.of(
-            
             "DOUYIN", "KUAISHOU", "CHANNELS", "BILIBILI", "XIGUA", "PEARVIDEO",
-            "TOUTIAO", "BAIJIAHAO", "QIEHAO", "DAYUHAO", "WANGYIHAO", "SOHUHAO",
-            "WECHAT_OA", "JIANSHU", "ZHIHU", "CSDN", "JUEJIN", "SEGFAULT",
-            "OSCHINA", "XIAOHONGSHU", "WEIBO", "DOUBAN", "TIEBA", "TAOBAO_LIVE",
-            "JD_LIVE", "VIPSHOP", "DEWU", "XIANYU", "DIANPING", "MEITUAN",
-            "SOUL", "QQZONE", "WECOM", "DINGTALK", "FEISHU"
-        );
+            "TOUTIAO", "BAIJIAHAO", "QIEHAO", "DAYUHAO", "SOHUHAO", "WECHAT_OA",
+            "ZHIHU", "CSDN", "JUEJIN", "SEGFAULT", "OSCHINA", "XIAOHONGSHU",
+            "WEIBO", "DOUBAN", "TIEBA", "TAOBAO_LIVE", "JD_LIVE", "VIPSHOP",
+            "DEWU", "XIANYU", "DIANPING", "MEITUAN", "WECOM", "FEISHU");
 
-    /** 探测确认 PC 端拿不到登录二维码的平台（2026-10-10 真实浏览器批量探测 57 个的结论）。
+    /** 探测确认 PC 端拿不到登录二维码的平台（真实浏览器实测，判据＝cv2 解码 + URL 语义）。
      *  不是代码问题：这些平台要么只有 App 端扫码、要么站点已关停、要么登录页不提供二维码。
      *  界面上按钮置灰并说明原因，避免用户点了之后对着空白框干等。 */
     public static final java.util.Set<String> SCAN_BLOCKED = java.util.Set.of(
-            "MOMO"
-        );
+            "DINGTALK", "JIANSHU", "MOMO", "QQZONE", "SOUL", "WANGYIHAO");
 
     /** 2026-10-10 新增：手机号登录模式。这些平台的登录页根本没有二维码，只有「手机号 + 短信验证码」
      *  （实测美团创作者开放平台 czz.meituan.com/new/login 无滑块风控，可全程自动化）。
