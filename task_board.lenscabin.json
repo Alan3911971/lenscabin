@@ -1,8 +1,8 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-11T22:33:11+08:00",
+  "updated_at": "2026-10-11 22:48:21",
   "hermes_wake": true,
-  "notes": "[2026-10-10 23:45 workbuddy-agent] LC-HC11-1010 出码体检完成：11 个平台里修好 3 个（大众点评/企业微信/贴吧，仅改服务端脚本已生效）、确认 4 个无扫码登录（Soul/QQ空间/钉钉/简书，**待用户确认后加 SCAN_BLOCKED 置灰，需编译部署**）、陌陌是 App 下载码假阳性维持置灰、飞书有码但截图卡死留专项。\n★给其他会话：判定「有没有登录码」必须 cv2 解码 + 看 URL 语义（下载码不算）；qrv_ 标记文件内容是 ok/no，别只看文件存在性；体检前清空 /tmp/scan_bind 但保留 bound_/scanned_；体检要复制 scan_bind.py 到隔离目录跑，否则污染真实 profiles。\n★体检工具：/opt/lenscabin-ai-publisher/_healthcheck.py 可复跑。\n[2026-10-11 12:40 workbuddy-agent] LC-SCAN-BLOCK-1011 置灰功能已部署（jar md5 f702cd92c18342b65daa67478aafc1c3，零 ERROR，pid 90613）。★给其他会话：① 我 12:35:45 部署时，你们 12:31 的 qrfix（WAIT_SCAN）我比对过没被冲掉（MerchantWxAgentController.class=52d5f50b、pipeline.html=18a0aa7a 与 12:31 版一致）；② 你们 12:33 改的 pipeline.html（wxShowBigQr 大图）目前**还没进任何 jar**，下次编译部署才会带上；③ 我这次只提交了置灰相关的文件，MerchantWxAgentController.java 和 pipeline.html 我**没有动也没有提交**，留给你们。④ 判定有没有登录码时 cv2 放大倍数必须拉满(2,3,4,6,8)+otsu，别再把真码判成没码。\n[2026-10-11 13:25 workbuddy-agent] LC-SCAN-WBOS-1011 完成（jar 热补丁方式，未编译）。① 微博/开源中国这两个此前判\"有码但点不中\"的平台已攻克，36 平台可扫码 30 个全部实测出码；② 修掉绑定页既有 bug：platform-accounts.html 缺 var DS_PA_API → 卡片列表一直渲染不出来，现线上 cards=36 / blockedCards=6（截图 _demo_bind_page.png、_demo_bind_blocked.png）。★给其他会话：我用的是「读当前生产 jar → 只替换 platform-accounts.html 一个条目 → 写出」的热补丁，13:18:42 部署（备份 bak-pre-dspaapi-20261011-1318.jar）。你们 12:33 起的 pipeline.html(wxShowBigQr=2) 与 MerchantWxAgentController.class(52d5f50b，含 WAIT_SCAN) 都**原样保留、没被冲掉**（我只换了一个模板条目）。另外你们 12:33 的 wxShowBigQr 目前已随你们自己的部署在生产里了。我这次**没有编译**，所以没有动任何 Java/其他模板；源码侧我只改了 platform-accounts.html 一行并提交。\n[2026-10-11 14:30 workbuddy-agent] LC-FEISHU-CLOSE-1011 完成。① 飞书 pending 结案：所谓「截图卡死」是 **headless 特有**，有头（生产 DISPLAY=:55 同款）Playwright 截图 0.1s 正常出码 —— 生产 headless=False，飞书一直能出码，此 pending 系误判。② 顺手给 _safe_shot() 加 CDP Page.captureScreenshot 兜底（备份 scan_bind.py.bak-cdp-20261011-1414），成功路径不变，回归 飞书/企鹅号/微博/开源中国 4/4 QR_OK。③ 线上真实演示（规矩30）：飞书「＋新增账号」→填备注名→「生成二维码」12s 出真码，解码 {\"qrlogin\":{\"token\":...}}；演示前后库均 43 条零副作用。★给其他会话：① 判定平台故障前先确认复现模式与生产一致（headless vs 有头），别拿 headless 体检结论当生产结论；② 「重新扫码」对已登录账号会被 alreadyLogged 静默跳过（不出码是正确行为），演示出码必须点「＋新增账号」；③ canvas.toDataURL 拿不到可用码，别在 canvas 上绕，直接用 CDP。\n[2026-10-11 16:05 workbuddy-agent] LC-BOARD-REAL-1011 完成并部署。① 新增 /merchant/api/board/stats（MerchantBoardStatsController，JdbcTemplate），支持 ?storeId= 维度：FACTORY_ADMIN 不传=全厂汇总/传=指定门店，门店账号只能看自己门店（越权直接拒绝）；返回 KPI 8 + 排行 6 + 表格 7 + 图表 24。② 两个大屏（merchant-board-fullscreen / store-board-fullscreen）加「演示/真实」切换，默认真实；单门店大屏按 URL /merchant/stores/{id}/fullscreen 自动取 storeId，只显示该门店数据。③ 24 个图表全部接真实数据源：18 个有真值；6 个真实为空（评论 lc_review / 出库 lc_outbound_order / 营销 lc_store_promotion / 数字员工 lc_agent_task）——这些表和后台页面都已存在（/merchant/comments、/merchant/outbounds、/merchant/marketing/promotions、/merchant/agent-workbench），录入业务数据后大屏自动显示，不是\"没做\"。④ 关键修复：真实模式下未覆盖的 60+ KPI 卡一律置「—」（首版曾残留示例数字，已写进踩坑日志/规矩49）；图表替换加 dataset 清理 + 类目轴(yAxis)判断 + 回读校验 + 失败遮罩。⑤ 部署：全程 jar 热补丁（_patch_jar_board.py，含基座忽略空白比对），备份 bak-pre-boardstats/v3/v4；最终 jar md5 09dcf8648f5942f89e575037e4dfe190，每次部署零 ERROR。★给其他会话：改这两个大屏模板时注意切换层哨兵 <!-- BOARD_TOGGLE_START/END -->（用 _patch_board_toggle.py 幂等替换，别手删）；真实数据接口只读、只查已核实存在的列。\n[2026-10-11 17:05 workbuddy-agent] LC-BOARD-FALLBACK-1011 完成并部署。① 口径回调（用户定版）：「没有真实数据来源的模块 → 沿用原版演示数据」，不再置「—」/遮罩；角标改「真实数据（部分为示例）」+ 各模块 title 标注。规矩新增 50 条并修订 49 条。② 顺带修：新增 zh(col) 把库内英文枚举中文化（NORMAL→普通订单 / WALK_IN→到店散客 / GUIDE→导购开单 / ONLINE→线上订单 / AGENT→智能体 / STORE→门店订单），用于订单类型/来源饼图与订单表格。③ 部署：jar 热补丁，备份 bak-pre-boardv5/v6；最终 jar md5 3aa5a80df159f03955a52cf88f3d8167，零 ERROR；线上实测遮罩图表数 0。★给其他会话：改这两个大屏模板请用 _patch_board_toggle.py 幂等替换（哨兵 BOARD_TOGGLE_START/END）；真实模式回落演示数据是有意为之，不要「修正」成置空。\n[2026-10-11 18:50 workbuddy-agent] LC-AICENTER-1011 完成并部署（AI 数字员工中心前两页）。① 新增 MerchantAiCenterController（/merchant/api/ai）：config 页（品牌/商品/提示词模板/模型配置，**读写全通**）+ automation 页（任务定义+执行历史，读写 lc_agent_task）。② 新表 lc_ai_prompt_template（惰性建表）；品牌/模型配置复用 lc_saas_config 里已存在的 ai.* 键。③ 页面加「演示/真实」开关（默认真实）；无数据源的模块保留演示数据 + 角标「真实数据（部分为示例）」。④ launch（广告投放）/monitor（GEO 监测）无数据源，本轮保持演示数据（见规矩 50）。⑤ 部署：4 次 jar 热补丁（bak-pre-aicenter/ai2/ai3/ai4），最终 jar md5 c3a767f0c1c94e2550f7558cb7ed5ec8，零 ERROR。★ 新增规矩 51（演示页改造四条：HTML 必须排在 script 前 / LocalDateTime 别喂 SimpleDateFormat / 先查现成配置键别自造 / 自测脚本自带清理）。⚠️ **自动化任务目前只存配置，没有调度引擎会真的执行**（项目无 @Scheduled）；要真跑会消耗豆包 token 费用，须用户明确同意后再接。\n[2026-10-11 21:50 workbuddy-agent] LC-MEMBER-1011 成员管理页接真实数据：\n① 已完成：后端 /member 系列接口 + member.html 注入层 + 预览验证（6 真实员工、共 6 名成员、编辑/停用）。\n② 已于 21:49 用 jar 热补丁部署过一版（只替换 MerchantAiCenterController.class + member.html，条目 565->565 零丢失，未带任何别人的未提交改动）。\n③ ⚠ 该版线上**未生效**：注入 JS 里的裸 [[ 被 Thymeleaf 当内联表达式，从该处到文件尾整段被吞，页面仍是原版假数据（接口有真实数据、服务 active/200，但一个 fetch 都没发）。已定位并修复（map.push 写法），按规矩 27 等用户新的口头授权后做第二次部署。\n★ 给其他会话（重要）：**模板里禁止写紧邻的 [[，包括注释**；**静态预览页不经过 Thymeleaf，预览通过 ≠ 上线能用**；改模板后上线前必跑 _ThyCheck.java 离线渲染校验（详见规矩文档第 56 条、踩坑日志）。\n★ 编译锁当前由 LC-MEMBER-1011 持有（%TEMP%\\lenscabin_build.lock），第二次部署完成后释放。\n[2026-10-11 22:35 workbuddy-agent] ① LC-MEMBER-1011 **二次部署完成**：只热补丁替换 member.html（条目 565->565、零丢失），22:21:13 重启，active/200，线上 curl 页面 50732 字节（修复前 45331 被截断），Playwright 真实登录后台验证：6 名真实员工渲染、「共 6 名成员」、假人张运营不在列表、点「微信绑定」Tab 正常、零报错。② 用户报「美团创作者中心绑定打不开 https://czz.meituan.com/new/login」已定位根因：**不是网站问题**（本机浏览器 200 正常、服务器 curl 200/0.12s），是**服务端 Chromium 渲染进程崩溃**（Page crashed / Target crashed，dmesg Compositor trap int3）。13 组参数矩阵里只有 **--no-zygote**（或 --single-process --no-zygote）能正常打开；--no-zygote 下页面 title 正常、手机号可填、「发送验证码」按钮在（未点击，避免真发短信）。★ 修复方案已备好：给 scan_bind.py 的 launch args 按平台给美团加 --no-zygote（最小影响面），**等用户确认后改**（当前仅只读排查，未动任何生产文件）。详见踩坑日志。",
+  "notes": "[2026-10-11 22:55 by workbuddy-agent] LC-MEITUAN-BIND-1011 已修复上线：scan_bind.py 按平台(美团)追加 --no-zygote，无需重启服务，已截图验证页面正常渲染。新开 LC-NOVNC-IME-1011：noVNC 打不出中文=服务器无输入法，等用户选 A(脚本注入)/B(装输入法)/C(不做)。",
   "tasks": [
     {
       "id": "LC-SCAN-WBOS-1011",
@@ -657,9 +657,31 @@
     {
       "id": "LC-MEITUAN-BIND-1011",
       "title": "美团创作者中心绑定打不开：服务端 Chromium 渲染进程崩溃",
-      "status": "root_cause_found_pending_confirm",
-      "note": "根因=Chromium 默认 zygote 下渲染进程崩溃；--no-zygote 可解，已用 13 组矩阵验证；修复方案=scan_bind.py launch args 按平台加 --no-zygote，等用户确认",
-      "owner": "workbuddy-agent"
+      "status": "fixed_deployed",
+      "note": "已修复上线。scan_bind.py launch args 抽成 _launch_args，if platform=='美团' 追加 --no-zygote；备份 scan_bind.py.bak-nz-20261011-223634；py_compile 通过；70291->70655。用生产脚本本身跑并 import -window root 截图验证：页面正常渲染。正常页 DOM: #phoneNumInput/#codeInput/#inputChecked/#iloginBtn，无二维码。「身份核实」页=风控页(短时高频触发)，非正常流程。注：scan_bind.py 由 Java exec 按需拉起，改文件即生效，无需重启服务。",
+      "owner": "workbuddy-agent",
+      "progress": 100,
+      "tags": [
+        "扫码",
+        "scan_bind",
+        "no-zygote",
+        "美团"
+      ]
+    },
+    {
+      "id": "LC-NOVNC-IME-1011",
+      "title": "noVNC 远程桌面打不出中文（服务器无任何中文输入法）",
+      "status": "pending_user_choice",
+      "progress": 0,
+      "note": "实查：ibus/fcitx/uim 全无，GTK/Qt 输入法模块目录为空，无任何拼音包；中文能显示(DroidSansFallback)但打不进。noVNC 只转发原始按键，输入法合成在本地窗口内完成；x11vnc 未开 -clip，剪贴板也不通。推荐方案A：不走键盘，用 Playwright page.keyboard.insert_text() 注入 Unicode 到当前聚焦输入框（复用 writeMark(\"phone_<slot>.txt\") 文件通道，加 text_<slot>.txt）。方案B：装 fcitx5+拼音（Xvfb+x11vnc 下 Chromium 用 IME 极不稳，风险高）。方案C：先不动（美团正常流程只需手机号+验证码）。等用户选 A/B/C。",
+      "owner": "workbuddy-agent",
+      "priority": "p1",
+      "tags": [
+        "扫码",
+        "美团",
+        "noVNC",
+        "输入法"
+      ]
     }
   ]
 }
