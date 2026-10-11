@@ -539,3 +539,29 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
       必须用 `SpringTemplateEngine`（普通 `TemplateEngine` 会 `NoClassDefFoundError: ognl/ClassResolver`）；
       ③ 全文渲染会因 `th:replace="~{layout}"` 失败，**只渲染注入片段**。
     ★ 该工具已用旧 `[[` 写法**反向验证过**（立刻报"渲染异常"），不是摆设。
+
+57. **远程排障三件套 + `pkill` 自杀式匹配（2026-10-11 梨视频实战，血泪）**：
+    ① **`pkill -f 'pattern'` 会匹配到「你自己这条 SSH 命令行」从而自杀**（表现为 exit 255 / SIGTERM、
+       后续命令全不执行、进程其实没被杀干净）。本轮我**连踩三次**（`meituan_userdata`、
+       `scan_bind.py 美团 default`、`scan_bind.py 梨视频`）。
+       ★ 铁律：所有 `pkill -f` 模式**必须给首字符加方括号**：`pkill -f 'scan_bind[.]py 梨视频 defaul[t]'`、
+       `pkill -f 'pear_userdat[a]'`。**永不在被匹配串里裸写完整命令**。
+    ② **后台长任务要 `setsid … </dev/null >log 2>&1 &` 脱离终端**，否则 SSH 通道一断子进程陪葬；
+       查结果必须**另起一条 ssh 命令**（同一条命令里 `&` 后接 `sleep` 会被信号带走）。
+    ③ **凡是「脚本自己打开页面」的排障，必须用与生产完全一致的启动参数**（含 `--no-zygote`、
+       `executable_path`、`DISPLAY=:55`、同样的 viewport）。我用不带 `--no-zygote` 的探测复现，
+       白白多跑了一轮参数矩阵才想起来（教训见规矩 48 的加强版）。
+    ★ 更根本的一条：**别用「重写一个脚本复现」来代替「跑生产脚本本身」**。
+      本轮先用生产脚本跑出 `Page.goto: Page crashed`，才定位到梨视频与美团同因（缺 `--no-zygote`）。
+
+58. **N 个平台卡同一症状时，先怀疑「共同基础设施」而不是逐个平台查（2026-10-11）**：
+    美团、梨视频先后「打不开」，我一开始按平台逐个排查，实际是同一件事：
+    **这台机器的 Chromium 对部分站点会渲染进程 SIGTRAP 崩溃**（`Aw,Snap!` / `Page.goto: Page crashed` /
+    dmesg `Compositor trap int3`），解药只有一个 —— `--no-zygote`。
+    ★ 因此该参数已**全局默认**（不再按平台白名单），新增平台不必再踩。
+    ★ 反例警戒：修好「崩溃」≠修好「业务」。梨视频崩溃修好后仍是 `no_qr`，真因是
+      ① `societylogin` 是页面 load 后才挂上的函数（调用太早 = `not defined`）；
+      ② 抓码前 `_dismiss()` 向 Chrome 发 **Escape 把微信弹层一起关了**；
+      ③ 页面自带 App 下载码（`qr160_download*.png`，解出来是 `http://www.pearvideo.com/download?id=4`）
+         会被 `img[src*=qr]` 抢先命中并被当成登录码。
+      → 必须**解码二维码内容做语义校验**（排除 `download`），并把「微信授权码」选择器前置。

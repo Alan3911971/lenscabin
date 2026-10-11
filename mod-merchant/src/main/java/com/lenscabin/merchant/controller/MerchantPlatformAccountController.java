@@ -337,6 +337,15 @@ public class MerchantPlatformAccountController {
             if (!phone.matches("1[3-9]\\d{9}")) {
                 return Map.of("success", false, "message", "请填写正确的 11 位手机号");
             }
+            // 2026-10-11 修：必须先删旧号、再写新号。
+            // 原实现「写号」在前，而下方 rm 清理列表里又含 phone_<slot>.txt（本意是清上一次的号），
+            // 于是刚写进去的号码被同一次请求删掉 → 脚本 3 分钟等不到手机号 → state=phone_required。
+            // 用户实测美团两次就卡在这里（前端说提交成功，服务端却查无此文件）。
+            try {
+                new java.io.File("/tmp/scan_bind/phone_" + slot + ".txt").delete();
+            } catch (Exception ignore) {
+                // 删不掉也无所谓，下面会覆盖写
+            }
             writeMark("phone_" + slot + ".txt", phone);
             log.info("scan_start {} slot={} phone mode, phone={}****{}", name, slot,
                     phone.substring(0, 3), phone.substring(7));
@@ -353,9 +362,9 @@ public class MerchantPlatformAccountController {
                     // 2026-10-10 短信验证码：上一次残留的「等码」标记必须清掉，
                     // 否则新一次扫码还没出码，前端就先弹出上一次的验证码框；残留的验证码文件同理。
                     + " /tmp/scan_bind/sms_req_" + slot + " /tmp/scan_bind/sms_retry_" + slot
-                    + " /tmp/scan_bind/sms_code_" + slot + ".txt"
-                    // 2026-10-10 手机号登录：上一次填的手机号必须清掉，否则脚本会拿旧号码去发短信
-                    + " /tmp/scan_bind/phone_" + slot + ".txt");
+                    + " /tmp/scan_bind/sms_code_" + slot + ".txt");
+            // 2026-10-11：phone_<slot>.txt 不在这里清（已改到上面「写号之前」单独删）。
+            // 放这里会把刚写进去的手机号一起删掉 → 脚本等不到号 → phone_required。
             new java.io.File(QR_DIR, "scan_" + slot + ".png").delete();
             ProcessBuilder pb = new ProcessBuilder("nohup", "python3",
                     "/opt/lenscabin-ai-publisher/scan_bind.py", name, accountKey)
