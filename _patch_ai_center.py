@@ -358,6 +358,36 @@ AUTOMATION_BLOCK = START + COMMON_CSS + COMMON_TAIL + r"""
     }).catch(function (e) { toast('网络异常：' + e); });
   }
 
+  /* 定时调度状态条：显示闹钟是否启用 + 今日已执行次数，可一键关闭（关闭后不再无人值守调用 AI） */
+  function renderSched(S) {
+    var box = document.getElementById('aiSchedBar');
+    if (!box) {
+      var flag = document.getElementById('aiModeFlag');
+      var host = (flag && flag.parentNode) ? flag.parentNode : document.body;
+      box = document.createElement('span');
+      box.id = 'aiSchedBar';
+      box.style.cssText = 'margin-left:10px;font-size:12px;color:#8a94a6';
+      host.appendChild(box);
+    }
+    if (!S || S.error) {
+      box.textContent = '定时调度：不可用' + ((S && S.error) ? '（' + S.error + '）' : '');
+      return;
+    }
+    var on = !!S.enabled;
+    box.innerHTML = '定时调度：<b style="color:' + (on ? '#2f9e44' : '#b0b7c3') + '">' + (on ? '已启用' : '已关闭') + '</b>'
+      + '（今日已执行 ' + (S.todayUsed || 0) + '/' + (S.dailyLimit || 0) + ' 次，补跑窗口 ' + (S.windowMinutes || 0) + ' 分钟）'
+      + ' <span class="link" id="aiSchedToggle" style="margin-left:6px" title="关闭后只保留手动「立即执行」，不会再有无人值守的 AI 调用">'
+      + (on ? '关闭' : '启用') + '</span>';
+    var tg = document.getElementById('aiSchedToggle');
+    if (tg) tg.onclick = function () {
+      if (!confirm((on ? '关闭' : '启用') + '定时调度？\n\n'
+        + (on ? '关闭后不再自动调用 AI，只保留手动「立即执行」。'
+              : '启用后，状态为「运行中」的任务会在设定时间自动调用 AI（受每日上限保护）。'))) return;
+      post('/merchant/api/ai/automation/sched/toggle', { enabled: on ? 'false' : 'true' },
+        on ? '定时调度已关闭' : '定时调度已启用');
+    };
+  }
+
   var TASK_TBODY = null, HIST_TBODY = null;
   function findTables() {
     var cards = $$('.card');
@@ -374,6 +404,7 @@ AUTOMATION_BLOCK = START + COMMON_CSS + COMMON_TAIL + r"""
     FB = 0;
     window.__aiAuto = D;
     findTables();
+    renderSched(D.sched);
     if (TASK_TBODY) {
       if (!D.tasks || !D.tasks.length) { fb(); TASK_TBODY.title = '暂无真实自动化任务，显示原版演示数据'; }
       else {
@@ -399,7 +430,7 @@ AUTOMATION_BLOCK = START + COMMON_CSS + COMMON_TAIL + r"""
         HIST_TBODY.innerHTML = D.history.map(function (h) {
           return '<tr><td>' + esc(h.time) + '</td><td>' + esc(h.task) + '</td>'
             + '<td><span class="tag ' + (h.ok ? 'tag-green' : 'tag-red') + '">' + (h.ok ? '成功' : '失败') + '</span></td>'
-            + '<td>' + esc(h.ok ? (h.count || '—') : h.result) + '</td></tr>';
+            + '<td>' + esc(h.ok ? ((h.duration && h.duration > 0) ? ('耗时 ' + h.duration + 's') : (h.count || '—')) : h.result) + '</td></tr>';
         }).join('');
       }
     }
@@ -527,7 +558,85 @@ def inject(path, block, name):
     print('    写回 %d 字符' % len(out))
 
 
+# ---------------------------------------------------------------------------
+# 演示页标注块（用于 launch.html / monitor.html：后端暂无数据源的两页）
+# 规矩 50/51：不置空、不取消、不伪造；保留原版演示数据，但必须让用户一眼看出是演示数据。
+# ---------------------------------------------------------------------------
+DEMO_ONLY_BLOCK = START + """
+<style>
+#aiModeBox { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; }
+#aiModeFlag { font-size: 12px; }
+#aiModeBtn { font-size: 12px; }
+#aiDemoWatermark { position: fixed; right: 18px; bottom: 14px; font-size: 12px; color: #dc2626;
+  background: #fff5f5; border: 1px solid #fecaca; border-radius: 8px; padding: 6px 12px;
+  z-index: 999; pointer-events: none; }
+</style>
+<script>
+(function () {
+  var KEY = 'lenscabinAiMode';
+  var MODE = 'real';
+  try { MODE = localStorage.getItem(KEY) || 'real'; } catch (e) {}
+  function $(id) { return document.getElementById(id); }
+
+  function build() {
+    if ($('aiModeBox')) return $('aiModeBox');
+    var host = document.querySelector('h1');
+    var box = document.createElement('div');
+    box.id = 'aiModeBox';
+    if (host && host.parentNode) host.parentNode.appendChild(box);
+    else document.body.insertBefore(box, document.body.firstChild);
+    var f = document.createElement('span'); f.id = 'aiModeFlag'; f.className = 'tag';
+    var b = document.createElement('span'); b.id = 'aiModeBtn'; b.className = 'link';
+    box.appendChild(f); box.appendChild(b);
+    b.onclick = function () {
+      MODE = (MODE === 'real') ? 'demo' : 'real';
+      try { localStorage.setItem(KEY, MODE); } catch (e) {}
+      location.reload();
+    };
+    return box;
+  }
+
+  function render() {
+    var box = build();
+    if (!box) return;
+    var f = $('aiModeFlag'), b = $('aiModeBtn');
+    if (!f || !b) return;
+    if (MODE === 'demo') {
+      f.className = 'tag tag-gray';
+      f.textContent = '演示数据';
+      f.title = '当前显示的是写死的演示数据，仅用于演示';
+      b.textContent = '切换到真实数据';
+      if (!$('aiDemoWatermark')) {
+        var wm = document.createElement('div');
+        wm.id = 'aiDemoWatermark';
+        wm.textContent = '演示数据（非真实业务数据）';
+        document.body.appendChild(wm);
+      }
+    } else {
+      f.className = 'tag tag-gray';
+      f.textContent = '暂无真实数据来源 \u00b7 沿用演示数据';
+      f.title = '本页后端暂无数据源：广告投放需对接巨量引擎/腾讯广告 API，GEO 监测需 AI 搜索提及数据（第三方）。'
+        + '因此保留原版演示数据并明确标注，绝不拿占位数字冒充真实数据。';
+      b.textContent = '切换到演示数据';
+      var ts = document.querySelectorAll('.card-head .title, .stat-card, h3');
+      for (var i = 0; i < ts.length; i++) {
+        if (ts[i].getAttribute('data-ai-demo')) continue;
+        ts[i].setAttribute('data-ai-demo', '1');
+        ts[i].title = '暂无真实数据来源，显示的是原版演示数据';
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
+  else render();
+})();
+</script>
+""" + END
+
+
 if __name__ == '__main__':
     base = os.path.join('mod-merchant', 'src', 'main', 'resources', 'templates', 'merchant', 'ai')
     inject(os.path.join(base, 'config.html'), CONFIG_BLOCK, '配置页')
     inject(os.path.join(base, 'automation.html'), AUTOMATION_BLOCK, '自动化页')
+    inject(os.path.join(base, 'launch.html'), DEMO_ONLY_BLOCK, '广告投放页')
+    inject(os.path.join(base, 'monitor.html'), DEMO_ONLY_BLOCK, 'GEO监测页')

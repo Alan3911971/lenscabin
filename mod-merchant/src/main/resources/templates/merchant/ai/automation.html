@@ -258,6 +258,36 @@ document.querySelectorAll('.modal-mask').forEach(function(m){
     }).catch(function (e) { toast('网络异常：' + e); });
   }
 
+  /* 定时调度状态条：显示闹钟是否启用 + 今日已执行次数，可一键关闭（关闭后不再无人值守调用 AI） */
+  function renderSched(S) {
+    var box = document.getElementById('aiSchedBar');
+    if (!box) {
+      var flag = document.getElementById('aiModeFlag');
+      var host = (flag && flag.parentNode) ? flag.parentNode : document.body;
+      box = document.createElement('span');
+      box.id = 'aiSchedBar';
+      box.style.cssText = 'margin-left:10px;font-size:12px;color:#8a94a6';
+      host.appendChild(box);
+    }
+    if (!S || S.error) {
+      box.textContent = '定时调度：不可用' + ((S && S.error) ? '（' + S.error + '）' : '');
+      return;
+    }
+    var on = !!S.enabled;
+    box.innerHTML = '定时调度：<b style="color:' + (on ? '#2f9e44' : '#b0b7c3') + '">' + (on ? '已启用' : '已关闭') + '</b>'
+      + '（今日已执行 ' + (S.todayUsed || 0) + '/' + (S.dailyLimit || 0) + ' 次，补跑窗口 ' + (S.windowMinutes || 0) + ' 分钟）'
+      + ' <span class="link" id="aiSchedToggle" style="margin-left:6px" title="关闭后只保留手动「立即执行」，不会再有无人值守的 AI 调用">'
+      + (on ? '关闭' : '启用') + '</span>';
+    var tg = document.getElementById('aiSchedToggle');
+    if (tg) tg.onclick = function () {
+      if (!confirm((on ? '关闭' : '启用') + '定时调度？\n\n'
+        + (on ? '关闭后不再自动调用 AI，只保留手动「立即执行」。'
+              : '启用后，状态为「运行中」的任务会在设定时间自动调用 AI（受每日上限保护）。'))) return;
+      post('/merchant/api/ai/automation/sched/toggle', { enabled: on ? 'false' : 'true' },
+        on ? '定时调度已关闭' : '定时调度已启用');
+    };
+  }
+
   var TASK_TBODY = null, HIST_TBODY = null;
   function findTables() {
     var cards = $$('.card');
@@ -274,6 +304,7 @@ document.querySelectorAll('.modal-mask').forEach(function(m){
     FB = 0;
     window.__aiAuto = D;
     findTables();
+    renderSched(D.sched);
     if (TASK_TBODY) {
       if (!D.tasks || !D.tasks.length) { fb(); TASK_TBODY.title = '暂无真实自动化任务，显示原版演示数据'; }
       else {
@@ -299,7 +330,7 @@ document.querySelectorAll('.modal-mask').forEach(function(m){
         HIST_TBODY.innerHTML = D.history.map(function (h) {
           return '<tr><td>' + esc(h.time) + '</td><td>' + esc(h.task) + '</td>'
             + '<td><span class="tag ' + (h.ok ? 'tag-green' : 'tag-red') + '">' + (h.ok ? '成功' : '失败') + '</span></td>'
-            + '<td>' + esc(h.ok ? (h.count || '—') : h.result) + '</td></tr>';
+            + '<td>' + esc(h.ok ? ((h.duration && h.duration > 0) ? ('耗时 ' + h.duration + 's') : (h.count || '—')) : h.result) + '</td></tr>';
         }).join('');
       }
     }

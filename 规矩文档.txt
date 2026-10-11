@@ -486,3 +486,26 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
       哨兵 `<!-- \n AI_CENTER_TOGGLE_START -->` 本身在 HTML 注释里，插在 START 字符串之前 = 插进注释内部 → 整段不执行；
       页面会拿**原版演示数据**伪装成"一切正常"（任务名恰好同名），只有抓 console 才看得出来。
       正确做法：`src.rfind('<!--', 0, i)` 向前找到注释起点再插。
+
+53. **定时调度引擎（无人值守真跑）的五条硬规矩（2026-10-11 LC-SCHED-1011 实锤）**：
+    ① **必须显式开 `@EnableScheduling`**：本项目此前全项目无 `@Scheduled`、无 `EnableScheduling`。
+       只加 `@Scheduled` 不开开关 = **静默不跑、零报错**，极易误判"已上线"。已建 `config/AgentScheduleConfig`。
+    ② **执行逻辑只能有一份**：手动「立即执行」与定时调度必须共用同一个 Service
+       （`AgentTaskRunService.runTask(id, triggeredBy)`）。写两份就会漂移 —— 一边改边界另一边没改，
+       结果定时悄悄跑全流程烧钱。
+    ③ **四件套保护缺一不可**（都放 `lc_saas_config`，读不到就用默认值，绝不因读配置失败打断调度）：
+       并发上限 `ai.schedule.max_concurrent`(1) / 每日预算 `ai.schedule.daily_limit`(10，手动+定时合计) /
+       补跑窗口 `ai.schedule.window_minutes`(120，停机超时不补跑) / **失败也必须回写 `completed_at`**（当日去重，
+       同时天然覆盖"服务重启重复触发"；只在成功时回写 = 失败任务每分钟重试一次 = 死循环烧钱）。
+    ④ **必须有总开关且页面上能一键关**：`POST /automation/sched/toggle` + 页面状态条显示
+       「已启用（今日已执行 X/10 次）」。用户随时能把无人值守退回成"手动点一次花一次钱"。
+    ⑤ **调度器自身绝不能抛异常**：`@Scheduled` 方法抛出会让调度线程死掉、以后再也不跑。
+       方法体整体 try/catch 吞掉异常并记日志。
+    ★ 验证手法（可复用）：把任务 time 改成 `DATE_FORMAT(DATE_ADD(NOW(), INTERVAL 2 MINUTE),'%H:%i')`
+      并清掉 `completed_at`，等 4 分钟 → 查 `grep 定时调度 spring.log` + `WHERE triggered_by='schedule'`。
+
+54. **注入脚本会按脚本版本重写模板（2026-10-11 新坑，必守）**：
+    `_patch_ai_center.py` 里的 `*_BLOCK` 与模板文件里的注入层**必须同步改**。
+    跑一次脚本就会把模板**按脚本版本重写**（本轮 automation 注入层 11353→11105 字符，肉眼完全看不出来）。
+    改完重跑脚本后，必须再 grep 关键标记（如 `renderSched`）确认没被冲掉，并 `node --check` 过一遍 JS。
+    ★ 附：JS 里别写 `\$`（Python 字符串落进 JS 会多带一个反斜杠，直接 SyntaxError）。

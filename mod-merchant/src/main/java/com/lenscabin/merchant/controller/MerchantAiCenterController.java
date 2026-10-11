@@ -1,7 +1,7 @@
 package com.lenscabin.merchant.controller;
 
-import com.lenscabin.ai.agent.marketing.ContentPipelineService;
-import com.lenscabin.common.entity.ContentPipeline;
+import com.lenscabin.merchant.service.AgentTaskRunService;
+import com.lenscabin.merchant.service.AgentTaskScheduler;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,17 +34,17 @@ public class MerchantAiCenterController {
 
     private final JdbcTemplate jdbc;
 
-    /**
-     * 内容生产流水线服务（mod-ai-agent）。
-     * ★ 用 ObjectProvider 懒取：万一该 bean 在当前上下文不可用，也不能让本控制器初始化失败
-     *   （本控制器还负责配置页 / 自动化页的数据读写，启动失败会影响整个后台）。
-     *   取不到时「立即执行」接口返回明确错误，而不是 500。
-     */
-    private final ContentPipelineService pipelineService;
+    /** 自动化任务执行器（手动「立即执行」与定时调度共用同一套执行逻辑，防止两边行为漂移） */
+    private final AgentTaskRunService runner;
 
-    public MerchantAiCenterController(JdbcTemplate jdbc, ObjectProvider<ContentPipelineService> pipelineServiceProvider) {
+    /** 定时调度引擎（ObjectProvider 懒取：未加载时只是拿不到调度状态，不影响本控制器） */
+    private final ObjectProvider<AgentTaskScheduler> schedulerProvider;
+
+    public MerchantAiCenterController(JdbcTemplate jdbc, AgentTaskRunService runner,
+                                      ObjectProvider<AgentTaskScheduler> schedulerProvider) {
         this.jdbc = jdbc;
-        this.pipelineService = pipelineServiceProvider == null ? null : pipelineServiceProvider.getIfAvailable();
+        this.runner = runner;
+        this.schedulerProvider = schedulerProvider;
     }
 
     private static final DecimalFormat MONEY = new DecimalFormat("#,##0.00");
@@ -305,7 +305,7 @@ public class MerchantAiCenterController {
             if (factoryId == null) return r;
             List<Map<String, Object>> rows = jdbc.queryForList(
                     "SELECT id, title, IFNULL(agent_type,'') AS atype, status, IFNULL(input_content,'') AS inp, "
-                            + "IFNULL(triggered_by,'') AS tby, tokens_used, started_at, completed_at, created_at, "
+                            + "IFNULL(triggered_by,'') AS tby, IFNULL(output_content,'') AS outc, tokens_used, started_at, completed_at, created_at, "
                             + "IFNULL(error_message,'') AS err FROM lc_agent_task ORDER BY id DESC LIMIT 100");
             List<Object> tasks = new ArrayList<>();
             List<Object> history = new ArrayList<>();
@@ -331,11 +331,13 @@ public class MerchantAiCenterController {
                     h.put("task", str(m.get("title")));
                     h.put("ok", !"FAILED".equals(status));
                     h.put("result", "FAILED".equals(status) ? str(m.get("err")) : "成功");
+                    h.put("duration", AgentTaskRunService.parseSeconds(str(m.get("outc"))));
                     h.put("count", m.get("tokens_used") == null ? "" : ("消耗 " + m.get("tokens_used") + " tokens"));
                     history.add(h);
                 }
             }
             r.put("tasks", tasks);
+            r.put("sched", schedStatus());
             r.put("history", history);
             r.put("success", true);
             r.put("generatedAt", FT.format(new Date()));
@@ -437,76 +439,7 @@ public class MerchantAiCenterController {
         try {
             Long factoryId = requireLogin(r);
             if (factoryId == null) return r;
-            if (pipelineService == null) {
-                r.put("success", false);
-                r.put("error", "内容生产流水线服务不可用（AI 模块未加载），无法执行");
-                return r;
-            }
-
-            List<Map<String, Object>> rows = jdbc.queryForList(
-                    "SELECT id, title, IFNULL(agent_type,'') AS atype, status, IFNULL(input_content,'') AS inp, store_id "
-                            + "FROM lc_agent_task WHERE id=?", id);
-            if (rows.isEmpty()) {
-                r.put("success", false);
-                r.put("error", "任务不存在（id=" + id + "）");
-                return r;
-            }
-            Map<String, Object> def = rows.get(0);
-            String status = str(def.get("status")).toUpperCase();
-            if (!("SCHEDULED".equals(status) || "PAUSED".equals(status) || "RUNNING".equals(status))) {
-                r.put("success", false);
-                r.put("error", "这是执行历史记录，不是任务定义，不能执行");
-                return r;
-            }
-
-            String title = str(def.get("title"));
-            String atype = str(def.get("atype"));
-            String inp = str(def.get("inp"));
-            Map<String, String> kv = parseKv(inp);
-            String keywords = kv.getOrDefault("keywords", "");
-            String contentType = kv.getOrDefault("contentType", "文章");
-            String platform = kv.getOrDefault("platform", "");
-
-            /* 门店：优先用定义行自带的 store_id，其次当前会话，最后取该厂商第一个门店 */
-            Long storeId = def.get("store_id") == null ? null : ((Number) def.get("store_id")).longValue();
-            if (storeId == null) storeId = MerchantSessionUtils.currentStoreId();
-            if (storeId == null) {
-                List<Long> sids = jdbc.queryForList(
-                        "SELECT id FROM lc_store WHERE factory_id=? ORDER BY id LIMIT 1", Long.class, factoryId);
-                if (!sids.isEmpty()) storeId = sids.get(0);
-            }
-            Long userId = MerchantSessionUtils.currentUserId();
-
-            String demand = title
-                    + (keywords.isEmpty() ? "" : "｜关键词：" + keywords)
-                    + "｜内容类型：" + contentType
-                    + (platform.isEmpty() ? "" : "｜目标平台：" + platform);
-
-            String pid = null;
-            String stepOut = "";
-            long t0 = System.currentTimeMillis();
-            try {
-                ContentPipeline p = pipelineService.createTask(demand, "STEP_REVIEW", storeId, userId);
-                ContentPipeline done = pipelineService.start(p.getTaskId());
-                pid = done.getTaskId();
-                stepOut = cleanText(done.getStep1Output());
-            } catch (Exception ex) {
-                String msg = ex.getMessage() == null ? ex.toString() : ex.getMessage();
-                logRun(atype, title, storeId, inp, pid, false, 0, msg, "");
-                r.put("success", false);
-                r.put("error", "AI 执行失败：" + msg);
-                return r;
-            }
-            long sec = Math.max(1, (System.currentTimeMillis() - t0) / 1000);
-
-            logRun(atype, title, storeId, inp, pid, true, sec, "", stepOut);
-            jdbc.update("UPDATE lc_agent_task SET completed_at=NOW() WHERE id=?", id);
-
-            r.put("success", true);
-            r.put("pipelineId", pid);
-            r.put("seconds", sec);
-            r.put("preview", cut(stepOut, 200));
-            r.put("message", "已真实生成选题（流水线号 " + pid + "，耗时 " + sec + "s），去「内容生产流水线」页继续审核");
+            return runner.runTask(id, "manual-run");
         } catch (Exception e) {
             r.put("success", false);
             r.put("error", "执行失败：" + e.getMessage());
@@ -514,25 +447,39 @@ public class MerchantAiCenterController {
         return r;
     }
 
-    /** 写一条执行记录（成功/失败都写，执行历史才有真数据） */
-    private void logRun(String atype, String title, Long storeId, String input, String pipelineId,
-                        boolean ok, long sec, String err, String output) {
+    /**
+     * 定时调度总开关。
+     * 关掉后只剩手动「立即执行」，不会再有无人值守的自动调用（费用完全由人点几次决定）。
+     */
+    @PostMapping("/automation/sched/toggle")
+    public Map<String, Object> schedToggle(@RequestParam("enabled") boolean enabled) {
+        Map<String, Object> r = new LinkedHashMap<>();
         try {
-            String out = "流水线号：" + (pipelineId == null ? "—" : pipelineId)
-                    + (ok ? "｜已完成第 1 步（选题策划），等待人工审核" : "｜执行失败")
-                    + (sec > 0 ? "｜耗时 " + sec + "s" : "")
-                    + (output == null || output.isEmpty() ? "" : "\n" + cut(output, 800));
-            jdbc.update("INSERT INTO lc_agent_task (agent_type, title, status, store_id, input_content, "
-                            + "output_content, triggered_by, tokens_used, error_message, started_at, completed_at, created_at) "
-                            + "VALUES (?,?,?,?,?,?,?,?,?,NOW(),NOW(),NOW())",
-                    atype.isEmpty() ? "SCHEDULE_GEN" : atype,
-                    cut("[立即执行] " + title, 190),
-                    ok ? "COMPLETED" : "FAILED",
-                    storeId, cut(input, 900), out, "manual-run", 0,
-                    ok ? null : cut(err, 450));
-        } catch (Exception ignore) {
-            /* 记录失败不影响主流程返回 */
+            Long factoryId = requireLogin(r);
+            if (factoryId == null) return r;
+            setCfg("ai.schedule.enabled", enabled ? "true" : "false",
+                    "自动化任务定时调度总开关（true=启用，false=仅手动执行）");
+            r.put("success", true);
+            r.put("enabled", enabled);
+            r.put("message", enabled ? "定时调度已启用" : "定时调度已关闭（仅保留手动「立即执行」）");
+            r.put("sched", schedStatus());
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", "切换失败：" + e.getMessage());
         }
+        return r;
+    }
+
+    /** 调度器当前状态（页面展示用） */
+    private Map<String, Object> schedStatus() {
+        AgentTaskScheduler s = schedulerProvider == null ? null : schedulerProvider.getIfAvailable();
+        if (s == null) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("enabled", false);
+            m.put("error", "调度器未加载");
+            return m;
+        }
+        return s.status();
     }
 
     /* ============================ 工具 ============================ */
