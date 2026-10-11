@@ -369,3 +369,39 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     `file 1 is not in sorted order`，并输出**几乎全部类"丢失"的假结果**（本次 197 个类被全列成 LOST，极易误判为重大事故）。
     → 改用：`set(new) - set(old)` 与 `set(old) - set(new)`（python，两边都按 `unzip -l | awk '{print $4}' | grep '\.class$'` 取）。
     另：Git Bash 的 `/tmp` 对 Windows python 不可见，比对时把清单文件放到项目根再读。
+
+46. **"点不中"不等于"没有"——必须挖到 DOM 结构层，只有三关都排除完才允许置灰（2026-10-11 微博/开源中国实锤）**：
+    这两个平台此前被列为"有码但自动化点不中"，差点被误置灰。挖下去发现全是**入口/前置条件**问题：
+    ① **入口 URL 已失效**：微博原入口 `weibo.com/newlogin` 会被 302 到访客页（只有"登录/注册"按钮，
+       浮层里二维码时有时无）。正确入口 `https://passport.weibo.com/sso/signin?entry=miniblog&source=miniblog`
+       **首屏就是扫码页**，`img[src*="qr" i]` 直接命中 140×140，连 CROP 都不用配。
+    ② **必须先满足页面前置条件**：开源中国 `www.oschina.net/home/login` 只有 免密/密码/Gitee/微信/QQ/GitHub，
+       **没有独立二维码**；而且**未勾选「我已阅读并同意」时点微信图标完全无效**（URL 都不变）。
+    ③ **点击目标被装饰层挡住，要点父容器**：开源中国微信图标是
+       `<div class="social-btn"><div class="box-center"><svg><use xlink:href="#icon-wx">`，
+       svg 本身不可点，**必须点外层 `div.social-btn`**；勾选协议后点它 → 跳
+       `open.weixin.qq.com/connect/qrconnect` → 出真微信码（解出 `connect/confirm?uuid=...`）。
+    → 判"该平台不支持扫码"之前，三关（入口是否失效 / 是否缺前置条件 / 是否点错元素）必须逐一排除。
+    ★ 与规矩 43 配套：43 管"别把真码误判成没码"，本条管"别把点不中误判成不支持"。
+
+47. **单文件（尤其模板）修复优先用「jar 内热补丁」，别为一个改动整包编译（2026-10-11）**：
+    场景：只需给生产 jar 内 `platform-accounts.html` 补 1 行 `var DS_PA_API`。若走完整编译，
+    **会把工作区里其他会话尚未确认的改动一并带上线**（本次是 pipeline.html 的 29 行 wxShowBigQr）——等于替别人发版，越权。
+    正确做法（保留 zip 条目顺序与压缩方式，完全不动 class）：
+    ```python
+    with zipfile.ZipFile(JAR) as zin, zipfile.ZipFile(NEW, 'w') as zout:
+        for it in zin.infolist():
+            data = zin.read(it.filename)
+            if it.filename == TPL:
+                data = new_html.encode('utf-8')
+            zi = zipfile.ZipInfo(it.filename, date_time=it.date_time)
+            zi.compress_type = it.compress_type
+            zi.external_attr = it.external_attr
+            zi.internal_attr = it.internal_attr
+            zi.create_system = it.create_system
+            zout.writestr(zi, data)
+    ```
+    校验：`z.testzip()` 必须为 None + 新旧 jar 条目集合完全一致（本次 560/560、差异 0）。
+    ★ 必须「**读当前生产 jar → 只替换 1 个条目 → 输出**」：这样天然保留其他会话刚部署的内容；
+      若拿本地旧 jar 当基座，就会把人家的部署冲掉。
+    ★ **同时也要改本地源码并提交**，否则别人下次编译会把这行覆盖回去（jar 补丁是应急，源码才是根本）。
