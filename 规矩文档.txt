@@ -452,3 +452,20 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     ④ 第 49 条的**技术要点仍然全部有效**（清 dataset / 类目轴 yAxis / 无轴图不设轴 / 回读校验 / 多系列清空）——
        它们是「判断某图能否用真实数据替换」的手段；替换失败时按新口径**回落演示数据**，而不是遮罩。
     ★ 一句话：**展示可以放宽，判断不能放宽** —— 页面上哪些是真、哪些是演示，必须让看的人一眼能分辨。
+
+51. **把"纯演示页"改成真功能页的四条硬规矩（2026-10-11 AI 数字员工中心实锤）**：
+    场景：页面上数据全写死、按钮只弹 `showToast('xxx（演示数据）')`，后端连接口都没有 —— 这是"假功能"，
+    比"没做"更糟（客户以为能用，点了没反应）。
+    ① **注入层的 HTML 元素必须排在 script 标签之前**。顺序必须是 `CSS → HTML(角标/水印) → script`；
+       否则脚本第一行 `$('#xxxFlag').className=...` 就因元素未解析而抛错，**整个 IIFE 中断，
+       而且页面上按钮照样渲染出来、看不出任何异常**。所有 `$('#id')` 取值后必须判空再赋值。
+       ★ **"按钮出现了"≠"脚本正常了"**：验证必须抓浏览器 `console` + `pageerror`，不能只看截图。
+    ② **时间字段不要直接喂 `SimpleDateFormat`**：MySQL Connector/J 8 返回 `LocalDateTime`，
+       `format()` 会抛 `Cannot format given Object as a Date` 让整个接口 500。
+       统一 `String.valueOf(o)` 再截位（`replace('T',' ')`）。
+    ③ **改造配置类页面前，先查现成配置键**：`SELECT config_key FROM lc_saas_config WHERE config_key LIKE 'xx.%'`。
+       本轮自造 `ai.model.video` 而库里早有 `ai.video.model`，差点把真实配置"显示成默认值"给掩盖掉。
+       **能用现成键就别另起键名**。
+    ④ **自测脚本必须自带清理**（建→改→删闭环）。残留数据会让"是否有真实数据"的判定失真，
+       把排查方向带偏（本轮就因此白查了一轮选择器）。
+    ★ 配套：无数据源的页面**如实保留演示数据 + 角标明示**（第 50 条），不许硬编一个数字冒充真实数据。
