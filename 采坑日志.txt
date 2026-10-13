@@ -1648,3 +1648,20 @@ P100 【AI工作台页面布局不对称】
 - 小程序：lenscabin-miniapp/pages/scan-tryon/index.{js,wxml,wxss,json}(新建)、app.json(注册)、pages/fission/fission.{js,wxml,wxss}(推广码按钮+弹窗+保存)、pages/tryon/tryon.js(URL 参数+autoStart)。
 【教训】①裂变关系未到"入会计奖"节点前用用户表 invite_by 先锁定，避免提前建会员关系；老用户补绑要"为空才绑、非自指、不覆盖已有关系"。②微信返回的图片字节必须按真实文件头判定 MIME，不能凭接口名/想当然写死。③小程序 type="nickname"/chooseAvatar 等新能力在模拟器有事件不触发的坑，要加 blur 兜底。④后台 shell 任务要及时消费，避免触发平台 task limit。
 【仍待真机】模拟器保存相册最终回调不触发（模拟器无真实相册）、新用户 inviteBy 直接写入（模拟器无法产生全新 openid）需真机确认。
+
+------------------------------------------------------------
+【P112】2026-10-13 微信开发者工具 CLI upload 黑屏/端口超时：enableCLI 为 false，须手动带完整参数启 IDE
+【现象】直接跑 cli.bat upload（或 open）时，CLI 自己 spawn 的 IDE 黑屏、无主窗口（只有 crashpad 与 IME，无 Chrome_WidgetWin_1），固定端口 26982 始终不监听，30 秒后报 "initialize error: wait IDE port timeout"，上传失败。
+【根因（--debug 抓 spawn args 实证）】生产模式（非 isDev）启动 IDE 的参数里：
+  ['--cli','--remote-port','3799','','','','--ide-http-port','26982']
+  三个空串分别对应 --rdm / --disable-gpu / 【--enable-service-port】。关键：--enable-service-port 由 global.enableCLI 决定（global.enableCLI ? "--enable-service-port" : ""），本环境 global.enableCLI 为 false → 该参数被 .filter(Boolean) 丢弃 → IDE 没有启用服务端口，不写 .ide、不监听，CLI 拿不到端口。且生产模式不传 --user-data-dir（与 isDev 分支不同）。
+  注意：手动正常启动（无参数）的 IDE 也不创建 .ide、不监听固定端口（其固定 HTTP 端口 32123 对 /upgrade 返回 403），即"手动启动的 IDE 不提供可用 CLI 端口"。
+【可靠解法（已验证，无需 mock server）】
+  1) 先关掉所有 IDE（Stop-Process 微信开发者工具），删残留 .ide/.cli（.ide-status 保留 On）；
+  2) 手动启动 IDE 主程序并【显式补全参数】：
+     & "D:\Program Files (x86)\Tencent\微信web开发者工具\微信开发者工具.exe" --cli --remote-port 3799 --enable-service-port --ide-http-port 26982
+     等约 30 秒：IDE 自写 .cli=3799、.ide=26982，127.0.0.1:26982 LISTENING，curl /upgrade 返回 200 {"port":<随机WS端口>,"projectId":"0"}；
+  3) 再执行 cli.bat upload --project <小程序绝对路径> --port 26982 --version <版本> --desc "<备注>"，CLI 读到 .ide=26982 直接连接，正常上传（本次 1.0.62 成功，339.5 KB/347617 字节，√ upload，退出码 0）。
+  说明：--remote-port 3799 即使没有 CLI server 在监听，IDE 仍会正常启动并写 .ide（连 3799 回调失败不影响其服务端口建立）。
+【教训】①CLI 自动化失败先 --debug 看实际 spawn args，空串参数（被 filter 掉）是隐形元凶；不要凭"服务端口已在设置里开(.ide-status=On)"就以为 CLI 会自动带 --enable-service-port。②手动启动的 IDE 不提供 CLI 端口，CLI 自动拉起的 IDE 又因 enableCLI=false 黑屏时，用"手动启动 + 显式完整参数"桥接，再 cli upload --port。③验证端口用 netstat -ano | findstr 与 curl /upgrade（Get-NetTCPConnection 在本环境偶发不返回）。
+【版本】1.0.62 已通过此法上传成功（会员推广码功能）；严禁版本倒退，下一版在 1.0.62 基础上递增。

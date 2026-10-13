@@ -566,3 +566,16 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
       ③ 页面自带 App 下载码（`qr160_download*.png`，解出来是 `http://www.pearvideo.com/download?id=4`）
          会被 `img[src*=qr]` 抢先命中并被当成登录码。
       → 必须**解码二维码内容做语义校验**（排除 `download`），并把「微信授权码」选择器前置。
+
+
+59. **小程序上传走「手动带参数启 IDE + cli upload」，别在 CLI 自启黑屏上耗时间（2026-10-13）**：
+    这台机器直接跑 `cli.bat upload` 会因 `global.enableCLI=false`，使 `--enable-service-port` 变成空串被过滤，
+    CLI 自启的 IDE 黑屏无主窗口、端口 26982 不监听，30 秒后报 `wait IDE port timeout`。
+    固定流程（已验证，1.0.62 成功）：
+      ① 关全部 IDE（Stop-Process 微信开发者工具），删残留 .ide/.cli（.ide-status 保留 On）；
+      ② 手动启动：`微信开发者工具.exe --cli --remote-port 3799 --enable-service-port --ide-http-port 26982`，等约 30 秒；
+      ③ 确认 `netstat -ano | findstr 26982` 为 LISTENING、`curl http://127.0.0.1:26982/upgrade` 返回 200；
+      ④ 再 `cli.bat upload --project <小程序绝对路径> --port 26982 --version <版本> --desc <备注>`。
+    ★ 命令行自动化失败先加 `--debug` 看实际 spawn args，空串参数（被 filter 掉）是隐形元凶。
+    ★ 端口验证用 netstat/curl（本环境 Get-NetTCPConnection 偶发不返回）。
+    ★ 上传/提审前确认版本号在最新版基础上递增（当前线上 1.0.58，已传 1.0.62），严禁倒退。
