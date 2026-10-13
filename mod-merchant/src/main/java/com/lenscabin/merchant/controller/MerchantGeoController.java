@@ -295,6 +295,203 @@ public class MerchantGeoController {
         }
     }
 
+    private static int num(Object o) {
+        return o instanceof Number ? ((Number) o).intValue() : 0;
+    }
+
+    /** 百分比，保留 1 位小数；分母为 0 时给 0，绝不臆造 */
+    private static double rate(int a, int b) {
+        return b == 0 ? 0.0 : Math.round(a * 1000.0 / b) / 10.0;
+    }
+
+    /**
+     * 极简 JSON 字符串数组解析：["a","b"] -> [a,b]。
+     * 不引第三方 JSON 依赖（项目里有没有 org.json 不确定），解析不了就返回空，调用方走空态。
+     */
+    private static List<String> parseJsonArray(String j) {
+        List<String> out = new ArrayList<>();
+        if (j == null) return out;
+        String t = j.trim();
+        if (t.length() < 2 || t.charAt(0) != '[') return out;
+        t = t.substring(1, t.length() - 1).trim();
+        if (t.isEmpty()) return out;
+        for (String part : t.split(",")) {
+            String v = part.trim();
+            if (v.length() >= 2 && v.startsWith("\"") && v.endsWith("\"")) v = v.substring(1, v.length() - 1);
+            v = v.trim();
+            if (!v.isEmpty()) out.add(v);
+        }
+        return out;
+    }
+
+    /* ============================ 监测页数据（/merchant/ai/monitor 用） ============================ */
+
+    /**
+     * 「GEO 效果监测」页的真实数据源。
+     *
+     * ★ 原 monitor.html 里的 18 个关键词 / 12.5% 提及率 / 8.3 排名 / 1286 曝光全是写死的演示数据。
+     *   这里只返回库里真实算得出的指标；排名、曝光、活动三类目前**没有任何采集通道**，
+     *   一律返回 null，由前端显示「— / 暂无数据源」——绝不拿占位数字冒充真实数据。
+     */
+    @GetMapping("/merchant/api/geo/monitor")
+    @ResponseBody
+    public Map<String, Object> monitor(@RequestParam(required = false) Long projectId) {
+        Map<String, Object> r = ok();
+        Long factoryId = requireLogin(r);
+        if (factoryId == null) return r;
+        List<Long> stores = visibleStoreIds(factoryId);
+        String in = inClause(stores);
+        try {
+            Long pid = projectId;
+            if (pid == null) {
+                List<Long> ps = jdbc.queryForList(
+                        "SELECT id FROM lc_geo_project WHERE deleted=0 AND store_id IN (" + in + ") "
+                                + "ORDER BY id DESC LIMIT 1", Long.class);
+                pid = ps.isEmpty() ? null : ps.get(0);
+            }
+            if (pid == null) {
+                r.put("hasProject", false);
+                r.put("tip", "还没有 GEO 项目，先到 GEO 模块「品牌体检」里建一个");
+                return r;
+            }
+            r.put("hasProject", true);
+            r.put("projectId", pid);
+
+            Map<String, Object> proj = jdbc.queryForMap(
+                    "SELECT p.*, IFNULL(s.store_name,'') AS store_name FROM lc_geo_project p "
+                            + "LEFT JOIN lc_store s ON s.id=p.store_id WHERE p.id=?", pid);
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("id", proj.get("id"));
+            p.put("code", proj.get("project_code"));
+            p.put("brand", proj.get("brand_name"));
+            p.put("storeName", proj.get("store_name"));
+            p.put("industry", proj.get("industry"));
+            p.put("serviceArea", proj.get("service_area"));
+            p.put("packageType", proj.get("package_type"));
+            p.put("status", proj.get("status"));
+            r.put("project", p);
+
+            /* 整体指标：全历史采样（lc_geo_inspect_result 无 deleted 列，别加） */
+            Map<String, Object> st = jdbc.queryForMap(
+                    "SELECT COUNT(*) AS cnt, IFNULL(SUM(mentioned),0) AS men, "
+                            + "IFNULL(SUM(recommended),0) AS rec FROM lc_geo_inspect_result WHERE project_id=?", pid);
+            int cnt = num(st.get("cnt"));
+            Map<String, Object> stats = new LinkedHashMap<>();
+            stats.put("sampleCount", cnt);
+            stats.put("mentionRate", rate(num(st.get("men")), cnt));
+            stats.put("recommendRate", rate(num(st.get("rec")), cnt));
+            stats.put("questionCount", one("SELECT COUNT(*) FROM lc_geo_question WHERE deleted=0 AND project_id=?", pid));
+            stats.put("newQuestion7d", one("SELECT COUNT(*) FROM lc_geo_question WHERE deleted=0 AND project_id=? "
+                    + "AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)", pid));
+            stats.put("runCount", one("SELECT COUNT(*) FROM lc_geo_inspect_run WHERE deleted=0 AND project_id=?", pid));
+            stats.put("modelTokens", one("SELECT IFNULL(SUM(model_tokens),0) FROM lc_geo_inspect_run "
+                    + "WHERE deleted=0 AND project_id=?", pid));
+            List<Map<String, Object>> lastRuns = jdbc.queryForList(
+                    "SELECT finished_at FROM lc_geo_inspect_run WHERE deleted=0 AND project_id=? "
+                            + "ORDER BY id DESC LIMIT 1", pid);
+            stats.put("lastRunAt", lastRuns.isEmpty() ? "" : s(lastRuns.get(0).get("finished_at")));
+            /* 没有采集通道的项：null 表示「暂无数据源」，前端显示 — */
+            stats.put("avgRank", null);
+            stats.put("exposure", null);
+            r.put("stats", stats);
+
+            /* 趋势：按轮次（>=2 轮才谈得上趋势，前端自行判断） */
+            List<Map<String, Object>> trend = jdbc.queryForList(
+                    "SELECT r.id, r.round_no, r.finished_at, COUNT(d.id) AS cnt, "
+                            + "IFNULL(SUM(d.mentioned),0) AS men, IFNULL(SUM(d.recommended),0) AS rec "
+                            + "FROM lc_geo_inspect_run r LEFT JOIN lc_geo_inspect_result d ON d.run_id=r.id "
+                            + "WHERE r.project_id=? AND r.deleted=0 GROUP BY r.id ORDER BY r.id DESC LIMIT 10", pid);
+            List<Map<String, Object>> tl = new ArrayList<>();
+            for (int i = trend.size() - 1; i >= 0; i--) {
+                Map<String, Object> t = trend.get(i);
+                int c = num(t.get("cnt"));
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("label", "第" + t.get("round_no") + "轮");
+                m.put("mentionRate", rate(num(t.get("men")), c));
+                m.put("recommendRate", rate(num(t.get("rec")), c));
+                m.put("at", s(t.get("finished_at")));
+                tl.add(m);
+            }
+            r.put("trend", tl);
+
+            /* 关键词（问句）维度：按问句文本关联，统计每个问句历次采样的提及/推荐 */
+            List<Map<String, Object>> kws = jdbc.queryForList(
+                    "SELECT q.id, q.question, IFNULL(q.category,'') AS category, IFNULL(q.priority,'') AS priority, "
+                            + "IFNULL(q.heat_score,0) AS heat, COUNT(d.id) AS cnt, "
+                            + "IFNULL(SUM(d.mentioned),0) AS men, IFNULL(SUM(d.recommended),0) AS rec, "
+                            + "MAX(d.created_at) AS last_at "
+                            + "FROM lc_geo_question q LEFT JOIN lc_geo_inspect_result d "
+                            + "ON d.question=q.question AND d.project_id=q.project_id "
+                            + "WHERE q.deleted=0 AND q.project_id=? GROUP BY q.id ORDER BY q.id", pid);
+            List<Map<String, Object>> kl = new ArrayList<>();
+            for (Map<String, Object> k : kws) {
+                int c = num(k.get("cnt"));
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", k.get("id"));
+                m.put("question", k.get("question"));
+                m.put("category", k.get("category"));
+                m.put("priority", k.get("priority"));
+                m.put("heat", k.get("heat"));
+                m.put("sample", c);
+                m.put("mentionRate", c == 0 ? null : rate(num(k.get("men")), c));
+                m.put("recommendRate", c == 0 ? null : rate(num(k.get("rec")), c));
+                m.put("lastAt", s(k.get("last_at")));
+                kl.add(m);
+            }
+            r.put("keywords", kl);
+
+            /* 引用信源：从 cited_sources（JSON 文本）聚合 */
+            List<String> cs = jdbc.queryForList(
+                    "SELECT cited_sources FROM lc_geo_inspect_result WHERE project_id=? "
+                            + "AND cited_sources IS NOT NULL AND cited_sources<>'' AND cited_sources<>'[]'",
+                    String.class, pid);
+            Map<String, Integer> src = new LinkedHashMap<>();
+            for (String j : cs) {
+                for (String x : parseJsonArray(j)) src.merge(x, 1, Integer::sum);
+            }
+            int srcTotal = 0;
+            for (Integer v : src.values()) srcTotal += v;
+            List<Map<String, Object>> sl = new ArrayList<>();
+            for (Map.Entry<String, Integer> e : src.entrySet()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("name", e.getKey());
+                m.put("count", e.getValue());
+                m.put("rate", rate(e.getValue(), srcTotal));
+                sl.add(m);
+            }
+            sl.sort((a, b) -> num(b.get("count")) - num(a.get("count")));
+            r.put("sources", sl);
+
+            /* 竞品命中：从 competitor_hits 聚合 */
+            List<String> ch = jdbc.queryForList(
+                    "SELECT competitor_hits FROM lc_geo_inspect_result WHERE project_id=? "
+                            + "AND competitor_hits IS NOT NULL AND competitor_hits<>'' AND competitor_hits<>'[]'",
+                    String.class, pid);
+            Map<String, Integer> cmp = new LinkedHashMap<>();
+            for (String j : ch) {
+                for (String x : parseJsonArray(j)) cmp.merge(x, 1, Integer::sum);
+            }
+            List<Map<String, Object>> cl = new ArrayList<>();
+            for (Map.Entry<String, Integer> e : cmp.entrySet()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("name", e.getKey());
+                m.put("count", e.getValue());
+                cl.add(m);
+            }
+            cl.sort((a, b) -> num(b.get("count")) - num(a.get("count")));
+            r.put("competitorHits", cl);
+
+            r.put("noData", Arrays.asList("avgRank", "exposure", "activity"));
+            r.put("caliber", "API 口径采样值：由设定的问句在指定大模型上实测得出，"
+                    + "不等同于用户在 App 中真实所见，也不承诺成交数量");
+        } catch (Exception e) {
+            log.error("GEO monitor 失败", e);
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
     /* ============================ 项目 ============================ */
 
     @GetMapping("/merchant/api/geo/projects")

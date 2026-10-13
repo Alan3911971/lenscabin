@@ -51,7 +51,16 @@
 - **巡检链路**：Java 只触发（单线程池串行）→ Python `geo_probe.py` 执行 → 原子扣费 → 流水带 `geo_project_id` → 回写批次。
 - **验证数据**：项目 id=5、run_id=5、2740 token、流水 146、余额 1,960,392；MiniMax 对「试镜仓」提及率 0%（真实结论）。
 - **Git**：控制器 + 8 模板已提交；`monitor.html` 的 GEO 入口未提交（混合他人未提交改动）。
+  ★ 更正（2026-10-13 晚）：那批改动（`AI_CENTER_TOGGLE` 段）**已进 git HEAD**，monitor.html 现在可正常提交。
 - 页面路由在 **mod-ai-agent 的 `AiWorkbenchController`**（`@RequestMapping("/merchant/ai")`，返回 `"ai/xxx"`）；但模板放 mod-merchant 会遮蔽同名（fat jar），新增模板一律放 `mod-merchant/src/main/resources/templates/merchant/ai/`。
+
+### 「GEO 效果监测」页 `/merchant/ai/monitor` 已换真实数据（2026-10-13 18:07 上线）
+- 原页 18 个关键词 / 12.5% 提及率 / 8.3 排名 / 1,286 曝光 / 活动数据**全是写死演示数据**，现已接真实数据。
+- **新增接口 `/merchant/api/geo/monitor`**（`MerchantGeoController`）：一次返回项目 + 整体指标 + 按轮次趋势 + 问句明细 + 引用信源 + 竞品命中。monitor.html 用 AJAX 渲染（纯增量，没动 mod-ai-agent 控制器，也没删原有 DOM）。
+- **★ 原则：没有采集通道的指标一律返回 null / 前端显示「— 暂无数据采集通道」**，绝不拿占位数字冒充真实数据。目前无通道的三项：AI 搜索平均排名、曝光、整块活动监测（需对接巨量引擎/腾讯广告 API）。
+- **接口失败不回退演示数字**（显示红色错误条），无 GEO 项目显示去建项目的引导。
+- **★ SQL 坑：`lc_geo_inspect_result` 没有 `deleted` 列**（`lc_geo_question`/`lc_geo_inspect_run` 都有）→ 巡检结果相关 SQL 不能加 `deleted=0`。写 GEO SQL 前先 `SHOW COLUMNS`。
+- 二轮巡检后趋势有 2 个点；提及率/推荐率**连续两轮 0%**——真实结论，别当 bug 修。
 - 本地校验 Java 单文件语法（不走 mvn）：解 fat jar 的 `BOOT-INF/lib/spring-*.jar` 到 `_thyout/_cp`，再 `javac -encoding UTF-8 -cp "_thyout/_cp/BOOT-INF/lib/*;mod-merchant/target/classes"`，用完删 `_cp`。
 - **MiniMax 走 SaaS 的 `ai.omniroute.*`**（`lingdie.com:20128` 中转）。库里**没有任何键名带 minimax**，别去 `llm_keys.json` 找 Java 侧的配置。Python 侧 model 固定写 **`minimax-cn/MiniMax-Text-01`**（带 provider 前缀才认）：默认的 `high-availability` 会路由到推理模型 M2.7，自带大段英文 `<think>` 吃光 max_tokens，`thinking:disabled` 与 `enable_thinking:false` 在该中转站都无效。
 - **MiniMax 通道不能并发**：中转站 `minimax-cn` 的 `poolSize=1`，排队超 15s 就 504（`OmniRoute's local rate-limit execution expiration ... maxWaitMs=15000ms`）。GEO 批量巡检必须串行限速；`max_tokens` 必须限制（不限→504，512→可过）。调用失败**不扣费**。

@@ -44,6 +44,10 @@
                 <div style="width:36px;height:36px;border-radius:8px;color:#ec4899;display:flex;align-items:center;justify-content:center;font-size:16px;">📢</div>
                 <span style="font-size:11px;color:#71717a;">投放</span>
             </div>
+            <div onclick="location.href='/merchant/ai/geo'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#7c3aed;display:flex;align-items:center;justify-content:center;font-size:16px;">&#127919;</div>
+                <span style="font-size:11px;color:#7c3aed;">GEO</span>
+            </div>
         </div>
         <!-- 主内容区 -->
         <div>
@@ -55,52 +59,51 @@
             </div>
             <!-- 概览视图 -->
             <div id="view-overview">
+            <!-- 数据来源条（GEO 真实数据） -->
+            <div id="geoSourceBar" style="display:none;background:#faf5ff;border:1px solid #e9d5ff;border-radius:12px;padding:12px 16px;margin-bottom:16px;font-size:12px;color:#6b21a8;line-height:1.7;">
+                <div id="geoSourceMain"></div>
+                <div style="color:#a1a1aa;">口径：提及率/推荐率为 API 口径采样值，由设定的问句在指定大模型上实测得出，不等同于用户在 App 中真实所见，也不承诺成交数量。</div>
+            </div>
             <!-- 顶部状态卡片 -->
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;">
                 <div class="stat-card">
-                    <div style="font-size:13px;color:#71717a;margin-bottom:8px;">监测中关键词</div>
-                    <div style="font-size:28px;font-weight:700;color:#09090b;">18</div>
-                    <div style="font-size:12px;color:#16a34a;margin-top:8px;">↑ 3 本周新增</div>
+                    <div style="font-size:13px;color:#71717a;margin-bottom:8px;">监测中问句</div>
+                    <div style="font-size:28px;font-weight:700;color:#09090b;"><span id="mKwd">—</span></div>
+                    <div style="font-size:12px;color:#71717a;margin-top:8px;" id="mKwdSub">加载中…</div>
                 </div>
                 <div class="stat-card">
                     <div style="font-size:13px;color:#71717a;margin-bottom:8px;">当前提及率</div>
-                    <div style="font-size:28px;font-weight:700;color:#09090b;">12.5%</div>
-                    <div style="font-size:12px;color:#16a34a;margin-top:8px;">↑ 2.3% 较上周</div>
+                    <div style="font-size:28px;font-weight:700;color:#09090b;"><span id="mMention">—</span></div>
+                    <div style="font-size:12px;color:#71717a;margin-top:8px;" id="mMentionSub">加载中…</div>
+                </div>
+                <div class="stat-card">
+                    <div style="font-size:13px;color:#71717a;margin-bottom:8px;">当前推荐率</div>
+                    <div style="font-size:28px;font-weight:700;color:#09090b;"><span id="mRec">—</span></div>
+                    <div style="font-size:12px;color:#71717a;margin-top:8px;" id="mRecSub">加载中…</div>
                 </div>
                 <div class="stat-card">
                     <div style="font-size:13px;color:#71717a;margin-bottom:8px;">AI搜索平均排名</div>
-                    <div style="font-size:28px;font-weight:700;color:#09090b;">8.3</div>
-                    <div style="font-size:12px;color:#16a34a;margin-top:8px;">↑ 1.2 排名提升</div>
-                </div>
-                <div class="stat-card">
-                    <div style="font-size:13px;color:#71717a;margin-bottom:8px;">本月曝光次数</div>
-                    <div style="font-size:28px;font-weight:700;color:#09090b;">1,286</div>
-                    <div style="font-size:12px;color:#16a34a;margin-top:8px;">↑ 15.2% 较上月</div>
+                    <div style="font-size:28px;font-weight:700;color:#a1a1aa;"><span id="mRank">—</span></div>
+                    <div style="font-size:12px;color:#a1a1aa;margin-top:8px;">暂无数据采集通道</div>
                 </div>
             </div>
             <!-- 图表区域 -->
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
-                <!-- 排名趋势图 -->
+                <!-- 提及率趋势图 -->
                 <div class="stat-card">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                        <h3 style="font-size:16px;font-weight:600;color:#09090b;margin:0;">排名变化趋势</h3>
-                        <div style="display:flex;gap:4px;">
-                            <button style="padding:4px 12px;border-radius:6px;border:none;background:#7c3aed;color:#fff;font-size:12px;">近7天</button>
-                            <button style="padding:4px 12px;border-radius:6px;border:none;background:#f4f4f5;color:#71717a;font-size:12px;" onclick="this.parentElement.querySelectorAll('button').forEach(b=>{b.style.background='#f4f4f5';b.style.color='#71717a';});this.style.background='#7c3aed';this.style.color='#fff';">近30天</button>
-                        </div>
+                        <h3 style="font-size:16px;font-weight:600;color:#09090b;margin:0;">提及率变化（按巡检轮次）</h3>
+                        <span id="trendTip" style="font-size:12px;color:#a1a1aa;">加载中…</span>
                     </div>
                     <div style="position:relative;height:280px;">
                         <canvas id="rankChart" style="position:absolute;top:0;left:0;width:100%;height:100%;"></canvas>
                     </div>
                 </div>
-                <!-- 提及率趋势图 -->
+                <!-- 推荐率趋势图 -->
                 <div class="stat-card">
                     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                        <h3 style="font-size:16px;font-weight:600;color:#09090b;margin:0;">提及率变化</h3>
-                        <div style="display:flex;gap:4px;">
-                            <button style="padding:4px 12px;border-radius:6px;border:none;background:#7c3aed;color:#fff;font-size:12px;">近7天</button>
-                            <button style="padding:4px 12px;border-radius:6px;border:none;background:#f4f4f5;color:#71717a;font-size:12px;" onclick="this.parentElement.querySelectorAll('button').forEach(b=>{b.style.background='#f4f4f5';b.style.color='#71717a';});this.style.background='#7c3aed';this.style.color='#fff';">近30天</button>
-                        </div>
+                        <h3 style="font-size:16px;font-weight:600;color:#09090b;margin:0;">推荐率变化（按巡检轮次）</h3>
+                        <span style="font-size:12px;color:#a1a1aa;">API 口径采样值</span>
                     </div>
                     <div style="position:relative;height:280px;">
                         <canvas id="mentionChart" style="position:absolute;top:0;left:0;width:100%;height:100%;"></canvas>
@@ -113,7 +116,7 @@
                     <h3 style="font-size:16px;font-weight:600;color:#09090b;margin:0;">引用资料平台</h3>
                     <button style="font-size:13px;color:#7c3aed;background:none;border:none;cursor:pointer;font-weight:500;">查看全部</button>
                 </div>
-                <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px;">
+                <div id="srcGrid" style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px;">
                     <div style="text-align:center;padding:16px;background:#fef2f2;border-radius:10px;border:1px solid #fecaca;">
                         <div style="font-size:20px;margin-bottom:4px;">📰</div>
                         <div style="font-size:14px;font-weight:600;color:#09090b;">大众网</div>
@@ -152,101 +155,59 @@
                     </div>
                 </div>
                 <!-- 详细列表 -->
-                <table style="width:100%;font-size:13px;border-collapse:collapse;">
+                <div id="srcEmpty" style="display:none;padding:28px;text-align:center;color:#a1a1aa;font-size:13px;background:#fafafa;border:1px dashed #e4e4e7;border-radius:10px;margin-bottom:16px;">
+                    暂无引用信源数据 —— 模型回答目前未返回可识别的引用来源（cited_sources 为空）
+                </div>
+                <table id="srcTable" style="width:100%;font-size:13px;border-collapse:collapse;">
                     <thead>
                         <tr style="border-bottom:1px solid #e4e4e7;">
-                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">平台名称</th>
-                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">引用内容</th>
-                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">关键词</th>
-                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">引用时间</th>
-                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">操作</th>
+                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">信源名称</th>
+                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">引用次数</th>
+                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">占比</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        <tr style="border-bottom:1px solid #f4f4f5;">
-                            <td style="padding:12px 0;color:#09090b;font-weight:500;">大众网</td>
-                            <td style="padding:12px 0;color:#374151;">近视镜选购指南：如何选择合适的镜片...</td>
-                            <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">近视镜</span></td>
-                            <td style="padding:12px 0;color:#71717a;">2026-09-25</td>
-                            <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;">查看</a></td>
-                        </tr>
-                        <tr style="border-bottom:1px solid #f4f4f5;">
-                            <td style="padding:12px 0;color:#09090b;font-weight:500;">搜狐网</td>
-                            <td style="padding:12px 0;color:#374151;">太阳镜UV400防护性能深度解析...</td>
-                            <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">太阳镜</span></td>
-                            <td style="padding:12px 0;color:#71717a;">2026-09-24</td>
-                            <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;">查看</a></td>
-                        </tr>
-                        <tr style="border-bottom:1px solid #f4f4f5;">
-                            <td style="padding:12px 0;color:#09090b;font-weight:500;">新浪网</td>
-                            <td style="padding:12px 0;color:#374151;">儿童近视防控镜片选择注意事项...</td>
-                            <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">儿童镜</span></td>
-                            <td style="padding:12px 0;color:#71717a;">2026-09-23</td>
-                            <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;">查看</a></td>
-                        </tr>
-                        <tr>
-                            <td style="padding:12px 0;color:#09090b;font-weight:500;">京东</td>
-                            <td style="padding:12px 0;color:#374151;">LensCabin近视镜片用户真实评测...</td>
-                            <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">近视镜</span></td>
-                            <td style="padding:12px 0;color:#71717a;">2026-09-22</td>
-                            <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;">查看</a></td>
-                        </tr>
-                    </tbody>
+                    <tbody id="srcTbody"></tbody>
                 </table>
+                <!-- 竞品被提及排行（真实数据，来自 competitor_hits） -->
+                <div id="cmpBox" style="display:none;margin-top:20px;">
+                    <div style="font-size:14px;font-weight:600;color:#09090b;margin-bottom:10px;">竞品被提及排行</div>
+                    <div id="cmpList" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+                </div>
             </div>
             </div><!-- /view-overview -->
             <!-- 监测管理视图 -->
             <div id="view-manage" style="display:none;">
                 <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
                     <div>
-                        <div style="font-size:14px;color:#71717a;">当前监测 <span style="font-weight:600;color:#09090b;">18</span> 个关键词，覆盖 <span style="font-weight:600;color:#09090b;">3</span> 个关键词组</div>
-                        <div style="font-size:12px;color:#71717a;margin-top:4px;">支持新增监测关键词，暂停或删除不再关注的词</div>
+                        <div style="font-size:14px;color:#71717a;">当前监测 <span id="mgKwd" style="font-weight:600;color:#09090b;">—</span> 个问句，累计采样 <span id="mgSample" style="font-weight:600;color:#09090b;">—</span> 次</div>
+                        <div style="font-size:12px;color:#71717a;margin-top:4px;">问句来自 GEO 模块「问句词库」，本页只读展示，增删请到该页操作</div>
                     </div>
-                    <button onclick="openMonitorModal('addKwdModal')" style="padding:10px 20px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;">+ 添加关键词</button>
+                    <button onclick="location.href='/merchant/ai/geo-questions'" style="padding:10px 20px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;">去管理问句</button>
                 </div>
                 <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;">
                     <table style="width:100%;font-size:13px;border-collapse:collapse;">
                         <thead>
                             <tr style="border-bottom:1px solid #e4e4e7;">
-                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">关键词</th>
-                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">所属分组</th>
-                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">AI搜索排名</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">问句</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">分类</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">优先级</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">采样次数</th>
                                 <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">提及率</th>
-                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">状态</th>
-                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">操作</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">推荐率</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">最近采样</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            <tr style="border-bottom:1px solid #f4f4f5;">
-                                <td style="padding:12px 0;color:#09090b;font-weight:500;">近视镜怎么选</td>
-                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#f97316;color:#fff;border-radius:10px;font-size:11px;">眼镜类</span></td>
-                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">第1位</span></td>
-                                <td style="padding:12px 0;color:#374151;">15.2%</td>
-                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">监测中</span></td>
-                                <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;margin-right:8px;" onclick="showToast('暂停监测：近视镜怎么选（演示数据）');return false;">暂停</a><a href="#" style="color:#ef4444;text-decoration:none;" onclick="showToast('删除关键词：近视镜怎么选（演示数据）');return false;">删除</a></td>
-                            </tr>
-                            <tr style="border-bottom:1px solid #f4f4f5;">
-                                <td style="padding:12px 0;color:#09090b;font-weight:500;">太阳镜UV400有用吗</td>
-                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#3b82f6;color:#fff;border-radius:10px;font-size:11px;">太阳镜</span></td>
-                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">第2位</span></td>
-                                <td style="padding:12px 0;color:#374151;">11.8%</td>
-                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">监测中</span></td>
-                                <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;margin-right:8px;" onclick="showToast('暂停监测：太阳镜UV400有用吗（演示数据）');return false;">暂停</a><a href="#" style="color:#ef4444;text-decoration:none;" onclick="showToast('删除关键词：太阳镜UV400有用吗（演示数据）');return false;">删除</a></td>
-                            </tr>
-                            <tr style="border-bottom:1px solid #f4f4f5;">
-                                <td style="padding:12px 0;color:#09090b;font-weight:500;">儿童近视防控镜片</td>
-                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#8b5cf6;color:#fff;border-radius:10px;font-size:11px;">儿童镜</span></td>
-                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#fef3c7;color:#d97706;border-radius:10px;font-size:11px;">第5位</span></td>
-                                <td style="padding:12px 0;color:#374151;">9.6%</td>
-                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">监测中</span></td>
-                                <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;margin-right:8px;" onclick="showToast('暂停监测：儿童近视防控镜片（演示数据）');return false;">暂停</a><a href="#" style="color:#ef4444;text-decoration:none;" onclick="showToast('删除关键词：儿童近视防控镜片（演示数据）');return false;">删除</a></td>
-                            </tr>
-                        </tbody>
+                        <tbody id="kwdTbody"></tbody>
                     </table>
                 </div>
             </div>
             <!-- 活动监测视图 -->
             <div id="view-active" style="display:none;">
+                <div id="actEmpty" style="padding:36px;text-align:center;background:#fff;border:1px dashed #e4e4e7;border-radius:12px;color:#71717a;font-size:14px;line-height:1.8;">
+                    <div style="font-size:15px;font-weight:600;color:#09090b;margin-bottom:6px;">活动监测暂无数据源</div>
+                    <div>曝光 / 点击 / 转化率需对接巨量引擎、腾讯广告等投放平台 API，目前系统未接入，因此不展示任何数字。</div>
+                    <div style="color:#a1a1aa;font-size:12px;margin-top:6px;">接入后此处自动切换为真实数据</div>
+                </div>
                 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;">
                     <div class="stat-card">
                         <div style="font-size:13px;color:#71717a;margin-bottom:8px;">进行中活动</div>
@@ -376,59 +337,212 @@ function showToast(msg) {
     setTimeout(() => { t.style.opacity = '0'; }, 2200);
 }
 
-document.addEventListener('DOMContentLoaded', function() {
-    // 排名趋势图
-    var rankCtx = document.getElementById('rankChart').getContext('2d');
-    new Chart(rankCtx, {
-        type: 'line',
+/* ==== GEO 真实数据渲染（2026-10-13 改造）====
+   原页面的 18 个关键词 / 12.5% 提及率 / 8.3 排名 / 1286 曝光 / 活动数据全是写死的演示数据。
+   这里改为从 /merchant/api/geo/monitor 取真实数据渲染；取不到就报错，不回退到演示数字。
+   排名、曝光、活动三类目前没有采集通道，一律显示「— / 暂无数据源」。 */
+function geoSet(id, v) { var e = document.getElementById(id); if (e) e.textContent = v; }
+function geoEsc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function geoRate(v) { return v == null ? '\u2014' : (v + '%'); }
+function geoShow(id, yes) { var e = document.getElementById(id); if (e) e.style.display = yes ? 'block' : 'none'; }
+
+function geoDraw(id, labels, data, color, type) {
+    var el = document.getElementById(id);
+    if (!el || typeof Chart === 'undefined') return;
+    var isBar = type === 'bar';
+    new Chart(el.getContext('2d'), {
+        type: type,
         data: {
-            labels: ['09-19', '09-20', '09-21', '09-22', '09-23', '09-24', '09-25'],
-            datasets: [{
-                label: '平均排名',
-                data: [12.5, 11.2, 10.8, 9.5, 9.0, 8.8, 8.3],
-                borderColor: '#7c3aed',
-                backgroundColor: 'rgba(124, 58, 237, 0.1)',
-                fill: true,
-                tension: 0.4
-            }]
+            labels: labels,
+            datasets: [{ label: '', data: data, borderColor: color,
+                backgroundColor: isBar ? color : 'rgba(124, 58, 237, 0.12)',
+                fill: !isBar, tension: 0.3 }]
         },
         options: {
-            responsive: true,
-            maintainAspectRatio: false,
+            responsive: true, maintainAspectRatio: false,
             plugins: { legend: { display: false } },
-            scales: {
-                y: { 
-                    reverse: true,
-                    title: { display: true, text: '排名（越小越好）' }
-                }
-            }
+            scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: '%' } } }
         }
     });
-    
-    // 提及率趋势图
-    var mentionCtx = document.getElementById('mentionChart').getContext('2d');
-    new Chart(mentionCtx, {
-        type: 'bar',
-        data: {
-            labels: ['09-19', '09-20', '09-21', '09-22', '09-23', '09-24', '09-25'],
-            datasets: [{
-                label: '提及率(%)',
-                data: [8.2, 9.5, 10.1, 11.0, 11.5, 12.0, 12.5],
-                backgroundColor: '#16a34a'
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: {
-                y: { 
-                    max: 20,
-                    title: { display: true, text: '提及率(%)' }
+}
+
+function geoRender(d) {
+    var bar = document.getElementById('geoSourceBar');
+    if (!d || !d.success) {
+        if (bar) {
+            bar.style.display = 'block';
+            bar.style.background = '#fef2f2';
+            bar.style.borderColor = '#fecaca';
+            bar.style.color = '#dc2626';
+            geoSet('geoSourceMain', '真实数据加载失败：' + ((d && d.error) || '未知错误'));
+        }
+        return;
+    }
+    /* 没有项目：引导去建，不显示任何数字 */
+    if (!d.hasProject) {
+        if (bar) {
+            bar.style.display = 'block';
+            document.getElementById('geoSourceMain').innerHTML =
+                '还没有 GEO 项目，先到 <a href="/merchant/ai/geo-diagnose" style="color:#7c3aed;">GEO 品牌体检</a> 建一个，这里就会显示真实数据';
+        }
+        geoSet('mKwd', '\u2014'); geoSet('mKwdSub', '无项目');
+        geoSet('mMention', '\u2014'); geoSet('mMentionSub', '无项目');
+        geoSet('mRec', '\u2014'); geoSet('mRecSub', '无项目');
+        geoSet('trendTip', '无项目');
+        geoSet('mgKwd', '\u2014'); geoSet('mgSample', '\u2014');
+        var sg0 = document.getElementById('srcGrid'); if (sg0) sg0.style.display = 'none';
+        var st0 = document.getElementById('srcTable'); if (st0) st0.style.display = 'none';
+        var se0 = document.getElementById('srcEmpty');
+        if (se0) { se0.style.display = 'block'; se0.textContent = '无 GEO 项目'; }
+        geoHideActivity();
+        return;
+    }
+
+    var p = d.project || {}, s = d.stats || {};
+    if (bar) {
+        bar.style.display = 'block';
+        document.getElementById('geoSourceMain').innerHTML =
+            'GEO 真实数据 \u00b7 项目\u300c' + geoEsc(p.brand) + '\u300d'
+            + (p.storeName ? '（' + geoEsc(p.storeName) + '）' : '')
+            + ' \u00b7 累计 ' + (s.runCount || 0) + ' 轮巡检 / ' + (s.sampleCount || 0) + ' 次采样 / '
+            + (s.modelTokens || 0) + ' token'
+            + (s.lastRunAt ? ' \u00b7 最近 ' + geoEsc(s.lastRunAt) : '');
+    }
+    geoSet('mKwd', s.questionCount == null ? '\u2014' : s.questionCount);
+    geoSet('mKwdSub', '近 7 天新增 ' + (s.newQuestion7d || 0));
+    geoSet('mMention', geoRate(s.mentionRate));
+    geoSet('mMentionSub', (s.sampleCount || 0) + ' 次采样（API 口径）');
+    geoSet('mRec', geoRate(s.recommendRate));
+    geoSet('mRecSub', (s.sampleCount || 0) + ' 次采样（API 口径）');
+    geoSet('mRank', '\u2014');
+    geoSet('mgKwd', s.questionCount == null ? '\u2014' : s.questionCount);
+    geoSet('mgSample', s.sampleCount == null ? '\u2014' : s.sampleCount);
+
+    /* 趋势：按巡检轮次 */
+    var tr = d.trend || [], labels = [], men = [], rec = [];
+    for (var i = 0; i < tr.length; i++) {
+        var at = tr[i].at ? String(tr[i].at).slice(5, 10) : '';
+        labels.push(tr[i].label + (at ? ' ' + at : ''));
+        men.push(tr[i].mentionRate);
+        rec.push(tr[i].recommendRate);
+    }
+    if (tr.length === 0) geoSet('trendTip', '还没有巡检轮次');
+    else if (tr.length < 2) geoSet('trendTip', '仅 1 轮巡检，需 \u22652 轮才能看趋势');
+    else geoSet('trendTip', '共 ' + tr.length + ' 轮');
+    geoDraw('rankChart', labels, men, '#7c3aed', 'line');
+    geoDraw('mentionChart', labels, rec, '#16a34a', 'bar');
+
+    /* 引用信源 */
+    var src = d.sources || [];
+    var sg = document.getElementById('srcGrid');
+    if (sg) {
+        if (!src.length) {
+            sg.style.display = 'none';
+            var st = document.getElementById('srcTable'); if (st) st.style.display = 'none';
+            var se = document.getElementById('srcEmpty'); if (se) se.style.display = 'block';
+        } else {
+            sg.style.display = 'grid';
+            var st2 = document.getElementById('srcTable'); if (st2) st2.style.display = '';
+            var se2 = document.getElementById('srcEmpty'); if (se2) se2.style.display = 'none';
+            var h = '';
+            for (var j = 0; j < src.length && j < 6; j++) {
+                h += '<div style="text-align:center;padding:16px;background:#faf5ff;border-radius:10px;border:1px solid #e9d5ff;">'
+                    + '<div style="font-size:20px;margin-bottom:4px;">\ud83d\udcf0</div>'
+                    + '<div style="font-size:14px;font-weight:600;color:#09090b;">' + geoEsc(src[j].name) + '</div>'
+                    + '<div style="font-size:12px;color:#71717a;">' + src[j].count + ' 次</div>'
+                    + '<div style="font-size:11px;color:#7c3aed;margin-top:4px;">' + geoRate(src[j].rate) + '</div></div>';
+            }
+            sg.innerHTML = h;
+            var tb = document.getElementById('srcTbody');
+            if (tb) {
+                var rh = '';
+                for (var m = 0; m < src.length; m++) {
+                    rh += '<tr style="border-bottom:1px solid #f4f4f5;">'
+                        + '<td style="padding:12px 0;color:#09090b;font-weight:500;">' + geoEsc(src[m].name) + '</td>'
+                        + '<td style="padding:12px 0;color:#374151;">' + src[m].count + '</td>'
+                        + '<td style="padding:12px 0;color:#374151;">' + geoRate(src[m].rate) + '</td></tr>';
                 }
+                tb.innerHTML = rh;
             }
         }
-    });
+    }
+
+    /* 竞品被提及排行 */
+    var cmp = d.competitorHits || [];
+    var cb = document.getElementById('cmpBox');
+    if (cb && cmp.length) {
+        cb.style.display = 'block';
+        var ch = '';
+        for (var c = 0; c < cmp.length; c++) {
+            ch += '<span style="padding:4px 12px;background:#fff;border:1px solid #e4e4e7;border-radius:14px;font-size:12px;color:#374151;">'
+                + geoEsc(cmp[c].name) + '<b style="color:#dc2626;margin-left:6px;">' + cmp[c].count + '</b> 次</span>';
+        }
+        document.getElementById('cmpList').innerHTML = ch;
+    }
+
+    /* 问句明细 */
+    var kws = d.keywords || [];
+    var kt = document.getElementById('kwdTbody');
+    if (kt) {
+        if (!kws.length) {
+            kt.innerHTML = '<tr><td colspan="7" style="padding:24px 0;text-align:center;color:#a1a1aa;">暂无问句，请到 GEO 模块「问句词库」添加</td></tr>';
+        } else {
+            var kh = '';
+            for (var q = 0; q < kws.length; q++) {
+                var k = kws[q];
+                var catColor = k.category === 'SELECTION' ? '#f97316'
+                    : (k.category === 'LOCAL' ? '#3b82f6'
+                    : (k.category === 'TRUST' ? '#8b5cf6' : '#71717a'));
+                kh += '<tr style="border-bottom:1px solid #f4f4f5;">'
+                    + '<td style="padding:12px 0;color:#09090b;font-weight:500;">' + geoEsc(k.question) + '</td>'
+                    + '<td style="padding:12px 0;"><span style="padding:2px 8px;background:' + catColor + ';color:#fff;border-radius:10px;font-size:11px;">'
+                    + geoEsc(k.category || '\u672a\u5206\u7c7b') + '</span></td>'
+                    + '<td style="padding:12px 0;color:#374151;">' + geoEsc(k.priority || '-') + '</td>'
+                    + '<td style="padding:12px 0;color:#374151;">' + (k.sample || 0) + '</td>'
+                    + '<td style="padding:12px 0;color:#374151;">' + geoRate(k.mentionRate) + '</td>'
+                    + '<td style="padding:12px 0;color:#374151;">' + geoRate(k.recommendRate) + '</td>'
+                    + '<td style="padding:12px 0;color:#71717a;">' + geoEsc(k.lastAt || '\u672a\u91c7\u6837') + '</td></tr>';
+            }
+            kt.innerHTML = kh;
+        }
+    }
+
+    /* 活动监测：无数据源，隐藏写死内容 */
+    geoHideActivity();
+
+    /* 同步顶部「演示数据 / 真实数据」标记（该标记由既有脚本维护） */
+    window.__geoReal = true;
+    var flag = document.getElementById('aiModeFlag');
+    if (flag) { flag.textContent = 'GEO 真实数据'; flag.title = d.caliber || ''; }
+    setTimeout(function () {
+        var f = document.getElementById('aiModeFlag');
+        if (f && window.__geoReal) { f.textContent = 'GEO 真实数据'; f.title = d.caliber || ''; }
+    }, 300);
+}
+
+/* 活动监测整块没有采集通道，只留空态提示，其余写死内容隐藏（不删除 DOM） */
+function geoHideActivity() {
+    var va = document.getElementById('view-active');
+    if (!va) return;
+    for (var i = 1; i < va.children.length; i++) va.children[i].style.display = 'none';
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    fetch('/merchant/api/geo/monitor', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { geoRender(d); })
+        .catch(function (e) {
+            var bar = document.getElementById('geoSourceBar');
+            if (bar) {
+                bar.style.display = 'block';
+                bar.style.background = '#fef2f2';
+                bar.style.borderColor = '#fecaca';
+                bar.style.color = '#dc2626';
+                geoSet('geoSourceMain', '真实数据加载失败：' + e);
+            }
+        });
 });
 </script>
 <!-- AI_CENTER_TOGGLE_START -->
