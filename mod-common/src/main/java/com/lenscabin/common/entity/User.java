@@ -92,6 +92,10 @@ public class User {
     private String miniOpenid;
 
     // ========== 业务信息 ==========
+    /** 推荐人用户ID（扫码锁定；将来入会时转为正式直推） */
+    @Column(name = "invite_by")
+    private Long inviteBy;
+
     /** 行为标签 */
     @Column(length = 200)
     private String tags;

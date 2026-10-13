@@ -122,6 +122,26 @@ VideoGenerationService → POST ark .../contents/generations/tasks
 ### 试戴参数默认值
 - 性别（男/女）**不预选**；年龄段默认**成人**；眼镜类型默认**近视镜**。
 
+### 会员推广码裂变链路（2026-10-13 新增，详见 P111）
+```
+会员在「我的→知遇会员」点"我的试戴推广码"：
+  GET /api/v1/fission/promo-qrcode（Authorization: site_{userId}_）
+    → 校验当前用户为 ACTIVE 知遇会员
+    → 微信 getwxacodeunlimit：scene=pt:{userId}、page=pages/scan-tryon/index、check_path=false
+    → 返回 data URI（MIME 按字节头真实判定，多为 image/jpeg）
+顾客扫码（在自己手机小程序内）：
+  打开 pages/scan-tryon/index?scene=pt:{promoterId}
+  ① 选参数：性别不预选 / 年龄段默认 adult / 眼镜类型默认 myopia
+  ② 点"开始 AI 试戴"，未登录走两步授权（先头像昵称 → 再手机号），首次 mini-login 带 promoterId
+  ③ 提示"登录成功"→ wx.reLaunch 到 /pages/tryon/tryon?gender=..&age=..&glassesType=..&autoStart=1
+     自动打开摄像头继续拍照试戴
+直推绑定（关键口径）：
+  新用户 → User.inviteBy=promoterId
+  老用户 → inviteBy 为空且非自指才补绑（不覆盖已有直推关系、防自指）
+  扫码试戴尚未入会：仅 invite_by 锁定；待转化名单 GET /fission/promo-invitees
+  将来入 297 会员：FissionService.joinMembership 回退读 user.inviteBy → 建 FissionMember/结算直推奖励
+```
+
 ### AI 试戴功能后台开关（Feature Flag，1.0.61）
 - 需求：审核版本默认隐藏 AI 试戴，审核通过后门店后台打开开关、前端自动显示，无需重新发版。
 - 开关存储：`lc_store_config`，config_key=`feature_ai_tryon`，config_value=true/false（默认/未配置=false，解析接受 true/1/on/yes）。
@@ -140,12 +160,13 @@ VideoGenerationService → POST ark .../contents/generations/tasks
 | lc_store_wechat_config | 门店公众号配置 | store_id=1，mp_app_secret 等 |
 | lc_ai_publish_task（以代码为准） | 流水线任务 | mode、status、step1-5Output/Status、videoStatus/videoUrl |
 | lc_saas_config | SaaS 配置 | ai.video.model、ai.omniroute.* 等 |
-| lc_user | 用户/客户档案 | role 区分；avatar(https头像)、openid、nickname、phone、gender |
+| lc_user | 用户/客户档案 | role 区分；avatar(https头像)、openid、nickname、phone、gender、invite_by(直推人锁定，入会后转化) |
 | lc_merchant_product | 商品（单表） | is_recommend/is_new/is_hot、status(ACTIVE)、material、main_image、price(分) |
 | lc_store_member | 门店会员 | 与 lc_user 通过 user_id 关联 |
 | lc_store | 门店 | 余额/充值 |
 | lc_volc_account | 火山引擎账号 | AK/SK/API Key |
 | lc_store_config | 门店键值配置 | 功能开关 feature_ai_tryon 等；config_value 文本，未配置按默认 false |
+| lc_fission_plan / member / relation / reward | 知遇会员裂变（297） | member.promoterId 直推、relation 团队关系、reward 结算；扫码未入会顾客先用 lc_user.invite_by 锁定，入会时 joinMembership 转化 |
 
 ## 五、关键坑速查（详见 采坑日志_AI模块.md）
 
@@ -174,7 +195,10 @@ VideoGenerationService → POST ark .../contents/generations/tasks
 - ✅ 商品详情/订单列表接口路径对齐；5 个 tab 页全部实测正常
 - ✅ 1.0.60 已 cli upload（白屏修复 + 头像授权闭环，258.9KB）
 - ✅ 1.0.61 已 cli upload（新增 AI 试戴后台开关，审核版 AI 试戴默认隐藏，271.6KB）
-- 🔄 待用户把 1.0.61「提交审核」（本版可体验浏览/商品/购物车/下单，建议附完整录屏）；真机确认一次手机号授权
+- ✅ 会员推广码裂变链路（2026-10-13）：知遇会员「我的试戴推广码」→ 顾客扫码选参 → 头像昵称+手机号授权 → invite_by 锁定直推 → 自动继续试戴；老用户补绑端到端验证通过（user 32 invite_by NULL→9）
+- ✅ 推广码 MIME 按真实字节头修正（JPEG），重新编译部署、服务 active/8081
+- 🔄 待上传 1.0.62（在 1.0.61 基础上递增，含会员推广码）；真机确认保存相册最终回调、新用户 inviteBy 写入
+- 🔄 待用户把新版「提交审核」（本版可体验浏览/商品/购物车/下单，建议附完整录屏）；真机确认一次手机号授权
 - ✅ 已填写小程序订单中心 path 为 pages/order/order
 - 🔄 审核通过后：门店后台 /merchant/store-config 打开 AI 试戴开关即自动显示；发布上线后做 GitHub + NAS 双备份
 

@@ -95,6 +95,14 @@ Page({
       });
       return;
     }
+    // 扫码试戴落地页传入的参数（增量：无参数时保持默认值，不影响原有进入方式）
+    if (options.gender || options.age || options.glassesType) {
+      var scanParams = this.data.tryonParams;
+      if (options.gender) scanParams.gender = options.gender;
+      if (options.age) scanParams.age = options.age;
+      if (options.glassesType) scanParams.glassesType = options.glassesType;
+      this.setData({ tryonParams: scanParams });
+    }
     // 读取首页缓存的直接试戴商品ID
     var directId = wx.getStorageSync('tryonDirectProductId');
     if (!options.productId && directId) {
@@ -115,6 +123,11 @@ Page({
     } else {
       // 推荐模式
       wx.setNavigationBarTitle({ title: 'AI智能试戴' });
+    }
+    // 扫码落地页：授权成功后自动进入拍照（普通进入方式无此参数，行为不变）
+    if (options.autoStart === '1') {
+      var self = this;
+      setTimeout(function() { self.startTryonWithParams(); }, 400);
     }
   },
 

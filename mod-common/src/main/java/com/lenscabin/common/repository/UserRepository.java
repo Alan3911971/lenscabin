@@ -70,6 +70,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** 查询openid不为空的用户（微信粉丝） */
     List<User> findByOpenidIsNotNull();
 
+    /** 按推荐人查询邀请来的用户（扫码试戴顾客） */
+    List<User> findByInviteBy(Long inviteBy);
+
     /** 查询openid不为空且昵称包含关键词的用户 */
     List<User> findByOpenidIsNotNullAndNicknameContaining(String keyword);
 }

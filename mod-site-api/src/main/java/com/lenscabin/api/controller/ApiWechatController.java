@@ -50,12 +50,21 @@ public class ApiWechatController {
         String unionId = (String) body.getOrDefault("unionId", "");
         String avatar = (String) body.getOrDefault("avatar", "");
         String nickName = (String) body.getOrDefault("nickName", "");
+        Long promoterId = null;
+        Object promoterObj = body.get("promoterId");
+        if (promoterObj != null && !String.valueOf(promoterObj).isBlank()) {
+            try {
+                promoterId = ((Number) promoterObj).longValue();
+            } catch (Exception e) {
+                try { promoterId = Long.valueOf(String.valueOf(promoterObj).trim()); } catch (Exception ignored) {}
+            }
+        }
 
         if (code.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "error", "code 不能为空"));
         }
 
-        Map<String, Object> result = miniProgramService.login(storeId, code, unionId);
+        Map<String, Object> result = miniProgramService.login(storeId, code, unionId, promoterId);
         // 保存头像和昵称到用户档案
         if (Boolean.TRUE.equals(result.get("success")) && result.get("userId") != null) {
             Long userId = ((Number) result.get("userId")).longValue();

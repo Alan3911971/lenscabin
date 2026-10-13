@@ -1,5 +1,6 @@
 package com.lenscabin.api.controller;
 
+import com.lenscabin.api.service.WechatApiClient;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import com.lenscabin.saas.service.FissionService;
@@ -8,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
@@ -20,10 +22,20 @@ public class ApiFissionController {
 
     private final FissionService fissionService;
     private final FissionPlanRepository planRepo;
+    private final FissionMemberRepository memberRepo;
+    private final WechatApiClient wechatApiClient;
+    private final UserRepository userRepo;
 
-    public ApiFissionController(FissionService fissionService, FissionPlanRepository planRepo) {
+    public ApiFissionController(FissionService fissionService,
+                                FissionPlanRepository planRepo,
+                                FissionMemberRepository memberRepo,
+                                WechatApiClient wechatApiClient,
+                                UserRepository userRepo) {
         this.fissionService = fissionService;
         this.planRepo = planRepo;
+        this.memberRepo = memberRepo;
+        this.wechatApiClient = wechatApiClient;
+        this.userRepo = userRepo;
     }
 
     /** 活动列表 */
@@ -117,6 +129,121 @@ public class ApiFissionController {
             return ResponseEntity.status(401).body(r);
         }
         r.put("success", true); r.put("codes", fissionService.getMyVerifyCodes(userId));
+        return ResponseEntity.ok(r);
+    }
+
+    /**
+     * 我的试戴推广小程序码（被别人扫）
+     * GET /api/v1/fission/promo-qrcode?planId=xxx
+     * 扫码落地 pages/scan-tryon/index，scene=pt:{userId}
+     */
+    @GetMapping("/promo-qrcode")
+    public ResponseEntity<Map<String, Object>> promoQrcode(@RequestParam(required = false) Long planId,
+                                                           HttpServletRequest request) {
+        Map<String, Object> r = new HashMap<>();
+        Long userId = ApiAuthController.resolveUserId(request);
+        if (userId == null) {
+            r.put("success", false); r.put("error", "未登录或登录已过期");
+            return ResponseEntity.status(401).body(r);
+        }
+        Long targetPlanId = planId;
+        if (targetPlanId == null) {
+            targetPlanId = planRepo.findFirstByOrderByIdAsc().map(FissionPlan::getId).orElse(null);
+        }
+        if (targetPlanId == null) {
+            r.put("success", false); r.put("error", "暂无活动");
+            return ResponseEntity.badRequest().body(r);
+        }
+        FissionMember member = memberRepo.findByUserIdAndPlanId(userId, targetPlanId).orElse(null);
+        if (member == null || !"ACTIVE".equals(member.getStatus())) {
+            r.put("success", false); r.put("error", "仅知遇会员可获取推广码");
+            return ResponseEntity.badRequest().body(r);
+        }
+        String scene = "pt:" + userId;
+        if (scene.length() > 32) {
+            r.put("success", false); r.put("error", "scene 超长");
+            return ResponseEntity.badRequest().body(r);
+        }
+        try {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("scene", scene);
+            body.put("page", "pages/scan-tryon/index");
+            body.put("check_path", false);
+            body.put("env_version", "release");
+            body.put("width", 430);
+            String bodyJson = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(body);
+            byte[] bytes = wechatApiClient.postWithMiniTokenBytes(member.getStoreId(),
+                    "/wxa/getwxacodeunlimit", bodyJson);
+            if (bytes == null || bytes.length == 0) {
+                r.put("success", false); r.put("error", "小程序码生成失败");
+                return ResponseEntity.status(502).body(r);
+            }
+            if (bytes[0] == (byte) '{') {
+                String detail = new String(bytes, StandardCharsets.UTF_8);
+                r.put("success", false); r.put("error", "小程序码生成失败"); r.put("detail", detail);
+                return ResponseEntity.status(502).body(r);
+            }
+            String base64 = Base64.getEncoder().encodeToString(bytes);
+            String mimeType = detectImageMime(bytes);
+            r.put("success", true);
+            r.put("qrcodeBase64", "data:" + mimeType + ";base64," + base64);
+            r.put("scene", scene);
+            r.put("page", "pages/scan-tryon/index");
+            return ResponseEntity.ok(r);
+        } catch (Exception e) {
+            r.put("success", false); r.put("error", "生成异常: " + e.getMessage());
+            return ResponseEntity.status(500).body(r);
+        }
+    }
+
+    /**
+     * 根据字节头判定真实图片 MIME：微信小程序码 getwxacodeunlimit 实际返回 JPEG/PNG。
+     * FF D8 FF → image/jpeg；89 50 4E 47 → image/png；其余按实际默认 JPEG 兜底。
+     */
+    private String detectImageMime(byte[] bytes) {
+        if (bytes != null && bytes.length >= 3
+                && (bytes[0] & 0xFF) == 0xFF
+                && (bytes[1] & 0xFF) == 0xD8
+                && (bytes[2] & 0xFF) == 0xFF) {
+            return "image/jpeg";
+        }
+        if (bytes != null && bytes.length >= 4
+                && (bytes[0] & 0xFF) == 0x89
+                && (bytes[1] & 0xFF) == 0x50
+                && (bytes[2] & 0xFF) == 0x4E
+                && (bytes[3] & 0xFF) == 0x47) {
+            return "image/png";
+        }
+        return "image/jpeg";
+    }
+
+    /**
+     * 我扫码邀请来的试戴顾客（待转化名单）
+     * GET /api/v1/fission/promo-invitees
+     */
+    @GetMapping("/promo-invitees")
+    public ResponseEntity<Map<String, Object>> promoInvitees(HttpServletRequest request) {
+        Map<String, Object> r = new HashMap<>();
+        Long userId = ApiAuthController.resolveUserId(request);
+        if (userId == null) {
+            r.put("success", false); r.put("error", "未登录或登录已过期");
+            return ResponseEntity.status(401).body(r);
+        }
+        List<User> invitees = userRepo.findByInviteBy(userId);
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (User u : invitees) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", u.getId());
+            m.put("nickname", u.getNickname() != null ? u.getNickname() : "试戴顾客");
+            m.put("avatar", u.getAvatar() != null ? u.getAvatar() : "");
+            m.put("phone", u.getPhone() != null ? u.getPhone() : "");
+            m.put("createdAt", u.getCreatedAt() != null ? u.getCreatedAt().toString() : "");
+            m.put("totalTryonCount", u.getTotalTryonCount());
+            items.add(m);
+        }
+        r.put("success", true);
+        r.put("total", items.size());
+        r.put("items", items);
         return ResponseEntity.ok(r);
     }
 

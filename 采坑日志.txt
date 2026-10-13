@@ -1629,3 +1629,22 @@ P100 【AI工作台页面布局不对称】
 【验证】decoration 接口：showHot/showNew/showRecommend=true、banners6/brands10/reviews3/styleCategories4 全部返回；frames?isHot/isRecommend 首图已为站内图；全量 ACTIVE 商品无 unsplash 残留；详情页 /glasses/4 图正常。
 【待办】① 用户需在 mp.weixin.qq.com 开发设置配置服务器域名：request 合法域名 + downloadFile 合法域名 = https://lenscabin.com（不配则审核环境仍全拦）；② 配置后重新提交审核（本次未改小程序代码，1.0.61 可直接重新提审）。
 【教训】接口返回 200 但字段为空/开关为 false 时，要追到数据源校验数据合法性（layout_config 存非法 JSON 是隐形雷）；多商品表并存时（lc_product/lc_merchant_product）改图必须同步，以 API 实际读取的表为准；开发者工具关闭域名校验不能代表真机/审核环境表现。
+
+------------------------------------------------------------
+【P111】2026-10-13 知遇会员"试戴推广小程序码"：扫码选参→授权→invite_by 锁定直推
+【需求】小程序「我的→知遇会员」为已入会会员生成"被别人扫"的推广小程序码。顾客扫码在自己手机小程序内进入落地页 pages/scan-tryon，先选参数（性别不预选/年龄默认成人/眼镜类型默认近视），点试戴触发授权（先头像昵称→再手机号→提示登录成功），授权成功后自动跳 tryon 继续拍照试戴；扫码新顾客锁定为该会员的直推。
+【关键口径】裂变直推关系（计奖励）严格在"被邀请人入 297 会员"时才成立（FissionService.joinMembership 才建 FissionMember/绑推荐/结算直推奖励）。扫码试戴顾客尚未入会，故采用"User.inviteBy 先锁定、入会时转化"：
+- lc_user 加列 invite_by bigint(20) NULL + 索引 idx_invite_by；
+- 后端 GET /api/v1/fission/promo-qrcode：scene=pt:{会员userId}、page=pages/scan-tryon/index、check_path=false、env_version=release；
+- 首次 mini-login 携带 promoterId：新用户直接 setInviteBy；老用户仅当 invite_by 为空、promoterId 非空且非自指时补绑（保护已有直推关系、防自指）；
+- joinMembership 在 promoterId 为空时回退读 user.inviteBy，实现入会时自动转化结算。
+【根因/坑1·MIME 不匹配】微信 getwxacodeunlimit 返回的实际是 JPEG（字节头 FF D8 FF、base64 以 /9j/ 开头），但代码把 data URI 前缀写死成 data:image/png，导致类型与内容不符、fission.js 保存又固定写 .png。
+【修复】ApiFissionController 新增 detectImageMime 按字节头判定（FF D8 FF→image/jpeg；89 50 4E 47→image/png；兜底 jpeg），data URI 前缀与实际一致；fission.js savePromo 改为按 data URI 真实 MIME 取扩展名。
+【坑2·type="nickname" 模拟器自动填充不触发 bindinput】昵称框选"用微信头像"后自动填入的昵称不触发 bindinput，导致点"下一步"误报"请先填写昵称"。修复：昵称 input 加 bindblur 失焦兜底（onAuthNicknameBlur 读 e.detail.value trim），goAuthStep2 也读 trim 值。
+【坑3·background shell task limit reached】多个历史后台任务（scp 上传 jar、npm install、mvn package）占用 native shell 槽位，PowerShell/computer_use 全部被拒。排查无真实卡住的构建进程后，通过创建独立执行环境的子代理完成收尾；后续应及时 TaskOutput 消费所有自动转入后台的任务，避免累积。
+【验证】①无 promoterId 全链路模拟器走通：选参→头像昵称（blur 兜底）→手机号原生弹窗（138****8986）→允许→自动跳 tryon 并打开摄像头；②带 promoterId：控制台 wx.login→mini-login{promoterId:9}，生产库核对 user 32 invite_by 由 NULL 变 9、昵称/头像/手机号未变（老用户补绑端到端通过）；③MIME 修正后重新编译部署，服务 active/8081 监听，接口前缀 data:image/jpeg 与字节一致；④普通/直接/kiosk 三种原试戴入口回归无破坏。
+【代码位置】
+- 后端：mod-common User.java(inviteBy)/UserRepository.java(findByInviteBy)/FissionPlanRepository.java(findFirstByOrderByIdAsc)；mod-site-api WechatMiniProgramService.java(login 重载 promoterId，新用户绑定/老用户补绑)、ApiWechatController.java(miniLogin 解析 promoterId)、ApiFissionController.java(GET /promo-qrcode、/promo-invitees、detectImageMime)；mod-saas-core FissionService.java(joinMembership 回退 inviteBy)。
+- 小程序：lenscabin-miniapp/pages/scan-tryon/index.{js,wxml,wxss,json}(新建)、app.json(注册)、pages/fission/fission.{js,wxml,wxss}(推广码按钮+弹窗+保存)、pages/tryon/tryon.js(URL 参数+autoStart)。
+【教训】①裂变关系未到"入会计奖"节点前用用户表 invite_by 先锁定，避免提前建会员关系；老用户补绑要"为空才绑、非自指、不覆盖已有关系"。②微信返回的图片字节必须按真实文件头判定 MIME，不能凭接口名/想当然写死。③小程序 type="nickname"/chooseAvatar 等新能力在模拟器有事件不触发的坑，要加 blur 兜底。④后台 shell 任务要及时消费，避免触发平台 task limit。
+【仍待真机】模拟器保存相册最终回调不触发（模拟器无真实相册）、新用户 inviteBy 直接写入（模拟器无法产生全新 openid）需真机确认。

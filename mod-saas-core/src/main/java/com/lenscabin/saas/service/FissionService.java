@@ -23,6 +23,7 @@ public class FissionService {
     private final FissionWithdrawRepository withdrawRepo;
     private final FissionVerifyCodeRepository verifyCodeRepo;
     private final FissionPlanProductRepository planProductRepo;
+    private final UserRepository userRepo;
 
     public FissionService(FissionPlanRepository planRepo,
                           FissionMemberRepository memberRepo,
@@ -31,7 +32,8 @@ public class FissionService {
                           FissionTeamRepository teamRepo,
                           FissionWithdrawRepository withdrawRepo,
                           FissionVerifyCodeRepository verifyCodeRepo,
-                          FissionPlanProductRepository planProductRepo) {
+                          FissionPlanProductRepository planProductRepo,
+                          UserRepository userRepo) {
         this.planRepo = planRepo;
         this.memberRepo = memberRepo;
         this.relRepo = relRepo;
@@ -40,6 +42,7 @@ public class FissionService {
         this.withdrawRepo = withdrawRepo;
         this.verifyCodeRepo = verifyCodeRepo;
         this.planProductRepo = planProductRepo;
+        this.userRepo = userRepo;
     }
 
     /* ==================== 1. 297入会 ==================== */
@@ -60,6 +63,14 @@ public class FissionService {
         // 防重复入会
         if (memberRepo.findByUserIdAndPlanId(userId, planId).isPresent()) {
             throw new RuntimeException("您已是知遇会员，请勿重复购买");
+        }
+
+        // 未显式带推荐人时，回退读取扫码锁定在 lc_user.invite_by 的邀请关系
+        if (promoterId == null) {
+            User inviter = userRepo.findById(userId).orElse(null);
+            if (inviter != null && inviter.getInviteBy() != null && !inviter.getInviteBy().equals(userId)) {
+                promoterId = inviter.getInviteBy();
+            }
         }
 
         // 1. 创建知遇会员

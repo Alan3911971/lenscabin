@@ -9,7 +9,10 @@ Page({
     rewards: [],
     withdraws: [],
     loading: true,
-    joined: false
+    joined: false,
+    // 试戴推广码
+    showPromo: false,
+    promoQr: ''
   },
 
   onLoad() {
@@ -94,6 +97,88 @@ Page({
         that.setData({ withdraws: d.withdraws || [], loading: false });
       },
       fail: function() { that.setData({ loading: false }); }
+    });
+  },
+
+  // ===== 试戴推广码 =====
+  noop() {},
+
+  openPromo() {
+    this.setData({ showPromo: true });
+    if (!this.data.promoQr) {
+      this.loadPromoQrcode();
+    }
+  },
+
+  closePromo() {
+    this.setData({ showPromo: false });
+  },
+
+  loadPromoQrcode() {
+    var that = this;
+    wx.showLoading({ title: '生成中...', mask: true });
+    wx.request({
+      url: app.globalData.apiBase + '/fission/promo-qrcode',
+      header: this.authHeader(),
+      success: function(res) {
+        wx.hideLoading();
+        var d = res.data || {};
+        if (d.success && d.qrcodeBase64) {
+          that.setData({ promoQr: d.qrcodeBase64 });
+        } else {
+          wx.showToast({ title: d.error || '二维码生成失败', icon: 'none' });
+        }
+      },
+      fail: function() {
+        wx.hideLoading();
+        wx.showToast({ title: '网络异常', icon: 'none' });
+      }
+    });
+  },
+
+  // 保存二维码到相册（base64 dataURI 写临时文件后保存）
+  savePromo() {
+    var that = this;
+    if (!this.data.promoQr) {
+      wx.showToast({ title: '二维码未生成', icon: 'none' });
+      return;
+    }
+    var dataUri = this.data.promoQr;
+    var base64 = dataUri.split(',')[1];
+    if (!base64) {
+      wx.showToast({ title: '二维码无效', icon: 'none' });
+      return;
+    }
+    // 按真实 MIME 决定扩展名（后端返回 JPEG/PNG）
+    var ext = dataUri.indexOf('image/jpeg') !== -1 ? '.jpg' : '.png';
+    var filePath = wx.env.USER_DATA_PATH + '/promo_qr_' + Date.now() + ext;
+    wx.getFileSystemManager().writeFile({
+      filePath: filePath,
+      data: base64,
+      encoding: 'base64',
+      success: function() {
+        wx.saveImageToPhotosAlbum({
+          filePath: filePath,
+          success: function() {
+            wx.showToast({ title: '已保存到相册', icon: 'success' });
+          },
+          fail: function(err) {
+            if (err && err.errMsg && err.errMsg.indexOf('auth') !== -1) {
+              wx.showModal({
+                title: '需要相册权限',
+                content: '请在设置中允许保存到相册',
+                confirmText: '去设置',
+                success: function(r) { if (r.confirm) wx.openSetting(); }
+              });
+            } else {
+              wx.showToast({ title: '保存失败', icon: 'none' });
+            }
+          }
+        });
+      },
+      fail: function() {
+        wx.showToast({ title: '保存失败', icon: 'none' });
+      }
     });
   },
 

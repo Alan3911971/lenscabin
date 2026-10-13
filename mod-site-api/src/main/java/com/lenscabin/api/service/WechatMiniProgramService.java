@@ -205,6 +205,13 @@ public class WechatMiniProgramService {
     }
 
     public Map<String, Object> login(Long storeId, String code, String unionId) {
+        return login(storeId, code, unionId, null);
+    }
+
+    /**
+     * 小程序登录（可携带推荐人ID，首次登录时锁定邀请关系到 lc_user.invite_by）
+     */
+    public Map<String, Object> login(Long storeId, String code, String unionId, Long promoterId) {
         Map<String, Object> result = new HashMap<>();
 
         StoreWechatConfig cfg = wechatConfigRepo.findByStoreId(storeId).orElse(null);
@@ -252,6 +259,9 @@ public class WechatMiniProgramService {
                 profile.setStatus("ACTIVE");
                 profile.setPassword("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy");
                 profile.setSiteId(storeId);
+                if (promoterId != null) {
+                    profile.setInviteBy(promoterId);
+                }
                 profile.setLastVisitAt(LocalDateTime.now());
                 profile.setCreatedAt(LocalDateTime.now());
                 profile = customerRepo.save(profile);
@@ -260,6 +270,10 @@ public class WechatMiniProgramService {
                 profile.setUnionId(tree.has("unionid") ? tree.get("unionid").asText() : unionId);
                 if (profile.getSiteId() == null) {
                     profile.setSiteId(storeId);
+                }
+                // 首次携带推荐人时锁定邀请关系（不覆盖已有关系，不允许绑定自己）
+                if (profile.getInviteBy() == null && promoterId != null && !promoterId.equals(profile.getId())) {
+                    profile.setInviteBy(promoterId);
                 }
                 customerRepo.save(profile);
             }
