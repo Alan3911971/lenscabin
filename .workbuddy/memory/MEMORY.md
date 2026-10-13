@@ -12,6 +12,50 @@
 - **平台只做实际在用的 6 个**：抖音 / 快手 / 小红书 / B站 / 头条号 / 视频号。不追求 60+ 平台全量。
 - UI 上**禁止出现**"额度 / 购买 / 充值 / 续费 / 点数 / 流量包"等字样。
 
+### token 商业化（AI 试戴 / GEO，2026-10-13 用户拍板，长期有效）
+- **按 AI 试戴的模式走，门店的 token 需要向 SaaS 软件后台购买才可以使用**（用户原话）。发布模块那条红线是**模块级**的，AI 试戴与 GEO 照常计费，别再一刀切删商业化。
+- 三项决策：① **复用门店 token 池** `lc_store_quota_model`（不新建账户表，与 AI 试戴共用余额，消耗记 `agent_type=GEO`、`source=GEO_PROBE/GEO_ARTICLE/GEO_REPORT`）；② **SaaS 后台直销**（门店提申请 → SaaS 确认到账，绕过工厂转售、**不扣工厂批发池**，用 `seller_type=SAAS` 区分）；③ 合同套餐收款走线下，**签约后由 SaaS 后台手工充 token**，即录即到账。
+- 套餐 = 服务档位（A/B/C 标记，不计费）；token = 运行闸门（余额为 0 则 GEO 巡检/稿件生成拒绝执行并提示购买）。
+- 既有额度体系全貌：SaaS 后台 `/admin/quota/*`（定全局单价 `quota.model.price` 默认 0.0001 元/token、给工厂批发充值、给门店直充、看消耗报表）；工厂 `/merchant/*`（向 SaaS 采购、设门店转售价、确认门店购买单）；门店 `/admin/store/quota/*`（看余额、提交购买申请）。
+- 产物：`_geo/schema_geo_token.sql`（增量 DDL，含执行前检查与回滚）、`_geo/preview_geo_token.html`（5 页签预览）。
+- **扣费必须原子 UPDATE**：`UPDATE lc_store_quota_model SET balance=balance-?, total_consumed=total_consumed+? WHERE store_id=? AND balance>=?`，影响行数 0 即拒绝，**不允许负余额**。GEO 单次消耗远大于试戴，读-改-写并发必超扣。
+
+### GEO 生成式引擎优化模块（2026-10-12/13 用户定案，长期有效）
+- **套餐不做商业化**：GEO 套餐 A/B/C **销售收款走合同，不进系统**（用户 2026-10-12 拍板）。系统内只保留"服务档位标记"，绝不做选套餐下单、剩余量、支付、续费。
+- **信源扩边界已全部授权**：GEO 信源 6 类（媒体号/行业站/问答社区/公众号/白皮书/短视频）全部纳入，清单 `_geo/_geo_source_catalog.json`。
+  ★ **两套平台清单职责分离，不要合并**：`_platform_catalog.json` = 发布 Agent 通道（6 短视频平台）；`_geo_source_catalog.json` = GEO 信源投放（喂 RAG 检索）。短视频信源复用现有发布 Agent。
+- **四家大模型 Key 统一配置在一处**：`/opt/lenscabin-ai-publisher/llm_keys.json`（不进 git），由 `llm_config.py` 统一读取（优先级 json→环境变量→火山硬编码回退）。doubao/deepseek/qwen 填字符串，**wenxin 需 api_key + secret_key**。新增模型只改 `llm_config.PROVIDERS`。
+- **口径红线**：所有"提及率/推荐率"必须标注**「API 口径采样值」**。各家开放 API 与 C 端 App 是两套逻辑，不得写成"用户在 App 里问就能看到"。不承诺每次必被推荐、不承诺成交数量。
+- **火山坑（2026-10-12 实测）**：裸模型名 `doubao-1-5-pro-32k-250115` 已停用，报 `InvalidEndpoint.ClosedEndpoint`，必须用 `ep-xxxx` 接入点 ID（填 `llm_keys.json` 的 `doubao.model`）。
+
+### GEO 表已上生产（2026-10-13 10:55，长期有效）
+- **11 张 `lc_geo_*` 表已建**：project / knowledge / question / source / article / inspect_run / inspect_result / issue / lead / competitor / publish_plan。
+- **token 增量已加**：`lc_store_quota_purchase.seller_type`（SAAS/FACTORY）、`lc_geo_inspect_run` 与 `lc_geo_article` 的 `model_tokens`+`quota_consumption_id`、`lc_quota_consumption.geo_project_id` + `idx_qc_agent`/`idx_qc_geo`。
+- **★ 写 GEO 扣费代码的三个硬约束（实测踩过）**：
+  1. `lc_quota_consumption` 列名是 **`agent_type`**（下划线），不是驼峰。
+  2. **`tryon_count` 是 NOT NULL 无默认值**，INSERT 必须显式给 0，否则 ERROR 1364。
+  3. **`ROW_COUNT()` 必须与 UPDATE 同一连接取**，拆成两次调用返回 -1，会误判"扣费失败"（实际已扣）。
+- 备份在 `/opt/lenscabin/backup-db/bak_geo_ddl_20261013_1055.sql`，回滚脚本在 `schema_geo_token.sql` 末尾。
+- 冒烟脚本 `_geo/smoke_geo_ddl.py`（生产可用，`--keep` 保留数据）。
+
+### GEO 后端与探针（2026-10-13 11:30，长期有效）
+- **`geo_probe.py`（生产）已改造**：串行 `--interval 3` + 失败退避(5/10/15s) + 连续失败 3 次熔断；开始时建 `RUNNING` 批次、明细实时落库、收尾原子扣费；余额 0 闸门拒绝执行。中转站 poolSize=1，**绝不能并发**。
+- **`MerchantGeoController.java` 已建（未部署）**：走 **JdbcTemplate 不建 JPA 实体**（避免 `ddl-auto=update` 反向改表）；7 页面路由 + overview/projects/questions/competitors/sources/knowledge/inspect/issues/leads API；巡检用单线程池串行调 Python 脚本。
+- **★ 现有 `merchant/ai/monitor.html` 就是「GEO效果监测」页但全是写死示例数据** —— GEO 改造优先落在这里（现成入口），比新建 7 个页面更急。
+
+### GEO 模块已上线生产（2026-10-13 13:00 部署，长期有效）
+- **入口**：`https://lenscabin.com/merchant/ai/geo`；「AI 工作台 → 监测」左侧导航底部 🎯 GEO 项。
+- **7 个页面**（模板 `mod-merchant/src/main/resources/templates/merchant/ai/geo-*.html` + 公共片段 `geo-frag.html`）：
+  总览 / 体检 / 问句 / 信源 / 知识 / 巡检 / 线索。后端 `MerchantGeoController`（JdbcTemplate，**不建 JPA 实体**——ddl-auto=update 会反向改表）。
+- **改任何 GEO 模板前先看**：生产 jar 里的模板可能与 git HEAD 不一致（别人改了未提交）→ **以生产版本为基线做增量**，别拿 HEAD/.bak 当基线。
+- **巡检链路**：Java 只触发（单线程池串行）→ Python `geo_probe.py` 执行 → 原子扣费 → 流水带 `geo_project_id` → 回写批次。
+- **验证数据**：项目 id=5、run_id=5、2740 token、流水 146、余额 1,960,392；MiniMax 对「试镜仓」提及率 0%（真实结论）。
+- **Git**：控制器 + 8 模板已提交；`monitor.html` 的 GEO 入口未提交（混合他人未提交改动）。
+- 页面路由在 **mod-ai-agent 的 `AiWorkbenchController`**（`@RequestMapping("/merchant/ai")`，返回 `"ai/xxx"`）；但模板放 mod-merchant 会遮蔽同名（fat jar），新增模板一律放 `mod-merchant/src/main/resources/templates/merchant/ai/`。
+- 本地校验 Java 单文件语法（不走 mvn）：解 fat jar 的 `BOOT-INF/lib/spring-*.jar` 到 `_thyout/_cp`，再 `javac -encoding UTF-8 -cp "_thyout/_cp/BOOT-INF/lib/*;mod-merchant/target/classes"`，用完删 `_cp`。
+- **MiniMax 走 SaaS 的 `ai.omniroute.*`**（`lingdie.com:20128` 中转）。库里**没有任何键名带 minimax**，别去 `llm_keys.json` 找 Java 侧的配置。Python 侧 model 固定写 **`minimax-cn/MiniMax-Text-01`**（带 provider 前缀才认）：默认的 `high-availability` 会路由到推理模型 M2.7，自带大段英文 `<think>` 吃光 max_tokens，`thinking:disabled` 与 `enable_thinking:false` 在该中转站都无效。
+- **MiniMax 通道不能并发**：中转站 `minimax-cn` 的 `poolSize=1`，排队超 15s 就 504（`OmniRoute's local rate-limit execution expiration ... maxWaitMs=15000ms`）。GEO 批量巡检必须串行限速；`max_tokens` 必须限制（不限→504，512→可过）。调用失败**不扣费**。
+
 ## 工作铁律（用户反复强调，务必遵守）
 - **未经用户明确确认，不得编译部署**；**不得整页重写用户已有页面**。用户原话：「你怎么能把我原来的改了，必须在我原来的基础上完成」「你应该按规矩文档执行」。
 - 正确流程：① 原版基础上**只做增量**（保留全部 DOM/样式/函数名/弹窗，只换函数体）② 先产出**静态预览页**给用户看 ③ 用户点头后才合并正式模板 → 编译 → 部署。
@@ -35,7 +79,7 @@
 - 编译锁：`build_lock.bat`（`%TEMP%\lenscabin_build.lock`）。遇到陈旧锁（超过数小时无人释放）先判定失效并在 task_board 登记接管，用完**必须删除锁文件**释放。
 
 ## 关键架构事实
-- 生产环境：`121.229.160.2:5366`，SSH key `C:\Users\Administrator\.ssh\lenscabin_5366_key`，MySQL `lenscabin_com`（账号/密码同库名，**root 用不了**）。
+- 生产环境：`121.229.160.2:5366`，SSH key `C:\Users\Administrator\.ssh\lenscabin_5366_key`，MySQL `lenscabin_com`（**密码不是库名**，是 `3jDKD2z5Y8j6yEcS`，实测 2026-10-13；root 用不了）。密码别猜，直接读 `/opt/lenscabin/config/application-prod.yml` 的 `datasource.password`（admin/factory 三份里都有，值相同）。
 - **生产后台对外入口：`https://lenscabin.com/merchant/`**（nginx `/merchant/` 反代 127.0.0.1:8090，已验证 200）。8090 只监听本机，外网只能走 nginx 或 SSH 隧道。宝塔面板 `https://121.229.160.2:5368/696120cf`（su3911971），站点根 `/www/wwwroot/lenscabin.com`。
 - **生产库是 MySQL 5.7**：没有 `REGEXP_REPLACE`、没有 `ADD COLUMN IF NOT EXISTS`，清洗类 SQL 用 `LOCATE + SUBSTRING`。
 - 【更正】`application-prod.yml` 写的是 `ddl-auto: validate`，但 **systemd 单元 `lenscabin-merchant.service` 的启动参数用 `--spring.jpa.hibernate.ddl-auto=update` 覆盖了它** → 新增实体字段启动时会自动建列。即便如此，破坏性 DDL 仍应先备份表。

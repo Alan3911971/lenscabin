@@ -1,0 +1,797 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.*;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+
+import java.io.File;
+import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * GEO 生成式引擎优化模块（2026-10-13 新增）
+ *
+ * 定位：让品牌在豆包 / 文心 / 通义 / DeepSeek 等大模型的回答里被提及、被推荐。
+ * 七步闭环：品牌体检 → 问句词库 → 信源布局 → 知识库 → 稿件 → 巡检 → 线索归因。
+ *
+ * 实现约定：
+ *   · 全部走 JdbcTemplate，不建 JPA 实体 —— 避免 ddl-auto=update 在生产反向改动已建好的表。
+ *   · 表 lc_geo_* 由 _geo/schema_geo.sql + schema_geo_token.sql 建立（已上生产）。
+ *   · token 消耗复用门店池 lc_store_quota_model（与 AI 试戴同一余额），
+ *     扣费统一走原子 UPDATE（见 GeoQuotaService 的说明），本控制器只读余额不做扣减。
+ *   · 巡检由 Python 探针 geo_probe.py 执行（中转站 poolSize=1，必须串行），
+ *     这里只负责触发并把批次状态回写到 lc_geo_inspect_run。
+ *
+ * ★ 口径红线：所有提及率/推荐率必须标注「API 口径采样值」，不等同于用户在 App 中真实所见。
+ */
+@Controller
+public class MerchantGeoController {
+
+    private static final Logger log = LoggerFactory.getLogger(MerchantGeoController.class);
+
+    /** 探针脚本（生产路径；不存在时巡检接口直接报"未部署"，不假装成功） */
+    private static final String PROBE = "/opt/lenscabin-ai-publisher/geo_probe.py";
+    private static final String PY = "python3";
+
+    private final JdbcTemplate jdbc;
+
+    /** 巡检是分钟级任务，用单线程池串行执行（与中转站 poolSize=1 对齐，天然防 504） */
+    private final ExecutorService pool = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "geo-inspect");
+        t.setDaemon(true);
+        return t;
+    });
+
+    public MerchantGeoController(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /* ============================ 页面路由 ============================ */
+
+    @GetMapping({"/merchant/ai/geo", "/merchant/ai/geo-overview"})
+    public String pageOverview(HttpServletRequest req) {
+        return guard(req, "merchant/ai/geo-overview");
+    }
+
+    @GetMapping("/merchant/ai/geo-diagnose")
+    public String pageDiagnose(HttpServletRequest req) {
+        return guard(req, "merchant/ai/geo-diagnose");
+    }
+
+    @GetMapping("/merchant/ai/geo-questions")
+    public String pageQuestions(HttpServletRequest req) {
+        return guard(req, "merchant/ai/geo-questions");
+    }
+
+    @GetMapping("/merchant/ai/geo-sources")
+    public String pageSources(HttpServletRequest req) {
+        return guard(req, "merchant/ai/geo-sources");
+    }
+
+    @GetMapping("/merchant/ai/geo-knowledge")
+    public String pageKnowledge(HttpServletRequest req) {
+        return guard(req, "merchant/ai/geo-knowledge");
+    }
+
+    @GetMapping("/merchant/ai/geo-inspect")
+    public String pageInspect(HttpServletRequest req) {
+        return guard(req, "merchant/ai/geo-inspect");
+    }
+
+    @GetMapping("/merchant/ai/geo-leads")
+    public String pageLeads(HttpServletRequest req) {
+        return guard(req, "merchant/ai/geo-leads");
+    }
+
+    private String guard(HttpServletRequest req, String view) {
+        HttpSession s = req.getSession(false);
+        if (s == null || s.getAttribute("merchantUser") == null) {
+            return "redirect:/merchant/login";
+        }
+        return view;
+    }
+
+    /* ============================ 公共 ============================ */
+
+    private Long storeId() {
+        HttpSession s = currentSession();
+        if (s == null) return null;
+        Object v = s.getAttribute("storeId");
+        return v instanceof Long ? (Long) v : null;
+    }
+
+    private HttpSession currentSession() {
+        var attrs = (org.springframework.web.context.request.ServletRequestAttributes)
+                org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        return attrs == null ? null : attrs.getRequest().getSession(false);
+    }
+
+    /** 登录校验：失败时往 r 里塞错误并返回 null */
+    private Long requireLogin(Map<String, Object> r) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        if (factoryId == null) {
+            r.put("success", false);
+            r.put("error", "未登录或会话已过期");
+            return null;
+        }
+        return factoryId;
+    }
+
+    /** 该商户可见的门店 id（登录态带 storeId 就用它，否则取该工厂下全部门店） */
+    private List<Long> visibleStoreIds(Long factoryId) {
+        Long sid = storeId();
+        if (sid != null) return Collections.singletonList(sid);
+        try {
+            return jdbc.queryForList("SELECT id FROM lc_store WHERE factory_id=?", Long.class, factoryId);
+        } catch (Exception e) {
+            log.warn("GEO 查询门店失败: {}", e.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    /** 时间字段统一转字符串：MySQL Connector/J 8 返 LocalDateTime，直接喂 SimpleDateFormat 会抛异常 */
+    private static String s(Object o) {
+        if (o == null) return "";
+        String v = String.valueOf(o);
+        return v.length() > 19 ? v.substring(0, 19).replace('T', ' ') : v.replace('T', ' ');
+    }
+
+    private static String cut(Object o, int n) {
+        String v = String.valueOf(o == null ? "" : o);
+        return v.length() <= n ? v : v.substring(0, n);
+    }
+
+    private Map<String, Object> ok() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        return r;
+    }
+
+    private String inClause(List<Long> ids) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(ids.get(i));
+        }
+        return sb.length() == 0 ? "0" : sb.toString();
+    }
+
+    /* ============================ 总览 ============================ */
+
+    @GetMapping("/merchant/api/geo/overview")
+    @ResponseBody
+    public Map<String, Object> overview(@RequestParam(required = false) Long projectId) {
+        Map<String, Object> r = ok();
+        Long factoryId = requireLogin(r);
+        if (factoryId == null) return r;
+        List<Long> stores = visibleStoreIds(factoryId);
+        String in = inClause(stores);
+        try {
+            /* 项目：优先用传入的，否则取该商户最近一个 */
+            Long pid = projectId;
+            if (pid == null) {
+                List<Long> ps = jdbc.queryForList(
+                        "SELECT id FROM lc_geo_project WHERE deleted=0 AND store_id IN (" + in + ") "
+                                + "ORDER BY id DESC LIMIT 1", Long.class);
+                pid = ps.isEmpty() ? null : ps.get(0);
+            }
+            if (pid == null) {
+                r.put("hasProject", false);
+                r.put("tip", "还没有 GEO 项目，先在「品牌体检」里建一个");
+                return r;
+            }
+            r.put("hasProject", true);
+            r.put("projectId", pid);
+
+            Map<String, Object> proj = jdbc.queryForMap(
+                    "SELECT p.*, IFNULL(s.store_name,'') AS store_name FROM lc_geo_project p "
+                            + "LEFT JOIN lc_store s ON s.id=p.store_id WHERE p.id=?", pid);
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("id", proj.get("id"));
+            p.put("code", proj.get("project_code"));
+            p.put("brand", proj.get("brand_name"));
+            p.put("storeName", proj.get("store_name"));
+            p.put("industry", proj.get("industry"));
+            p.put("serviceArea", proj.get("service_area"));
+            p.put("packageType", proj.get("package_type"));
+            p.put("status", proj.get("status"));
+            p.put("startDate", s(proj.get("start_date")));
+            p.put("endDate", s(proj.get("end_date")));
+            r.put("project", p);
+
+            /* KPI */
+            Map<String, Object> kpi = new LinkedHashMap<>();
+            kpi.put("questionCount", one("SELECT COUNT(*) FROM lc_geo_question WHERE deleted=0 AND project_id=?", pid));
+            kpi.put("articleCount", one("SELECT COUNT(*) FROM lc_geo_article WHERE deleted=0 AND project_id=?", pid));
+            kpi.put("leadCount", one("SELECT COUNT(*) FROM lc_geo_lead WHERE deleted=0 AND project_id=?", pid));
+            kpi.put("sourceCount", one("SELECT COUNT(*) FROM lc_geo_source WHERE deleted=0"));
+            kpi.put("competitorCount", one("SELECT COUNT(*) FROM lc_geo_competitor WHERE deleted=0 AND project_id=?", pid));
+            r.put("kpi", kpi);
+
+            /* 最近一轮巡检：提及率 / 推荐率（API 口径采样值） */
+            List<Long> runs = jdbc.queryForList(
+                    "SELECT id FROM lc_geo_inspect_run WHERE project_id=? AND deleted=0 "
+                            + "ORDER BY id DESC LIMIT 1", Long.class);
+            if (!runs.isEmpty()) {
+                Long rid = runs.get(0);
+                Map<String, Object> run = jdbc.queryForMap("SELECT * FROM lc_geo_inspect_run WHERE id=?", rid);
+                Map<String, Object> last = new LinkedHashMap<>();
+                last.put("runId", rid);
+                last.put("roundNo", run.get("round_no"));
+                last.put("status", run.get("status"));
+                last.put("modelTokens", run.get("model_tokens"));
+                last.put("finishedAt", s(run.get("finished_at")));
+                int total = one("SELECT COUNT(*) FROM lc_geo_inspect_result WHERE run_id=?", rid);
+                int men = one("SELECT COUNT(*) FROM lc_geo_inspect_result WHERE run_id=? AND mentioned=1", rid);
+                int rec = one("SELECT COUNT(*) FROM lc_geo_inspect_result WHERE run_id=? AND recommended=1", rid);
+                last.put("sampleCount", total);
+                last.put("mentionRate", total == 0 ? 0 : Math.round(men * 1000.0 / total) / 10.0);
+                last.put("recommendRate", total == 0 ? 0 : Math.round(rec * 1000.0 / total) / 10.0);
+                last.put("caliber", "API 口径采样值，不等同于用户在 App 中真实所见");
+                r.put("lastRun", last);
+            }
+
+            /* 趋势：最近 10 轮 */
+            List<Map<String, Object>> trend = jdbc.queryForList(
+                    "SELECT r.id, r.round_no, r.status, r.model_tokens, r.finished_at, "
+                            + "IFNULL(SUM(CASE WHEN d.mentioned=1 THEN 1 ELSE 0 END),0) AS men, "
+                            + "COUNT(d.id) AS cnt "
+                            + "FROM lc_geo_inspect_run r LEFT JOIN lc_geo_inspect_result d ON d.run_id=r.id "
+                            + "WHERE r.project_id=? AND r.deleted=0 GROUP BY r.id "
+                            + "ORDER BY r.id DESC LIMIT 10", pid);
+            List<Map<String, Object>> tl = new ArrayList<>();
+            for (int i = trend.size() - 1; i >= 0; i--) {
+                Map<String, Object> t = trend.get(i);
+                int cnt = ((Number) t.get("cnt")).intValue();
+                int men = ((Number) t.get("men")).intValue();
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("roundNo", t.get("round_no"));
+                m.put("rate", cnt == 0 ? 0 : Math.round(men * 1000.0 / cnt) / 10.0);
+                m.put("finishedAt", s(t.get("finished_at")));
+                tl.add(m);
+            }
+            r.put("trend", tl);
+
+            /* token 余额 */
+            Object sid = proj.get("store_id");
+            if (sid != null) {
+                Map<String, Object> q = new LinkedHashMap<>();
+                q.put("storeId", sid);
+                try {
+                    Map<String, Object> qm = jdbc.queryForMap(
+                            "SELECT total_recharged, total_consumed, balance FROM lc_store_quota_model WHERE store_id=?", sid);
+                    q.put("balance", qm.get("balance"));
+                    q.put("totalConsumed", qm.get("total_consumed"));
+                } catch (Exception e) {
+                    q.put("balance", 0);
+                    q.put("totalConsumed", 0);
+                }
+                q.put("geoConsumed", one(
+                        "SELECT IFNULL(SUM(model_tokens),0) FROM lc_quota_consumption "
+                                + "WHERE agent_type='GEO' AND store_id=?", sid));
+                r.put("quota", q);
+            }
+        } catch (Exception e) {
+            log.error("GEO overview 失败", e);
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    private int one(String sql, Object... args) {
+        try {
+            Integer v = jdbc.queryForObject(sql, Integer.class, args);
+            return v == null ? 0 : v;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /* ============================ 项目 ============================ */
+
+    @GetMapping("/merchant/api/geo/projects")
+    @ResponseBody
+    public Map<String, Object> projects() {
+        Map<String, Object> r = ok();
+        Long factoryId = requireLogin(r);
+        if (factoryId == null) return r;
+        String in = inClause(visibleStoreIds(factoryId));
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT p.*, IFNULL(s.store_name,'') AS store_name FROM lc_geo_project p "
+                            + "LEFT JOIN lc_store s ON s.id=p.store_id "
+                            + "WHERE p.deleted=0 AND p.store_id IN (" + in + ") ORDER BY p.id DESC");
+            List<Map<String, Object>> list = new ArrayList<>();
+            for (Map<String, Object> x : rows) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", x.get("id"));
+                m.put("code", x.get("project_code"));
+                m.put("brand", x.get("brand_name"));
+                m.put("alias", x.get("brand_alias"));
+                m.put("storeId", x.get("store_id"));
+                m.put("storeName", x.get("store_name"));
+                m.put("industry", x.get("industry"));
+                m.put("serviceArea", x.get("service_area"));
+                m.put("packageType", x.get("package_type"));
+                m.put("targetModels", x.get("target_models"));
+                m.put("status", x.get("status"));
+                m.put("startDate", s(x.get("start_date")));
+                m.put("endDate", s(x.get("end_date")));
+                list.add(m);
+            }
+            r.put("list", list);
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    @PostMapping("/merchant/api/geo/projects")
+    @ResponseBody
+    public Map<String, Object> createProject(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = ok();
+        Long factoryId = requireLogin(r);
+        if (factoryId == null) return r;
+        try {
+            Long storeId = body.get("storeId") == null ? null : Long.valueOf(String.valueOf(body.get("storeId")));
+            List<Long> stores = visibleStoreIds(factoryId);
+            if (storeId == null) storeId = stores.isEmpty() ? null : stores.get(0);
+            if (storeId == null || !stores.contains(storeId)) {
+                r.put("success", false);
+                r.put("error", "门店不可见或未选择门店");
+                return r;
+            }
+            String brand = cut(body.get("brandName"), 128);
+            if (brand.isEmpty()) {
+                r.put("success", false);
+                r.put("error", "品牌名不能为空");
+                return r;
+            }
+            String code = "GEO" + new java.text.SimpleDateFormat("yyyyMM").format(new Date())
+                    + String.format("%04d", (int) (Math.random() * 10000));
+            jdbc.update("INSERT INTO lc_geo_project (project_code, store_id, brand_name, brand_alias, "
+                            + "industry, service_area, package_type, target_models, start_date, end_date, status) "
+                            + "VALUES (?,?,?,?,?,?,?,?,CURDATE(),DATE_ADD(CURDATE(), INTERVAL 3 MONTH),'RUNNING')",
+                    code, storeId, brand,
+                    cut(body.get("alias") == null ? "" : toJson(body.get("alias")), 255),
+                    cut(body.get("industry"), 64), cut(body.get("serviceArea"), 128),
+                    cut(body.getOrDefault("packageType", "B"), 8),
+                    cut(body.get("targetModels") == null ? "[\"minimax\"]" : toJson(body.get("targetModels")), 255));
+            Long id = jdbc.queryForObject("SELECT id FROM lc_geo_project WHERE project_code=?", Long.class, code);
+            r.put("id", id);
+            r.put("code", code);
+            r.put("tip", "已建项目。套餐档位只是服务标记，不含 token；跑巡检按实际 token 消耗计费");
+        } catch (Exception e) {
+            log.error("GEO 建项目失败", e);
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    /** 手写 JSON 数组，不引入 org.json（项目未确认有该依赖） */
+    private static String toJson(Object o) {
+        if (o instanceof Collection) {
+            StringBuilder sb = new StringBuilder("[");
+            boolean first = true;
+            for (Object x : (Collection<?>) o) {
+                if (!first) sb.append(',');
+                first = false;
+                sb.append('"').append(String.valueOf(x).replace("\"", "")).append('"');
+            }
+            return sb.append(']').toString();
+        }
+        return String.valueOf(o);
+    }
+
+    /* ============================ 问句词库 ============================ */
+
+    @GetMapping("/merchant/api/geo/questions")
+    @ResponseBody
+    public Map<String, Object> questions(@RequestParam Long projectId,
+                                         @RequestParam(required = false) String category,
+                                         @RequestParam(required = false) String keyword) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        try {
+            StringBuilder sql = new StringBuilder(
+                    "SELECT * FROM lc_geo_question WHERE deleted=0 AND project_id=?");
+            List<Object> args = new ArrayList<>();
+            args.add(projectId);
+            if (category != null && !category.isEmpty()) {
+                sql.append(" AND category=?");
+                args.add(category);
+            }
+            if (keyword != null && !keyword.isEmpty()) {
+                sql.append(" AND question LIKE ?");
+                args.add("%" + keyword + "%");
+            }
+            sql.append(" ORDER BY heat_score DESC, id DESC LIMIT 500");
+            List<Map<String, Object>> rows = jdbc.queryForList(sql.toString(), args.toArray());
+            List<Map<String, Object>> list = new ArrayList<>();
+            for (Map<String, Object> x : rows) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", x.get("id"));
+                m.put("question", x.get("question"));
+                m.put("category", x.get("category"));
+                m.put("heatScore", x.get("heat_score"));
+                m.put("priority", x.get("priority"));
+                m.put("sourceChannel", x.get("source_channel"));
+                m.put("boundArticleId", x.get("bound_article_id"));
+                list.add(m);
+            }
+            r.put("list", list);
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    @PostMapping("/merchant/api/geo/questions")
+    @ResponseBody
+    public Map<String, Object> addQuestions(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        try {
+            Long pid = Long.valueOf(String.valueOf(body.get("projectId")));
+            String category = cut(body.getOrDefault("category", "SELECTION"), 16);
+            int heat = body.get("heatScore") == null ? 50 : Integer.parseInt(String.valueOf(body.get("heatScore")));
+            Object qs = body.get("questions");
+            List<String> arr = new ArrayList<>();
+            if (qs instanceof Collection) {
+                for (Object o : (Collection<?>) qs) arr.add(String.valueOf(o));
+            } else if (qs != null) {
+                arr.add(String.valueOf(qs));
+            }
+            int n = 0;
+            for (String q : arr) {
+                String t = q.trim();
+                if (t.isEmpty()) continue;
+                jdbc.update("INSERT INTO lc_geo_question (project_id, question, category, heat_score, "
+                                + "priority, source_channel) VALUES (?,?,?,?,?,?)",
+                        pid, cut(t, 512), category, heat,
+                        heat >= 80 ? "P0" : (heat >= 50 ? "P1" : "P2"),
+                        cut(body.getOrDefault("sourceChannel", "手动录入"), 32));
+                n++;
+            }
+            r.put("added", n);
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    @PostMapping("/merchant/api/geo/questions/{id}/delete")
+    @ResponseBody
+    public Map<String, Object> deleteQuestion(@PathVariable Long id) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        jdbc.update("UPDATE lc_geo_question SET deleted=1 WHERE id=?", id);
+        return r;
+    }
+
+    /* ============================ 竞品 ============================ */
+
+    @PostMapping("/merchant/api/geo/competitors")
+    @ResponseBody
+    public Map<String, Object> addCompetitors(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        try {
+            Long pid = Long.valueOf(String.valueOf(body.get("projectId")));
+            Object cs = body.get("names");
+            int n = 0;
+            if (cs instanceof Collection) {
+                for (Object o : (Collection<?>) cs) {
+                    String name = String.valueOf(o).trim();
+                    if (name.isEmpty()) continue;
+                    jdbc.update("INSERT INTO lc_geo_competitor (project_id, competitor_name) VALUES (?,?)",
+                            pid, cut(name, 128));
+                    n++;
+                }
+            }
+            r.put("added", n);
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    @GetMapping("/merchant/api/geo/competitors")
+    @ResponseBody
+    public Map<String, Object> competitors(@RequestParam Long projectId) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        r.put("list", jdbc.queryForList(
+                "SELECT id, competitor_name AS name, note FROM lc_geo_competitor "
+                        + "WHERE deleted=0 AND project_id=? ORDER BY id", projectId));
+        return r;
+    }
+
+    /* ============================ 信源库 ============================ */
+
+    @GetMapping("/merchant/api/geo/sources")
+    @ResponseBody
+    public Map<String, Object> sources(@RequestParam(required = false) String type) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        try {
+            String sql = "SELECT * FROM lc_geo_source WHERE deleted=0";
+            List<Object> args = new ArrayList<>();
+            if (type != null && !type.isEmpty()) {
+                sql += " AND source_type=?";
+                args.add(type);
+            }
+            sql += " ORDER BY weight DESC, id";
+            r.put("list", jdbc.queryForList(sql, args.toArray()));
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    @PostMapping("/merchant/api/geo/sources")
+    @ResponseBody
+    public Map<String, Object> addSource(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        try {
+            jdbc.update("INSERT INTO lc_geo_source (platform_name, source_type, weight, "
+                            + "fit_content_type, target_models, publish_mode, account_bound) "
+                            + "VALUES (?,?,?,?,?,?,?)",
+                    cut(body.get("platformName"), 64), cut(body.getOrDefault("sourceType", "MEDIA"), 16),
+                    body.get("weight") == null ? 50 : Integer.parseInt(String.valueOf(body.get("weight"))),
+                    cut(body.get("fitContentType"), 128),
+                    cut(body.get("targetModels") == null ? "" : toJson(body.get("targetModels")), 255),
+                    cut(body.getOrDefault("publishMode", "MANUAL"), 16),
+                    cut(body.get("accountBound"), 128));
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    /* ============================ 知识库 ============================ */
+
+    @GetMapping("/merchant/api/geo/knowledge")
+    @ResponseBody
+    public Map<String, Object> knowledge(@RequestParam Long projectId) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT id, module_code, title, LEFT(IFNULL(content,''),200) AS content, version, "
+                            + "status, confirmed_by, confirmed_at FROM lc_geo_knowledge "
+                            + "WHERE deleted=0 AND project_id=? ORDER BY module_code, id", projectId);
+            List<Map<String, Object>> list = new ArrayList<>();
+            for (Map<String, Object> x : rows) {
+                Map<String, Object> m = new LinkedHashMap<>(x);
+                m.put("confirmedAt", s(x.get("confirmed_at")));
+                list.add(m);
+            }
+            r.put("list", list);
+            r.put("tip", "状态为「草稿」的条目不会被稿件引用，需客户确认后才生效");
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    @PostMapping("/merchant/api/geo/knowledge")
+    @ResponseBody
+    public Map<String, Object> addKnowledge(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        try {
+            jdbc.update("INSERT INTO lc_geo_knowledge (project_id, module_code, title, content, status) "
+                            + "VALUES (?,?,?,?,'DRAFT')",
+                    Long.valueOf(String.valueOf(body.get("projectId"))),
+                    cut(body.getOrDefault("moduleCode", "BASE"), 16),
+                    cut(body.get("title"), 255), String.valueOf(body.getOrDefault("content", "")));
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    /* ============================ 巡检 ============================ */
+
+    @GetMapping("/merchant/api/geo/inspect/runs")
+    @ResponseBody
+    public Map<String, Object> runs(@RequestParam Long projectId) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT r.*, IFNULL(c.model_tokens,0) AS charged_tokens FROM lc_geo_inspect_run r "
+                            + "LEFT JOIN lc_quota_consumption c ON c.id=r.quota_consumption_id "
+                            + "WHERE r.deleted=0 AND r.project_id=? ORDER BY r.id DESC LIMIT 50", projectId);
+            List<Map<String, Object>> list = new ArrayList<>();
+            for (Map<String, Object> x : rows) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", x.get("id"));
+                m.put("roundNo", x.get("round_no"));
+                m.put("modelList", x.get("model_list"));
+                m.put("questionCount", x.get("question_count"));
+                m.put("modelTokens", x.get("model_tokens"));
+                m.put("status", x.get("status"));
+                m.put("startedAt", s(x.get("started_at")));
+                m.put("finishedAt", s(x.get("finished_at")));
+                m.put("quotaConsumptionId", x.get("quota_consumption_id"));
+                list.add(m);
+            }
+            r.put("list", list);
+            r.put("probeReady", new File(PROBE).exists());
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    @GetMapping("/merchant/api/geo/inspect/results")
+    @ResponseBody
+    public Map<String, Object> results(@RequestParam Long runId) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT id, model, question, mentioned, recommended, rank_position, "
+                            + "competitor_hits, LEFT(IFNULL(raw_answer,''),300) AS answer "
+                            + "FROM lc_geo_inspect_result WHERE run_id=? ORDER BY id", runId);
+            List<Map<String, Object>> list = new ArrayList<>();
+            for (Map<String, Object> x : rows) {
+                Map<String, Object> m = new LinkedHashMap<>(x);
+                m.put("answer", cut(x.get("answer"), 300));
+                list.add(m);
+            }
+            r.put("list", list);
+            r.put("caliber", "API 口径采样值，不等同于用户在 App 中真实所见");
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    /** 触发一轮巡检：串行跑 Python 探针（中转站 poolSize=1，绝不并发） */
+    @PostMapping("/merchant/api/geo/inspect/run")
+    @ResponseBody
+    public Map<String, Object> startRun(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = ok();
+        Long factoryId = requireLogin(r);
+        if (factoryId == null) return r;
+        File f = new File(PROBE);
+        if (!f.exists()) {
+            r.put("success", false);
+            r.put("error", "探针脚本未部署：" + PROBE);
+            return r;
+        }
+        try {
+            Long pid = Long.valueOf(String.valueOf(body.get("projectId")));
+            /* 归属校验：项目必须属于本商户可见门店 */
+            List<Long> stores = visibleStoreIds(factoryId);
+            Integer cnt = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM lc_geo_project WHERE id=? AND store_id IN (" + inClause(stores) + ")",
+                    Integer.class, pid);
+            if (cnt == null || cnt == 0) {
+                r.put("success", false);
+                r.put("error", "项目不可见");
+                return r;
+            }
+            /* token 闸门：余额为 0 直接拒绝，不进队列 */
+            Long sid = jdbc.queryForObject("SELECT store_id FROM lc_geo_project WHERE id=?", Long.class, pid);
+            if (sid != null) {
+                Integer bal = null;
+                try {
+                    bal = jdbc.queryForObject("SELECT balance FROM lc_store_quota_model WHERE store_id=?",
+                            Integer.class, sid);
+                } catch (Exception ignore) { }
+                if (bal == null || bal <= 0) {
+                    r.put("success", false);
+                    r.put("error", "token 余额为 0，请先在 SaaS 后台为门店充值后再执行巡检");
+                    r.put("needRecharge", true);
+                    return r;
+                }
+            }
+            String models = "minimax";
+            Object mo = body.get("models");
+            if (mo instanceof Collection && !((Collection<?>) mo).isEmpty()) {
+                StringBuilder sb = new StringBuilder();
+                for (Object x : (Collection<?>) mo) {
+                    if (sb.length() > 0) sb.append(',');
+                    sb.append(String.valueOf(x));
+                }
+                models = cut(sb.toString(), 100);
+            } else if (mo != null && !(mo instanceof Collection)) {
+                models = cut(mo, 100);
+            }
+            int limit = body.get("limit") == null ? 10 : Integer.parseInt(String.valueOf(body.get("limit")));
+            final Long fpid = pid;
+            final String fmodels = models;
+            final int flimit = limit;
+            pool.submit(() -> {
+                try {
+                    ProcessBuilder pb = new ProcessBuilder(PY, PROBE,
+                            "--project-id", String.valueOf(fpid),
+                            "--models", fmodels,
+                            "--limit", String.valueOf(flimit),
+                            "--interval", "3");
+                    pb.redirectErrorStream(true);
+                    pb.directory(new File("/opt/lenscabin-ai-publisher"));
+                    Process p = pb.start();
+                    int code = p.waitFor();
+                    log.info("GEO 巡检结束 project={} exit={}", fpid, code);
+                } catch (Exception e) {
+                    log.error("GEO 巡检异常 project=" + fpid, e);
+                }
+            });
+            r.put("started", true);
+            r.put("tip", "巡检已排队，串行执行（中转站并发池为 1）。结果约几分钟后在下方列表出现");
+        } catch (Exception e) {
+            log.error("GEO 触发巡检失败", e);
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    /* ============================ 工单 / 线索 ============================ */
+
+    @GetMapping("/merchant/api/geo/issues")
+    @ResponseBody
+    public Map<String, Object> issues(@RequestParam Long projectId) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        try {
+            r.put("list", jdbc.queryForList(
+                    "SELECT id, article_id, reason, LEFT(IFNULL(action,''),200) AS action, status, "
+                            + "retest_result FROM lc_geo_issue WHERE deleted=0 AND project_id=? "
+                            + "ORDER BY id DESC LIMIT 100", projectId));
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    @GetMapping("/merchant/api/geo/leads")
+    @ResponseBody
+    public Map<String, Object> leads(@RequestParam Long projectId) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT id, source_model, source_question, utm_source, utm_campaign, landing_url, "
+                            + "name, phone, wechat, intent_level, status, assigned_to "
+                            + "FROM lc_geo_lead WHERE deleted=0 AND project_id=? ORDER BY id DESC LIMIT 200",
+                    projectId);
+            r.put("list", rows);
+            /* 归因：哪个模型带来几条线索 */
+            r.put("byModel", jdbc.queryForList(
+                    "SELECT IFNULL(source_model,'未知') AS model, COUNT(*) AS cnt FROM lc_geo_lead "
+                            + "WHERE deleted=0 AND project_id=? GROUP BY source_model ORDER BY cnt DESC",
+                    projectId));
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+}

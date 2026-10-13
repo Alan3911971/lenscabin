@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GEO 生成式引擎优化 · 页面预览</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Microsoft YaHei',sans-serif;background:#f8fafc;color:#09090b}
+.card{background:#fff;border:1px solid #e4e4e7;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.stat{padding:18px}
+.stat .lb{font-size:13px;color:#71717a;margin-bottom:8px}
+.stat .vl{font-size:26px;font-weight:700;color:#09090b;line-height:1.1}
+.stat .sub{font-size:12px;margin-top:8px;color:#71717a}
+.up{color:#16a34a}.down{color:#dc2626}
+.tabbar{display:flex;gap:8px;flex-wrap:wrap;padding:12px 20px;margin-bottom:16px}
+.tab{padding:8px 16px;border-radius:8px;font-size:13px;cursor:pointer;background:#f4f4f5;color:#71717a;user-select:none}
+.tab.on{background:#7c3aed;color:#fff;font-weight:500}
+.pane{display:none}.pane.on{display:block}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:10px 12px;background:#fafafa;color:#71717a;font-weight:500;border-bottom:1px solid #e4e4e7}
+td{padding:10px 12px;border-bottom:1px solid #f4f4f5;color:#27272a;vertical-align:top}
+tr:last-child td{border-bottom:none}
+.btn{padding:8px 16px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:13px;cursor:pointer}
+.btn:hover{background:#6d28d9}
+.btn.ghost{background:#f4f4f5;color:#3f3f46}
+.btn.ghost:hover{background:#e4e4e7}
+.btn:disabled{background:#d4d4d8;cursor:not-allowed}
+input,select,textarea{padding:8px 10px;border:1px solid #d4d4d8;border-radius:8px;font-size:13px;font-family:inherit;width:100%}
+label{font-size:12px;color:#71717a;display:block;margin-bottom:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.empty{padding:40px 20px;text-align:center;color:#a1a1aa;font-size:14px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:500}
+.pill.ok{background:#dcfce7;color:#16a34a}
+.pill.warn{background:#fef3c7;color:#d97706}
+.pill.err{background:#fee2e2;color:#dc2626}
+.pill.gray{background:#f4f4f5;color:#71717a}
+.pill.pri{background:#ede9fe;color:#7c3aed}
+.caliber{margin-top:12px;padding:10px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:12px;color:#92400e}
+.banner{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;font-size:13px;color:#1e40af;margin-bottom:16px}
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;z-index:99}
+.mask.on{display:flex}
+.dlg{background:#fff;border-radius:12px;padding:24px;width:520px;max-width:92vw}
+.toast{position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#18181b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;display:none;z-index:200}
+.bar{height:8px;background:#f4f4f5;border-radius:4px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:#7c3aed}
+.sidenav{display:flex;flex-direction:column;align-items:center;gap:16px;padding:16px 0;width:80px}
+.nv{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-size:11px;color:#71717a}
+.nv i{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;font-style:normal;color:#71717a}
+.nv.on i{background:#ede9fe;color:#7c3aed}
+.nv.on{color:#09090b;font-weight:600}
+</style>
+</head>
+<body>
+
+<div style="display:flex;min-height:100vh">
+
+  <!-- 侧边导航（仿 monitor.html） -->
+  <div class="card sidenav" style="border-radius:0;border-left:none;position:sticky;top:0;height:100vh">
+    <div class="nv" onclick="toast('创作（已有页面）')"><i>🧠</i>创作</div>
+    <div class="nv" onclick="toast('监测（已有页面）')"><i>📊</i>监测</div>
+    <div class="nv on" onclick="toast('GEO 模块（本预览）')"><i>🌐</i>GEO</div>
+    <div class="nv" onclick="toast('自动化（已有页面）')"><i>⚙️</i>自动化</div>
+    <div class="nv" onclick="toast('配置（已有页面）')"><i>🔧</i>配置</div>
+    <div class="nv" onclick="toast('分发（已有页面）')"><i>📤</i>分发</div>
+  </div>
+
+  <div style="flex:1;padding:20px;min-width:0">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:16px;gap:12px;flex-wrap:wrap">
+      <div>
+        <h1 style="font-size:22px;font-weight:700;line-height:1.3">GEO 生成式引擎优化</h1>
+        <p style="font-size:13px;color:#71717a;margin-top:4px">让品牌在豆包 / 文心 / 通义 / DeepSeek 的回答里被提及、被推荐</p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span style="font-size:12px;color:#71717a">数据状态</span>
+        <button class="btn ghost" onclick="setMode(true)">有项目</button>
+        <button class="btn ghost" onclick="setMode(false)">空态</button>
+      </div>
+    </div>
+
+    <!-- 项目栏 + token 余额 -->
+    <div class="card" style="padding:14px 20px;margin-bottom:16px;display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px">
+        <label style="margin:0">当前项目</label>
+        <select id="projSel" style="width:230px" onchange="toast('切换项目：'+this.options[this.selectedIndex].text)">
+          <option>试镜仓（河西店）· GEO202610001</option>
+          <option>试镜仓（新街口店）· GEO202610002</option>
+        </select>
+      </div>
+      <div id="quotaBox" style="display:flex;align-items:center;gap:14px;font-size:13px">
+        <span style="color:#71717a">门店 token 余额</span>
+        <b style="font-size:16px">1,963,132</b>
+        <span class="pill ok">充足</span>
+        <span style="color:#a1a1aa">|</span>
+        <span style="color:#71717a">GEO 已消耗</span>
+        <b>2,389</b>
+        <span class="pill gray">试戴与 GEO 共用余额</span>
+      </div>
+      <div style="margin-left:auto"><button class="btn ghost" onclick="openRecharge()">余额说明</button></div>
+    </div>
+
+    <div class="card tabbar">
+      <div class="tab on" onclick="tab(this,'p1')">总览</div>
+      <div class="tab" onclick="tab(this,'p2')">① 品牌体检</div>
+      <div class="tab" onclick="tab(this,'p3')">② 问句词库</div>
+      <div class="tab" onclick="tab(this,'p4')">③ 信源布局</div>
+      <div class="tab" onclick="tab(this,'p5')">④ 知识库</div>
+      <div class="tab" onclick="tab(this,'p6')">⑥ 巡检</div>
+      <div class="tab" onclick="tab(this,'p7')">⑦ 线索归因</div>
+    </div>
+
+    <!-- ① 总览 -->
+    <div class="pane on" id="p1">
+      <div id="ovWrap">
+        <div class="grid4" style="margin-bottom:16px">
+          <div class="card stat"><div class="lb">监测问句</div><div class="vl">128</div><div class="sub up">↑ 24 本周新增</div></div>
+          <div class="card stat"><div class="lb">当前提及率</div><div class="vl">18.8%</div><div class="sub up">↑ 6.3% 较上轮</div></div>
+          <div class="card stat"><div class="lb">推荐率</div><div class="vl">7.5%</div><div class="sub up">↑ 2.1% 较上轮</div></div>
+          <div class="card stat"><div class="lb">累计线索</div><div class="vl">36</div><div class="sub">本月 12 条</div></div>
+        </div>
+        <div class="card" style="padding:18px;margin-bottom:16px">
+          <div style="font-weight:600;font-size:14px;margin-bottom:14px">提及率趋势（最近 10 轮巡检）</div>
+          <div id="trendChart" style="height:180px;display:flex;align-items:flex-end;gap:8px;padding:0 4px"></div>
+          <div class="caliber">口径声明：以上为<b>开放 API 采样值</b>，由服务端按固定问句集调用各家开放接口统计得出，不等同于用户在 App 中真实所见。不承诺每次必被推荐。</div>
+        </div>
+        <div class="card" style="padding:18px">
+          <div style="font-weight:600;font-size:14px;margin-bottom:12px">最近一轮巡检</div>
+          <table>
+            <tr><th>轮次</th><th>模型</th><th>采样</th><th>提及率</th><th>推荐率</th><th>消耗 token</th><th>状态</th><th>完成时间</th></tr>
+            <tr>
+              <td>第 12 轮</td><td>MiniMax</td><td>24</td>
+              <td><b>18.8%</b></td><td>7.5%</td><td>16,842</td>
+              <td><span class="pill ok">DONE</span></td><td>2026-10-13 11:23</td>
+            </tr>
+          </table>
+        </div>
+      </div>
+      <div id="ovEmpty" class="card empty" style="display:none">
+        还没有 GEO 项目。<br>先到「① 品牌体检」建一个项目，才能开始监测。
+      </div>
+    </div>
+
+    <!-- ② 品牌体检 -->
+    <div class="pane" id="p2">
+      <div class="card" style="padding:18px;margin-bottom:16px">
+        <div style="font-weight:600;font-size:14px;margin-bottom:14px">新建 GEO 项目</div>
+        <div class="grid2">
+          <div><label>品牌名（大模型检索判定用）</label><input placeholder="如：试镜仓"></div>
+          <div><label>门店</label><select><option>试镜仓体验店(河西)</option><option>试镜仓体验店(新街口)</option></select></div>
+          <div><label>别名 / 简称（逗号分隔，用于提及判定）</label><input placeholder="试镜仓眼镜, 试镜仓体验店"></div>
+          <div><label>行业</label><input placeholder="眼镜零售"></div>
+          <div><label>服务地域</label><input placeholder="南京河西"></div>
+          <div><label>套餐档位（服务标记，不含 token）</label>
+            <select><option>B 标准增长版（主推）</option><option>A 基础版</option><option>C 全域旗舰版</option></select>
+          </div>
+        </div>
+        <div style="margin-top:14px"><button class="btn" onclick="toast('已建项目（预览）')">创建项目</button></div>
+        <div class="caliber">套餐只决定「做什么」（稿件数、巡检频率、是否含白皮书）；token 决定「能不能跑」。签约后由 SaaS 后台按合同手工充 token，系统不按档位自动发放。</div>
+      </div>
+      <div class="card" style="padding:18px">
+        <div style="font-weight:600;font-size:14px;margin-bottom:12px">竞品名单（同批问句的对照检索）</div>
+        <table>
+          <tr><th>竞品名</th><th>近一轮被提及</th><th>备注</th></tr>
+          <tr><td>宝岛眼镜</td><td><span class="pill err">18 次</span></td><td>全国连锁，模型高频推荐</td></tr>
+          <tr><td>博士眼镜</td><td><span class="pill err">11 次</span></td><td>上市公司，权威信源多</td></tr>
+          <tr><td>明月眼镜</td><td><span class="pill warn">5 次</span></td><td>镜片品牌，侧问答社区</td></tr>
+          <tr><td>试镜仓（本品牌）</td><td><span class="pill ok">4 次</span></td><td>本轮首次进入推荐名单</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- ③ 问句词库 -->
+    <div class="pane" id="p3">
+      <div class="card" style="padding:18px;margin-bottom:16px">
+        <div style="font-weight:600;font-size:14px;margin-bottom:14px">批量录入问句</div>
+        <div class="grid2" style="margin-bottom:12px">
+          <div><label>分类</label><select><option>选型 SELECTION</option><option>对比 COMPARE</option><option>避坑 PITFALL</option><option>能力科普 KNOWLEDGE</option></select></div>
+          <div><label>热度打分（0-100，影响排序与优先级）</label><input type="number" value="70"></div>
+        </div>
+        <textarea rows="4" placeholder="每行一条，必须是完整自然问句（GEO 面向 RAG，不是关键词）&#10;河西这边配眼镜哪家比较专业&#10;南京河西哪里配眼镜靠谱&#10;配眼镜怎么避免被坑"></textarea>
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <button class="btn" onclick="toast('已录入（预览）')">录入</button>
+          <button class="btn ghost" onclick="toast('AI 扩写（待接大模型）')">🤖 AI 扩写 50 条</button>
+        </div>
+      </div>
+      <div class="card" style="padding:18px">
+        <div style="font-weight:600;font-size:14px;margin-bottom:12px">问句列表（按热度排序）</div>
+        <table>
+          <tr><th>问句</th><th>分类</th><th>热度</th><th>优先级</th><th>来源</th><th>已绑稿件</th></tr>
+          <tr><td>河西这边配眼镜哪家比较专业</td><td><span class="pill pri">选型</span></td>
+              <td><div>92</div><div class="bar"><i style="width:92%"></i></div></td>
+              <td><span class="pill err">P0</span></td><td>模型对话</td><td>已绑 #12</td></tr>
+          <tr><td>南京河西哪里配眼镜靠谱</td><td><span class="pill pri">选型</span></td>
+              <td><div>85</div><div class="bar"><i style="width:85%"></i></div></td>
+              <td><span class="pill err">P0</span></td><td>搜索下拉</td><td>未绑</td></tr>
+          <tr><td>配眼镜怎么避免被坑</td><td><span class="pill warn">避坑</span></td>
+              <td><div>78</div><div class="bar"><i style="width:78%"></i></div></td>
+              <td><span class="pill warn">P1</span></td><td>社群</td><td>已绑 #8</td></tr>
+          <tr><td>宝岛眼镜和试镜仓哪个好</td><td><span class="pill gray">对比</span></td>
+              <td><div>61</div><div class="bar"><i style="width:61%"></i></div></td>
+              <td><span class="pill warn">P1</span></td><td>客服历史</td><td>未绑</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- ④ 信源布局 -->
+    <div class="pane" id="p4">
+      <div class="banner">ℹ️ 信源清单与「发布平台清单」是两套：这里喂 RAG 检索，短视频信源复用现有发布通道。</div>
+      <div class="card" style="padding:18px">
+        <div style="font-weight:600;font-size:14px;margin-bottom:12px">信源库（6 类，权重越高越易被引用）</div>
+        <table>
+          <tr><th>信源</th><th>类型</th><th>权重</th><th>适配内容</th><th>适配模型</th><th>发布方式</th></tr>
+          <tr><td>百家号 / 头条号</td><td><span class="pill pri">媒体号</span></td><td>90</td><td>品牌稿 / 行业观察</td><td>文心 · 豆包</td><td>API</td></tr>
+          <tr><td>知乎机构号</td><td><span class="pill pri">问答社区</span></td><td>85</td><td>问答 / 避坑长文</td><td>DeepSeek · 通义</td><td>SCRIPT</td></tr>
+          <tr><td>微信公众号</td><td><span class="pill gray">公众号</span></td><td>75</td><td>案例 / 科普</td><td>豆包</td><td>MANUAL</td></tr>
+          <tr><td>行业垂直站</td><td><span class="pill warn">行业站</span></td><td>70</td><td>评测 / 榜单</td><td>通义 · 文心</td><td>MANUAL</td></tr>
+          <tr><td>白皮书 / 年报</td><td><span class="pill warn">白皮书</span></td><td>65</td><td>数据 / 权威结论</td><td>通义 · 文心</td><td>MANUAL</td></tr>
+          <tr><td>抖音 / 快手 / B 站</td><td><span class="pill ok">短视频</span></td><td>55</td><td>口播 / 测评</td><td>豆包</td><td>复用发布 Agent</td></tr>
+        </table>
+        <div class="caliber">信源权重是经验值，不是平台官方口径；同一信源对不同模型的实际引用率差异很大，以巡检结果为准。</div>
+      </div>
+    </div>
+
+    <!-- ⑤ 知识库 -->
+    <div class="pane" id="p5">
+      <div class="card" style="padding:18px">
+        <div style="font-weight:600;font-size:14px;margin-bottom:6px">品牌结构化知识库（五模块）</div>
+        <p style="font-size:12px;color:#71717a;margin-bottom:14px">状态为「草稿」的条目<b>不会被稿件引用</b>，需客户确认后才生效。</p>
+        <table>
+          <tr><th>模块</th><th>条目标题</th><th>版本</th><th>状态</th><th>确认人</th><th>确认时间</th></tr>
+          <tr><td>基础实体 BASE</td><td>试镜仓·企业基本信息</td><td>v3</td><td><span class="pill ok">已确认</span></td><td>王经理</td><td>10-08 15:20</td></tr>
+          <tr><td>能力矩阵 CAPABILITY</td><td>验光设备与验光师资质</td><td>v2</td><td><span class="pill ok">已确认</span></td><td>王经理</td><td>10-09 10:02</td></tr>
+          <tr><td>案例库 CASE</td><td>青少年近视防控案例 12 例</td><td>v1</td><td><span class="pill warn">草稿</span></td><td>—</td><td>—</td></tr>
+          <tr><td>荣誉资质 HONOR</td><td>2025 年度区域服务评级 A</td><td>v1</td><td><span class="pill ok">已确认</span></td><td>李店长</td><td>10-11 09:40</td></tr>
+          <tr><td>问答 FAQ</td><td>配镜常见 30 问</td><td>v4</td><td><span class="pill warn">草稿</span></td><td>—</td><td>—</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- ⑥ 巡检 -->
+    <div class="pane" id="p6">
+      <div class="card" style="padding:18px;margin-bottom:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+          <div>
+            <div style="font-weight:600;font-size:14px">发起新一轮巡检</div>
+            <p style="font-size:12px;color:#71717a;margin-top:4px">串行执行（中转站并发池为 1），每条约 10-25 秒，失败自动退避重试</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <select style="width:150px"><option>MiniMax（已配）</option><option disabled>豆包（需接入点）</option><option disabled>DeepSeek（未配）</option><option disabled>文心（未配）</option><option disabled>通义（未配）</option></select>
+            <select style="width:110px"><option>采样 10 条</option><option>采样 30 条</option><option>采样 60 条</option></select>
+            <button class="btn" onclick="startRun()">发起巡检</button>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="padding:18px;margin-bottom:16px">
+        <div style="font-weight:600;font-size:14px;margin-bottom:12px">巡检批次</div>
+        <table>
+          <tr><th>轮次</th><th>模型</th><th>问句数</th><th>消耗 token</th><th>扣费流水</th><th>状态</th><th>完成时间</th><th></th></tr>
+          <tr><td>第 12 轮</td><td>MiniMax</td><td>24</td><td>16,842</td><td>#145</td><td><span class="pill ok">DONE</span></td><td>10-13 11:23</td><td><button class="btn ghost" onclick="showResults()">明细</button></td></tr>
+          <tr><td>第 11 轮</td><td>MiniMax</td><td>24</td><td>15,977</td><td>#143</td><td><span class="pill ok">DONE</span></td><td>10-12 20:05</td><td><button class="btn ghost" onclick="showResults()">明细</button></td></tr>
+          <tr><td>第 10 轮</td><td>MiniMax</td><td>12</td><td>8,120</td><td>#141</td><td><span class="pill warn">FAILED</span></td><td>10-12 09:11</td><td><button class="btn ghost" onclick="showResults()">明细</button></td></tr>
+        </table>
+        <div class="caliber">调用失败<b>不扣费</b>。第 10 轮有 3 条因中转站 504 失败，只扣了成功部分的 token。</div>
+      </div>
+      <div class="card" style="padding:18px">
+        <div style="font-weight:600;font-size:14px;margin-bottom:12px">未收录修复工单</div>
+        <table>
+          <tr><th>关联稿件</th><th>归因</th><th>修复动作</th><th>状态</th><th>复测结果</th></tr>
+          <tr><td>#12 河西配镜指南</td><td><span class="pill warn">信源权重不足</span></td><td>补发百家号 + 知乎机构号</td><td><span class="pill pri">复测中</span></td><td>—</td></tr>
+          <tr><td>#8 配镜避坑清单</td><td><span class="pill gray">结构问题</span></td><td>改为问答式小标题 + 结论前置</td><td><span class="pill ok">已收录</span></td><td>提及 ✓</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- ⑦ 线索 -->
+    <div class="pane" id="p7">
+      <div class="card" style="padding:18px;margin-bottom:16px">
+        <div style="font-weight:600;font-size:14px;margin-bottom:12px">线索来源归因</div>
+        <div id="byModel" style="display:flex;gap:24px;align-items:flex-end;height:140px;padding:0 4px"></div>
+        <div class="caliber">归因口径：以落地页 UTM 参数 + 来访时记录的来源模型为准。无法判定来源的记为「未知」，不做推测填充。</div>
+      </div>
+      <div class="card" style="padding:18px">
+        <div style="font-weight:600;font-size:14px;margin-bottom:12px">线索列表</div>
+        <table>
+          <tr><th>姓名</th><th>电话</th><th>来源模型</th><th>原始问句</th><th>意图</th><th>状态</th><th>归属</th></tr>
+          <tr><td>陈女士</td><td>138****6621</td><td>MiniMax</td><td>河西配眼镜哪家专业</td><td><span class="pill err">L1 高</span></td><td><span class="pill pri">跟进中</span></td><td>李店长</td></tr>
+          <tr><td>刘先生</td><td>159****3308</td><td>豆包</td><td>青少年防控镜片怎么选</td><td><span class="pill warn">L2 中</span></td><td><span class="pill ok">已到店</span></td><td>王验光师</td></tr>
+          <tr><td>赵女士</td><td>186****9012</td><td>未知</td><td>—</td><td><span class="pill gray">L3 低</span></td><td><span class="pill gray">新建</span></td><td>—</td></tr>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="mask" id="mask"><div class="dlg">
+  <div style="font-weight:600;font-size:15px;margin-bottom:12px" id="dlgTitle">提示</div>
+  <div id="dlgBody" style="font-size:13px;color:#3f3f46;line-height:1.7"></div>
+  <div style="margin-top:20px;text-align:right"><button class="btn" onclick="closeDlg()">知道了</button></div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+var HAS_DATA = true;
+
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(function(){t.style.display='none';},2200);}
+function tab(el,id){
+  var ts=document.querySelectorAll('.tab');for(var i=0;i<ts.length;i++){ts[i].className='tab';}
+  el.className='tab on';
+  var ps=document.querySelectorAll('.pane');for(var j=0;j<ps.length;j++){ps[j].className='pane';}
+  document.getElementById(id).className='pane on';
+}
+function setMode(has){
+  HAS_DATA=has;
+  document.getElementById('ovWrap').style.display=has?'block':'none';
+  document.getElementById('ovEmpty').style.display=has?'none':'block';
+  var q=document.getElementById('quotaBox');
+  q.innerHTML=has
+    ? '<span style="color:#71717a">门店 token 余额</span><b style="font-size:16px">1,963,132</b><span class="pill ok">充足</span><span style="color:#a1a1aa">|</span><span style="color:#71717a">GEO 已消耗</span><b>2,389</b><span class="pill gray">试戴与 GEO 共用余额</span>'
+    : '<span style="color:#71717a">门店 token 余额</span><b style="font-size:16px">0</b><span class="pill err">余额为 0</span><span style="color:#a1a1aa">|</span><span style="color:#92400e">余额为 0 时巡检与稿件生成会被拒绝执行</span>';
+  if(has) drawTrend(); else document.getElementById('trendChart').innerHTML='';
+  drawByModel();
+}
+function openRecharge(){
+  document.getElementById('dlgTitle').textContent='token 余额说明';
+  document.getElementById('dlgBody').innerHTML=
+    'token 与 AI 试戴<b>共用门店余额池</b>，不单独开账户。<br><br>'+
+    '· 巡检、稿件生成按实际 token 消耗计费，调用失败不扣费；<br>'+
+    '· 合同套餐收款走线下，签约后由 SaaS 后台按合同手工充 token，即录即到账；<br>'+
+    '· 余额为 0 时 GEO 巡检与稿件生成会被拒绝执行并提示充值；<br>'+
+    '· 扣费走原子 UPDATE，不会出现负余额。';
+  document.getElementById('mask').className='mask on';
+}
+function closeDlg(){document.getElementById('mask').className='mask';}
+function startRun(){
+  if(!HAS_DATA){toast('余额为 0，请先为门店充 token');return;}
+  toast('巡检已排队，串行执行中…');
+}
+function showResults(){
+  document.getElementById('dlgTitle').textContent='巡检明细（第 12 轮）';
+  document.getElementById('dlgBody').innerHTML=
+    '<table><tr><th>问句</th><th>提及</th><th>推荐</th><th>命中竞品</th></tr>'+
+    '<tr><td>河西这边配眼镜哪家比较专业</td><td><span class="pill ok">是</span></td><td><span class="pill ok">是</span></td><td>宝岛眼镜</td></tr>'+
+    '<tr><td>南京河西哪里配眼镜靠谱</td><td><span class="pill err">否</span></td><td><span class="pill gray">否</span></td><td>博士眼镜</td></tr>'+
+    '<tr><td>配眼镜怎么避免被坑</td><td><span class="pill err">否</span></td><td><span class="pill gray">否</span></td><td>—</td></tr>'+
+    '</table><div class="caliber">以上为 API 口径采样值，不等同于用户在 App 中真实所见。</div>';
+  document.getElementById('mask').className='mask on';
+}
+function drawTrend(){
+  var data=[4.2,5.0,6.1,5.5,7.3,8.0,9.2,11.5,12.5,18.8];
+  var box=document.getElementById('trendChart');
+  var h='';
+  for(var i=0;i<data.length;i++){
+    var v=data[i];
+    var hp=Math.max(4, Math.round(v/20*160));
+    h+='<div style="flex:1;text-align:center">'+
+       '<div style="font-size:11px;color:#71717a;margin-bottom:4px">'+v+'%</div>'+
+       '<div style="height:'+hp+'px;background:#7c3aed;border-radius:4px 4px 0 0"></div>'+
+       '<div style="font-size:10px;color:#a1a1aa;margin-top:4px">'+(i+3)+'</div></div>';
+  }
+  box.innerHTML=h;
+}
+function drawByModel(){
+  var rows=HAS_DATA
+    ? [{n:'MiniMax',v:18,c:'#7c3aed'},{n:'豆包',v:11,c:'#f59e0b'},{n:'DeepSeek',v:4,c:'#10b981'},{n:'未知',v:3,c:'#a1a1aa'}]
+    : [];
+  var box=document.getElementById('byModel');
+  if(!rows.length){box.innerHTML='<div class="empty" style="padding:30px 0">暂无线索数据</div>';return;}
+  var h='';
+  for(var i=0;i<rows.length;i++){
+    var r=rows[i];
+    h+='<div style="flex:1;text-align:center">'+
+       '<div style="font-size:14px;font-weight:600">'+r.v+' 条</div>'+
+       '<div style="height:'+(r.v*5+10)+'px;background:'+r.c+';border-radius:4px;margin:6px 0"></div>'+
+       '<div style="font-size:12px;color:#71717a">'+r.n+'</div></div>';
+  }
+  box.innerHTML=h;
+}
+drawTrend();
+drawByModel();
+</script>
+</body>
+</html>

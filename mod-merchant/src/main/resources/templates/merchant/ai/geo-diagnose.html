@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>GEO 品牌体检 - AI 工作台</title>
+</head>
+<body>
+<style>
+.card { background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.05); }
+.btn { padding:8px 16px;border-radius:8px;border:none;font-size:13px;cursor:pointer;background:#7c3aed;color:#fff; }
+.btn.gray { background:#f4f4f5;color:#71717a; }
+.fld { width:100%;padding:8px 10px;border:1px solid #e4e4e7;border-radius:8px;font-size:13px;box-sizing:border-box; }
+.lbl { font-size:12px;color:#71717a;margin-bottom:4px;display:block; }
+table { width:100%;border-collapse:collapse;font-size:13px; }
+th { text-align:left;padding:10px;background:#fafafa;color:#71717a;font-weight:500;border-bottom:1px solid #e4e4e7; }
+td { padding:10px;border-bottom:1px solid #f4f4f5;color:#09090b; }
+</style>
+<div style="flex:1;background:#f8fafc;padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:16px;">
+        <h1 style="font-size:22px;font-weight:700;color:#09090b;line-height:1.3;margin:0;">GEO 第一步 · 品牌体检</h1>
+        <p style="font-size:13px;color:#71717a;margin-top:4px;margin-bottom:0;">建项目、填品牌与竞品。套餐档位只是服务标记，不含 token，系统不做任何收款。</p>
+    </div>
+
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <div th:replace="~{merchant/ai/geo-frag :: gnav('diagnose')}"></div>
+        <div>
+            <div th:replace="~{merchant/ai/geo-frag :: gcommon}"></div>
+
+            <div class="card" style="margin-bottom:16px;">
+                <div style="font-size:15px;font-weight:600;color:#09090b;margin-bottom:14px;">新建 GEO 项目</div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+                    <div><label class="lbl">品牌名 <span style="color:#dc2626;">*</span></label>
+                        <input id="fBrand" class="fld" placeholder="如：试镜仓"/></div>
+                    <div><label class="lbl">品牌别名（逗号分隔，模型可能用别的叫法）</label>
+                        <input id="fAlias" class="fld" placeholder="试镜仓体验店,试镜仓眼镜"/></div>
+                    <div><label class="lbl">行业</label>
+                        <input id="fIndustry" class="fld" placeholder="如：眼镜零售"/></div>
+                    <div><label class="lbl">服务区域</label>
+                        <input id="fArea" class="fld" placeholder="如：南京河西"/></div>
+                    <div><label class="lbl">门店</label>
+                        <select id="fStore" class="fld"></select></div>
+                    <div><label class="lbl">套餐档位（服务标记，不计费）</label>
+                        <select id="fPkg" class="fld">
+                            <option value="A">A 基础版</option>
+                            <option value="B" selected>B 标准增长版</option>
+                            <option value="C">C 全域旗舰版</option>
+                        </select></div>
+                </div>
+                <div style="margin-top:14px;display:flex;gap:10px;align-items:center;">
+                    <button class="btn" onclick="createProject()">建项目</button>
+                    <span style="font-size:12px;color:#a1a1aa;">销售收款走合同，不进系统；签约后由 SaaS 后台为门店充值 token。</span>
+                </div>
+            </div>
+
+            <div class="card" style="margin-bottom:16px;">
+                <div style="font-size:15px;font-weight:600;color:#09090b;margin-bottom:14px;">已有项目</div>
+                <table>
+                    <thead><tr><th>编号</th><th>品牌</th><th>门店</th><th>行业</th><th>服务区域</th><th>档位</th><th>状态</th><th>周期</th></tr></thead>
+                    <tbody id="projList"><tr><td colspan="8" style="color:#a1a1aa;">加载中…</td></tr></tbody>
+                </table>
+            </div>
+
+            <div class="card">
+                <div style="font-size:15px;font-weight:600;color:#09090b;margin-bottom:6px;">竞品录入</div>
+                <div style="font-size:12px;color:#71717a;margin-bottom:14px;">巡检时会统计这些竞品有没有被模型提到。写到当前选中的项目下。</div>
+                <div style="display:flex;gap:10px;align-items:flex-start;">
+                    <input id="fComp" class="fld" style="flex:1;" placeholder="多个用逗号分隔，如：宝岛眼镜,博士眼镜,明月眼镜"/>
+                    <button class="btn" onclick="addCompetitors()">添加</button>
+                </div>
+                <div id="compBox" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;font-size:13px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function loadStores() {
+    window.GEO.get('/merchant/api/geo/projects').then(function (res) {
+        if (!res || !res.success) { return; }
+        var sel = document.getElementById('fStore');
+        var list = res.list || [];
+        var seen = {};
+        var h = '';
+        for (var i = 0; i < list.length; i++) {
+            var sid = list[i].storeId;
+            if (seen[sid]) { continue; }
+            seen[sid] = 1;
+            h += '<option value="' + sid + '">' + window.GEO.esc(list[i].storeName || ('门店#' + sid)) + '</option>';
+        }
+        if (!h) { h = '<option value="">（当前登录门店）</option>'; }
+        sel.innerHTML = h;
+    });
+}
+
+function loadProjects() {
+    window.GEO.get('/merchant/api/geo/projects').then(function (res) {
+        var tb = document.getElementById('projList');
+        if (!res || !res.success) {
+            tb.innerHTML = '<tr><td colspan="8" style="color:#dc2626;">加载失败</td></tr>';
+            return;
+        }
+        var list = res.list || [];
+        if (!list.length) {
+            tb.innerHTML = '<tr><td colspan="8" style="color:#a1a1aa;">还没有项目，先在上面建一个</td></tr>';
+            return;
+        }
+        var h = '';
+        for (var i = 0; i < list.length; i++) {
+            var p = list[i];
+            h += '<tr><td>' + window.GEO.esc(p.code) + '</td><td style="font-weight:600;">' + window.GEO.esc(p.brand) + '</td>'
+                + '<td>' + window.GEO.esc(p.storeName || ('#' + p.storeId)) + '</td>'
+                + '<td>' + window.GEO.esc(p.industry || '-') + '</td>'
+                + '<td>' + window.GEO.esc(p.serviceArea || '-') + '</td>'
+                + '<td>' + window.GEO.esc(p.packageType || '-') + '</td>'
+                + '<td>' + window.GEO.esc(p.status || '-') + '</td>'
+                + '<td style="font-size:12px;color:#71717a;">' + window.GEO.esc((p.startDate || '') + ' ~ ' + (p.endDate || '')) + '</td></tr>';
+        }
+        tb.innerHTML = h;
+    });
+}
+
+function loadCompetitors(pid) {
+    if (!pid) { return; }
+    window.GEO.get('/merchant/api/geo/competitors?projectId=' + pid).then(function (res) {
+        var box = document.getElementById('compBox');
+        var list = (res && res.list) || [];
+        if (!list.length) { box.innerHTML = '<span style="color:#a1a1aa;">还没录入竞品</span>'; return; }
+        var h = '';
+        for (var i = 0; i < list.length; i++) {
+            h += '<span style="padding:4px 10px;background:#f4f4f5;border-radius:999px;color:#09090b;">' + window.GEO.esc(list[i].name) + '</span>';
+        }
+        box.innerHTML = h;
+    });
+}
+
+function createProject() {
+    var brand = document.getElementById('fBrand').value.trim();
+    if (!brand) { window.GEO.toast('品牌名不能为空', false); return; }
+    var alias = document.getElementById('fAlias').value.split(/[,，]/).map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+    var body = {
+        brandName: brand,
+        alias: alias,
+        industry: document.getElementById('fIndustry').value.trim(),
+        serviceArea: document.getElementById('fArea').value.trim(),
+        packageType: document.getElementById('fPkg').value,
+        targetModels: ['minimax']
+    };
+    var sv = document.getElementById('fStore').value;
+    if (sv) { body.storeId = Number(sv); }
+    window.GEO.post('/merchant/api/geo/projects', body).then(function (res) {
+        if (!res || !res.success) { window.GEO.toast((res && res.error) || '创建失败', false); return; }
+        window.GEO.toast('已建项目 ' + res.code + '。套餐档位只是服务标记，跑巡检按实际 token 计费');
+        localStorage.setItem('geoPid', res.id);
+        setTimeout(function () { location.reload(); }, 900);
+    });
+}
+
+function addCompetitors() {
+    var v = document.getElementById('fComp').value.trim();
+    var pid = window.GEO.pid;
+    if (!v) { window.GEO.toast('请输入竞品名', false); return; }
+    if (!pid) { window.GEO.toast('请先建项目', false); return; }
+    var names = v.split(/[,，]/).map(function (x) { return x.trim(); }).filter(function (x) { return x; });
+    window.GEO.post('/merchant/api/geo/competitors', { projectId: pid, names: names }).then(function (res) {
+        if (!res || !res.success) { window.GEO.toast((res && res.error) || '添加失败', false); return; }
+        window.GEO.toast('已添加 ' + res.added + ' 个竞品');
+        document.getElementById('fComp').value = '';
+        loadCompetitors(pid);
+    });
+}
+
+window.GEO.onReady(function (pid) {
+    loadStores();
+    loadProjects();
+    loadCompetitors(pid);
+});
+</script>
+</body>
+</html>
