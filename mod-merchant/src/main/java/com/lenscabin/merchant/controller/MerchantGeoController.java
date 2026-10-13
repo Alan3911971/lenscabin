@@ -57,37 +57,37 @@ public class MerchantGeoController {
 
     @GetMapping({"/merchant/ai/geo", "/merchant/ai/geo-overview"})
     public String pageOverview(HttpServletRequest req) {
-        return guard(req, "merchant/ai/geo-overview");
+        return guard(req, "ai/geo-overview");
     }
 
     @GetMapping("/merchant/ai/geo-diagnose")
     public String pageDiagnose(HttpServletRequest req) {
-        return guard(req, "merchant/ai/geo-diagnose");
+        return guard(req, "ai/geo-diagnose");
     }
 
     @GetMapping("/merchant/ai/geo-questions")
     public String pageQuestions(HttpServletRequest req) {
-        return guard(req, "merchant/ai/geo-questions");
+        return guard(req, "ai/geo-questions");
     }
 
     @GetMapping("/merchant/ai/geo-sources")
     public String pageSources(HttpServletRequest req) {
-        return guard(req, "merchant/ai/geo-sources");
+        return guard(req, "ai/geo-sources");
     }
 
     @GetMapping("/merchant/ai/geo-knowledge")
     public String pageKnowledge(HttpServletRequest req) {
-        return guard(req, "merchant/ai/geo-knowledge");
+        return guard(req, "ai/geo-knowledge");
     }
 
     @GetMapping("/merchant/ai/geo-inspect")
     public String pageInspect(HttpServletRequest req) {
-        return guard(req, "merchant/ai/geo-inspect");
+        return guard(req, "ai/geo-inspect");
     }
 
     @GetMapping("/merchant/ai/geo-leads")
     public String pageLeads(HttpServletRequest req) {
-        return guard(req, "merchant/ai/geo-leads");
+        return guard(req, "ai/geo-leads");
     }
 
     private String guard(HttpServletRequest req, String view) {
@@ -190,9 +190,15 @@ public class MerchantGeoController {
             r.put("hasProject", true);
             r.put("projectId", pid);
 
-            Map<String, Object> proj = jdbc.queryForMap(
+            List<Map<String, Object>> pl = jdbc.queryForList(
                     "SELECT p.*, IFNULL(s.store_name,'') AS store_name FROM lc_geo_project p "
                             + "LEFT JOIN lc_store s ON s.id=p.store_id WHERE p.id=?", pid);
+            if (pl.isEmpty()) {
+                r.put("hasProject", false);
+                r.put("tip", "项目不存在或不属于当前商户");
+                return r;
+            }
+            Map<String, Object> proj = pl.get(0);
             Map<String, Object> p = new LinkedHashMap<>();
             p.put("id", proj.get("id"));
             p.put("code", proj.get("project_code"));
@@ -218,7 +224,7 @@ public class MerchantGeoController {
             /* 最近一轮巡检：提及率 / 推荐率（API 口径采样值） */
             List<Long> runs = jdbc.queryForList(
                     "SELECT id FROM lc_geo_inspect_run WHERE project_id=? AND deleted=0 "
-                            + "ORDER BY id DESC LIMIT 1", Long.class);
+                            + "ORDER BY id DESC LIMIT 1", Long.class, pid);
             if (!runs.isEmpty()) {
                 Long rid = runs.get(0);
                 Map<String, Object> run = jdbc.queryForMap("SELECT * FROM lc_geo_inspect_run WHERE id=?", rid);
@@ -357,9 +363,15 @@ public class MerchantGeoController {
             r.put("hasProject", true);
             r.put("projectId", pid);
 
-            Map<String, Object> proj = jdbc.queryForMap(
+            List<Map<String, Object>> pl = jdbc.queryForList(
                     "SELECT p.*, IFNULL(s.store_name,'') AS store_name FROM lc_geo_project p "
                             + "LEFT JOIN lc_store s ON s.id=p.store_id WHERE p.id=?", pid);
+            if (pl.isEmpty()) {
+                r.put("hasProject", false);
+                r.put("tip", "项目不存在或不属于当前商户");
+                return r;
+            }
+            Map<String, Object> proj = pl.get(0);
             Map<String, Object> p = new LinkedHashMap<>();
             p.put("id", proj.get("id"));
             p.put("code", proj.get("project_code"));
@@ -594,11 +606,12 @@ public class MerchantGeoController {
 
     @GetMapping("/merchant/api/geo/questions")
     @ResponseBody
-    public Map<String, Object> questions(@RequestParam Long projectId,
+    public Map<String, Object> questions(@RequestParam(required = false) Long projectId,
                                          @RequestParam(required = false) String category,
                                          @RequestParam(required = false) String keyword) {
         Map<String, Object> r = ok();
         if (requireLogin(r) == null) return r;
+        if (projectId == null) { r.put("success", false); r.put("error", "缺少参数 projectId"); return r; }
         try {
             StringBuilder sql = new StringBuilder(
                     "SELECT * FROM lc_geo_question WHERE deleted=0 AND project_id=?");
@@ -708,9 +721,10 @@ public class MerchantGeoController {
 
     @GetMapping("/merchant/api/geo/competitors")
     @ResponseBody
-    public Map<String, Object> competitors(@RequestParam Long projectId) {
+    public Map<String, Object> competitors(@RequestParam(required = false) Long projectId) {
         Map<String, Object> r = ok();
         if (requireLogin(r) == null) return r;
+        if (projectId == null) { r.put("success", false); r.put("error", "缺少参数 projectId"); return r; }
         r.put("list", jdbc.queryForList(
                 "SELECT id, competitor_name AS name, note FROM lc_geo_competitor "
                         + "WHERE deleted=0 AND project_id=? ORDER BY id", projectId));
@@ -766,9 +780,10 @@ public class MerchantGeoController {
 
     @GetMapping("/merchant/api/geo/knowledge")
     @ResponseBody
-    public Map<String, Object> knowledge(@RequestParam Long projectId) {
+    public Map<String, Object> knowledge(@RequestParam(required = false) Long projectId) {
         Map<String, Object> r = ok();
         if (requireLogin(r) == null) return r;
+        if (projectId == null) { r.put("success", false); r.put("error", "缺少参数 projectId"); return r; }
         try {
             List<Map<String, Object>> rows = jdbc.queryForList(
                     "SELECT id, module_code, title, LEFT(IFNULL(content,''),200) AS content, version, "
@@ -811,9 +826,10 @@ public class MerchantGeoController {
 
     @GetMapping("/merchant/api/geo/inspect/runs")
     @ResponseBody
-    public Map<String, Object> runs(@RequestParam Long projectId) {
+    public Map<String, Object> runs(@RequestParam(required = false) Long projectId) {
         Map<String, Object> r = ok();
         if (requireLogin(r) == null) return r;
+        if (projectId == null) { r.put("success", false); r.put("error", "缺少参数 projectId"); return r; }
         try {
             List<Map<String, Object>> rows = jdbc.queryForList(
                     "SELECT r.*, IFNULL(c.model_tokens,0) AS charged_tokens FROM lc_geo_inspect_run r "
@@ -844,9 +860,10 @@ public class MerchantGeoController {
 
     @GetMapping("/merchant/api/geo/inspect/results")
     @ResponseBody
-    public Map<String, Object> results(@RequestParam Long runId) {
+    public Map<String, Object> results(@RequestParam(required = false) Long runId) {
         Map<String, Object> r = ok();
         if (requireLogin(r) == null) return r;
+        if (runId == null) { r.put("success", false); r.put("error", "缺少参数 runId"); return r; }
         try {
             List<Map<String, Object>> rows = jdbc.queryForList(
                     "SELECT id, model, question, mentioned, recommended, rank_position, "
@@ -953,9 +970,10 @@ public class MerchantGeoController {
 
     @GetMapping("/merchant/api/geo/issues")
     @ResponseBody
-    public Map<String, Object> issues(@RequestParam Long projectId) {
+    public Map<String, Object> issues(@RequestParam(required = false) Long projectId) {
         Map<String, Object> r = ok();
         if (requireLogin(r) == null) return r;
+        if (projectId == null) { r.put("success", false); r.put("error", "缺少参数 projectId"); return r; }
         try {
             r.put("list", jdbc.queryForList(
                     "SELECT id, article_id, reason, LEFT(IFNULL(action,''),200) AS action, status, "
@@ -970,9 +988,10 @@ public class MerchantGeoController {
 
     @GetMapping("/merchant/api/geo/leads")
     @ResponseBody
-    public Map<String, Object> leads(@RequestParam Long projectId) {
+    public Map<String, Object> leads(@RequestParam(required = false) Long projectId) {
         Map<String, Object> r = ok();
         if (requireLogin(r) == null) return r;
+        if (projectId == null) { r.put("success", false); r.put("error", "缺少参数 projectId"); return r; }
         try {
             List<Map<String, Object>> rows = jdbc.queryForList(
                     "SELECT id, source_model, source_question, utm_source, utm_campaign, landing_url, "

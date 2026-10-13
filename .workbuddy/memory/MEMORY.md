@@ -88,6 +88,8 @@
 - 编译锁：`build_lock.bat`（`%TEMP%\lenscabin_build.lock`）。遇到陈旧锁（超过数小时无人释放）先判定失效并在 task_board 登记接管，用完**必须删除锁文件**释放。
 
 ## 关键架构事实
+- **模板视图名必须相对 `spring.thymeleaf.prefix`**（= `classpath:/templates/merchant/`）：控制器返回 `ai/xxx`，**不要**写 `merchant/ai/xxx`（前缀会被再拼一次 → `templates/merchant/merchant/...` → 页面 500）。模板里同理写 `th:replace="~{ai/xxx :: frag}"`。
+  ★ 2026-10-13 GEO 7 个页面全 500 就是这个原因，而 13:00 上线时只验了「类清单不丢类 + 服务能启动」没验页面。**新增页面路由上线后必须 curl 一遍 HTTP 码 —— 类清单不丢类 ≠ 页面能打开。**
 - 生产环境：`121.229.160.2:5366`，SSH key `C:\Users\Administrator\.ssh\lenscabin_5366_key`，MySQL `lenscabin_com`（**密码不是库名**，是 `3jDKD2z5Y8j6yEcS`，实测 2026-10-13；root 用不了）。密码别猜，直接读 `/opt/lenscabin/config/application-prod.yml` 的 `datasource.password`（admin/factory 三份里都有，值相同）。
 - **生产后台对外入口：`https://lenscabin.com/merchant/`**（nginx `/merchant/` 反代 127.0.0.1:8090，已验证 200）。8090 只监听本机，外网只能走 nginx 或 SSH 隧道。宝塔面板 `https://121.229.160.2:5368/696120cf`（su3911971），站点根 `/www/wwwroot/lenscabin.com`。
 - **生产库是 MySQL 5.7**：没有 `REGEXP_REPLACE`、没有 `ADD COLUMN IF NOT EXISTS`，清洗类 SQL 用 `LOCATE + SUBSTRING`。
