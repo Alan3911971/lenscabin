@@ -29,7 +29,7 @@ public class _ThyCheckGeo {
         engine.setTemplateResolver(r);
 
         String[] keys = {"loadOverview", "loadQuestions", "loadSources", "loadKnowledge", "loadRuns",
-                "loadLeads", "loadDiagnose", "function load", "fetch(", "/merchant/api/geo/", "gnav("};
+                "loadLeads", "loadDiagnose", "function load", "fetch(", "/merchant/api/geo/", "gnav(", "pollRuns"};
         for (int k = 2; k < args.length; k++) {
             String name = args[k];
             String raw = new String(Files.readAllBytes(src.resolve(name + ".html")), StandardCharsets.UTF_8);

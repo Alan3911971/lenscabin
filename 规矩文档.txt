@@ -579,3 +579,21 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     ★ 命令行自动化失败先加 `--debug` 看实际 spawn args，空串参数（被 filter 掉）是隐形元凶。
     ★ 端口验证用 netstat/curl（本环境 Get-NetTCPConnection 偶发不返回）。
     ★ 上传/提审前确认版本号在最新版基础上递增（当前线上 1.0.58，已传 1.0.62），严禁倒退。
+
+60. **新增方法/路由前，先在工作区文件里 grep 方法名和映射路径，「git show HEAD 里没有」不等于「工作区没有」（2026-10-15）**：
+    我用 `git show HEAD:...MerchantGeoController.java | grep geo/diagnose` 确认「没有」后新写了一份诊断接口，
+    编译直接报 `已在 MerchantGeoController 中定义了方法 diagnose(Long)` —— 原来**工作区文件里早有一份更完整的实现**
+    （别人写了没提交：带归属校验、clean 态、竞品抢单分析，比我新写的那份全）。白写一遍还得删。
+    ★ 固定动作：`grep -n "方法名\|@GetMapping\|@PostMapping" <工作区文件>`。
+    ★ 同理：判断「某功能有没有人做过」，查 **工作区 + HEAD + 生产 jar 三处**，只查 HEAD 会漏掉别人未提交的活。
+    ★ 若是别人写的，**保留原版、删自己那份**（他的可能更全），不要在没读的前提下替他重写。
+
+61. **验证脚本里，含中文的响应体不要直接喂 grep；页面「选择态」组件要有 fallback（2026-10-15）**：
+    ① `curl ... | head -c 1200 | grep -v "Warning"` 输出含 UTF-8 中文时，grep 判定为二进制，
+       只吐一句 `Binary file (standard input) matches` 把内容全吞了 —— 我一度以为接口 500，
+       实际是 200 且数据完整。★ 管道里用 `grep -a`（强制按文本处理），或先 `curl -o file` 再用 python 读。
+    ② 页面顶部有「项目选择条」时，页面自身的模块**不能假设它一定有值**：体检页的诊断卡片跟着选择条走，
+       默认没选项目就永远显示「请先建项目」，而页面里明明有一张「已有项目」表。
+       ★ 凡依赖 `window.GEO.pid` 的模块，pid 为空时要 fallback（拉 `/merchant/api/geo/projects` 取最新一个），
+         全空才提示「先新建项目」。
+       ★ **这条是看截图才发现的**——接口测试全绿并不能证明页面能看，接口测试之外必须补一次真实渲染截图。

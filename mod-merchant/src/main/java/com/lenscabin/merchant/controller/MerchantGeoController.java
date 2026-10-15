@@ -909,6 +909,30 @@ public class MerchantGeoController {
                 r.put("error", "项目不可见");
                 return r;
             }
+            /* 问句闸门：没有问句时探针跑完一条都不会有，直接拒绝并给可操作提示 */
+            int qc = 0;
+            try {
+                Integer q = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM lc_geo_question WHERE project_id=? AND deleted=0", Integer.class, pid);
+                qc = (q == null ? 0 : q);
+            } catch (Exception ignore) { }
+            if (qc == 0) {
+                r.put("success", false);
+                r.put("error", "该项目还没有任何问句，巡检不会产生结果。请先到「问句词库」添加要监测的提问");
+                r.put("needQuestion", true);
+                return r;
+            }
+            /* 并发闸门：中转站 poolSize=1，同时跑两批必然 504，不允许重复排队 */
+            try {
+                Integer running = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM lc_geo_inspect_run WHERE project_id=? AND status='RUNNING' AND deleted=0",
+                        Integer.class, pid);
+                if (running != null && running > 0) {
+                    r.put("success", false);
+                    r.put("error", "上一轮巡检正在执行中，请等它跑完再触发（模型通道并发池为 1，重复排队会全部超时）");
+                    return r;
+                }
+            } catch (Exception ignore) { }
             /* token 闸门：余额为 0 直接拒绝，不进队列 */
             Long sid = jdbc.queryForObject("SELECT store_id FROM lc_geo_project WHERE id=?", Long.class, pid);
             if (sid != null) {
@@ -964,6 +988,153 @@ public class MerchantGeoController {
             r.put("error", cut(e.getMessage(), 200));
         }
         return r;
+    }
+
+    /* ============================ 体检诊断 ============================ */
+
+    /**
+     * 体检结论：全部由最近一轮巡检的真实结果推导，不调用模型、不消耗 token。
+     * 口径：每一条结论都必须能落到「哪个问句 / 哪个竞品 / 哪张表是空的」，
+     * 给不出证据的问题一律不生成，避免变成一堆正确的废话。
+     */
+    @GetMapping("/merchant/api/geo/diagnose")
+    @ResponseBody
+    public Map<String, Object> diagnose(@RequestParam(required = false) Long projectId) {
+        Map<String, Object> r = ok();
+        if (requireLogin(r) == null) return r;
+        if (projectId == null) { r.put("success", false); r.put("error", "缺少参数 projectId"); return r; }
+        try {
+            /* 归属校验 */
+            Long factoryId = (Long) currentSession().getAttribute("factoryId");
+            List<Long> stores = visibleStoreIds(factoryId);
+            Integer own = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM lc_geo_project WHERE id=? AND store_id IN (" + inClause(stores) + ")",
+                    Integer.class, projectId);
+            if (own == null || own == 0) {
+                r.put("success", false);
+                r.put("error", "项目不存在或不属于当前商户");
+                return r;
+            }
+            Map<String, Object> proj = jdbc.queryForMap(
+                    "SELECT id, brand_name, industry, service_area, package_type, status FROM lc_geo_project WHERE id=?",
+                    projectId);
+            r.put("brandName", s(proj.get("brand_name")));
+            r.put("industry", s(proj.get("industry")));
+            r.put("serviceArea", s(proj.get("service_area")));
+
+            int qc = one("SELECT COUNT(*) FROM lc_geo_question WHERE project_id=? AND deleted=0", projectId);
+            int kc = one("SELECT COUNT(*) FROM lc_geo_knowledge WHERE project_id=? AND deleted=0", projectId);
+            int cc = one("SELECT COUNT(*) FROM lc_geo_competitor WHERE project_id=? AND deleted=0", projectId);
+            r.put("questionCount", qc);
+            r.put("knowledgeCount", kc);
+            r.put("competitorCount", cc);
+
+            /* 最近一轮已完成的巡检 */
+            List<Long> done = jdbc.queryForList(
+                    "SELECT id FROM lc_geo_inspect_run WHERE project_id=? AND status='DONE' AND deleted=0 "
+                            + "ORDER BY id DESC LIMIT 1", Long.class, projectId);
+            Long runId = done.isEmpty() ? null : done.get(0);
+            r.put("runId", runId);
+
+            List<Map<String, Object>> issues = new ArrayList<>();
+
+            /* —— 数据准备类问题（没有巡检也能说） —— */
+            if (qc == 0) {
+                issues.add(issue("HIGH", "还没有任何监测问句",
+                        "问句是巡检的输入，没有问句时巡检跑完一条结果都不会有。",
+                        "到「问句词库」按顾客真实问法添加提问，建议一次不少于 20 条。", "questions", null));
+            } else if (qc < 20) {
+                issues.add(issue("MID", "问句覆盖不足",
+                        "当前 " + qc + " 条，覆盖不到顾客决策的主要问法，采样结论代表性有限。",
+                        "补充到 20 条以上，覆盖「品牌/品类/价格/位置/对比/售后」六类问法。", "questions", null));
+            }
+            if (kc == 0) {
+                issues.add(issue("HIGH", "知识库是空的",
+                        "模型回答时没有任何可检索的品牌事实，被提及缺乏内容基础。",
+                        "到「知识库」录入品牌介绍、门店信息、主营产品、服务承诺等事实条目。", "knowledge", null));
+            }
+            if (cc == 0) {
+                issues.add(issue("MID", "没有录入竞品",
+                        "不录入竞品，巡检算不出「竞品被提到而你没有」的差距。",
+                        "到「体检」页录入同城主要竞品名称，逗号分隔可批量加。", "diagnose", null));
+            }
+            if (runId == null) {
+                issues.add(issue("MID", "还没有成功的巡检记录",
+                        "所有结论都要以真实巡检为依据，目前没有可用于诊断的采样数据。",
+                        "到「巡检」页跑一轮，跑完这里会自动给出结论。", "inspect", null));
+            }
+
+            /* —— 结果推导类问题（必须有巡检结果才说） —— */
+            if (runId != null) {
+                List<Map<String, Object>> rows = jdbc.queryForList(
+                        "SELECT question, model, mentioned, recommended, competitor_hits, cited_sources "
+                                + "FROM lc_geo_inspect_result WHERE run_id=?", runId);
+                int total = rows.size();
+                int men = 0, withComp = 0, withSrc = 0;
+                List<String> missQ = new ArrayList<>();
+                List<String> loseQ = new ArrayList<>();
+                for (Map<String, Object> x : rows) {
+                    int m = num(x.get("mentioned"));
+                    if (m == 1) men++;
+                    List<String> hits = parseJsonArray(cut(x.get("competitor_hits"), 2000));
+                    List<String> srcs = parseJsonArray(cut(x.get("cited_sources"), 2000));
+                    if (!srcs.isEmpty()) withSrc++;
+                    if (m == 0) {
+                        missQ.add(s(x.get("question")));
+                        if (!hits.isEmpty()) {
+                            withComp++;
+                            loseQ.add(s(x.get("question")) + "（模型提到了：" + String.join("、", hits) + "）");
+                        }
+                    }
+                }
+                r.put("sampleCount", total);
+                r.put("mentionedCount", men);
+                r.put("mentionRate", rate(men, total));
+
+                if (total > 0 && men == 0) {
+                    issues.add(issue("HIGH", "全部采样问句都未被提及",
+                            "本轮 " + total + " 条采样中，模型回答里一次都没出现该品牌。这是当前最核心的缺口。",
+                            "先补知识库事实，再针对下面列出的问句逐条投放信源内容，然后复测。", "knowledge", total));
+                } else if (total > 0 && men < total) {
+                    issues.add(issue("MID", (total - men) + " 条采样问句未被提及",
+                            "本轮 " + total + " 条采样中只有 " + men + " 条提到了该品牌。",
+                            "针对未提及的问句补内容与信源，逐条击破。", "questions", total - men));
+                }
+                if (!loseQ.isEmpty()) {
+                    issues.add(issue("HIGH", "有 " + loseQ.size() + " 条问句被竞品抢走",
+                            String.join("；", loseQ.subList(0, Math.min(3, loseQ.size()))),
+                            "对比竞品在这些问句上的说法，补齐你缺失的卖点与内容。", "sources", loseQ.size()));
+                }
+                if (total > 0 && withSrc == 0) {
+                    issues.add(issue("MID", "模型回答未引用任何信源",
+                            "本轮采样里模型没有引用任何外部内容，说明在这些问句下缺少可引用的公开资料。",
+                            "到「信源」页挑与本行业相关的平台投放内容，让模型有料可引。", "sources", total));
+                }
+            }
+            /* 没有可判定的问题，明确说「未发现」，不要给假结论 */
+            if (issues.isEmpty()) {
+                r.put("clean", true);
+                r.put("tip", "依据最近一轮巡检结果，未发现可判定的问题。");
+            }
+            r.put("list", issues);
+        } catch (Exception e) {
+            log.error("GEO 体检诊断失败", e);
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    private static Map<String, Object> issue(String level, String title, String detail, String action,
+                                             String page, Integer hit) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("level", level);
+        m.put("title", title);
+        m.put("detail", detail);
+        m.put("action", action);
+        m.put("page", page);
+        m.put("hit", hit);
+        return m;
     }
 
     /* ============================ 工单 / 线索 ============================ */

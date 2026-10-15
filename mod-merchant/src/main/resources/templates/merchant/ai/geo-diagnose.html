@@ -26,6 +26,14 @@ td { padding:10px;border-bottom:1px solid #f4f4f5;color:#09090b; }
             <div th:replace="~{ai/geo-frag :: gcommon}"></div>
 
             <div class="card" style="margin-bottom:16px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:12px;flex-wrap:wrap;">
+                    <div style="font-size:15px;font-weight:600;color:#09090b;">体检结论</div>
+                    <div id="diagMeta" style="font-size:12px;color:#71717a;">加载中…</div>
+                </div>
+                <div id="diagBox" style="font-size:13px;color:#a1a1aa;">加载中…</div>
+            </div>
+
+            <div class="card" style="margin-bottom:16px;">
                 <div style="font-size:15px;font-weight:600;color:#09090b;margin-bottom:14px;">新建 GEO 项目</div>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
                     <div><label class="lbl">品牌名 <span style="color:#dc2626;">*</span></label>
@@ -132,6 +140,53 @@ function loadCompetitors(pid) {
     });
 }
 
+/* 体检结论：后端 /merchant/api/geo/diagnose 从真实巡检结果推导，不调模型、不消耗 token */
+var GEO_PAGE_URL = { questions: '/merchant/ai/geo-questions', knowledge: '/merchant/ai/geo-knowledge',
+    sources: '/merchant/ai/geo-sources', inspect: '/merchant/ai/geo-inspect', overview: '/merchant/ai/geo' };
+function loadDiagnose(pid) {
+    var box = document.getElementById('diagBox'), meta = document.getElementById('diagMeta');
+    if (!pid) {
+        /* 体检页自身列出已有项目，未选中时默认诊断第一个，避免永远显示"请先建项目" */
+        window.GEO.get('/merchant/api/geo/projects').then(function (res) {
+            var first = res && res.list && res.list[0] && res.list[0].id;
+            if (first) { loadDiagnose(first); }
+            else { box.innerHTML = '<span style="color:#a1a1aa;">还没有 GEO 项目，先新建一个再做体检</span>'; meta.textContent = ''; }
+        }).catch(function () { box.innerHTML = '<span style="color:#dc2626;">加载失败</span>'; meta.textContent = ''; });
+        return;
+    }
+    window.GEO.get('/merchant/api/geo/diagnose?projectId=' + pid).then(function (res) {
+        if (!res || !res.success) {
+            box.innerHTML = '<span style="color:#dc2626;">' + window.GEO.esc((res && res.error) || '加载失败') + '</span>';
+            meta.textContent = '';
+            return;
+        }
+        meta.textContent = '问句 ' + (res.questionCount || 0) + ' · 知识 ' + (res.knowledgeCount || 0)
+            + ' · 竞品 ' + (res.competitorCount || 0) + ' · 采样 ' + (res.sampleCount || 0)
+            + ' · 提及率 ' + (res.mentionRate || 0) + '%（API 口径采样值）';
+        if (res.clean) {
+            box.innerHTML = '<div style="color:#16a34a;">' + window.GEO.esc(res.tip || '未发现问题') + '</div>';
+            return;
+        }
+        var list = res.list || [], h = '';
+        for (var i = 0; i < list.length; i++) {
+            var it = list[i];
+            var c = it.level === 'HIGH' ? '#dc2626' : (it.level === 'MID' ? '#d97706' : '#71717a');
+            var bg = it.level === 'HIGH' ? '#fef2f2' : (it.level === 'MID' ? '#fffbeb' : '#fafafa');
+            var tag = it.level === 'HIGH' ? '严重' : (it.level === 'MID' ? '中等' : '提示');
+            h += '<div style="border:1px solid #e4e4e7;border-left:3px solid ' + c + ';border-radius:8px;padding:12px 14px;margin-bottom:10px;background:' + bg + ';">'
+                + '<div style="font-weight:600;color:#09090b;">[' + tag + '] ' + window.GEO.esc(it.title) + '</div>'
+                + '<div style="color:#71717a;margin-top:4px;">依据：' + window.GEO.esc(it.detail) + '</div>'
+                + '<div style="color:#09090b;margin-top:6px;">建议：' + window.GEO.esc(it.action) + '</div>'
+                + (GEO_PAGE_URL[it.page] ? '<a href="' + GEO_PAGE_URL[it.page] + '" style="display:inline-block;margin-top:8px;font-size:12px;color:#7c3aed;">去处理 →</a>' : '')
+                + '</div>';
+        }
+        box.innerHTML = h || '<span style="color:#a1a1aa;">暂无结论</span>';
+    }).catch(function () {
+        box.innerHTML = '<span style="color:#dc2626;">加载失败</span>';
+        meta.textContent = '';
+    });
+}
+
 function createProject() {
     var brand = document.getElementById('fBrand').value.trim();
     if (!brand) { window.GEO.toast('品牌名不能为空', false); return; }
@@ -172,6 +227,7 @@ window.GEO.onReady(function (pid) {
     loadStores();
     loadProjects();
     loadCompetitors(pid);
+    loadDiagnose(pid);
 });
 </script>
 </body>

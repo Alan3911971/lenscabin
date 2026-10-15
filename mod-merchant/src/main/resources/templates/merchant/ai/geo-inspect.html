@@ -111,6 +111,28 @@ function loadRuns() {
     });
 }
 
+/* 触发后轮询批次状态：巡检是异步跑的，原来只刷新一次，界面上看不到什么时候跑完 */
+var _pollTimer = null;
+function pollRuns(pid, done) {
+    if (_pollTimer) { clearInterval(_pollTimer); _pollTimer = null; }
+    var n = 0;
+    _pollTimer = setInterval(function () {
+        n++;
+        if (n > 75) { clearInterval(_pollTimer); _pollTimer = null; if (done) done(); return; }
+        window.GEO.get('/merchant/api/geo/inspect/runs?projectId=' + pid).then(function (res) {
+            var list = (res && res.list) || [];
+            var running = false;
+            for (var i = 0; i < list.length; i++) { if (list[i].status === 'RUNNING') { running = true; break; } }
+            loadRuns();
+            if (!running) {
+                clearInterval(_pollTimer); _pollTimer = null;
+                if (done) done();
+                window.GEO.toast('本轮巡检已结束，列表已刷新');
+            }
+        }).catch(function () { });
+    }, 8000);
+}
+
 function startRun() {
     var pid = window.GEO.pid;
     if (!pid) { window.GEO.toast('请先建项目', false); return; }
@@ -133,7 +155,10 @@ function startRun() {
             return;
         }
         window.GEO.toast(res.tip || '巡检已排队');
+        btn.disabled = true;
+        btn.textContent = '执行中…';
         setTimeout(loadRuns, 2500);
+        pollRuns(pid, function () { btn.disabled = false; btn.textContent = '开始巡检'; });
     }).catch(function (e) {
         btn.disabled = false;
         btn.textContent = '开始巡检';
