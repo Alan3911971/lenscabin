@@ -52,6 +52,10 @@
 - **MiniMax 通道不能并发**：中转站 `poolSize=1`，排队超 15s 即 504。必须串行限速、`max_tokens=512`。**调用失败不扣费**。
 
 ## 3. 关键架构事实
+- **★ 四服务与守护（运维必查，2026-10-15 补齐 admin unit）**：8081 site-api / 8090 merchant / 8092 tryon / **8089 admin** 全部有 systemd unit（`lenscabin-api|merchant|tryon|admin.service`），都 `Restart=always RestartSec=10`。admin unit ExecStart 复用 `start_admin.sh` 的 JVM 参数（`-Xms256m -Xmx768m -Dserver.address=127.0.0.1 -Dspring.profiles.active=admin-prod -jar /opt/lenscabin/mod-admin.jar --spring.config.additional-location=file:/opt/lenscabin/config/application-admin-prod.yml`），日志走 `StandardOutput=append:/opt/lenscabin/logs/admin.log`。`start_admin.sh` 仍保留作手动应急。**杀进程验证 Restart=always 已通过**（12s 拉起）。
+- **★ saas.lenscabin.com 证书（2026-10-15 修）**：`saas.lenscabin.com_ssl.conf` 原来**缺 ACME location**，`location /` 把 `/.well-known/acme-challenge/` 也反代 8089 → 服务挂时 certbot 续签必失败（502 unauthorized）→ 死循环。已注入 `location ^~ /.well-known/acme-challenge/ { root /www/wwwroot/saas.lenscabin.com; }`。**新域名照此模板配**。
+  - 续签命令**必须显式带验证器**：`certbot certonly --cert-name <域名> --webroot -w /www/wwwroot/<域名> --non-interactive --agree-tos --expand`（只给 --cert-name 报 Missing flags）。
+  - 无 `certbot.timer`（非 systemd 安装）。自动续期靠 **crontab `0 3 * * * /usr/local/bin/certbot-renew.sh`**（renew --quiet + 拷宝塔 cert 目录 + nginx reload），它一直存在，别重复造。
 - 生产：`121.229.160.2:5366`，SSH key `C:\Users\Administrator\.ssh\lenscabin_5366_key`；MySQL `lenscabin_com` 密码 `3jDKD2z5Y8j6yEcS`（非库名，实测）。**MySQL 5.7**：无 `REGEXP_REPLACE`、无 `ADD COLUMN IF NOT EXISTS`。
 - 对外入口 `https://lenscabin.com/merchant/`（nginx 反代 127.0.0.1:8090）；8090 只监听本机。宝塔 `https://121.229.160.2:5368/696120cf`。
 - 日志 `/opt/lenscabin/logs/lenscabin-merchant/spring.log`（**不是** `mod-merchant.log`）。
