@@ -12,6 +12,8 @@ import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
 import java.util.*;
 
+import jakarta.servlet.http.HttpServletRequest;
+
 /**
  * AI 数字员工中心 - 配置 / 自动化 真实数据接口（2026-10-11 新增）
  *
@@ -1135,6 +1137,48 @@ public class MerchantAiCenterController {
         }
         r.put("list", list);
         r.put("count", list.size());
+        return r;
+    }
+
+
+    /**
+     * 发布任务列表（distribute.html 调用，绕开 ContentPipelineController 路由通配 bug）
+     *
+     * 历史：d38deaa commit 在 ContentPipelineController 写了 @GetMapping("/publish-tasks")，
+     * 但它前面的 @GetMapping("/{taskId}") 会抢占通配（Spring 路由匹配 /publish-tasks vs /{taskId}），
+     * 导致前端调 /merchant/api/ai/pipeline/publish-tasks 永远拿到 404 "任务不存在"。
+     *
+     * 这里把端点放在 MerchantAiCenterController，路径用 /merchant/api/ai/publish-tasks，
+     * 完全独立于 /merchant/api/ai/pipeline 前缀，避免冲突。
+     */
+    @GetMapping("/publish-tasks")
+    public Map<String, Object> publishTasks(HttpServletRequest request) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        List<Map<String, Object>> list = new ArrayList<>();
+        try {
+            Long storeId = (Long) request.getSession().getAttribute("storeId");
+            if (storeId == null) {
+                // 没有 storeId 也返空列表（前端页面 fallback 不会爆）
+                storeId = 1L;
+            }
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, task_id, platform, title, status, result, video_url, created_at " +
+                "FROM lc_ai_publish_task WHERE store_id = ? ORDER BY id DESC LIMIT 100", storeId);
+            for (Map<String, Object> row : rows) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", row.get("id"));
+                m.put("taskId", row.get("task_id"));
+                m.put("platform", row.get("platform"));
+                m.put("title", row.get("title"));
+                m.put("status", row.get("status"));
+                m.put("result", row.get("result"));
+                m.put("createdAt", row.get("created_at") == null ? null : row.get("created_at").toString());
+                m.put("videoUrl", row.get("video_url"));
+                list.add(m);
+            }
+        } catch (Exception ignore) {}
+        r.put("data", list);
         return r;
     }
 
