@@ -621,3 +621,9 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
  五、**违规后果**：见 踩坑日志.md 「商家转账闭环 '以为已上线、实际从未接通'」段；亦见共享记忆中 fission 教训。
  六、**脚本执行时机**：Hermes 启动部署流水线之前必须跑过，codex-d1 自检本地 jar 字节时也要跑（针对本地 jar）。不通过 = 阻塞部署，**不允许「我等会再补」**。
  七、**5件套同步**：commit 前看 git status 是不是要追加的都在 staged 区；commit -m 模板固定 docs(memory): YYYY-MM-DD HH:MM <一句话>。
+
+67. **★ fat jar 的类清单只覆盖本模块，跨模块类必须单独验嵌套 jar（2026-10-16 实锤）**：规矩 25 要求「编译前比对生产 jar 类清单」，但 `unzip -l mod-merchant.jar | grep '\.class$'` 拿到的（本次 205 条）**只有 mod-merchant 自己的类**。`mod-saas-core` / `mod-common` / `mod-ai-agent` 是**整个 jar 躺在 `BOOT-INF/lib/`**，它们的 class 永远不出现在主 jar 的类清单里 —— 于是 `unzip -l mod-merchant.jar | grep WechatTransferService` 一条都搜不到，**极易误判成"类没编进去/功能没上线"**。
+    ① **正确查法**：`unzip -p mod-merchant.jar 'BOOT-INF/lib/mod-saas-core-1.0.0-SNAPSHOT.jar' > sc.jar` → `unzip -l sc.jar | grep <类名>` → `unzip -q -o sc.jar -d scx && javap -p -cp scx <全限定类名>`。
+    ② **模块归属先查清再判"丢没丢"**：`FissionService`/`WechatTransferService`/`WechatPayService` → mod-saas-core；`FissionWithdraw` 实体 → mod-common；**`FissionTransferNotifyController` → mod-site-api，不在 mod-merchant**（在 merchant jar 里搜不到是正常的）；`MerchantFissionController` → mod-merchant。
+    ③ ★ **推论：类清单「205/205 全等」只证明本模块没丢类，不覆盖跨模块** —— 规矩 66 那三步（sha256 对账 / javap 关键类 / unzip -p 验模板）里 **javap 那步不能省**，且必须指向正确的模块 jar。
+    ④ **跨模块 Service 改了却没打进 fat jar** 是本项目高频事故（见规矩 66）：`-pl mod-merchant -am` 会连编依赖模块并打进 `BOOT-INF/lib/`，但**只有真正 mvn package 过才有**；commit 了没编译 = 生产还是老依赖 jar。
