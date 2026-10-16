@@ -1182,6 +1182,86 @@ public class MerchantAiCenterController {
         return r;
     }
 
+
+    /**
+     * 单条发布任务重试入口（2026-10-16 新增）
+     * 把 status 重置回 PENDING，ai-publisher 扫描时会再次尝试发布。
+     * 仅允许 FAILED / SKIPPED / UPLOADING 状态的任务重试，其他状态返错。
+     */
+    @PostMapping("/publish-task/{id}/retry")
+    public Map<String, Object> retryPublishTask(@PathVariable Long id, HttpServletRequest request) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        try {
+            Long storeId = (Long) request.getSession().getAttribute("storeId");
+            if (storeId == null) storeId = 1L;
+            // 校验存在 + 状态
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, status, platform, title FROM lc_ai_publish_task WHERE id=? AND store_id=?", id, storeId);
+            if (rows.isEmpty()) {
+                r.put("message", "任务不存在（id=" + id + "）");
+                return r;
+            }
+            Map<String, Object> t = rows.get(0);
+            String cur = str(t.get("status"));
+            if (!("FAILED".equals(cur) || "SKIPPED".equals(cur) || "UPLOADING".equals(cur))) {
+                r.put("message", "当前状态 " + cur + " 不允许重试（仅 FAILED/SKIPPED/UPLOADING 可重试）");
+                r.put("currentStatus", cur);
+                return r;
+            }
+            int n = jdbc.update(
+                "UPDATE lc_ai_publish_task SET status='PENDING', " +
+                "result=CONCAT('[重试] ', IFNULL(result,'')), updated_at=NOW() " +
+                "WHERE id=? AND store_id=? AND status IN ('FAILED','SKIPPED','UPLOADING')",
+                id, storeId);
+            r.put("success", n > 0);
+            r.put("affected", n);
+            r.put("message", n > 0 ? "已加入重试队列，ai-publisher 稍后会扫描执行" : "重置失败");
+            r.put("id", id);
+            r.put("platform", t.get("platform"));
+            r.put("title", t.get("title"));
+        } catch (Exception e) {
+            r.put("message", "服务器错误：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /**
+     * 一键批量补发所有 FAILED 任务（2026-10-16 新增）
+     * 限当前 store 范围内、status=FAILED 的任务批量 reset 为 PENDING。
+     * 返回受影响行数 + 命中的 id 列表（前端可提示「已批量补发 X 条」）。
+     */
+    @PostMapping("/publish-task/retry-failed")
+    public Map<String, Object> retryAllFailedPublishTasks(HttpServletRequest request) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        try {
+            Long storeId = (Long) request.getSession().getAttribute("storeId");
+            if (storeId == null) storeId = 1L;
+            // 先查所有 FAILED id
+            List<Long> ids = jdbc.queryForList(
+                "SELECT id FROM lc_ai_publish_task WHERE store_id=? AND status='FAILED' ORDER BY id", Long.class, storeId);
+            if (ids.isEmpty()) {
+                r.put("success", true);
+                r.put("affected", 0);
+                r.put("ids", List.of());
+                r.put("message", "当前 store 没有 FAILED 状态的任务，无需补发");
+                return r;
+            }
+            int n = jdbc.update(
+                "UPDATE lc_ai_publish_task SET status='PENDING', " +
+                "result=CONCAT('[批量补发] ', IFNULL(result,'')), updated_at=NOW() " +
+                "WHERE store_id=? AND status='FAILED'", storeId);
+            r.put("success", n > 0);
+            r.put("affected", n);
+            r.put("ids", ids);
+            r.put("message", "已批量补发 " + n + " 条 FAILED 任务，ai-publisher 稍后会扫描执行");
+        } catch (Exception e) {
+            r.put("message", "服务器错误：" + e.getMessage());
+        }
+        return r;
+    }
+
     // /pipeline 与 /pipeline/list 已移除（避免与 com.lenscabin.ai.controller.ContentPipelineController 路由冲突）
     private double num(Object o) {
         return o == null ? 0 : ((Number) o).doubleValue();

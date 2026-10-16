@@ -148,6 +148,10 @@ body .modal-mask.show .modal { display: block !important; }
                             <button class="btn btn-sm" onclick="location.href='/merchant/ai/pipeline?tab=pipeline'">去创作流水线</button>
                         </div>
                     </div>
+                    <div id="pubTaskToolbar" style="display:flex;justify-content:flex-end;gap:8px;padding:10px 12px;border-top:1px solid #f4f4f5;background:#fafafa;">
+                        <span id="pubTaskFailCount" style="font-size:12px;color:#71717a;align-self:center;margin-right:auto;">—</span>
+                        <button id="btnRetryAllFailed" class="btn btn-sm" style="background:#fee2e2;color:#dc2626;border-color:#fecaca;" onclick="retryAllFailed()">一键批量补发</button>
+                    </div>
                     <table>
                         <thead><tr><th>内容标题</th><th>目标平台</th><th>状态</th><th>结果 / 失败原因</th><th>发布时间</th><th>操作</th></tr></thead>
                         <tbody id="taskTbody">
@@ -456,6 +460,7 @@ function renderAccounts() {
         for (var k = 0; k < list.length; k++) { h += dsPaCard(list[k], list[k][3]); }
     }
     box.innerHTML = h;
+    _dsUpdateFailCount();
 }
 function dsPaCard(item, live) {
     var code = item[0], name = item[1];
@@ -975,6 +980,7 @@ function renderPubTasks() {
         var icon = pf ? dsIconSm(pf) : '📣 ';
         var res = dsShort(t.result || '', 42);
         var acct = t.accountName || (t.accountId ? dsShort(t.accountId, 10) : '');
+        var canRetry = (t.status === 'FAILED' || t.status === 'SKIPPED' || t.status === 'UPLOADING');
         h += '<tr><td><b>' + dsEsc(dsShort(t.title, 26)) + '</b>'
             + (t.taskId ? '<div style="font-size:11px;color:#a1a1aa;margin-top:2px;">' + dsEsc(t.taskId) + '</div>' : '') + '</td>'
             + '<td>' + icon + ' ' + dsEsc(t.platform) + (acct ? '<div style="font-size:11px;color:#a1a1aa;margin-top:2px;">' + dsEsc(acct) + '</div>' : '') + '</td>'
@@ -982,8 +988,11 @@ function renderPubTasks() {
             + '<td style="max-width:260px;color:' + (t.status === 'FAILED' ? '#dc2626' : '#71717a') + ';">' + dsEsc(res || '—')
             + (t.result ? ' <span class="link" onclick="openResult(' + t.id + ')">详情</span>' : '') + '</td>'
             + '<td>' + dsEsc(dsFmt(t.createdAt)) + '</td>'
-            + '<td>' + (t.videoUrl ? '<a class="link" href="' + dsEsc(t.videoUrl) + '" target="_blank">看视频</a> ' : '')
-            + '<span class="link" onclick="gotoContent()">看内容</span></td></tr>';
+            + '<td style="white-space:nowrap;">'
+            + (t.videoUrl ? '<a class="link" href="' + dsEsc(t.videoUrl) + '" target="_blank">看视频</a> ' : '')
+            + '<span class="link" onclick="gotoContent()">看内容</span>'
+            + (canRetry ? ' <span class="link" style="color:#dc2626;font-weight:500;" onclick="retryTask(' + t.id + ')">处理</span>' : '')
+            + '</td></tr>';
     }
     box.innerHTML = h;
 }
@@ -1002,6 +1011,44 @@ function gotoContent() { location.href = '/merchant/ai/pipeline?tab=pipeline'; }
 
 loadAccounts();
 loadPublishTasks();
+
+function _dsCountFailed() {
+    var n = 0;
+    for (var i = 0; i < DS_TASKS.length; i++) {
+        if (DS_TASKS[i].status === 'FAILED') n++;
+    }
+    return n;
+}
+function _dsUpdateFailCount() {
+    var n = _dsCountFailed();
+    var el = document.getElementById('pubTaskFailCount');
+    var btn = document.getElementById('btnRetryAllFailed');
+    if (el) el.textContent = n > 0 ? ('当前 store 共有 ' + n + ' 条 FAILED 任务') : '当前 store 没有 FAILED 任务';
+    if (btn) {
+        btn.disabled = (n === 0);
+        btn.style.opacity = (n === 0) ? '0.45' : '1';
+        btn.style.cursor = (n === 0) ? 'not-allowed' : 'pointer';
+        btn.textContent = n > 0 ? ('一键批量补发（' + n + ' 条）') : '一键批量补发';
+    }
+}
+function retryTask(id) {
+    if (!confirm('确认将此条发布任务重新加入补发队列？\n（仅重置状态，ai-publisher 稍后会扫描执行）')) return;
+    dsApi('POST', DS_API + '/publish-task/' + id + '/retry', null, function (d) {
+        showToast('已加入补发队列，ai-publisher 稍后会扫描执行');
+        loadPublishTasks();
+    }, function () { showToast('补发请求失败'); });
+}
+function retryAllFailed() {
+    var n = _dsCountFailed();
+    if (n === 0) { showToast('当前 store 没有 FAILED 任务，无需补发'); return; }
+    if (!confirm('确认批量补发当前 store 所有 FAILED 任务？\n（共 ' + n + ' 条，重置后 ai-publisher 会扫描执行）')) return;
+    dsApi('POST', DS_API + '/publish-task/retry-failed', null, function (d) {
+        var affected = (d && (d.affected || 0)) || 0;
+        showToast('已批量补发 ' + affected + ' 条 FAILED 任务');
+        loadPublishTasks();
+    }, function () { showToast('批量补发失败'); });
+}
+
 </script>
 </body>
 </html>
