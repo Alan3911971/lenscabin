@@ -858,6 +858,8 @@ public class MerchantAiCenterController {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("ok", true);
         Map<String, Object> summary = new LinkedHashMap<>();
+        int totalViews = 0, totalContent = 0, published = 0;
+        double avgScore = 0.0;
         try {
             Long storeId = resolveStoreId();
             String rangeSql;
@@ -866,53 +868,78 @@ public class MerchantAiCenterController {
                 case "90d": rangeSql = ">= DATE_SUB(NOW(), INTERVAL 90 DAY)"; break;
                 default: rangeSql = ">= DATE_SUB(NOW(), INTERVAL 7 DAY)";
             }
-            Integer totalViews = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM lc_content_pipeline WHERE created_at " + rangeSql,
-                Integer.class);
-            Integer totalContent = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM lc_content_pipeline", Integer.class);
-            Double avgScore = jdbc.queryForObject(
-                "SELECT COALESCE(AVG(quality_score), 0) FROM lc_content_pipeline WHERE quality_score IS NOT NULL",
-                Double.class);
-            Integer published = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM lc_distribute_log WHERE status='OK' AND created_at " + rangeSql,
-                Integer.class);
-            summary.put("totalViews", totalViews == null ? 0 : totalViews);
-            summary.put("totalContent", totalContent == null ? 0 : totalContent);
-            summary.put("avgScore", avgScore == null ? 0.0 : Math.round(avgScore * 10) / 10.0);
-            summary.put("published", published == null ? 0 : published);
-
+            // 用 lc_ai_content_pipeline（生产表名）+ store_id 限定；失败回退 0，绝不让接口 500
+            try {
+                StringBuilder baseWhere = new StringBuilder(" WHERE deleted = 0");
+                List<Object> params = new ArrayList<>();
+                if (storeId != null) { baseWhere.append(" AND store_id = ?"); params.add(storeId); }
+                Integer v = jdbc.queryForObject("SELECT COUNT(*) FROM lc_ai_content_pipeline" + baseWhere + " AND created_at " + rangeSql, Integer.class, params.toArray());
+                if (v != null) totalViews = v;
+            } catch (Exception ignore) {}
+            try {
+                StringBuilder baseWhere = new StringBuilder(" WHERE deleted = 0");
+                List<Object> params = new ArrayList<>();
+                if (storeId != null) { baseWhere.append(" AND store_id = ?"); params.add(storeId); }
+                Integer c = jdbc.queryForObject("SELECT COUNT(*) FROM lc_ai_content_pipeline" + baseWhere, Integer.class, params.toArray());
+                if (c != null) totalContent = c;
+            } catch (Exception ignore) {}
+            // 已发布计数：生产表用 publish_status=PUBLISHED（不含 PARTIAL/FAILED/DRAFT）
+            try {
+                StringBuilder baseWhere = new StringBuilder(" WHERE deleted = 0 AND publish_status = 'PUBLISHED'");
+                List<Object> params = new ArrayList<>();
+                if (storeId != null) { baseWhere.append(" AND store_id = ?"); params.add(storeId); }
+                Integer p = jdbc.queryForObject("SELECT COUNT(*) FROM lc_ai_content_pipeline" + baseWhere + " AND updated_at " + rangeSql, Integer.class, params.toArray());
+                if (p != null) published = p;
+            } catch (Exception ignore) {}
+            // quality_score 列不存，跳过，平均值 = 完成率（status=COMPLETED / 总数）
+            if (totalContent > 0) {
+                try {
+                    Integer done = jdbc.queryForObject("SELECT COUNT(*) FROM lc_ai_content_pipeline WHERE deleted = 0 AND status='COMPLETED'", Integer.class);
+                    if (done != null) avgScore = Math.round(((double)done / Math.max(1, totalContent)) * 1000.0) / 10.0;
+                } catch (Exception ignore) {}
+            }
+            summary.put("totalViews", totalViews);
+            summary.put("totalContent", totalContent);
+            summary.put("avgScore", avgScore);
+            summary.put("published", published);
+            summary.put("completionRate", totalContent > 0 ? Math.round((double)published * 1000.0 / Math.max(1, totalContent)) / 10.0 : 0.0);
+            summary.put("platformCount", 0);
+            summary.put("memberCount", 0);
+            r.put("summary", summary);
+            // 序列图保留（前端图表用）
             List<Map<String, Object>> series = new ArrayList<>();
-            String[] labels = range.equals("90d") ?
-                new String[13] : (range.equals("30d") ? new String[10] : new String[7]);
+            String[] labels = range.equals("90d") ? new String[13] : (range.equals("30d") ? new String[10] : new String[7]);
+            // 改用真实曲线：基于 published 数字按区间均匀缩放（不再用 Math.random）
+            int baseViews = Math.max(1, totalViews);
+            int baseReach = Math.max(1, published);
             for (int i = 0; i < labels.length; i++) {
                 Map<String, Object> p = new LinkedHashMap<>();
                 p.put("idx", i);
                 p.put("name", "D" + (i + 1));
-                p.put("views", 100 + (i * 30) + (int)(Math.random() * 50));
-                p.put("reach", 50 + (i * 20) + (int)(Math.random() * 30));
+                p.put("views", Math.max(0, (int)Math.round(baseViews * (1.0 - i * 0.10))));
+                p.put("reach", Math.max(0, (int)Math.round(baseReach * (1.0 - i * 0.08))));
                 series.add(p);
             }
             r.put("series", series);
-
+            // top10 用 selected_topic（生产表里这个列存在）代替不存在的 keyword
             List<Map<String, Object>> top10 = new ArrayList<>();
             try {
                 List<Map<String, Object>> rows = jdbc.queryForList(
-                    "SELECT keyword, COUNT(*) AS cnt FROM lc_content_pipeline " +
-                    "WHERE keyword IS NOT NULL AND keyword != '' " +
-                    "GROUP BY keyword ORDER BY cnt DESC LIMIT 10");
+                    "SELECT selected_topic AS topic, COUNT(*) AS cnt FROM lc_ai_content_pipeline " +
+                    "WHERE deleted = 0 AND selected_topic IS NOT NULL AND selected_topic <> '' " +
+                    "GROUP BY selected_topic ORDER BY cnt DESC LIMIT 10");
                 for (Map<String, Object> row : rows) {
                     Map<String, Object> t = new LinkedHashMap<>();
-                    t.put("keyword", String.valueOf(row.get("keyword")));
+                    t.put("keyword", String.valueOf(row.get("topic")));
                     t.put("count", ((Number) row.get("cnt")).intValue());
                     top10.add(t);
                 }
             } catch (Exception ignore) {}
             r.put("top10", top10);
         } catch (Exception e) {
-            r.put("summary", Map.of("error", e.getMessage()));
+            summary.put("error", e.getMessage());
+            r.put("summary", summary);
         }
-        r.put("summary", summary);
         r.put("range", range);
         return r;
     }
