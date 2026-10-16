@@ -6,10 +6,36 @@ Page({
     userId: null,
     qrUrl: '',
     promoLink: '',
+    planPrice: '297',      // 入会金额（后台 FissionPlan.price 可配）
+    rewardMin: '59.4',     // 直推奖下限 = 入会金额 × 一级比例
+    rewardMax: '237.6',    // 直推奖上限 = 入会金额 × 二级比例
     stats: { scans: 0, joins: 0, rate: '0%' }
   },
 
+  // 读取后台配置的入会金额，并据此推算两级直推奖
+  loadPlanPrice() {
+    var that = this;
+    wx.request({
+      url: app.globalData.apiBase + '/fission/plans?storeId=' + (app.globalData.storeId || 1),
+      success: function(res) {
+        var d = res.data || {};
+        var plans = d.plans || [];
+        if (!plans.length) return;
+        var p = plans[0];
+        var price = Number(p.price) || 297;
+        var r1 = p.level1Rate != null ? Number(p.level1Rate) : 20;
+        var r2 = p.level2Rate != null ? Number(p.level2Rate) : 80;
+        that.setData({
+          planPrice: String(Math.round(price)),
+          rewardMin: (price * r1 / 100).toFixed(1),
+          rewardMax: (price * r2 / 100).toFixed(1)
+        });
+      }
+    });
+  },
+
   onLoad() {
+    this.loadPlanPrice();
     var user = wx.getStorageSync('userInfo') || app.globalData.userInfo;
     var userId = user && (user.id || user.userId);
 
@@ -41,7 +67,7 @@ Page({
    */
   onShareAppMessage() {
     return {
-      title: '我加入了知遇会员（297 终身），一起加入吧',
+      title: '我加入了知遇会员（' + (this.data.planPrice || '297') + ' 终身），一起加入吧',
       path: 'pages/scan-tryon/index?scene=pt:' + this.data.userId,
       imageUrl: this.data.qrUrl || ''
     };

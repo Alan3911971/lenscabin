@@ -14,9 +14,17 @@ var STATUS_TEXT = {
   REJECTED: '已驳回'
 };
 
+// 金额格式化：297.00 → "297"，297.50 → "297.50"（入会金额由后台 FissionPlan.price 配置）
+function fmtPrice(v) {
+  var n = Number(v);
+  if (!n) return '0';
+  return (Math.round(n * 100) % 100 === 0) ? String(Math.round(n)) : n.toFixed(2);
+}
+
 Page({
   data: {
     plan: null,
+    planPrice: '297',   // 入会金额（后台可配，默认 297）
     member: null,        // 我的知遇会员（未入会时为 null）
     teams: [],
     rewards: [],
@@ -49,7 +57,10 @@ Page({
         var d = res.data || {};
         var plans = d.plans || [];
         if (plans.length > 0) {
-          that.setData({ plan: plans[0] });
+          var pp = fmtPrice(plans[0].price);
+          that.setData({ plan: plans[0], planPrice: pp });
+          // 导航栏标题跟随后台配置的入会金额
+          wx.setNavigationBarTitle({ title: pp + '知遇会员' });
         }
         that.loadMember();
       },
@@ -209,9 +220,10 @@ Page({
 
   // 立即入会（通过活动商品下单后自动入会；此处引导联系客服）
   goJoin() {
+    var p = this.data.planPrice || '297';
     wx.showModal({
       title: '入会说明',
-      content: '297知遇会员：购买297元活动商品即可入会。\n\n请先在首页/商品页选择「知遇会员」活动商品下单支付，支付成功后自动开通会员资格。',
+      content: p + '知遇会员：购买' + p + '元活动商品即可入会。\n\n请先在首页/商品页选择「知遇会员」活动商品下单支付，支付成功后自动开通会员资格。',
       showCancel: false,
       confirmText: '知道了'
     });
@@ -373,7 +385,7 @@ Page({
 
   onShareAppMessage() {
     return {
-      title: 'LensCabin 297知遇会员 - 2人回本·7人成团·9人解锁分红',
+      title: 'LensCabin ' + (this.data.planPrice || '297') + '知遇会员 - 2人回本·7人成团·9人解锁分红',
       path: '/pages/fission/fission'
     };
   }
