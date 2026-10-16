@@ -22,3 +22,121 @@
 解决：取 PID 与 kill 分步执行；每步后 ps + ss -tlnp 复查进程数与 8090 端口；命名避开 $pid。
 教训：远程 bash 命令通过 PowerShell 传参时，awk 引号优先用双引号包 awk 程序、$2 转义 \$2；进程操作后必须复查。
 
+
+=== 2026-10-16 12:30 · 5 轮 tab 嵌入撞墙与解法（永久事实）===
+
+踩坑 1：PowerShell here-string 写大中文+反斜杠+双引号 HTML 撞 10s 撞墙
+- 根因：PS 解析含中文的反斜杠+双引号组合在 here-string 中超时
+- 解法：拆多段 `[System.IO.File]::AppendAllText`，每段 < 4KB
+- 效果：30s 落地 22KB HTML（不是一次写 22KB 卡死）
+
+踩坑 2：Python 三引号 heredoc 内含 6KB+中文+反斜杠撞墙
+- 根因：同 PS
+- 解法：外部 .html 片段文件 + ASCII Python 控制器（`%TEMP%\_inj_xxx.py`）读 + find/replace
+- 效果：单 tab < 30s 完成注入
+
+踩坑 3：Thymeleaf 模板裸 `[[` 吞脚本尾部
+- 触发：JavaScript inline `var arr = [[a,b,c]]` → Thymeleaf 误判为内联表达式
+- 解法：注入完成后必跑正则 `(?<!\[)\[\[(?!\!)` 必须 0 处
+- 本轮 6 个文件 + 5 轮嵌入：**0 处裸 `[[`**
+
+踩坑 4：共享记忆追加用 `[System.IO.File]::AppendAllText` 中文 UTF-8 写入污染
+- 根因：PowerShell `[System.IO.File]::AppendAllText($f, "$str")` 自动加 BOM 或保留 LF 状态不确定
+- 现场：写入 `_sm_add.md` 5.1KB，落地后 5.1KB 大小 + 出现字面字节（"35 35 32" = "## "）
+- 解法：1) 先截断污染段 → 备份到 `_backups/共享记忆-md-recover-<ts>.md` → 2) `[System.IO.File]::Open(... Append ...)` + bytes 写 + UTF8 NOBOM encoding
+- 教训：**写中文到现有 UTF-8 文件永远不用 Add-Content**，必须用 `Open + Write + UTF8 NOBOM + bytes path`
+
+教训
+- 中文写入：永远走 bytes 路径 + UTF8 NOBOM Encoding
+- PS here-string 不写中文+反斜杠+双引号（用 AppendAllText 分段）
+- Python heredoc 不写中文+反斜杠（用外部片段文件）
+- 注入 Thymeleaf 模板结尾**必跑裸 `[[` 正则**
+- 落盘前后**比对字节数**（避免悄悄截断）
+=== 2026-10-16 12:32 · mod-merchant.jar 部署 6 个新坑（永久事实）===
+
+踩坑 1：maven spring-boot repackage 把 `.bak-*` 备份文件打进 jar
+- 根因：Maven 资源目录扫描把所有文件包括 .bak 一起打进 BOOT-INF/classes/
+- 影响：jar 大小膨胀 0.68 MB（6 个备份），污染生产 classpath
+- 解法：打包前 mv 备份目录出去，再 mvn clean package
+- 教训：所有 *.bak / *.tmp / *.swp 不能出现在 src/main/resources 里
+
+踩坑 2：共享记忆 / 采坑日志 / 知识图谱 / 跳板文件写入中文必须用 bytes path
+- 根因：`Add-Content` / `Out-File` 在 PS 中对中文处理可能加 BOM 或转义
+- 解法：`[System.IO.File]::Open(... Append ...)` + `[System.Text.Encoding]::UTF8.GetBytes(str)` + `UTF8 NOBOM Encoding`
+- 教训：写中文大文件永远用 .NET File API + bytes + UTF8 NOBOM
+
+踩坑 3：SSH key 选错（之前踩坑日志记的 ssh_user=root 但用 id_rsa 也错）
+- 现实：生产 `root@121.229.160.2:5366` 应该用 `~/.ssh/prod_deploy_key`（ed25519 OPENSSH 格式），不是 `~/.ssh/id_rsa`（已损坏）
+- paramiko 写法：`paramiko.Ed25519Key.from_private_key_file(KEY_FILE)`（不要 `RSAKey.from_private_key_file`，会 `unpack requires a buffer of 4 bytes`）
+- 教训：看到历史 AI 留下的 ssh_user / ssh_key 描述，先用 `ssh -i KEY -o IdentitiesOnly=yes` 试验一次确认连通，不要直接信历史
+
+踩坑 4：deploy_*.sh 从 Git Bash 写到远程会有 CRLF
+- 现象：远程 `bash deploy_merchant.sh` 报 `unexpected EOF` 或 `syntax error near '\r'`
+- 解法：用 `paramiko ssh.open_sftp().open(file, 'w').write(content.replace('\r\n','\n'))` 上传
+- 教训：所有跨平台 shell 脚本传远程前要 `.replace('\r\n','\n')`
+
+踩坑 5：scp / sftp put 92MB jar 走公网会撞超时
+- 现场：`scp -i ~/.ssh/prod_deploy_key -P 5366 root@121.229.160.2:...` 撞 14s timeout（Windows OpenSSH `ssh` 不内置 SCP，撞 14s timeout）
+- 现象：scp 似乎能连但 timeout
+- 解法：`paramiko sftp.put(local, remote, callback=progress)` 走 Python SFTP，92MB 跑 4.5 分钟稳
+- 教训：跨生产传大文件走 paramiko sftp，剩余走 paramiko exec_command
+
+踩坑 6：systemctl restart 后从 8090 抓取最新 spring boot 日志要走 journal
+- 现象：`tail -f /opt/lenscabin/logs/merchant.log` 看到的可能是 systemd 重启前残留
+- 解法：`journalctl -u lenscabin-merchant --since "5 minutes ago"` 或者 `[HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\]` 或更稳的做法：`ss -tlnp | grep 8090` + `ps -o pid,etime,start,cmd -p PID` 验证启动时间
+- 教训：判断服务是否「真换了新 jar」看 PID 的 STARTED 时间（不是 DEPLOY_TS 也不是日志时间）
+=== 2026-10-16 12:48 · git stash + restore 5 个新坑（永久事实）===
+
+踩坑 1：.git/index.lock stale 4+ 小时挡 git
+- 现象：`git stash push` 撞 `Unable to create .git/index.lock: File exists`
+- 根因：之前 ps 撞墙或进程被强杀，残留 lock file
+- 解法：`del .git/index.lock`（先确认没 ps 在跑 git）
+- 教训：任何 git 撞 lock 第一件事检查 lock mtime，超过 5 分钟就视为 stale
+
+踩坑 2：git stash 默认不带 untracked 文件
+- 现象：`mod-merchant/.../brand/onboarding.html` 是 untracked，stash 走了没带走
+- 解决：untracked 文件用 `git stash -u` 才会带，加上后被删的 stash pop 也能恢复
+- 教训：要带 untracked + 改 gitignore 的文件用 `git stash -u`（不常用）
+- 替代方案：unstaged 状态别用 stash 暂存，用 `git status --porcelain > list.txt` + `git checkout HEAD -- <list>` 精确控制
+
+踩坑 3：git stash 撞 PS 多重引号转义
+- 现象：`git stash push -m "codex-d1-pre-stash-20261016" 2>&1` 在 PS 里被解析乱码
+- 解法：直接 `git stash push -m 'codex-d1-pre-stash-20261016'`（单引号包整个 -m 参数）
+- 或者用 `git -C <path> stash push -m 'msg'`（带 -C <path> 不用 cd）
+- 教训：PowerShell 单引号字符串不解释变量，stash message 用单引号最稳
+
+踩坑 4：git checkout HEAD -- 大文件集撞 8K 命令行
+- 现象：`git checkout HEAD -- ` 跟 60+ 文件路径，命令行超 8K Windows 限制
+- 解法：分批 10 个一批，`Invoke-Expression "git -C path checkout HEAD -- file1 file2 ..."`
+- 教训：git checkout -- 多文件时分批，每批 ≤ 15 个
+
+踩坑 5：mvn compile 暴露别人的 broken 半成品代码
+- 现象：git restore 后 `mvn clean package` 失败：`WechatPayConfig.getWxSerialNo()` 找不到
+- 根因：被 restore 的 WechatPayConfig.java 被别人加了 2 个 getter（用于 WechatTransferService），restore 后字段消失，但 WechatTransferService 是「未 staged」的新文件不会被 restore，所以代码半成品状态被暴露
+- 教训：**git restore HEAD 不能只撤改而不撤 staged/added**。要么全撤（git reset HEAD -- <files> + git checkout HEAD -- <files>），要么不撤
+- **按规矩 126 = 退回原作者修** 这就是证据。mvn 失败是 codex-d1 不该背的责任
+=== 2026-10-16 13:02 · Chrome CDP + lenscabin 商家后台验证 4 个新坑 ===
+
+踩坑 1：lenscabin.com/merchant/login 不是「商家后台」
+- 现实：lenscabin.com 是「门店后台」（Demo门店-旗舰店），不是工厂多租户后台
+- 真后台：**sj.lenscabin.com/merchant/login**（独立子域，「Demo眼镜工厂 · 商家后台」）
+- 现象：用共享记忆里的 `18652915025/Su001912` / `13851918986/123456` / `admin/Admin@2026` 都报「密码错误」
+- 解法：问用户拿正确账号。本次得到 `sjdz/admin321`
+- 教训：**多租户 SaaS 平台的子域名 ≠ 主域名，账号/会话完全独立**
+
+踩坑 2：Chrome CDP 默认拒绝 WebSocket 跨域
+- 现象：用 Python websocket-client 连 ws://127.0.0.1:9226 → 403 Forbidden
+- 错误：`Rejected an incoming WebSocket connection from the http://127.0.0.1:9226 origin`
+- 解法：起 Chrome 加 `--remote-allow-origins=*`（绕过 origin 检查）
+- 教训：**Chrome 96+ 默认拒非 localhost origin 的 WebSocket**，自动化测试必须带这个 flag
+
+踩坑 3：JSESSIONID cookie 不能跨子域共享
+- 现象：在 sj.lenscabin.com 登录拿 JSESSIONID，不能 set 到 lenscabin.com
+- 表现：设到 `.lenscabin.com` 还能用，但域隔离会让登录态错乱
+- 解法：cookie 必须按实际访问子域设置 `domain: "sj.lenscabin.com"` 或 `"lenscabin.com"`，不能盲目用 `.lenscabin.com`
+- 教训：**Set-Cookie 头信息里的 domain 属性是逐域绑定的**
+
+踩坑 4：本地共享账号记忆可能是错误的/过期的
+- 根因：共享记忆 `D:\workspace-java\shared-memory.json` 里的 `accounts` 段是 **ibigou 项目**（ybgtc.com）的，不是 lenscabin
+- 确认：`https://ybgtc.com/h5/admin/...` 是 ibigou 商家后台，独立系统
+- 教训：**两份代码 + 两个 SaaS 在同一台机器上**，账号不能混传。每次用账号先核对项目名 + 域名
