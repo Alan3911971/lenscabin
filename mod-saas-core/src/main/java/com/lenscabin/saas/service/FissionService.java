@@ -19,6 +19,9 @@ import java.util.stream.Collectors;
 public class FissionService {
     private static final Logger log = LoggerFactory.getLogger(FissionService.class);
 
+    /** 提现手续费率 1.3%：从申请金额中扣除，实际到账 = 申请额 × 98.7%（用户拍板 2026-10-16） */
+    public static final BigDecimal WITHDRAW_FEE_RATE = new BigDecimal("0.013");
+
     private final FissionPlanRepository planRepo;
     private final FissionMemberRepository memberRepo;
     private final FissionRelationRepository relRepo;
@@ -365,8 +368,15 @@ public class FissionService {
             throw new RuntimeException("余额不足");
         }
 
-        // 微信 transfer-bills 规则：金额 ≥2000 元必填收款人真实姓名
-        int amountCents = amount.multiply(new BigDecimal("100")).intValue();
+        // 提现手续费 1.3%：从申请金额中扣除，实际到账 = amount - fee（用户拍板 2026-10-16）
+        BigDecimal fee = amount.multiply(WITHDRAW_FEE_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal payAmount = amount.subtract(fee);
+        if (payAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new RuntimeException("扣除手续费后可转账金额不足");
+        }
+
+        // 微信 transfer-bills 规则：转账金额 ≥2000 元必填收款人真实姓名（按实际转账金额判定）
+        int amountCents = payAmount.multiply(new BigDecimal("100")).intValue();
         if (amountCents >= 200000 && (realName == null || realName.trim().isEmpty())) {
             throw new RuntimeException("提现金额 ≥2000 元，请填写收款人真实姓名");
         }
@@ -403,6 +413,7 @@ public class FissionService {
         w.setStoreId(storeId);
         w.setPlanId(planId);
         w.setAmount(amount);
+        w.setFeeAmount(fee);
         w.setStatus(tr.state != null ? tr.state : "ACCEPTED");
         w.setPayMethod(payMethod == null ? "WECHAT" : payMethod);
         w.setPayAccount(payAccount);

@@ -11,6 +11,8 @@ public class FissionWithdraw {
     @Column(nullable=false) private Long storeId;
     @Column(nullable=false) private Long planId;
     @Column(nullable=false, precision=10, scale=2) private BigDecimal amount;
+    /** 提现手续费（1.3%，从申请金额中扣除，实际到账 = amount - feeAmount） */
+    @Column(precision=10, scale=2) private BigDecimal feeAmount = BigDecimal.ZERO;
     @Column(length=20) private String status = "PENDING";
     @Column(length=20) private String payMethod = "WECHAT";
     @Column(length=100) private String payAccount;
