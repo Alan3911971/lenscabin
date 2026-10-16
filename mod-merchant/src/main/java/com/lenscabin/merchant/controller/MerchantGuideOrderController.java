@@ -10,6 +10,8 @@ import com.lenscabin.common.entity.PrescriptionPackage;
 import com.lenscabin.common.entity.Coupon;
 import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.OrderItem;
+import com.lenscabin.common.entity.FirstOrderDiscount;
+import com.lenscabin.common.repository.FirstOrderDiscountRepository;
 import com.lenscabin.common.repository.GuideProfileRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
@@ -52,6 +54,7 @@ public class MerchantGuideOrderController {
     private final CouponRepository couponRepo;
     private final OrderRepository siteOrderRepo;
     private final OrderItemRepository siteOrderItemRepo;
+    private final FirstOrderDiscountRepository firstOrderRepo;
     private final ObjectMapper objectMapper;
 
     public MerchantGuideOrderController(SpectacleOrderRepository orderRepo,
@@ -64,6 +67,7 @@ public class MerchantGuideOrderController {
                                         CouponRepository couponRepo,
                                         OrderRepository siteOrderRepo,
                                         OrderItemRepository siteOrderItemRepo,
+                                        FirstOrderDiscountRepository firstOrderRepo,
                                         ObjectMapper objectMapper) {
         this.orderRepo = orderRepo;
         this.guideRepo = guideRepo;
@@ -75,6 +79,7 @@ public class MerchantGuideOrderController {
         this.couponRepo = couponRepo;
         this.siteOrderRepo = siteOrderRepo;
         this.siteOrderItemRepo = siteOrderItemRepo;
+        this.firstOrderRepo = firstOrderRepo;
         this.objectMapper = objectMapper;
     }
 
@@ -176,6 +181,7 @@ public class MerchantGuideOrderController {
                        @RequestParam(required = false) String shippingAddress,
                        @RequestParam(required = false) String shippingAddressPickup,
                        @RequestParam(required = false) String pickupMethod,
+                       @RequestParam(required = false) String applyFirstOrder,
                        RedirectAttributes ra) {
         Long storeId = MerchantSessionUtils.currentStoreId();
         SpectacleOrder o = new SpectacleOrder();
@@ -253,6 +259,37 @@ public class MerchantGuideOrderController {
         // 折扣和实收金额
         o.setDiscountRate(globalDiscountRate);
         BigDecimal actualAmount = actualGoodsTotal.add(o.getProcessingFee());
+
+        // ---- 新用户首单优惠（营销中心「首单优惠」配置）----
+        // 后台手动下单默认应用；操作员可在开单表单取消勾选（applyFirstOrder=0）来手动取消打折
+        // 只作用于实收金额（actualAmount），totalAmount 保留原价便于对账
+        BigDecimal firstOrderDiscountAmount = BigDecimal.ZERO;
+        // 只有显式传 1/true 才打折：表单 checkbox 未勾选时不会提交该参数，此时视为操作员手动取消打折
+        boolean applyFO = "1".equals(applyFirstOrder) || "true".equalsIgnoreCase(applyFirstOrder);
+        if (applyFO) {
+            try {
+                FirstOrderDiscount foCfg = firstOrderRepo.findFirstByStoreId(storeId != null ? storeId : 1L).orElse(null);
+                boolean foActive = foCfg != null && foCfg.getEnabled() != null && foCfg.getEnabled() == 1
+                        && (foCfg.getEndTime() == null || LocalDateTime.now().isBefore(foCfg.getEndTime()));
+                if (foActive && actualAmount.compareTo(BigDecimal.ZERO) > 0
+                        && consumerPhone != null && !consumerPhone.trim().isEmpty()) {
+                    long paidCount = siteOrderRepo.countByPhoneAndStatusIn(consumerPhone.trim(),
+                            java.util.List.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED"));
+                    if (paidCount == 0) {
+                        BigDecimal rate = foCfg.getDiscountRate() != null ? foCfg.getDiscountRate() : new BigDecimal("0.80");
+                        BigDecimal payAmount = actualAmount.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+                        firstOrderDiscountAmount = actualAmount.subtract(payAmount);
+                        actualAmount = payAmount;
+                        System.out.println("[GuideOrder] 首单优惠生效 phone=" + consumerPhone
+                                + " 立减=" + firstOrderDiscountAmount + " 实收=" + actualAmount);
+                    }
+                }
+            } catch (Exception foe) {
+                // 折扣计算失败绝不阻断开单，回退原价
+                System.out.println("[GuideOrder] 首单优惠计算失败，按原价开单: " + foe.getMessage());
+            }
+        }
+        o.setFirstOrderDiscount(firstOrderDiscountAmount);
         o.setActualAmount(actualAmount);
         // 度数信息保存到备注
         StringBuilder notes = new StringBuilder();
@@ -260,6 +297,7 @@ public class MerchantGuideOrderController {
         if (rightDegree != null && !rightDegree.isEmpty()) notes.append("右眼:").append(rightDegree).append("度 ");
         if (leftAstigmatism != null && !leftAstigmatism.isEmpty()) notes.append("左散光:").append(leftAstigmatism).append(" ");
         if (rightAstigmatism != null && !rightAstigmatism.isEmpty()) notes.append("右散光:").append(rightAstigmatism).append(" ");
+        if (firstOrderDiscountAmount.compareTo(BigDecimal.ZERO) > 0) notes.append("[新客户首单优惠]立减").append(firstOrderDiscountAmount).append("元 ");
         if (notes.length() > 0) o.setNotes(notes.toString());
         // 如果选择了支付方式，标记为已支付
         if (paymentMethod != null && !paymentMethod.isEmpty()) {

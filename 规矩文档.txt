@@ -646,3 +646,22 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     ④ 首单/会员类判定：有 `userId` 用 `countByUserIdAndStatusIn`，无则用 `countByPhoneAndStatusIn`（PC 游客下单常见）。
     ⑤ **PC 站源码不在 lenscabin-platform 仓库**：`/www/wwwroot/lenscabin.com` 是独立 git 仓库（master、无 remote），本地 `_archived_templates/mod-site-frontend/` 只是归档快照**不能当基线**。改法：拉副本到 `_pc_site/` → 改 → 出预览 → 用户确认 → 上传生产 + 生产 git 提交。
     ⑥ 交付前自查：需求里出现「首页/结算/下单/支付/公告」等词，先问一句「小程序和 PC 站是不是都要」，并在报告里逐条列出两端分别改了什么。
+
+71. **★ 三端同步铁律：改小程序功能或改 PC 网站功能时，必须「小程序 + PC 网站 + 门店后台」三端同时修改，保证整条流程完整（2026-10-17 用户明确要求立规矩）**：本项目是**三套独立前端 + 两套下单后端**，只改一端 = 功能残废。用户曾点名「你这个做的全部是小程序的，pc网站呢」。
+    ① **三端清单（改任何面向客户的业务功能前，逐条过一遍）**：
+       - **小程序** `lenscabin-miniapp/`（另有 `douyin-miniapp/`），接口走 `/api/v1/*`，下单 `POST /api/v1/orders/create` → `ApiOrderController.create`
+       - **PC 网站** `lenscabin.com`（**纯静态站**，生产 `/www/wwwroot/lenscabin.com`，**独立 git 仓库无远端**，不在本仓库内），接口走 `/api/v1/public/*`，下单 `POST /api/v1/public/orders` → `SiteOrderController.createOrder`
+       - **门店后台** `mod-merchant`（`https://lenscabin.com/merchant/`），手动开单 `/merchant/guide-orders` → `MerchantGuideOrderController.save`
+    ② **典型业务功能的三端落点（缺一不可）**——以「首单优惠」为范本：
+       | 环节 | 小程序 | PC 网站 | 门店后台 |
+       |---|---|---|---|
+       | 配置入口 | — | — | 营销中心 `/merchant/marketing/first-order` |
+       | 首页展示 | `pages/index` 公告栏 | `index.html` 公告条 | — |
+       | 结算展示 | `pages/order` 优惠行 | `checkout.html` 优惠行 | 开单表单开关 |
+       | 实际打折 | `ApiOrderController.create` | `SiteOrderController.createOrder` | `MerchantGuideOrderController.save` |
+    ③ **执行要求**：
+       - 动手前先列出「三端 × 环节」矩阵，**标出每一格改什么或为什么不用改**，不许默认「后台不用管」。
+       - 三端共用同一份后端配置时（如 `lc_first_order_discount`），确认**所有消费方**都读到它，不能只接一头。
+       - 门店后台手动开单类功能，**默认应用优惠但要给操作员可取消的开关**（用户明确要求），不要硬打折。
+       - 交付报告里必须逐端写明改了哪个文件，不许只说「功能已完成」。
+    ④ **顺序建议**：先改配置/后台（数据源）→ 再改后端接口 → 最后改小程序与 PC 站前端；两端前端都要实测，不能只验一端。
