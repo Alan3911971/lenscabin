@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -28,13 +29,15 @@ public class ApiOrderController {
     private final SpectacleOrderRepository spectacleOrderRepo;
     private final StoreWechatConfigRepository wechatConfigRepo;
     private final WechatPayService wechatPayService;
+    private final FirstOrderDiscountRepository firstOrderRepo;
 
     public ApiOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo,
                                OrderLogRepository orderLogRepo,
                                CartItemRepository cartRepo, MerchantProductRepository productRepo,
                                UserRepository userRepo, SpectacleOrderRepository spectacleOrderRepo,
                                StoreWechatConfigRepository wechatConfigRepo,
-                               WechatPayService wechatPayService) {
+                               WechatPayService wechatPayService,
+                               FirstOrderDiscountRepository firstOrderRepo) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.orderLogRepo = orderLogRepo;
@@ -44,6 +47,7 @@ public class ApiOrderController {
         this.spectacleOrderRepo = spectacleOrderRepo;
         this.wechatConfigRepo = wechatConfigRepo;
         this.wechatPayService = wechatPayService;
+        this.firstOrderRepo = firstOrderRepo;
     }
 
     /** 按商品ID解析展示图：mainImage 优先，其次 images(JSON数组)第一个 */
@@ -222,12 +226,44 @@ public class ApiOrderController {
             }
         }
 
+        // ---- 新用户首单优惠（营销中心「首单优惠」配置：启用 + 未过期 + 该用户在本店无已支付订单）----
+        // 折扣在后端计算并落库，不信任前端传价；微信支付取 SpectacleOrder.totalAmount，故 total 直接用折后价
+        BigDecimal originalTotal = total;
+        BigDecimal firstOrderDiscountAmount = BigDecimal.ZERO;
+        boolean isFirstOrder = false;
+        try {
+            FirstOrderDiscount foCfg = firstOrderRepo.findFirstByStoreId(1L).orElse(null);
+            boolean foActive = foCfg != null && foCfg.getEnabled() != null && foCfg.getEnabled() == 1
+                    && (foCfg.getEndTime() == null || LocalDateTime.now().isBefore(foCfg.getEndTime()));
+            if (foActive && total.compareTo(BigDecimal.ZERO) > 0) {
+                long paidCount = orderRepo.countByUserIdAndStatusIn(userId,
+                        List.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED"));
+                if (paidCount == 0) {
+                    isFirstOrder = true;
+                    BigDecimal rate = foCfg.getDiscountRate() != null ? foCfg.getDiscountRate() : new BigDecimal("0.80");
+                    BigDecimal payAmount = total.multiply(rate).setScale(2, RoundingMode.HALF_UP);
+                    firstOrderDiscountAmount = total.subtract(payAmount);
+                    total = payAmount;
+                    log.info("[ApiOrder] 首单优惠生效 userId={} 原价={} 折扣率={} 立减={} 应付={}",
+                            userId, originalTotal, rate, firstOrderDiscountAmount, total);
+                }
+            }
+        } catch (Exception foe) {
+            // 折扣计算失败绝不阻断下单，回退原价
+            log.warn("[ApiOrder] 首单优惠计算失败，按原价下单: {}", foe.getMessage());
+            total = originalTotal;
+            firstOrderDiscountAmount = BigDecimal.ZERO;
+            isFirstOrder = false;
+        }
+
         // 前台订单（lc_order）
         Order order = new Order();
         order.setOrderNo("API" + System.currentTimeMillis());
         order.setSiteId(1L);
         order.setUserId(userId);
         order.setTotalAmount(total);
+        order.setDiscountAmount(firstOrderDiscountAmount);
+        order.setIsFirstOrder(isFirstOrder ? 1 : 0);
         order.setStatus("PENDING");
         order.setProcessingStatus("PENDING");
         order.setPaymentMethod(payMethod);
@@ -264,6 +300,7 @@ public class ApiOrderController {
             so.setConsumerPhone(shippingPhone);
             so.setTotalAmount(total);
             so.setActualPayAmount(total);
+            so.setFirstOrderDiscount(firstOrderDiscountAmount);
             so.setStatus("PENDING");
             so.setProcessingStatus("PENDING");
             so.setOrderSource("ONLINE");
@@ -275,7 +312,12 @@ public class ApiOrderController {
             so.setReceiverPhone(shippingPhone);
             so.setReceiverAddress(addr);
             so.setPaymentMethod(payMethod.toUpperCase());
-            so.setNotes(remark);
+            if (isFirstOrder) {
+                so.setNotes((remark == null ? "" : remark)
+                        + " [首单优惠]原价" + originalTotal + "元，立减" + firstOrderDiscountAmount + "元，应付" + total + "元");
+            } else {
+                so.setNotes(remark);
+            }
             so.setCreatedAt(LocalDateTime.now());
             so.setUpdatedAt(LocalDateTime.now());
             if (!items.isEmpty()) {

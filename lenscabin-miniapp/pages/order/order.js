@@ -11,7 +11,11 @@ Page({
     address: '',
     remark: '',
     payMethod: 'wechat',
-    deliveryType: 'express'   // express=快递配送 / pickup=门店自取
+    deliveryType: 'express',   // express=快递配送 / pickup=门店自取
+    // 新用户首单优惠：读后台「营销中心 → 首单优惠」配置（真正打折在后端下单接口计算，此处仅展示）
+    firstOrderTag: false,
+    firstOrderDiscount: '0.00',
+    payTotal: '0.00'
   },
 
   onLoad(options) {
@@ -37,7 +41,47 @@ Page({
     this.setData({
       from: from,
       items: items,
-      total: total.toFixed(2)
+      total: total.toFixed(2),
+      payTotal: total.toFixed(2)
+    });
+
+    // 首单优惠展示（停用/过期/非首单 → 不打折，实付 = 原价）
+    this.loadFirstOrderDiscount();
+  },
+
+  // 首单优惠：拉后台配置 + 判定当前用户是否首单，算出展示用的立减与实付
+  loadFirstOrderDiscount() {
+    var that = this;
+    var userId = app.globalData.userId || wx.getStorageSync('userId') || '';
+    var url = app.globalData.apiBase + '/public/first-order/config?storeId=1';
+    if (userId) url += '&userId=' + userId;
+
+    wx.request({
+      url: url,
+      success: function(res) {
+        var d = res.data || {};
+        var total = parseFloat(that.data.total) || 0;
+        if (d.success && d.active && d.isFirst && d.discountRate) {
+          var rate = parseFloat(d.discountRate) || 0.8;
+          var pay = Math.round(total * rate * 100) / 100;
+          var cut = Math.round((total - pay) * 100) / 100;
+          that.setData({
+            firstOrderTag: true,
+            firstOrderDiscount: cut.toFixed(2),
+            payTotal: pay.toFixed(2)
+          });
+        } else {
+          that.setData({
+            firstOrderTag: false,
+            firstOrderDiscount: '0.00',
+            payTotal: total.toFixed(2)
+          });
+        }
+      },
+      fail: function() {
+        var t = parseFloat(that.data.total) || 0;
+        that.setData({ firstOrderTag: false, firstOrderDiscount: '0.00', payTotal: t.toFixed(2) });
+      }
     });
   },
 

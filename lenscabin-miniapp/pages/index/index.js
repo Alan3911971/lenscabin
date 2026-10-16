@@ -4,6 +4,8 @@ var app = getApp();
 Page({
   data: {
     storeName: "LensCabin",
+    // 首页公告文案：来自后台「营销中心 → 首单优惠」配置，停用/过期/未开启时为空（整条不显示）
+    noticeText: '',
     banners: [
       { id: 1, image: 'https://lenscabin.com/uploads/banners/banner1.jpg', title: '大海与眼镜', desc: '夏日海边，时尚随行' },
       { id: 2, image: 'https://lenscabin.com/uploads/banners/banner2.jpg', title: '书本与眼镜', desc: '知识视界，清晰可见' },
@@ -75,6 +77,7 @@ Page({
   onLoad() {
     // 先体验，再登录
     this.loadStyleCategories();
+    this.loadFirstOrderNotice();
     this.loadDecoration();
     this.loadHotProducts();
     this.loadNewProducts();
@@ -96,6 +99,25 @@ Page({
   // app.js 拉到最新开关后的回调
   applyFeatureFlags(flags) {
     this.setData({ aiTryon: flags && flags.aiTryon === true });
+  },
+
+  // 首页公告：读后台「营销中心 → 首单优惠」配置；停用 / 已过期 / 未开启公告 → 清空不显示
+  loadFirstOrderNotice() {
+    var that = this;
+    wx.request({
+      url: app.globalData.apiBase + '/public/first-order/config?storeId=1',
+      success: function(res) {
+        var d = res.data || {};
+        if (d.success && d.noticeEnabled && d.noticeText) {
+          that.setData({ noticeText: d.noticeText });
+        } else {
+          that.setData({ noticeText: '' });
+        }
+      },
+      fail: function() {
+        that.setData({ noticeText: '' });
+      }
+    });
   },
 
   // 从店铺装修配置加载"按风格选购"分类（真实图，后台可配置）

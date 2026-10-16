@@ -2,11 +2,13 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.Coupon;
 import com.lenscabin.common.entity.CouponRecord;
+import com.lenscabin.common.entity.FirstOrderDiscount;
 import com.lenscabin.common.entity.FlashSale;
 import com.lenscabin.common.entity.GroupBuy;
 import com.lenscabin.common.entity.GroupBuyInstance;
 import com.lenscabin.common.repository.CouponRecordRepository;
 import com.lenscabin.common.repository.CouponRepository;
+import com.lenscabin.common.repository.FirstOrderDiscountRepository;
 import com.lenscabin.common.repository.FlashSaleRepository;
 import com.lenscabin.common.repository.GroupBuyInstanceRepository;
 import com.lenscabin.common.repository.GroupBuyRepository;
@@ -32,17 +34,20 @@ public class MerchantMarketingDashboardController {
     private final GroupBuyInstanceRepository instanceRepo;
     private final CouponRepository couponRepo;
     private final CouponRecordRepository couponRecordRepo;
+    private final FirstOrderDiscountRepository firstOrderRepo;
 
     public MerchantMarketingDashboardController(FlashSaleRepository saleRepo,
                                                 GroupBuyRepository groupRepo,
                                                 GroupBuyInstanceRepository instanceRepo,
                                                 CouponRepository couponRepo,
-                                                CouponRecordRepository couponRecordRepo) {
+                                                CouponRecordRepository couponRecordRepo,
+                                                FirstOrderDiscountRepository firstOrderRepo) {
         this.saleRepo = saleRepo;
         this.groupRepo = groupRepo;
         this.instanceRepo = instanceRepo;
         this.couponRepo = couponRepo;
         this.couponRecordRepo = couponRecordRepo;
+        this.firstOrderRepo = firstOrderRepo;
     }
 
     @GetMapping({"", "/", "/dashboard"})
@@ -118,6 +123,13 @@ public class MerchantMarketingDashboardController {
         model.addAttribute("couponUsed", couponUsed);
         model.addAttribute("recordUsed", recordUsed);
         model.addAttribute("recordAvailable", recordAvailable);
+
+        // ---- 首单优惠（新用户首单自动打折 + 小程序首页公告） ----
+        FirstOrderDiscount firstOrder = storeId != null
+                ? firstOrderRepo.findFirstByStoreId(storeId).orElse(null) : null;
+        model.addAttribute("firstOrderActive", MerchantMarketingFirstOrderController.isActive(firstOrder));
+        model.addAttribute("firstOrderRate",
+                firstOrder != null && firstOrder.getDiscountRate() != null ? firstOrder.getDiscountRate() : new BigDecimal("0.80"));
         model.addAttribute("pageTitle", "营销概览");
         return "marketing/dashboard";
     }

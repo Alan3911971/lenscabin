@@ -13,4 +13,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     Page<Order> findBySiteIdAndPhoneOrderByCreatedAtDesc(Long siteId, String phone, Pageable pageable);
     Page<Order> findBySiteIdOrderByCreatedAtDesc(Long siteId, Pageable pageable);
     java.util.Optional<Order> findByOrderNo(String orderNo);
+    /** 首单判定：该用户已支付（非待支付/已取消）订单数，0 表示首单 */
+    long countByUserIdAndStatusIn(Long userId, java.util.Collection<String> statuses);
 }

@@ -36,6 +36,10 @@ public class Order {
 
     @Column(length = 20)
     private String status = "PENDING"; // PENDING, PAID, SHIPPED, DELIVERED, CANCELLED
+    /** 新用户首单优惠金额（营销中心「首单优惠」活动自动折扣，无优惠为 0） */
+    @Column(precision=10, scale=2) private BigDecimal discountAmount = BigDecimal.ZERO;
+    /** 该订单是否享受了首单优惠：1 是 / 0 否 */
+    private Integer isFirstOrder = 0;
 
     private LocalDateTime payTime; // 支付时间
 

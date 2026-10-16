@@ -119,6 +119,8 @@ public class SpectacleOrder {
 
     @Column(precision = 10, scale = 2)
     private BigDecimal actualPayAmount;
+    /** 新用户首单优惠金额（首单整单打折，totalAmount 已按折后价写入，微信支付取 totalAmount） */
+    private BigDecimal firstOrderDiscount;
 
     private LocalDateTime payTime;
 

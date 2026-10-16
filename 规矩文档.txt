@@ -627,3 +627,14 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     ② **模块归属先查清再判"丢没丢"**：`FissionService`/`WechatTransferService`/`WechatPayService` → mod-saas-core；`FissionWithdraw` 实体 → mod-common；**`FissionTransferNotifyController` → mod-site-api，不在 mod-merchant**（在 merchant jar 里搜不到是正常的）；`MerchantFissionController` → mod-merchant。
     ③ ★ **推论：类清单「205/205 全等」只证明本模块没丢类，不覆盖跨模块** —— 规矩 66 那三步（sha256 对账 / javap 关键类 / unzip -p 验模板）里 **javap 那步不能省**，且必须指向正确的模块 jar。
     ④ **跨模块 Service 改了却没打进 fat jar** 是本项目高频事故（见规矩 66）：`-pl mod-merchant -am` 会连编依赖模块并打进 `BOOT-INF/lib/`，但**只有真正 mvn package 过才有**；commit 了没编译 = 生产还是老依赖 jar。
+
+68. **★ 优惠/改价必须写进 `SpectacleOrder.totalAmount`，不写等于没打折（2026-10-16 实锤）**：微信 JSAPI 下单金额取自 `WechatPayService.createJsapiPayment` 的 `order.getTotalAmount()`（第 445 行），**不是 `actualPayAmount`**。只改 `actualPayAmount` 会造成「订单/页面显示折后价、微信却按原价收款」的**资损级事故**。
+    ① 正确姿势：`so.setTotalAmount(折后)` **且** `so.setActualPayAmount(折后)`，优惠金额另存专门字段（如 `firstOrderDiscount`），并在 `notes` 写明「原价X，立减Y，应付Z」备查。
+    ② `SpectacleOrder.blindBoxDiscount` 是**从未被任何代码读取**的预留字段，**不能当优惠先例**照抄。
+    ③ 前台 `lc_order` 与后台 `lc_spectacle_order` 的金额必须**同时**改，否则商家后台看到的金额与实收不一致。
+    ④ 动金额类代码前，先 grep 确认「微信支付到底取哪个字段」，再决定写哪里。
+
+69. **★ mvn 编译期间禁止再改参与编译的源码（2026-10-16 竞态事故）**：`mvn package` 一旦启动到结束（本次 3m30s），期间对源码的任何修改都**不保证**进入产物——首次 BUILD SUCCESS **不代表**产物含最后改动。
+    ① 启动 mvn 后如需改代码：**先等编译结束**，改完**重新编译**，并以重编产物做后续校验与部署。
+    ② 校验（类清单/javap/模板）必须基于**最后一次**编译产物，不能基于中途那次。
+    ③ 长编译期间不要并行改同一个模块的 java/templates，避免"我以为编进去了其实没有"。
