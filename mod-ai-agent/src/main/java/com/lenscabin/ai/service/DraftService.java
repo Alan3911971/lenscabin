@@ -20,6 +20,10 @@ import java.util.stream.Collectors;
 @Service
 public class DraftService {
 
+    /** 开单辅助草稿（ai_sales_agent_order_draft）—— SALES_ORDER 走审核时需要它 */
+    @Autowired(required = false)
+    private AiSalesAgentOrderDraftRepository salesOrderDraftRepo;
+
     private static final Logger log = LoggerFactory.getLogger(DraftService.class);
     private static final DateTimeFormatter DT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -218,6 +222,21 @@ public class DraftService {
                             draft.setAuditRemark(remark);
                             draft.setAuditTime(java.time.LocalDateTime.now());
                             refundDraftRepo.save(draft);
+                            return true;
+                        }
+                    }
+                    break;
+                case "SALES_ORDER":
+                    // 开单草稿：状态语义与其他草稿不同——
+                    // APPROVED=已确认待支付（不是"审核通过就完事"，还要去付款）
+                    if (salesOrderDraftRepo != null) {
+                        AiSalesAgentOrderDraft draft = salesOrderDraftRepo.findById(draftId).orElse(null);
+                        if (draft != null) {
+                            draft.setDraftStatus("APPROVE".equals(action) ? "CONFIRMED" : "REJECTED");
+                            draft.setAuditAdminId(adminId);
+                            draft.setAuditRemark(remark);
+                            draft.setAuditTime(java.time.LocalDateTime.now());
+                            salesOrderDraftRepo.save(draft);
                             return true;
                         }
                     }

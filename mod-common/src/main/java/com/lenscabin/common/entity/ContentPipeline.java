@@ -108,11 +108,13 @@ public class ContentPipeline {
     @Column(name = "publish_result", columnDefinition = "TEXT")
     private String publishResult;
 
-    /** 失败重跑次数（每次步骤执行失败 +1，步骤成功后清零） */
-    @Column(name = "retry_count")
+    /** 定时发布时间（2026-10-16 修复：此前 retry_count 与本字段叠了两个 @Column，
+     *  注解不可重复，导致 retry_count 映射丢失、编译直接失败） */
     @Column(name = "scheduled_at")
     private LocalDateTime scheduledAt;
 
+    /** 失败重跑次数（每次步骤执行失败 +1，步骤成功后清零） */
+    @Column(name = "retry_count")
     private Integer retryCount = 0;
 
     /** 最近一次失败原因（步骤号 + 摘要，最长500） */
