@@ -15,4 +15,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     java.util.Optional<Order> findByOrderNo(String orderNo);
     /** 首单判定：该用户已支付（非待支付/已取消）订单数，0 表示首单 */
     long countByUserIdAndStatusIn(Long userId, java.util.Collection<String> statuses);
+    /** 首单判定（PC站/游客下单用）：按手机号统计已支付订单数，0 表示首单 */
+    long countByPhoneAndStatusIn(String phone, java.util.Collection<String> statuses);
 }

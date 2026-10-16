@@ -3,10 +3,12 @@ package com.lenscabin.api.controller;
 import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.OrderItem;
 import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.entity.FirstOrderDiscount;
 import com.lenscabin.common.repository.OrderItemRepository;
 import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.UserRepository;
+import com.lenscabin.common.repository.FirstOrderDiscountRepository;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.http.*;
@@ -32,12 +34,15 @@ public class SiteOrderController {
     private final OrderItemRepository itemRepo;
     private final UserRepository userRepo;
     private final SpectacleOrderRepository spectacleOrderRepo;
+    private final FirstOrderDiscountRepository firstOrderRepo;
 
-    public SiteOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo, UserRepository userRepo, SpectacleOrderRepository spectacleOrderRepo) {
+    public SiteOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo, UserRepository userRepo, SpectacleOrderRepository spectacleOrderRepo,
+                               FirstOrderDiscountRepository firstOrderRepo) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.userRepo = userRepo;
         this.spectacleOrderRepo = spectacleOrderRepo;
+        this.firstOrderRepo = firstOrderRepo;
     }
     private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> PAID_ORDERS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final String WX_ORDER_QUERY_URL = "https://api.mch.weixin.qq.com/pay/orderquery";
@@ -70,6 +75,11 @@ public class SiteOrderController {
         orderSeq++;
         String orderNo = "LC" + System.currentTimeMillis() + orderSeq;
         Long orderId = orderSeq;
+        // 首单优惠：方法级声明，供下单响应回传折后金额（PC站支付金额由前端传，必须回传才不会按原价收款）
+        BigDecimal originalTotal = BigDecimal.ZERO;
+        BigDecimal firstOrderDiscountAmount = BigDecimal.ZERO;
+        boolean isFirstOrder = false;
+        BigDecimal payableTotal = null;
         try {
             String phone = data.get("phone") != null ? data.get("phone").toString() : "";
             String addr = data.get("addr") != null ? data.get("addr").toString() : "";
@@ -79,12 +89,54 @@ public class SiteOrderController {
                 var userOpt = userRepo.findBySiteIdAndUsername(1L, phone);
                 if (userOpt.isPresent()) userId = userOpt.get().getId();
             }
+
+            // ---- 新用户首单优惠（营销中心「首单优惠」配置：启用 + 未过期 + 该客户无已支付订单）----
+            // 注意：PC站下单金额原本完全取前端传值，这里在后端算折扣并以折后价落库；
+            // 折后价通过响应体 payTotal 回传，前端必须用 payTotal 发起支付，
+            // 否则会出现「订单是折后价、微信却按原价收款」的资损问题。
+            originalTotal = total;
+            try {
+                FirstOrderDiscount foCfg = firstOrderRepo.findFirstByStoreId(1L).orElse(null);
+                boolean foActive = foCfg != null && foCfg.getEnabled() != null && foCfg.getEnabled() == 1
+                        && (foCfg.getEndTime() == null || LocalDateTime.now().isBefore(foCfg.getEndTime()));
+                if (foActive && total.compareTo(BigDecimal.ZERO) > 0) {
+                    List<String> paidStatuses = List.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED");
+                    long paidCount;
+                    if (userId != null && userId > 0) {
+                        paidCount = orderRepo.countByUserIdAndStatusIn(userId, paidStatuses);
+                    } else if (!phone.isEmpty()) {
+                        // PC站游客下单：按手机号判定首单
+                        paidCount = orderRepo.countByPhoneAndStatusIn(phone, paidStatuses);
+                    } else {
+                        paidCount = 1; // 既无用户也无手机号，无法判定首单，不打折
+                    }
+                    if (paidCount == 0) {
+                        isFirstOrder = true;
+                        BigDecimal rate = foCfg.getDiscountRate() != null ? foCfg.getDiscountRate() : new BigDecimal("0.80");
+                        BigDecimal payAmount = total.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+                        firstOrderDiscountAmount = total.subtract(payAmount);
+                        total = payAmount;
+                        System.out.println("[SiteOrder] 首单优惠生效 userId=" + userId + " phone=" + phone
+                                + " 原价=" + originalTotal + " 立减=" + firstOrderDiscountAmount + " 应付=" + total);
+                    }
+                }
+            } catch (Exception foe) {
+                // 折扣计算失败绝不阻断下单，回退原价
+                System.out.println("[SiteOrder] 首单优惠计算失败，按原价下单: " + foe.getMessage());
+                total = originalTotal;
+                firstOrderDiscountAmount = BigDecimal.ZERO;
+                isFirstOrder = false;
+            }
+            payableTotal = total;
+
             Order order = new Order();
             order.setOrderNo(orderNo);
             order.setSiteId(1L);
             order.setUserId(userId);
             order.setPhone(phone);
             order.setTotalAmount(total);
+            order.setDiscountAmount(firstOrderDiscountAmount);
+            order.setIsFirstOrder(isFirstOrder ? 1 : 0);
             order.setStatus("PENDING");
             order.setShippingAddress(addr);
             String recipient = data.get("recipient") != null ? data.get("recipient").toString() : "";
@@ -145,6 +197,7 @@ public class SiteOrderController {
                 so.setConsumerPhone(phone);
                 so.setTotalAmount(total);
                 so.setActualPayAmount(total);
+                so.setFirstOrderDiscount(firstOrderDiscountAmount);
                 so.setStatus("PENDING");
                 so.setProcessingStatus("PENDING");
                 so.setOrderSource("ONLINE");
@@ -195,7 +248,12 @@ public class SiteOrderController {
         result.put("id", orderId);
         result.put("order_no", orderNo);
         result.put("status", "PENDING");
-        result.put("total", data.get("total"));
+        // ★ 回传折后金额：PC站支付金额由前端传入，前端必须用这个 total 发起支付
+        result.put("total", payableTotal != null ? payableTotal : data.get("total"));
+        result.put("pay_total", payableTotal != null ? payableTotal : data.get("total"));
+        result.put("original_total", originalTotal);
+        result.put("discount", firstOrderDiscountAmount);
+        result.put("is_first_order", isFirstOrder ? 1 : 0);
         result.put("items", data.get("items"));
         result.put("recipient", data.get("recipient"));
         result.put("phone", data.get("phone"));
