@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PC 站（lenscabin.com）首单优惠补齐 · 预览</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+<style>
+body{background:#f4f5f7;padding:24px;font-family:-apple-system,"Microsoft YaHei",sans-serif;color:#1f2328}
+.wrap{max-width:1160px;margin:0 auto}
+.hd{background:#fff;border-left:4px solid #dc3545;padding:15px 18px;border-radius:6px;margin-bottom:18px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.hd h4{margin:0 0 8px;font-size:16px}
+.hd small{color:#6c757d;line-height:1.85}
+.card{border:0;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:18px}
+.sec{font-size:14px;font-weight:700;padding:10px 16px;border-bottom:1px solid #eee;background:#fafbfc}
+code{background:#f1f3f5;padding:1px 5px;border-radius:4px;font-size:12px}
+.warn{background:#fff3cd;border-left:3px solid #ffc107;padding:10px 14px;font-size:13px;border-radius:4px;margin-top:10px}
+.dang{background:#f8d7da;border-left:3px solid #dc3545;padding:10px 14px;font-size:13px;border-radius:4px;margin-top:10px}
+.ok{background:#e7f5ec;border-left:3px solid #198754;padding:10px 14px;font-size:13px;border-radius:4px;margin-top:10px}
+table.sm{font-size:12.5px}
+/* PC 站模拟 */
+.browser{border:2px solid #333;border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+.browser-bar{background:#2b2b2b;color:#c8c8c8;font-size:11px;padding:6px 10px;display:flex;gap:6px;align-items:center}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.ann{background:linear-gradient(90deg,#fff3cd,#ffe69c);color:#8a5a00;font-size:12px;padding:7px 14px;text-align:center;border-bottom:1px solid #f0d68a}
+.ann.off{background:#f1f3f5;color:#adb5bd}
+.navbar-pc{background:#fff;border-bottom:1px solid #eee;padding:9px 16px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center}
+.banner-pc{background:#f5f3ef;padding:26px 16px;text-align:center;font-size:13px;color:#666}
+.paybox{padding:14px 16px;font-size:13px}
+.prow{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #eee}
+.prow.big{font-size:15px;font-weight:700;border:0;padding-top:10px}
+.cut{color:#e74c3c}
+.tagx{display:inline-block;font-size:10px;padding:1px 6px;border-radius:9px;margin-left:6px;background:#e74c3c;color:#fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd">
+    <h4><i class="fa fa-exclamation-triangle text-danger"></i> 你说得对 —— 我之前确实只做了小程序，PC 站整条链路都漏了</h4>
+    <small>
+      <b>根因</b>：PC 站（lenscabin.com）和小程序<b>不是一套前端</b>，下单接口也不是同一个类。我 23:45 那轮只改了小程序那条，PC 站<b>完全没打折、公告也还是写死的</b>。<br>
+      现已补齐（commit <code>f3af960</code> 后端已编译校验；PC 静态文件改好<b>等你确认再上传</b>）。
+    </small>
+  </div>
+
+  <!-- 两套链路对比 -->
+  <div class="card">
+    <div class="sec">为什么之前会漏：这是两套完全独立的下单链路</div>
+    <div class="card-body p-0">
+      <table class="table table-sm sm mb-0">
+        <thead class="table-light"><tr><th></th><th>小程序</th><th>PC 站 lenscabin.com</th></tr></thead>
+        <tbody>
+          <tr><td><b>形态</b></td><td>微信小程序包</td><td><b>纯静态 HTML</b>，nginx 直接 root 到 <code>/www/wwwroot/lenscabin.com</code></td></tr>
+          <tr><td><b>下单接口</b></td><td><code>POST /api/v1/orders/create</code><br>→ <code>ApiOrderController.create</code></td><td><code>POST /api/v1/public/orders</code><br>→ <b><code>SiteOrderController.createOrder</code></b>（另一个类！）</td></tr>
+          <tr><td><b>前端常量</b></td><td><code>/api/v1</code></td><td><code>const API="/api/v1/public"</code>（checkout.html:151）</td></tr>
+          <tr><td><b>订单金额</b></td><td>后端累加 items 算</td><td><b>直接取前端传值</b></td></tr>
+          <tr><td><b>微信收款取数</b></td><td><code>SpectacleOrder.totalAmount</code>（规矩68）</td><td><b>前端传多少扣多少</b>，<code>totalFee = data.get("total")</code>，<b>不查订单</b></td></tr>
+          <tr><td><b>之前打折吗</b></td><td class="text-success">✔ 已改（23:45）</td><td class="text-danger">✘ 完全没打折</td></tr>
+          <tr><td><b>之前公告可配吗</b></td><td class="text-success">✔ 已改</td><td class="text-danger">✘ 写死在 index.html:330</td></tr>
+        </tbody>
+      </table>
+      <div class="dang" style="margin:12px"><b>PC 站另一个隐患</b>：支付接口用<b>前端传的金额</b>下单，不查订单。所以 PC 端改价必须让前端传折后金额 —— 我已让下单接口回传 <code>pay_total</code>，前端支付改用它。否则会「订单是折后价、微信却按原价收款」。</div>
+    </div>
+  </div>
+
+  <!-- 首页公告 -->
+  <div class="card">
+    <div class="sec">① PC 首页公告：写死 → 后台可配（停用/过期整条隐藏）</div>
+    <div class="card-body">
+      <div class="row g-4">
+        <div class="col-md-5">
+          <div class="browser">
+            <div class="browser-bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>&nbsp; lenscabin.com</div>
+            <div class="ann">🎉 新用户首单享 8 折优惠 · 免费镜片升级 · 30 天无理由退换　<a href="#">立即选购 ></a></div>
+            <div class="navbar-pc"><b>LensCabin</b><span>首页 · 产品 · 试戴 · 门店</span></div>
+            <div class="banner-pc">首页内容…</div>
+          </div>
+          <div class="text-center mt-2 small text-success">启用中（未过期）</div>
+        </div>
+        <div class="col-md-5">
+          <div class="browser">
+            <div class="browser-bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>&nbsp; lenscabin.com</div>
+            <div class="ann off">（公告整条隐藏，不留空白）</div>
+            <div class="navbar-pc"><b>LensCabin</b><span>首页 · 产品 · 试戴 · 门店</span></div>
+            <div class="banner-pc">首页内容…</div>
+          </div>
+          <div class="text-center mt-2 small text-muted">已停用 / 已过期 / 关闭公告</div>
+        </div>
+        <div class="col-md-2 d-flex align-items-center">
+          <div style="font-size:13px">文案、开关、到期时间<b>全部读后台配置</b>，与小程序共用同一个接口<br><code>/api/v1/public/first-order/config</code></div>
+        </div>
+      </div>
+      <div class="warn"><b>容错</b>：接口拉不到时保留页面默认文案（不会「活动在跑但公告消失」）。</div>
+    </div>
+  </div>
+
+  <!-- 结算页 -->
+  <div class="card">
+    <div class="sec">② PC 结算页：首单自动打折 + 优惠行</div>
+    <div class="card-body">
+      <div class="row g-4">
+        <div class="col-md-5">
+          <div class="browser">
+            <div class="browser-bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>&nbsp; lenscabin.com/checkout.html</div>
+            <div class="paybox">
+              <div class="prow"><span>商品金额</span><span>¥1,280.00</span></div>
+              <div class="prow"><span>运费</span><span>免运费</span></div>
+              <div class="prow" style="color:#e74c3c"><span>新用户首单优惠<span class="tagx">首单</span></span><span class="cut">-¥256.00</span></div>
+              <div class="prow big"><span>应付</span><span>¥1,024.00</span></div>
+            </div>
+          </div>
+          <div class="text-center mt-2 small text-success">首单客户（已登录，能取到 userId）</div>
+        </div>
+        <div class="col-md-5">
+          <div class="browser">
+            <div class="browser-bar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span>&nbsp; lenscabin.com/checkout.html</div>
+            <div class="paybox">
+              <div class="prow"><span>商品金额</span><span>¥1,280.00</span></div>
+              <div class="prow"><span>运费</span><span>免运费</span></div>
+              <div class="prow big"><span>应付</span><span>¥1,280.00</span></div>
+            </div>
+          </div>
+          <div class="text-center mt-2 small text-muted">非首单 / 活动停用 / 已过期</div>
+        </div>
+        <div class="col-md-2 d-flex align-items-center">
+          <div style="font-size:13px">折扣<b>由后端下单接口计算</b>，前端展示只是预估；<b>实付以后端返回的金额为准</b>。</div>
+        </div>
+      </div>
+      <div class="ok"><b>游客下单也能判首单</b>：PC 站未登录时没有 userId，新增 <code>countByPhoneAndStatusIn</code> 按手机号判定；既无用户也无手机号则不打折（安全默认）。</div>
+    </div>
+  </div>
+
+  <!-- 状态 -->
+  <div class="card">
+    <div class="sec">当前状态</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="ok" style="margin-top:0"><b>已完成并校验</b><br>
+            · 后端 <code>SiteOrderController.createOrder</code> 首单折扣 + 回传 <code>pay_total</code><br>
+            · <code>OrderRepository.countByPhoneAndStatusIn</code><br>
+            · PC <code>index.html</code> / <code>checkout.html</code> 改动（本地副本 <code>_pc_site/</code>）<br>
+            · 类清单 site-api 140→141，<b>LOST 0</b>；javap 确认新方法与 5 参构造器在 jar<br>
+            · 本地 jar sha256 <code>c26d1f84…</code>；编译锁已释放；commit <code>f3af960</code> + 记账 <code>8dc813a</code>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="warn" style="margin-top:0"><b>等你确认才动</b><br>
+            · <b>部署 mod-site-api</b>（PC 下单折扣靠它）<br>
+            · <b>上传 PC 站两个静态文件</b>到 <code>/www/wwwroot/lenscabin.com/</code>（改了即时生效，无预览环境）<br>
+            · 功能默认<b>停用</b>，部署后需到营销中心开启并设到期时间<br>
+            · 部署会触发自动建表 + 加列
+          </div>
+        </div>
+      </div>
+      <div class="dang"><b>PC 站源码归属提醒</b>：<code>/www/wwwroot/lenscabin.com</code> 是<b>独立 git 仓库</b>（无远端），不在 lenscabin-platform 里，本地也没有克隆。我已把改动副本放在 <code>_pc_site/</code>，确认后上传并在生产 git 提交。已立<b>规矩 70</b>：涉及首页/结算/下单/支付的需求，必须逐条核对小程序与 PC 站两端。</div>
+    </div>
+  </div>
+</div>
+</body></html>
