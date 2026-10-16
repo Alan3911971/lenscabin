@@ -607,3 +607,17 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
   ② 涉及 fission/知遇会员等多会话可能协作的页面，**动手前**先 `git log --oneline -5 -- <文件>` 看最近是谁改的（如 fission 落地页归属 Hermes@5b11e2e），避免无感知覆盖他人成果；页面归属在共享记忆/规矩里标注。
   ③ 改完**立即** `git commit -- <明确路径>`（规矩 62），多会话并发下不提交 = 等于白干、且会被覆盖。
   ④ 落地页真实内容以 git HEAD + 工作区文件为准，对话摘要/工作记忆不能替代文件事实。
+
+
+
+66. **部署前必须 源码 vs 生产 jar diff 验证（2026-10-16 红线级）**：源码改了 != jar 进了 != 生产跑了。本项目 mod-merchant 是 fat jar，本地 working tree 加了新 Service/Controller 不 mvn package 就推上生产，会让生产在跑老 jar——新接口/新依赖在生产 jar 里完全不存在，运行期 NoClassDefFoundError 或「看起来 A 走了实际 A 是空实现」，用户体感「全部是旧的」。本次 fission 就是这个病的标准样本：WechatTransferService.java、FissionTransferNotifyController.java 从未 mvn package 进 jar，而生产 jar 完全无这两个 .class；前端 fission 一直 WAIT_USER_CONFIRM 不是微信不回调，而是后端转账逻辑类根本没在生产里。
+ 一、**三步必做（缺一不可）**：
+    1. **sha256 对账**：本地 target/<module>-1.0.0-SNAPSHOT.jar 和 /opt/lenscabin/<module>.jar 跑同一条 sha256。生产 jar 是从前者 copy 改名来的，必须一致；不一致 = 没刷新。
+    2. **javap -p <class> 校验关键方法**：拿 BOOT-INF/classes/<...>.class 出来 javap -p，对照工作区源码看路由 /withdraw/...、/merchant/api/ai/publish-task/... 等关键 endpoint 是否在 bytecode 里。**没有 = jar 没编进去**，跑也会 404。
+    3. **unzip -p <jar> BOOT-INF/classes/templates/.../<html> | grep '<关键字>' 校验前端**：btnRetryAllFailed、pubTaskFailCount、新 tab 锚点等 HTML 改动必须真的落进 jar 里的 templates/。
+ 二、**强制自检脚本（落地 Hermes 的 scripts/pre-deploy-verify.sh）**：拉本地 jar sha256 + SSH 5366 拉生产 jar sha256 + javap 关键 Controller/Service + unzip -p 校验 HTML 关键字，缺一不可执行。
+ 三、**git commit != mvn package**：规矩 62 要求「改完立即 commit」，但**commit 没编译也不等于上线可用**——commit 让别人能动你的代码，mvn package 让生产能跑你的代码，**两件事分开做、都得做**。部署前 diff 验证是最后一道关。
+ 四、**单测不能取代 jar 字节校验**：本地 mvn test 通过 != fat jar 打出里有这个类（编译期类路径 vs 打包期嵌套包路径经常出现阴影）。verify_export.sh 那种 HTTP 200 看页面 != 该页面里有新按钮。
+ 五、**违规后果**：见 踩坑日志.md 「商家转账闭环 '以为已上线、实际从未接通'」段；亦见共享记忆中 fission 教训。
+ 六、**脚本执行时机**：Hermes 启动部署流水线之前必须跑过，codex-d1 自检本地 jar 字节时也要跑（针对本地 jar）。不通过 = 阻塞部署，**不允许「我等会再补」**。
+ 七、**5件套同步**：commit 前看 git status 是不是要追加的都在 staged 区；commit -m 模板固定 docs(memory): YYYY-MM-DD HH:MM <一句话>。

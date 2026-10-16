@@ -1754,3 +1754,21 @@ bind_at / remark / unbind_at / last_active_at / account_key
 
 - `LC-FULL-CYCLE-1016` = 「LensCabin 后台 5 tab 完整闭环自检 8 项全通过」
 
+
+
+---
+
+## 规矩 66 — 部署前必须源码 vs 生产 jar diff 验证（2026-10-16）
+
+**红线级**。源码改了 ≠ jar 进了 ≠ 生产跑了。
+
+**故障模式**：本地 working tree 加新 Service/Controller、不 mvn package 即部署，生产 jar 完全没有新类；运行期 NoClassDefFoundError，用户体感「全部是旧的」。
+
+**样本**：2026-10-16 fission 转账，源码写完 WechatTransferService、FissionTransferNotifyController 但未 mvn package 进 jar。
+
+**三条铁规**：
+1. sha256 对账（本地 vs 生产）
+2. javap -p 关键 Controller
+3. unzip -p HTML 关键字
+
+**触发**：每次 mvn package 之后、scp 上传之前。
