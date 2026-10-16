@@ -665,3 +665,7 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
        - 门店后台手动开单类功能，**默认应用优惠但要给操作员可取消的开关**（用户明确要求），不要硬打折。
        - 交付报告里必须逐端写明改了哪个文件，不许只说「功能已完成」。
     ④ **顺序建议**：先改配置/后台（数据源）→ 再改后端接口 → 最后改小程序与 PC 站前端；两端前端都要实测，不能只验一端。
+72. **★ 查域名落点必须读完整 server 块，禁止 grep 采样下结论（2026-10-17 用户点名「妈的胡说八道」）**：判定「某个域名是什么服务」时，必须把该 `server {}` 的**全部 location 读完**（直接 `grep -nE "location|proxy_pass" <域名>.conf` 看全量，或 `nginx -T` 定位后 `sed -n` 读到块尾），**不许用 `grep -A25` / `-B` 取片段就定性**。
+    - **本次事故**：`sj.lenscabin.com.conf` 前 120 行全是 `/novnc*/`、`/websockify*`、`/ws/<port>` 子路径（远程桌面），真正的 `location / { proxy_pass http://127.0.0.1:8090 }` 在第 151 行。我只采到前 25 行，就写进共享记忆「sj.lenscabin.com 是 noVNC 远程桌面、不是商家后台」，与规矩文档既有事实相反，被用户当场骂。
+    - **正确事实**：**`https://sj.lenscabin.com/merchant/login` 是 SaaS 后台分配给商家/门店的正式登录地址**（8090，标题「商家登录 - LensCabin」，账号 sjdz 可登录）。novnc 只是挂在同一域名下的子路径，二者并存。
+    - **通用规律**：一个域名下子路径 location（novnc、ws、uploads、well-known）与 `location /` 可以完全不相关，**看到子路径 ≠ 域名本体是这个服务**；判定前必须找到 `location /` 的 proxy_pass 或 root。
