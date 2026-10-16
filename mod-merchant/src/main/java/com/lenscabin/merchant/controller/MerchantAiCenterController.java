@@ -995,20 +995,28 @@ public class MerchantAiCenterController {
         List<Map<String, Object>> list = new ArrayList<>();
         try {
             List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, channel_name, channel_url, distribute_type, status " +
-                "FROM lc_distribute ORDER BY created_at DESC LIMIT 50");
+                "SELECT id, platform, account_name, account_id, status, bind_status, last_sync_at " +
+                "FROM lc_platform_account WHERE store_id=1 ORDER BY id DESC LIMIT 50");
             for (Map<String, Object> row : rows) {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", row.get("id"));
-                m.put("platform", String.valueOf(row.get("distribute_type")));
-                m.put("name", row.get("channel_name"));
-                m.put("url", row.get("channel_url"));
+                m.put("platform", String.valueOf(row.get("platform")));
+                m.put("name", row.get("account_name"));
+                m.put("channel", String.valueOf(row.get("platform")));
+                m.put("accountId", row.get("account_id"));
                 m.put("status", row.get("status"));
+                m.put("bindStatus", row.get("bind_status"));
+                m.put("lastSyncAt", ft(row.get("last_sync_at")));
                 list.add(m);
             }
         } catch (Exception ignore) {}
         r.put("list", list);
         r.put("count", list.size());
+        Map<String, Object> kpi = new LinkedHashMap<>();
+        kpi.put("totalAccounts", list.size());
+        long activeCount = list.stream().filter(x -> "ACTIVE".equals(String.valueOf(x.get("status")))).count();
+        kpi.put("activeCount", activeCount);
+        r.put("kpi", kpi);
         return r;
     }
 
@@ -1017,35 +1025,63 @@ public class MerchantAiCenterController {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("ok", true);
         List<Map<String, Object>> list = new ArrayList<>();
-        String[][] mock = {
-            {"\u5fae\u4fe1\u516c\u4f17\u53f7", "FRIENDS", "ACTIVE", "320", "1500"},
-            {"\u670b\u53cb\u5708\u5e7f\u544a", "MOMENTS", "ACTIVE", "510", "2380"},
-            {"\u5c0f\u7ea2\u4e66\u79cd\u8349", "XHS", "PAUSED", "120", "680"},
-            {"\u6296\u97f3 DOU+", "DOUYIN", "ACTIVE", "820", "4200"},
-            {"\u89c6\u9891\u53f7\u63a8\u5e7f", "WXSHIJI", "DRAFT", "0", "0"},
-            {"\u77e5\u4e4e\u4fe1\u606f\u6d41", "ZHIHU", "ACTIVE", "210", "1180"}
-        };
-        for (int i = 0; i < mock.length; i++) {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", i + 1);
-            m.put("name", mock[i][0]);
-            m.put("channel", mock[i][1]);
-            m.put("status", mock[i][2]);
-            m.put("clicks", Integer.parseInt(mock[i][3]));
-            m.put("spend", Integer.parseInt(mock[i][4]));
-            list.add(m);
+        Map<String, long[]> agg = new LinkedHashMap<>();
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT platform, status, COUNT(*) AS cnt FROM lc_ai_publish_task GROUP BY platform, status ORDER BY platform");
+            for (Map<String, Object> row : rows) {
+                String platform = String.valueOf(row.get("platform"));
+                String status = String.valueOf(row.get("status"));
+                long cnt = ((Number) row.get("cnt")).longValue();
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("platform", platform);
+                m.put("platformZh", zhPlatform(platform));
+                m.put("status", status);
+                m.put("count", cnt);
+                list.add(m);
+                agg.computeIfAbsent(platform, k -> new long[2])[0] += cnt;
+                if ("PUBLISHED".equals(status) || "SUCCESS".equals(status)) {
+                    agg.get(platform)[1] += cnt;
+                }
+            }
+        } catch (Exception ignore) {}
+        List<Map<String, Object>> kpiList = new ArrayList<>();
+        long totalPlans = 0, totalPublished = 0;
+        for (Map.Entry<String, long[]> e : agg.entrySet()) {
+            Map<String, Object> km = new LinkedHashMap<>();
+            km.put("platform", e.getKey());
+            km.put("platformZh", zhPlatform(e.getKey()));
+            km.put("totalPlans", e.getValue()[0]);
+            km.put("published", e.getValue()[1]);
+            kpiList.add(km);
+            totalPlans += e.getValue()[0];
+            totalPublished += e.getValue()[1];
         }
         Map<String, Object> kpi = new LinkedHashMap<>();
-        kpi.put("totalPlans", list.size());
-        int activeCount = (int) list.stream().filter(m -> "ACTIVE".equals(m.get("status"))).count();
-        kpi.put("activeCount", activeCount);
-        int totalSpend = list.stream().mapToInt(m -> (int) m.get("spend")).sum();
-        kpi.put("totalSpend", totalSpend);
-        int totalClicks = list.stream().mapToInt(m -> (int) m.get("clicks")).sum();
-        kpi.put("totalClicks", totalClicks);
+        kpi.put("totalPlans", totalPlans);
+        kpi.put("totalPublished", totalPublished);
+        kpi.put("completionRate", totalPlans > 0 ? Math.round(totalPublished * 1000.0 / totalPlans) / 10.0 : 0);
+        kpi.put("byPlatform", kpiList);
         r.put("list", list);
         r.put("kpi", kpi);
         return r;
+    }
+
+    private static String zhPlatform(String p) {
+        if (p == null) return "";
+        switch (p) {
+            case "WECHAT_FRIENDS": return "\u5fae\u4fe1\u597d\u53cb";
+            case "WECHAT_MOMENTS":  return "\u670b\u53cb\u5708";
+            case "WECHAT_OA":       return "\u516c\u4f17\u53f7";
+            case "DOUYIN":          return "\u6296\u97f3";
+            case "XHS":             return "\u5c0f\u7ea2\u4e66";
+            case "KUAISHOU":        return "\u5feb\u624b";
+            case "BILIBILI":        return "B\u7ad9";
+            case "ZHIHU":           return "\u77e5\u4e4e";
+            case "WEIBO":           return "\u5fae\u535a";
+            case "BAIDU":           return "\u767e\u5ea6";
+            default:                return p;
+        }
     }
 
     @GetMapping("/automation/tasks")
