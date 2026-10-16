@@ -21,6 +21,9 @@ Page({
     teams: [],
     rewards: [],
     withdraws: [],
+    directList: [],      // 直推成员（从 teams 中过滤 levelName 含「直推」）
+    detail: '',          // 当前展开的迷你卡明细：groups / bonus / dividend
+    detailTitle: '',
     loading: true,
     joined: false,
     // 试戴推广码
@@ -215,6 +218,36 @@ Page({
   },
 
   // 申请提现（新版商家转账 transfer-bills；≥2000元微信强制要求收款人真实姓名）
+  // 点击迷你卡：展开/收起对应明细（再点一次或点「收起」关闭）
+  toggleDetail(e) {
+    var key = e.currentTarget.dataset.key || '';
+    if (!key || this.data.detail === key) {
+      this.setData({ detail: '', detailTitle: '' });
+      return;
+    }
+    var titles = {
+      groups: '成团进度 · 团队明细',
+      bonus: '累计收益 · 奖励明细',
+      dividend: '直推分红 · 直推明细'
+    };
+    var patch = { detail: key, detailTitle: titles[key] || '' };
+    if (key === 'dividend') {
+      var teams = this.data.teams || [];
+      patch.directList = teams.filter(function(t) {
+        return (t.levelName || '').indexOf('直推') >= 0;
+      });
+    }
+    this.setData(patch);
+  },
+
+  // 提现手续费 1.3%：从申请金额中扣除，实际到账 = 申请额 × 98.7%
+  calcWithdraw(amount) {
+    var amt = Number(amount) || 0;
+    var fee = Math.round(amt * 0.013 * 100) / 100;
+    var actual = Math.round((amt - fee) * 100) / 100;
+    return { amount: amt, fee: fee, actual: actual };
+  },
+
   applyWithdraw() {
     var that = this;
     var member = this.data.member;
@@ -224,10 +257,11 @@ Page({
       wx.showToast({ title: '余额满100元可提现', icon: 'none' });
       return;
     }
+    var calc = this.calcWithdraw(balance);
     // 微信规则：转账金额 ≥2000 元必填收款人真实姓名，先采集
     if (balance >= 2000) {
       wx.showModal({
-        title: '填写收款人姓名',
+        title: '提现 ¥' + calc.actual.toFixed(2) + '（手续费1.3%）',
         editable: true,
         placeholderText: '请输入收款人真实姓名',
         confirmText: '提交',
@@ -246,7 +280,10 @@ Page({
     }
     wx.showModal({
       title: '申请提现',
-      content: '可提现余额：¥' + balance + '\n确认申请提现？（将转至微信零钱）',
+      content: '申请金额：¥' + calc.amount.toFixed(2)
+        + '\n手续费 1.3%：-¥' + calc.fee.toFixed(2)
+        + '\n实际到账：¥' + calc.actual.toFixed(2)
+        + '\n（扣除手续费后转至微信零钱）',
       success: function(res) {
         if (res.confirm) that.submitWithdraw('', balance);
       }
@@ -278,7 +315,7 @@ Page({
             that.loadAll();
             that.confirmReceive(d.withdrawId);
           } else {
-            wx.showToast({ title: '提现申请已提交', icon: 'success' });
+            wx.showToast({ title: '已提交，到账 ¥' + that.calcWithdraw(amount).actual.toFixed(2), icon: 'success' });
             that.loadAll();
           }
         } else {
