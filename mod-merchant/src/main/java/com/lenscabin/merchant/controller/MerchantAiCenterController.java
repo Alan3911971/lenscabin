@@ -995,18 +995,22 @@ public class MerchantAiCenterController {
         List<Map<String, Object>> list = new ArrayList<>();
         try {
             List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, platform, account_name, account_id, status, bind_status, last_sync_at " +
+                "SELECT id, platform, platform_name, account_name, status, today_publish_count, daily_limit, bind_at, last_active_at " +
                 "FROM lc_platform_account WHERE store_id=1 ORDER BY id DESC LIMIT 50");
             for (Map<String, Object> row : rows) {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", row.get("id"));
                 m.put("platform", String.valueOf(row.get("platform")));
+                m.put("platformZh", zhPlatform(String.valueOf(row.get("platform"))));
+                m.put("platformName", row.get("platform_name"));
                 m.put("name", row.get("account_name"));
                 m.put("channel", String.valueOf(row.get("platform")));
-                m.put("accountId", row.get("account_id"));
                 m.put("status", row.get("status"));
-                m.put("bindStatus", row.get("bind_status"));
-                m.put("lastSyncAt", ft(row.get("last_sync_at")));
+                m.put("bindStatus", row.get("bind_at") == null ? "UNBOUND" : "BOUND");
+                m.put("bindAt", ft(row.get("bind_at")));
+                m.put("lastActiveAt", ft(row.get("last_active_at")));
+                m.put("todayPublishCount", row.get("today_publish_count"));
+                m.put("dailyLimit", row.get("daily_limit"));
                 list.add(m);
             }
         } catch (Exception ignore) {}
@@ -1016,6 +1020,8 @@ public class MerchantAiCenterController {
         kpi.put("totalAccounts", list.size());
         long activeCount = list.stream().filter(x -> "ACTIVE".equals(String.valueOf(x.get("status")))).count();
         kpi.put("activeCount", activeCount);
+        long boundCount = list.stream().filter(x -> "BOUND".equals(String.valueOf(x.get("bindStatus")))).count();
+        kpi.put("boundCount", boundCount);
         r.put("kpi", kpi);
         return r;
     }
