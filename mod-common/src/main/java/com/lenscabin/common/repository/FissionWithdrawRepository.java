@@ -6,4 +6,5 @@ public interface FissionWithdrawRepository extends JpaRepository<FissionWithdraw
     List<FissionWithdraw> findByUserIdOrderByCreatedAtDesc(Long userId);
     List<FissionWithdraw> findByStoreIdOrderByCreatedAtDesc(Long storeId);
     List<FissionWithdraw> findByStatusOrderByCreatedAtDesc(String status);
+    FissionWithdraw findByOutBillNo(String outBillNo);
 }

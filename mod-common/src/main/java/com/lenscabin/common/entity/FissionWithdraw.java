@@ -17,4 +17,14 @@ public class FissionWithdraw {
     @Column(length=500) private String auditRemark;
     private LocalDateTime paidAt;
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    // ===== 新版「商家转账」(transfer-bills 用户确认收款模式) 闭环字段 =====
+    /** WAIT_USER_CONFIRM 时微信返回，前端 JSAPI 拉起确认收款页使用 */
+    @Column(columnDefinition = "TEXT") private String packageInfo;
+    /** 收款人真实姓名（仅记录，敏感字段已用平台证书加密上送微信，此处不存明文密文） */
+    @Column(length = 64) private String realName;
+    /** 商户转账单号（out_bill_no），回调据此幂等更新 */
+    @Column(length = 64) private String outBillNo;
+    /** 微信转账单号（transfer_bill_no） */
+    @Column(length = 64) private String transferBillNo;
 }

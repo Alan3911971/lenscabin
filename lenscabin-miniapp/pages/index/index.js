@@ -337,6 +337,11 @@ Page({
     wx.switchTab({ url: '/pages/products/products' });
   },
 
+  // 跳转知遇会员页
+  goZhiyu() {
+    wx.navigateTo({ url: '/pages/fission/fission' });
+  },
+
   // 跳转到分类商品
   goCategory(e) {
     var id = e.currentTarget.dataset.id;

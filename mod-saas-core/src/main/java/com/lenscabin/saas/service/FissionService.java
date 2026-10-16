@@ -1,6 +1,8 @@
 package com.lenscabin.saas.service;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -15,6 +17,8 @@ import java.util.stream.Collectors;
  */
 @Service
 public class FissionService {
+    private static final Logger log = LoggerFactory.getLogger(FissionService.class);
+
     private final FissionPlanRepository planRepo;
     private final FissionMemberRepository memberRepo;
     private final FissionRelationRepository relRepo;
@@ -24,6 +28,7 @@ public class FissionService {
     private final FissionVerifyCodeRepository verifyCodeRepo;
     private final FissionPlanProductRepository planProductRepo;
     private final UserRepository userRepo;
+    private final WechatTransferService wechatTransferService;
 
     public FissionService(FissionPlanRepository planRepo,
                           FissionMemberRepository memberRepo,
@@ -33,7 +38,8 @@ public class FissionService {
                           FissionWithdrawRepository withdrawRepo,
                           FissionVerifyCodeRepository verifyCodeRepo,
                           FissionPlanProductRepository planProductRepo,
-                          UserRepository userRepo) {
+                          UserRepository userRepo,
+                          WechatTransferService wechatTransferService) {
         this.planRepo = planRepo;
         this.memberRepo = memberRepo;
         this.relRepo = relRepo;
@@ -43,6 +49,7 @@ public class FissionService {
         this.verifyCodeRepo = verifyCodeRepo;
         this.planProductRepo = planProductRepo;
         this.userRepo = userRepo;
+        this.wechatTransferService = wechatTransferService;
     }
 
     /* ==================== 1. 297入会 ==================== */
@@ -344,9 +351,9 @@ public class FissionService {
 
     /* ==================== 6. 提现 ==================== */
 
-    /** 申请提现 */
+    /** 申请提现（新版「商家转账」transfer-bills 用户确认收款模式） */
     @Transactional
-    public FissionWithdraw applyWithdraw(Long userId, Long storeId, Long planId, BigDecimal amount, String payMethod, String payAccount) {
+    public FissionWithdraw applyWithdraw(Long userId, Long storeId, Long planId, BigDecimal amount, String payMethod, String payAccount, String realName) {
         FissionPlan plan = planRepo.findById(planId).orElseThrow(() -> new RuntimeException("活动不存在"));
         FissionMember member = memberRepo.findByUserIdAndPlanId(userId, planId).orElseThrow(() -> new RuntimeException("您不是知遇会员"));
 
@@ -358,6 +365,36 @@ public class FissionService {
             throw new RuntimeException("余额不足");
         }
 
+        // 微信 transfer-bills 规则：金额 ≥2000 元必填收款人真实姓名
+        int amountCents = amount.multiply(new BigDecimal("100")).intValue();
+        if (amountCents >= 200000 && (realName == null || realName.trim().isEmpty())) {
+            throw new RuntimeException("提现金额 ≥2000 元，请填写收款人真实姓名");
+        }
+
+        // 取收款人小程序 openid（商家转账发到小程序零钱，必须用 mini_openid）
+        User user = userRepo.findById(userId).orElseThrow(() -> new RuntimeException("用户不存在"));
+        String openid = user.getMiniOpenid();
+        if (openid == null || openid.isEmpty()) openid = user.getOpenid();
+        if (openid == null || openid.isEmpty()) {
+            throw new RuntimeException("未获取到用户 openid，无法发起转账");
+        }
+
+        // 生成商户单号（唯一）
+        String outBillNo = "FW" + storeId + userId + System.currentTimeMillis();
+
+        // 调微信发起商家转账（用户确认收款模式）
+        WechatTransferService.TransferResult tr;
+        try {
+            tr = wechatTransferService.transferToBalance(
+                    openid, outBillNo, amountCents,
+                    null,
+                    "知遇会员佣金提现", realName);
+        } catch (Exception e) {
+            // 发起失败：不扣余额，直接抛出，前端提示
+            throw new RuntimeException("发起转账失败：" + e.getMessage());
+        }
+
+        // 发起成功：扣减余额并落库（WAIT_USER_CONFIRM 时余额暂扣，确认到账/取消时再处置）
         member.setBalance(member.getBalance().subtract(amount));
         memberRepo.save(member);
 
@@ -366,10 +403,52 @@ public class FissionService {
         w.setStoreId(storeId);
         w.setPlanId(planId);
         w.setAmount(amount);
-        w.setStatus("PENDING");
+        w.setStatus(tr.state != null ? tr.state : "ACCEPTED");
         w.setPayMethod(payMethod == null ? "WECHAT" : payMethod);
         w.setPayAccount(payAccount);
+        w.setRealName(realName);
+        w.setOutBillNo(tr.outBillNo);
+        w.setTransferBillNo(tr.transferBillNo);
+        w.setPackageInfo(tr.packageInfo);
         return withdrawRepo.save(w);
+    }
+
+    /** 取单条提现记录（确认收款闭环用） */
+    public FissionWithdraw getWithdrawById(Long withdrawId) {
+        return withdrawRepo.findById(withdrawId).orElse(null);
+    }
+
+    /**
+     * 微信商家转账结果回调处理（由 FissionTransferNotifyController 调用，按 out_bill_no 幂等更新）
+     * state 取值：ACCEPTED / PROCESSING / WAIT_USER_CONFIRM / SUCCESS / FAIL / CANCELLED
+     */
+    @Transactional
+    public void handleTransferNotify(Map<String, String> notify) {
+        if (notify == null) return;
+        String outBillNo = notify.get("outBillNo");
+        String state = notify.get("state");
+        if (outBillNo == null || outBillNo.isEmpty()) return;
+        FissionWithdraw w = withdrawRepo.findByOutBillNo(outBillNo);
+        if (w == null) {
+            log.warn("转账回调：未找到 out_bill_no={} 对应的提现记录", outBillNo);
+            return;
+        }
+        if ("SUCCESS".equals(state)) {
+            w.setStatus("PAID");
+            w.setPaidAt(LocalDateTime.now());
+        } else if ("FAIL".equals(state) || "CANCELLED".equals(state)) {
+            // 转账失败/用户取消：退回余额
+            w.setStatus("CANCELLED");
+            FissionMember m = memberRepo.findByUserIdAndPlanId(w.getUserId(), w.getPlanId()).orElse(null);
+            if (m != null) {
+                m.setBalance(m.getBalance().add(w.getAmount()));
+                memberRepo.save(m);
+            }
+        } else {
+            // ACCEPTED / PROCESSING / WAIT_USER_CONFIRM 等中间态：原样记录
+            w.setStatus(state);
+        }
+        withdrawRepo.save(w);
     }
 
     /** 提现审核：通过 */

@@ -601,3 +601,9 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
 62. **开发完成立即 git 提交，绝不等用户确认上线（2026-10-16 血泪，红线级）**：规矩12 里的「用户确认」确认的是**要不要上线部署**，不是**要不要提交代码**。本项目多会话并发，`codex-d1` 一轮能提交 12+ 次改同一个文件——10-15 完成的组织架构改造（`ORG_TEAMS` 等）因为只出预览没提交，10-16 被覆盖得干干净净，`git log --all -S "ORG_TEAMS"` = **0 条**，全历史无痕迹，等于白干。硬要求：① 改完代码**立刻** `git commit`，不等确认；② 提交时用 `git commit -- <明确路径>` 限定文件，别用 `git add -A`（暂存区常混进别人的临时文件）；③ 要回退用 `git revert`，不要 `git reset --hard`（会连带别人的提交）；④ 上线部署仍需用户当次口头授权（规矩1、27 不变）。
 63. **编译失败先分清责任归属再动手（2026-10-16）**：出现"我没改的文件报编译错"时，用 `git stash push -u <我改的文件>` → 重跑编译 → `git stash pop`，跑一遍就知道是不是自己引入的，别凭感觉猜也别直接改别人的代码。本次 `ContentPipeline.java` 叠了两个 `@Column`（`@Column` 注解不可重复，`retry_count` 被 `scheduled_at` 顶掉）导致 `mod-common` 整模块编译失败，实为 `1e08306` 带入，与本次改动无关 —— 但既然已发现且生产两列都存在，顺手修掉是对的。**另**：`@Column`/`@Table` 这类注解重复是编译级事故，静默时则是数据映射事故（字段读错列），写实体后必须 `SHOW COLUMNS` 对一遍生产表。
 64. **新增同类文件前先找最像的照抄位置（2026-10-16）**：本项目模块归属反直觉——草稿类 Entity/Repository 全在 `mod-ai-agent/src/main/java/com/lenscabin/ai/{entity,repository}/`，**不在** `mod-common/common/`。放错模块编译期表现为"找不到符号"，且 `DraftService` 用的是 `com.lenscabin.ai.repository.*` 通配 import，排查时容易误以为是 import 缺失。动笔前先 `find . -name "*Draft*.java" -not -path "*/target/*"` 找一个最像的照抄。同理，新增 Controller 前先查基类是否已有同类可用实现（`DraftWriter` 看着像落库工具，实际只有 `logDraftCreated/logDraftFailed` 两个日志方法，不写库）。
+
+65. **小程序「入口」与「落地页」分开管理；多会话共享页面改动前先查 git 归属、改完立即 commit 锁定（2026-10-16）**：
+  ① 首页横幅、我的页卡片/九宫格图标、tabBar 等是**入口**，只控制「从哪点进去、跳到哪」；`pages/fission/fission`、`pages/scan-tryon` 等是**落地页**，承载真实内容。改入口≠改落地页，用户说「点进去的页面变了」要先 `git log <落地页文件>` + `git status` 查清归属，别把别的会话/历史提交的改动误认成自己这轮改的。
+  ② 涉及 fission/知遇会员等多会话可能协作的页面，**动手前**先 `git log --oneline -5 -- <文件>` 看最近是谁改的（如 fission 落地页归属 Hermes@5b11e2e），避免无感知覆盖他人成果；页面归属在共享记忆/规矩里标注。
+  ③ 改完**立即** `git commit -- <明确路径>`（规矩 62），多会话并发下不提交 = 等于白干、且会被覆盖。
+  ④ 落地页真实内容以 git HEAD + 工作区文件为准，对话摘要/工作记忆不能替代文件事实。

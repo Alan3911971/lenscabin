@@ -1,6 +1,19 @@
 // pages/fission/fission.js — 297知遇会员（裂变）
 var app = getApp();
 
+// 微信商家转账(transfer-bills) state → 中文展示
+var STATUS_TEXT = {
+  WAIT_USER_CONFIRM: '待确认收款',
+  ACCEPTED: '转账受理中',
+  PROCESSING: '转账处理中',
+  SUCCESS: '已到账',
+  PAID: '已到账',
+  FAIL: '转账失败',
+  CANCELLED: '已取消',
+  PENDING: '待审核',
+  REJECTED: '已驳回'
+};
+
 Page({
   data: {
     plan: null,
@@ -94,7 +107,11 @@ Page({
       header: this.authHeader(),
       success: function(res) {
         var d = res.data || {};
-        that.setData({ withdraws: d.withdraws || [], loading: false });
+        var list = d.withdraws || [];
+        for (var i = 0; i < list.length; i++) {
+          list[i].statusName = STATUS_TEXT[list[i].status] || list[i].status || '处理中';
+        }
+        that.setData({ withdraws: list, loading: false });
       },
       fail: function() { that.setData({ loading: false }); }
     });
@@ -102,6 +119,11 @@ Page({
 
   // ===== 试戴推广码 =====
   noop() {},
+
+  // 跳独立推广码页（L4 黑金完整版：转发/保存/复制链接）
+  goZhiyuPromo() {
+    wx.navigateTo({ url: '/pages/zhiyu-promo/zhiyu-promo' });
+  },
 
   openPromo() {
     this.setData({ showPromo: true });
@@ -192,7 +214,7 @@ Page({
     });
   },
 
-  // 申请提现
+  // 申请提现（新版商家转账 transfer-bills；≥2000元微信强制要求收款人真实姓名）
   applyWithdraw() {
     var that = this;
     var member = this.data.member;
@@ -202,30 +224,114 @@ Page({
       wx.showToast({ title: '余额满100元可提现', icon: 'none' });
       return;
     }
+    // 微信规则：转账金额 ≥2000 元必填收款人真实姓名，先采集
+    if (balance >= 2000) {
+      wx.showModal({
+        title: '填写收款人姓名',
+        editable: true,
+        placeholderText: '请输入收款人真实姓名',
+        confirmText: '提交',
+        success: function(res) {
+          if (res.confirm) {
+            var name = (res.content || '').trim();
+            if (!name) {
+              wx.showToast({ title: '≥2000元须填姓名', icon: 'none' });
+              return;
+            }
+            that.submitWithdraw(name, balance);
+          }
+        }
+      });
+      return;
+    }
     wx.showModal({
       title: '申请提现',
       content: '可提现余额：¥' + balance + '\n确认申请提现？（将转至微信零钱）',
       success: function(res) {
-        if (res.confirm) {
-          wx.request({
-            url: app.globalData.apiBase + '/fission/withdraw',
-            method: 'POST',
-            header: that.authHeader(),
-            data: { planId: that.data.plan ? that.data.plan.id : 1, storeId: app.globalData.storeId || 1, amount: balance, payMethod: 'WECHAT' },
-            success: function(r) {
-              var d = r.data || {};
-              if (d.success) {
-                wx.showToast({ title: '提现申请已提交', icon: 'success' });
-                that.loadAll();
-              } else {
-                wx.showToast({ title: (d.error || '提现失败'), icon: 'none' });
-              }
-            },
-            fail: function() { wx.showToast({ title: '网络异常', icon: 'none' }); }
-          });
-        }
+        if (res.confirm) that.submitWithdraw('', balance);
       }
     });
+  },
+
+  // 提交提现申请
+  submitWithdraw(realName, amount) {
+    var that = this;
+    wx.showLoading({ title: '提交中...', mask: true });
+    wx.request({
+      url: app.globalData.apiBase + '/fission/withdraw',
+      method: 'POST',
+      header: that.authHeader(),
+      data: {
+        planId: that.data.plan ? that.data.plan.id : 1,
+        storeId: app.globalData.storeId || 1,
+        amount: amount,
+        payMethod: 'WECHAT',
+        realName: realName
+      },
+      success: function(r) {
+        wx.hideLoading();
+        var d = r.data || {};
+        if (d.success) {
+          if (d.needConfirm) {
+            // WAIT_USER_CONFIRM：需用户在微信内确认收款
+            wx.showToast({ title: '请在微信中确认收款', icon: 'none' });
+            that.loadAll();
+            that.confirmReceive(d.withdrawId);
+          } else {
+            wx.showToast({ title: '提现申请已提交', icon: 'success' });
+            that.loadAll();
+          }
+        } else {
+          wx.showToast({ title: (d.error || '提现失败'), icon: 'none' });
+        }
+      },
+      fail: function() {
+        wx.hideLoading();
+        wx.showToast({ title: '网络异常', icon: 'none' });
+      }
+    });
+  },
+
+  // 用户确认收款：取 package_info → JSAPI 拉起微信确认页
+  confirmReceive(withdrawId) {
+    var that = this;
+    if (!withdrawId) return;
+    wx.showLoading({ title: '准备中...', mask: true });
+    wx.request({
+      url: app.globalData.apiBase + '/fission/withdraw/' + withdrawId + '/confirm-info',
+      header: that.authHeader(),
+      success: function(res) {
+        wx.hideLoading();
+        var d = res.data || {};
+        if (!d.success || !d.packageInfo) {
+          wx.showToast({ title: d.error || '无需确认收款', icon: 'none' });
+          return;
+        }
+        wx.requestMerchantTransfer({
+          mchId: d.mchId,
+          appId: d.appId,
+          package: d.packageInfo,
+          success: function() {
+            // success 仅代表确认页已拉起，实际到账以微信回调为准
+            wx.showToast({ title: '请在微信中完成确认', icon: 'none' });
+            setTimeout(function() { that.loadAll(); }, 2500);
+          },
+          fail: function() {
+            wx.showToast({ title: '拉起确认失败', icon: 'none' });
+          }
+        });
+      },
+      fail: function() {
+        wx.hideLoading();
+        wx.showToast({ title: '网络异常', icon: 'none' });
+      }
+    });
+  },
+
+  // 提现记录里的「确认收款」按钮
+  confirmReceiveFromList(e) {
+    var id = e.currentTarget.dataset.id;
+    this.confirmReceive(id);
   },
 
   onShareAppMessage() {

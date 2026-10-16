@@ -407,6 +407,10 @@ Page({
     wx.navigateTo({ url: '/pages/member/member' });
   },
   goFission() {
+    if (!this.data.loggedIn) {
+      wx.navigateTo({ url: '/pages/login/login' });
+      return;
+    }
     wx.navigateTo({ url: '/pages/fission/fission' });
   },
   goHelp() {

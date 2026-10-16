@@ -25,6 +25,26 @@ App({
   onLaunch() {
     var that = this;
 
+    // 隐私授权处理：当调用隐私接口（chooseAvatar / getPhoneNumber 等）时，
+    // 微信会拦截并回调此函数。弹窗让用户确认后调用 resolve 继续；拒绝则不调用。
+    // 注意：这仅在后台《隐私保护指引》已声明对应 scope 且客户端已加载到协议时才会触发。
+    if (wx.onNeedPrivacyAuthorize) {
+      wx.onNeedPrivacyAuthorize(function (resolve, eventInfo) {
+        wx.showModal({
+          title: '隐私授权提示',
+          content: '在使用该功能前，需要您同意《小程序用户隐私保护指引》',
+          confirmText: '同意并继续',
+          cancelText: '暂不使用',
+          success: function (res) {
+            if (res.confirm) {
+              resolve({ event: 'agree' });
+            }
+            // 拒绝时不调用 resolve，隐私接口会自动 fail，不影响已登录态
+          }
+        });
+      });
+    }
+
     // 获取系统信息
     try {
       that.globalData.systemInfo = wx.getSystemInfoSync();
