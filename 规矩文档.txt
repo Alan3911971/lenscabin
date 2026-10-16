@@ -638,3 +638,11 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     ① 启动 mvn 后如需改代码：**先等编译结束**，改完**重新编译**，并以重编产物做后续校验与部署。
     ② 校验（类清单/javap/模板）必须基于**最后一次**编译产物，不能基于中途那次。
     ③ 长编译期间不要并行改同一个模块的 java/templates，避免"我以为编进去了其实没有"。
+
+70. **★ 任何「优惠/改价/金额」类需求，必须同时确认三条链路：小程序、PC 站、门店后台（2026-10-17 用户点名漏 PC）**：本项目**不是**一套前端，改了小程序不等于改了网站。
+    ① **小程序**：`POST /api/v1/orders/create` → `ApiOrderController.create`；微信收款取 `SpectacleOrder.totalAmount`（规矩 68），折后必须写 `totalAmount`。
+    ② **PC 站（lenscabin.com）**：`POST /api/v1/public/orders` → **`SiteOrderController.createOrder`**（完全不同的类！）；且 PC 是**纯静态站点**，页面在 `/www/wwwroot/lenscabin.com`，nginx `location /` 直接 root，只有 `/api/`、`/merchant/` 反代 Java。
+    ③ **★ PC 支付金额 = 前端传值**：`SiteOrderController.wechatJsapiPay` 的 `totalFee = data.get("total")`，**不查订单**。所以 PC 端改价必须让前端传折后金额（现已由下单响应 `pay_total` 回传，前端用它发起支付），否则「订单折后、微信收原价」。
+    ④ 首单/会员类判定：有 `userId` 用 `countByUserIdAndStatusIn`，无则用 `countByPhoneAndStatusIn`（PC 游客下单常见）。
+    ⑤ **PC 站源码不在 lenscabin-platform 仓库**：`/www/wwwroot/lenscabin.com` 是独立 git 仓库（master、无 remote），本地 `_archived_templates/mod-site-frontend/` 只是归档快照**不能当基线**。改法：拉副本到 `_pc_site/` → 改 → 出预览 → 用户确认 → 上传生产 + 生产 git 提交。
+    ⑥ 交付前自查：需求里出现「首页/结算/下单/支付/公告」等词，先问一句「小程序和 PC 站是不是都要」，并在报告里逐条列出两端分别改了什么。
