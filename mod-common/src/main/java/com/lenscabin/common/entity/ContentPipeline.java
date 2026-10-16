@@ -110,6 +110,9 @@ public class ContentPipeline {
 
     /** 失败重跑次数（每次步骤执行失败 +1，步骤成功后清零） */
     @Column(name = "retry_count")
+    @Column(name = "scheduled_at")
+    private LocalDateTime scheduledAt;
+
     private Integer retryCount = 0;
 
     /** 最近一次失败原因（步骤号 + 摘要，最长500） */

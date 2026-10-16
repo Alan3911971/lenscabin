@@ -996,4 +996,21 @@ public class ContentPipelineService {
             default: return null;
         }
     }
+
+    /**
+     * 定时发布扫描器专用：取数据 + 直接走 finalApprove（与人工最终审核同链路）。
+     * 与 finalApprove(taskId) 区别：本方法只针对 publish_status=PUBLISH_READY + scheduled_at 已经到点的任务，
+     * 会重新检查该任务的状态处于 COMPLETED，缺失则报错（防止重复触发与不一致）。
+     */
+    public ContentPipeline publishScheduledTask(String taskId) {
+        ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
+                .orElseThrow(() -> new RuntimeException("定时发布任务不存在: " + taskId));
+        if (!"PUBLISH_READY".equals(pipeline.getPublishStatus())) {
+            throw new RuntimeException("任务不在 PUBLISH_READY 状态，当前=" + pipeline.getPublishStatus());
+        }
+        if (!"COMPLETED".equals(pipeline.getStatus())) {
+            throw new RuntimeException("流水线尚未 COMPLETED，当前=" + pipeline.getStatus());
+        }
+        return finalApprove(taskId);
+    }
 }
