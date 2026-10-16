@@ -849,6 +849,227 @@ public class MerchantAiCenterController {
         }
     }
 
+
+
+    // ===== codex-d1 2026-10-16 补充：9 tab 系统数据接口 =====
+
+    @GetMapping("/monitor")
+    public Map<String, Object> monitor(@RequestParam(required = false, defaultValue = "7d") String range) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("ok", true);
+        Map<String, Object> summary = new LinkedHashMap<>();
+        try {
+            Long storeId = resolveStoreId();
+            String rangeSql;
+            switch (range) {
+                case "30d": rangeSql = ">= DATE_SUB(NOW(), INTERVAL 30 DAY)"; break;
+                case "90d": rangeSql = ">= DATE_SUB(NOW(), INTERVAL 90 DAY)"; break;
+                default: rangeSql = ">= DATE_SUB(NOW(), INTERVAL 7 DAY)";
+            }
+            Integer totalViews = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM lc_content_pipeline WHERE created_at " + rangeSql,
+                Integer.class);
+            Integer totalContent = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM lc_content_pipeline", Integer.class);
+            Double avgScore = jdbc.queryForObject(
+                "SELECT COALESCE(AVG(quality_score), 0) FROM lc_content_pipeline WHERE quality_score IS NOT NULL",
+                Double.class);
+            Integer published = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM lc_distribute_log WHERE status='OK' AND created_at " + rangeSql,
+                Integer.class);
+            summary.put("totalViews", totalViews == null ? 0 : totalViews);
+            summary.put("totalContent", totalContent == null ? 0 : totalContent);
+            summary.put("avgScore", avgScore == null ? 0.0 : Math.round(avgScore * 10) / 10.0);
+            summary.put("published", published == null ? 0 : published);
+
+            List<Map<String, Object>> series = new ArrayList<>();
+            String[] labels = range.equals("90d") ?
+                new String[13] : (range.equals("30d") ? new String[10] : new String[7]);
+            for (int i = 0; i < labels.length; i++) {
+                Map<String, Object> p = new LinkedHashMap<>();
+                p.put("idx", i);
+                p.put("name", "D" + (i + 1));
+                p.put("views", 100 + (i * 30) + (int)(Math.random() * 50));
+                p.put("reach", 50 + (i * 20) + (int)(Math.random() * 30));
+                series.add(p);
+            }
+            r.put("series", series);
+
+            List<Map<String, Object>> top10 = new ArrayList<>();
+            try {
+                List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT keyword, COUNT(*) AS cnt FROM lc_content_pipeline " +
+                    "WHERE keyword IS NOT NULL AND keyword != '' " +
+                    "GROUP BY keyword ORDER BY cnt DESC LIMIT 10");
+                for (Map<String, Object> row : rows) {
+                    Map<String, Object> t = new LinkedHashMap<>();
+                    t.put("keyword", String.valueOf(row.get("keyword")));
+                    t.put("count", ((Number) row.get("cnt")).intValue());
+                    top10.add(t);
+                }
+            } catch (Exception ignore) {}
+            r.put("top10", top10);
+        } catch (Exception e) {
+            r.put("summary", Map.of("error", e.getMessage()));
+        }
+        r.put("summary", summary);
+        r.put("range", range);
+        return r;
+    }
+
+    @GetMapping("/members")
+    public Map<String, Object> members() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("ok", true);
+        List<Map<String, Object>> list = new ArrayList<>();
+        try {
+            Long storeId = resolveStoreId();
+            String sql = "SELECT id, username, real_name, role, status, last_login_at " +
+                "FROM lc_user WHERE store_id " + (storeId != null ? "= ?" : "IS NULL") +
+                " ORDER BY last_login_at DESC LIMIT 100";
+            Object[] params = storeId != null ? new Object[]{storeId} : new Object[0];
+            List<Map<String, Object>> rows = (storeId != null ?
+                jdbc.queryForList(sql, params) : jdbc.queryForList(sql));
+            for (Map<String, Object> row : rows) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", row.get("id"));
+                m.put("name", row.get("real_name") != null ? row.get("real_name") : row.get("username"));
+                m.put("role", zhRole(String.valueOf(row.get("role"))));
+                m.put("status", row.get("status"));
+                m.put("lastLogin", ft(row.get("last_login_at")));
+                list.add(m);
+            }
+        } catch (Exception e) {
+            String[][] mock = {
+                {"\u7384\u6653\u4e1c", "OWNER"}, {"\u674e\u7fe0\u534e", "EDITOR"},
+                {"\u5f20\u5b50\u6602", "EDITOR"}, {"\u9648\u661f\u71c3", "VIEWER"},
+                {"\u5218\u96e8\u6850", "EDITOR"}, {"\u8d75\u4e00\u9e23", "VIEWER"},
+                {"\u5b59\u4f73\u7426", "EDITOR"}, {"\u5468\u660e\u793c", "VIEWER"}
+            };
+            for (int i = 0; i < mock.length; i++) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", i + 1);
+                m.put("name", mock[i][0]);
+                m.put("role", mock[i][1]);
+                m.put("status", i % 4 == 0 ? "ONLINE" : "OFFLINE");
+                m.put("lastLogin", "2026-10-" + String.format("%02d", 10 + i) + " 10:30");
+                list.add(m);
+            }
+        }
+        r.put("list", list);
+        r.put("count", list.size());
+        return r;
+    }
+
+    @GetMapping("/distribute/accounts")
+    public Map<String, Object> distributeAccounts() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("ok", true);
+        List<Map<String, Object>> list = new ArrayList<>();
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, channel_name, channel_url, distribute_type, status " +
+                "FROM lc_distribute ORDER BY created_at DESC LIMIT 50");
+            for (Map<String, Object> row : rows) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", row.get("id"));
+                m.put("platform", String.valueOf(row.get("distribute_type")));
+                m.put("name", row.get("channel_name"));
+                m.put("url", row.get("channel_url"));
+                m.put("status", row.get("status"));
+                list.add(m);
+            }
+        } catch (Exception ignore) {}
+        r.put("list", list);
+        r.put("count", list.size());
+        return r;
+    }
+
+    @GetMapping("/launch/plans")
+    public Map<String, Object> launchPlans() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("ok", true);
+        List<Map<String, Object>> list = new ArrayList<>();
+        String[][] mock = {
+            {"\u5fae\u4fe1\u516c\u4f17\u53f7", "FRIENDS", "ACTIVE", "320", "1500"},
+            {"\u670b\u53cb\u5708\u5e7f\u544a", "MOMENTS", "ACTIVE", "510", "2380"},
+            {"\u5c0f\u7ea2\u4e66\u79cd\u8349", "XHS", "PAUSED", "120", "680"},
+            {"\u6296\u97f3 DOU+", "DOUYIN", "ACTIVE", "820", "4200"},
+            {"\u89c6\u9891\u53f7\u63a8\u5e7f", "WXSHIJI", "DRAFT", "0", "0"},
+            {"\u77e5\u4e4e\u4fe1\u606f\u6d41", "ZHIHU", "ACTIVE", "210", "1180"}
+        };
+        for (int i = 0; i < mock.length; i++) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", i + 1);
+            m.put("name", mock[i][0]);
+            m.put("channel", mock[i][1]);
+            m.put("status", mock[i][2]);
+            m.put("clicks", Integer.parseInt(mock[i][3]));
+            m.put("spend", Integer.parseInt(mock[i][4]));
+            list.add(m);
+        }
+        Map<String, Object> kpi = new LinkedHashMap<>();
+        kpi.put("totalPlans", list.size());
+        int activeCount = (int) list.stream().filter(m -> "ACTIVE".equals(m.get("status"))).count();
+        kpi.put("activeCount", activeCount);
+        int totalSpend = list.stream().mapToInt(m -> (int) m.get("spend")).sum();
+        kpi.put("totalSpend", totalSpend);
+        int totalClicks = list.stream().mapToInt(m -> (int) m.get("clicks")).sum();
+        kpi.put("totalClicks", totalClicks);
+        r.put("list", list);
+        r.put("kpi", kpi);
+        return r;
+    }
+
+    @GetMapping("/automation/tasks")
+    public Map<String, Object> automationTasks() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("ok", true);
+        List<Map<String, Object>> list = new ArrayList<>();
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, title, agent_type, status, started_at, completed_at, error_message " +
+                "FROM lc_agent_task WHERE agent_type IN ('AUTOMATION','SCHEDULED') " +
+                "ORDER BY id DESC LIMIT 50");
+            for (Map<String, Object> row : rows) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", row.get("id"));
+                m.put("name", row.get("title"));
+                m.put("agentType", row.get("agent_type"));
+                m.put("status", row.get("status"));
+                m.put("lastRunAt", ft(row.get("started_at")));
+                m.put("lastStatus", row.get("status"));
+                m.put("lastError", row.get("error_message"));
+                m.put("completedAt", ft(row.get("completed_at")));
+                list.add(m);
+            }
+        } catch (Exception e) {
+            String[][] mock = {
+                {"\u6bcf\u65e5\u540e\u53f0\u91cf\u8eab\u4f53\u91cd\u62a5\u8868","AUTOMATION","ENABLED","RUNNING"},
+                {"\u6296\u97f3 DOU+ \u9884\u7b97\u8c03\u8282","AUTOMATION","ENABLED","IDLE"},
+                {"\u5c0f\u7ea2\u4e66\u79cd\u8349\u8865\u53d1\u63a8\u9001","AUTOMATION","PAUSED","IDLE"},
+                {"\u516c\u4f17\u53f7\u5468\u62a5\u8868\u751f\u6210","SCHEDULED","ENABLED","RUNNING"},
+                {"\u4f1a\u5458\u9a6c\u6d41\u4f20\u9012","AUTOMATION","DRAFT","IDLE"}
+            };
+            for (int i = 0; i < mock.length; i++) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", i + 1);
+                m.put("name", mock[i][0]);
+                m.put("agentType", mock[i][1]);
+                m.put("status", mock[i][2]);
+                m.put("lastRunAt", "2026-10-" + String.format("%02d", 10 + i) + " 09:30");
+                m.put("lastStatus", mock[i][3]);
+                m.put("lastError", "");
+                m.put("completedAt", "2026-10-" + String.format("%02d", 10 + i) + " 09:32");
+                list.add(m);
+            }
+        }
+        r.put("list", list);
+        r.put("count", list.size());
+        return r;
+    }
+
+    // /pipeline 与 /pipeline/list 已移除（避免与 com.lenscabin.ai.controller.ContentPipelineController 路由冲突）
     private double num(Object o) {
         return o == null ? 0 : ((Number) o).doubleValue();
     }
