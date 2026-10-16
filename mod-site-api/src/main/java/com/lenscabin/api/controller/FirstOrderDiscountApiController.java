@@ -33,11 +33,15 @@ public class FirstOrderDiscountApiController {
 
     /**
      * @param storeId 门店
-     * @param userId  可选：传了才计算该用户是否首单（结算页据此展示折扣行，真正打折仍在下单接口后端计算）
+     * @param userId  可选：传了按用户 id 判首单（小程序端登录用户）
+     * @param phone   可选：userId 为空时按手机号判首单（PC 网站端 —— PC 站 localStorage 的
+     *                lenscabin_user 只有 nickname/phone、<b>没有 id</b>，只能按手机号判；
+     *                与 SiteOrderController.createOrder 的下单判首单口径保持一致）
      */
     @GetMapping("/config")
     public ResponseEntity<Map<String, Object>> config(@RequestParam(defaultValue = "1") Long storeId,
-                                                      @RequestParam(required = false) Long userId) {
+                                                      @RequestParam(required = false) Long userId,
+                                                      @RequestParam(required = false) String phone) {
         Map<String, Object> r = new HashMap<>();
         FirstOrderDiscount c = repo.findFirstByStoreId(storeId).orElse(null);
 
@@ -54,15 +58,18 @@ public class FirstOrderDiscountApiController {
         r.put("discountRate", c != null && c.getDiscountRate() != null ? c.getDiscountRate() : new BigDecimal("0.80"));
         r.put("endTime", c != null && c.getEndTime() != null ? c.getEndTime().toString() : null);
 
-        // 是否首单：该用户无已支付订单（PAID/SHIPPED/DELIVERED/COMPLETED）
+        // 是否首单：无已支付订单（PAID/SHIPPED/DELIVERED/COMPLETED）
+        // 优先按 userId；PC 网站端没有 userId，改按手机号判（与下单接口口径一致）
         boolean isFirst = false;
-        if (userId != null) {
-            try {
-                isFirst = orderRepo.countByUserIdAndStatusIn(userId,
-                        java.util.List.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED")) == 0;
-            } catch (Exception e) {
-                isFirst = false;
+        try {
+            java.util.List<String> paidStatuses = java.util.List.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED");
+            if (userId != null) {
+                isFirst = orderRepo.countByUserIdAndStatusIn(userId, paidStatuses) == 0;
+            } else if (phone != null && !phone.trim().isEmpty()) {
+                isFirst = orderRepo.countByPhoneAndStatusIn(phone.trim(), paidStatuses) == 0;
             }
+        } catch (Exception e) {
+            isFirst = false;
         }
         r.put("isFirst", isFirst);
         return ResponseEntity.ok(r);
