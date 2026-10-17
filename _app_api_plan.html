@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>店员端 App 接真实接口 · 详细方案（待确认）</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#fff; --ink:#1a1d21; --sub:#5b6470; --line:#e3e7ec;
+  --red:#c62828; --green:#2e7d32; --amber:#ef6c00; --blue:#1565c0; --grey:#8a929c; --purple:#6a1b9a;
+}
+*{box-sizing:border-box}
+body{margin:0;overflow-x:hidden;background:var(--bg);color:var(--ink);
+  font:15px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:28px 20px 80px;overflow-x:hidden}
+h1{font-size:26px;margin:0 0 6px}
+h2{font-size:19px;margin:38px 0 12px;padding-left:11px;border-left:4px solid var(--blue)}
+h3{font-size:16px;margin:20px 0 8px;color:var(--sub)}
+h4{font-size:14px;margin:14px 0 6px;color:var(--ink)}
+.meta{color:var(--sub);font-size:13px;margin-bottom:22px}
+.card{background:var(--card);overflow-x:auto;border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px;table-layout:auto}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;
+  word-break:break-word;overflow-wrap:anywhere}
+td code{white-space:normal;word-break:break-all}
+th{background:#eef1f5;font-weight:600;white-space:nowrap}
+td code{background:#f2f4f7;padding:1px 4px;border-radius:4px;font-size:11.5px}
+code{font-family:Consolas,"Courier New",monospace}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.t-reuse{background:#e8f5e9;color:var(--green)}
+.t-new{background:#fff3e0;color:var(--amber)}
+.t-page{background:#ffebee;color:var(--red)}
+.t-ui{background:#eceff1;color:var(--grey)}
+.t-must{background:#f3e5f5;color:var(--purple)}
+.alert{border-left:4px solid var(--red);background:#fff5f5;padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+.alert.ok{border-color:var(--green);background:#f4faf4}
+.alert.warn{border-color:var(--amber);background:#fff9f0}
+.alert.info{border-color:var(--blue);background:#f2f7fd}
+.alert b{display:block;margin-bottom:4px}
+ul,ol{margin:6px 0 6px 22px;padding:0}
+li{margin:4px 0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13.5px}
+.kv dt{color:var(--sub);white-space:nowrap}
+.kv dd{margin:0;font-weight:500}
+.mono{font-family:Consolas,"Courier New",monospace;font-size:11.5px;word-break:break-all}
+pre{background:#1e2430;color:#d6dde8;border-radius:8px;padding:12px 14px;overflow-x:auto;
+  font:12.5px/1.6 Consolas,"Courier New",monospace;margin:8px 0}
+pre .c{color:#7e8a9c}
+pre .k{color:#7cc5ff}
+pre .s{color:#a5e075}
+.foot{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);color:var(--sub);font-size:12.5px}
+.phase{border:1px solid var(--line);border-radius:9px;margin-bottom:12px;overflow:hidden}
+.phase-h{background:#eef1f5;padding:10px 16px;font-weight:700;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.phase-b{padding:14px 16px}
+.no{background:var(--red);color:#fff;border-radius:50%;width:24px;height:24px;
+  display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>店员端 App 接真实接口 · 详细方案</h1>
+<div class="meta">
+  状态：<b style="color:var(--amber)">待你确认，尚未动代码</b> ·
+  事实基线：生产库实查 + mod-merchant 340 个路由 / 99 个 JSON 接口源码扫描 + 六屏设计稿假数据提取<br>
+  目标：把六屏设计稿的静态假数据全部换成门店后台真实数据，同时**不破坏**已有后台功能
+</div>
+
+<div class="alert info">
+  <b>一句话结论</b>
+  门店后台 99 个 JSON 接口里，<b>店员 App 需要的核心数据（订单列表 / 试戴记录 / 顾客 / 加工台 / 退款）几乎全是页面式路由，没有 JSON 版</b>。
+  所以这次工作量的大头不是"前端对接"，而是<b>先补 6~8 个 App 专用只读 JSON 接口</b>。
+  已有可复用的接口有 9 个（含今天刚上线的 3 个）。
+</div>
+
+<!-- ================= 1 ================= -->
+<h2>一、接口盘点结论</h2>
+
+<div class="card">
+<h3 style="margin-top:0">A. 可直接复用（9 个，已上线）</h3>
+<table>
+<tr><th style="width:56px">类型</th><th style="width:300px">路由</th><th style="width:80px">方法</th><th>返回 / 用途</th></tr>
+<tr><td><span class="tag t-reuse">复用</span></td><td><code>/merchant/guide-orders/search-frames</code></td><td>GET</td><td>镜架搜索（name/brand/材质/颜色/尺码/售价/库存）</td></tr>
+<tr><td><span class="tag t-reuse">复用</span></td><td><code>/merchant/guide-orders/search-lenses</code></td><td>GET</td><td>镜片搜索（含折射率/功能/售价/成本）</td></tr>
+<tr><td><span class="tag t-reuse">复用</span></td><td><code>/merchant/guide-orders/search-member</code></td><td>GET</td><td>按手机号/姓名查会员</td></tr>
+<tr><td><span class="tag t-reuse">复用</span></td><td><code>/merchant/guide-orders/tryon-unassigned-count</code></td><td>GET</td><td>未归属试戴记录数（今天上线）</td></tr>
+<tr><td><span class="tag t-reuse">复用</span></td><td><code>/merchant/guide-orders/claim-tryon</code></td><td>POST</td><td>认领/分配试戴记录（今天上线，双模式 CLAIM/ASSIGN）</td></tr>
+<tr><td><span class="tag t-reuse">复用</span></td><td><code>/merchant/processing/update-status</code></td><td>POST</td><td>加工状态 + 加工人 + 工费（今天上线）</td></tr>
+<tr><td><span class="tag t-reuse">复用</span></td><td><code>/merchant/products/search-json</code></td><td>GET</td><td>商品搜索（通用，含 need_processing 判定）</td></tr>
+<tr><td><span class="tag t-reuse">复用</span></td><td><code>/merchant/products/save</code></td><td>POST</td><td>商品保存（现场建档）</td></tr>
+<tr><td><span class="tag t-reuse">复用</span></td><td><code>/merchant/erp/print/{orderId}</code></td><td>GET</td><td>订单小票打印</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">B. 必须新建（App 专用只读 JSON 接口）</h3>
+<table>
+<tr><th style="width:26px">#</th><th style="width:300px">建议路由</th><th style="width:80px">方法</th><th>返回结构（字段 → 表.列）</th></tr>
+<tr><td>1</td><td><code>/merchant/api/app/todo</code></td><td>GET</td><td>
+  四个分组计数 + 卡片列表<br>
+  <span class="mono">pendingDelivery[]</span> → <code>lc_spectacle_order</code> where status=<b>PENDING_DELIVERY</b><br>
+  <span class="mono">readyPickup[]</span> → processing_status=<b>READY</b><br>
+  <span class="mono">pendingProcess[]</span> → processing_status=<b>PENDING</b><br>
+  <span class="mono">refundReview[]</span> → <code>lc_store_refund</code> where status=<b>SUBMITTED</b>（JOIN spectacle_order）</td></tr>
+<tr><td>2</td><td><code>/merchant/api/app/orders</code></td><td>GET</td><td>
+  订单列表（分页 + 状态筛选 + 关键词）<br>
+  <span class="mono">id/orderNo/consumerName/consumerPhone/totalAmount/actualPayAmount/status/processingStatus/
+  deliveryMode/expressCompany/expressNo/pickupMethod/urgent/createdAt/tryonRecordId/leftSph…</span><br>
+  → <code>lc_spectacle_order</code></td></tr>
+<tr><td>3</td><td><code>/merchant/api/app/tryon-records</code></td><td>GET</td><td>
+  试戴记录列表（含未归属在前）<br>
+  <span class="mono">id/customerId/frameName/resultImage/snapshotUrl/source/deviceSn/durationSec/createdAt/guideId/guideName/unassigned</span><br>
+  → <code>lc_tryon_record</code> + JOIN <code>lc_guide_profile</code> 取导购名</td></tr>
+<tr><td>4</td><td><code>/merchant/api/app/customers</code></td><td>GET</td><td>
+  顾客详情（含历次订单 + 处方）<br>
+  <span class="mono">member{id,name,phone,memberLevel,points,lastVisitAt,tags,channel,tryonCount,orderCount,totalSales}</span>
+  <span class="mono">orders[]</span> → 该会员的历史订单（含左右眼 sph/cyl/axis/pd）<br>
+  <span class="mono">prescriptions[]</span> → 从订单平铺列聚合，<b>没有的就不返回</b></td></tr>
+<tr><td>5</td><td><code>/merchant/api/app/processing</code></td><td>GET</td><td>
+  加工台队列（按加工状态分组 + 加工人 + 工费 + 外包）<br>
+  → <code>lc_spectacle_order</code> 的 processing_* + 新增 6 列</td></tr>
+<tr><td>6</td><td><code>/merchant/api/app/refunds</code></td><td>GET</td><td>
+  售后列表 + 详情（关联订单必须用 SpectacleOrderRepository）<br>
+  → <code>lc_store_refund</code> + <code>lc_spectacle_order</code></td></tr>
+<tr><td>7</td><td><code>/merchant/api/app/staff</code></td><td>GET</td><td>
+  门店员工 + 导购档案（店长分配业绩时要用）<br>
+  → <code>lc_store_staff</code> + <code>lc_guide_profile</code></td></tr>
+<tr><td>8</td><td><code>/merchant/api/app/my</code></td><td>GET</td><td>
+  我的：身份 + 权限 + 业绩<br>
+  <span class="mono">profile/permissions{canChangePrice,canOperateDevice,canViewInventory}/perf{monthOrders,monthSales,avgTicket,tryonCount,tryonConv}</span><br>
+  → <code>lc_store_staff</code> + <code>lc_guide_profile</code> + 订单聚合</td></tr>
+</table>
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">C. 页面式路由（App 不能直接用，但可参考其查询逻辑）</h3>
+<table>
+<tr><th style="width:300px">路由</th><th style="width:80px">方法</th><th>为什么不直接用</th></tr>
+<tr><td><code>/merchant/orders</code></td><td>GET</td><td>返回 Thymeleaf HTML 页面，数据在 model 里，前端拿不到结构化 JSON</td></tr>
+<tr><td><code>/merchant/processing</code></td><td>GET</td><td>同上</td></tr>
+<tr><td><code>/merchant/guide-orders</code></td><td>GET</td><td>同上</td></tr>
+<tr><td><code>/merchant/refunds</code></td><td>GET</td><td>同上</td></tr>
+<tr><td><code>/merchant/stores/{id}/customers</code></td><td>GET</td><td>同上</td></tr>
+</table>
+<p style="font-size:13px;color:var(--sub);margin:8px 0 0">
+<b>为什么不加拦截器把页面路由转成 JSON？</b> 页面路由带 flash 消息、分页参数、Thymeleaf 模板名，
+强行复用会让 App 端拿到 HTML 片段。宁可新建 8 个干净的 JSON 接口，也不在页面路由上打补丁。</p>
+</div>
+
+<!-- ================= 2 ================= -->
+<h2>二、逐屏 UI 区块 × 数据源 × 改动落点</h2>
+
+<!-- 屏1 -->
+<div class="card">
+<h3 style="margin-top:0">屏 1 · 待办（<code>_design_app_ops.html</code> 屏1）</h3>
+<table>
+<tr><th style="width:150px">UI 区块</th><th style="width:190px">现在显示（假数据）</th><th style="width:210px">改成</th><th style="width:130px">数据源</th><th>接口</th></tr>
+<tr><td>顶部四色计数</td><td>待发货 — / 待取镜 3 / 待加工 56 / 退费待审 7</td><td>实时 COUNT</td><td>同上四表</td><td><code>GET /api/app/todo</code></td></tr>
+<tr><td>待发货卡</td><td>空态卡（PENDING_DELIVERY 实为 0 单）</td><td>有单才显示卡</td><td><code>lc_spectacle_order</code></td><td>同上</td></tr>
+<tr><td>待取镜卡</td><td>张伟 / ¥990 / 制作完成今天 09:20</td><td>真实单 + <b>相对时间</b>（不是硬编码"今天 09:20"）</td><td>processing_status=READY</td><td>同上</td></tr>
+<tr><td>待加工卡</td><td>李芳 / ¥680 / 处方待确认</td><td>真实单 + 处方是否为空</td><td>processing_status=PENDING</td><td>同上</td></tr>
+<tr><td>退费待审卡</td><td>赵先生 / 镜片更换 / 退货退款</td><td>真实售后单</td><td><code>lc_store_refund</code> status=SUBMITTED</td><td>同上</td></tr>
+<tr><td>等待时长</td><td>硬编码"1 天 3 小时"</td><td><b>now - createdAt 实时算</b></td><td>created_at</td><td>同上</td></tr>
+</table>
+</div>
+
+<!-- 屏2 -->
+<div class="card">
+<h3 style="margin-top:0">屏 2 · 发货（ops 屏2）</h3>
+<table>
+<tr><th style="width:150px">UI 区块</th><th style="width:190px">现在显示</th><th style="width:210px">改成</th><th>接口</th></tr>
+<tr><td>订单头部</td><td>刘敏 / ¥998 / 杭州地址</td><td>真实单（按 PENDING_DELIVERY 取）</td><td><code>GET /api/app/orders?status=PENDING_DELIVERY</code></td></tr>
+<tr><td>地址</td><td>硬编码杭州地址</td><td><code>receiver_address/receiver_name/receiver_phone</code>，空则显「顾客未留地址」</td><td>同上</td></tr>
+<tr><td>处方行</td><td>-2.75/-0.50/175（有值时）/ 处方未录入（无值时）</td><td>同上，<b>空值一律显「—」</b></td><td>同上</td></tr>
+<tr><td>扫码拣货</td><td>硬编码 2 个 SKU（FR-1042 / LN-2077）</td><td>真实订单明细 <code>lc_order_item</code>（frame_name/lens_name/quantity）</td><td>需在接口 2 里带 items[]</td></tr>
+<tr><td>快递公司</td><td>8 家固定（顺丰/京东/中通/圆通/申通/韵达/极兔/EMS）</td><td>保持 8 家（后台同款），<b>但要有一张真实快递公司字典表</b>，不能硬编码在 App 里</td><td>新增 <code>lc_store_config</code> key=<code>express_companies</code></td></tr>
+<tr><td>确认发货</td><td>toast 假提示</td><td>真调发货接口，落 express_company/express_no + status</td><td>需新建 <code>POST /api/app/ship</code>（见下）</td></tr>
+</table>
+<div class="alert warn" style="margin-bottom:0">
+  <b>发货接口缺失</b>
+  现有 <code>POST /merchant/orders/ship/{id}</code> 是页面式表单接口（<code>@RequestParam</code> + redirect），
+  App 调它能落库但会拿到 302 跳转，语义不干净。
+  <b>建议新建 <code>POST /merchant/api/app/ship</code></b>，内部复用同一 service，返回 JSON。
+</div>
+</div>
+
+<!-- 屏3 -->
+<div class="card">
+<h3 style="margin-top:0">屏 3 · 售后（ops 屏3）</h3>
+<table>
+<tr><th style="width:150px">UI 区块</th><th style="width:190px">现在显示</th><th style="width:210px">改成</th><th>接口</th></tr>
+<tr><td>售后单信息</td><td>SH20261017001 / 赵先生 / 镜片更换</td><td>真实售后单（<b>after_sale_type 用 6 个真实枚举</b>）</td><td><code>GET /api/app/refunds</code></td></tr>
+<tr><td>关联订单</td><td>#A20261015088</td><td><b>用 SpectacleOrderRepository 查</b>（历史 P0 就是这里错用 lc_order）</td><td>同上</td></tr>
+<tr><td>售后类型选择</td><td>6 枚举（已改）</td><td>保持，<b>提交时写 after_sale_type</b></td><td>需新建 <code>POST /api/app/refund/audit</code></td></tr>
+<tr><td>处理方向</td><td>3 项（已改）</td><td>提交时写 refund_type</td><td>同上</td></tr>
+<tr><td>确认退款</td><td>toast 假提示</td><td>真调审核接口，落 status=APPROVED/COMPLETED + 退款金额</td><td>同上</td></tr>
+</table>
+</div>
+
+<!-- 屏4 -->
+<div class="card">
+<h3 style="margin-top:0">屏 4 · 加工台（<code>_design_app_proc3.html</code>）</h3>
+<table>
+<tr><th style="width:150px">UI 区块</th><th style="width:190px">现在显示</th><th style="width:210px">改成</th><th>接口</th></tr>
+<tr><td>顶部汇总</td><td>加工中 4 / 师傅在岗 3 / 外包中 0</td><td>真实 COUNT</td><td><code>GET /api/app/processing</code></td></tr>
+<tr><td>加工卡</td><td>刘敏 / #A2026101712 / 李师傅 / ¥15/副</td><td>真实单 + 真实加工人/工费（<b>今天加的列</b>）</td><td>同上</td></tr>
+<tr><td>排队时长</td><td>硬编码"已排队 1 天 3 小时"</td><td>now - createdAt</td><td>同上</td></tr>
+<tr><td>分配/换人</td><td>toast 假提示</td><td>真调 update-status 传 processorStaffId</td><td><code>POST /merchant/processing/update-status</code>（已有）</td></tr>
+<tr><td>工位屏参数</td><td>磨边机编号/中心厚/边缘厚 全硬编码</td><td><b>库里没有这些字段</b> → 要么加列，要么界面上标「本机记录」不落库</td><td><b>需你决策</b>（见第五节）</td></tr>
+<tr><td>外包</td><td>自由文本 + 演示工厂拦截</td><td>提交时写 outsourced/outsourced_to/outsource_cost/outsource_reason</td><td>需新建 <code>POST /api/app/outsource</code></td></tr>
+</table>
+</div>
+
+<!-- 屏5 -->
+<div class="card">
+<h3 style="margin-top:0">屏 5 · 记录/顾客（<code>_design_app_rec.html</code>）</h3>
+<table>
+<tr><th style="width:150px">UI 区块</th><th style="width:190px">现在显示</th><th style="width:210px">改成</th><th>接口</th></tr>
+<tr><td>试戴记录卡</td><td>张伟 / 15:42 / 时长 4分12秒</td><td>真实记录 + <b>相对时间</b></td><td><code>GET /api/app/tryon-records</code></td></tr>
+<tr><td>待归属卡</td><td>wx_7gm4t64nrsat12 / 156****6297</td><td>真实未归属记录（<b>guide_id IS NULL</b>）</td><td>同上</td></tr>
+<tr><td>认领按钮</td><td>toast 假提示</td><td>真调 claim-tryon（已有）</td><td><code>POST /guide-orders/claim-tryon</code></td></tr>
+<tr><td>用这次记录开单</td><td>toast 假提示</td><td>带 tryonRecordId 进开单页</td><td>同上 + 开单 save 传参</td></tr>
+<tr><td>顾客详情</td><td>张伟 / 老客 3 单 / 试戴 12 次 / PD —</td><td>真实会员 + 真实聚合</td><td><code>GET /api/app/customers/{memberId}</code></td></tr>
+<tr><td>历次处方</td><td>空态卡「暂无处方记录」</td><td>保持空态逻辑，<b>有值才显示</b></td><td>同上</td></tr>
+<tr><td>我的-试戴转化</td><td>— 暂不可算</td><td>有 guide_id 后可算</td><td><code>GET /api/app/my</code></td></tr>
+</table>
+</div>
+
+<!-- 屏6 -->
+<div class="card">
+<h3 style="margin-top:0">屏 6 · 开单（<code>_design_app_manual.html</code> / <code>chat2</code> / <code>dual</code>）</h3>
+<table>
+<tr><th style="width:150px">UI 区块</th><th style="width:190px">现在显示</th><th style="width:210px">改成</th><th>接口</th></tr>
+<tr><td>商品表格</td><td>DEMO 数组（醋酸板材深棕方框 ¥380…）</td><td>真实商品 + <b>need_processing 决定是否进加工</b></td><td><code>/guide-orders/search-frames</code>、<code>search-lenses</code></td></tr>
+<tr><td>套餐</td><td>已改：置灰「本店暂未配置套餐」</td><td>保持（表 0 条）</td><td>—</td></tr>
+<tr><td>优惠券</td><td>已改：置灰「暂无可用券」</td><td>保持（唯一一张是 DRAFT）</td><td>—</td></tr>
+<tr><td>整体折扣/实收倒推</td><td>算法已照抄后台</td><td>保持</td><td>—</td></tr>
+<tr><td>首单优惠</td><td>开关默认开</td><td>接 <code>lc_first_order_discount</code> 实际配置</td><td>需在 save 接口里算（后端已算，App 只传 applyFirstOrder）</td></tr>
+<tr><td>提交开单</td><td>toast 假提示</td><td>真调 <code>/guide-orders/save</code>（已有，页面式）→ 建议加 JSON 版</td><td>需新建 <code>POST /api/app/orders</code></td></tr>
+<tr><td>AI 合并卡</td><td>静态卡（张伟 / 处方 / 商品 / ¥918）</td><td>接 AI 草稿表 <code>ai_sales_agent_order_draft</code></td><td>需新建 <code>GET /api/app/draft/{id}</code> + 确认开单</td></tr>
+<tr><td>收款码</td><td>静态占位</td><td>调 <code>/merchant/ai/pay/native</code>（已有，今天改过 AGENT）</td><td>复用</td></tr>
+</table>
+</div>
+
+<!-- ================= 3 ================= -->
+<h2>三、新建接口清单（12 个）与落点文件</h2>
+<table>
+<tr><th style="width:26px">#</th><th style="width:300px">接口</th><th style="width:80px">方法</th><th style="width:260px">落点文件</th><th>说明</th></tr>
+<tr><td>1</td><td><code>/api/app/todo</code></td><td>GET</td><td rowspan="8"><code>mod-merchant/.../controller/<br>MerchantAppApiController.java</code>（新建）</td><td>待办聚合（4 组计数 + 卡片）</td></tr>
+<tr><td>2</td><td><code>/api/app/orders</code></td><td>GET</td><td>订单列表（含 items 明细）</td></tr>
+<tr><td>3</td><td><code>/api/app/orders</code></td><td>POST</td><td>App 开单（JSON 版，内部复用 GuideOrderController 的算价逻辑）</td></tr>
+<tr><td>4</td><td><code>/api/app/tryon-records</code></td><td>GET</td><td>试戴记录列表</td></tr>
+<tr><td>5</td><td><code>/api/app/customers/{id}</code></td><td>GET</td><td>顾客详情（含历史订单与处方）</td></tr>
+<tr><td>6</td><td><code>/api/app/processing</code></td><td>GET</td><td>加工台队列</td></tr>
+<tr><td>7</td><td><code>/api/app/processing/assign</code></td><td>POST</td><td>分配加工人/工费（代理 update-status）</td></tr>
+<tr><td>8</td><td><code>/api/app/outsource</code></td><td>POST</td><td>标记外包（写 4 个外包字段）</td></tr>
+<tr><td>9</td><td><code>/api/app/ship</code></td><td>POST</td><td>发货（express_company/no + status）</td></tr>
+<tr><td>10</td><td><code>/api/app/refunds</code></td><td>GET</td><td>售后列表</td></tr>
+<tr><td>11</td><td><code>/api/app/refund/audit</code></td><td>POST</td><td>售后审核（after_sale_type/refund_type/refund_amount/status）</td></tr>
+<tr><td>12</td><td><code>/api/app/my</code>、<code>/api/app/staff</code>、<code>/api/app/draft/{id}</code></td><td>GET</td><td>我的 / 员工 / AI 草稿</td></tr>
+</table>
+<p style="font-size:13px;color:var(--sub)">
+<b>为什么集中放一个 <code>MerchantAppApiController</code>：</b>
+12 个接口是 App 专用的一组能力，散到 6 个业务 Controller 里会让人找不到；
+但**逻辑要复用业务 Controller 的查询/算价方法**，不能复制一份。
+做法：业务 Controller 把内部逻辑抽成可复用的 service 方法，App Controller 调用它们。</p>
+
+<!-- ================= 4 ================= -->
+<h2>四、实施计划（4 阶段，每阶段可独立验收）</h2>
+
+<div class="phase">
+  <div class="phase-h"><span class="no">1</span>阶段一：只读接口（不动任何现有逻辑）
+    <span class="tag t-must">风险最低</span></div>
+  <div class="phase-b">
+    <b>做什么</b>：新建 <code>MerchantAppApiController</code>，实现 6 个只读接口
+    （todo / orders / tryon-records / customers / processing / refunds）。
+    <b>不动</b>：不改任何现有 Controller 的行为，不动任何前端设计稿。
+    <b>验收</b>：6 个接口带会话 curl 全部 200，JSON 里的条数与 DB 直查一致；
+    随机抽 3 条订单，接口返回值与后台页面显示一致。
+    <b>工作量</b>：约 400 行 Java。部署一次。
+  </div>
+</div>
+
+<div class="phase">
+  <div class="phase-h"><span class="no">2</span>阶段二：写接口（开单/发货/审核/分配/外包）</div>
+  <div class="phase-b">
+    <b>做什么</b>：实现 6 个写接口。算价逻辑**必须复用**现有
+    <code>MerchantGuideOrderController.save</code> 里的算法（整体折扣 × 单品折扣、
+    notDiscountable 不参与打折、首单优惠），<b>不重写</b>。
+    <b>关键</b>：先抽 service 再写接口，避免两份算法漂移。
+    <b>验收</b>：用同一组商品参数，App 接口算出的金额与后台页面算出的**完全相等**（差 0.01 都要查）。
+    <b>工作量</b>：约 350 行 Java + 算价逻辑抽取。部署一次。
+  </div>
+</div>
+
+<div class="phase">
+  <div class="phase-h"><span class="no">3</span>阶段三：设计稿接真数据（前端）</div>
+  <div class="phase-b">
+    <b>做什么</b>：六屏的假数据换成接口调用。这层是 H5 静态页 → 真接口，
+    <b>不动后端</b>。
+    <b>难点</b>：设计稿目前是<b>纯静态 HTML 演示</b>（多个屏并排展示），
+    接真接口要拆成<b>单屏可运行版本</b>（一个屏一个 html + 一个 js）。
+    <b>验收</b>：每屏在浏览器里用真数据渲染，控制台 0 错误，
+    <b>空数据态要显式显示「暂无」而不是空白</b>。
+    <b>工作量</b>：6 屏 × （1 html + 1 js）≈ 1200 行。部署一次。
+  </div>
+</div>
+
+<div class="phase">
+  <div class="phase-h"><span class="no">4</span>阶段四：真机联调 + 套壳准备</div>
+  <div class="phase-b">
+    <b>做什么</b>：真机（iPad/手机）跑全流程：AI 开单 → 收款 → 加工 → 发货 → 售后；
+    拍照/语音在真机上的表现；离线/弱网提示。
+    <b>验收</b>：全流程 8/8 步走通，每步有 DB 落库证据。
+    <b>工作量</b>：联调为主。
+  </div>
+</div>
+
+<!-- ================= 5 ================= -->
+<h2>五、需要你拍板的 4 件事</h2>
+<div class="card">
+<table>
+<tr><th style="width:26px">#</th><th style="width:240px">问题</th><th>我的建议 + 为什么</th></tr>
+<tr><td>1</td><td><b>阶段三的设计稿怎么处理？</b></td>
+<td>现在六屏是<b>并排展示的静态演示稿</b>（一个 HTML 里三个手机屏）。接真接口必须拆成
+「单屏可运行」。<b>建议</b>：保留现有演示稿不动（作为设计存档），
+另建 <code>_app_v2/</code> 目录放可运行版本，两者并存。
+<b>代价</b>：多一套文件要维护。</td></tr>
+<tr><td>2</td><td><b>加工台的工位参数（磨边机/中心厚/边缘厚）要不要落库？</b></td>
+<td>库里<b>没有这些字段</b>。现在是设计稿上写死的。
+<b>建议</b>：先<b>不落库</b>，界面上标「本机记录，不上传」——
+加工参数是设备本地的事，联网存反而没意义。除非你要做跨机追溯。</td></tr>
+<tr><td>3</td><td><b>快递公司 8 家要不要建成字典表？</b></td>
+<td>现在硬编码在 App 里，后台也是硬编码。
+<b>建议</b>：建 <code>lc_store_config</code> 的 <code>express_companies</code> key，
+后台可改，App 读同一份。<b>代价</b>：多一处配置要维护，但比两边各写死一份好。</td></tr>
+<tr><td>4</td><td><b>App 的登录鉴权怎么做？</b></td>
+<td>门店后台用的是 session cookie（JSESSIONID），App 是 H5，<b>可以沿用同一套 session</b>，
+但跨端 cookie 麻烦。
+<b>建议</b>：App 单独走 <b>JWT</b>，复用 <code>lc_store_staff</code> 账号体系，
+发一个 <code>/merchant/api/app/login</code> 返回 token。
+<b>代价</b>：多一套鉴权，但 H5/套壳后更稳（不受 cookie 限制）。</td></tr>
+</table>
+</div>
+
+<!-- ================= 6 ================= -->
+<h2>六、这次方案刻意不做的事</h2>
+<div class="card">
+<ul>
+<li><b>不改任何现有后台页面的行为</b> —— 阶段一二只加新接口，现有 340 个路由一行不动。</li>
+<li><b>不重写算价算法</b> —— 必须抽 service 复用，否则两份算法必然漂移。
+  （后台现在算价在 Controller 方法里，得先抽出来，这是阶段二的一个前置改造。）</li>
+<li><b>不批量回填 105 条试戴记录的归属</b> —— 那是替用户决定业绩归属。
+  走店长逐条分配（接口已支持）。</li>
+<li><b>不摆演示数据</b> —— 空表显示"未配置"，无数据显示"—"，这是上一轮定下的规矩。</li>
+<li><b>不碰小程序/PC 端</b> —— 那是顾客侧，店员 App 走 mod-merchant（8090）独立一套。</li>
+</ul>
+</div>
+
+<div class="foot">
+生成 2026-10-17 22:20 · 事实基线：生产库实查 + mod-merchant 340 路由/99 JSON 接口源码扫描 + mod-site-api 控制器扫描 + 六屏假数据提取<br>
+<b>本方案尚未动一行代码，等你确认后再开工。</b>
+</div>
+
+</div>
+</body>
+</html>
