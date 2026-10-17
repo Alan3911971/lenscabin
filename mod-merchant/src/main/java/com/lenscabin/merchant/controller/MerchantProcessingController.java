@@ -260,6 +260,9 @@ public class MerchantProcessingController {
     public String updateProcessingStatus(@RequestParam Long orderId,
                                          @RequestParam String processingStatus,
                                          @RequestParam(required = false) String processingNote,
+                                         @RequestParam(required = false) String processorName,
+                                         @RequestParam(required = false) Long processorStaffId,
+                                         @RequestParam(required = false) String processWage,
                                          RedirectAttributes redirectAttributes) {
         SpectacleOrder order = orderRepo.findById(orderId).orElse(null);
         if (order == null) {
@@ -272,6 +275,29 @@ public class MerchantProcessingController {
         order.setProcessingProgress(PROCESSING_STATUS_PROGRESS.getOrDefault(processingStatus, 0));
         order.setProcessingNode(processingStatus);
         order.setUpdatedAt(LocalDateTime.now());
+
+        // ---- 加工人 / 工费（2026-10-17 新增，配套 migration_store_process_20261017.sql）----
+        // 只在显式传了非空值时才覆盖，避免不传就把已填的加工人清空。
+        if (processorName != null && !processorName.trim().isEmpty()) {
+            String w = processorName.trim();
+            // 演示数据拦截：库里唯一那条工厂是 Demo眼镜工厂，不能当加工人/外包方存进来
+            if (w.indexOf("Demo眼镜工厂") > -1) {
+                redirectAttributes.addFlashAttribute("error", "「Demo眼镜工厂」是系统演示数据，不是真实加工方");
+                return "redirect:/merchant/processing";
+            }
+            order.setProcessorName(w);
+        }
+        if (processorStaffId != null) {
+            order.setProcessorStaffId(processorStaffId);
+        }
+        if (processWage != null && !processWage.trim().isEmpty()) {
+            try {
+                order.setProcessWage(new java.math.BigDecimal(processWage.trim()));
+            } catch (NumberFormatException nfe) {
+                redirectAttributes.addFlashAttribute("error", "工费填的不是数字：" + processWage);
+                return "redirect:/merchant/processing";
+            }
+        }
 
         // 如果加工状态变为"待取货"，自动更新订单状态为"待发货/待取货"
         if ("READY".equals(processingStatus)) {

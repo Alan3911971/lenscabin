@@ -1,6 +1,7 @@
 package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.GuideProfile;
+import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.entity.StoreStaff;
@@ -12,6 +13,7 @@ import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.OrderItem;
 import com.lenscabin.common.entity.FirstOrderDiscount;
 import com.lenscabin.common.repository.FirstOrderDiscountRepository;
+import com.lenscabin.common.repository.TryonRecordRepository;
 import com.lenscabin.common.repository.GuideProfileRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
@@ -38,6 +40,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import org.springframework.data.domain.PageRequest;
 
 /** 门店后台 — 导购订单 */
 @Controller
@@ -55,6 +58,7 @@ public class MerchantGuideOrderController {
     private final OrderRepository siteOrderRepo;
     private final OrderItemRepository siteOrderItemRepo;
     private final FirstOrderDiscountRepository firstOrderRepo;
+    private final TryonRecordRepository tryonRepo;
     private final ObjectMapper objectMapper;
 
     public MerchantGuideOrderController(SpectacleOrderRepository orderRepo,
@@ -68,6 +72,7 @@ public class MerchantGuideOrderController {
                                         OrderRepository siteOrderRepo,
                                         OrderItemRepository siteOrderItemRepo,
                                         FirstOrderDiscountRepository firstOrderRepo,
+                                        TryonRecordRepository tryonRepo,
                                         ObjectMapper objectMapper) {
         this.orderRepo = orderRepo;
         this.guideRepo = guideRepo;
@@ -80,6 +85,7 @@ public class MerchantGuideOrderController {
         this.siteOrderRepo = siteOrderRepo;
         this.siteOrderItemRepo = siteOrderItemRepo;
         this.firstOrderRepo = firstOrderRepo;
+        this.tryonRepo = tryonRepo;
         this.objectMapper = objectMapper;
     }
 
@@ -182,6 +188,7 @@ public class MerchantGuideOrderController {
                        @RequestParam(required = false) String shippingAddressPickup,
                        @RequestParam(required = false) String pickupMethod,
                        @RequestParam(required = false) String applyFirstOrder,
+                       @RequestParam(required = false) Long tryonRecordId,
                        RedirectAttributes ra) {
         Long storeId = MerchantSessionUtils.currentStoreId();
         SpectacleOrder o = new SpectacleOrder();
@@ -310,6 +317,13 @@ public class MerchantGuideOrderController {
         }
         orderRepo.save(o);
 
+        // ---- 试戴记录绑定导购（2026-10-17 新增，用户拍板「导购开单自动绑定」）----
+        // 背景：生产库 105 条 lc_tryon_record.guide_id 全是 NULL，「谁的业绩」算不出来。
+        // 两种绑定方式：
+        //   ① 显式：前端传了 tryonRecordId（「用这次试戴记录开单」按钮）→ 只绑这一条；
+        //   ② 隐式：没传 → 拿当前登录导购去认领本店最近一条未归属的试戴记录。
+        bindTryonRecord(o, storeId, guideId, tryonRecordId);
+
         // 同步创建前台订单(lc_order)，使线下订单显示在顾客"我的订单"中，类型标记为线下
         try {
             Order siteOrder = new Order();
@@ -380,6 +394,154 @@ public class MerchantGuideOrderController {
             ra.addFlashAttribute("success", "导购订单已创建：" + o.getOrderNo() + "，待收费");
         }
         return "redirect:/merchant/guide-orders";
+    }
+
+    /**
+     * 开单时把试戴记录绑到导购名下（2026-10-17 新增）。
+     *
+     * 为什么需要：生产库 105 条 lc_tryon_record.guide_id **全是 NULL**，
+     * 导致「导购试戴转化率」的分母算不出来（分子有 guide_id，分母没有）。
+     *
+     * 两条绑定路径：
+     * ① tryonRecordId != null → 前端明确带了某条记录（「用这次记录开单」），只绑这一条；
+     * ② tryonRecordId == null → 自动认领本店最近 1 条未归属的记录。
+     *
+     * 刻意不做的事：
+     *  · 不批量回填历史 105 条 —— 那等于替用户决定这 105 条属于谁，属于编造业绩；
+     *    历史记录走 /claim-tryon 由导购自己认领。
+     *  · 认领失败不阻断开单 —— 业绩归因是辅助信息，绑不上不是开单的理由。
+     */
+    private void bindTryonRecord(SpectacleOrder order, Long storeId, Long guideId, Long tryonRecordId) {
+        if (tryonRepo == null) return;
+        try {
+            // 导购 ID 优先取显式传的 guideId，否则取当前登录员工
+            Long effectiveGuideId = guideId;
+            if (effectiveGuideId == null) {
+                GuideProfile gp = findGuideProfileOfCurrentStaff();
+                if (gp != null) effectiveGuideId = gp.getId();
+            }
+            if (effectiveGuideId == null) {
+                // 连导购身份都取不到（店长/管理员在开单），不硬绑，避免把记录算到某人头上
+                return;
+            }
+
+            TryonRecord target = null;
+            if (tryonRecordId != null) {
+                target = tryonRepo.findById(tryonRecordId).orElse(null);
+                if (target == null) {
+                    System.out.println("[GuideOrder] 指定的试戴记录不存在 id=" + tryonRecordId + "，跳过绑定");
+                    return;
+                }
+                // 门店隔离：不允许把别家门店的记录绑走
+                if (storeId != null && target.getStoreId() != null
+                        && !storeId.equals(target.getStoreId())) {
+                    System.out.println("[GuideOrder] 试戴记录不属于本店 storeId 不符，跳过绑定 id=" + tryonRecordId);
+                    return;
+                }
+                // 已经归属给别人就不抢 —— 抢业绩比绑不上更糟
+                if (target.getGuideId() != null && !effectiveGuideId.equals(target.getGuideId())) {
+                    System.out.println("[GuideOrder] 试戴记录已归属导购 guideId=" + target.getGuideId() + "，不覆盖");
+                    return;
+                }
+            } else {
+                List<TryonRecord> unassigned =
+                        tryonRepo.findUnassignedByStoreId(storeId, PageRequest.of(0, 1));
+                if (!unassigned.isEmpty()) target = unassigned.get(0);
+            }
+
+            if (target == null) {
+                System.out.println("[GuideOrder] 没有可绑定的试戴记录（本店未归属记录已认领完）");
+                return;
+            }
+            target.setGuideId(effectiveGuideId);
+            tryonRepo.save(target);
+            // 订单侧也留个指向，方便「这单是哪次试戴来的」回查
+            if (order != null) {
+                order.setTryonRecordId(target.getId());
+                orderRepo.save(order);
+            }
+            System.out.println("[GuideOrder] 试戴记录已绑定导购 tryonId=" + target.getId()
+                    + " guideId=" + effectiveGuideId);
+        } catch (Exception e) {
+            // 归因失败绝不阻断开单，只记日志
+            System.out.println("[GuideOrder] 试戴记录绑定失败（不影响开单）: " + e.getMessage());
+        }
+    }
+
+    /** 当前登录员工对应的导购档案（没有就说明不是导购） */
+    private GuideProfile findGuideProfileOfCurrentStaff() {
+        try {
+            Long staffId = MerchantSessionUtils.currentUserId();
+            if (staffId == null) return null;
+            return staffRepo.findById(staffId)
+                    .map(s -> s.getGuideProfileId() != null ? guideRepo.findById(s.getGuideProfileId()).orElse(null) : null)
+                    .orElse(null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * 手动认领试戴记录（2026-10-17 新增，对应设计稿 rec 屏「认领为我名下」按钮）。
+     * POST /merchant/guide-orders/claim-tryon  body: tryonRecordId
+     *
+     * 用于消化历史遗留的 guide_id=NULL 的记录 —— 让导购自己认领，
+     * 不用脚本替他决定这些记录属于谁。
+     */
+    @PostMapping("/claim-tryon")
+    @ResponseBody
+    public Map<String, Object> claimTryon(@RequestParam Long tryonRecordId) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("success", false);
+        try {
+            Long storeId = MerchantSessionUtils.currentStoreId();
+            GuideProfile gp = findGuideProfileOfCurrentStaff();
+            if (gp == null) {
+                result.put("message", "当前账号不是导购身份，无法认领试戴记录");
+                return result;
+            }
+            TryonRecord rec = tryonRepo.findById(tryonRecordId).orElse(null);
+            if (rec == null) {
+                result.put("message", "试戴记录不存在");
+                return result;
+            }
+            if (storeId != null && rec.getStoreId() != null && !storeId.equals(rec.getStoreId())) {
+                result.put("message", "这条记录不属于本店，不能认领");
+                return result;
+            }
+            if (rec.getGuideId() != null && !gp.getId().equals(rec.getGuideId())) {
+                result.put("message", "这条记录已归属其他导购，不能重复认领");
+                return result;
+            }
+            rec.setGuideId(gp.getId());
+            tryonRepo.save(rec);
+            result.put("success", true);
+            result.put("message", "已认领，业绩归到你名下");
+            result.put("tryonRecordId", rec.getId());
+            result.put("guideId", gp.getId());
+        } catch (Exception e) {
+            result.put("message", "认领失败：" + e.getMessage());
+        }
+        return result;
+    }
+
+    /** 本店未归属的试戴记录数（rec 屏角标用；之前算不出来，所以设计稿只能显示「—」） */
+    @GetMapping("/tryon-unassigned-count")
+    @ResponseBody
+    public Map<String, Object> tryonUnassignedCount() {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            Long storeId = MerchantSessionUtils.currentStoreId();
+            List<TryonRecord> list = tryonRepo.findUnassignedByStoreId(storeId, PageRequest.of(0, 100));
+            result.put("success", true);
+            result.put("count", list.size());
+            // 满 100 就是"至少 100"，不假装精确
+            result.put("capped", list.size() >= 100);
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("message", "查询失败：" + e.getMessage());
+        }
+        return result;
     }
 
     @GetMapping("/search-member")

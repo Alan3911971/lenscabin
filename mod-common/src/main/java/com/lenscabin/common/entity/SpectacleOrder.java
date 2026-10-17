@@ -145,6 +145,47 @@ public class SpectacleOrder {
     @Column(length = 50)
     private String processorName;
 
+    /**
+     * 加工负责人（lc_store_staff.id）。
+     * 为什么加工人名字之外还要 ID：加工人工名字段可能重名或带占位符，
+     * 统计"某人做了多少副"必须按 ID 聚合。
+     * 2026-10-17 新增（配合 migration_store_process_20261017.sql）
+     */
+    private Long processorStaffId;
+
+    /**
+     * 加工人工费（付给本店师傅，按件算）。
+     * 注意与 processingFee（加工费）区分：processingFee 是收顾客的钱，
+     * processWage 是付给师傅的钱，两者不是一回事。
+     * 2026-10-17 新增
+     */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal processWage;
+
+    /**
+     * 是否外包。默认 0 = 本店自己加工，这是主路径不是例外。
+     * 2026-10-17 新增
+     */
+    @Column(nullable = false)
+    private boolean outsourced = false;
+
+    /**
+     * 外包对象（自由文本，刻意不做下拉）。
+     * 库里唯一的 lc_factory 记录是「Demo眼镜工厂」演示数据（domain 为 NULL），
+     * 放进下拉会让店员把演示数据当成真实合作方选，所以只能手填。
+     * 2026-10-17 新增
+     */
+    @Column(length = 200)
+    private String outsourcedTo;
+
+    /** 外包成本（元）。2026-10-17 新增 */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal outsourceCost;
+
+    /** 外包原因（防乱用外包）。2026-10-17 新增 */
+    @Column(length = 200)
+    private String outsourceReason;
+
     private LocalDateTime processingStartAt;
     private LocalDateTime processingEndAt;
 
