@@ -495,12 +495,12 @@ body{background:#0f0f11;font-family:-apple-system,"PingFang SC","Microsoft YaHei
           <div class="oh">🚚 外包信息</div>
           <div class="fld" style="margin-bottom:9px">
             <label style="display:block;font-size:12px;color:#3f3f46;margin-bottom:5px">外包给谁 <span style="color:#dc2626">*</span></label>
-            <select id="who3" style="width:100%;height:38px;border:1px solid #e4e4e7;border-radius:8px;padding:0 11px;font-size:14px;font-family:inherit">
-              <option value="">请选择（本厂无外包记录，需手工填）</option>
-            </select>
+            <input id="who3" placeholder="填外面合作的手工磨片档口/店名"
+              style="width:100%;height:38px;border:1px solid #e4e4e7;border-radius:8px;padding:0 11px;font-size:14px;font-family:inherit">
             <div style="font-size:10.5px;color:#8e8e93;margin-top:4px;line-height:1.5">
-              ⚠️ 系统里唯一那条是「Demo眼镜工厂」演示数据，<b>不是真实可用的外包方</b>，
-              实际请填外面合作的手工磨片档口
+              ⚠️ 用<b>自由文本</b>而不是下拉：系统里唯一那条是「Demo眼镜工厂」<b>演示数据</b>
+              （<code>lc_factory.domain</code> 为 NULL），不是真实可用的外包方，
+              放进下拉等于让店员把演示数据当成真合作方选。
             </div>
           </div>
           <div class="fld" style="margin-bottom:9px">
@@ -615,9 +615,15 @@ function okOut(){
   var why = document.getElementById('why3');
   var ok = document.getElementById('ok3');
   var miss = [];
-  if (!who.value) miss.push('外包方');
+  if (!who.value.trim()) miss.push('外包方');
   if (!cost.value.trim()) miss.push('单价');
+  if (isNaN(parseFloat(cost.value))) miss.push('单价得是数字');
   if (!why.value) miss.push('原因');
+  /* 外包方不能填演示数据里那条唯一记录 */
+  if (who.value.indexOf('Demo眼镜工厂') > -1) {
+    toast(ok, '⛔「Demo眼镜工厂」是系统演示数据，不是真实外包方，换个真名');
+    return;
+  }
   if (miss.length) {
     /* 不禁用按钮，点了明确说差什么（禁用点了没反应= 静默失败） */
     toast(ok, '还差：' + miss.join(' / '));
