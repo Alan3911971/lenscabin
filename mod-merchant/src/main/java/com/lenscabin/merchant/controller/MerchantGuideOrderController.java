@@ -490,16 +490,41 @@ public class MerchantGuideOrderController {
      */
     @PostMapping("/claim-tryon")
     @ResponseBody
-    public Map<String, Object> claimTryon(@RequestParam Long tryonRecordId) {
+    public Map<String, Object> claimTryon(@RequestParam Long tryonRecordId,
+                                          @RequestParam(required = false) Long guideId) {
         Map<String, Object> result = new HashMap<>();
         result.put("success", false);
         try {
             Long storeId = MerchantSessionUtils.currentStoreId();
             GuideProfile gp = findGuideProfileOfCurrentStaff();
-            if (gp == null) {
-                result.put("message", "当前账号不是导购身份，无法认领试戴记录");
-                return result;
+
+            // ---- 认领人：两种来源 ----
+            // ① 导购自己调用（不传 guideId）→ 归到「我」名下
+            // ② 店长/管理员调用（传 guideId）→ 分配给指定导购
+            //    店长自己也有 guide_profile_id 时，两种都支持。
+            Long targetGuideId = guideId;
+            String mode;
+            if (targetGuideId == null) {
+                if (gp == null) {
+                    result.put("message", "当前账号没有导购身份，无法认领。店长请指定要分配给哪位导购");
+                    return result;
+                }
+                targetGuideId = gp.getId();
+                mode = "CLAIM";
+            } else {
+                // 指定导购时必须真实存在，且属于本店
+                GuideProfile target = guideRepo.findById(targetGuideId).orElse(null);
+                if (target == null) {
+                    result.put("message", "指定的导购不存在");
+                    return result;
+                }
+                if (storeId != null && target.getStoreId() != null && !storeId.equals(target.getStoreId())) {
+                    result.put("message", "该导购不属于本店，不能分配");
+                    return result;
+                }
+                mode = "ASSIGN";
             }
+
             TryonRecord rec = tryonRepo.findById(tryonRecordId).orElse(null);
             if (rec == null) {
                 result.put("message", "试戴记录不存在");
@@ -509,16 +534,19 @@ public class MerchantGuideOrderController {
                 result.put("message", "这条记录不属于本店，不能认领");
                 return result;
             }
-            if (rec.getGuideId() != null && !gp.getId().equals(rec.getGuideId())) {
+            if (rec.getGuideId() != null && !targetGuideId.equals(rec.getGuideId())) {
                 result.put("message", "这条记录已归属其他导购，不能重复认领");
                 return result;
             }
-            rec.setGuideId(gp.getId());
+            rec.setGuideId(targetGuideId);
             tryonRepo.save(rec);
             result.put("success", true);
-            result.put("message", "已认领，业绩归到你名下");
+            result.put("message", "CLAIM".equals(mode)
+                    ? "已认领，业绩归到你名下"
+                    : "已分配给该导购");
+            result.put("mode", mode);
             result.put("tryonRecordId", rec.getId());
-            result.put("guideId", gp.getId());
+            result.put("guideId", targetGuideId);
         } catch (Exception e) {
             result.put("message", "认领失败：" + e.getMessage());
         }

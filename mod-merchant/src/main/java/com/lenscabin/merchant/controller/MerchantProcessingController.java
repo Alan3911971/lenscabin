@@ -270,33 +270,49 @@ public class MerchantProcessingController {
             return "redirect:/merchant/processing";
         }
 
-        // 更新加工状态
+        // ================= 第一步：全部校验，不碰实体 =================
+        // ★ 关键：@Transactional 默认只对**抛异常**回滚，方法里 `return` 走的是正常提交路径。
+        // 所以校验必须全部做完再赋值 —— 否则「工费填错」这种 return 会把
+        // 「加工人已改成王师傅」一起提交进去（半落库，2026-10-17 实测踩到）。
+        String newProcessorName = null;
+        if (processorName != null && !processorName.trim().isEmpty()) {
+            newProcessorName = processorName.trim();
+            // 演示数据拦截：库里唯一那条工厂是 Demo眼镜工厂，不能当加工人/外包方存进来
+            if (newProcessorName.indexOf("Demo眼镜工厂") > -1) {
+                redirectAttributes.addFlashAttribute("error", "「Demo眼镜工厂」是系统演示数据，不是真实加工方");
+                return "redirect:/merchant/processing";
+            }
+        }
+
+        java.math.BigDecimal newProcessWage = null;
+        if (processWage != null && !processWage.trim().isEmpty()) {
+            try {
+                newProcessWage = new java.math.BigDecimal(processWage.trim());
+            } catch (NumberFormatException nfe) {
+                redirectAttributes.addFlashAttribute("error", "工费填的不是数字：" + processWage);
+                return "redirect:/merchant/processing";
+            }
+            if (newProcessWage.compareTo(java.math.BigDecimal.ZERO) < 0) {
+                redirectAttributes.addFlashAttribute("error", "工费不能是负数：" + processWage);
+                return "redirect:/merchant/processing";
+            }
+        }
+
+        // ================= 第二步：校验全过，统一赋值 =================
         order.setProcessingStatus(processingStatus);
         order.setProcessingProgress(PROCESSING_STATUS_PROGRESS.getOrDefault(processingStatus, 0));
         order.setProcessingNode(processingStatus);
         order.setUpdatedAt(LocalDateTime.now());
 
-        // ---- 加工人 / 工费（2026-10-17 新增，配套 migration_store_process_20261017.sql）----
-        // 只在显式传了非空值时才覆盖，避免不传就把已填的加工人清空。
-        if (processorName != null && !processorName.trim().isEmpty()) {
-            String w = processorName.trim();
-            // 演示数据拦截：库里唯一那条工厂是 Demo眼镜工厂，不能当加工人/外包方存进来
-            if (w.indexOf("Demo眼镜工厂") > -1) {
-                redirectAttributes.addFlashAttribute("error", "「Demo眼镜工厂」是系统演示数据，不是真实加工方");
-                return "redirect:/merchant/processing";
-            }
-            order.setProcessorName(w);
+        // 只在显式传了非空值时才覆盖，避免不传就把已填的加工人清空
+        if (newProcessorName != null) {
+            order.setProcessorName(newProcessorName);
         }
         if (processorStaffId != null) {
             order.setProcessorStaffId(processorStaffId);
         }
-        if (processWage != null && !processWage.trim().isEmpty()) {
-            try {
-                order.setProcessWage(new java.math.BigDecimal(processWage.trim()));
-            } catch (NumberFormatException nfe) {
-                redirectAttributes.addFlashAttribute("error", "工费填的不是数字：" + processWage);
-                return "redirect:/merchant/processing";
-            }
+        if (newProcessWage != null) {
+            order.setProcessWage(newProcessWage);
         }
 
         // 如果加工状态变为"待取货"，自动更新订单状态为"待发货/待取货"
