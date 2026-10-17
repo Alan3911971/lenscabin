@@ -19,9 +19,9 @@ public class FirstOrderDiscount {
     @Column(nullable=false, precision=4, scale=2) private BigDecimal discountRate = new BigDecimal("0.80");
     /** 活动到期时间：为空表示长期有效；到期后公告隐藏且不再打折 */
     private LocalDateTime endTime;
-    /** 小程序首页公告是否展示：1 展示 / 0 隐藏 */
+    /** 首页公告是否展示：1 展示 / 0 隐藏（同时作用于小程序首页与 PC 网站首页） */
     @Column(nullable=false) private Integer noticeEnabled = 1;
-    /** 小程序首页公告文案（后台可改，停用或过期时不展示） */
+    /** 首页公告文案（后台可改，停用或过期时不展示；小程序首页与 PC 网站首页共用同一份） */
     @Column(length=200) private String noticeText;
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt;
