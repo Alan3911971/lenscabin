@@ -699,3 +699,39 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     - **产出物**：`_app_data_sync_map.html`（六屏数据源矩阵 + 枚举字典 + 必改清单 + 空表清单 + 待拍板问题），
       交付前跑标签闭合校验 + CDP 渲染实测（查 `undefined`/`NaN`/溢出/JS 错误）。
     - ★ 与规矩 26、50 配套：26 说"待办先实证再动手"，本条是它的 UI 版 —— **先实证数据源，再画界面**。
+
+75. **★ CDP 断言分三层，阈值按文件分档；测试红先判断是页面错还是断言错（2026-10-17，六屏改稿实测 117 断言里 9 个假红）**：
+    - ① **语义断言**：该有的枚举/文案在不在、有没有编造词残留（全页扫黑名单词）；
+      ② **状态断言**：联动是否真变、清空是否真回退、拦截是否真拦住 —— **必须先操作再读值**，
+      不能只看初始状态就算过；③ **渲染断言**：undefined/NaN/[object Object]/横向溢出/JS 错误。
+    - **断言阈值必须按文件分档**：对话屏文字天然少、按钮天然少，套用列表屏阈值会误报。
+    - **找不到元素先怀疑选择器**：`[class*=plus]` 会抓到 `.plus-panel` 而不是 `.plus-btn`；
+      多屏页面 `querySelector('.mini-toast')` 抓到的是**第一屏**的，必须 `el.closest('.screen').querySelector(...)`。
+    - **`display:none` 的表单要先切出来再测**，否则点按钮永远没响应，会误判"校验逻辑失效"。
+    - **`textContent` 会把 `<span>` 里的 emoji 拼进文案**，字典匹配要用剥 emoji 的值；
+      字典兜底**不许写空串**（静默失效），要写醒目告警。
+    - **测输入框不许用 `element.value = 'x'`**（绕过一切真实路径），要用 `Input.insertText` 真键盘事件。
+      空 textarea 单行 ~24px 是正常的，要验的是**输入后高度增长**。
+
+76. **★ 建议「复用某张表」之前，必须查四样，缺一不可**：① `SHOW CREATE TABLE` 看 **NOT NULL 外键**能不能满足
+    （字段名对得上 ≠ 能插进去）；② `SHOW INDEX` 看唯一约束会不会撞；③ `grep -rn "表名" mod-*/src/main/java`
+    看**谁在用**（有没有已占用语义）；④ `SELECT COUNT(*)` 看存量数据（存量语义是既成事实，不能改）。
+    血泪：2026-10-17 建议复用 `lc_merchant_wo_process` 存加工人工费，实查发现它 `work_order_id` NOT NULL →
+    指向的 `lc_merchant_work_order.factory_id` 也 NOT NULL，而门店自加工**没有工厂工单**（该表 0 条），
+    且该表已被 `MerchantErpController` 占用 → 方案作废，改为在 `lc_spectacle_order` 补列。
+
+77. **★ 往枚举列里写值之前，必须先在渲染层确认有对应项（孤儿值排查）**：
+    查法 `grep -n 'case "XXX"' 控制器` 或 `grep -n "th:if=\"\${o.status == 'XXX'}\"" 模板`。
+    **孤儿值的危害是"看起来能跑"** —— 不报错不崩溃，只是界面显示一行没人认得的英文。
+    写完枚举值要**反向 grep 一次渲染层**。
+    血泪：2026-10-17 在 `MerchantAiPayController` 一次挖出 3 个 —— `orderSource="AI_GUIDE"`（后端只认
+    ONLINE/GUIDE/AGENT）、`status="UNPAID"`（后端状态映射 8 种里没有）、`pd` 只写 rightPd（**左眼 PD 永远写不进去**）。
+
+78. **★ int/long 列判空必须先 `SELECT DISTINCT` 看清真实取值，再用 IS NULL**：
+    NULL / 0 / '' / '0' 是四种完全不同的东西。库里不存在 0 占位值时写 `= 0` 会**永远返回空且不报错**，
+    看起来像"确实没有数据"。JPA 用 `IsNull()`，原生 SQL 用 `IS NULL`。
+
+79. **★ 登录态一律走 `MerchantSessionUtils.currentUserId()/currentUsername()`，不许直接
+    `session.getAttribute`**：门店后台的 session key 带 merchant 前缀（`merchantUserId` / `merchantUser`），
+    写成 `userId` / `username` 会**永远读到 null 且不报错**，表现为"某字段一直是空的"，毫无排查线索。
+    即便方法签名里拿到了 HttpSession，也要先 grep 确认 key 名再用。
