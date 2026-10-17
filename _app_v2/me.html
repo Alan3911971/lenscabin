@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>我的 · 店员端</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <h1>我的</h1>
+    <div class="tt" onclick="load()">↻</div>
+  </div>
+
+  <div class="scroll" id="s">
+    <div class="load">加载中…</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="t" onclick="location.href='chat.html'"><span class="ic">💬</span>开单</div>
+    <div class="t" onclick="location.href='todo.html'"><span class="ic">📋</span>待办</div>
+    <div class="t" onclick="location.href='ship.html'"><span class="ic">📦</span>发货</div>
+    <div class="t" onclick="location.href='records.html'"><span class="ic">🕘</span>记录</div>
+    <div class="t on"><span class="ic">👤</span>我的</div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = AppFmt;
+  if (!AppToken.get()) { location.href = 'login.html'; return; }
+
+  function load() {
+    document.getElementById('s').innerHTML = '<div class="load">加载中…</div>';
+    AppApi.my().then(function (r) {
+      var s = document.getElementById('s');
+      if (!r.success) { s.innerHTML = '<div class="err">' + F.esc(r.message || '加载失败') + '</div>'; return; }
+      var p = r.profile || {};
+      var perm = r.permissions || {};
+      var perf = r.performance || {};
+
+      var h = '<div class="card"><div class="oh"><div class="who">' +
+        '<div class="nm">' + F.esc(F.dash(p.realName)) + ' <span class="tag tag-purple">' + F.esc(F.dash(p.role)) + '</span></div>' +
+        '<div class="ph">员工 #' + F.esc(F.dash(p.staffId)) +
+        (p.guideProfileId ? ' · 导购档案 #' + F.esc(p.guideProfileId) : ' · 无导购档案（店长/管理员）') + '</div>' +
+        '</div></div></div>';
+
+      // 业绩
+      h += '<div class="card"><div class="sh">📊 我的业绩</div>' +
+        row('本月成交', perf.monthOrders === null || perf.monthOrders === undefined ? null : perf.monthOrders + ' 单') +
+        row('本月实收', F.money(perf.monthSales)) +
+        row('累计成交', perf.totalOrders === null || perf.totalOrders === undefined ? null : perf.totalOrders + ' 单') +
+        row('平均客单', F.money(perf.avgTicket)) +
+        row('我的试戴次数', perf.tryonCount === null || perf.tryonCount === undefined ? null : perf.tryonCount + ' 次') +
+        row('试戴转化率', perf.tryonConversion === null || perf.tryonConversion === undefined
+            ? null : perf.tryonConversion + '%') +
+        '</div>';
+
+      // 权限
+      h += '<div class="card"><div class="sh">🔐 我的权限</div>' +
+        '<div style="font-size:12.5px;color:#3f3f46;line-height:1.8">' +
+        '可做：<b style="color:#059669">开单 · 收款 · 发货 · 售后审核 · 加工分配 · 认领试戴记录</b><br>' +
+        '改价格：<b style="color:' + (perm.canChangePrice ? '#059669' : '#dc2626') + '">' +
+        (perm.canChangePrice ? '可以' : '不可以') + '</b> · ' +
+        '操作试镜舱设备：<b style="color:' + (perm.canOperateDevice ? '#059669' : '#dc2626') + '">' +
+        (perm.canOperateDevice ? '可以' : '不可以') + '</b> · ' +
+        '查看库存：<b style="color:' + (perm.canViewInventory ? '#059669' : '#dc2626') + '">' +
+        (perm.canViewInventory ? '可以' : '不可以') + '</b>' +
+        '</div></div>';
+
+      // 快捷入口
+      h += '<div class="card"><div class="sh">📦 快捷操作</div>' +
+        '<div class="kv" onclick="location.href=\'records.html\'" style="cursor:pointer"><span class="k">试戴记录</span><span class="v">认领 / 用它开单 ›</span></div>' +
+        '<div class="kv" onclick="location.href=\'processing.html\'" style="cursor:pointer"><span class="k">加工台</span><span class="v">分配师傅 ›</span></div>' +
+        '<div class="kv" onclick="location.href=\'refunds.html\'" style="cursor:pointer"><span class="k">售后</span><span class="v">审核 / 确认收货 ›</span></div>' +
+        '</div>';
+
+      // 退出
+      h += '<div class="card"><div class="sh">⚙️ 设置</div>' +
+        '<div class="kv" onclick="logout()" style="cursor:pointer"><span class="k">退出登录</span><span class="v" style="color:#dc2626">›</span></div>' +
+        '</div>';
+
+      s.innerHTML = h;
+    });
+  }
+
+  function row(k, v) {
+    var miss = (v === null || v === undefined) ? ' class="v miss"' : ' class="v"';
+    return '<div class="kv"><span class="k">' + k + '</span><span' + miss + '>' +
+      (v === null || v === undefined ? '—' : F.esc(v)) + '</span></div>';
+  }
+
+  function logout() {
+    AppToken.clear();
+    location.href = 'login.html';
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

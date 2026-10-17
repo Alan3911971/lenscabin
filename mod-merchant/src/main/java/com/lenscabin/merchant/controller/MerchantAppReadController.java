@@ -1,0 +1,709 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.common.entity.GuideProfile;
+import com.lenscabin.common.entity.OrderItem;
+import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.entity.StoreConfig;
+import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.entity.StoreRefund;
+import com.lenscabin.common.entity.StoreStaff;
+import com.lenscabin.common.entity.TryonRecord;
+import com.lenscabin.common.audit.LoginFailCheckService;
+import com.lenscabin.common.repository.GuideProfileRepository;
+import com.lenscabin.common.repository.OrderItemRepository;
+import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.repository.StoreConfigRepository;
+import com.lenscabin.common.repository.StoreMemberRepository;
+import com.lenscabin.common.repository.StoreRefundRepository;
+import com.lenscabin.common.repository.StoreStaffRepository;
+import com.lenscabin.common.repository.TryonRecordRepository;
+import com.lenscabin.merchant.service.MerchantAppContext;
+import com.lenscabin.merchant.service.MerchantAppTokenService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * 店员端 App 只读接口（2026-10-17 新建）
+ *
+ * <p>为什么单独一个 Controller：门店后台 99 个 JSON 接口里，
+ * <b>订单/加工/售后/顾客这些店员 App 需要的核心数据全是页面式路由</b>，
+ * App 拿不到结构化数据。这里补一套干净的只读 JSON 接口。
+ *
+ * <p>核心原则（贯穿本类）：
+ * <ul>
+ *   <li><b>NULL 字段就返回 null</b>，绝不返回 0 或空串冒充 —— 前端据此显示「—」</li>
+ *   <li>只读，不改任何现有路由的行为</li>
+ *   <li>所有数据按当前登录人的门店过滤（storeId 来自 token）</li>
+ * </ul>
+ */
+@RestController
+@RequestMapping("/merchant/api/app")
+public class MerchantAppReadController {
+
+    private final SpectacleOrderRepository orderRepo;
+    private final OrderItemRepository itemRepo;
+    private final TryonRecordRepository tryonRepo;
+    private final StoreMemberRepository memberRepo;
+    private final GuideProfileRepository guideRepo;
+    private final StoreStaffRepository staffRepo;
+    private final StoreRefundRepository refundRepo;
+    private final StoreConfigRepository configRepo;
+    private final MerchantAppTokenService tokenService;
+    private final LoginFailCheckService loginFailCheckService;
+    private final ObjectMapper objectMapper;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
+    public MerchantAppReadController(SpectacleOrderRepository orderRepo,
+                                     OrderItemRepository itemRepo,
+                                     TryonRecordRepository tryonRepo,
+                                     StoreMemberRepository memberRepo,
+                                     GuideProfileRepository guideRepo,
+                                     StoreStaffRepository staffRepo,
+                                     StoreRefundRepository refundRepo,
+                                     StoreConfigRepository configRepo,
+                                     MerchantAppTokenService tokenService,
+                                     LoginFailCheckService loginFailCheckService,
+                                     ObjectMapper objectMapper) {
+        this.orderRepo = orderRepo;
+        this.itemRepo = itemRepo;
+        this.tryonRepo = tryonRepo;
+        this.memberRepo = memberRepo;
+        this.guideRepo = guideRepo;
+        this.staffRepo = staffRepo;
+        this.refundRepo = refundRepo;
+        this.configRepo = configRepo;
+        this.tokenService = tokenService;
+        this.loginFailCheckService = loginFailCheckService;
+        this.objectMapper = objectMapper;
+    }
+
+    // =================================================================
+    // 登录（唯一免 token 的接口）
+    // =================================================================
+
+    /**
+     * App 登录：用户名 + 密码 → token
+     * POST /merchant/api/app/login  {username, password}
+     *
+     * <p>校验规则与后台登录一致（防刷锁定、停用检查、BCrypt 校验），
+     * 差别只在成功后不写 session，而是签发 token。
+     */
+    @PostMapping("/login")
+    public Map<String, Object> login(@RequestBody Map<String, Object> body,
+                                     jakarta.servlet.http.HttpServletRequest request) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        String username = body.get("username") == null ? null : body.get("username").toString().trim();
+        String password = body.get("password") == null ? null : body.get("password").toString();
+        if (username == null || username.isEmpty() || password == null || password.isEmpty()) {
+            r.put("message", "请输入用户名和密码");
+            return r;
+        }
+        String ip = clientIp(request);
+
+        // 1) 防刷锁定（与后台同一套）
+        if (loginFailCheckService.isLockedByUsername(username)) {
+            long min = loginFailCheckService.getLockRemainingMinutes(username);
+            r.put("message", "登录失败次数过多，账号已锁定，请" + min + "分钟后重试");
+            return r;
+        }
+
+        // 2) 只认门店员工（App 是店员端，商家后台账号不在这里登录）
+        Optional<StoreStaff> opt = staffRepo.findByUsername(username);
+        if (!opt.isPresent()) {
+            loginFailCheckService.recordFail("MERCHANT_APP", username, ip);
+            r.put("message", "用户名或密码错误");
+            return r;
+        }
+        StoreStaff staff = opt.get();
+        if (!"ACTIVE".equals(staff.getStatus())) {
+            r.put("message", "账号已停用，请联系商家管理员");
+            return r;
+        }
+        if (!passwordEncoder.matches(password, staff.getPassword())) {
+            loginFailCheckService.recordFail("MERCHANT_APP", username, ip);
+            r.put("message", "用户名或密码错误");
+            return r;
+        }
+        loginFailCheckService.clearFail(username, ip);
+
+        // 3) 签发 token
+        String token = tokenService.issue(staff);
+        r.put("success", true);
+        r.put("token", token);
+        r.put("staffId", staff.getId());
+        r.put("storeId", staff.getStoreId());
+        r.put("role", staff.getRole());
+        r.put("realName", staff.getRealName());
+        r.put("guideProfileId", staff.getGuideProfileId());
+        // 首次登录必须改密时，App 要提示（后台也有这条规则）
+        r.put("mustChangePassword", staff.getMustChangePassword() != null && staff.getMustChangePassword());
+        return r;
+    }
+
+    // =================================================================
+    // 待办聚合
+    // =================================================================
+
+    /**
+     * 待办首屏：四组聚合计数 + 卡片
+     * GET /merchant/api/app/todo
+     */
+    @GetMapping("/todo")
+    public Map<String, Object> todo() {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+
+        // 待交付（发货触发态，与后台 orders.html 的发货按钮判据一致）
+        List<SpectacleOrder> pendingDelivery =
+                orderRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, "PENDING_DELIVERY");
+        // 待取货（加工完成）
+        List<SpectacleOrder> readyPickup =
+                orderRepo.findByStoreIdAndProcessingStatusOrderByCreatedAtDesc(storeId, "READY");
+        // 待加工
+        List<SpectacleOrder> pendingProcess =
+                orderRepo.findByStoreIdAndProcessingStatusOrderByCreatedAtDesc(storeId, "PENDING");
+        // 退费待审
+        List<StoreRefund> refundReview =
+                refundRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, "SUBMITTED");
+
+        Map<String, Object> counts = new LinkedHashMap<>();
+        counts.put("pendingDelivery", pendingDelivery.size());
+        counts.put("readyPickup", readyPickup.size());
+        counts.put("pendingProcess", pendingProcess.size());
+        counts.put("refundReview", refundReview.size());
+        r.put("counts", counts);
+
+        r.put("pendingDeliveryList", pendingDelivery.stream().limit(20).map(this::briefOrder).toList());
+        r.put("readyPickupList", readyPickup.stream().limit(20).map(this::briefOrder).toList());
+        r.put("pendingProcessList", pendingProcess.stream().limit(20).map(this::briefOrder).toList());
+        r.put("refundReviewList", refundReview.stream().limit(20).map(this::briefRefund).toList());
+        return r;
+    }
+
+    // =================================================================
+    // 订单列表
+    // =================================================================
+
+    /**
+     * 订单列表
+     * GET /merchant/api/app/orders?status=&processingStatus=&keyword=&page=&size=
+     */
+    @GetMapping("/orders")
+    public Map<String, Object> orders(@RequestParam(required = false) String status,
+                                      @RequestParam(required = false) String processingStatus,
+                                      @RequestParam(required = false) String keyword,
+                                      @RequestParam(defaultValue = "0") int page,
+                                      @RequestParam(defaultValue = "20") int size,
+                                      @RequestParam(defaultValue = "false") boolean withItems) {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+
+        List<SpectacleOrder> all = orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+
+        if (status != null && !status.isEmpty() && !"ALL".equalsIgnoreCase(status)) {
+            final String s = status;
+            all = all.stream().filter(o -> s.equals(o.getStatus())).toList();
+        }
+        if (processingStatus != null && !processingStatus.isEmpty() && !"ALL".equalsIgnoreCase(processingStatus)) {
+            final String ps = processingStatus;
+            all = all.stream().filter(o -> ps.equals(o.getProcessingStatus())).toList();
+        }
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            final String kw = keyword.trim().toLowerCase();
+            all = all.stream().filter(o ->
+                    (o.getOrderNo() != null && o.getOrderNo().toLowerCase().contains(kw)) ||
+                    (o.getConsumerName() != null && o.getConsumerName().toLowerCase().contains(kw)) ||
+                    (o.getConsumerPhone() != null && o.getConsumerPhone().contains(kw)) ||
+                    (o.getFrameName() != null && o.getFrameName().toLowerCase().contains(kw)) ||
+                    (o.getLensName() != null && o.getLensName().toLowerCase().contains(kw))
+            ).toList();
+        }
+
+        int total = all.size();
+        int from = Math.max(0, Math.min(page * size, total));
+        int to = Math.min(from + size, total);
+        List<SpectacleOrder> pageList = all.subList(from, to);
+
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (SpectacleOrder o : pageList) {
+            Map<String, Object> m = fullOrder(o);
+            if (withItems) m.put("items", itemsOf(o.getId()));
+            list.add(m);
+        }
+        r.put("total", total);
+        r.put("page", page);
+        r.put("size", size);
+        r.put("list", list);
+        return r;
+    }
+
+    // =================================================================
+    // 试戴记录
+    // =================================================================
+
+    /**
+     * 试戴记录列表
+     * GET /merchant/api/app/tryon-records?unassignedOnly=&page=&size=
+     */
+    @GetMapping("/tryon-records")
+    public Map<String, Object> tryonRecords(@RequestParam(defaultValue = "false") boolean unassignedOnly,
+                                            @RequestParam(defaultValue = "0") int page,
+                                            @RequestParam(defaultValue = "20") int size) {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+
+        List<TryonRecord> all = tryonRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        if (unassignedOnly) {
+            all = all.stream().filter(t -> t.getGuideId() == null).toList();
+        }
+
+        int total = all.size();
+        int from = Math.max(0, Math.min(page * size, total));
+        int to = Math.min(from + size, total);
+
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (TryonRecord t : all.subList(from, to)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", t.getId());
+            m.put("customerId", t.getCustomerId());
+            m.put("frameId", t.getFrameId());
+            m.put("frameName", t.getFrameName());
+            m.put("source", t.getSource());
+            m.put("deviceSn", t.getDeviceSn());
+            m.put("action", t.getAction());
+            m.put("durationSec", t.getDurationSec());
+            m.put("createdAt", t.getCreatedAt() == null ? null : t.getCreatedAt().toString());
+            m.put("resultImage", t.getResultImage());
+            m.put("snapshotUrl", t.getSnapshotUrl());
+            m.put("guideId", t.getGuideId());
+            m.put("unassigned", t.getGuideId() == null);
+            // 导购名（可能为 null —— guide_id 全 NULL 时没有）
+            m.put("guideName", guideNameOf(t.getGuideId()));
+            list.add(m);
+        }
+        r.put("total", total);
+        r.put("page", page);
+        r.put("size", size);
+        r.put("list", list);
+        return r;
+    }
+
+    // =================================================================
+    // 顾客详情
+    // =================================================================
+
+    /**
+     * 顾客详情（含历史订单与处方）
+     * GET /merchant/api/app/customers/{memberId}
+     */
+    @GetMapping("/customers/{memberId}")
+    public Map<String, Object> customer(@PathVariable Long memberId) {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+
+        StoreMember m = memberRepo.findById(memberId).orElse(null);
+        if (m == null) {
+            r.put("success", false);
+            r.put("message", "顾客不存在");
+            return r;
+        }
+        // 门店隔离：不能看别家店顾客
+        if (m.getStoreId() != null && !m.getStoreId().equals(storeId)) {
+            r.put("success", false);
+            r.put("message", "该顾客不属于本店");
+            return r;
+        }
+
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("id", m.getId());
+        info.put("name", m.getName());           // 可能为 null（库里 4/11 是 NULL 或 wx_ 开头）
+        info.put("phone", m.getPhone());
+        info.put("memberLevel", m.getMemberLevel());
+        info.put("points", m.getPoints());
+        info.put("tags", m.getTags());
+        info.put("channel", m.getChannel());
+        info.put("lastVisitAt", m.getLastVisitAt() == null ? null : m.getLastVisitAt().toString());
+        info.put("wechatNickname", m.getWechatNickname());
+
+        // 试戴次数
+        List<TryonRecord> trs = tryonRepo.findByCustomerIdOrderByCreatedAtDesc(m.getId());
+        info.put("tryonCount", trs.size());
+
+        // 历史订单（含处方平铺列）
+        List<SpectacleOrder> orders = orderRepo.findByMemberIdOrderByCreatedAtDesc(m.getId());
+        info.put("orderCount", orders.size());
+        BigDecimal totalSales = BigDecimal.ZERO;
+        List<Map<String, Object>> orderList = new ArrayList<>();
+        List<Map<String, Object>> prescriptions = new ArrayList<>();
+        for (SpectacleOrder o : orders) {
+            orderList.add(fullOrder(o));
+            if (o.getActualPayAmount() != null) totalSales = totalSales.add(o.getActualPayAmount());
+            // 处方：只有真有值才产出条目（生产 90 单里仅 2 单有）
+            Map<String, Object> rx = prescriptionOf(o);
+            if (rx != null) prescriptions.add(rx);
+        }
+        info.put("orders", orderList);
+        info.put("prescriptions", prescriptions);
+        info.put("totalSales", totalSales);
+        r.put("member", info);
+        return r;
+    }
+
+    // =================================================================
+    // 加工台
+    // =================================================================
+
+    /**
+     * 加工台队列
+     * GET /merchant/api/app/processing?processingStatus=
+     */
+    @GetMapping("/processing")
+    public Map<String, Object> processing(@RequestParam(required = false) String processingStatus,
+                                          @RequestParam(defaultValue = "0") int page,
+                                          @RequestParam(defaultValue = "20") int size) {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+
+        List<SpectacleOrder> all;
+        if (processingStatus != null && !processingStatus.isEmpty() && !"ALL".equalsIgnoreCase(processingStatus)) {
+            all = orderRepo.findByStoreIdAndProcessingStatusOrderByCreatedAtDesc(storeId, processingStatus);
+        } else {
+            all = orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            // 加工台只关心进了加工流程的单
+            all = all.stream().filter(o -> o.getProcessingStatus() != null
+                    && !"SHIPPED".equals(o.getProcessingStatus())
+                    && !"已发货".equals(o.getProcessingStatus())).toList();
+        }
+
+        // 分组计数
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (String st : new String[]{"PENDING", "PROCESSING", "QC", "READY", "PRESCRIPTION_PENDING"}) {
+            counts.put(st, (int) all.stream().filter(o -> st.equals(o.getProcessingStatus())).count());
+        }
+        r.put("counts", counts);
+        r.put("outsourcedCount", (int) all.stream().filter(o -> o.isOutsourced()).count());
+
+        int total = all.size();
+        int from = Math.max(0, Math.min(page * size, total));
+        int to = Math.min(from + size, total);
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (SpectacleOrder o : all.subList(from, to)) list.add(fullOrder(o));
+        r.put("total", total);
+        r.put("list", list);
+        return r;
+    }
+
+    // =================================================================
+    // 售后
+    // =================================================================
+
+    /**
+     * 售后列表
+     * GET /merchant/api/app/refunds?status=
+     */
+    @GetMapping("/refunds")
+    public Map<String, Object> refunds(@RequestParam(required = false) String status) {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+
+        List<StoreRefund> all = refundRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        if (status != null && !status.isEmpty() && !"ALL".equalsIgnoreCase(status)) {
+            final String s = status;
+            all = all.stream().filter(x -> s.equals(x.getStatus())).toList();
+        }
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (StoreRefund x : all) list.add(fullRefund(x));
+        r.put("total", all.size());
+        r.put("list", list);
+        return r;
+    }
+
+    // =================================================================
+    // 员工 / 字典
+    // =================================================================
+
+    /**
+     * 门店员工 + 导购档案（店长分配业绩时要用）
+     * GET /merchant/api/app/staff
+     */
+    @GetMapping("/staff")
+    public Map<String, Object> staff() {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (StoreStaff s : staffRepo.findByStoreIdOrderByIdAsc(storeId)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", s.getId());
+            m.put("username", s.getUsername());
+            m.put("realName", s.getRealName());
+            m.put("role", s.getRole());
+            m.put("phone", s.getPhone());
+            m.put("status", s.getStatus());
+            m.put("guideProfileId", s.getGuideProfileId());
+            list.add(m);
+        }
+        r.put("list", list);
+        return r;
+    }
+
+    /**
+     * 快递公司字典（App 与后台读同一份，不各硬编码）
+     * GET /merchant/api/app/express-companies
+     */
+    @GetMapping("/express-companies")
+    public Map<String, Object> expressCompanies() {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        List<Map<String, Object>> list = new ArrayList<>();
+        Optional<StoreConfig> cfg = configRepo.findByStoreIdAndConfigKey(storeId, "express_companies");
+        if (cfg.isPresent() && cfg.get().getConfigValue() != null) {
+            try {
+                com.fasterxml.jackson.databind.JsonNode arr = objectMapper.readTree(cfg.get().getConfigValue());
+                for (com.fasterxml.jackson.databind.JsonNode n : arr) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("code", n.path("code").asText(null));
+                    m.put("name", n.path("name").asText(null));
+                    list.add(m);
+                }
+            } catch (Exception e) {
+                // 字典解析失败不该让整个接口挂掉，返回空列表 + 明确错误
+                r.put("message", "快递公司字典解析失败：" + e.getMessage());
+            }
+        }
+        r.put("list", list);
+        return r;
+    }
+
+    // =================================================================
+    // 内部工具
+    // =================================================================
+
+    /** 取当前门店；取不到直接抛 401（理论上拦截器已挡住，这里是双保险） */
+    private Long requireStore() {
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            throw new IllegalStateException("未登录或门店信息缺失");
+        }
+        return storeId;
+    }
+
+    /** 订单简要信息（待办卡片用） */
+    private Map<String, Object> briefOrder(SpectacleOrder o) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", o.getId());
+        m.put("orderNo", o.getOrderNo());
+        m.put("consumerName", o.getConsumerName());
+        m.put("consumerPhone", o.getConsumerPhone());
+        m.put("totalAmount", o.getTotalAmount());
+        m.put("actualPayAmount", o.getActualPayAmount());
+        m.put("status", o.getStatus());
+        m.put("processingStatus", o.getProcessingStatus());
+        m.put("createdAt", o.getCreatedAt() == null ? null : o.getCreatedAt().toString());
+        m.put("frameName", o.getFrameName());
+        m.put("lensName", o.getLensName());
+        return m;
+    }
+
+    /** 订单完整信息 */
+    private Map<String, Object> fullOrder(SpectacleOrder o) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", o.getId());
+        m.put("orderNo", o.getOrderNo());
+        m.put("consumerName", o.getConsumerName());
+        m.put("consumerPhone", o.getConsumerPhone());
+        m.put("totalAmount", o.getTotalAmount());
+        m.put("actualPayAmount", o.getActualPayAmount());
+        m.put("discountAmount", o.getDiscountAmount());
+        m.put("discountRate", o.getDiscountRate());
+        m.put("firstOrderDiscount", o.getFirstOrderDiscount());
+        m.put("processingFee", o.getProcessingFee());
+        m.put("status", o.getStatus());
+        m.put("orderSource", o.getOrderSource());
+        m.put("channelType", o.getChannelType());
+        m.put("paymentMethod", o.getPaymentMethod());
+        m.put("pickupMethod", o.getPickupMethod());
+        m.put("deliveryMode", o.getDeliveryMode());
+        m.put("expressCompany", o.getExpressCompany());
+        m.put("expressNo", o.getExpressNo());
+        m.put("receiverName", o.getReceiverName());
+        m.put("receiverPhone", o.getReceiverPhone());
+        m.put("receiverAddress", o.getReceiverAddress());
+        m.put("urgent", o.getUrgent());
+        m.put("memberId", o.getMemberId());
+        m.put("staffName", o.getStaffName());
+        m.put("guideId", o.getGuideId());
+        m.put("tryonRecordId", o.getTryonRecordId());
+        m.put("frameId", o.getFrameId());
+        m.put("frameName", o.getFrameName());
+        m.put("framePrice", o.getFramePrice());
+        m.put("lensId", o.getLensId());
+        m.put("lensName", o.getLensName());
+        m.put("lensPrice", o.getLensPrice());
+        m.put("lensSpecs", o.getLensSpecs());
+        m.put("notes", o.getNotes());
+        m.put("createdAt", o.getCreatedAt() == null ? null : o.getCreatedAt().toString());
+        m.put("payTime", o.getPayTime() == null ? null : o.getPayTime().toString());
+
+        // 加工相关
+        m.put("processingStatus", o.getProcessingStatus());
+        m.put("processingProgress", o.getProcessingProgress());
+        m.put("processingNode", o.getProcessingNode());
+        m.put("processorName", o.getProcessorName());
+        m.put("processorStaffId", o.getProcessorStaffId());
+        m.put("processWage", o.getProcessWage());
+        m.put("outsourced", o.isOutsourced());
+        m.put("outsourcedTo", o.getOutsourcedTo());
+        m.put("outsourceCost", o.getOutsourceCost());
+        m.put("outsourceReason", o.getOutsourceReason());
+        m.put("processMachineNo", o.getProcessMachineNo());
+        m.put("processCenterThickness", o.getProcessCenterThickness());
+        m.put("processEdgeThickness", o.getProcessEdgeThickness());
+        m.put("processingStartAt", o.getProcessingStartAt() == null ? null : o.getProcessingStartAt().toString());
+        m.put("processingEndAt", o.getProcessingEndAt() == null ? null : o.getProcessingEndAt().toString());
+
+        // 处方：8 个平铺列（库里 90 单只有 2 单有值，其余为 null）
+        m.put("leftSph", o.getLeftSph());
+        m.put("leftCyl", o.getLeftCyl());
+        m.put("leftAxis", o.getLeftAxis());
+        m.put("leftPd", o.getLeftPd());
+        m.put("rightSph", o.getRightSph());
+        m.put("rightCyl", o.getRightCyl());
+        m.put("rightAxis", o.getRightAxis());
+        m.put("rightPd", o.getRightPd());
+        return m;
+    }
+
+    /** 订单明细（发货拣货扫码用） */
+    private List<Map<String, Object>> itemsOf(Long orderId) {
+        if (orderId == null) return Collections.emptyList();
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (OrderItem it : itemRepo.findByOrderId(orderId)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", it.getId());
+            m.put("itemType", it.getItemType());
+            m.put("frameId", it.getFrameId());
+            m.put("frameName", it.getFrameName());
+            m.put("frameImage", it.getFrameImage());
+            m.put("lensId", it.getLensId());
+            m.put("lensName", it.getLensName());
+            m.put("material", it.getMaterial());
+            m.put("quantity", it.getQuantity());
+            m.put("price", it.getPrice());
+            m.put("subtotal", it.getSubtotal());
+            list.add(m);
+        }
+        return list;
+    }
+
+    /** 售后简要（待办卡片用） */
+    private Map<String, Object> briefRefund(StoreRefund x) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", x.getId());
+        m.put("customerName", x.getCustomerName());
+        m.put("customerPhone", x.getCustomerPhone());
+        m.put("refundType", x.getRefundType());
+        m.put("afterSaleType", x.getAfterSaleType());
+        m.put("refundAmount", x.getRefundAmount());
+        m.put("status", x.getStatus());
+        m.put("createdAt", x.getCreatedAt() == null ? null : x.getCreatedAt().toString());
+        return m;
+    }
+
+    /** 售后完整（关联订单用 SpectacleOrderRepository —— 历史 P0 就是这里错用 lc_order） */
+    private Map<String, Object> fullRefund(StoreRefund x) {
+        Map<String, Object> m = briefRefund(x);
+        m.put("orderId", x.getOrderId());
+        m.put("reason", x.getReason());
+        m.put("rejectReason", x.getRejectReason());
+        m.put("handledBy", x.getHandledBy());
+        m.put("orderSource", x.getOrderSource());
+        m.put("remakeCount", x.getRemakeCount());
+        m.put("warrantyStatus", x.getWarrantyStatus());
+        m.put("returnExpressCompany", x.getReturnExpressCompany());
+        m.put("returnExpressNo", x.getReturnExpressNo());
+        m.put("returnShippedAt", x.getReturnShippedAt() == null ? null : x.getReturnShippedAt().toString());
+        m.put("returnReceivedAt", x.getReturnReceivedAt() == null ? null : x.getReturnReceivedAt().toString());
+        m.put("platform", x.getPlatform());
+        m.put("transactionId", x.getTransactionId());
+        m.put("refundTransactionId", x.getRefundTransactionId());
+
+        // 关联订单：必须用 SpectacleOrderRepository（lc_store_refund.order_id 指向它）
+        SpectacleOrder so = x.getOrderId() == null ? null : orderRepo.findById(x.getOrderId()).orElse(null);
+        if (so != null) {
+            m.put("relatedOrderNo", so.getOrderNo());
+            m.put("relatedOrderStatus", so.getStatus());
+            m.put("relatedTotalAmount", so.getTotalAmount());
+            m.put("relatedActualPayAmount", so.getActualPayAmount());
+            m.put("relatedFrameName", so.getFrameName());
+            m.put("relatedLensName", so.getLensName());
+        } else {
+            // 查不到就如实返回 null，不要编一个订单号
+            m.put("relatedOrderNo", null);
+            m.put("relatedOrderMissing", true);
+        }
+        return m;
+    }
+
+    /** 处方条目：只有真有值才产出（没有值返回 null，不产出空条目） */
+    private Map<String, Object> prescriptionOf(SpectacleOrder o) {
+        boolean any = o.getLeftSph() != null || o.getRightSph() != null
+                || o.getLeftCyl() != null || o.getRightCyl() != null
+                || o.getLeftAxis() != null || o.getRightAxis() != null
+                || o.getLeftPd() != null || o.getRightPd() != null;
+        if (!any) return null;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("orderId", o.getId());
+        m.put("orderNo", o.getOrderNo());
+        m.put("createdAt", o.getCreatedAt() == null ? null : o.getCreatedAt().toString());
+        m.put("leftSph", o.getLeftSph());
+        m.put("leftCyl", o.getLeftCyl());
+        m.put("leftAxis", o.getLeftAxis());
+        m.put("leftPd", o.getLeftPd());
+        m.put("rightSph", o.getRightSph());
+        m.put("rightCyl", o.getRightCyl());
+        m.put("rightAxis", o.getRightAxis());
+        m.put("rightPd", o.getRightPd());
+        return m;
+    }
+
+    /** 导购名（guide_id 为 null 时返回 null） */
+    private String guideNameOf(Long guideId) {
+        if (guideId == null) return null;
+        GuideProfile g = guideRepo.findById(guideId).orElse(null);
+        if (g == null) return null;
+        Long staffId = g.getStaffId();
+        if (staffId == null) return null;
+        StoreStaff s = staffRepo.findById(staffId).orElse(null);
+        return s == null ? null : s.getRealName();
+    }
+
+    private String clientIp(jakarta.servlet.http.HttpServletRequest request) {
+        String ip = request.getHeader("X-Forwarded-For");
+        if (ip != null && !ip.isBlank() && !"unknown".equalsIgnoreCase(ip)) {
+            return ip.split(",")[0].trim();
+        }
+        String rip = request.getHeader("X-Real-IP");
+        if (rip != null && !rip.isBlank() && !"unknown".equalsIgnoreCase(rip)) return rip;
+        return request.getRemoteAddr();
+    }
+}

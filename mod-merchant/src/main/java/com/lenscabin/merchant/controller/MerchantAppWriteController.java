@@ -1,0 +1,729 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.common.entity.GuideProfile;
+import com.lenscabin.common.entity.Order;
+import com.lenscabin.common.entity.OrderItem;
+import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.entity.StoreRefund;
+import com.lenscabin.common.entity.TryonRecord;
+import com.lenscabin.common.repository.GuideProfileRepository;
+import com.lenscabin.common.repository.OrderItemRepository;
+import com.lenscabin.common.repository.OrderRepository;
+import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.repository.StoreRefundRepository;
+import com.lenscabin.common.repository.StoreStaffRepository;
+import com.lenscabin.common.repository.TryonRecordRepository;
+import com.lenscabin.merchant.service.GuideOrderPricingService;
+import com.lenscabin.merchant.service.MerchantAppContext;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * 店员端 App 写接口（2026-10-17 新建）
+ *
+ * <p>与 {@link MerchantAppReadController} 分开：这个类会改数据，审阅时要多看两眼。
+ *
+ * <p>三条贯穿全类的铁律：
+ * <ol>
+ *   <li><b>先全量校验，一个字段都不碰实体</b> —— Spring 的 @Transactional 只对抛出的异常回滚，
+ *       方法里 {@code return} 是正常提交路径。先改后校验会造成「半落库」
+ *       （2026-10-17 在加工接口上真实踩到过）。</li>
+ *   <li><b>门店隔离</b> —— 所有写操作必须校验目标数据属于当前登录人的门店。</li>
+ *   <li><b>算价必须复用 service</b> —— 不在这里另写一套算法。</li>
+ * </ol>
+ */
+@RestController
+@RequestMapping("/merchant/api/app")
+public class MerchantAppWriteController {
+
+    private final SpectacleOrderRepository orderRepo;
+    private final OrderItemRepository itemRepo;
+    private final TryonRecordRepository tryonRepo;
+    private final StoreRefundRepository refundRepo;
+    private final StoreStaffRepository staffRepo;
+    private final GuideProfileRepository guideRepo;
+    private final OrderRepository siteOrderRepo;
+    private final GuideOrderPricingService pricing;
+    private final ObjectMapper objectMapper;
+
+    public MerchantAppWriteController(SpectacleOrderRepository orderRepo,
+                                      OrderItemRepository itemRepo,
+                                      TryonRecordRepository tryonRepo,
+                                      StoreRefundRepository refundRepo,
+                                      StoreStaffRepository staffRepo,
+                                      GuideProfileRepository guideRepo,
+                                      OrderRepository siteOrderRepo,
+                                      GuideOrderPricingService pricing,
+                                      ObjectMapper objectMapper) {
+        this.orderRepo = orderRepo;
+        this.itemRepo = itemRepo;
+        this.tryonRepo = tryonRepo;
+        this.refundRepo = refundRepo;
+        this.staffRepo = staffRepo;
+        this.guideRepo = guideRepo;
+        this.siteOrderRepo = siteOrderRepo;
+        this.pricing = pricing;
+        this.objectMapper = objectMapper;
+    }
+
+    // =================================================================
+    // 开单
+    // =================================================================
+
+    /**
+     * App 开单
+     * POST /merchant/api/app/orders
+     * body: {consumerName, consumerPhone, frameName, framePrice, lensName, lensPrice,
+     *        processingFee, discount, items:[{id,name,price,qty,discount,notDiscountable}],
+     *        paymentMethod, pickupMethod, applyFirstOrder, tryonRecordId, shippingAddress}
+     */
+    @PostMapping("/orders")
+    @Transactional
+    public Map<String, Object> createOrder(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            r.put("message", "未登录或门店信息缺失");
+            return r;
+        }
+
+        // ---------- 第一步：校验（不碰实体）----------
+        String consumerName = str(body.get("consumerName"));
+        String consumerPhone = str(body.get("consumerPhone"));
+        if (consumerName.isEmpty()) {
+            r.put("message", "请填写顾客姓名");
+            return r;
+        }
+        if (consumerPhone.isEmpty()) {
+            r.put("message", "请填写顾客手机号");
+            return r;
+        }
+        String itemsJson = null;
+        List<Map<String, Object>> items = null;
+        Object itemsObj = body.get("items");
+        if (itemsObj instanceof List && !((List<?>) itemsObj).isEmpty()) {
+            try {
+                items = objectMapper.convertValue(itemsObj, new TypeReference<List<Map<String, Object>>>() {});
+                itemsJson = objectMapper.writeValueAsString(items);
+            } catch (Exception e) {
+                r.put("message", "商品列表格式错误");
+                return r;
+            }
+        }
+        // 商品列表全空时必须有镜架/镜片价格兜底，否则算不出钱
+        BigDecimal framePrice = dec(body.get("framePrice"));
+        BigDecimal lensPrice = dec(body.get("lensPrice"));
+        if ((items == null || items.isEmpty())
+                && (framePrice == null || framePrice.compareTo(BigDecimal.ZERO) <= 0)
+                && (lensPrice == null || lensPrice.compareTo(BigDecimal.ZERO) <= 0)) {
+            r.put("message", "请至少选择一件商品");
+            return r;
+        }
+        BigDecimal processingFee = dec(body.get("processingFee"));
+        BigDecimal discount = dec(body.get("discount"));
+        String paymentMethod = str(body.get("paymentMethod"));
+        String pickupMethod = str(body.get("pickupMethod"));
+        boolean applyFirstOrder = bool(body.get("applyFirstOrder"));
+        Long tryonRecordId = lng(body.get("tryonRecordId"));
+
+        // ---------- 第二步：算价（复用 service）----------
+        GuideOrderPricingService.Pricing p = pricing.price(
+                itemsJson, processingFee, discount, consumerPhone, applyFirstOrder, storeId);
+        if (items == null || items.isEmpty()) {
+            // 与后台一致：商品列表为空时用镜架价 + 镜片价
+            BigDecimal fallback = pricing.fallbackGoodsTotal(framePrice, lensPrice);
+            p.goodsTotal = fallback;
+            p.totalAmount = fallback.add(processingFee != null ? processingFee : BigDecimal.ZERO);
+            BigDecimal rate = p.globalDiscountRate;
+            p.actualAmount = p.totalAmount.multiply(rate)
+                    .divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
+        }
+
+        // ---------- 第三步：赋值并落库 ----------
+        SpectacleOrder o = new SpectacleOrder();
+        o.setStoreId(storeId);
+        o.setOrderNo(genOrderNo());
+        o.setConsumerName(consumerName);
+        o.setConsumerPhone(consumerPhone);
+        o.setOrderSource("GUIDE");       // 导购（App）开单
+        o.setChannelType("STORE");
+        o.setFrameName(str(body.get("frameName")));
+        o.setFramePrice(framePrice != null ? framePrice : BigDecimal.ZERO);
+        o.setLensName(str(body.get("lensName")));
+        o.setLensPrice(lensPrice != null ? lensPrice : BigDecimal.ZERO);
+        o.setProcessingFee(processingFee != null ? processingFee : BigDecimal.ZERO);
+        o.setLensSpecs(str(body.get("lensSpecs")));
+        o.setShippingAddress(str(body.get("shippingAddress")));
+        o.setPickupMethod(pickupMethod.isEmpty() ? "STORE_PICKUP" : pickupMethod);
+        o.setTotalAmount(p.totalAmount);
+        o.setDiscountRate(p.globalDiscountRate);
+        o.setActualAmount(p.actualAmount);
+        o.setFirstOrderDiscount(p.firstOrderDiscount);
+        o.setActualPayAmount(p.actualAmount);
+        o.setOrderDate(LocalDateTime.now());
+        o.setCreatedAt(LocalDateTime.now());
+        o.setUpdatedAt(LocalDateTime.now());
+
+        // 处方：8 个平铺列
+        Map<String, Object> rx = body.get("prescription") instanceof Map
+                ? castMap(body.get("prescription")) : null;
+        if (rx != null) {
+            o.setLeftSph(dec(rx.get("leftSph")));
+            o.setLeftCyl(dec(rx.get("leftCyl")));
+            o.setLeftAxis(intAxis(rx.get("leftAxis")));
+            o.setLeftPd(dec(rx.get("leftPd")));
+            o.setRightSph(dec(rx.get("rightSph")));
+            o.setRightCyl(dec(rx.get("rightCyl")));
+            o.setRightAxis(intAxis(rx.get("rightAxis")));
+            o.setRightPd(dec(rx.get("rightPd")));
+        }
+
+        // 导购信息：优先用当前登录人的导购档案
+        Long guideId = currentGuideId();
+        if (guideId != null) o.setGuideId(guideId);
+        Long staffId = MerchantAppContext.currentStaffId();
+        if (staffId != null) {
+            o.setStaffId(staffId);
+            o.setStaffName(MerchantAppContext.currentRealName());
+        }
+        if (applyFirstOrder && p.firstOrderDiscount.compareTo(BigDecimal.ZERO) > 0) {
+            o.setNotes("[新客户首单优惠]立减" + p.firstOrderDiscount + "元 ");
+        }
+        if (!paymentMethod.isEmpty()) {
+            o.setStatus("PAID");
+            o.setPaymentMethod(paymentMethod);
+            o.setPayTime(LocalDateTime.now());
+        } else {
+            o.setStatus("PENDING");
+        }
+        orderRepo.save(o);
+
+        // 明细
+        if (items != null) {
+            for (Map<String, Object> item : items) {
+                try {
+                    OrderItem oi = new OrderItem();
+                    oi.setOrderId(o.getId());
+                    oi.setItemType("FRAME");
+                    if (item.get("id") != null) oi.setFrameId(Long.valueOf(item.get("id").toString()));
+                    oi.setFrameName(item.get("name") != null ? item.get("name").toString() : "眼镜");
+                    oi.setFrameImage(item.get("image") != null ? item.get("image").toString() : null);
+                    oi.setQuantity(item.get("qty") != null ? Integer.parseInt(item.get("qty").toString()) : 1);
+                    oi.setPrice(dec(item.get("price")) != null ? dec(item.get("price")) : BigDecimal.ZERO);
+                    oi.setSubtotal(oi.getPrice().multiply(BigDecimal.valueOf(oi.getQuantity())));
+                    itemRepo.save(oi);
+                } catch (Exception ie) {
+                    System.out.println("[AppOrder] 明细同步失败: " + ie.getMessage());
+                }
+            }
+        }
+
+        // 前台订单（让顾客在"我的订单"里能看到）
+        try {
+            Order siteOrder = new Order();
+            siteOrder.setOrderNo(o.getOrderNo());
+            siteOrder.setSiteId(storeId);
+            siteOrder.setUserId(0L);
+            siteOrder.setPhone(consumerPhone);
+            siteOrder.setTotalAmount(o.getTotalAmount());
+            siteOrder.setStatus(o.getStatus());
+            siteOrder.setShippingAddress(o.getShippingAddress());
+            siteOrder.setFulfillmentType("offline");
+            siteOrder.setProcessingStatus("PENDING");
+            siteOrder.setPayTime(o.getPayTime());
+            siteOrder.setCreatedAt(LocalDateTime.now());
+            siteOrder.setUpdatedAt(LocalDateTime.now());
+            siteOrderRepo.save(siteOrder);
+        } catch (Exception soe) {
+            System.out.println("[AppOrder] 前台订单同步失败: " + soe.getMessage());
+        }
+
+        // 试戴记录绑定（与后台同一套语义：显式指定或自动认领最近一条未归属）
+        bindTryonRecord(o, storeId, tryonRecordId);
+
+        r.put("success", true);
+        r.put("orderId", o.getId());
+        r.put("orderNo", o.getOrderNo());
+        r.put("totalAmount", o.getTotalAmount());
+        r.put("actualPayAmount", o.getActualAmount());
+        r.put("firstOrderDiscount", o.getFirstOrderDiscount());
+        r.put("status", o.getStatus());
+        r.put("message", "PAID".equals(o.getStatus()) ? "开单成功并已收款" : "开单成功，待收费");
+        return r;
+    }
+
+    // =================================================================
+    // 发货
+    // =================================================================
+
+    /**
+     * 发货
+     * POST /merchant/api/app/ship  {orderId, expressCompany, expressNo, remark}
+     */
+    @PostMapping("/ship")
+    @Transactional
+    public Map<String, Object> ship(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        Long orderId = lng(body.get("orderId"));
+        String company = str(body.get("expressCompany"));
+        String expressNo = str(body.get("expressNo"));
+
+        // 校验（先做完再碰实体）
+        if (orderId == null) { r.put("message", "订单 ID 无效"); return r; }
+        if (company.isEmpty()) { r.put("message", "请选择快递公司"); return r; }
+        if (expressNo.isEmpty()) { r.put("message", "请填写快递单号"); return r; }
+        SpectacleOrder o = orderRepo.findById(orderId).orElse(null);
+        if (o == null) { r.put("message", "订单不存在"); return r; }
+        if (storeId != null && o.getStoreId() != null && !storeId.equals(o.getStoreId())) {
+            r.put("message", "该订单不属于本店"); return r;
+        }
+        if (!"PENDING_DELIVERY".equals(o.getStatus())) {
+            r.put("message", "当前订单状态是 " + (o.getStatus() == null ? "空" : o.getStatus())
+                    + "，不是待交付，不能发货");
+            return r;
+        }
+
+        // 赋值
+        o.setExpressCompany(company);
+        o.setExpressNo(expressNo);
+        o.setStatus("SHIPPED");
+        o.setProcessingStatus("SHIPPED");
+        String remark = str(body.get("remark"));
+        o.setNotes(remark.isEmpty() ? o.getNotes()
+                : (o.getNotes() == null ? "" : o.getNotes() + " ") + "[发货] " + remark);
+        o.setUpdatedAt(LocalDateTime.now());
+        orderRepo.save(o);
+
+        r.put("success", true);
+        r.put("orderId", o.getId());
+        r.put("orderNo", o.getOrderNo());
+        r.put("message", "已发货");
+        return r;
+    }
+
+    // =================================================================
+    // 售后审核
+    // =================================================================
+
+    /**
+     * 售后审核
+     * POST /merchant/api/app/refund/audit
+     * {refundId, afterSaleType, refundType, refundAmount, reason, action}
+     * action: APPROVE(通过) / REJECT(驳回) / RECEIVE(确认收货)
+     */
+    @PostMapping("/refund/audit")
+    @Transactional
+    public Map<String, Object> auditRefund(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        Long refundId = lng(body.get("refundId"));
+        String action = str(body.get("action")).toUpperCase();
+        String afterSaleType = str(body.get("afterSaleType"));
+        String refundType = str(body.get("refundType"));
+        BigDecimal refundAmount = dec(body.get("refundAmount"));
+        String reason = str(body.get("reason"));
+        String rejectReason = str(body.get("rejectReason"));
+
+        if (refundId == null) { r.put("message", "售后单 ID 无效"); return r; }
+        StoreRefund rf = refundRepo.findById(refundId).orElse(null);
+        if (rf == null) { r.put("message", "售后单不存在"); return r; }
+        if (storeId != null && rf.getStoreId() != null && !storeId.equals(rf.getStoreId())) {
+            r.put("message", "该售后单不属于本店"); return r;
+        }
+
+        // 关联订单：必须用 SpectacleOrderRepository（lc_store_refund.order_id 指向它，
+        // 历史上错用 lc_order 导致过 P0 静默不退款）
+        SpectacleOrder so = rf.getOrderId() == null ? null
+                : orderRepo.findById(rf.getOrderId()).orElse(null);
+        if (so == null) {
+            r.put("message", "关联订单查不到，无法处理（order_id=" + rf.getOrderId() + "）");
+            return r;
+        }
+
+        // 校验
+        if ("APPROVE".equals(action)) {
+            if (refundAmount == null || refundAmount.compareTo(BigDecimal.ZERO) < 0) {
+                r.put("message", "请填写退款金额"); return r;
+            }
+            if (!ALLOWED_AFTER_SALE.contains(afterSaleType)) {
+                r.put("message", "售后类型不合法：" + afterSaleType); return r;
+            }
+            if (!ALLOWED_REFUND_TYPE.contains(refundType)) {
+                r.put("message", "处理方向不合法：" + refundType); return r;
+            }
+        }
+        if ("REJECT".equals(action) && rejectReason.isEmpty()) {
+            r.put("message", "驳回必须写明原因"); return r;
+        }
+
+        // 赋值
+        if ("APPROVE".equals(action)) {
+            rf.setAfterSaleType(afterSaleType);
+            rf.setRefundType(refundType);
+            rf.setRefundAmount(refundAmount);
+            if (!reason.isEmpty()) rf.setReason(reason);
+            rf.setStatus("APPROVED");
+            rf.setHandledBy(currentStaffName());
+        } else if ("REJECT".equals(action)) {
+            rf.setStatus("REJECTED");
+            rf.setRejectReason(rejectReason);
+            rf.setHandledBy(currentStaffName());
+        } else if ("RECEIVE".equals(action)) {
+            rf.setStatus("COMPLETED");
+            rf.setReturnReceivedAt(LocalDateTime.now());
+            rf.setHandledBy(currentStaffName());
+            // 确认收货后订单转退款完成
+            so.setStatus("REFUNDED");
+            so.setUpdatedAt(LocalDateTime.now());
+            orderRepo.save(so);
+        } else {
+            r.put("message", "不支持的操作：" + action); return r;
+        }
+        rf.setUpdatedAt(LocalDateTime.now());
+        refundRepo.save(rf);
+
+        r.put("success", true);
+        r.put("refundId", rf.getId());
+        r.put("status", rf.getStatus());
+        r.put("message", "APPROVE".equals(action) ? "已通过审核"
+                : "REJECT".equals(action) ? "已驳回" : "已确认收货");
+        return r;
+    }
+
+    // =================================================================
+    // 加工台
+    // =================================================================
+
+    /**
+     * 分配加工人 / 工费
+     * POST /merchant/api/app/processing/assign
+     * {orderId, processorName, processorStaffId, processWage}
+     */
+    @PostMapping("/processing/assign")
+    @Transactional
+    public Map<String, Object> assignProcessor(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        Long orderId = lng(body.get("orderId"));
+        String processorName = str(body.get("processorName"));
+        Long processorStaffId = lng(body.get("processorStaffId"));
+        BigDecimal wage = dec(body.get("processWage"));
+
+        if (orderId == null) { r.put("message", "订单 ID 无效"); return r; }
+        SpectacleOrder o = orderRepo.findById(orderId).orElse(null);
+        if (o == null) { r.put("message", "订单不存在"); return r; }
+        if (storeId != null && o.getStoreId() != null && !storeId.equals(o.getStoreId())) {
+            r.put("message", "该订单不属于本店"); return r;
+        }
+        // 演示数据不能当加工人
+        if (processorName.contains("Demo眼镜工厂")) {
+            r.put("message", "「Demo眼镜工厂」是系统演示数据，不是真实加工方"); return r;
+        }
+        if (wage != null && wage.compareTo(BigDecimal.ZERO) < 0) {
+            r.put("message", "工费不能是负数"); return r;
+        }
+
+        if (!processorName.isEmpty()) o.setProcessorName(processorName);
+        if (processorStaffId != null) o.setProcessorStaffId(processorStaffId);
+        if (wage != null) o.setProcessWage(wage);
+        o.setUpdatedAt(LocalDateTime.now());
+        orderRepo.save(o);
+
+        r.put("success", true);
+        r.put("orderId", o.getId());
+        r.put("message", "已分配");
+        return r;
+    }
+
+    /**
+     * 标记外包 / 取消外包
+     * POST /merchant/api/app/outsource
+     * {orderId, outsourced, outsourcedTo, outsourceCost, outsourceReason}
+     */
+    @PostMapping("/outsource")
+    @Transactional
+    public Map<String, Object> outsource(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        Long orderId = lng(body.get("orderId"));
+        boolean outsourced = bool(body.get("outsourced"));
+        String to = str(body.get("outsourcedTo"));
+        BigDecimal cost = dec(body.get("outsourceCost"));
+        String reason = str(body.get("outsourceReason"));
+
+        if (orderId == null) { r.put("message", "订单 ID 无效"); return r; }
+        SpectacleOrder o = orderRepo.findById(orderId).orElse(null);
+        if (o == null) { r.put("message", "订单不存在"); return r; }
+        if (storeId != null && o.getStoreId() != null && !storeId.equals(o.getStoreId())) {
+            r.put("message", "该订单不属于本店"); return r;
+        }
+        if (outsourced) {
+            if (to.isEmpty()) { r.put("message", "请填写外包方"); return r; }
+            if (to.contains("Demo眼镜工厂")) {
+                r.put("message", "「Demo眼镜工厂」是系统演示数据，不是真实外包方"); return r;
+            }
+            if (cost == null) { r.put("message", "请填写外包成本"); return r; }
+            if (reason.isEmpty()) { r.put("message", "请填写外包原因"); return r; }
+        }
+
+        o.setOutsourced(outsourced);
+        if (outsourced) {
+            o.setOutsourcedTo(to);
+            o.setOutsourceCost(cost);
+            o.setOutsourceReason(reason);
+        } else {
+            o.setOutsourcedTo(null);
+            o.setOutsourceCost(null);
+            o.setOutsourceReason(null);
+        }
+        o.setUpdatedAt(LocalDateTime.now());
+        orderRepo.save(o);
+
+        r.put("success", true);
+        r.put("message", outsourced ? "已标记为外包" : "已取消外包，改为本店加工");
+        return r;
+    }
+
+    /**
+     * 加工工位参数（磨边机编号 / 中心厚 / 边缘厚）
+     * POST /merchant/api/app/processing/params
+     * {orderId, machineNo, centerThickness, edgeThickness}
+     */
+    @PostMapping("/processing/params")
+    @Transactional
+    public Map<String, Object> processParams(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        Long orderId = lng(body.get("orderId"));
+        String machineNo = str(body.get("machineNo"));
+        BigDecimal center = dec(body.get("centerThickness"));
+        BigDecimal edge = dec(body.get("edgeThickness"));
+
+        if (orderId == null) { r.put("message", "订单 ID 无效"); return r; }
+        SpectacleOrder o = orderRepo.findById(orderId).orElse(null);
+        if (o == null) { r.put("message", "订单不存在"); return r; }
+        if (storeId != null && o.getStoreId() != null && !storeId.equals(o.getStoreId())) {
+            r.put("message", "该订单不属于本店"); return r;
+        }
+        if (machineNo.isEmpty()) { r.put("message", "请填写磨边机编号"); return r; }
+        if (center == null || center.compareTo(BigDecimal.ZERO) <= 0) {
+            r.put("message", "中心厚必须大于 0"); return r;
+        }
+        if (edge == null || edge.compareTo(BigDecimal.ZERO) <= 0) {
+            r.put("message", "边缘厚必须大于 0"); return r;
+        }
+        if (center.compareTo(edge) < 0) {
+            r.put("message", "中心厚不能小于边缘厚"); return r;
+        }
+
+        o.setProcessMachineNo(machineNo);
+        o.setProcessCenterThickness(center);
+        o.setProcessEdgeThickness(edge);
+        o.setUpdatedAt(LocalDateTime.now());
+        orderRepo.save(o);
+
+        r.put("success", true);
+        r.put("message", "工位参数已记录");
+        return r;
+    }
+
+    // =================================================================
+    // 我的
+    // =================================================================
+
+    /**
+     * 我的：身份 + 权限 + 业绩
+     * GET /merchant/api/app/my
+     */
+    @GetMapping("/my")
+    public Map<String, Object> my() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        Long storeId = MerchantAppContext.currentStoreId();
+        Long staffId = MerchantAppContext.currentStaffId();
+
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("staffId", staffId);
+        profile.put("realName", MerchantAppContext.currentRealName());
+        profile.put("role", MerchantAppContext.currentRole());
+        profile.put("storeId", storeId);
+        profile.put("guideProfileId", MerchantAppContext.currentGuideProfileId());
+        r.put("profile", profile);
+
+        // 权限（来自导购档案；没有档案就没有这些权限）
+        Map<String, Object> perms = new LinkedHashMap<>();
+        GuideProfile gp = MerchantAppContext.currentGuideProfileId() == null ? null
+                : guideRepo.findById(MerchantAppContext.currentGuideProfileId()).orElse(null);
+        perms.put("canChangePrice", gp != null && gp.isCanChangePrice());
+        perms.put("canOperateDevice", gp != null && gp.isCanOperateDevice());
+        perms.put("canViewInventory", gp != null && gp.isCanViewInventory());
+        r.put("permissions", perms);
+
+        // 业绩：只统计本人（导购档案 ID）的订单
+        Map<String, Object> perf = new LinkedHashMap<>();
+        if (storeId != null) {
+            List<SpectacleOrder> mine = guideProfileIdOfCurrent() == null
+                    ? new ArrayList<>()
+                    : orderRepo.findByGuideIdOrderByCreatedAtDesc(guideProfileIdOfCurrent());
+            BigDecimal sales = BigDecimal.ZERO;
+            int monthOrders = 0;
+            LocalDateTime monthStart = LocalDateTime.now().withDayOfMonth(1).withHour(0)
+                    .withMinute(0).withSecond(0).withNano(0);
+            for (SpectacleOrder o : mine) {
+                if (o.getActualPayAmount() != null) sales = sales.add(o.getActualPayAmount());
+                if (o.getCreatedAt() != null && o.getCreatedAt().isAfter(monthStart)) monthOrders++;
+            }
+            perf.put("monthOrders", monthOrders);
+            perf.put("monthSales", sales);
+            perf.put("totalOrders", mine.size());
+            perf.put("avgTicket", mine.isEmpty() ? null
+                    : sales.divide(BigDecimal.valueOf(mine.size()), 2, java.math.RoundingMode.HALF_UP));
+
+            // 试戴转化：分母是**本人名下**的试戴记录数
+            // （库里 105 条 guide_id 全 NULL，所以之前算不出来；现在有归属的才算得出）
+            long tryonCount = 0;
+            Long gpId = guideProfileIdOfCurrent();
+            if (gpId != null) {
+                tryonCount = tryonRepo.countByStoreIdAndGuideId(storeId, gpId);
+            }
+            perf.put("tryonCount", tryonCount);
+            perf.put("tryonConversion", (tryonCount == 0 || mine.isEmpty()) ? null
+                    : BigDecimal.valueOf(mine.size())
+                        .multiply(BigDecimal.valueOf(100))
+                        .divide(BigDecimal.valueOf(tryonCount), 1, java.math.RoundingMode.HALF_UP));
+        }
+        r.put("performance", perf);
+        return r;
+    }
+
+    // =================================================================
+    // 内部工具
+    // =================================================================
+
+    /** 后台真实存在的售后类型（refunds.html 的 6 个选项） */
+    private static final List<String> ALLOWED_AFTER_SALE = List.of(
+            "ONLY_REFUND", "RETURN_REFUND", "REMAKE", "REPAIR", "LENS_CHANGE", "CARE");
+    /** 后台真实存在的处理方向 */
+    private static final List<String> ALLOWED_REFUND_TYPE = List.of("RETURN", "EXCHANGE", "REFUND");
+
+    /**
+     * 绑定试戴记录到导购。
+     * 显式传了 tryonRecordId → 只绑这一条；没传 → 认领本店最近一条未归属记录。
+     */
+    private void bindTryonRecord(SpectacleOrder order, Long storeId, Long tryonRecordId) {
+        try {
+            Long guideId = currentGuideId();
+            if (guideId == null) return;  // 不是导购身份，不绑（店长开单不该抢导购业绩）
+            TryonRecord target = null;
+            if (tryonRecordId != null) {
+                target = tryonRepo.findById(tryonRecordId).orElse(null);
+                if (target == null) return;
+                if (storeId != null && target.getStoreId() != null
+                        && !storeId.equals(target.getStoreId())) return;
+                if (target.getGuideId() != null && !guideId.equals(target.getGuideId())) return;
+            } else {
+                List<TryonRecord> unassigned =
+                        tryonRepo.findUnassignedByStoreId(storeId, org.springframework.data.domain.PageRequest.of(0, 1));
+                if (!unassigned.isEmpty()) target = unassigned.get(0);
+            }
+            if (target == null) return;
+            target.setGuideId(guideId);
+            tryonRepo.save(target);
+            if (order != null) {
+                order.setTryonRecordId(target.getId());
+                orderRepo.save(order);
+            }
+        } catch (Exception e) {
+            System.out.println("[AppOrder] 试戴记录绑定失败（不影响开单）: " + e.getMessage());
+        }
+    }
+
+    /** 当前登录人的导购档案 ID（不是导购则 null） */
+    private Long currentGuideId() {
+        Long staffId = MerchantAppContext.currentStaffId();
+        if (staffId == null) return null;
+        return guideRepo.findByStaffId(staffId).map(GuideProfile::getId).orElse(null);
+    }
+
+    private Long guideProfileIdOfCurrent() {
+        return currentGuideId();
+    }
+
+    private String currentStaffName() {
+        return MerchantAppContext.currentRealName();
+    }
+
+    private String genOrderNo() {
+        return "GO" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+                + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> castMap(Object o) {
+        return (Map<String, Object>) o;
+    }
+
+    private String str(Object v) {
+        return v == null ? "" : v.toString().trim();
+    }
+
+    private BigDecimal dec(Object v) {
+        if (v == null) return null;
+        String s = v.toString().trim();
+        if (s.isEmpty()) return null;
+        try {
+            return new BigDecimal(s);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private Long lng(Object v) {
+        if (v == null) return null;
+        String s = v.toString().trim();
+        if (s.isEmpty()) return null;
+        try {
+            return Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private Integer intAxis(Object v) {
+        if (v == null) return null;
+        String s = v.toString().trim();
+        if (s.isEmpty()) return null;
+        try {
+            int i = (int) Math.round(Double.parseDouble(s));
+            return (i >= 0 && i <= 180) ? i : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private boolean bool(Object v) {
+        if (v == null) return false;
+        if (v instanceof Boolean) return (Boolean) v;
+        String s = v.toString().trim();
+        return "1".equals(s) || "true".equalsIgnoreCase(s);
+    }
+}

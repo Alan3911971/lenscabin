@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>售后 · 店员端</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="tt" onclick="location.href='todo.html'">‹</div>
+    <h1>售后</h1>
+    <div class="tt" onclick="load()">↻</div>
+  </div>
+
+  <div class="scroll">
+    <div class="chips" id="chips"></div>
+    <div id="box"><div class="load">加载中…</div></div>
+  </div>
+
+  <div class="tabbar">
+    <div class="t" onclick="location.href='chat.html'"><span class="ic">💬</span>开单</div>
+    <div class="t" onclick="location.href='todo.html'"><span class="ic">📋</span>待办</div>
+    <div class="t" onclick="location.href='ship.html'"><span class="ic">📦</span>发货</div>
+    <div class="t" onclick="location.href='records.html'"><span class="ic">🕘</span>记录</div>
+    <div class="t" onclick="location.href='me.html'"><span class="ic">👤</span>我的</div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = AppFmt;
+  if (!AppToken.get()) { location.href = 'login.html'; return; }
+
+  // 后台真实存在的 6 个售后类型（refunds.html）
+  var AFTER_SALE = [
+    { k: 'ONLY_REFUND', l: '仅退款' },
+    { k: 'RETURN_REFUND', l: '退货退款' },
+    { k: 'REMAKE', l: '度数重配' },
+    { k: 'REPAIR', l: '镜框维修' },
+    { k: 'LENS_CHANGE', l: '镜片更换' },
+    { k: 'CARE', l: '售后保养' }
+  ];
+  var DIRECTIONS = [
+    { k: 'RETURN', l: '退货退款（顾客寄回）' },
+    { k: 'EXCHANGE', l: '换货（重配不退款）' },
+    { k: 'REFUND', l: '仅退款（不要求寄回）' }
+  ];
+
+  var filter = '';
+  var list = [];
+
+  function load() {
+    document.getElementById('box').innerHTML = '<div class="load">加载中…</div>';
+    AppApi.refunds({ status: filter }).then(function (r) {
+      if (!r.success) {
+        document.getElementById('box').innerHTML = '<div class="err">' + F.esc(r.message || '加载失败') + '</div>';
+        return;
+      }
+      list = r.list || [];
+      renderChips();
+      render();
+    });
+  }
+
+  function renderChips() {
+    var opts = [['', '全部'], ['SUBMITTED', '待审核'], ['APPROVED', '待退货'],
+                 ['RETURN_SHIPPED', '退货中'], ['COMPLETED', '已完成'], ['REJECTED', '已驳回']];
+    document.getElementById('chips').innerHTML = opts.map(function (o) {
+      return '<span class="chip' + (filter === o[0] ? ' on' : '') + '" data-f="' + o[0] + '">' + o[1] + '</span>';
+    }).join('');
+    Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (el) {
+      el.addEventListener('click', function () { filter = el.getAttribute('data-f'); load(); });
+    });
+  }
+
+  function render() {
+    var box = document.getElementById('box');
+    if (!list.length) {
+      box.innerHTML = '<div class="empty"><span class="ic">🧾</span><b>没有售后单</b>' +
+        '<div class="sub">数据来自门店后台实时查询</div></div>';
+      return;
+    }
+    var h = '';
+    list.forEach(function (x) { h += card(x); });
+    box.innerHTML = h;
+  }
+
+  function card(x) {
+    var h = '<div class="ocard"><div class="oh"><div class="who">' +
+      '<div class="nm">' + F.esc(F.dash(x.customerName)) +
+      ' <span class="tag ' + statusTag(x.status) + '">' + F.esc(F.refundStatus(x.status)) + '</span></div>' +
+      '<div class="ph">售后单 #' + F.esc(x.id) + ' · ' + F.esc(F.ago(x.createdAt)) + '</div></div>' +
+      '<div class="amt" style="color:#dc2626;font-size:14px">-' + F.esc(F.money0(x.refundAmount)) + '</div></div><div class="info">';
+
+    h += '<div class="r"><span>🔗</span><span>关联订单：<b>' +
+      (x.relatedOrderNo ? F.esc(x.relatedOrderNo) : '<span style="color:#dc2626">查不到</span>') + '</b></span></div>';
+    h += '<div class="r"><span>📋</span><span>售后类型：<b>' + F.esc(F.afterSaleType(x.afterSaleType)) +
+         '</b> · 方向 ' + F.esc(F.refundType(x.refundType)) + '</span></div>';
+    h += '<div class="r"><span>❓</span><span>' + F.esc(F.dash(x.reason)) + '</span></div>';
+    if (x.returnExpressNo) {
+      h += '<div class="r"><span>🚚</span><span>退货：' + F.esc(F.dash(x.returnExpressCompany)) + ' ' +
+           F.esc(x.returnExpressNo) + (x.returnReceivedAt ? ' · 已收货' : ' · 待收货') + '</span></div>';
+    }
+    h += '</div>';
+
+    if (x.status === 'SUBMITTED') {
+      h += '<div class="acts"><button class="b dan" onclick="audit(' + x.id + ')">审核这单</button></div>';
+    } else if (x.status === 'RETURN_SHIPPED') {
+      h += '<div class="acts"><button class="b grn" onclick="receive(' + x.id + ')">确认收货并退款</button></div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function statusTag(s) {
+    if (s === 'SUBMITTED') return 'tag-wait';
+    if (s === 'APPROVED') return 'tag-blue';
+    if (s === 'COMPLETED') return 'tag-new';
+    if (s === 'REJECTED') return 'tag-no';
+    return 'tag-purple';
+  }
+
+  function audit(id) {
+    var x = list.filter(function (t) { return t.id === id; })[0];
+    if (!x) { AppToast('刷新一下'); return; }
+    var asOpts = AFTER_SALE.map(function (a) {
+      return '<option value="' + a.k + '"' + (a.k === x.afterSaleType ? ' selected' : '') + '>' + a.l + '</option>';
+    }).join('');
+    var dirOpts = DIRECTIONS.map(function (d) {
+      return '<option value="' + d.k + '"' + (d.k === x.refundType ? ' selected' : '') + '>' + d.l + '</option>';
+    }).join('');
+    panel('审核售后 · ' + F.esc(F.dash(x.customerName)),
+      '<div class="note-bar">关联订单 ' + F.esc(F.dash(x.relatedOrderNo)) +
+      ' · 原价 ' + F.esc(F.money0(x.relatedTotalAmount)) + '</div>' +
+      '<div class="fld"><label>售后类型 <span class="rq">*</span></label><select id="aType">' + asOpts + '</select></div>' +
+      '<div class="fld"><label>处理方向 <span class="rq">*</span></label><select id="aDir">' + dirOpts + '</select></div>' +
+      '<div class="fld"><label>退款金额 <span class="rq">*</span></label><input id="aAmt" value="' +
+      F.esc(F.money0(x.refundAmount).replace('¥','')) + '"></div>' +
+      '<div class="fld"><label>判定说明</label><input id="aReason" value="' + F.esc(F.dash(x.reason)) + '"></div>' +
+      '<div class="fld"><label>驳回原因（驳回时必填）</label><input id="aReject" placeholder="驳回必须写明原因"></div>',
+      function () {
+        var amt = document.getElementById('aAmt').value.trim();
+        if (!amt || isNaN(Number(amt))) { AppToast('⛔ 请填退款金额'); return false; }
+        AppApi.auditRefund({
+          refundId: id, action: 'APPROVE',
+          afterSaleType: document.getElementById('aType').value,
+          refundType: document.getElementById('aDir').value,
+          refundAmount: Number(amt),
+          reason: document.getElementById('aReason').value.trim()
+        }).then(function (r) {
+          if (!r.success) { AppToast('❌ ' + (r.message || '失败')); return; }
+          AppToast('✅ 已通过审核');
+          closePanel();
+          load();
+        });
+        return false;
+      },
+      function () {
+        var reason = document.getElementById('aReject').value.trim();
+        if (!reason) { AppToast('⛔ 驳回必须写明原因'); return false; }
+        AppApi.auditRefund({ refundId: id, action: 'REJECT', rejectReason: reason }).then(function (r) {
+          if (!r.success) { AppToast('❌ ' + (r.message || '失败')); return; }
+          AppToast('✅ 已驳回');
+          closePanel();
+          load();
+        });
+        return false;
+      });
+  }
+
+  function receive(id) {
+    AppApi.auditRefund({ refundId: id, action: 'RECEIVE' }).then(function (r) {
+      if (!r.success) { AppToast('❌ ' + (r.message || '失败')); return; }
+      AppToast('✅ 已确认收货');
+      load();
+    });
+  }
+
+  // 通用面板（支持两个按钮）
+  function panel(title, bodyHtml, onOk, onAlt) {
+    var d = document.createElement('div');
+    d.id = 'panel';
+    d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;align-items:flex-end';
+    var altBtn = onAlt ? '<button class="btn sec" id="panelAlt">驳回</button>' : '';
+    d.innerHTML = '<div style="background:#fff;width:100%;max-width:480px;margin:0 auto;border-radius:16px 16px 0 0;padding:16px 14px 20px;max-height:88vh;overflow-y:auto">' +
+      '<div style="font-size:16px;font-weight:700;margin-bottom:12px">' + title + '</div>' + bodyHtml +
+      '<div class="btns"><button class="btn sec" onclick="closePanel()">取消</button>' + altBtn +
+      '<button class="btn" id="panelOk">确定</button></div></div>';
+    document.body.appendChild(d);
+    document.getElementById('panelOk').addEventListener('click', onOk);
+    if (onAlt) document.getElementById('panelAlt').addEventListener('click', onAlt);
+  }
+  function closePanel() { var d = document.getElementById('panel'); if (d) d.remove(); }
+  window.closePanel = closePanel;
+
+  load();
+})();
+</script>
+</body>
+</html>

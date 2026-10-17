@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>AI 开单 · 店员端</title>
+<link rel="stylesheet" href="app.css">
+<style>
+/* 聊天区 */
+.chat{flex:1;overflow-y:auto;padding:12px 12px 20px}
+.msg{display:flex;gap:8px;margin-bottom:12px}
+.msg .av{width:32px;height:32px;border-radius:8px;flex-shrink:0;display:flex;
+  align-items:center;justify-content:center;font-size:13px;font-weight:700}
+.msg .av.ai{background:#7c3aed;color:#fff}
+.msg .av.me{background:#e4e4e7;color:#3f3f46}
+.msg .bub{background:#fff;border-radius:11px;padding:10px 12px;font-size:14px;line-height:1.65;
+  max-width:calc(100% - 44px);box-shadow:var(--sh);word-break:break-word}
+.msg .bub.me{background:#7c3aed;color:#fff}
+/* 合并卡 */
+.card-full{background:#fff;border-radius:12px;overflow:hidden;box-shadow:var(--sh);max-width:calc(100% - 44px)}
+.cf-sec{padding:11px 13px;border-bottom:1px solid #f4f4f5}
+.cf-sec:last-child{border-bottom:0}
+.cf-t{font-size:12px;font-weight:700;color:#3f3f46;margin-bottom:7px;display:flex;align-items:center;gap:5px}
+.cf-warn{background:#fffbeb;padding:9px 13px;font-size:12px;color:#92400e;line-height:1.6}
+.cf-ok{background:#f0fdf4;padding:9px 13px;font-size:12px;color:#166534;line-height:1.6}
+.cf-foot{display:flex;gap:8px;padding:11px 13px;background:#fafafa}
+.cf-foot .fb{flex:1;height:36px;border:1px solid var(--line);border-radius:8px;background:#fff;
+  font-size:13.5px;font-family:inherit;cursor:pointer;color:#3f3f46}
+.cf-foot .fq{flex:1.4;height:36px;border:0;border-radius:8px;background:#7c3aed;color:#fff;
+  font-size:13.5px;font-weight:600;font-family:inherit;cursor:pointer}
+.cf-foot .fq.off{background:#d4d4d8}
+/* 输入栏 */
+.inbar{background:#f7f7f8;border-top:1px solid var(--line);padding:8px 10px;display:flex;
+  align-items:flex-end;gap:8px}
+.inbar .k{flex:none;width:38px;height:38px;border:0;border-radius:9px;background:#fff;
+  font-size:18px;cursor:pointer;color:#3f3f46;box-shadow:var(--sh)}
+.inbar .cmd{flex:1;position:relative;display:flex;align-items:flex-end}
+.inbar textarea{flex:1;min-width:0;height:38px;max-height:110px;border:1px solid var(--line);
+  border-radius:9px;padding:9px 11px;font-size:15px;font-family:inherit;resize:none;
+  background:#fff;color:var(--ink);line-height:1.4}
+.inbar textarea:focus{outline:2px solid #7c3aed;outline-offset:-1px}
+.inbar .right{flex:none;width:38px;height:38px;border:0;border-radius:9px;background:#fff;
+  font-size:19px;cursor:pointer;box-shadow:var(--sh);display:flex;align-items:center;justify-content:center}
+.inbar .right.send{background:#7c3aed;color:#fff}
+/* 语音态 */
+.inbar.voice .cmd{position:relative}
+.inbar.voice textarea{background:#7c3aed;color:#fff;text-align:center;padding:9px}
+/* 加号面板 */
+.pluspanel{position:absolute;left:0;right:0;bottom:100%;background:#fff;border-radius:12px;
+  box-shadow:0 -4px 20px rgba(0,0,0,.12);padding:14px;display:none;z-index:40}
+.pluspanel.on{display:block}
+.pluspanel .pp{display:flex;gap:12px}
+.pluspanel .pi{text-align:center;cursor:pointer}
+.pluspanel .pi .ic{width:52px;height:52px;border-radius:11px;background:#f4f4f5;display:flex;
+  align-items:center;justify-content:center;font-size:23px;margin-bottom:5px}
+.pluspanel .pi .lb{font-size:11.5px;color:var(--sub)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="tt" onclick="location.href='todo.html'">‹</div>
+    <h1>AI 开单助手</h1>
+    <div class="tt" onclick="location.href='order.html'">✎</div>
+  </div>
+
+  <div class="chat" id="chat"></div>
+
+  <div class="inbar" id="bar">
+    <button class="k" id="kBtn" onclick="toggleVoice()">⌨️</button>
+    <div class="cmd">
+      <textarea id="ta" rows="1" placeholder="说点什么，或点左侧切换语音"></textarea>
+      <div class="pluspanel" id="pp">
+        <div class="pp">
+          <div class="pi" onclick="pickFile('camera')"><div class="ic">📷</div><div class="lb">相机</div></div>
+          <div class="pi" onclick="pickFile('album')"><div class="ic">🖼️</div><div class="lb">相册</div></div>
+        </div>
+      </div>
+    </div>
+    <button class="right" id="right" onclick="onRight()">＋</button>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = AppFmt;
+  if (!AppToken.get()) { location.href = 'login.html'; return; }
+
+  var ta = document.getElementById('ta');
+  var right = document.getElementById('right');
+  var pp = document.getElementById('pp');
+  var bar = document.getElementById('bar');
+  var kBtn = document.getElementById('kBtn');
+  var voice = false;
+
+  function scroll() {
+    var c = document.getElementById('chat');
+    c.scrollTop = c.scrollHeight;
+  }
+
+  function addUser(text) {
+    var d = document.createElement('div');
+    d.className = 'msg';
+    d.innerHTML = '<div class="av me">我</div><div class="bub me">' + F.esc(text) + '</div>';
+    document.getElementById('chat').appendChild(d);
+    scroll();
+  }
+
+  function addAI(html) {
+    var d = document.createElement('div');
+    d.className = 'msg';
+    d.innerHTML = '<div class="av ai">AI</div><div class="bub" style="padding:4px;max-width:calc(100% - 44px)">' + html + '</div>';
+    document.getElementById('chat').appendChild(d);
+    scroll();
+    return d;
+  }
+
+  // ---------- 右侧按钮在 ➕ / ➤ 间切换 ----------
+  function syncRight() {
+    var has = ta.value.trim().length > 0;
+    right.textContent = has ? '➤' : '＋';
+    right.className = 'right' + (has ? ' send' : '');
+  }
+  ta.addEventListener('input', function () {
+    syncRight();
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(Math.max(ta.scrollHeight, 38), 110) + 'px';
+  });
+  function onRight() {
+    if (ta.value.trim()) { send(); return; }
+    pp.classList.toggle('on');
+  }
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.cmd')) pp.classList.remove('on');
+  });
+
+  // ---------- 语音切换 ----------
+  function toggleVoice() {
+    voice = !voice;
+    if (voice) {
+      ta.placeholder = '按住说话';
+      ta.value = '';
+      kBtn.textContent = '⌨️';
+      bar.classList.add('voice');
+      syncRight();
+    } else {
+      ta.placeholder = '说点什么，或点左侧切换语音';
+      bar.classList.remove('voice');
+      syncRight();
+    }
+  }
+
+  // ---------- 发送 ----------
+  function send() {
+    var text = ta.value.trim();
+    if (!text) return;
+    addUser(text);
+    ta.value = '';
+    ta.style.height = '38px';
+    syncRight();
+    // 真实 AI 助手接口还没接（mod-ai-agent 的开单 Agent 需要 App 侧鉴权打通），
+    // 这里先如实告知，不假装 AI 有回复
+    setTimeout(function () {
+      addAI('收到：<b>' + F.esc(text) + '</b><br><br>' +
+        '⚠️ AI 识别接口（拍照/语音/文字 → 结构化开单卡）还没接进 App，' +
+        '这一版只能手填。<br>请点右上角 <b>✎</b> 走手动开单，数据同样是真的。');
+    }, 300);
+  }
+
+  function pickFile(kind) {
+    AppToast(kind === 'camera' ? '📷 相机：接真机时调 camera，网页版没有权限' : '🖼️ 相册：接真机时调相册选择');
+  }
+
+  // ---------- 首屏引导 ----------
+  var d = addAI('发验光单照片，或者直接说要配什么。<br><br>' +
+    '我会把<b>顾客 / 处方 / 商品 / 金额</b>整理成一张卡给你确认，确认后再生成收款码。');
+  d.querySelector('.bub').style.padding = '10px 12px';
+
+  syncRight();
+  ta.focus();
+})();
+</script>
+</body>
+</html>

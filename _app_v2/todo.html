@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>今日待办 · 店员端</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <h1>今日待办</h1>
+    <div class="tt" onclick="location.reload()">↻</div>
+  </div>
+
+  <div class="scroll" id="s">
+    <div class="load" id="loading">加载中…</div>
+    <div id="box"></div>
+  </div>
+
+  <div class="tabbar">
+    <div class="t" onclick="location.href='chat.html'"><span class="ic">💬</span>开单</div>
+    <div class="t on"><span class="ic">📋</span>待办</div>
+    <div class="t" onclick="location.href='ship.html'"><span class="ic">📦</span>发货</div>
+    <div class="t" onclick="location.href='records.html'"><span class="ic">🕘</span>记录</div>
+    <div class="t" onclick="location.href='me.html'"><span class="ic">👤</span>我的</div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = AppFmt;
+
+  if (!AppToken.get()) { location.href = 'login.html'; return; }
+
+  AppApi.todo().then(function (r) {
+    document.getElementById('loading').style.display = 'none';
+    var box = document.getElementById('box');
+    if (!r.success) {
+      box.innerHTML = '<div class="err">' + F.esc(r.message || '加载失败') + '</div>';
+      return;
+    }
+    var c = r.counts || {};
+    var html = '';
+
+    // ---- 顶部汇总（数字全部来自接口）----
+    html += '<div class="today">' +
+      '<div class="t1">📅 ' + todayText() + ' · 你好，' + F.esc(staffName) + '</div>' +
+      '<div class="row">' +
+        tile(c.pendingDelivery, '待发货', true) +
+        tile(c.readyPickup, '待取镜', true) +
+        tile(c.pendingProcess, '待加工', false) +
+        tile(c.refundReview, '退费待审', false) +
+      '</div></div>';
+
+    // ---- 待发货 ----
+    html += group('待发货', c.pendingDelivery, 'ea580c', r.pendingDeliveryList || [], 'ship.html');
+    // ---- 待取镜 ----
+    html += group('待取镜（已做完，等顾客来）', c.readyPickup, '059669', r.readyPickupList || [], 'ship.html');
+    // ---- 待加工 ----
+    html += group('待加工', c.pendingProcess, '3b82f6', r.pendingProcessList || [], 'processing.html');
+    // ---- 退费待审 ----
+    html += group('退费待审', c.refundReview, 'dc2626', r.refundReviewList || [], 'refunds.html');
+
+    box.innerHTML = html;
+  });
+
+  function tile(v, label, hot) {
+    // 数字为 null 时显「—」，不用 0 冒充（没有采集通道 ≠ 0）
+    var n = (v === null || v === undefined) ? '—' : v;
+    return '<div class="c' + (hot ? ' hot' : '') + '"><div class="v">' + F.esc(n) + '</div><div class="l">' + label + '</div></div>';
+  }
+
+  function group(title, count, color, list, link) {
+    var h = '<div class="grp"><div class="gh">' +
+      '<span class="dot" style="background:#' + color + '"></span>' +
+      '<span>' + title + '</span><span class="n">' + (count === null || count === undefined ? '—' : count) + '</span>' +
+      '<span class="go" onclick="location.href=\'' + link + '\'">全部 ›</span></div><div class="gp">';
+    if (!list || !list.length) {
+      h += '<div class="empty" style="padding:18px 10px"><span class="ic">📭</span>' +
+           '<b>现在没有这类单</b><div class="sub">数据来自门店后台实时查询</div></div>';
+    } else {
+      list.forEach(function (o) { h += card(o); });
+    }
+    h += '</div></div>';
+    return h;
+  }
+
+  function card(o) {
+    var isRefund = o.refundType !== undefined || o.afterSaleType !== undefined;
+    if (isRefund) {
+      return '<div class="ocard"><div class="oh"><div class="who">' +
+        '<div class="nm">' + F.esc(F.dash(o.customerName)) + ' <span class="tag tag-wait">退款</span></div>' +
+        '<div class="ph">售后单 #' + F.esc(o.id) + ' · ' + F.ago(o.createdAt) + '</div></div>' +
+        '<div class="amt" style="color:#dc2626">-' + F.esc(F.money0(o.refundAmount)) + '</div></div>' +
+        '<div class="info"><div class="r"><span>📋</span><span>售后类型：<b>' + F.esc(F.afterSaleType(o.afterSaleType)) +
+        '</b> · 方向 ' + F.esc(F.refundType(o.refundType)) + '</span></div>' +
+        '<div class="r"><span>❓</span><span>' + F.esc(F.dash(o.reason)) + '</span></div></div>' +
+        '<div class="acts"><button class="b dan" onclick="location.href=\'refunds.html?id=' + o.id + '\'">审核这单</button></div></div>';
+    }
+    return '<div class="ocard"><div class="oh"><div class="who">' +
+      '<div class="nm">' + F.esc(F.dash(o.consumerName)) + '</div>' +
+      '<div class="ph">' + F.esc(F.phone(o.consumerPhone)) + ' · 下单 ' + F.ago(o.createdAt) + '</div></div>' +
+      '<div class="amt">' + F.esc(F.money0(o.actualPayAmount)) + '</div></div>' +
+      '<div class="info">' +
+      '<div class="r"><span>📦</span><span>' + F.esc(F.dash(o.frameName)) +
+      (o.lensName ? ' + ' + F.esc(o.lensName) : '') + '</span></div>' +
+      '<div class="r"><span>🕐</span><span>' + F.esc(F.dash(F.ago(o.createdAt))) + '下单</span></div>' +
+      '</div><div class="acts">' +
+      '<button class="b" onclick="location.href=\'orders.html?id=' + o.id + '\'">详情</button>' +
+      '<button class="b pri" onclick="location.href=\'ship.html?id=' + o.id + '\'">去处理</button>' +
+      '</div></div>';
+  }
+
+  function todayText() {
+    var d = new Date();
+    var w = ['周日','周一','周二','周三','周四','周五','周六'][d.getDay()];
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + w;
+  }
+
+  // 店员名：登录时没存，退而从 my 接口拿（异步，不阻塞首屏）
+  var staffName = '导购';
+  AppApi.my().then(function (r) {
+    if (r.success && r.profile && r.profile.realName) {
+      staffName = r.profile.realName;
+      var t = document.querySelector('.today .t1');
+      if (t) t.textContent = '📅 ' + todayText() + ' · 你好，' + staffName;
+    }
+  });
+})();
+</script>
+</body>
+</html>

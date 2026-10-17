@@ -186,6 +186,21 @@ public class SpectacleOrder {
     @Column(length = 200)
     private String outsourceReason;
 
+    /**
+     * 加工工位：磨边机编号（工位屏填写）。2026-10-17 新增
+     * 之前设计稿上是写死的假数据，现在落库才算真数据。
+     */
+    @Column(length = 50)
+    private String processMachineNo;
+
+    /** 加工工位：中心厚（mm）。2026-10-17 新增 */
+    @Column(precision = 6, scale = 2)
+    private BigDecimal processCenterThickness;
+
+    /** 加工工位：边缘厚（mm）。2026-10-17 新增 */
+    @Column(precision = 6, scale = 2)
+    private BigDecimal processEdgeThickness;
+
     private LocalDateTime processingStartAt;
     private LocalDateTime processingEndAt;
 

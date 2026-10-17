@@ -13,6 +13,10 @@ import java.util.Optional;
 
 public interface SpectacleOrderRepository extends JpaRepository<SpectacleOrder, Long> {
     Optional<SpectacleOrder> findByOrderNo(String orderNo);
+
+    /** 加工台队列：按门店 + 加工状态筛（2026-10-17 App 加工台用） */
+    List<SpectacleOrder> findByStoreIdAndProcessingStatusOrderByCreatedAtDesc(Long storeId, String processingStatus);
+
     List<SpectacleOrder> findByStoreIdOrderByCreatedAtDesc(Long storeId);
     List<SpectacleOrder> findByMemberIdOrderByCreatedAtDesc(Long memberId);
     List<SpectacleOrder> findByStoreIdAndConsumerPhoneOrderByCreatedAtDesc(Long storeId, String consumerPhone);

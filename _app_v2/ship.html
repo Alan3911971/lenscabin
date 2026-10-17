@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>发货 · 店员端</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="tt" onclick="location.href='todo.html'">‹</div>
+    <h1>发货</h1>
+    <div class="tt" onclick="load()">↻</div>
+  </div>
+
+  <div class="scroll">
+    <div class="chips" id="chips"></div>
+    <div id="box"><div class="load">加载中…</div></div>
+  </div>
+
+  <div class="tabbar">
+    <div class="t" onclick="location.href='chat.html'"><span class="ic">💬</span>开单</div>
+    <div class="t" onclick="location.href='todo.html'"><span class="ic">📋</span>待办</div>
+    <div class="t on"><span class="ic">📦</span>发货</div>
+    <div class="t" onclick="location.href='records.html'"><span class="ic">🕘</span>记录</div>
+    <div class="t" onclick="location.href='me.html'"><span class="ic">👤</span>我的</div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = AppFmt;
+  if (!AppToken.get()) { location.href = 'login.html'; return; }
+
+  var filter = 'PENDING_DELIVERY';
+  var list = [];
+  var expressList = [];
+  var cur = null;   // 当前待发货的订单
+
+  function load() {
+    document.getElementById('box').innerHTML = '<div class="load">加载中…</div>';
+    Promise.all([
+      AppApi.orders({ status: filter, withItems: true, size: 30 }),
+      AppApi.expressCompanies()
+    ]).then(function (res) {
+      var o = res[0], e = res[1];
+      if (!o.success) {
+        document.getElementById('box').innerHTML = '<div class="err">' + F.esc(o.message || '加载失败') + '</div>';
+        return;
+      }
+      list = o.list || [];
+      if (e.success) expressList = e.list || [];
+      renderChips();
+      render();
+    });
+  }
+
+  function renderChips() {
+    var c = '<span class="chip' + (filter === 'PENDING_DELIVERY' ? ' on' : '') +
+      '" data-f="PENDING_DELIVERY">待发货</span>' +
+      '<span class="chip' + (filter === 'SHIPPED' ? ' on' : '') +
+      '" data-f="SHIPPED">已发货</span>';
+    document.getElementById('chips').innerHTML = c;
+    Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (el) {
+      el.addEventListener('click', function () { filter = el.getAttribute('data-f'); load(); });
+    });
+  }
+
+  function render() {
+    var box = document.getElementById('box');
+    if (!list.length) {
+      box.innerHTML = '<div class="empty"><span class="ic">📭</span><b>没有符合条件的订单</b>' +
+        '<div class="sub">待发货 = 订单状态 PENDING_DELIVERY（与后台发货按钮判据一致）</div></div>';
+      return;
+    }
+    var h = '';
+    list.forEach(function (o) { h += card(o); });
+    box.innerHTML = h;
+  }
+
+  function card(o) {
+    var isShipped = o.status === 'SHIPPED' || o.processingStatus === 'SHIPPED';
+    var rx = o.leftSph || o.rightSph;
+    var h = '<div class="ocard"><div class="oh"><div class="who">' +
+      '<div class="nm">' + F.esc(F.dash(o.consumerName)) + '</div>' +
+      '<div class="ph">' + F.esc(F.phone(o.consumerPhone)) + ' · ' + F.esc(F.dash(o.paymentMethod)) +
+      ' · ' + F.esc(F.money0(o.actualPayAmount)) + '</div></div>' +
+      '<div class="amt" style="font-size:13px;color:' + (isShipped ? '#059669' : '#ea580c') + '">' +
+      F.esc(F.orderStatus(o.status)) + '</div></div><div class="info">';
+
+    // 地址
+    h += '<div class="r"><span>📍</span><span>' + F.esc(F.dash(o.receiverAddress)) + '</span></div>';
+    // 处方：没有值就显「—」并给出补录入口
+    if (rx) {
+      h += '<div class="r"><span>👓</span><span>右 ' + F.esc(F.rxEye(o.rightSph, o.rightCyl, o.rightAxis)) +
+           ' · 左 ' + F.esc(F.rxEye(o.leftSph, o.leftCyl, o.leftAxis)) + '</span></div>';
+    } else {
+      h += '<div class="r"><span>👓</span><span style="color:#b45309">处方未录入</span></div>';
+    }
+    // 明细（扫码拣货要用）
+    if (o.items && o.items.length) {
+      h += '<div class="r"><span>📦</span><span>' + o.items.map(function (it) {
+        return F.esc(F.dash(it.frameName)) + ' ×' + F.esc(it.quantity);
+      }).join('、') + '</span></div>';
+    }
+    h += '</div>';
+
+    if (isShipped) {
+      h += '<div class="r" style="font-size:12px;color:#059669;margin-top:6px">✅ 已发货 · ' +
+           F.esc(F.dash(o.expressCompany)) + ' ' + F.esc(F.dash(o.expressNo)) + '</div>';
+    } else {
+      h += '<div class="acts"><button class="b pri" onclick="openShip(' + o.id + ')">去发货</button></div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  function openShip(id) {
+    cur = null;
+    var o = list.filter(function (x) { return x.id === id; })[0];
+    if (!o) { AppToast('订单不在列表里，刷新一下'); return; }
+    cur = o;
+    // 快递公司从字典接口取，不硬编码
+    var ex = expressList.map(function (e) {
+      return '<option value="' + F.esc(e.name) + '">' + F.esc(e.name) + '</option>';
+    }).join('');
+    var d = document.createElement('div');
+    d.className = 'app';
+    d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;align-items:flex-end';
+    d.innerHTML =
+      '<div style="background:#fff;width:100%;max-width:480px;margin:0 auto;border-radius:16px 16px 0 0;padding:16px 14px 20px;max-height:88vh;overflow-y:auto">' +
+      '<div style="font-size:16px;font-weight:700;margin-bottom:4px">发货 · ' + F.esc(F.dash(o.consumerName)) + '</div>' +
+      '<div style="font-size:12px;color:#71717a;margin-bottom:12px">订单 ' + F.esc(o.orderNo) + ' · ' + F.esc(F.money0(o.actualPayAmount)) + '</div>' +
+      '<div class="fld"><label>快递公司 <span class="rq">*</span></label>' +
+      '<select id="exC"><option value="">请选择快递公司</option>' + ex + '</select>' +
+      '<div class="eg">来自门店配置字典（后台可改），不写死在 App 里</div></div>' +
+      '<div class="fld"><label>快递单号 <span class="rq">*</span></label>' +
+      '<input id="exN" placeholder="扫码枪可直接扫面单"><div class="eg">💡 扫码枪扫面单比手打快</div></div>' +
+      '<div class="fld"><label>发货备注（可选）</label><input id="exR" placeholder="如：已通知顾客注意查收"></div>' +
+      (o.items && o.items.length ?
+        '<div class="note-bar">📦 应发 ' + o.items.length + ' 件：' +
+        o.items.map(function (it) { return F.esc(F.dash(it.frameName)) + '×' + F.esc(it.quantity); }).join('、') +
+        '<br><b>扫错货发出去，顾客收到就是错的一副眼镜，不可逆</b></div>' : '') +
+      '<div class="btns"><button class="btn sec" onclick="closeShip()">取消</button>' +
+      '<button class="btn" onclick="doShip()">确认发货</button></div>' +
+      '</div>';
+    document.body.appendChild(d);
+    d.id = 'shipPanel';
+  }
+
+  function closeShip() {
+    var d = document.getElementById('shipPanel');
+    if (d) d.remove();
+  }
+
+  function doShip() {
+    if (!cur) { AppToast('订单丢失，刷新一下'); return; }
+    var company = document.getElementById('exC').value;
+    var no = document.getElementById('exN').value.trim();
+    if (!company) { AppToast('⛔ 请选择快递公司'); return; }
+    if (!no) { AppToast('⛔ 还差快递单号'); return; }
+    var btn = document.querySelector('#shipPanel .btn:not(.sec)');
+    btn.disabled = true;
+    btn.textContent = '发货中…';
+    AppApi.ship({ orderId: cur.id, expressCompany: company, expressNo: no, remark: document.getElementById('exR').value })
+      .then(function (r) {
+        btn.disabled = false;
+        btn.textContent = '确认发货';
+        if (!r.success) { AppToast('❌ ' + (r.message || '发货失败')); return; }
+        AppToast('✅ 已发货');
+        closeShip();
+        load();
+      });
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

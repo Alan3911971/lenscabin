@@ -1,5 +1,6 @@
 package com.lenscabin.merchant.config;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
@@ -11,8 +12,24 @@ import org.springframework.web.servlet.ModelAndView;
 
 @Configuration
 public class MerchantWebConfig implements WebMvcConfigurer {
+
+    /** 店员端 App 接口前缀（走 token 鉴权，不走 session） */
+    private static final String APP_API_PREFIX = "/merchant/api/app/**";
+
+    /** App 登录接口不需要 token（本身是拿 token 的入口） */
+    private static final String APP_LOGIN_PATH = "/merchant/api/app/login";
+
+    @Autowired
+    private MerchantAppAuthInterceptor appAuthInterceptor;
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        // 店员端 App 专用：token 鉴权。先注册，路径更具体优先级更高。
+        // 注意 App 接口必须从下面的 session 拦截器里排除，否则会被要求同时带 session。
+        registry.addInterceptor(appAuthInterceptor)
+                .addPathPatterns(APP_API_PREFIX)
+                .excludePathPatterns(APP_LOGIN_PATH);
+
         registry.addInterceptor(new MerchantAuthInterceptor())
                 .addPathPatterns("/merchant/**")
                 .excludePathPatterns(
@@ -22,6 +39,8 @@ public class MerchantWebConfig implements WebMvcConfigurer {
                 "/merchant/api/wx/callback",
                 "/merchant/api/platform-accounts/bind-scan",
                 "/merchant/ai-files/**",
+                // 店员端 App 走自己的 token 鉴权，不走 session
+                APP_API_PREFIX,
                 "/static/**", "/favicon.ico");
     }
 

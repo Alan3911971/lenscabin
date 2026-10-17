@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>加工台 · 店员端</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="tt" onclick="location.href='todo.html'">‹</div>
+    <h1>加工台</h1>
+    <div class="tt" onclick="load()">↻</div>
+  </div>
+
+  <div class="scroll">
+    <div class="note-bar">
+      🏪 <b>本店自己加工，没有工厂推送</b> —— 加工任务直接排给店里的师傅。
+    </div>
+    <div class="chips" id="chips"></div>
+    <div id="box"><div class="load">加载中…</div></div>
+  </div>
+
+  <div class="tabbar">
+    <div class="t" onclick="location.href='chat.html'"><span class="ic">💬</span>开单</div>
+    <div class="t" onclick="location.href='todo.html'"><span class="ic">📋</span>待办</div>
+    <div class="t" onclick="location.href='ship.html'"><span class="ic">📦</span>发货</div>
+    <div class="t" onclick="location.href='records.html'"><span class="ic">🕘</span>记录</div>
+    <div class="t" onclick="location.href='me.html'"><span class="ic">👤</span>我的</div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = AppFmt;
+  if (!AppToken.get()) { location.href = 'login.html'; return; }
+
+  var filter = 'PENDING';
+  var list = [];
+  var staffList = [];
+
+  function load() {
+    document.getElementById('box').innerHTML = '<div class="load">加载中…</div>';
+    Promise.all([
+      AppApi.processing({ processingStatus: filter, size: 30 }),
+      AppApi.staff()
+    ]).then(function (res) {
+      var p = res[0], s = res[1];
+      if (!p.success) {
+        document.getElementById('box').innerHTML = '<div class="err">' + F.esc(p.message || '加载失败') + '</div>';
+        return;
+      }
+      list = p.list || [];
+      if (s.success) staffList = s.list || [];
+      renderChips(p.counts || {}, p.outsourcedCount);
+      render();
+    });
+  }
+
+  function renderChips(counts, outsourcedCount) {
+    var opts = [
+      { k: 'PENDING', l: '待加工' },
+      { k: 'PROCESSING', l: '加工中' },
+      { k: 'QC', l: '质检完成' },
+      { k: 'READY', l: '待取货' },
+      { k: 'ALL', l: '全部' }
+    ];
+    var h = opts.map(function (o) {
+      var c = (o.k !== 'ALL' && counts[o.k] !== undefined) ? ' <span style="opacity:.75">' + counts[o.k] + '</span>' : '';
+      return '<span class="chip' + (filter === o.k ? ' on' : '') + '" data-f="' + o.k + '">' + o.l + c + '</span>';
+    }).join('');
+    h += '<span class="chip" style="background:#fffbeb;border-color:#fde68a">外包中 ' + (outsourcedCount || 0) + '</span>';
+    document.getElementById('chips').innerHTML = h;
+    Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (el) {
+      el.addEventListener('click', function () { filter = el.getAttribute('data-f'); load(); });
+    });
+  }
+
+  function render() {
+    var box = document.getElementById('box');
+    if (!list.length) {
+      box.innerHTML = '<div class="empty"><span class="ic">🔧</span><b>当前没有这类加工任务</b>' +
+        '<div class="sub">数据来自门店后台实时查询</div></div>';
+      return;
+    }
+    var h = '';
+    list.forEach(function (o) { h += card(o); });
+    box.innerHTML = h;
+  }
+
+  function card(o) {
+    var h = '<div class="ocard"><div class="oh"><div class="who">' +
+      '<div class="nm">' + F.esc(F.dash(o.consumerName)) +
+      (o.urgent === 'URGENT' ? ' <span class="tag tag-wait">加急</span>' : '') + '</div>' +
+      '<div class="ph">' + F.esc(F.phone(o.consumerPhone)) + ' · 下单 ' + F.ago(o.createdAt) + '</div></div>' +
+      '<div class="amt" style="font-size:13px">' + F.esc(F.procStatus(o.processingStatus)) + '</div></div><div class="info">';
+
+    h += '<div class="r"><span>🕶</span><span>' + F.esc(F.dash(o.frameName)) +
+         (o.lensName ? ' + ' + F.esc(o.lensName) : '') + '</span></div>';
+    // 加工人：没分配就显「未分配」
+    h += '<div class="r"><span>👷</span><span>加工人：<b>' +
+         (o.processorName ? F.esc(o.processorName) : '<span style="color:#b45309">未分配</span>') + '</b>' +
+         (o.processWage !== null && o.processWage !== undefined ? ' · 工费 ' + F.esc(F.money0(o.processWage)) + '/副' : '') +
+         '</span></div>';
+    // 外包
+    if (o.outsourced) {
+      h += '<div class="r"><span>🚚</span><span style="color:#b45309">已外包给 ' +
+           F.esc(F.dash(o.outsourcedTo)) +
+           (o.outsourceCost ? ' · 成本 ' + F.esc(F.money0(o.outsourceCost)) : '') + '</span></div>';
+    }
+    // 工位参数
+    if (o.processMachineNo) {
+      h += '<div class="r"><span>⚙️</span><span>' + F.esc(o.processMachineNo) +
+           ' · 中心 ' + F.esc(F.dash(o.processCenterThickness)) +
+           ' · 边缘 ' + F.esc(F.dash(o.processEdgeThickness)) + '</span></div>';
+    }
+    // 处方没录要拦住
+    if (!o.leftSph && !o.rightSph) {
+      h += '<div class="r"><span>👓</span><span style="color:#b45309">处方未录入，不能开工</span></div>';
+    }
+    h += '<div class="r"><span>⏳</span><span>下单已 ' + F.esc(F.ago(o.createdAt)) + '</span></div>';
+    h += '</div><div class="acts">' +
+      '<button class="b" onclick="openAssign(' + o.id + ')">分配/换人</button>' +
+      '<button class="b" onclick="openParams(' + o.id + ')">工位参数</button>' +
+      '<button class="b' + (o.outsourced ? '' : ' pri') + '" onclick="openOut(' + o.id + ')">' +
+      (o.outsourced ? '取消外包' : '外包') + '</button>' +
+      '</div></div>';
+    return h;
+  }
+
+  // ---------- 分配加工人 ----------
+  function openAssign(id) {
+    var o = list.filter(function (x) { return x.id === id; })[0];
+    if (!o) { AppToast('刷新一下'); return; }
+    var opts = staffList.map(function (s) {
+      return '<option value="' + s.id + '"' + (s.guideProfileId ? '' : ' disabled') + '>' +
+        F.esc(F.dash(s.realName)) + '（' + F.esc(s.role) + '）' +
+        (s.guideProfileId ? '' : ' · 非导购') + '</option>';
+    }).join('');
+    panel('分配加工人 · ' + F.esc(F.dash(o.consumerName)),
+      '<div class="fld"><label>选择师傅</label><select id="aStaff"><option value="">选择导购</option>' + opts + '</select>' +
+      '<div class="eg">只能选有导购档案的员工（业绩要挂到导购名下）</div></div>' +
+      '<div class="fld"><label>加工人工名（可改）</label><input id="aName" value="' + F.esc(F.dash(o.processorName)) + '" placeholder="如：李师傅"></div>' +
+      '<div class="fld"><label>工费（元/副）</label><input id="aWage" value="' +
+      (o.processWage === null || o.processWage === undefined ? '' : o.processWage) + '" placeholder="如：15"></div>',
+      function () {
+        var staffId = document.getElementById('aStaff').value;
+        var name = document.getElementById('aName').value.trim();
+        var wage = document.getElementById('aWage').value.trim();
+        if (!staffId && !name) { AppToast('⛔ 至少选一位师傅或填名字'); return false; }
+        var body = { orderId: id, processorName: name, processWage: wage === '' ? null : wage };
+        if (staffId) body.processorStaffId = Number(staffId);
+        AppApi.assignProcessor(body).then(function (r) {
+          if (!r.success) { AppToast('❌ ' + (r.message || '失败')); return; }
+          AppToast('✅ 已分配');
+          closePanel();
+          load();
+        });
+        return false;
+      });
+  }
+
+  // ---------- 工位参数 ----------
+  function openParams(id) {
+    var o = list.filter(function (x) { return x.id === id; })[0];
+    if (!o) { AppToast('刷新一下'); return; }
+    panel('工位参数 · ' + F.esc(F.dash(o.consumerName)),
+      '<div class="fld"><label>磨边机编号 <span class="rq">*</span></label><input id="pM" value="' +
+      F.esc(F.dash(o.processMachineNo)) + '" placeholder="如：M-01"></div>' +
+      '<div class="fld"><label>中心厚（mm）<span class="rq">*</span></label><input id="pC" value="' +
+      F.esc(F.dash(o.processCenterThickness)) + '" placeholder="如：2.00"></div>' +
+      '<div class="fld"><label>边缘厚（mm）<span class="rq">*</span></label><input id="pE" value="' +
+      F.esc(F.dash(o.processEdgeThickness)) + '" placeholder="如：1.50"></div>' +
+      '<div class="note-bar warn">⚠️ 中心厚不能小于边缘厚，参数错了做出来的镜片会不合要求</div>',
+      function () {
+        AppApi.processParams({
+          orderId: id,
+          machineNo: document.getElementById('pM').value.trim(),
+          centerThickness: document.getElementById('pC').value.trim(),
+          edgeThickness: document.getElementById('pE').value.trim()
+        }).then(function (r) {
+          if (!r.success) { AppToast('❌ ' + (r.message || '失败')); return; }
+          AppToast('✅ 工位参数已记录');
+          closePanel();
+          load();
+        });
+        return false;
+      });
+  }
+
+  // ---------- 外包 ----------
+  function openOut(id) {
+    var o = list.filter(function (x) { return x.id === id; })[0];
+    if (!o) { AppToast('刷新一下'); return; }
+    if (o.outsourced) {
+      panel('取消外包', '<div style="font-size:13px;color:#3f3f46;line-height:1.7;margin-bottom:12px">' +
+        '这单已外包给 <b>' + F.esc(F.dash(o.outsourcedTo)) + '</b>。<br>取消后改回本店自己加工。</div>',
+        function () {
+          AppApi.outsource({ orderId: id, outsourced: false }).then(function (r) {
+            if (!r.success) { AppToast('❌ ' + (r.message || '失败')); return; }
+            AppToast('✅ 已取消外包');
+            closePanel();
+            load();
+          });
+          return false;
+        });
+      return;
+    }
+    panel('标记外包',
+      '<div class="note-bar warn">⚠️ <b>外包是例外，不是常规</b>。本店做不了（特殊工艺 / 超大镜框 / 设备故障）才外包。' +
+      '外包要额外走一遍寄送 + 等待 + 回收，答应顾客的时间要算进去。</div>' +
+      '<div class="fld"><label>外包给谁 <span class="rq">*</span></label><input id="oTo" placeholder="填外面合作的手工磨片档口/店名">' +
+      '<div class="eg">用自由文本，不用下拉 —— 系统里唯一那条是演示数据，不是真实可用的外包方</div></div>' +
+      '<div class="fld"><label>外包成本（元）<span class="rq">*</span></label><input id="oCost" placeholder="0.00"></div>' +
+      '<div class="fld"><label>外包原因 <span class="rq">*</span></label><input id="oWhy" placeholder="如：本店当日产能已满"></div>',
+      function () {
+        AppApi.outsource({
+          orderId: id, outsourced: true,
+          outsourcedTo: document.getElementById('oTo').value.trim(),
+          outsourceCost: document.getElementById('oCost').value.trim(),
+          outsourceReason: document.getElementById('oWhy').value.trim()
+        }).then(function (r) {
+          if (!r.success) { AppToast('❌ ' + (r.message || '失败')); return; }
+          AppToast('✅ 已标记外包');
+          closePanel();
+          load();
+        });
+        return false;
+      });
+  }
+
+  // ---------- 通用面板 ----------
+  function panel(title, bodyHtml, onOk) {
+    var d = document.createElement('div');
+    d.id = 'panel';
+    d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:flex;align-items:flex-end';
+    d.innerHTML = '<div style="background:#fff;width:100%;max-width:480px;margin:0 auto;border-radius:16px 16px 0 0;padding:16px 14px 20px;max-height:88vh;overflow-y:auto">' +
+      '<div style="font-size:16px;font-weight:700;margin-bottom:12px">' + title + '</div>' +
+      bodyHtml +
+      '<div class="btns"><button class="btn sec" onclick="closePanel()">取消</button>' +
+      '<button class="btn" id="panelOk">确定</button></div></div>';
+    document.body.appendChild(d);
+    document.getElementById('panelOk').addEventListener('click', function () { onOk(); });
+  }
+  function closePanel() {
+    var d = document.getElementById('panel');
+    if (d) d.remove();
+  }
+  window.closePanel = closePanel;
+
+  load();
+})();
+</script>
+</body>
+</html>

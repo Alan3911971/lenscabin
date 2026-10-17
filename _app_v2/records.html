@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>记录 · 店员端</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="tt" onclick="location.href='todo.html'">‹</div>
+    <h1>试戴记录</h1>
+    <div class="tt" onclick="load()">↻</div>
+  </div>
+
+  <div class="scroll">
+    <div class="chips" id="chips"></div>
+    <div id="box"><div class="load">加载中…</div></div>
+  </div>
+
+  <div class="tabbar">
+    <div class="t" onclick="location.href='chat.html'"><span class="ic">💬</span>开单</div>
+    <div class="t" onclick="location.href='todo.html'"><span class="ic">📋</span>待办</div>
+    <div class="t" onclick="location.href='ship.html'"><span class="ic">📦</span>发货</div>
+    <div class="t on"><span class="ic">🕘</span>记录</div>
+    <div class="t" onclick="location.href='me.html'"><span class="ic">👤</span>我的</div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = AppFmt;
+  if (!AppToken.get()) { location.href = 'login.html'; return; }
+
+  var unassignedOnly = false;
+  var list = [];
+
+  function load() {
+    document.getElementById('box').innerHTML = '<div class="load">加载中…</div>';
+    Promise.all([
+      AppApi.tryonRecords({ unassignedOnly: unassignedOnly, size: 30 }),
+      AppApi.unassignedCount()
+    ]).then(function (res) {
+      var t = res[0], u = res[1];
+      if (!t.success) {
+        document.getElementById('box').innerHTML = '<div class="err">' + F.esc(t.message || '加载失败') + '</div>';
+        return;
+      }
+      list = t.list || [];
+      var cnt = (u && u.success) ? u.count : null;
+      renderChips(cnt);
+      render();
+    });
+  }
+
+  function renderChips(cnt) {
+    document.getElementById('chips').innerHTML =
+      '<span class="chip' + (unassignedOnly ? '' : ' on') + '" data-f="0">全部</span>' +
+      '<span class="chip' + (unassignedOnly ? ' on' : '') + '" data-f="1">待归属' +
+      (cnt === null ? '' : ' <span style="opacity:.75">' + (cnt >= 100 ? '100+' : cnt) + '</span>') + '</span>';
+    Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (el) {
+      el.addEventListener('click', function () {
+        unassignedOnly = el.getAttribute('data-f') === '1';
+        load();
+      });
+    });
+  }
+
+  function render() {
+    var box = document.getElementById('box');
+    if (!list.length) {
+      box.innerHTML = '<div class="empty"><span class="ic">🕘</span><b>还没有试戴记录</b>' +
+        '<div class="sub">数据来自门店后台实时查询</div></div>';
+      return;
+    }
+    var h = '';
+    list.forEach(function (t) { h += card(t); });
+    box.innerHTML = h;
+  }
+
+  function card(t) {
+    var h = '<div class="ocard"' + (t.unassigned ? ' style="border-left:3px solid #d97706"' : '') + '>' +
+      '<div class="oh"><div class="who">' +
+      '<div class="nm">' + (t.unassigned ? '<span class="tag tag-wait">待归属</span> ' : '') +
+      F.esc(F.dash(t.frameName)) + '</div>' +
+      '<div class="ph">' + F.esc(F.dash(t.source)) + ' · ' + F.esc(F.ago(t.createdAt)) +
+      ' · 时长 ' + F.esc(F.dur(t.durationSec)) + '</div></div>' +
+      (t.resultImage ? '<div class="amt" style="font-size:12px;color:#059669">有留证</div>' : '') +
+      '</div><div class="info">';
+    h += '<div class="r"><span>👤</span><span>归属导购：<b>' +
+      (t.guideName ? F.esc(t.guideName) : '<span style="color:#b45309">未归属</span>') + '</b></span></div>';
+    h += '<div class="r"><span>📷</span><span>试戴照 ' +
+      (t.resultImage ? '<b>有</b>' : '<span style="color:#b45309">无</span>') + '</span></div>';
+    h += '</div><div class="acts">';
+    if (t.unassigned) {
+      h += '<button class="b pri" onclick="claim(' + t.id + ')">认领为我名下</button>';
+    } else {
+      h += '<button class="b" onclick="location.href=\'order.html?tryonId=' + t.id + '\'">用这次记录开单</button>';
+    }
+    h += '</div></div>';
+    return h;
+  }
+
+  function claim(id) {
+    AppApi.claimTryon(id).then(function (r) {
+      if (!r.success) { AppToast('❌ ' + (r.message || '认领失败')); return; }
+      AppToast('✅ ' + (r.message || '已认领'));
+      load();
+    });
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>
