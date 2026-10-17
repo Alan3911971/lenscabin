@@ -735,3 +735,18 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     `session.getAttribute`**：门店后台的 session key 带 merchant 前缀（`merchantUserId` / `merchantUser`），
     写成 `userId` / `username` 会**永远读到 null 且不报错**，表现为"某字段一直是空的"，毫无排查线索。
     即便方法签名里拿到了 HttpSession，也要先 grep 确认 key 名再用。
+
+80. **★ `@Transactional` 方法里「先改实体、再校验」= 半落库**：
+    **Spring 默认只对「抛出的 RuntimeException」回滚，方法里 `return` 是正常返回，事务照常提交。**
+    血泪：2026-10-17 加工人/工费接口实测传 `processorName=王师傅&processWage=abc`，
+    结果加工人被改成"王师傅"而工费保持原值 —— 两个字段只落了一半。
+    - **正确写法**：拆成「第一步全部校验（一个字段都不碰实体）→ 第二步统一赋值 → 最后 save()」。
+    - **想靠事务回滚就必须抛异常**，不能用 `return` + flash —— 两种风格二选一，别混用。
+    - **配套**：新增写接口上线后，**必须带"错误分支"实测并查 DB**，确认没有半落库。
+      静态检查（setter ↔ 字段对账）发现不了这类 bug，只有真打生产才知道。
+
+81. **★ 写权限守卫时，除了「能不能做」，还要问「该由谁做」**：
+    血泪：2026-10-17 `claim-tryon` 原本要求当前账号必须有 `guide_profile_id`（代码最方便），
+    结果**店长/管理员没有导购档案 → 只能被拒绝**，而店长恰恰是"这单该算谁的"的决策人。
+    → 改成双模式：不传 `guideId` = 本人认领（CLAIM）；传 `guideId` = 分配给指定导购（ASSIGN），
+    并校验该导购存在且属本店。**别把决策权只留给最方便实现的那类人。**
