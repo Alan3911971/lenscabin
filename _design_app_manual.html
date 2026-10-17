@@ -267,13 +267,17 @@ body{background:#0f0f11;font-family:-apple-system,"PingFang SC","Microsoft YaHei
           </div>
 
           <!-- 套餐 -->
-          <div class="row" style="margin-bottom:7px"><label style="width:auto">配镜套餐</label>
-            <div class="ri"><select onchange="toast(this,'套餐商品已自动加入')">
-              <option value="">选择套餐（自动添加套餐商品）</option>
-              <option>商务套餐 - ¥880</option>
-              <option>学生套餐 - ¥480</option>
-              <option>渐进套餐 - ¥1580</option>
+          <div class="row" style="margin-bottom:5px"><label style="width:auto">配镜套餐</label>
+            <div class="ri"><select disabled
+              style="background:#f4f4f5;color:#a1a1aa;cursor:not-allowed">
+              <option>本店暂未配置套餐</option>
             </select></div></div>
+          <div class="hint" style="margin-bottom:8px;background:#fafbfc;border:1px dashed #d4d4d8;
+            border-radius:6px;padding:6px 8px;color:#a1a1aa;font-size:10.5px;line-height:1.55">
+            📭 套餐表 <code>lc_prescription_package</code> 生产库 <b>0 条</b>，所以这里是空的。
+            <b>不摆演示套餐</b> —— 摆出来的「商务/学生/渐进套餐」库里根本没有，店员按它下单就是错单。<br>
+            需要套餐请联系店长在后台配置，配好后这里自动出现。
+          </div>
 
           <!-- 搜索 -->
           <div class="srch">
@@ -286,6 +290,13 @@ body{background:#0f0f11;font-family:-apple-system,"PingFang SC","Microsoft YaHei
           <div style="margin-top:6px;display:flex;gap:6px">
             <button class="btn-s" style="width:auto;flex:1;height:29px;font-size:11.5px;border-radius:6px"
               onclick="toast(this,'新：现场建一个商品')">＋ 现场建档</button>
+          </div>
+          <div class="hint" style="margin-top:7px;background:#fafbfc;border:1px dashed #d4d4d8;
+            border-radius:6px;padding:6px 8px;color:#a1a1aa;font-size:10.5px;line-height:1.55">
+            📦 商品从 <code>lc_merchant_product</code> 查（按所属工厂 + 状态 ACTIVE），<br>
+            <b>不是</b>门店自己的商品表 —— <code>lc_store_product</code> 生产库 <b>0 条</b>。<br>
+            筛镜框用<span class="mono">品类=FRAME 或 品类=镜框</span> <b>两个条件</b>：
+            库里 15 个商品有 <b>12 个的"类型"字段是空的</b>，只看一个条件会漏掉大半。
           </div>
         </div>
       </div>
@@ -305,11 +316,14 @@ body{background:#0f0f11;font-family:-apple-system,"PingFang SC","Microsoft YaHei
             <input value="90" oninput="calc(1)"><span class="u">%</span></div></div>
           <div class="hint" style="margin-bottom:8px">默认 100（不打折），只影响参与打折的商品</div>
           <div class="row"><label>优惠券</label><div class="ri">
-            <select onchange="applyCpn(this,1)">
-              <option value="">不使用优惠券</option>
-              <option>满1000减100</option>
-              <option>88折</option>
+            <select onchange="applyCpn(this,1)" disabled
+              style="background:#f4f4f5;color:#a1a1aa;cursor:not-allowed">
+              <option>暂无可用券</option>
             </select></div></div>
+          <div class="hint" style="margin-bottom:8px;color:#a1a1aa;font-size:10.5px;line-height:1.55">
+            🎟️ 库里唯一一张「开业满减券」状态是 <code>DRAFT</code>（<b>未发布</b>），
+            所以这里显示「暂无可用券」。<b>只有已发布且在有效期内的券才出现在这里</b>。
+          </div>
           <div class="row"><label>实收金额</label><div class="ri">
             <input id="act1" value="990.00" oninput="backCalc(1)"><span class="u">¥</span></div></div>
           <div class="hint" style="margin-bottom:8px">✏️ <b>直接填实收金额会自动倒推各商品折扣</b>，
@@ -359,11 +373,13 @@ body{background:#0f0f11;font-family:-apple-system,"PingFang SC","Microsoft YaHei
     <b>屏 1 · 商品已选，正常开单态</b><br>
     这版的字段是<span class="k">逐条对齐后台 guide-orders.html</span> 的，上一版漏了一半：<br>
     ① <span class="c">已选商品表格</span>（后台是可编辑表格：单价/数量/单品折扣/删除）
-    ② <span class="c">配镜套餐</span>（自动添加套餐商品）③ <span class="c">优惠券</span>（满减/折扣两种）
     ④ <span class="c">整体折扣%</span>⑤ <span class="c">实收倒推折扣</span> —— 导购现场议价就靠这个<br>
     ⑥ <span class="c">新客首单优惠开关</span>（默认开、可取消）⑦ <span class="c">取镜方式</span>联动发货地址
     ⑧ <span class="c">支付方式含「未收费挂单」</span>（挂单不收款先记账，后台有这个选项我之前漏了）<br>
-    🔒 图标 = <span class="k">限制打折商品</span>，只用自己的折扣不乘整体折扣（后台 <code>notDiscountable</code>）。
+    🔒 图标 = <span class="k">限制打折商品</span>，只用自己的折扣不乘整体折扣（后台 <code>notDiscountable</code>）。<br>
+    <span class="c">② 套餐和 ③ 优惠券这里显灰</span>：套餐表 0 条、唯一一张券是 DRAFT 未发布 ——
+    <span class="k">功能位置留着，值如实显示"未配置"</span>，不摆演示套餐/假券。<br>
+    <span class="c">多件折扣整块不出现</span>：<code>lc_multi_discount</code> 0 条，字段都没有，做不出来。
   </div>
 </div>
 
@@ -479,13 +495,17 @@ body{background:#0f0f11;font-family:-apple-system,"PingFang SC","Microsoft YaHei
           <div class="empty" style="padding:16px 0 10px">
             还没选商品<br><span style="font-size:10.5px">搜索或用套餐，挑不到就现场建一个</span>
           </div>
-          <div class="row" style="margin-bottom:7px"><label style="width:auto">配镜套餐</label>
-            <div class="ri"><select onchange="toast(this,'套餐商品已自动加入')">
-              <option value="">选择套餐（自动添加套餐商品）</option>
-              <option>商务套餐 - ¥880</option>
-              <option>学生套餐 - ¥480</option>
-              <option>渐进套餐 - ¥1580</option>
+          <div class="row" style="margin-bottom:5px"><label style="width:auto">配镜套餐</label>
+            <div class="ri"><select disabled
+              style="background:#f4f4f5;color:#a1a1aa;cursor:not-allowed">
+              <option>本店暂未配置套餐</option>
             </select></div></div>
+          <div class="hint" style="margin-bottom:8px;background:#fafbfc;border:1px dashed #d4d4d8;
+            border-radius:6px;padding:6px 8px;color:#a1a1aa;font-size:10.5px;line-height:1.55">
+            📭 套餐表 <code>lc_prescription_package</code> 生产库 <b>0 条</b>，所以这里是空的。
+            <b>不摆演示套餐</b> —— 摆出来的「商务/学生/渐进套餐」库里根本没有，店员按它下单就是错单。<br>
+            需要套餐请联系店长在后台配置，配好后这里自动出现。
+          </div>
           <div class="srch">
             <input placeholder="搜索商品名称/编码..." id="q3">
             <button class="btn-s" onclick="doSearch(3)">🔍</button>
@@ -538,7 +558,8 @@ body{background:#0f0f11;font-family:-apple-system,"PingFang SC","Microsoft YaHei
   <div class="note">
     <b>屏 3 · 空态</b><br>
     一进来就是「还没选商品」，所以空态要<span class="k">给三条出路</span>而不是一句「暂无数据」：<br>
-    ① 选配镜套餐（一把加多件）② 搜索已有 ③ <span class="c">现场建档</span>（库里没有时）<br>
+    ① 选配镜套餐（<span class="c">本店没配，显示为空</span>）② <span class="k">搜索已有</span>
+    ③ <span class="c">现场建档</span>（库里没有时）<br>
     建档要<span class="k">名称+售价+标签照</span>三项必填 —— 标签照是店长事后审「价格填得对不对」的唯一依据，
     没照片的建档一律拦住。<br>
     底部按钮<span class="k">置灰且点了给提示</span>，不让空着提交。
