@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head th:replace="~{layout :: head(~{::title})}">
+    <title>GEO效果监测 - AI 工作台</title>
+</head>
+<body>
+<style>
+.stat-card { background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,0.05);transition:all 0.2s; }
+.stat-card:hover { box-shadow:0 4px 12px rgba(0,0,0,0.1); }
+</style>
+<div style="flex:1;background:#f8fafc;padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+    <div style="margin-bottom:20px;">
+        <h1 style="font-size:22px;font-weight:700;color:#09090b;line-height:1.3;margin:0;">GEO 效果监测</h1>
+        <p style="font-size:13px;color:#71717a;margin-top:4px;margin-bottom:0;">实时追踪品牌在AI搜索与各大平台的曝光、排名与声量变化</p>
+    </div>
+    <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
+        <!-- 侧边导航 -->
+        <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;display:flex;flex-direction:column;align-items:center;padding:16px 0;gap:18px;">
+            <div onclick="location.href='/merchant/ai/pipeline'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#71717a;display:flex;align-items:center;justify-content:center;font-size:16px;">🧠</div>
+                <span style="font-size:11px;color:#71717a;">创作</span>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:40px;height:40px;border-radius:10px;background:#dcfce7;color:#16a34a;display:flex;align-items:center;justify-content:center;font-size:18px;">📊</div>
+                <span style="font-size:12px;font-weight:600;color:#09090b;">监测</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/automation'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#d97706;display:flex;align-items:center;justify-content:center;font-size:16px;">⚙️</div>
+                <span style="font-size:11px;color:#71717a;">自动化</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/config'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#71717a;display:flex;align-items:center;justify-content:center;font-size:16px;">🔧</div>
+                <span style="font-size:11px;color:#71717a;">配置</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/member'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#71717a;display:flex;align-items:center;justify-content:center;font-size:16px;">🏠</div>
+                <span style="font-size:11px;color:#71717a;">成员</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/distribute'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#71717a;display:flex;align-items:center;justify-content:center;font-size:16px;"><i class="fa-solid fa-paper-plane"></i></div>
+                <span style="font-size:11px;color:#71717a;">分发</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/launch'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#ec4899;display:flex;align-items:center;justify-content:center;font-size:16px;">📢</div>
+                <span style="font-size:11px;color:#71717a;">投放</span>
+            </div>
+            <div onclick="location.href='/merchant/ai/geo'" style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+                <div style="width:36px;height:36px;border-radius:8px;color:#7c3aed;display:flex;align-items:center;justify-content:center;font-size:16px;">🎯</div>
+                <span style="font-size:11px;color:#7c3aed;">GEO</span>
+            </div>
+        </div>
+        <!-- 主内容区 -->
+        <div>
+            <!-- 子导航 -->
+            <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:12px 20px;margin-bottom:16px;display:flex;gap:8px;">
+                <div style="padding:8px 16px;background:#7c3aed;color:#fff;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;" onclick="switchMonitorTab(this,'view-overview')">概览</div>
+                <div style="padding:8px 16px;background:#f4f4f5;color:#71717a;border-radius:8px;font-size:13px;cursor:pointer;" onclick="switchMonitorTab(this,'view-manage')">监测管理</div>
+                <div style="padding:8px 16px;background:#f4f4f5;color:#71717a;border-radius:8px;font-size:13px;cursor:pointer;" onclick="switchMonitorTab(this,'view-active')">活动监测</div>
+            </div>
+            <!-- 概览视图 -->
+            <div id="view-overview">
+            <!-- 顶部状态卡片 -->
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;">
+                <div class="stat-card">
+                    <div style="font-size:13px;color:#71717a;margin-bottom:8px;">监测中关键词</div>
+                    <div style="font-size:28px;font-weight:700;color:#09090b;">18</div>
+                    <div style="font-size:12px;color:#16a34a;margin-top:8px;">↑ 3 本周新增</div>
+                </div>
+                <div class="stat-card">
+                    <div style="font-size:13px;color:#71717a;margin-bottom:8px;">当前提及率</div>
+                    <div style="font-size:28px;font-weight:700;color:#09090b;">12.5%</div>
+                    <div style="font-size:12px;color:#16a34a;margin-top:8px;">↑ 2.3% 较上周</div>
+                </div>
+                <div class="stat-card">
+                    <div style="font-size:13px;color:#71717a;margin-bottom:8px;">AI搜索平均排名</div>
+                    <div style="font-size:28px;font-weight:700;color:#09090b;">8.3</div>
+                    <div style="font-size:12px;color:#16a34a;margin-top:8px;">↑ 1.2 排名提升</div>
+                </div>
+                <div class="stat-card">
+                    <div style="font-size:13px;color:#71717a;margin-bottom:8px;">本月曝光次数</div>
+                    <div style="font-size:28px;font-weight:700;color:#09090b;">1,286</div>
+                    <div style="font-size:12px;color:#16a34a;margin-top:8px;">↑ 15.2% 较上月</div>
+                </div>
+            </div>
+            <!-- 图表区域 -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+                <!-- 排名趋势图 -->
+                <div class="stat-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                        <h3 style="font-size:16px;font-weight:600;color:#09090b;margin:0;">排名变化趋势</h3>
+                        <div style="display:flex;gap:4px;">
+                            <button style="padding:4px 12px;border-radius:6px;border:none;background:#7c3aed;color:#fff;font-size:12px;">近7天</button>
+                            <button style="padding:4px 12px;border-radius:6px;border:none;background:#f4f4f5;color:#71717a;font-size:12px;" onclick="this.parentElement.querySelectorAll('button').forEach(b=>{b.style.background='#f4f4f5';b.style.color='#71717a';});this.style.background='#7c3aed';this.style.color='#fff';">近30天</button>
+                        </div>
+                    </div>
+                    <div style="position:relative;height:280px;">
+                        <canvas id="rankChart" style="position:absolute;top:0;left:0;width:100%;height:100%;"></canvas>
+                    </div>
+                </div>
+                <!-- 提及率趋势图 -->
+                <div class="stat-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                        <h3 style="font-size:16px;font-weight:600;color:#09090b;margin:0;">提及率变化</h3>
+                        <div style="display:flex;gap:4px;">
+                            <button style="padding:4px 12px;border-radius:6px;border:none;background:#7c3aed;color:#fff;font-size:12px;">近7天</button>
+                            <button style="padding:4px 12px;border-radius:6px;border:none;background:#f4f4f5;color:#71717a;font-size:12px;" onclick="this.parentElement.querySelectorAll('button').forEach(b=>{b.style.background='#f4f4f5';b.style.color='#71717a';});this.style.background='#7c3aed';this.style.color='#fff';">近30天</button>
+                        </div>
+                    </div>
+                    <div style="position:relative;height:280px;">
+                        <canvas id="mentionChart" style="position:absolute;top:0;left:0;width:100%;height:100%;"></canvas>
+                    </div>
+                </div>
+            </div>
+            <!-- 引用平台统计 -->
+            <div class="stat-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                    <h3 style="font-size:16px;font-weight:600;color:#09090b;margin:0;">引用资料平台</h3>
+                    <button style="font-size:13px;color:#7c3aed;background:none;border:none;cursor:pointer;font-weight:500;">查看全部</button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px;">
+                    <div style="text-align:center;padding:16px;background:#fef2f2;border-radius:10px;border:1px solid #fecaca;">
+                        <div style="font-size:20px;margin-bottom:4px;">📰</div>
+                        <div style="font-size:14px;font-weight:600;color:#09090b;">大众网</div>
+                        <div style="font-size:12px;color:#71717a;">4 条</div>
+                        <div style="font-size:11px;color:#16a34a;margin-top:4px;">33.3%</div>
+                    </div>
+                    <div style="text-align:center;padding:16px;background:#fef2f2;border-radius:10px;border:1px solid #fecaca;">
+                        <div style="font-size:20px;margin-bottom:4px;">📰</div>
+                        <div style="font-size:14px;font-weight:600;color:#09090b;">搜狐网</div>
+                        <div style="font-size:12px;color:#71717a;">3 条</div>
+                        <div style="font-size:11px;color:#16a34a;margin-top:4px;">25.0%</div>
+                    </div>
+                    <div style="text-align:center;padding:16px;background:#fef2f2;border-radius:10px;border:1px solid #fecaca;">
+                        <div style="font-size:20px;margin-bottom:4px;">📰</div>
+                        <div style="font-size:14px;font-weight:600;color:#09090b;">新浪网</div>
+                        <div style="font-size:12px;color:#71717a;">2 条</div>
+                        <div style="font-size:11px;color:#16a34a;margin-top:4px;">16.7%</div>
+                    </div>
+                    <div style="text-align:center;padding:16px;background:#f0fdf4;border-radius:10px;border:1px solid #bbf7d0;">
+                        <div style="font-size:20px;margin-bottom:4px;">🛒</div>
+                        <div style="font-size:14px;font-weight:600;color:#09090b;">京东</div>
+                        <div style="font-size:12px;color:#71717a;">1 条</div>
+                        <div style="font-size:11px;color:#16a34a;margin-top:4px;">8.3%</div>
+                    </div>
+                    <div style="text-align:center;padding:16px;background:#eff6ff;border-radius:10px;border:1px solid #bfdbfe;">
+                        <div style="font-size:20px;margin-bottom:4px;">🚗</div>
+                        <div style="font-size:14px;font-weight:600;color:#09090b;">汽车之家</div>
+                        <div style="font-size:12px;color:#71717a;">1 条</div>
+                        <div style="font-size:11px;color:#16a34a;margin-top:4px;">8.3%</div>
+                    </div>
+                    <div style="text-align:center;padding:16px;background:#faf5ff;border-radius:10px;border:1px solid #e9d5ff;">
+                        <div style="font-size:20px;margin-bottom:4px;">💡</div>
+                        <div style="font-size:14px;font-weight:600;color:#09090b;">什么值得买</div>
+                        <div style="font-size:12px;color:#71717a;">1 条</div>
+                        <div style="font-size:11px;color:#16a34a;margin-top:4px;">8.3%</div>
+                    </div>
+                </div>
+                <!-- 详细列表 -->
+                <table style="width:100%;font-size:13px;border-collapse:collapse;">
+                    <thead>
+                        <tr style="border-bottom:1px solid #e4e4e7;">
+                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">平台名称</th>
+                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">引用内容</th>
+                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">关键词</th>
+                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">引用时间</th>
+                            <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr style="border-bottom:1px solid #f4f4f5;">
+                            <td style="padding:12px 0;color:#09090b;font-weight:500;">大众网</td>
+                            <td style="padding:12px 0;color:#374151;">近视镜选购指南：如何选择合适的镜片...</td>
+                            <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">近视镜</span></td>
+                            <td style="padding:12px 0;color:#71717a;">2026-09-25</td>
+                            <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;">查看</a></td>
+                        </tr>
+                        <tr style="border-bottom:1px solid #f4f4f5;">
+                            <td style="padding:12px 0;color:#09090b;font-weight:500;">搜狐网</td>
+                            <td style="padding:12px 0;color:#374151;">太阳镜UV400防护性能深度解析...</td>
+                            <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">太阳镜</span></td>
+                            <td style="padding:12px 0;color:#71717a;">2026-09-24</td>
+                            <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;">查看</a></td>
+                        </tr>
+                        <tr style="border-bottom:1px solid #f4f4f5;">
+                            <td style="padding:12px 0;color:#09090b;font-weight:500;">新浪网</td>
+                            <td style="padding:12px 0;color:#374151;">儿童近视防控镜片选择注意事项...</td>
+                            <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">儿童镜</span></td>
+                            <td style="padding:12px 0;color:#71717a;">2026-09-23</td>
+                            <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;">查看</a></td>
+                        </tr>
+                        <tr>
+                            <td style="padding:12px 0;color:#09090b;font-weight:500;">京东</td>
+                            <td style="padding:12px 0;color:#374151;">LensCabin近视镜片用户真实评测...</td>
+                            <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">近视镜</span></td>
+                            <td style="padding:12px 0;color:#71717a;">2026-09-22</td>
+                            <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;">查看</a></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            </div><!-- /view-overview -->
+            <!-- 监测管理视图 -->
+            <div id="view-manage" style="display:none;">
+                <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;">
+                    <div>
+                        <div style="font-size:14px;color:#71717a;">当前监测 <span style="font-weight:600;color:#09090b;">18</span> 个关键词，覆盖 <span style="font-weight:600;color:#09090b;">3</span> 个关键词组</div>
+                        <div style="font-size:12px;color:#71717a;margin-top:4px;">支持新增监测关键词，暂停或删除不再关注的词</div>
+                    </div>
+                    <button onclick="openMonitorModal('addKwdModal')" style="padding:10px 20px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;">+ 添加关键词</button>
+                </div>
+                <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;">
+                    <table style="width:100%;font-size:13px;border-collapse:collapse;">
+                        <thead>
+                            <tr style="border-bottom:1px solid #e4e4e7;">
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">关键词</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">所属分组</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">AI搜索排名</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">提及率</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">状态</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr style="border-bottom:1px solid #f4f4f5;">
+                                <td style="padding:12px 0;color:#09090b;font-weight:500;">近视镜怎么选</td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#f97316;color:#fff;border-radius:10px;font-size:11px;">眼镜类</span></td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">第1位</span></td>
+                                <td style="padding:12px 0;color:#374151;">15.2%</td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">监测中</span></td>
+                                <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;margin-right:8px;" onclick="showToast('暂停监测：近视镜怎么选（演示数据）');return false;">暂停</a><a href="#" style="color:#ef4444;text-decoration:none;" onclick="showToast('删除关键词：近视镜怎么选（演示数据）');return false;">删除</a></td>
+                            </tr>
+                            <tr style="border-bottom:1px solid #f4f4f5;">
+                                <td style="padding:12px 0;color:#09090b;font-weight:500;">太阳镜UV400有用吗</td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#3b82f6;color:#fff;border-radius:10px;font-size:11px;">太阳镜</span></td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">第2位</span></td>
+                                <td style="padding:12px 0;color:#374151;">11.8%</td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">监测中</span></td>
+                                <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;margin-right:8px;" onclick="showToast('暂停监测：太阳镜UV400有用吗（演示数据）');return false;">暂停</a><a href="#" style="color:#ef4444;text-decoration:none;" onclick="showToast('删除关键词：太阳镜UV400有用吗（演示数据）');return false;">删除</a></td>
+                            </tr>
+                            <tr style="border-bottom:1px solid #f4f4f5;">
+                                <td style="padding:12px 0;color:#09090b;font-weight:500;">儿童近视防控镜片</td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#8b5cf6;color:#fff;border-radius:10px;font-size:11px;">儿童镜</span></td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#fef3c7;color:#d97706;border-radius:10px;font-size:11px;">第5位</span></td>
+                                <td style="padding:12px 0;color:#374151;">9.6%</td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">监测中</span></td>
+                                <td style="padding:12px 0;"><a href="#" style="color:#7c3aed;text-decoration:none;margin-right:8px;" onclick="showToast('暂停监测：儿童近视防控镜片（演示数据）');return false;">暂停</a><a href="#" style="color:#ef4444;text-decoration:none;" onclick="showToast('删除关键词：儿童近视防控镜片（演示数据）');return false;">删除</a></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <!-- 活动监测视图 -->
+            <div id="view-active" style="display:none;">
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;">
+                    <div class="stat-card">
+                        <div style="font-size:13px;color:#71717a;margin-bottom:8px;">进行中活动</div>
+                        <div style="font-size:28px;font-weight:700;color:#09090b;">3</div>
+                        <div style="font-size:12px;color:#16a34a;margin-top:8px;">本月新增 1 个</div>
+                    </div>
+                    <div class="stat-card">
+                        <div style="font-size:13px;color:#71717a;margin-bottom:8px;">活动曝光</div>
+                        <div style="font-size:28px;font-weight:700;color:#09090b;">28.4万</div>
+                        <div style="font-size:12px;color:#16a34a;margin-top:8px;">↑ 12.3% 较上周</div>
+                    </div>
+                    <div class="stat-card">
+                        <div style="font-size:13px;color:#71717a;margin-bottom:8px;">活动点击</div>
+                        <div style="font-size:28px;font-weight:700;color:#09090b;">6,215</div>
+                        <div style="font-size:12px;color:#16a34a;margin-top:8px;">↑ 8.1% 较上周</div>
+                    </div>
+                    <div class="stat-card">
+                        <div style="font-size:13px;color:#71717a;margin-bottom:8px;">活动转化率</div>
+                        <div style="font-size:28px;font-weight:700;color:#09090b;">2.9%</div>
+                        <div style="font-size:12px;color:#16a34a;margin-top:8px;">↑ 0.3% 较上周</div>
+                    </div>
+                </div>
+                <div style="background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:20px;">
+                    <div style="font-size:14px;font-weight:600;color:#09090b;margin-bottom:16px;">活动效果统计</div>
+                    <table style="width:100%;font-size:13px;border-collapse:collapse;">
+                        <thead>
+                            <tr style="border-bottom:1px solid #e4e4e7;">
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">活动名称</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">渠道</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">曝光</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">点击</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">转化率</th>
+                                <th style="text-align:left;padding:10px 0;color:#71717a;font-weight:500;">状态</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr style="border-bottom:1px solid #f4f4f5;">
+                                <td style="padding:12px 0;color:#09090b;font-weight:500;">近视镜开学季促销</td>
+                                <td style="padding:12px 0;color:#374151;">抖音信息流</td>
+                                <td style="padding:12px 0;color:#374151;">12.6万</td>
+                                <td style="padding:12px 0;color:#374151;">2,835</td>
+                                <td style="padding:12px 0;color:#374151;">2.2%</td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">进行中</span></td>
+                            </tr>
+                            <tr style="border-bottom:1px solid #f4f4f5;">
+                                <td style="padding:12px 0;color:#09090b;font-weight:500;">太阳镜 UV400 知识问答</td>
+                                <td style="padding:12px 0;color:#374151;">微信朋友圈</td>
+                                <td style="padding:12px 0;color:#374151;">8.9万</td>
+                                <td style="padding:12px 0;color:#374151;">1,912</td>
+                                <td style="padding:12px 0;color:#374151;">3.4%</td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">进行中</span></td>
+                            </tr>
+                            <tr>
+                                <td style="padding:12px 0;color:#09090b;font-weight:500;">儿童近视防控科普月</td>
+                                <td style="padding:12px 0;color:#374151;">小红书信息流</td>
+                                <td style="padding:12px 0;color:#374151;">6.9万</td>
+                                <td style="padding:12px 0;color:#374151;">1,468</td>
+                                <td style="padding:12px 0;color:#374151;">3.1%</td>
+                                <td style="padding:12px 0;"><span style="padding:2px 8px;background:#dcfce7;color:#16a34a;border-radius:10px;font-size:11px;">进行中</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+
+function switchMonitorTab(el, viewId) {
+    var tabs = el.parentElement.children;
+    for (var i = 0; i < tabs.length; i++) {
+        tabs[i].style.background = '#f4f4f5';
+        tabs[i].style.color = '#71717a';
+    }
+    el.style.background = '#7c3aed';
+    el.style.color = '#fff';
+    var views = ['view-overview', 'view-manage', 'view-active'];
+    for (var j = 0; j < views.length; j++) {
+        document.getElementById(views[j]).style.display = views[j] === viewId ? 'block' : 'none';
+    }
+}
+function openMonitorModal(id) { document.getElementById(id).style.display = 'flex'; }
+function closeMonitorModal(id) { document.getElementById(id).style.display = 'none'; }
+</script>
+<!-- 添加监测关键词弹窗 -->
+<div id="addKwdModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.4);z-index:1000;align-items:center;justify-content:center;">
+    <div style="background:#fff;border-radius:16px;width:440px;">
+        <div style="padding:20px 24px;border-bottom:1px solid #e4e4e7;display:flex;justify-content:space-between;align-items:center;">
+            <div style="font-size:18px;font-weight:600;color:#09090b;">添加监测关键词</div>
+            <button onclick="closeMonitorModal('addKwdModal')" style="background:none;border:none;font-size:24px;cursor:pointer;color:#71717a;line-height:1;">×</button>
+        </div>
+        <div style="padding:20px 24px;">
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">关键词 *</label>
+                <input type="text" placeholder="请输入要监测的关键词" style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;box-sizing:border-box;">
+            </div>
+            <div style="margin-bottom:16px;">
+                <label style="display:block;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px;">所属关键词组</label>
+                <select style="width:100%;padding:10px 12px;border:1px solid #e4e4e7;border-radius:8px;font-size:14px;background:#fff;">
+                    <option>眼镜类</option>
+                    <option>近视镜</option>
+                    <option>太阳镜</option>
+                    <option>儿童镜</option>
+                </select>
+            </div>
+            <div style="padding:12px;background:#f4f4f5;border-radius:8px;font-size:12px;color:#71717a;">添加后将自动开始监测该关键词在 AI 搜索中的排名与提及率</div>
+        </div>
+        <div style="padding:16px 24px;border-top:1px solid #e4e4e7;display:flex;justify-content:flex-end;gap:8px;">
+            <button onclick="closeMonitorModal('addKwdModal')" style="padding:10px 20px;border:1px solid #e4e4e7;background:#fff;color:#09090b;border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
+            <button onclick="showToast('关键词已添加，开始监测（演示数据）');closeMonitorModal('addKwdModal');" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">确认添加</button>
+        </div>
+    </div>
+</div>
+<script>
+function showToast(msg) {
+    let t = document.getElementById('globalToast');
+    if(!t) {
+        t = document.createElement('div');
+        t.id = 'globalToast';
+        t.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#18181b;color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.3s;';
+        document.body.appendChild(t);
+    }
+    t.innerText = msg;
+    t.style.opacity = '1';
+    setTimeout(() => { t.style.opacity = '0'; }, 2200);
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    // 排名趋势图
+    var rankCtx = document.getElementById('rankChart').getContext('2d');
+    new Chart(rankCtx, {
+        type: 'line',
+        data: {
+            labels: ['09-19', '09-20', '09-21', '09-22', '09-23', '09-24', '09-25'],
+            datasets: [{
+                label: '平均排名',
+                data: [12.5, 11.2, 10.8, 9.5, 9.0, 8.8, 8.3],
+                borderColor: '#7c3aed',
+                backgroundColor: 'rgba(124, 58, 237, 0.1)',
+                fill: true,
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { 
+                    reverse: true,
+                    title: { display: true, text: '排名（越小越好）' }
+                }
+            }
+        }
+    });
+    
+    // 提及率趋势图
+    var mentionCtx = document.getElementById('mentionChart').getContext('2d');
+    new Chart(mentionCtx, {
+        type: 'bar',
+        data: {
+            labels: ['09-19', '09-20', '09-21', '09-22', '09-23', '09-24', '09-25'],
+            datasets: [{
+                label: '提及率(%)',
+                data: [8.2, 9.5, 10.1, 11.0, 11.5, 12.0, 12.5],
+                backgroundColor: '#16a34a'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { 
+                    max: 20,
+                    title: { display: true, text: '提及率(%)' }
+                }
+            }
+        }
+    });
+});
+</script>
+<!-- AI_CENTER_TOGGLE_START -->
+<style>
+#aiModeBox { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; }
+#aiModeFlag { font-size: 12px; }
+#aiModeBtn { font-size: 12px; }
+#aiDemoWatermark { position: fixed; right: 18px; bottom: 14px; font-size: 12px; color: #dc2626;
+  background: #fff5f5; border: 1px solid #fecaca; border-radius: 8px; padding: 6px 12px;
+  z-index: 999; pointer-events: none; }
+</style>
+<script>
+(function () {
+  var KEY = 'lenscabinAiMode';
+  var MODE = 'real';
+  try { MODE = localStorage.getItem(KEY) || 'real'; } catch (e) {}
+  function $(id) { return document.getElementById(id); }
+
+  function build() {
+    if ($('aiModeBox')) return $('aiModeBox');
+    var host = document.querySelector('h1');
+    var box = document.createElement('div');
+    box.id = 'aiModeBox';
+    if (host && host.parentNode) host.parentNode.appendChild(box);
+    else document.body.insertBefore(box, document.body.firstChild);
+    var f = document.createElement('span'); f.id = 'aiModeFlag'; f.className = 'tag';
+    var b = document.createElement('span'); b.id = 'aiModeBtn'; b.className = 'link';
+    box.appendChild(f); box.appendChild(b);
+    b.onclick = function () {
+      MODE = (MODE === 'real') ? 'demo' : 'real';
+      try { localStorage.setItem(KEY, MODE); } catch (e) {}
+      location.reload();
+    };
+    return box;
+  }
+
+  function render() {
+    var box = build();
+    if (!box) return;
+    var f = $('aiModeFlag'), b = $('aiModeBtn');
+    if (!f || !b) return;
+    if (MODE === 'demo') {
+      f.className = 'tag tag-gray';
+      f.textContent = '演示数据';
+      f.title = '当前显示的是写死的演示数据，仅用于演示';
+      b.textContent = '切换到真实数据';
+      if (!$('aiDemoWatermark')) {
+        var wm = document.createElement('div');
+        wm.id = 'aiDemoWatermark';
+        wm.textContent = '演示数据（非真实业务数据）';
+        document.body.appendChild(wm);
+      }
+    } else {
+      f.className = 'tag tag-gray';
+      f.textContent = '暂无真实数据来源 · 沿用演示数据';
+      f.title = '本页后端暂无数据源：广告投放需对接巨量引擎/腾讯广告 API，GEO 监测需 AI 搜索提及数据（第三方）。'
+        + '因此保留原版演示数据并明确标注，绝不拿占位数字冒充真实数据。';
+      b.textContent = '切换到演示数据';
+      var ts = document.querySelectorAll('.card-head .title, .stat-card, h3');
+      for (var i = 0; i < ts.length; i++) {
+        if (ts[i].getAttribute('data-ai-demo')) continue;
+        ts[i].setAttribute('data-ai-demo', '1');
+        ts[i].title = '暂无真实数据来源，显示的是原版演示数据';
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', render);
+  else render();
+})();
+</script>
+<!-- AI_CENTER_TOGGLE_END -->
+</body>
+</html>

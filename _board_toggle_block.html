@@ -1,0 +1,237 @@
+<!-- BOARD_TOGGLE_START -->
+<!-- ============================================================
+     演示 / 真实 数据切换层（2026-10-11 新增，原版 DOM 与脚本未改动）
+     演示模式 = 原版渲染结果（写死的示例数据，仅用于给客户演示）
+     真实模式 = 后端 /merchant/api/board/stats 实时取数；无数据的模块显示「暂无数据」而不是编数字
+     取数失败 = 角标红字告警 + 打开演示水印（防止把演示数据误当真数据）
+     ============================================================ -->
+<style>
+#boardModeBox{position:fixed;right:20px;bottom:20px;z-index:99999;display:flex;align-items:center;gap:10px;
+  background:rgba(13,24,41,.92);border:1px solid #1e3a5f;border-radius:22px;padding:8px 14px;
+  box-shadow:0 6px 24px rgba(0,0,0,.45);font-family:system-ui,"Microsoft YaHei",sans-serif}
+#boardModeFlag{font-size:12px;font-weight:600;padding:3px 10px;border-radius:11px}
+#boardModeFlag.real{background:#052e16;color:#4ade80;border:1px solid #166534}
+#boardModeFlag.demo{background:#450a0a;color:#f87171;border:1px solid #7f1d1d}
+#boardModeBtn{font-size:12px;cursor:pointer;background:#1e40af;color:#fff;border:none;
+  border-radius:14px;padding:6px 14px;font-family:inherit}
+#boardModeBtn:hover{background:#1d4ed8}
+#boardDemoWatermark{position:fixed;left:0;right:0;top:0;bottom:0;z-index:99990;pointer-events:none;
+  display:none;align-items:center;justify-content:center}
+#boardDemoWatermark.on{display:flex}
+#boardDemoWatermark span{font-size:120px;font-weight:800;color:rgba(248,113,113,.10);
+  transform:rotate(-24deg);letter-spacing:14px;font-family:system-ui,"Microsoft YaHei",sans-serif}
+.nodata-mask{position:absolute;inset:0;background:rgba(9,9,11,.86);display:flex;align-items:center;
+  justify-content:center;color:#a1a1aa;font-size:12px;border-radius:4px;z-index:5;
+  font-family:system-ui,"Microsoft YaHei",sans-serif;letter-spacing:1px;text-align:center;padding:6px}
+.panel-nodata{background:rgba(9,9,11,.94)}
+.rank-empty{padding:18px 10px;text-align:center;color:#71717a;font-size:12px;
+  font-family:system-ui,"Microsoft YaHei",sans-serif}
+</style>
+
+<div id="boardModeBox">
+  <span id="boardModeFlag" class="real">真实数据</span>
+  <button id="boardModeBtn">切到演示数据</button>
+</div>
+<div id="boardDemoWatermark"><span>演示数据</span></div>
+
+<script>
+(function () {
+  var API = '/merchant/api/board/stats';
+  var KEY = 'lenscabinBoardMode';
+  /* 真实模式里「有真实数据来源」的容器；其余 panel 一律遮罩「暂无数据」 */
+  var DATA_IDS = ['chartTrend', 'storeRank', 'orderTable'];
+  var mode = 'real';
+  try { mode = localStorage.getItem(KEY) || 'real'; } catch (e) {}
+
+  function noDataLi() { return '<li class="rank-empty">暂无数据（生产库无记录）</li>'; }
+
+  function renderRankEl(el, d) {
+    if (!d || !d.length) { el.innerHTML = noDataLi(); return; }
+    el.innerHTML = d.map(function (x, i) {
+      return '<li class="rank-item"><span class="rank-num">' + (i + 1) + '</span>'
+        + '<span class="rank-name">' + x.name + '</span>'
+        + '<span class="rank-val">' + x.val + '</span>'
+        + '<div class="rank-bar"><div class="rank-bar-fill" style="width:' + x.pct + '%"></div></div></li>';
+    }).join('');
+  }
+
+  /* 用真实数据覆盖 echarts 的 xAxis + 逐条 series（保持原 series 数量/样式不变） */
+  function setChartSeries(id, cfg) {
+    var el = document.getElementById(id);
+    if (!el || typeof echarts === 'undefined') return false;
+    var ins = null;
+    try { ins = echarts.getInstanceByDom(el); } catch (e) {}
+    if (!ins) return false;
+    try {
+      var op = ins.getOption();
+      var patch = {};
+      if (op.xAxis && op.xAxis.length && cfg.x) patch.xAxis = [{data: cfg.x}];
+      if (op.series && op.series.length && cfg.series) {
+        var out = [];
+        for (var i = 0; i < op.series.length; i++) {
+          out.push(cfg.series[i] ? {data: cfg.series[i]} : {});
+        }
+        patch.series = out;
+      }
+      ins.setOption(patch);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /* 无真实数据来源的 panel → 整块盖「暂无数据」（保留标题，数值一并不作假） */
+  function maskPanels() {
+    var keep = [];
+    DATA_IDS.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) {
+        var p = el.closest ? el.closest('.panel') : null;
+        if (p && keep.indexOf(p) < 0) keep.push(p);
+      }
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.panel'), function (p) {
+      if (keep.indexOf(p) >= 0) return;
+      var body = p.querySelector('.panel-body') || p;
+      if (body.querySelector('.panel-nodata')) return;
+      body.style.position = 'relative';
+      var m = document.createElement('div');
+      m.className = 'nodata-mask panel-nodata';
+      m.textContent = '暂无数据（生产库无记录）';
+      body.appendChild(m);
+    });
+  }
+
+  function applyReal(D) {
+    /* KPI 卡 */
+    Array.prototype.forEach.call(document.querySelectorAll('.kpi-card'), function (card) {
+      var lab = card.querySelector('.kpi-label');
+      if (!lab) return;
+      var rv = D.kpi && D.kpi[lab.textContent.trim()];
+      if (!rv) return;
+      var val = card.querySelector('.kpi-value');
+      var sub = card.querySelector('.kpi-sub');
+      if (val) {
+        var u = val.querySelector('.unit');
+        val.innerHTML = rv[0] + (u ? u.outerHTML : '');
+      }
+      if (sub) sub.innerHTML = rv[1];
+    });
+    /* 排行 */
+    if (D.ranks) {
+      Object.keys(D.ranks).forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) renderRankEl(el, D.ranks[id]);
+      });
+    }
+    /* 表格 */
+    if (D.tables) {
+      Object.keys(D.tables).forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        var rows = D.tables[id];
+        if (!rows || !rows.length) {
+          var col = el.closest('table') ? el.closest('table').querySelectorAll('thead th').length : 4;
+          el.innerHTML = '<tr><td colspan="' + (col || 4) + '" style="text-align:center;'
+            + 'padding:18px;color:#71717a;font-size:12px">暂无数据（生产库无记录）</td></tr>';
+          return;
+        }
+        el.innerHTML = rows.map(function (r) {
+          var st = r[1] === 'PAID' ? 'tag-green' : (r[1] === 'REFUNDED' ? 'tag-red' : 'tag-gold');
+          return '<tr><td style="font-family:var(--mono);font-size:11px">' + r[0] + '</td>'
+            + '<td>—</td><td>—</td><td>—</td><td>—</td>'
+            + '<td class="num">¥' + r[2] + '</td>'
+            + '<td><span class="tag ' + st + '">' + r[1] + '</span></td>'
+            + '<td style="font-family:var(--mono);font-size:11px;color:var(--text-dim)">' + r[3] + '</td></tr>';
+        }).join('');
+      });
+    }
+    /* 图表（echarts 可能是异步初始化，失败就下一轮重试） */
+    var pending = [];
+    if (D.charts) {
+      Object.keys(D.charts).forEach(function (id) {
+        if (!setChartSeries(id, D.charts[id])) pending.push(id);
+      });
+    }
+    maskPanels();
+    return pending;
+  }
+
+  function setFlag(cls, text) {
+    var f = document.getElementById('boardModeFlag');
+    if (f) { f.className = cls; f.textContent = text; }
+  }
+  function setWatermark(on) {
+    var wm = document.getElementById('boardDemoWatermark');
+    if (wm) wm.className = on ? 'on' : '';
+  }
+  function flash(msg) {
+    var f = document.getElementById('boardModeFlag');
+    if (!f) return;
+    var oldT = f.textContent, oldC = f.className;
+    f.className = 'demo'; f.textContent = msg;
+    setTimeout(function () { f.textContent = oldT; f.className = oldC; }, 1800);
+  }
+  function lockTrendSeg() {
+    var seg = document.getElementById('trendSeg');
+    if (!seg || seg.getAttribute('data-locked')) return;
+    seg.setAttribute('data-locked', '1');
+    seg.style.opacity = '.45';
+    seg.title = '真实数据口径固定为近 14 天';
+    seg.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      flash('真实数据固定「近 14 天」');
+    }, true);
+  }
+  function syncUI() {
+    var btn = document.getElementById('boardModeBtn');
+    if (btn) btn.textContent = (mode === 'real') ? '切到演示数据' : '切回真实数据';
+    if (mode === 'demo') { setFlag('demo', '演示数据（非真实）'); setWatermark(true); }
+    else { setFlag('real', '真实数据'); setWatermark(false); }
+  }
+
+  var btnEl = document.getElementById('boardModeBtn');
+  if (btnEl) {
+    btnEl.addEventListener('click', function () {
+      mode = (mode === 'real') ? 'demo' : 'real';
+      try { localStorage.setItem(KEY, mode); } catch (e) {}
+      location.reload();
+    });
+  }
+
+  syncUI();
+
+  if (mode === 'real') {
+    lockTrendSeg();
+    var tries = 0, D = null;
+    function tick() {
+      tries++;
+      if (D) {
+        var pending = applyReal(D);
+        if (!pending || pending.length === 0 || tries >= 8) return;
+      }
+      if (tries < 8) setTimeout(tick, 400);
+    }
+    fetch(API, {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || j.success === false) {
+          setFlag('demo', '真实数据加载失败（当前显示演示数据）');
+          setWatermark(true);
+          console.warn('[board] 真实数据取数失败:', j && j.error);
+          return;
+        }
+        D = j;
+        tick();
+        console.log('[board] 真实数据已加载 @', j.generatedAt);
+      })
+      .catch(function (e) {
+        setFlag('demo', '真实数据加载失败（当前显示演示数据）');
+        setWatermark(true);
+        console.warn('[board] 真实数据接口异常:', e);
+      });
+  } else {
+    console.log('[board] 演示模式（原版示例数据）');
+  }
+})();
+</script>
+<!-- BOARD_TOGGLE_END -->

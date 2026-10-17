@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>PC 站结算页 · 首单优惠展示修复预览</title>
+<style>
+body{font-family:-apple-system,"Microsoft YaHei",sans-serif;background:#f5f5f5;margin:0;padding:24px}
+h2{font-size:16px;margin:0 0 4px}
+.note{font-size:12px;color:#666;margin:0 0 20px;line-height:1.8}
+.grid{display:flex;gap:20px;flex-wrap:wrap}
+.card{background:#fff;border-radius:10px;padding:16px;width:300px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.card .ttl{font-size:13px;font-weight:700;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #eee}
+.row{display:flex;justify-content:space-between;padding:8px 0;font-size:13px}
+.red{color:#e74c3c}
+.tag{display:inline-block;font-size:10px;padding:1px 6px;border-radius:9px;margin-left:6px;background:#e74c3c;color:#fff}
+.total{display:flex;justify-content:space-between;padding:12px 0 0;border-top:1px solid #eee;font-size:16px;font-weight:700}
+.code{font-size:11px;color:#666;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:8px;margin-top:10px}
+.grey{color:#999;font-size:12px;padding:8px 0}
+</style>
+</head>
+<body>
+<h2>PC 网站（lenscabin.com/checkout.html）结算页 · 首单优惠展示修复预览</h2>
+<p class="note">
+<b>修复前（现状）</b>：PC 站登录后 localStorage 里存的是 <code>{nickname, phone}</code>，<b>没有 id</b> → 结算页取不到 userId → 接口 <code>isFirst</code> 恒为 false → <b>结算页一行优惠都不显示</b>（其实下单接口后端仍按手机号照常打折，只是用户完全看不到）。<br>
+<b>修复后</b>：结算页改用手机号请求 <code>/api/v1/public/first-order/config?phone=</code> 判首单，与下单接口按手机号打折的口径完全一致。以下为示意金额（商品金额 ¥1000，折扣 0.80）。</p>
+
+<div class="grid">
+  <div class="card">
+    <div class="ttl">场景① 新客手机号（无已支付订单）</div>
+    <div class="row"><span>商品金额</span><span>¥1,000.00</span></div>
+    <div class="row"><span>运费</span><span>免运费</span></div>
+    <div class="row red"><span>新用户首单优惠<span class="tag">首单</span></span><span>-¥200.00</span></div>
+    <div class="total"><span>应付</span><span>¥800.00</span></div>
+    <div class="code">isFirst=true → 展示立减行</div>
+  </div>
+
+  <div class="card">
+    <div class="ttl">场景② 老客手机号（已买过）</div>
+    <div class="row"><span>商品金额</span><span>¥1,000.00</span></div>
+    <div class="row"><span>运费</span><span>免运费</span></div>
+    <div class="total"><span>应付</span><span>¥1,000.00</span></div>
+    <div class="code">isFirst=false → 不展示优惠行，原价结算</div>
+  </div>
+
+  <div class="card">
+    <div class="ttl">场景③ 未填手机号 / 占位号 138****8888</div>
+    <div class="row"><span>商品金额</span><span>¥1,000.00</span></div>
+    <div class="row"><span>运费</span><span>免运费</span></div>
+    <div class="grey">未判定首单，暂不展示立减；输入真实手机号后实时刷新</div>
+    <div class="total"><span>应付</span><span>¥1,000.00</span></div>
+    <div class="code">phone 为空 → 不做判定，避免误展示折扣</div>
+  </div>
+</div>
+
+<p class="note" style="margin-top:20px">
+<b>改动文件</b>：① <code>mod-site-api/.../FirstOrderDiscountApiController.java</code>（新增可选 <code>phone</code> 参数，userId 为空时按手机号判首单）；
+② <code>lenscabin.com/checkout.html</code>（结算页用 <code>user.phone</code> 或收货手机号请求接口，手机号输入框绑定 input 事件实时刷新）。
+<b>三端影响</b>：小程序端不受影响（登录用户有 userId，走原逻辑）；门店后台手动开单本来就是按手机号判，口径一致（规矩 71 三端同步已核对）。
+</p>
+</body>
+</html>

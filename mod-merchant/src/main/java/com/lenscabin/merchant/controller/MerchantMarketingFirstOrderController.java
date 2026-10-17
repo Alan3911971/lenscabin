@@ -55,6 +55,8 @@ public class MerchantMarketingFirstOrderController {
         }
         model.addAttribute("cfg", cfg);
         model.addAttribute("active", isActive(cfg));
+        // 公告最终文案 = 文案 + 自动追加的活动截止时间（小程序 / PC 官网拿到的就是这一份）
+        model.addAttribute("noticePreview", isActive(cfg) ? cfg.noticeTextWithDeadline() : null);
         model.addAttribute("endTimeStr", cfg.getEndTime() != null ? cfg.getEndTime().format(FMT) : "");
         model.addAttribute("pageTitle", "首单优惠");
         return "marketing/first-order";

@@ -25,4 +25,21 @@ public class FirstOrderDiscount {
     @Column(length=200) private String noticeText;
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt;
+
+    /**
+     * 公告最终文案 = 文案 + 自动追加的活动截止时间（取自 endTime）。
+     * 放在后端拼接、由公开接口直接返回，使小程序 / PC 官网 / 门店后台预览三端拿到的都是同一份带时限的最终文案，
+     * 避免「前台写着 30 天、后台却没有对应时间控制」的文案与配置脱节问题。
+     * endTime 为空（长期有效）时原样返回，不追加。
+     */
+    @Transient
+    public String noticeTextWithDeadline() {
+        String t = getNoticeText();
+        if (t == null || t.trim().isEmpty()) return null;
+        t = t.trim();
+        LocalDateTime et = getEndTime();
+        if (et == null) return t;
+        String dl = et.format(java.time.format.DateTimeFormatter.ofPattern("M月d日 HH:mm"));
+        return t + " ｜ 限时至 " + dl + " 截止";
+    }
 }

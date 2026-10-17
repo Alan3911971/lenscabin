@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>结算 — LensCabin 眼镜商城</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&family=Noto+Sans+SC:wght@300..700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f8f7f5;--surface:#fff;--text:#1a1a1a;--text-sec:#6b6b6b;--text-ter:#9a9a9a;--accent:#1a1a1a;--border:#e5e5e5;--radius:12px;--radius-sm:8px;--font:Inter,Noto Sans SC,sans-serif;--nav-h:72px}
+body{font:400 14px/1.6 var(--font);background:var(--bg);color:var(--text)}
+.nav{position:fixed;top:0;left:0;right:0;height:var(--nav-h);background:rgba(255,255,255,.85);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);z-index:100;display:flex;align-items:center;padding:0 32px}
+.nav-inner{max-width:1100px;width:100%;margin:0 auto;display:flex;align-items:center;justify-content:space-between}
+.nav-logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:16px;text-decoration:none;color:var(--text)}
+.nav-links{display:flex;gap:24px;align-items:center}
+.nav-links a{text-decoration:none;color:var(--text-sec);font-size:13px;font-weight:500}
+.nav-links a:hover{color:var(--text)}
+.page-wrap{padding-top:var(--nav-h);max-width:1100px;margin:0 auto;padding:calc(var(--nav-h)+24px) 24px 48px}
+.page-header{margin-bottom:24px}
+.page-header h1{font-size:24px;font-weight:700}.page-header .steps{display:flex;gap:16px;margin-top:12px;font-size:13px;color:var(--text-ter)}
+.page-header .steps span{display:flex;align-items:center;gap:6px}
+.page-header .steps .active{color:var(--text);font-weight:600}
+.page-header .steps .done{color:#22c55e}
+.checkout-layout{display:grid;grid-template-columns:1fr 380px;gap:24px;align-items:start}
+.form-section{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);padding:24px;margin-bottom:16px}
+.form-section h3{font-size:14px;font-weight:600;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-grid .full{grid-column:1/-1}
+.form-field label{display:block;font-size:11px;color:var(--text-sec);margin-bottom:4px;font-weight:500}
+.form-field input,.form-field select{width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;outline:none;font-family:inherit;background:var(--surface)}
+.form-field input:focus,.form-field select:focus{border-color:var(--accent)}
+.pay-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pay-option{border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px;cursor:pointer;text-align:center;transition:all .15s}
+.pay-option:hover{border-color:var(--text-sec)}
+.pay-option.active{border-color:var(--accent);background:var(--accent);color:#fff}
+.pay-option .icon{font-size:24px;margin-bottom:4px}
+.pay-option .name{font-size:12px;font-weight:500}
+.order-summary{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);padding:24px;position:sticky;top:calc(var(--nav-h)+24px)}
+.order-summary h3{font-size:14px;font-weight:600;margin-bottom:12px}
+.order-summary .item{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);align-items:center}
+.order-summary .item:last-child{border-bottom:none}
+.order-summary .item .thumb{width:44px;height:44px;background:var(--bg);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.order-summary .item .info{flex:1;font-size:12px}
+.order-summary .item .info h5{font-weight:600;font-size:13px}
+.order-summary .item .info .meta{color:var(--text-ter)}
+.summary-row{display:flex;justify-content:space-between;font-size:13px;padding:6px 0}
+.summary-row.total{font-size:16px;font-weight:700;border-top:1px solid var(--border);padding-top:12px;margin-top:8px}
+.summary-row.total .val{font-size:20px;color:var(--accent)}
+.place-order-btn{width:100%;padding:14px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;margin-top:16px}
+.place-order-btn:hover{background:#333}
+.success-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;display:none;align-items:center;justify-content:center}
+.success-overlay.show{display:flex}
+.success-card{background:var(--surface);border-radius:var(--radius);padding:40px;text-align:center;max-width:420px}
+.success-card .check{font-size:64px;margin-bottom:16px}
+.success-card h2{font-size:20px;font-weight:700;margin-bottom:8px}
+.success-card p{color:var(--text-sec);margin-bottom:24px;line-height:1.7}
+.success-card .actions{display:flex;gap:12px;justify-content:center}
+@media(max-width:768px){
+  .checkout-layout{grid-template-columns:1fr}
+  .form-grid{grid-template-columns:1fr}
+  .nav{padding:0 16px}.nav-links a:not(.nav-cta){display:none}
+}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>  <link rel="stylesheet" href="/css/mobile.css">
+</head>
+<body>
+<nav class="nav">
+  <div class="nav-inner">
+    <a href="/" class="nav-logo"><svg viewBox="0 0 28 28" fill="none" width="28"><circle cx="14" cy="14" r="12" stroke="#1a1a1a" stroke-width="1.5"/><circle cx="10" cy="13" r="3.5" fill="#1a1a1a"/><circle cx="18" cy="13" r="3.5" fill="#1a1a1a"/><path d="M7 19s2.5 3 7 3 7-3 7-3" stroke="#1a1a1a" stroke-width="1.5"/></svg><span>LensCabin</span></a>
+    <div class="nav-links"><a href="/">首页</a><a href="shop.html">全部商品</a><a href="cart.html">🛒 购物车</a></div>
+  </div>
+</nav>
+<main class="page-wrap">
+  <div class="page-header">
+    <h1>结算</h1>
+    <div class="steps"><span class="done">✅ 购物车</span><span class="active">📝 填写信息</span><span>💳 支付</span><span>✅ 完成</span></div>
+  </div>
+
+  <div class="checkout-layout" id="checkoutForm">
+    <div>
+      <div class="form-section">
+        <h3>👤 收货信息</h3>
+        <div class="form-grid">
+          <div class="form-field full"><label>收货人</label><input id="recipient" placeholder="请输入姓名" value="陈小雅"></div>
+          <div class="form-field"><label>手机号</label><input id="phone" placeholder="请输入手机号" value="138****8888"></div>
+          <div class="form-field"><label>省份</label><select id="province"><option>浙江省</option><option selected>上海市</option><option>北京市</option></select></div>
+          <div class="form-field"><label>城市</label><input id="city" placeholder="城市" value="上海市"></div>
+          <div class="form-field"><label>区/县</label><input id="district" placeholder="区" value="浦东新区"></div>
+          <div class="form-field full"><label>详细地址</label><input id="address" placeholder="街道、门牌号" value="张江高科技园区眼镜大厦3层"></div>
+          <div class="form-field full" style="grid-column:1/-1;border-top:1px dashed #eee;margin-top:8px;padding-top:12px;font-size:13px"><b>👓 验光信息（配镜度数，可不填）</b></div>
+          <div class="form-field"><label>右眼 SPH</label><input id="rSph" placeholder="-2.50"></div>
+          <div class="form-field"><label>右眼 CYL</label><input id="rCyl" placeholder="-0.50"></div>
+          <div class="form-field"><label>右眼 AXIS</label><input id="rAxis" placeholder="180"></div>
+          <div class="form-field"><label>左眼 SPH</label><input id="lSph" placeholder="-2.00"></div>
+          <div class="form-field"><label>左眼 CYL</label><input id="lCyl" placeholder="-0.50"></div>
+          <div class="form-field"><label>左眼 AXIS</label><input id="lAxis" placeholder="180"></div>
+          <div class="form-field"><label>瞳距 PD(mm)</label><input id="pd" placeholder="62"></div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <h3>🚚 取货方式</h3>
+        <div class="pay-options">
+          <div class="pay-option active" data-ff="delivery" onclick="selectFulfill(this,'delivery')"><div class="icon">📦</div><div class="name">快递配送</div></div>
+          <div class="pay-option" data-ff="self_pickup" onclick="selectFulfill(this,'self_pickup')"><div class="icon">🏪</div><div class="name">到店自提</div></div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <h3>💳 支付方式</h3>
+        <div class="pay-options" id="payOptions">
+          <div class="pay-option active" data-pay="wechat" onclick="selectPay(this)"><div class="icon"><svg viewBox="0 0 1024 1024" width="28" height="28"><path fill="#07C160" d="M664.3 368.5c10 0 19.9 0.7 29.7 1.8-26.6-122.8-159.4-214.1-310.8-214.1-169.4 0-308.1 114.2-308.1 259.3 0 83.7 46.2 152.5 123.3 205.8l-30.8 91.7 107.7-53.5c39.1 7.5 69.7 15.3 107.9 15.3 9.7 0 19.2-0.5 28.8-1.2-6-20.4-9.5-41.7-9.5-63.9 0-121.9 115.6-229.5 261.5-229.5zM498.6 285.3c23.2 0 38.6 15.1 38.6 38.1 0 22.8-15.4 38.1-38.6 38.1-23.5 0-46.6-15.3-46.6-38.1 0-23 23.1-38.1 46.6-38.1zM283.3 361.5c-23.5 0-46.6-15.3-46.6-38.1 0-22.9 23.2-38.1 46.6-38.1 23.2 0 38.5 15.1 38.5 38.1 0 22.8-15.3 38.1-38.5 38.1zM945.4 629.4c0-121.9-123.4-221.3-261.1-221.3-145.9 0-261.1 99.3-261.1 221.3 0 122 115.2 221.3 261.1 221.3 30.5 0 61.1-7.6 91.8-15.2l83.9 45.9-22.9-76.4c52.5-33.5 88.3-104.2 88.3-185.6zM598.9 591.3c-15.4 0-30.8-15.2-30.8-30.5 0-15.2 15.4-30.6 30.8-30.6 23.5 0 38.5 15.4 38.5 30.6 0 15.3-15 30.5-38.5 30.5zM775.8 591.3c-15.3 0-30.7-15.2-30.7-30.5 0-15.2 15.4-30.6 30.7-30.6 23.2 0 38.6 15.4 38.6 30.6 0 15.3-15.4 30.5-38.6 30.5z"/></svg></div><div class="name">微信支付</div></div>
+          <div class="pay-option" data-pay="alipay" onclick="selectPay(this)"><div class="icon"><svg viewBox="0 0 48 48" width="28" height="28"><rect x="4" y="4" width="40" height="40" rx="8" fill="#1677FF"/><text x="24" y="32" text-anchor="middle" font-size="24" font-weight="bold" fill="#fff" font-family="sans-serif">支</text></svg></div><div class="name">支付宝</div></div>
+          <div class="pay-option" data-pay="card" onclick="selectPay(this)"><div class="icon">💳</div><div class="name">银行卡</div></div>
+          <div class="pay-option" data-pay="balance" onclick="selectPay(this)"><div class="icon">💰</div><div class="name">余额支付</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="order-summary" id="orderSummary">
+        <h3>📋 订单摘要</h3>
+        <div id="orderItems"></div>
+        <div id="orderTotals"></div>
+        <button class="place-order-btn" id="submitBtn" onclick="submitOrder()">提交订单</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="login-prompt-overlay" id="loginPrompt" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center">
+    <div style="background:#fff;border-radius:12px;padding:40px;text-align:center;max-width:400px;box-shadow:0 8px 32px rgba(0,0,0,0.15)">
+      <div style="font-size:48px;margin-bottom:16px">👤</div>
+      <h3 style="margin:0 0 12px;font-size:20px">请先登录会员</h3>
+      <p style="color:#666;margin:0 0 24px;font-size:14px;line-height:1.6">登录后可享受会员价、积分累计、订单追踪等专属服务</p>
+      <button onclick="goLogin()" style="background:#1a1a1a;color:#fff;border:none;padding:12px 48px;border-radius:8px;font-size:16px;cursor:pointer;width:100%">立即登录</button>
+      <button onclick="closeLoginPrompt()" style="background:none;border:none;color:#999;padding:12px;font-size:14px;cursor:pointer;margin-top:8px">暂不登录</button>
+    </div>
+  </div>
+  <div class="success-overlay" id="successOverlay">
+    <div class="success-card">
+      <div class="check">🎉</div>
+      <h2>下单成功！</h2>
+      <p id="successMsg">您的订单已提交，我们将尽快为您配镜发货。<br>AI 试戴结果已同步至订单，预计 3-5 个工作日送达。</p>
+      <div class="actions"><a href="order.html" class="nav-cta">查看订单</a><a href="shop.html" class="nav-cta" style="background:var(--border);color:var(--text)">继续购物</a></div>
+    </div>
+  </div>
+<div id="stepPay" style="display:none"><div class="form-section" style="text-align:center;padding:32px 40px"><h3 style="font-size:20px;font-weight:700;margin-bottom:20px;color:#1a1a1a">扫码支付</h3><div id="payCountdown" style="font-size:13px;color:#f59e0b;font-weight:600;margin-bottom:16px;display:none;background:#fffbeb;padding:8px 16px;border-radius:20px;display:inline-block">⏱ 支付剩余时间：<span id="countdownTimer">19:00</span></div><div style="background:linear-gradient(135deg,#faf9f7 0%,#f5f3ef 100%);border-radius:12px;padding:24px;margin-bottom:20px;border:1px solid #eee"><div style="font-size:12px;color:#999;margin-bottom:8px;letter-spacing:1px">应付金额</div><div id="payStepAmount" style="font-size:42px;font-weight:800;color:#1a1a1a;line-height:1.2"></div><div style="font-size:12px;color:#999;margin-top:12px;padding-top:12px;border-top:1px dashed #ddd">订单号: <span id="payStepOrderNo" style="font-family:monospace;color:#666"></span></div></div><div id="payActionArea"><div id="qrcodeBox" style="margin:0 auto 16px;width:200px;height:200px;border:1px solid #eee;padding:10px;background:#fff;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.06)"></div><div id="payTip" style="font-size:14px;color:#666;margin:10px 0 20px;font-weight:500">请使用手机扫码支付</div><button id="payConfirmBtn" class="place-order-btn" onclick="doPay()" disabled style="margin-top:0;max-width:240px;width:100%;padding:14px;font-size:15px;background:#ccc;color:#999;cursor:not-allowed">我已支付（请先扫码支付）</button><div style="margin-top:12px"><button onclick="cancelOrder()" style="padding:8px 24px;border:1px solid #ddd;border-radius:6px;background:transparent;cursor:pointer;font-size:13px;color:#999">取消订单</button></div></div><div id="payAutoArea" style="display:none"><p style="color:#666;font-size:13px">正在等待支付结果...</p></div><div id="payStatusArea" style="display:none"><div class="spinner"></div><p id="payStatusText" style="color:#666;margin-top:8px">处理中...</p></div><div id="payExpiredArea" style="display:none"><div style="font-size:48px;margin-bottom:16px">⏰</div><h4 style="color:#ef4444;margin-bottom:8px;font-size:18px">支付已过期</h4><p style="color:#999;font-size:13px;margin-bottom:20px">订单已超过19分钟未支付，已自动取消</p><button onclick="reOrder()" style="background:#1a1a1a;color:#fff;border:none;padding:12px 36px;border-radius:8px;font-size:14px;cursor:pointer;font-weight:600">重新下单</button></div></div></div><div id="stepSuccess" style="display:none"><div class="form-section" style="text-align:center;padding:60px 40px"><div style="font-size:56px;margin-bottom:8px">✅</div><h2 style="font-size:22px;font-weight:700;margin-bottom:8px">支付成功！</h2><div id="successAmount" style="font-size:36px;font-weight:700;color:#1a1a1a;margin:16px 0">¥0.00</div><p style="color:#666;margin-bottom:16px">您的订单已提交，预计 3-5 个工作日送达。</p><p style="font-size:13px;color:#999;margin-bottom:24px">订单号：<span id="successOrderNo"></span></p><div style="display:flex;gap:12px;justify-content:center"><a href="orders.html" class="place-order-btn" style="text-decoration:none;width:auto;padding:10px 28px">查看订单</a><a href="products.html" class="place-order-btn" style="text-decoration:none;width:auto;padding:10px 28px;background:#eee;color:#333">继续购物</a></div></div></div></main>
+
+<script>const API = "/api/v1/public";
+const PAY_API = "/api/v1/pay";
+var _selectedPay = "wechat";
+var _orderId = null;
+var _orderNo = null;
+var _tradeNo = null;
+var _payTimer = null;
+var _countdownTimer = null;
+var _countdownSeconds = 19 * 60;
+var _payMethod = "wechat";
+var _fulfillmentType = "delivery";
+
+function selectFulfill(el,t){
+  document.querySelectorAll(".pay-option[data-ff]").forEach(function(o){o.classList.remove("active");});
+  el.classList.add("active");
+  _fulfillmentType=t;
+}
+
+function fp(c){return "¥"+(c%1?Number(c).toFixed(2):c);}
+
+function selectPay(el){
+  document.querySelectorAll(".pay-option").forEach(function(o){o.classList.remove("active");});
+  el.classList.add("active");
+  _payMethod = el.getAttribute("data-pay");
+  _selectedPay = el.getAttribute("data-pay");
+}
+
+function goLogin(){
+  window.location.href='/login.html?redirect=/checkout.html';
+}
+function closeLoginPrompt(){
+  document.getElementById('loginPrompt').style.display='none';
+}
+function render(){
+  // 检查登录状态
+  if(!localStorage.getItem('lenscabin_token')){
+    document.getElementById('loginPrompt').style.display='flex';
+    return;
+  }
+  var cart=JSON.parse(localStorage.getItem("lc_checkout")||"[]");
+  if(cart.length===0) cart=JSON.parse(localStorage.getItem("lenscabin_cart")||"[]");
+  var total=parseFloat(localStorage.getItem("lc_checkout_total")||"0");
+  if(!total||total<=0) total=cart.reduce(function(s,i){return s+(i.price||0)*(i.qty||1);},0);
+  if(cart.length===0){window.location.href="products.html";return;}
+  // 从接口获取商品名称，避免购物车里的乱码
+  fetch('/api/v1/public/products').then(function(r){return r.json()}).then(function(d){
+    var products=d.data||[];
+    var list="";
+    cart.forEach(function(i){
+      var p=products.find(function(x){return x.id===i.id});
+      var name=p?p.name:(i.name||"商品");
+      list+='<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;font-size:13px"><span>'+name+' x'+(i.qty||1)+'</span><span>'+fp((i.price||0)*(i.qty||1))+'</span></div>';
+    });
+    document.getElementById("orderItems").innerHTML=list;
+  }).catch(function(){
+    var list="";
+    cart.forEach(function(i){
+      list+='<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;font-size:13px"><span>'+(i.name||"商品")+' x'+(i.qty||1)+'</span><span>'+fp((i.price||0)*(i.qty||1))+'</span></div>';
+    });
+    document.getElementById("orderItems").innerHTML=list;
+  });
+  renderTotals(total, 0);
+  window._baseTotal = total;
+  loadFirstOrderDiscount(total);
+  // 手机号变化时重新判定首单（PC 站 localStorage 的 user 只有 nickname/phone、没有 id）
+  var phEl = document.getElementById("phone");
+  if(phEl && !phEl._foBound){
+    phEl._foBound = true;
+    phEl.addEventListener('input', function(){ loadFirstOrderDiscount(window._baseTotal||0); });
+  }
+}
+
+/* 订单金额汇总：discount>0 时展示「新用户首单优惠」立减行 */
+function renderTotals(baseTotal, discount){
+  var pay = Math.round((baseTotal - (discount||0))*100)/100;
+  var html = '<div style="display:flex;justify-content:space-between;padding:8px 0;font-size:13px"><span>商品金额</span><span>'+fp(baseTotal)+'</span></div>'
+    + '<div style="display:flex;justify-content:space-between;padding:8px 0;font-size:13px"><span>运费</span><span>免运费</span></div>';
+  if(discount>0){
+    html += '<div style="display:flex;justify-content:space-between;padding:8px 0;font-size:13px;color:#e74c3c"><span>新用户首单优惠<span style="display:inline-block;font-size:10px;padding:1px 6px;border-radius:9px;margin-left:6px;background:#e74c3c;color:#fff">首单</span></span><span>-'+fp(discount)+'</span></div>';
+  }
+  html += '<div style="display:flex;justify-content:space-between;padding:12px 0 0;border-top:1px solid #eee;font-size:16px;font-weight:700"><span>应付</span><span style="color:#1a1a1a">'+fp(pay)+'</span></div>';
+  var box=document.getElementById("orderTotals"); if(box) box.innerHTML=html;
+}
+
+/* 首单优惠预估展示：读营销中心配置；真正打折由下单接口后端计算，这里只做展示 */
+function loadFirstOrderDiscount(baseTotal){
+  try{
+    var user=null; try{user=JSON.parse(localStorage.getItem('lenscabin_user')||'null')}catch(e){}
+    var uid=(user&&user.id)?user.id:'';
+    // PC 站登录信息里没有 id，只有 phone → 用手机号判首单（与下单接口口径一致）
+    var phEl=document.getElementById("phone");
+    var phone=(user&&user.phone)?String(user.phone):((phEl&&phEl.value)?String(phEl.value).trim():'');
+    if(phone==='138****8888') phone='';   // 页面占位手机号不算真实号码
+    var url='/api/v1/public/first-order/config?storeId=1'
+      +(uid?('&userId='+uid):'')
+      +((!uid&&phone)?('&phone='+encodeURIComponent(phone)):'');
+    fetch(url).then(function(r){return r.json()}).then(function(d){
+      if(d && d.active && d.isFirst && d.discountRate){
+        var rate=parseFloat(d.discountRate)||0.8;
+        var pay=Math.round(baseTotal*rate*100)/100;
+        var discount=Math.round((baseTotal-pay)*100)/100;
+        if(discount>0) renderTotals(baseTotal, discount);
+      }
+    }).catch(function(){});
+  }catch(e){}
+}
+
+function getAddrText(){
+  var p=document.getElementById("province");var c=document.getElementById("city");var d=document.getElementById("district");var a=document.getElementById("address");
+  return [(p?p.value:""),(c?c.value:""),(d?d.value:""),(a?a.value:"")].filter(Boolean).join(" ");
+}
+
+function isWeChat(){
+  return /MicroMessenger/i.test(navigator.userAgent||"");
+}
+function isMobileDevice(){
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"");
+}
+/** 加载微信 JS-SDK（幂等） */
+function loadWxSdk(cb){
+  if(window.wx&&window.wx.config){cb&&cb();return;}
+  var s=document.createElement("script");
+  s.src="https://res.wx.qq.com/open/js/jweixin-1.6.0.js";
+  s.onload=function(){cb&&cb();};
+  s.onerror=function(){cb&&cb(new Error("JS-SDK加载失败"));};
+  document.head.appendChild(s);
+}
+/** 微信内 JSAPI 支付：先 OAuth 拿 openid，再调起支付 */
+function startWxJsapi(ono,totalFee){
+  // 若尚未授权（URL 无 jsapi=1 且本会话无 openid），先跳 OAuth
+  var q=parseQuery();
+  if(!(q.jsapi==="1"&&q.order_no)&&!sessionStorage.getItem("lc_wx_openid")){
+    window.location.href=API+"/wechat/oauth?order_no="+encodeURIComponent(ono);
+    return Promise.resolve({_pending:true});
+  }
+  return showPayStep(ono,totalFee).then(function(){
+    return fetchJsapiPay(ono,totalFee);
+  }).then(function(){return {_skipScan:true};});
+}
+function parseQuery(){
+  var r={};
+  var s=location.search.replace("?","").split("&");
+  for(var i=0;i<s.length;i++){var kv=s[i].split("=");if(kv[0])r[decodeURIComponent(kv[0])]=decodeURIComponent(kv[1]||"");}
+  return r;
+}
+/** 显示支付步骤（金额/单号） */
+function showPayStep(ono,totalFee){
+  var total=totalFee/100;
+  document.getElementById("checkoutForm").style.display="none";
+  document.getElementById("stepPay").style.display="block";
+  document.getElementById("payStepAmount").textContent=fp(total);
+  document.getElementById("payStepOrderNo").textContent=ono;
+  document.getElementById("payActionArea").style.display="none";
+  document.getElementById("payAutoArea").style.display="block";
+  // 启动19分钟支付倒计时
+  startCountdown();
+  return Promise.resolve();
+}
+/** 调 JSAPI 下单接口并 wx.chooseWXPay 拉起 */
+function fetchJsapiPay(ono,totalFee){
+  return fetch(API+"/pay/wechat/jsapi",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({order_no:ono,total:totalFee})})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    if(d.code!==0)throw new Error(d.msg||"JSAPI下单失败");
+    var p=d.data;
+    document.getElementById("payTip").textContent="正在调起微信支付...";
+    return fetch(API+"/wechat/jsapi-config?url="+encodeURIComponent(location.href.split("#")[0]))
+    .then(function(r){return r.json()})
+    .then(function(cfg){
+      if(cfg.code!==0)throw new Error(cfg.msg||"JS-SDK签名失败");
+      return new Promise(function(resolve,reject){
+        loadWxSdk(function(err){
+          if(err)return reject(err);
+          wx.config({
+            debug:false,
+            appId:cfg.data.appId,
+            timestamp:cfg.data.timestamp,
+            nonceStr:cfg.data.nonceStr,
+            signature:cfg.data.signature,
+            jsApiList:["chooseWXPay"]
+          });
+          wx.ready(function(){
+            wx.chooseWXPay({
+              timestamp:p.timeStamp,
+              nonceStr:p.nonceStr,
+              package:p.package,
+              signType:"MD5",
+              paySign:p.paySign,
+              success:function(){completeOrder();},
+              cancel:function(){document.getElementById("payTip").textContent="支付已取消，请重新发起";btnReset();},
+              fail:function(e){document.getElementById("payTip").textContent="支付失败: "+(e&&e.errMsg||"");btnReset();}
+            });
+          });
+          wx.error(function(e){document.getElementById("payTip").textContent="微信SDK错误: "+(e&&e.errMsg||"");btnReset();});
+          resolve();
+        });
+      });
+    });
+  });
+}
+function btnReset(){
+  var btn=document.getElementById("submitBtn");
+  if(btn){btn.disabled=false;btn.textContent="提交订单";}
+}
+/** 支付宝 H5：手机浏览器直接跳转支付宝收银台 */
+function doAlipayH5(ono,totalFee){
+  return fetch(API+"/pay/alipay/h5",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({order_no:ono,total:totalFee})})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    if(d.code!==0)throw new Error(d.msg||"支付宝H5下单失败");
+    var url=d.data&&d.data.pay_url;
+    if(!url)throw new Error("未获取到支付宝跳转链接");
+    document.getElementById("payTip").textContent="正在跳转支付宝...";
+    window.location.href=url;
+    return {_skipScan:true};
+  });
+}
+
+function submitOrder(){
+  var recipient=(document.getElementById("recipient")||{}).value||"";
+  // 使用用户的真实手机号（从localStorage中获取），而不是从收货信息中的手机号输入框获取的脱敏手机号
+  var userStr=localStorage.getItem('lenscabin_user');
+  var user=null;
+  try{user=JSON.parse(userStr)}catch(e){}
+  var phone=user&&user.phone?user.phone:((document.getElementById("phone")||{}).value||"");
+  var addr=getAddrText();
+  // 快递配送必须填写完整收货信息
+  if(_fulfillmentType==='delivery'){
+    var province=(document.getElementById("province")||{}).value||"";
+    var city=(document.getElementById("city")||{}).value||"";
+    var district=(document.getElementById("district")||{}).value||"";
+    var address=(document.getElementById("address")||{}).value||"";
+    if(!recipient){alert("请填写收货人姓名");return;}
+    if(!phone){alert("请填写联系电话");return;}
+    if(!province){alert("请选择省份");return;}
+    if(!city){alert("请填写城市");return;}
+    if(!district){alert("请填写区/县");return;}
+    if(!address){alert("请填写详细地址");return;}
+  } else {
+    // 到店自提也需要收货人和联系电话
+    if(!recipient){alert("请填写收货人姓名");return;}
+    if(!phone){alert("请填写联系电话");return;}
+  }
+  var btn=document.getElementById("submitBtn");btn.disabled=true;btn.textContent="\u63d0\u4ea4\u4e2d...";
+  var cart=JSON.parse(localStorage.getItem("lc_checkout")||"[]");
+  if(cart.length===0) cart=JSON.parse(localStorage.getItem("lenscabin_cart")||"[]");
+  var total=parseFloat(localStorage.getItem("lc_checkout_total")||"0");
+  if(!total||total<=0) total=cart.reduce(function(s,i){return s+(i.price||0)*(i.qty||1);},0);
+  var data={
+    items:cart.map(function(i){return{id:i.id,name:i.name,qty:i.qty||1,price:i.price||0,image:i.image||'',material:i.material||'',shape:i.shape||''};}),
+    total:total,recipient:recipient,phone:phone,addr:addr,
+    fulfillmentType:_fulfillmentType||'delivery',
+    prescription:{
+      rSph:(document.getElementById("rSph")||{}).value||"",
+      rCyl:(document.getElementById("rCyl")||{}).value||"",
+      rAxis:(document.getElementById("rAxis")||{}).value||"",
+      lSph:(document.getElementById("lSph")||{}).value||"",
+      lCyl:(document.getElementById("lCyl")||{}).value||"",
+      lAxis:(document.getElementById("lAxis")||{}).value||"",
+      pd:(document.getElementById("pd")||{}).value||""
+    },
+    note:(document.getElementById("note")||{}).value||""
+  };
+  fetch(API+"/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    if(d.error||d.detail)throw new Error(d.detail||d.error);
+    var oid=(d.data?d.data.id:d.id)||d.id;
+    var ono=(d.data?d.data.order_no:d.order_no)||d.order_no;
+    _orderId=oid;_orderNo=ono;
+    // ★ 支付金额以后端返回的折后金额为准：首单优惠由服务端计算，
+    //   PC站支付接口用的是前端传入金额，若继续用本地 total 会出现「订单折后、微信收原价」
+    var serverTotal=parseFloat((d.total!=null?d.total:(d.pay_total!=null?d.pay_total:total)));
+    if(!serverTotal||serverTotal<=0) serverTotal=total;
+    _payTotalAmount=serverTotal;
+    var payFee=Math.round(serverTotal*100);
+    // Initiate payment: 微信内→JSAPI拉起；手机非微信+支付宝→H5拉起；其他→扫码
+    var payBody=JSON.stringify({order_id:oid,order_no:ono,total:payFee});
+    var inWx=isWeChat();
+    if(_payMethod==="wechat"&&inWx){
+      return startWxJsapi(ono,payFee);
+    }
+    if(_payMethod==="alipay"&&isMobileDevice()){
+      return doAlipayH5(ono,payFee);
+    }
+    var payUrl=_payMethod==="alipay"?API+"/pay/alipay":API+"/pay/wechat";
+    return fetch(payUrl,{method:"POST",headers:{"Content-Type":"application/json"},body:payBody})
+    .then(function(r){return r.json()})
+    .then(function(pd){
+      if(pd.code!==0)throw new Error(pd.msg||"支付失败");
+      _tradeNo=pd.data?(pd.data.code_url||pd.data.qr_code||""):"";
+      pd.data.mock=false;
+      return pd;
+    })
+    .catch(function(e){
+      console.warn("Payment API failed:",e);
+      alert("支付下单失败: "+e.message);
+      throw e;
+    });
+  })
+  .then(function(pd){
+    if(pd&&pd._skipScan)return;
+    var isMock=pd.data&&pd.data.mock;
+    // Show payment step
+    document.getElementById("checkoutForm").style.display="none";
+    document.getElementById("stepPay").style.display="block";
+    document.getElementById("payStepAmount").textContent=fp(total);
+    document.getElementById("payStepOrderNo").textContent=_orderNo||("#"+_orderId);
+    document.getElementById("payActionArea").style.display="block";
+    document.getElementById("payAutoArea").style.display="none";
+    // 生成二维码
+    var qrBox=document.getElementById("qrcodeBox");
+    if(qrBox&&_tradeNo){
+      qrBox.innerHTML="";
+      new QRCode(qrBox,{text:_tradeNo,width:180,height:180,correctLevel:QRCode.CorrectLevel.M});
+    }
+    document.getElementById("payTip").textContent=_payMethod==="alipay"?"请使用支付宝扫码支付":"请使用微信扫码支付";
+    // 启动19分钟支付倒计时
+    startCountdown();
+    // 启动支付状态轮询，支付成功自动跳转
+    startPolling(_tradeNo);
+  })
+  .catch(function(e){
+    btn.disabled=false;btn.textContent="\u63d0\u4ea4\u8ba2\u5355";
+    alert("\u64cd\u4f5c\u5931\u8d25: "+e.message);
+  });
+}
+
+function doPay(){
+  var btn=document.getElementById("payConfirmBtn");
+  if(btn&&btn.disabled){
+    alert("请先使用手机扫码完成支付，再点击此按钮");
+    return;
+  }
+  // Mock payment
+  document.getElementById("payActionArea").style.display="none";
+  document.getElementById("payStatusArea").style.display="block";
+  document.getElementById("payStatusText").textContent="\u652f\u4ed8\u5904\u7406\u4e2d...";
+  setTimeout(function(){
+    completeOrder();
+  },1500);
+}
+
+function cancelOrder(){
+  if(_payTimer){clearInterval(_payTimer);_payTimer=null;}
+  stopCountdown();
+  document.getElementById("stepPay").style.display="none";
+  document.getElementById("stepInfo").style.display="block";
+  var btn=document.getElementById("submitBtn");
+  if(btn){btn.disabled=false;btn.textContent="\u63d0\u4ea4\u8ba2\u5355";}
+}
+
+function startCountdown(){
+  stopCountdown();
+  _countdownSeconds = 19 * 60;
+  var el = document.getElementById("payCountdown");
+  var timerEl = document.getElementById("countdownTimer");
+  if(el) el.style.display = "block";
+  if(timerEl) timerEl.textContent = formatCountdown(_countdownSeconds);
+  _countdownTimer = setInterval(function(){
+    _countdownSeconds--;
+    if(timerEl) timerEl.textContent = formatCountdown(_countdownSeconds);
+    if(_countdownSeconds <= 0){
+      stopCountdown();
+      onPayExpired();
+    }
+  }, 1000);
+}
+function stopCountdown(){
+  if(_countdownTimer){clearInterval(_countdownTimer);_countdownTimer=null;}
+}
+function formatCountdown(s){
+  var m = Math.floor(s/60);
+  var sec = s%60;
+  return (m<10?"0":"")+m+":"+(sec<10?"0":"")+sec;
+}
+function onPayExpired(){
+  // 隐藏支付区域，显示过期提示
+  document.getElementById("payActionArea").style.display = "none";
+  document.getElementById("payAutoArea").style.display = "none";
+  document.getElementById("payStatusArea").style.display = "none";
+  document.getElementById("payExpiredArea").style.display = "block";
+  var el = document.getElementById("payCountdown");
+  if(el) el.style.display = "none";
+  // 停止支付轮询
+  if(_payTimer){clearInterval(_payTimer);_payTimer=null;}
+  // 调用后端取消订单接口（如果有）
+  if(_orderNo){
+    fetch(API+"/orders/"+_orderNo+"/cancel",{method:"POST"}).catch(function(){});
+  }
+}
+function reOrder(){
+  // 重置状态，返回结算表单
+  stopCountdown();
+  document.getElementById("stepPay").style.display = "none";
+  document.getElementById("checkoutForm").style.display = "grid";
+  document.getElementById("payExpiredArea").style.display = "none";
+  document.getElementById("payActionArea").style.display = "block";
+  var btn = document.getElementById("submitBtn");
+  if(btn){btn.disabled=false;btn.textContent="提交订单";}
+  _orderId=null;_orderNo=null;_tradeNo=null;
+}
+
+function startPolling(tradeNo){
+  if(!_orderNo)return;
+  var n=0;
+  var maxPolls = 380; // 19分钟 * 60秒 / 3秒 ≈ 380次
+  _payTimer=setInterval(function(){
+    n++;
+    if(n>maxPolls){clearInterval(_payTimer);_payTimer=null;return;}
+    fetch(API+"/pay/query?order_no="+encodeURIComponent(_orderNo)+"&type="+_payMethod)
+    .then(function(r){return r.json()})
+    .then(function(d){
+      // 适配多种返回格式：d.data.paid / d.paid / d.data.status === 'PAID'
+      var isPaid = (d.data&&d.data.paid) || d.paid || (d.data&&d.data.status==='PAID') || (d.data&&d.data.status==='paid') || (d.status==='PAID');
+      if(isPaid){clearInterval(_payTimer);_payTimer=null;completeOrder();}
+    })
+    .catch(function(e){console.warn('支付查询失败:',e);});
+  },3000);
+}
+
+function completeOrder(){
+  if(_payTimer){clearInterval(_payTimer);_payTimer=null;}
+  stopCountdown();
+  // 先读取支付金额再清空缓存
+  var paidTotal=parseFloat(localStorage.getItem("lc_checkout_total")||"0");
+  if(!paidTotal||paidTotal<=0){
+    var cart=JSON.parse(localStorage.getItem("lc_checkout")||"[]");
+    if(cart.length===0)cart=JSON.parse(localStorage.getItem("lenscabin_cart")||"[]");
+    paidTotal=cart.reduce(function(s,i){return s+(i.price||0)*(i.qty||1);},0);
+  }
+  localStorage.removeItem("lc_checkout");
+  localStorage.removeItem("lc_checkout_total");
+  try{localStorage.removeItem("lenscabin_cart");}catch(e){}
+  // 隐藏结算表单和页头，只显示成功页
+  var formEl=document.getElementById("checkoutForm");
+  if(formEl)formEl.style.display="none";
+  var headerEl=document.querySelector(".page-header");
+  if(headerEl)headerEl.style.display="none";
+  document.getElementById("stepPay").style.display="none";
+  document.getElementById("stepSuccess").style.display="block";
+  document.getElementById("successOrderNo").textContent=_orderNo||("#"+_orderId);
+  var amtEl=document.getElementById("successAmount");
+  if(amtEl)amtEl.textContent="¥"+(paidTotal?paidTotal.toFixed(2):"0.00");
+  // 滚动到顶部
+  window.scrollTo(0,0);
+  // 支付完成自动跳转订单页
+  setTimeout(function(){location.href="/orders.html";},2500);
+}
+
+// OAuth 回调恢复：checkout.html?jsapi=1&order_no=xxx → 直接进支付步骤并拉起 JSAPI
+(function(){
+  var q=parseQuery();
+  if(q.jsapi==="1"&&q.order_no){
+    _orderNo=q.order_no;
+    _payMethod="wechat";
+    var total=parseFloat(localStorage.getItem("lc_checkout_total")||"0");
+    if(!total||total<=0){
+      var cart=JSON.parse(localStorage.getItem("lc_checkout")||"[]");
+      if(cart.length===0)cart=JSON.parse(localStorage.getItem("lenscabin_cart")||"[]");
+      total=cart.reduce(function(s,i){return s+(i.price||0)*(i.qty||1);},0);
+    }
+    showPayStep(q.order_no,Math.round(total*100)).then(function(){
+      fetchJsapiPay(q.order_no,Math.round(total*100)).catch(function(e){
+        var btn=document.getElementById("submitBtn");
+        if(btn){btn.disabled=false;btn.textContent="提交订单";}
+        document.getElementById("payTip").textContent="支付拉起失败: "+e.message;
+      });
+    });
+  }
+})();
+
+render();
+</script>
+<div style="text-align:center;padding:20px;color:#999;font-size:12px">苏ICP备19041536号-12</div><script src="/js/lenscabin-common.js?v=20260911"></script>
+<script src="/js/customer-service.js"></script></body>
+</html>

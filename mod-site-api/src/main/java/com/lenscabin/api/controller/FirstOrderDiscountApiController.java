@@ -54,7 +54,8 @@ public class FirstOrderDiscountApiController {
         r.put("enabled", enabled);
         r.put("active", active);                     // 当前是否真实生效
         r.put("noticeEnabled", noticeOn);            // 是否在首页展示公告
-        r.put("noticeText", noticeOn ? c.getNoticeText() : null);
+        // 最终文案：已自动追加活动截止时间（取自后台「活动到期时间」），长期有效时不追加
+        r.put("noticeText", noticeOn && c != null ? c.noticeTextWithDeadline() : null);
         r.put("discountRate", c != null && c.getDiscountRate() != null ? c.getDiscountRate() : new BigDecimal("0.80"));
         r.put("endTime", c != null && c.getEndTime() != null ? c.getEndTime().toString() : null);
 

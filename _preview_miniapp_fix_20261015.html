@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>微信小程序修复改动对照 · 2026-10-15</title>
+<style>
+  body{background:#0f1115;color:#e6e6e6;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;margin:0;padding:32px;line-height:1.7}
+  .wrap{max-width:1000px;margin:0 auto}
+  h1{font-size:22px;font-weight:600;margin:0 0 6px}
+  .sub{color:#8b92a0;font-size:13px;margin-bottom:28px}
+  .card{background:#171a21;border:1px solid #262b36;border-radius:12px;padding:20px 22px;margin-bottom:18px}
+  .card.p0{border-left:4px solid #e5484d}
+  .card.p1{border-left:4px solid #f5a524}
+  .card.p2{border-left:4px solid #3b82f6}
+  .tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:4px;margin-right:8px;vertical-align:middle}
+  .t-p0{background:#3d1416;color:#ff8a8a}
+  .t-p1{background:#3d2e10;color:#f5c86b}
+  .t-p2{background:#132a44;color:#7cb7f5}
+  h2{font-size:15px;font-weight:600;margin:0 0 10px}
+  .file{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#7cb7f5;margin-bottom:12px}
+  p{margin:0 0 10px;font-size:14px}
+  .row{display:grid;grid-template-columns:90px 1fr;gap:10px;margin-bottom:8px;font-size:13px}
+  .k{color:#8b92a0}
+  .before{color:#ff8a8a}
+  .after{color:#6ede8a}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#0b0d11;padding:1px 5px;border-radius:3px;color:#d6d9e0}
+  pre{background:#0b0d11;border:1px solid #262b36;border-radius:8px;padding:12px 14px;overflow-x:auto;font-size:12px;line-height:1.6;margin:10px 0}
+  pre .del{color:#ff8a8a}
+  pre .add{color:#6ede8a}
+  .note{background:#132a44;border-left:3px solid #3b82f6;padding:10px 14px;border-radius:0 8px 8px 0;font-size:13px;margin-top:12px}
+  .warn{background:#3d1416;border-left:3px solid #e5484d;padding:10px 14px;border-radius:0 8px 8px 0;font-size:13px;margin-top:12px}
+  ul{margin:8px 0 0 18px;padding:0;font-size:13px}
+  li{margin-bottom:5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>微信小程序修复 · 改动对照</h1>
+<div class="sub">2026-10-15 · 本地已改，<strong style="color:#f5c86b">未编译部署、未上传小程序</strong>，等你确认。备份：<code>_backups/miniapp-fix-20261015-100608/</code>（第 1 批）· <code>_backups/miniapp-identity-20261015-102751/</code>（第 2 批：试戴挂人）</div>
+
+<div class="card p0">
+  <h2><span class="tag t-p0">P0</span>1. 试戴记录越权 —— 用户能看到别人的自拍照</h2>
+  <div class="file">mod-site-api/…/TryonDeviceApiController.java · lenscabin-miniapp/pages/tryon-record/tryon-record.js</div>
+  <p><strong>问题：</strong><code>/api/v1/device/records</code> 无鉴权，按门店返回<strong>全店所有顾客</strong>的试戴记录，每条都带真人试戴照 <code>resultImage</code>。而 <code>deviceSn=TC-MINIAPP</code> 是全小程序用户共用的 SN，那条分支同样会返回所有人的照片。真实调用方只有小程序这一处（后台走的是自己的 <code>/admin/store/tryon/records</code>）。</p>
+  <div class="row"><span class="k">改前</span><span class="before">只传 storeId 或 deviceSn 就能拉全量 → 任何人可看他人照片</span></div>
+  <div class="row"><span class="k">改后</span><span class="after">强制要求顾客身份（customerId 或 openid），否则 400；storeId/deviceSn 降级为附加过滤</span></div>
+<pre><span class="del">- if (storeId != null) { records = 全店记录 } else if (deviceSn…) { 全设备记录 }</span>
+<span class="add">+ Long cid = customerId != null ? customerId : customerRepo.findByOpenid(openid)…</span>
+<span class="add">+ if (cid == null) return 400 "缺少顾客身份：请传 customerId 或 openid"</span>
+<span class="add">+ records = recordRepo.findByCustomerIdOrderByCreatedAtDesc(cid);   // 只本人</span>
+<span class="add">+ if (storeId != null) records.removeIf(非该门店);   // 仅附加过滤</span></pre>
+  <p>小程序侧：改为传 <code>customerId</code>(userId) + <code>openid</code>；未登录时显示空态并引导登录，<strong>不再回退到 deviceSn 分支</strong>。</p>
+</div>
+
+<div class="card p0">
+  <h2><span class="tag t-p0">P0</span>2. 试戴不传用户身份 —— 记录不挂人、会员不入库</h2>
+  <div class="file">lenscabin-miniapp/pages/tryon/tryon.js · mod-site-api/…/TryonDeviceApiController.java</div>
+  <p><strong>问题：</strong><code>submitTryon</code> 的 body 从始至终没有 <code>customerId</code>/<code>openid</code>，导致后端 <code>TryonRecord.customerId=null</code>、<code>StoreMember</code> 自动入会整段跳过、<code>User.totalTryonCount</code> 不累加。用户明明登录了，试戴却是匿名动作。</p>
+  <div class="warn"><strong>生产实证（改前基线，已核对线上库）：</strong><code>lc_tryon_record</code> 共 105 条，<code>customer_id IS NULL</code> 44 条、其中 TC-MINIAPP 小程序记录 34 条；<code>lc_store_member</code> 里 <strong>channel='TRYON' 一条都没有</strong>（只有 MANUAL 6 / ONLINE 4）—— 自动入会自上线起从未生效过。</div>
+  <div class="row"><span class="k">改前</span><span class="before">body 只有 deviceSn/frameId/frameName/userPhoto/faceData，试戴全程匿名</span></div>
+  <div class="row"><span class="k">改后</span><span class="after">前端补传 4 个身份字段；后端补 openid 反查 + 会员去重与档案补全</span></div>
+<pre>// 前端 tryon.js
+<span class="del">- customerId: Number(userId) || 0,          // 未登录传 0 → 后端当有效ID，写出 customerId=0 的脏会员</span>
+<span class="add">+ var ui = app.globalData.userInfo || wx.getStorageSync('userInfo') || {};
++ customerId: Number(userId) &gt; 0 ? Number(userId) : null,
++ openid:   openid   || null,               // 补传
++ nickname: nickname || null,               // 补传：会员档案要有名字
++ avatar:   avatar   || null                // 补传：会员档案要有头像</span>
+
+// 后端 reportTryon（这才是关键：原来只读 customerId，前端不传就一直空转）
+<span class="add">+ Long customerId = cidNum != null &amp;&amp; cidNum.longValue() &gt; 0 ? … : null;   // 0 视为无效ID
++ String openid = body.get("openid");  // nickname / avatar 一并读取
++ if (customerId == null &amp;&amp; openid 非空)
++     customerId = customerRepo.findByOpenid(openid).map(User::getId)…;      // 写在记录之前
++ StoreMember 去重：先按 user_id 查 → 再按 wechat_openid 查，命中即复用
++ 新建时写入 wechatOpenid / wechatNickname / wechatAvatar / name（昵称兜底「微信用户」）/ channel=TRYON
++ 已有档案只补空字段、不覆盖；每次更新 lastVisitAt
++ 返回体回传 customerId（null = 匿名试戴），便于核对是否挂上人</span></pre>
+  <div class="note">已核对生产表结构：<code>lc_store_member</code> 具备 <code>user_id / wechat_openid / wechat_nickname / wechat_avatar / name / channel / last_visit_at</code> 全部列，<strong>无需 DDL</strong>。<br>未登录试戴仍允许，但 customerId 保持 null（不挂人、不入会），不阻断试戴本身。</div>
+  <div class="warn">已知限制：若某顾客的 ONLINE 会员档案缺 <code>user_id</code>（例如后台按手机号手工建），试戴时会另建一条 TRYON 档案 —— 按 userId/openid 双维度去重已尽力，跨维度归并需人工或手机号绑定。</div>
+</div>
+
+<div class="card p0">
+  <h2><span class="tag t-p0">P0</span>3. 订单列表的「模拟支付」是生产上真实生效的假支付</h2>
+  <div class="file">lenscabin-miniapp/pages/orders/orders.js（本轮新发现，不在首轮报告里）</div>
+  <p><strong>问题：</strong>点「去支付」→ 后端 <code>/orders/{id}/pay</code> 没返回 payParams（缺 openid / 配置异常 / 网络失败）→ 弹窗「当前为开发测试环境，是否模拟支付成功？」→ 用户点「支付成功」→ <strong>前端把订单在本地改成 paid</strong>，<strong>后端订单仍是未支付</strong>。这是支付领域的假成功，比 order.js 里那两处死代码严重得多。</p>
+  <div class="row"><span class="k">改后</span><span class="after">删除 mockPayment，拿不到支付参数就如实弹「暂时无法支付」+ 后端返回的具体原因</span></div>
+  <div class="warn">order.js 里的 <code>mockPayment</code> / <code>mockCreateOrderAndPay</code>（会生成假订单号 <code>LC+日期+随机数</code>）确认无调用点，一并删除。</div>
+</div>
+
+<div class="card p1">
+  <h2><span class="tag t-p1">P1</span>4. 三处「假成功」兜底</h2>
+  <div class="file">tryon.js · login.js</div>
+  <ul>
+    <li><strong>tryon.js useFallbackTryon</strong>：API 失败时把<strong>没戴眼镜的原图</strong>当试戴结果展示，还 toast「试戴完成」→ 改为如实弹「试戴未完成，请稍后重试」。</li>
+    <li><strong>tryon.js 随机评分</strong>：综合匹配指数、脸型匹配、风格协调、佩戴舒适四个分数全用 <code>Math.random()</code> 生成 → 综合分改用后端脸型分析返回的真实推荐分（无则留空），三条无数据源的评分条<strong>整块从 wxml 删除</strong>。</li>
+    <li><strong>login.js saveLocalUser</strong>：后端登录失败时写一个没有 openid 的假 user 并弹「登录成功」→ 改为如实弹「登录失败（未拿到微信身份）」，不再写本地假用户。</li>
+  </ul>
+</div>
+
+<div class="card p2">
+  <h2><span class="tag t-p2">P2</span>5. 其它一致性修复</h2>
+  <ul>
+    <li><strong>user.js 版本号</strong>：写死的「版本：1.0.61」（实际已到 1.0.91）→ 改读 <code>wx.getAccountInfoSync().miniProgram.version</code>，永不脱节。</li>
+    <li><strong>user.js 清除缓存</strong>：<code>wx.clearStorageSync()</code> 会把登录态一起清掉，而页面状态还停在 loggedIn=true → 改为先保留 userInfo/token/openid/userId/featureFlags 再清。</li>
+    <li><strong>app.js</strong>：onLaunch 里本地登录态恢复<strong>重复写了两段</strong>，第二段不校验 token 还会覆盖掉第一段设的 storeId → 合并为一段。</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2>验证情况</h2>
+  <ul>
+    <li>7 个改动的 JS <code>node --check</code> 全部通过</li>
+    <li>后端 <code>mvn -pl mod-site-api -am compile</code> EXIT=0，无报错</li>
+    <li>残留检查：<code>faceMatchScore/styleMatchScore/comfortScore</code> 引用 0 处；<code>mockPayment</code> 在 order.js 中 0 处</li>
+  </ul>
+  <div class="warn"><strong>还没做的验证：</strong>未部署、未上传小程序，所以接口行为与页面表现均未经真实环境验证。</div>
+</div>
+
+<div class="card">
+  <h2>需要你确认的两件事</h2>
+  <p><strong>① 后端部署</strong>：<code>mod-site-api</code> 改动必须编译部署才能生效（小程序改了也没用，因为旧接口仍接受按门店查）。<br>
+  当前编译锁被另一会话 <code>geo-diag-1015</code> 占用（09:47 取，正在部署 8090），需等它释放后取锁再编译。</p>
+  <p><strong>② 小程序上传</strong>：按规矩 59 走「手动带参数启 IDE + cli upload」，版本号需在当前线上版基础上递增。上传后提审前记得确认 <code>feature_ai_tryon</code> 是否要恢复 false（规矩 7）。</p>
+  <div class="note">顺序建议：先部署后端（接口先收紧），再上传小程序。反过来会有一段时间小程序按新参数请求、后端还不认 <code>customerId</code> 参数——不过旧后端忽略未知参数，只会在无身份时返回全量，风险窗口很小但仍建议按此顺序。</div>
+</div>
+
+<div class="card p2">
+  <h2><span class="tag t-p2">未修</span>本轮没动、留给下一批</h2>
+  <ul>
+    <li><strong>storeId=1 硬编码 6 处</strong>：后端 <code>/device/tryon</code> 自动建设备时写死 <code>storeId=1L</code>，所有小程序用户挂 1 号店、扣 1 号店余额。涉及多门店改造，需你定方案。</li>
+    <li><strong>前端算价</strong>：order.js 本地累加 total 再传给后端，可篡改。应改后端按商品价重算。</li>
+    <li><strong>手机号/openid 明文进 GET query</strong>：<code>/orders/list?phone=</code>、<code>/wechat/wallet?openid=</code> 会被 nginx 日志记录。</li>
+    <li><strong>无 utils 请求层</strong>：60+ <code>wx.request</code> 散落各页，仅 fission/wallet-detail 带 Authorization 头。</li>
+    <li><strong>console.log 未清</strong>：tryon.js 仍有约 20 条调试日志。</li>
+    <li><strong>抖音版缺 3 页</strong>：customer-service / kiosk-confirm / scan-tryon 未同步。</li>
+    <li><strong>recharge 死页 + 根目录 60+ 一次性脚本</strong>混杂。</li>
+  </ul>
+</div>
+
+</div>
+</body>
+</html>
