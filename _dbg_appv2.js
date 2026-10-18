@@ -1,0 +1,45 @@
+const { spawn } = require('child_process');
+const path=require('path'), fs=require('fs');
+const CHROME='C:/Users/Administrator/.agent-browser/browsers';
+function fc(){const d=fs.readdirSync(CHROME).filter(x=>x.startsWith('chrome-')).sort().pop();return path.join(CHROME,d,'chrome.exe');}
+const PORT=9521;
+const child=spawn(fc(),['--headless=new',`--remote-debugging-port=${PORT}`,'--no-sandbox','--disable-gpu','about:blank'],{stdio:'ignore'});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ let ws=null;
+ for(let i=0;i<40&&!ws;i++){await sleep(300);
+  try{const r=await fetch(`http://127.0.0.1:${PORT}/json/list`);const l=await r.json();
+   const p=l.find(t=>t.type==='page');if(p)ws=p.webSocketDebuggerUrl;}catch(e){}}
+ const WebSocket=require('ws');const sock=new WebSocket(ws);
+ const w=new Map();let id=0;
+ sock.on('message',m=>{const g=JSON.parse(m);if(g.id&&w.has(g.id)){w.get(g.id)(g);w.delete(g.id);}});
+ await new Promise(r=>sock.on('open',r));
+ const send=(m,p={})=>{const i=++id;return new Promise(r=>{w.set(i,r);sock.send(JSON.stringify({id:i,method:m,params:p}));});};
+ const errs=[];
+ sock.on('message',m=>{const g=JSON.parse(m);
+  if(g.method==='Runtime.exceptionThrown')errs.push('EXC:'+(g.params.exceptionDetails.exception?.description||'').slice(0,200));
+  if(g.method==='Log.entryAdded'&&g.params.entry.level==='error')errs.push('LOG:'+g.params.entry.text.slice(0,200));});
+ await send('Runtime.enable');await send('Log.enable');await send('Page.enable');
+ const ev=async e=>{const r=await send('Runtime.evaluate',{expression:e,returnByValue:true});return r.result?.result?.value;};
+ await send('Page.navigate',{url:'https://lenscabin.com/storeapp/login.html'});
+ await sleep(1500);
+ await ev(`document.getElementById('u').value='sjdz';document.getElementById('p').value='admin321';document.getElementById('go').click();`);
+ await sleep(2500);
+ errs.length=0;
+ await send('Page.navigate',{url:'https://lenscabin.com/storeapp/ship.html'});
+ await sleep(2500);
+ console.log('=== 发货页 innerText ===');
+ console.log(await ev('document.body.innerText'));
+ console.log('=== box.innerHTML 片段 ===');
+ console.log((await ev(`document.getElementById('box').innerHTML`)).slice(0,500));
+ console.log('=== errors ===');
+ console.log(JSON.stringify(errs));
+ await send('Page.navigate',{url:'https://lenscabin.com/storeapp/todo.html'});
+ await sleep(2500);
+ const t=await ev('document.body.innerText');
+ console.log('=== todo 单号样本 ===');
+ console.log(JSON.stringify((t.match(/[A-Z]{2}\d{6,}/g)||[]).slice(0,6)));
+ console.log('=== todo 文本片段 ===');
+ console.log(t.slice(0,500));
+ sock.close();child.kill();process.exit(0);
+})();
