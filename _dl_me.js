@@ -68,6 +68,26 @@
     setKpi(kpis[2], perf.tryonCount === null || perf.tryonCount === undefined ? '—' : perf.tryonCount,
            '名下试戴记录', true);
 
+    // ---- 快捷操作加 297 提现入口（钱的出账，店长天天用）----
+    var gh = sc.querySelector('.mgrp .gh');
+    if (gh && !sc.querySelector('.m-fission')) {
+      var row = document.createElement('div');
+      row.className = 'mrow hl m-fission';
+      row.setAttribute('onclick', "location.href='fission.html'");
+      row.innerHTML = '<span class="ic">💸</span><span class="t">297 提现打款</span>'
+        + '<span class="v" id="wdCount">—</span><span class="ar">›</span>';
+      gh.parentNode.insertBefore(row, gh.nextSibling);
+      AppApi.fissionWithdraws({ status: 'PENDING' }).then(function (r) {
+        var el = document.getElementById('wdCount');
+        if (!el) return;
+        var n = (r && r.success) ? r.pendingCount : null;
+        el.textContent = (n === null || n === undefined) ? '—' : (n + ' 笔待打款');
+      }).catch(function () {
+        var el = document.getElementById('wdCount');
+        if (el) el.textContent = '—';
+      });
+    }
+
     // ---- 快捷操作里「3 台在线」没有设备状态接口 → 如实说明 ----
     var dev = Array.prototype.filter.call(sc.querySelectorAll('.mrow'),
       function (e) { return /试镜舱设备/.test(e.textContent); })[0];

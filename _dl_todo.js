@@ -151,6 +151,10 @@
       },
       { title: '没有待处理的售后', sub: '顾客提交的售后会出现在这里' }, 'refunds.html'));
 
+    // ---- 297 裂变提现：单独一组 ----
+    // 放在最后：它是"钱的出账"，与前四组"订单流转"性质不同，混在一起会让人以为是售后
+    frag.appendChild(buildFissionGroup());
+
     // 保留 today（含那两段口径说明），其余（含设计稿里的假卡片）全部清掉重建。
     // 必须在读 innerText 之前完成 —— 否则那一瞬间会露出假数据。
     var old = [];
@@ -170,9 +174,53 @@
     }
   }
 
+  /* 提现数据比待办慢到：只重画 297 这一组，不动其余四组（避免整页闪） */
+  window.__PAINT_FISSION = function () {
+    var scroll = document.getElementById('s1');
+    var groups = scroll.querySelectorAll('.grp');
+    var target = null;
+    for (var i = 0; i < groups.length; i++) {
+      if (/297 提现/.test(groups[i].textContent)) target = groups[i];
+    }
+    if (!target) return;
+    var holder = document.createElement('div');
+    holder.appendChild(buildFissionGroup());
+    scroll.replaceChild(holder.firstChild, target);
+  };
+
+  function buildFissionGroup() {
+    var wrap = document.createElement('div');
+    var frag = document.createDocumentFragment();
+    frag.appendChild(group('297 提现待打款', '059669', WD_PENDING, WD_LIST,
+      function (o) {
+        return card(o, {
+          tag: '<span class="tag tg-done">' + F.esc(o.statusCn || '待打款') + '</span>',
+          sub: '会员#' + F.esc(F.dash(o.userId)) + ' · ' + F.esc(F.dash(o.createdText)),
+          amt: F.money0(o.amount),
+          rows: [['💳', F.esc(F.dash(o.payMethod)) + (o.realName ? ' · ' + F.esc(o.realName) : '')],
+                 ['⚠️', '点「打款」会调微信商家转账，需对方在微信确认收款']],
+          acts: [['去处理', 'pri', "location.href='fission.html'"]]
+        });
+      },
+      { title: '没有待打款的提现', sub: '顾客在 297 活动页申请提现后会出现在这里' }, 'fission.html'));
+    return frag;
+  }
+
   function notifyPickup(id) {
     toast(document.querySelector('.acts') || sc, '已记录通知 #' + id);
   }
+
+  // 297 提现与待办是两条独立接口，并行拉（互不阻塞）
+  var WD_LIST = [];
+  var WD_PENDING = null;
+  AppApi.fissionWithdraws({ status: 'PENDING' }).then(function (r) {
+    if (r && r.success) {
+      WD_LIST = r.list || [];
+      WD_PENDING = r.pendingCount;
+      // 提现组是后到的：如果待办已经画完，把这一组补画上去
+      if (window.__PAINTED) window.__PAINT_FISSION();
+    }
+  }).catch(function () { /* 拉不到就显「—」，不挡住待办其余四组 */ });
 
   AppApi.todo().then(function (r) {
     if (!r.success) {
@@ -194,6 +242,7 @@
     }
     paint(r);
     window.__READY = true;
+    window.__PAINTED = true;
   }).catch(function () { toast(sc, '加载失败，请下拉重试'); });
 
   // 下拉刷新

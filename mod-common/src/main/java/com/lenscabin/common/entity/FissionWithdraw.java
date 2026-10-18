@@ -29,4 +29,15 @@ public class FissionWithdraw {
     @Column(length = 64) private String outBillNo;
     /** 微信转账单号（transfer_bill_no） */
     @Column(length = 64) private String transferBillNo;
+    /** 转账场景ID（1005=佣金报酬）。表里有这列但实体一直没映射 —— 2026-10-18 补上 */
+    @Column(length = 16) private String transferSceneId;
+    /** 转账受理状态：ACCEPTED / PROCESSING / WAIT_USER_CONFIRM / SUCCESS / FAIL / CANCELLED
+     *  ★ 注意语义：<b>受理成功 ≠ 打款成功</b>，只有 SUCCESS 才是钱真到账。
+     *    之前 FissionService 用原生 SQL 读写这列，实体层没有对应字段，
+     *    导致从实体侧（App 打款接口）根本写不进来 —— 2026-10-18 补上 */
+    @Column(length = 32) private String transferStatus;
+    /** 转账失败原因（微信返回的） */
+    @Column(length = 500) private String transferErr;
+    /** 转账备注 */
+    @Column(length = 200) private String transferRemark;
 }

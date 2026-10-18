@@ -298,21 +298,67 @@ public class MerchantAppWriteController {
             return r;
         }
 
+        // ---- 收件信息补录（2026-10-18 用户口径：允许现场手填后继续，不硬拦）----
+        // 生产实测：63 个线上单里 12 单 receiver_phone 为空、1 单是脱敏号（138****8888），
+        // 拿着空手机号发货 = 快递联系不上顾客。这里让店员现场补，填完照发。
+        String rcvName = str(body.get("receiverName")).trim();
+        String rcvPhone = str(body.get("receiverPhone")).trim();
+        String rcvAddr = str(body.get("receiverAddress")).trim();
+        List<String> filled = new ArrayList<>();
+        if (!rcvPhone.isEmpty() && !"__KEEP__".equals(rcvPhone)) {
+            // 脱敏号（138****8888）当没填处理 —— 它不能用于联系
+            if (rcvPhone.contains("*")) {
+                r.put("message", "收件手机号是脱敏的（" + rcvPhone + "），请填完整 11 位手机号");
+                return r;
+            }
+            if (!rcvPhone.matches("^1\\d{10}$")) {
+                r.put("message", "收件手机号格式不对（" + rcvPhone + "），要 11 位手机号");
+                return r;
+            }
+            o.setReceiverPhone(rcvPhone);
+            filled.add("手机号");
+        }
+        if (!rcvName.isEmpty() && !"__KEEP__".equals(rcvName)) {
+            o.setReceiverName(rcvName);
+            filled.add("收件人");
+        }
+        if (!rcvAddr.isEmpty() && !"__KEEP__".equals(rcvAddr)) {
+            o.setReceiverAddress(rcvAddr);
+            filled.add("地址");
+        }
+        // 快递发货必须有收件手机号，否则快递联系不上人
+        if ((o.getReceiverPhone() == null || o.getReceiverPhone().trim().isEmpty()
+                || o.getReceiverPhone().contains("*"))
+                && "EXPRESS".equals(o.getDeliveryMode())) {
+            r.put("message", "这单还没有收件手机号，填一个才能发货（快递要靠它联系顾客）");
+            return r;
+        }
+
         // 赋值
         o.setExpressCompany(company);
         o.setExpressNo(expressNo);
         o.setStatus("SHIPPED");
         o.setProcessingStatus("SHIPPED");
         String remark = str(body.get("remark"));
-        o.setNotes(remark.isEmpty() ? o.getNotes()
-                : (o.getNotes() == null ? "" : o.getNotes() + " ") + "[发货] " + remark);
+        StringBuilder note = new StringBuilder(o.getNotes() == null ? "" : o.getNotes());
+        if (!filled.isEmpty()) {
+            // 补录动作要留痕：事后对账时知道这单的收件信息是现场补的
+            note.append(" [发货时补录").append(String.join("·", filled)).append("]");
+        }
+        if (!remark.isEmpty()) note.append(" [发货] ").append(remark);
+        o.setNotes(note.toString().trim());
         o.setUpdatedAt(LocalDateTime.now());
         orderRepo.save(o);
 
         r.put("success", true);
         r.put("orderId", o.getId());
         r.put("orderNo", o.getOrderNo());
-        r.put("message", "已发货");
+        if (!filled.isEmpty()) {
+            r.put("filled", filled);
+            r.put("message", "已发货（现场补录了" + String.join("、", filled) + "）");
+        } else {
+            r.put("message", "已发货");
+        }
         return r;
     }
 

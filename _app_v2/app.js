@@ -121,6 +121,14 @@
     aiRecognize: function (file) { return uploadWithImage('/merchant/api/app/ai/recognize', file); },
     aiSendText: function (text) { return request('/merchant/api/app/ai/text', { method: 'POST', body: { text: text } }); },
     aiConfirm: function (draftId) { return request('/merchant/api/app/ai/confirm', { method: 'POST', body: { draftId: draftId } }); },
+    // 297 裂变提现（2026-10-18）
+    fissionWithdraws: function (q) { return request('/merchant/api/app/fission/withdraws', { query: q || {} }); },
+    fissionWithdraw: function (id) { return request('/merchant/api/app/fission/withdraws/' + id); },
+    fissionPay: function (id, data) { return request('/merchant/api/app/fission/withdraws/' + id + '/pay', { method: 'POST', body: data || {} }); },
+    fissionReject: function (id, remark) { return request('/merchant/api/app/fission/withdraws/' + id + '/reject', { method: 'POST', body: { remark: remark } }); },
+    // 商品现场建档（2026-10-18）
+    quickCreateProduct: function (data) { return request('/merchant/api/app/products/quick-create', { method: 'POST', body: data }); },
+    productCreateLogs: function (size) { return request('/merchant/api/app/products/create-logs', { query: { size: size || 30 } }); },
     // 写
     createOrder: function (data) { return request('/merchant/api/app/orders', { method: 'POST', body: data }); },
     ship: function (data) { return request('/merchant/api/app/ship', { method: 'POST', body: data }); },

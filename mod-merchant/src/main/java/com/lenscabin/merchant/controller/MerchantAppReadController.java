@@ -13,6 +13,8 @@ import com.lenscabin.common.audit.LoginFailCheckService;
 import com.lenscabin.common.repository.GuideProfileRepository;
 import com.lenscabin.common.repository.OrderItemRepository;
 import com.lenscabin.common.repository.MerchantProductRepository;
+import com.lenscabin.common.repository.ProductCreateLogRepository;
+import com.lenscabin.common.entity.ProductCreateLog;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreConfigRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
@@ -56,6 +58,7 @@ public class MerchantAppReadController {
     private final SpectacleOrderRepository orderRepo;
     private final OrderItemRepository itemRepo;
     private final MerchantProductRepository productRepo;
+    private final ProductCreateLogRepository createLogRepo;
     private final TryonRecordRepository tryonRepo;
     private final StoreMemberRepository memberRepo;
     private final GuideProfileRepository guideRepo;
@@ -70,6 +73,7 @@ public class MerchantAppReadController {
     public MerchantAppReadController(SpectacleOrderRepository orderRepo,
                                      OrderItemRepository itemRepo,
                                MerchantProductRepository productRepo,
+                               ProductCreateLogRepository createLogRepo,
                                      TryonRecordRepository tryonRepo,
                                      StoreMemberRepository memberRepo,
                                      GuideProfileRepository guideRepo,
@@ -82,6 +86,7 @@ public class MerchantAppReadController {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.productRepo = productRepo;
+        this.createLogRepo = createLogRepo;
         this.tryonRepo = tryonRepo;
         this.memberRepo = memberRepo;
         this.guideRepo = guideRepo;
@@ -396,6 +401,184 @@ public class MerchantAppReadController {
             r.put("message", "搜商品失败：" + e.getMessage());
         }
         return r;
+    }
+
+    // =================================================================
+    // 现场建档（2026-10-18 新增）
+    // =================================================================
+
+    /**
+     * 现场建档商品。
+     *
+     * <p>以前 App 的「＋ 现场建档」只是弹个输入框，<b>什么都不落库</b> ——
+     * 商品建完就没了记录，价格填错也查不到是谁建的。现在真落库 + 记日志。
+     *
+     * <p>口径（2026-10-18 用户确认）：
+     * <ul>
+     *   <li><b>工厂归属用库里现有的</b>（全部 15 个商品都在 factory_id=1），
+     *       不新建工厂 —— 用户明确说「Demo眼镜工厂就是门店」</li>
+     *   <li><b>不审核直接可用</b>（用户定）—— 建完就能开单</li>
+     * </ul>
+     *
+     * <p>标签照是硬要求：没照片的建档一律拦住 —— 它是店长事后审价格的唯一依据。
+     */
+    @PostMapping("/products/quick-create")
+    public Map<String, Object> quickCreate(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        try {
+            Long storeId = MerchantAppContext.currentStoreId();
+            Long staffId = MerchantAppContext.currentStaffId();
+            if (storeId == null) { r.put("success", false); r.put("message", "登录态缺失门店"); return r; }
+
+            String name = str(body.get("name")).trim();
+            String tagPhoto = str(body.get("tagPhotoUrl")).trim();
+
+            // ---- 第一步：全量校验，一个字段都不碰 ----
+            List<String> miss = new ArrayList<>();
+            if (name.isEmpty()) miss.add("商品名");
+            BigDecimal price = dec(body.get("retailPrice"));
+            if (price == null) miss.add("售价（必须是数字）");
+            else if (price.compareTo(BigDecimal.ZERO) <= 0) miss.add("售价必须大于 0");
+            if (tagPhoto.isEmpty()) miss.add("商品标签照");
+            if (!miss.isEmpty()) {
+                r.put("success", false);
+                r.put("message", "还差：" + String.join(" · ", miss));
+                return r;
+            }
+
+            // factory_id：沿用现有商品的归属（库里 15 个商品全在同一个工厂）
+            Long factoryId = body.get("factoryId") == null ? null
+                    : Long.valueOf(String.valueOf(body.get("factoryId")));
+            if (factoryId == null) {
+                factoryId = defaultFactoryId();
+                if (factoryId == null) {
+                    r.put("success", false);
+                    r.put("message", "系统里没有可用的工厂，商品无法归属，请联系管理员");
+                    return r;
+                }
+            }
+
+            // ---- 第二步：落商品 ----
+            MerchantProduct p = new MerchantProduct();
+            p.setFactoryId(factoryId);
+            p.setName(name);
+            p.setRetailPrice(price);
+            p.setType(str(body.get("type")).isEmpty() ? null : str(body.get("type")));
+            p.setProductCategory(str(body.get("productCategory")).isEmpty()
+                    ? null : str(body.get("productCategory")));
+            p.setCostPrice(dec(body.get("costPrice")));
+            p.setBarcode(str(body.get("barcode")).isEmpty() ? null : str(body.get("barcode")));
+            p.setProductNo(str(body.get("productNo")).isEmpty() ? null : str(body.get("productNo")));
+            p.setBrand(str(body.get("brand")).isEmpty() ? null : str(body.get("brand")));
+            p.setStatus("ACTIVE");
+            // ★ needProcessing 三态：true=勾选 / false=明确不需要 / null=没设置。
+            //   绝不用 false 兜底 —— "没勾"和"明确不需要"是两件事。
+            Object np = body.get("needProcessing");
+            p.setNeedProcessing(np == null ? null
+                    : (Boolean.TRUE.equals(np) || "1".equals(String.valueOf(np))
+                       || "true".equals(String.valueOf(np))));
+
+            // 库里有 15 个商品里 12 个 type 是空串 —— 这里显式写清楚，避免后续筛不出来
+            if (p.getType() == null && p.getProductCategory() != null) {
+                p.setType("镜框".equals(p.getProductCategory()) ? "FRAME" : null);
+            }
+            MerchantProduct saved = productRepo.save(p);
+
+            // ---- 第三步：记建档日志（否则这件事永远查不到）----
+            ProductCreateLog log = new ProductCreateLog();
+            log.setFactoryId(factoryId);
+            log.setProductId(saved.getId());
+            log.setStoreId(storeId);
+            log.setStaffId(staffId);
+            log.setProductName(name);
+            log.setRetailPrice(price);
+            log.setCostPrice(dec(body.get("costPrice")));
+            log.setProductType(saved.getType());
+            log.setProductCategory(saved.getProductCategory());
+            log.setBarcode(saved.getBarcode());
+            log.setNeedProcessing(saved.getNeedProcessing());
+            log.setTagPhotoUrl(tagPhoto);
+            log.setSource("APP");
+            log.setAuditStatus("NONE");
+            createLogRepo.save(log);
+
+            r.put("productId", saved.getId());
+            r.put("name", saved.getName());
+            r.put("retailPrice", saved.getRetailPrice());
+            r.put("needProcessing", saved.getNeedProcessing());
+            r.put("message", "已建档，可直接开单");
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("message", "建档失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /** 建档统计（记录页「现场建档」tab 用）+ 补货线索 */
+    @GetMapping("/products/create-logs")
+    public Map<String, Object> createLogs(@RequestParam(defaultValue = "30") int size) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        try {
+            Long factoryId = defaultFactoryId();
+            List<Map<String, Object>> list = new ArrayList<>();
+            if (factoryId != null) {
+                for (ProductCreateLog l : createLogRepo.findByFactoryIdOrderByCreatedAtDesc(factoryId)) {
+                    if (list.size() >= size) break;
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", l.getId());
+                    m.put("productId", l.getProductId());
+                    m.put("name", l.getProductName());
+                    m.put("retailPrice", l.getRetailPrice());
+                    m.put("productCategory", l.getProductCategory());
+                    m.put("needProcessing", l.getNeedProcessing());
+                    m.put("staffId", l.getStaffId());
+                    m.put("createdAt", l.getCreatedAt() == null ? null : l.getCreatedAt().toString());
+                    list.add(m);
+                }
+                LocalDateTime monthStart = LocalDateTime.now().withDayOfMonth(1)
+                        .withHour(0).withMinute(0).withSecond(0).withNano(0);
+                r.put("monthCount", createLogRepo.countByFactoryIdAndCreatedAtAfter(factoryId, monthStart));
+                // 补货线索：同一商品名被录 ≥2 次
+                List<Map<String, Object>> repeat = new ArrayList<>();
+                for (Object[] row : createLogRepo.findRepeatedlyCreated(factoryId, monthStart)) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("name", row[0]);
+                    m.put("count", row[1]);
+                    m.put("lastAt", row[2] == null ? null : row[2].toString());
+                    m.put("minPrice", row[3]);
+                    m.put("maxPrice", row[4]);
+                    repeat.add(m);
+                }
+                r.put("restockHints", repeat);
+            }
+            r.put("list", list);
+            r.put("total", list.size());
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("message", "读建档日志失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /** 取默认工厂：沿用现有商品的归属（库里 15 个商品全在同一个工厂） */
+    private Long defaultFactoryId() {
+        List<MerchantProduct> all = productRepo.findByStatus("ACTIVE");
+        for (MerchantProduct p : all) {
+            if (p.getFactoryId() != null) return p.getFactoryId();
+        }
+        return null;
+    }
+
+    private String str(Object v) { return v == null ? "" : String.valueOf(v); }
+
+    /** 安全转 BigDecimal：空/非数字一律 null（绝不返回 0 冒充） */
+    private BigDecimal dec(Object v) {
+        if (v == null) return null;
+        String s = String.valueOf(v).trim();
+        if (s.isEmpty()) return null;
+        try { return new BigDecimal(s); } catch (NumberFormatException e) { return null; }
     }
 
     // =================================================================
