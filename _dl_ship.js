@@ -53,9 +53,15 @@
     return p.join(' · ');
   }
 
-  /* ---------- 顶部：当前订单摘要卡（设计稿第一张 ocard） ---------- */
+  /* ---------- 顶部：当前订单摘要卡（设计稿第一张 ocard） ----------
+     注意：设计稿第一张之后的 .ocard 是**示例卡**（"王海涛 处方未录入"那种），
+     那是我按当时库里 88/90 单的状态做的演示，真实数据下必须删掉 ——
+     不删就会把不存在的顾客显示给店员。 */
   function paintCur(o) {
-    var first = box.querySelector('.ocard');
+    var cards = box.querySelectorAll(':scope > .ocard');
+    var first = cards[0];
+    // 删掉第一张之后所有直属 .ocard 示例卡
+    for (var i = 1; i < cards.length; i++) cards[i].remove();
     if (!first) return;
     var rx = rxBrief(o);
     first.innerHTML =
@@ -186,6 +192,30 @@
 
   /* ---------- 列表加载 ---------- */
   function load() {
+    // 标题栏先置中性文案：设计稿写死了"发货 · 刘敏 #A2026..."，
+    // 接口没回来之前那行会直接把不存在的顾客显示给店员
+    var h1 = sc.querySelector('.topbar h1');
+    if (h1) h1.textContent = '发货';
+    // 一进页面就清掉设计稿的示例卡（第一张留作订单摘要，后面全是假的）
+    // 不带 ?id= 时 paintCur 不会执行，示例卡就会露出来给店员看
+    var cs = box.querySelectorAll(':scope > .ocard');
+    for (var k = cs.length - 1; k >= 1; k--) cs[k].remove();
+    // 摘要卡本身也不能留设计稿的"刘敏 / #A2026101601"，先置加载态
+    var c0 = cs[0];
+    if (c0) {
+      c0.innerHTML = '<div style="text-align:center;color:#a1a1aa;font-size:12px;padding:10px 0">' +
+        '正在取待发货订单…</div>';
+    }
+    // 扫码拣货那两步也是设计稿写死的商品名（库里根本没有这两个商品），
+    // 无订单时必须清掉 —— 不能让店员对着不存在的商品扫码
+    var scanGrp = box.querySelector('.grp');
+    if (scanGrp) {
+      scanGrp.querySelectorAll('.scan-step').forEach(function (e) { e.remove(); });
+      var gn = scanGrp.querySelector('.gh .n');
+      if (gn) gn.textContent = '—';
+      var hint = document.getElementById('scHint');
+      if (hint) hint.innerHTML = '选中有待发货订单后，这里按订单明细生成扫码步骤。';
+    }
     AppApi.orders({ status: filter, withItems: true, size: 30 }).then(function (r) {
       if (!r.success) {
         var e0 = document.createElement('div');

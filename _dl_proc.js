@@ -136,13 +136,13 @@
     });
   }
 
-  function paintBench(counts, staffCnt) {
+  function paintBench(counts, staffCnt, outsourced) {
     var bench = sc.querySelector('.bench');
     if (!bench) return;
     var vs = bench.querySelectorAll('.cnt .v');
     if (vs[0]) vs[0].textContent = counts.PROCESSING === null || counts.PROCESSING === undefined ? '—' : counts.PROCESSING;
     if (vs[1]) vs[1].textContent = staffCnt === null || staffCnt === undefined ? '—' : staffCnt;
-    if (vs[2]) vs[2].textContent = (r.outsourcedCount === null || r.outsourcedCount === undefined) ? '—' : r.outsourcedCount;
+    if (vs[2]) vs[2].textContent = (outsourced === null || outsourced === undefined) ? '—' : outsourced;
   }
 
   function load() {
@@ -157,6 +157,7 @@
         var n0 = box.firstChild;
         while (n0) { var nx0 = n0.nextSibling; if (n0 !== bench0) olds0.push(n0); n0 = nx0; }
         olds0.forEach(function (e) { box.removeChild(e); });
+        box.querySelectorAll('.pc').forEach(function (e) { e.remove(); });
         var e0 = document.createElement('div');
         e0.style.cssText = 'background:#fff;border:1px dashed #d4d4d8;border-radius:10px;' +
           'padding:22px 14px;text-align:center;color:#71717a;font-size:12px;line-height:1.7';
@@ -169,7 +170,7 @@
       }
       var list = r.list || [];
       paintChips(r.counts || {});
-      paintBench(r.counts || {}, (st && st.success && st.list) ? st.list.length : null);
+      paintBench(r.counts || {}, (st && st.success && st.list) ? st.list.length : null, r.outsourcedCount);
 
       // 清掉设计稿假卡片，只留 .bench
       var bench = sc.querySelector('.bench');
@@ -177,6 +178,8 @@
       var n = box.firstChild;
       while (n) { var nx = n.nextSibling; if (n !== bench) olds.push(n); n = nx; }
       olds.forEach(function (e) { box.removeChild(e); });
+      // 双保险：设计稿的三张 .pc 示例卡必须全部清掉
+      box.querySelectorAll('.pc').forEach(function (e) { e.remove(); });
 
       if (!list.length) {
         var e = document.createElement('div');
