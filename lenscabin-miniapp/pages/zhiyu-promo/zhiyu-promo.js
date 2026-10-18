@@ -1,6 +1,14 @@
 // pages/zhiyu-promo/zhiyu-promo.js · 知遇会员AI试戴邀请码页
 var app = getApp();
 
+// 金额按后台配置原样显示：297.00 → "297"，297.50 → "297.50"，0.01 → "0.01"
+// 2026-10-18：原先用 Math.round 会把 0.01 抹成 0，导致转发标题出现「0 终身」
+function fmtMoney(v) {
+  var n = Number(v);
+  if (!n) return '0';
+  return (Math.round(n * 100) % 100 === 0) ? String(Math.round(n)) : n.toFixed(2);
+}
+
 Page({
   data: {
     userId: null,
@@ -24,14 +32,14 @@ Page({
         if (!plans.length) return;
         var p = plans[0];
         var price = Number(p.price);
-        // 后台未配置或价格为 0 时保持默认 297（2026-10-18 修复转发标题出现「0 终身」）
+        // 后台完全没配（空/0）时才保持默认 297；只要配了就原样显示（含小数）
         if (!price || price <= 0) return;
         var r1 = p.level1Rate != null ? Number(p.level1Rate) : 20;
         var r2 = p.level2Rate != null ? Number(p.level2Rate) : 80;
         that.setData({
-          planPrice: String(Math.round(price)),
-          rewardMin: (price * r1 / 100).toFixed(1),
-          rewardMax: (price * r2 / 100).toFixed(1)
+          planPrice: fmtMoney(price),
+          rewardMin: (price * r1 / 100).toFixed(2),
+          rewardMax: (price * r2 / 100).toFixed(2)
         });
       }
     });
