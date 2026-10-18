@@ -58,9 +58,12 @@ Page({
         var plans = d.plans || [];
         if (plans.length > 0) {
           var pp = fmtPrice(plans[0].price);
-          that.setData({ plan: plans[0], planPrice: pp });
-          // 导航栏标题跟随后台配置的入会金额
-          wx.setNavigationBarTitle({ title: pp + '知遇会员' });
+          // 后台未配置或价格为 0 时保持默认 297（2026-10-18 修复页面出现「0知遇会员」）
+          if (pp !== '0') {
+            that.setData({ plan: plans[0], planPrice: pp });
+            // 导航栏标题跟随后台配置的入会金额
+            wx.setNavigationBarTitle({ title: pp + '知遇会员' });
+          }
         }
         that.loadMember();
       },

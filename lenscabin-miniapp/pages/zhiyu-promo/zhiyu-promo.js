@@ -5,6 +5,7 @@ Page({
   data: {
     userId: null,
     qrUrl: '',
+    shareImgPath: '',     // 转发卡片用本地图片路径（微信 imageUrl 不支持 base64）
     promoLink: '',
     planPrice: '297',      // 入会金额（后台 FissionPlan.price 可配）
     rewardMin: '59.4',     // 直推奖下限 = 入会金额 × 一级比例
@@ -22,7 +23,9 @@ Page({
         var plans = d.plans || [];
         if (!plans.length) return;
         var p = plans[0];
-        var price = Number(p.price) || 297;
+        var price = Number(p.price);
+        // 后台未配置或价格为 0 时保持默认 297（2026-10-18 修复转发标题出现「0 终身」）
+        if (!price || price <= 0) return;
         var r1 = p.level1Rate != null ? Number(p.level1Rate) : 20;
         var r2 = p.level2Rate != null ? Number(p.level2Rate) : 80;
         that.setData({
@@ -66,11 +69,39 @@ Page({
    * 自动跳到扫码落地页 + 带 promoterId
    */
   onShareAppMessage() {
-    return {
+    var share = {
       title: '我加入了知遇会员（' + (this.data.planPrice || '297') + ' 终身），一起加入吧',
-      path: 'pages/scan-tryon/index?scene=pt:' + this.data.userId,
-      imageUrl: this.data.qrUrl || ''
+      path: 'pages/scan-tryon/index?scene=pt:' + this.data.userId
     };
+    // imageUrl 只在拿到本地文件路径后才带上；base64 data URI 会导致转发发送失败（红色感叹号，2026-10-18 修复）
+    if (this.data.shareImgPath) {
+      share.imageUrl = this.data.shareImgPath;
+    }
+    return share;
+  },
+
+  /**
+   * 把 base64 二维码写成本地临时文件，供转发卡片 imageUrl 使用。
+   * 微信分享 imageUrl 不支持 base64 data URI，传了消息会发送失败。
+   * 写文件失败时不带 imageUrl，回退微信默认页面截图。
+   */
+  prepareShareImage(dataUri) {
+    var that = this;
+    var base64 = dataUri.split(',')[1];
+    if (!base64) return;
+    var ext = dataUri.indexOf('image/jpeg') !== -1 ? '.jpg' : '.png';
+    var filePath = wx.env.USER_DATA_PATH + '/zhiyu_share_' + Date.now() + ext;
+    wx.getFileSystemManager().writeFile({
+      filePath: filePath,
+      data: base64,
+      encoding: 'base64',
+      success() {
+        that.setData({ shareImgPath: filePath });
+      },
+      fail() {
+        // 静默回退默认截图
+      }
+    });
   },
 
   /**
@@ -89,6 +120,7 @@ Page({
             qrUrl: d.qrcodeBase64,
             promoLink: 'pages/scan-tryon/index?scene=pt:' + userId
           });
+          that.prepareShareImage(d.qrcodeBase64);
         } else {
           wx.showToast({ title: d.error || '二维码生成失败', icon: 'none' });
         }
