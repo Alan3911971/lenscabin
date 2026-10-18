@@ -187,7 +187,17 @@
   /* ---------- 列表加载 ---------- */
   function load() {
     AppApi.orders({ status: filter, withItems: true, size: 30 }).then(function (r) {
-      if (!r.success) { toast(sc, r.message || '加载失败'); return; }
+      if (!r.success) {
+        var e0 = document.createElement('div');
+        e0.style.cssText = 'background:#fff;border:1px dashed #d4d4d8;border-radius:10px;' +
+          'padding:22px 14px;text-align:center;color:#71717a;font-size:12px;line-height:1.7';
+        e0.innerHTML = '<div style="font-size:22px;margin-bottom:5px">📡</div>' +
+          '<b style="color:#52525b">加载失败</b><br>' +
+          '<span style="font-size:11px;color:#a1a1aa">' + F.esc(r.message || '网络异常') + ' —— 下拉重试</span>';
+        box.insertBefore(e0, box.firstChild);
+        toast(sc, r.message || '加载失败');
+        return;
+      }
       var list = r.list || [];
       // chips 数字同步真实数量
       var chips = sc.querySelectorAll('.chips .chip');

@@ -161,11 +161,14 @@ body{background:var(--bg, #f5f5f7);padding:0;overflow:hidden}
 /* 长标识不换行会撑破卡片（真实视口比设计稿 375px 略宽） */
 .card,.ocard,.sec,.info,.r,.note{overflow-wrap:anywhere;word-break:break-word}
 code{white-space:normal;word-break:break-all}
+
+/* 多屏合并：一页装下设计稿的 N 屏，按 .view 的 data-view 切换 */
+.view{position:absolute;inset:0;display:flex;flex-direction:column}
 </style>
 </head>
 <body>
 <div class="app">
-<div class="screen" id="sc2">
+<div class="view v2" data-view="v2" style="display:flex"><div class="screen" id="sc2">
     <div class="topbar">
       <h1>发货 · 刘敏 #A2026101601</h1>
       <div class="tt" onclick="closeShip(1)">✕</div>
@@ -304,7 +307,8 @@ code{white-space:normal;word-break:break-all}
       <div class="t" onclick="toast(this,'跳过这单')">跳过 ›</div>
     </div>
     <div class="mini-toast" id="mt2"></div>
-  </div>
+  </div></div></div>
+
 </div>
 
 <script src="app.js"></script>
@@ -642,7 +646,17 @@ function closeRf(){}
   /* ---------- 列表加载 ---------- */
   function load() {
     AppApi.orders({ status: filter, withItems: true, size: 30 }).then(function (r) {
-      if (!r.success) { toast(sc, r.message || '加载失败'); return; }
+      if (!r.success) {
+        var e0 = document.createElement('div');
+        e0.style.cssText = 'background:#fff;border:1px dashed #d4d4d8;border-radius:10px;' +
+          'padding:22px 14px;text-align:center;color:#71717a;font-size:12px;line-height:1.7';
+        e0.innerHTML = '<div style="font-size:22px;margin-bottom:5px">📡</div>' +
+          '<b style="color:#52525b">加载失败</b><br>' +
+          '<span style="font-size:11px;color:#a1a1aa">' + F.esc(r.message || '网络异常') + ' —— 下拉重试</span>';
+        box.insertBefore(e0, box.firstChild);
+        toast(sc, r.message || '加载失败');
+        return;
+      }
       var list = r.list || [];
       // chips 数字同步真实数量
       var chips = sc.querySelectorAll('.chips .chip');

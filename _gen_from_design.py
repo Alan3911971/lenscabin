@@ -71,15 +71,34 @@ def split_screens(html_path):
         out.append((chunk[i:j].rstrip(), chunk[j:div_end(chunk, j)]))
     return s, out
 
-def build(design, idx, dst, title, datalayer=''):
+def build(design, idx, dst, title, datalayer='', css_extra=''):
+    """idx 可以是 '2'（单屏）或 '1,2,3'（多屏合并到一个页面，用 .view-n 切换）"""
     src, screens = split_screens(design)
     css = strip_shell_css(re.search(r'<style>(.*?)</style>', src, re.S).group(1))
     css = to_fullscreen_css(css)
+    css += '''
+/* 多屏合并：一页装下设计稿的 N 屏，按 .view 的 data-view 切换 */
+.view{position:absolute;inset:0;display:flex;flex-direction:column}
+''' + (css_extra or '')
     jsm = re.search(r'<script>(.*?)</script>', src, re.S)
     js = jsm.group(1) if jsm else ''
     # 去掉 load 里的演示触发（每屏自己管）
     js = re.sub(r'window\.addEventListener\(\'load\'[\s\S]*?\n\}\);\s*$', '', js)
-    scr, note = screens[idx - 1]
+    if isinstance(idx, str) and ',' in idx:
+        nums = [int(x) for x in idx.split(',')]
+    else:
+        nums = [int(idx)]
+    scr = ''
+    for n in nums:
+        seg = screens[n - 1][0]
+        # 多屏合并时，每屏加一层 .view wrapper，用 data-view 切换显示
+        vid = 'v%d' % n
+        seg = seg.replace('<div class="screen"', '<div class="view %s" data-view="%s" style="display:%s"><div class="screen"' % (vid, vid, 'flex' if n == nums[0] else 'none'), 1)
+        seg = seg.rstrip()
+        # 给 .screen 补一个闭合
+        seg = seg + '</div></div>'
+        scr += seg + '\n'
+    note = ''
     # 数据层会整段重建列表，先把设计稿里的假卡片占位删掉，
     # 免得真渲染前那一瞬间露出假数据（也免得断言扫到它）
     scr = re.sub(r'<!--[^>]*?-->\s*', '', scr) if False else scr
@@ -114,7 +133,7 @@ def build(design, idx, dst, title, datalayer=''):
     return html
 
 if __name__ == '__main__':
-    design, idx, dst, title = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+    design, idx, dst, title = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
     dl = ''
     if len(sys.argv) > 5 and os.path.exists(sys.argv[5]):
         dl = open(sys.argv[5], encoding='utf-8').read()

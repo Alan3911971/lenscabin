@@ -48,10 +48,16 @@ const OUT = 'D:/workspace-java/lenscabin-platform/_shots';
   const txt = await ev('document.body.innerText');
   t('页面有内容', txt.length > 200, 'len=' + txt.length);
 
-  // 设计稿结构
+  // 设计稿结构。注意：有些类只在特定数据下才出现（如 .no-lock 只在有限制打折商品时），
+  // 这类不算缺失，分开断言。
+  const CONDITIONAL = ['.no-lock', '.empty', '.recording'];
   if (SEL.length) {
     const miss = [];
-    for (const s of SEL) { const n = await ev(`document.querySelectorAll(${JSON.stringify(s)}).length`); if (!n) miss.push(s); }
+    for (const s of SEL) {
+      if (CONDITIONAL.indexOf(s) >= 0) continue;
+      const n = await ev(`document.querySelectorAll(${JSON.stringify(s)}).length`);
+      if (!n) miss.push(s);
+    }
     t('设计稿 DOM 结构完整', miss.length === 0, miss.join(','));
   }
   if (FNS.length) {

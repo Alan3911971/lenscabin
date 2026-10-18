@@ -1,6 +1,7 @@
 package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.GuideProfile;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.OrderItem;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.StoreConfig;
@@ -11,6 +12,7 @@ import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.audit.LoginFailCheckService;
 import com.lenscabin.common.repository.GuideProfileRepository;
 import com.lenscabin.common.repository.OrderItemRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreConfigRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
@@ -53,6 +55,7 @@ public class MerchantAppReadController {
 
     private final SpectacleOrderRepository orderRepo;
     private final OrderItemRepository itemRepo;
+    private final MerchantProductRepository productRepo;
     private final TryonRecordRepository tryonRepo;
     private final StoreMemberRepository memberRepo;
     private final GuideProfileRepository guideRepo;
@@ -66,6 +69,7 @@ public class MerchantAppReadController {
 
     public MerchantAppReadController(SpectacleOrderRepository orderRepo,
                                      OrderItemRepository itemRepo,
+                               MerchantProductRepository productRepo,
                                      TryonRecordRepository tryonRepo,
                                      StoreMemberRepository memberRepo,
                                      GuideProfileRepository guideRepo,
@@ -77,6 +81,7 @@ public class MerchantAppReadController {
                                      ObjectMapper objectMapper) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
+        this.productRepo = productRepo;
         this.tryonRepo = tryonRepo;
         this.memberRepo = memberRepo;
         this.guideRepo = guideRepo;
@@ -292,6 +297,19 @@ public class MerchantAppReadController {
             m.put("snapshotUrl", t.getSnapshotUrl());
             m.put("guideId", t.getGuideId());
             m.put("unassigned", t.getGuideId() == null);
+            // 试戴记录表**没有顾客姓名字段**，只有 customerId 指向会员表。
+            // 记录页要显示"谁试戴的"，必须回会员表反查一次（查不到留 null，前端显「—」）。
+            m.put("customerName", null);
+            m.put("customerPhone", null);
+            if (t.getCustomerId() != null) {
+                StoreMember mem = memberRepo.findById(t.getCustomerId()).orElse(null);
+                if (mem != null) {
+                    m.put("customerName", mem.getName());
+                    m.put("customerPhone", mem.getPhone());
+                }
+            }
+            // 试戴照留证：两张图任一存在就算留证
+            m.put("hasImages", t.getResultImage() != null || t.getSnapshotUrl() != null);
             // 导购名（可能为 null —— guide_id 全 NULL 时没有）
             m.put("guideName", guideNameOf(t.getGuideId()));
             list.add(m);
@@ -300,6 +318,83 @@ public class MerchantAppReadController {
         r.put("page", page);
         r.put("size", size);
         r.put("list", list);
+
+        // 记录页顶部三格统计
+        Map<String, Object> stats = new LinkedHashMap<>();
+        LocalDateTime weekAgo = LocalDateTime.now().minusDays(7);
+        LocalDateTime todayStart = LocalDateTime.now().toLocalDate().atStartOfDay();
+        stats.put("week7", (int) all.stream()
+                .filter(t -> t.getCreatedAt() != null && t.getCreatedAt().isAfter(weekAgo)).count());
+        stats.put("today", (int) all.stream()
+                .filter(t -> t.getCreatedAt() != null && t.getCreatedAt().isAfter(todayStart)).count());
+        stats.put("unassigned", (int) all.stream().filter(t -> t.getGuideId() == null).count());
+        stats.put("members", memberRepo.count());
+        r.put("stats", stats);
+        return r;
+    }
+
+    // =================================================================
+    // 商品搜索（App 专用）
+    // =================================================================
+
+    /**
+     * App 商品搜索。
+     *
+     * <p>为什么不复用后台的 {@code /merchant/guide-orders/search-frames}：
+     * 它取门店用的是 {@code MerchantSessionUtils.currentFactoryId()}（session 登录态），
+     * 而 App 走的是 token + {@code MerchantAppContext}，session 里没有 factoryId，
+     * 直接调会查不到数据。这里按 App 上下文重写一份。
+     *
+     * <p>筛选口径照抄后台开单页：<b>type=='FRAME' 或 productCategory=='镜框'</b> 双条件
+     * （生产 15 个商品里 12 个 type 是空串，缺一不可）。
+     *
+     * <p>{@code needProcessing} 原样透传：它是 {@code bit(1)} 三态，
+     * {@code 01}=需要加工 / {@code NULL}=没勾选，<b>NULL 不等于 0</b>。
+     */
+    @GetMapping("/products")
+    public Map<String, Object> products(@RequestParam(required = false) String keyword,
+                                        @RequestParam(defaultValue = "30") int size) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        try {
+            List<MerchantProduct> all = productRepo.findByStatus("ACTIVE");
+            List<Map<String, Object>> frames = new ArrayList<>();
+            List<Map<String, Object>> lenses = new ArrayList<>();
+            String kw = keyword == null ? null : keyword.trim().toLowerCase();
+            for (MerchantProduct p : all) {
+                boolean isFrame = "FRAME".equals(p.getType()) || "镜框".equals(p.getProductCategory());
+                if (kw != null && !kw.isEmpty()) {
+                    String hay = (p.getName() == null ? "" : p.getName())
+                            + " " + (p.getBarcode() == null ? "" : p.getBarcode())
+                            + " " + (p.getProductNo() == null ? "" : p.getProductNo())
+                            + " " + (p.getBrand() == null ? "" : p.getBrand());
+                    if (!hay.toLowerCase().contains(kw)) continue;
+                }
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", p.getId());
+                m.put("name", p.getName());
+                m.put("brand", p.getBrand());
+                m.put("retailPrice", p.getRetailPrice());
+                m.put("costPrice", p.getCostPrice());
+                m.put("stock", p.getStock());
+                m.put("type", p.getType());
+                m.put("productCategory", p.getProductCategory());
+                m.put("barcode", p.getBarcode());
+                m.put("productNo", p.getProductNo());
+                m.put("notDiscountable", p.getNotDiscountable());
+                // bit(1) 三态：true / false / null（null = 没勾选，不是"不需要"）
+                m.put("needProcessing",
+                        p.getNeedProcessing() == null ? null : p.getNeedProcessing());
+                if (isFrame) frames.add(m); else lenses.add(m);
+                if (frames.size() + lenses.size() >= size) break;
+            }
+            r.put("frames", frames);
+            r.put("lenses", lenses);
+            r.put("total", frames.size() + lenses.size());
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("message", "搜商品失败：" + e.getMessage());
+        }
         return r;
     }
 

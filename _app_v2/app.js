@@ -128,8 +128,8 @@
     assignProcessor: function (data) { return request('/merchant/api/app/processing/assign', { method: 'POST', body: data }); },
     outsource: function (data) { return request('/merchant/api/app/outsource', { method: 'POST', body: data }); },
     processParams: function (data) { return request('/merchant/api/app/processing/params', { method: 'POST', body: data }); },
-    // 商品搜索（复用后台已有接口）
-    searchFrames: function (kw) { return request('/merchant/guide-orders/search-frames', { query: { keyword: kw } }); },
+    // 商品搜索（App 专用接口：后台那两个走 session 登录态，App 用 token 拿不到 factoryId）
+    products: function (kw) { return request('/merchant/api/app/products', { query: { keyword: kw } }); },
     searchLenses: function (kw) { return request('/merchant/guide-orders/search-lenses', { query: { keyword: kw } }); },
     searchMember: function (kw) { return request('/merchant/guide-orders/search-member', { query: { keyword: kw } }); },
     // 试戴记录认领/分配

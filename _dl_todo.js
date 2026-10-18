@@ -173,7 +173,23 @@
   }
 
   AppApi.todo().then(function (r) {
-    if (!r.success) { toast(sc, r.message || '加载失败'); return; }
+    if (!r.success) {
+      // 只弹 toast 页面就是一片空白，店员会以为功能坏了 —— 必须给看得见的空态
+      var today0 = sc.querySelector('.today');
+      var olds = [];
+      var n = box.firstChild;
+      while (n) { var nx = n.nextSibling; if (n !== today0) olds.push(n); n = nx; }
+      olds.forEach(function (e) { box.removeChild(e); });
+      var e0 = document.createElement('div');
+      e0.style.cssText = 'background:#fff;border:1px dashed #d4d4d8;border-radius:10px;' +
+        'padding:22px 14px;text-align:center;color:#71717a;font-size:12px;line-height:1.7';
+      e0.innerHTML = '<div style="font-size:22px;margin-bottom:5px">📡</div>' +
+        '<b style="color:#52525b">加载失败</b><br>' +
+        '<span style="font-size:11px;color:#a1a1aa">' + F.esc(r.message || '网络异常') + ' —— 下拉重试</span>';
+      box.appendChild(e0);
+      toast(sc, r.message || '加载失败');
+      return;
+    }
     paint(r);
     window.__READY = true;
   }).catch(function () { toast(sc, '加载失败，请下拉重试'); });
