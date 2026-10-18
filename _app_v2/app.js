@@ -69,6 +69,38 @@
     });
   }
 
+  /**
+   * 图片上传（chat 页拍照/相册用）。
+   * 先把图转成 dataURL 发给后端 —— 后端返回的是 URL 字符串字段，
+   * 将来若接对象存储只需换这一处，前端不用动。
+   * 上传失败/非图片一律走 reject 语义，最终返回 {success:false,message}
+   */
+  function uploadWithImage(path, file) {
+    if (!file) return Promise.resolve({ success: false, message: '没有选择文件' });
+    if (!/^image\//.test(file.type || '')) {
+      return Promise.resolve({ success: false, message: '只支持图片文件（当前：' + (file.type || '未知') + '）' });
+    }
+    var reader = new FileReader();
+    return new Promise(function (resolve) {
+      reader.onload = function () {
+        var headers = { 'Content-Type': 'application/json' };
+        var token = Token.get();
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+        fetch(API_BASE + path, {
+          method: 'POST', headers: headers,
+          body: JSON.stringify({ imageUrl: reader.result, imageName: file.name })
+        }).then(function (res) { return res.text(); })
+          .then(function (txt) {
+            try { resolve(JSON.parse(txt)); }
+            catch (e) { resolve({ success: false, message: '接口返回的不是 JSON' }); }
+          })
+          .catch(function (e) { resolve({ success: false, message: '上传失败：' + (e && e.message ? e.message : '未知错误') }); });
+      };
+      reader.onerror = function () { resolve({ success: false, message: '读取图片失败' }); };
+      reader.readAsDataURL(file);
+    });
+  }
+
   var API = {
     // 鉴权
     login: function (username, password) {
@@ -84,6 +116,11 @@
     staff: function () { return request('/merchant/api/app/staff'); },
     my: function () { return request('/merchant/api/app/my'); },
     expressCompanies: function () { return request('/merchant/api/app/express-companies'); },
+    // AI 开单（chat 页用）
+    aiDrafts: function (limit) { return request('/merchant/api/app/ai/drafts', { query: { limit: limit || 5 } }); },
+    aiRecognize: function (file) { return uploadWithImage('/merchant/api/app/ai/recognize', file); },
+    aiSendText: function (text) { return request('/merchant/api/app/ai/text', { method: 'POST', body: { text: text } }); },
+    aiConfirm: function (draftId) { return request('/merchant/api/app/ai/confirm', { method: 'POST', body: { draftId: draftId } }); },
     // 写
     createOrder: function (data) { return request('/merchant/api/app/orders', { method: 'POST', body: data }); },
     ship: function (data) { return request('/merchant/api/app/ship', { method: 'POST', body: data }); },
