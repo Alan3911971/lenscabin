@@ -521,6 +521,19 @@ public class MerchantAppReadController {
         m.put("createdAt", o.getCreatedAt() == null ? null : o.getCreatedAt().toString());
         m.put("frameName", o.getFrameName());
         m.put("lensName", o.getLensName());
+        // 待办卡片要显示「处方未录入」还是度数，就必须把处方带出来。
+        // 库里没有独立处方表，这 8 列平铺在订单表上；全为 null 时前端显「处方未录入」。
+        m.put("leftSph", o.getLeftSph());
+        m.put("leftCyl", o.getLeftCyl());
+        m.put("leftAxis", o.getLeftAxis());
+        m.put("leftPd", o.getLeftPd());
+        m.put("rightSph", o.getRightSph());
+        m.put("rightCyl", o.getRightCyl());
+        m.put("rightAxis", o.getRightAxis());
+        m.put("rightPd", o.getRightPd());
+        // 加工完成时间：待取镜卡片显示"制作完成 xx"
+        m.put("processingEndAt", o.getProcessingEndAt() == null ? null : o.getProcessingEndAt().toString());
+        m.put("updatedAt", o.getUpdatedAt() == null ? null : o.getUpdatedAt().toString());
         return m;
     }
 
@@ -626,6 +639,15 @@ public class MerchantAppReadController {
         m.put("refundAmount", x.getRefundAmount());
         m.put("status", x.getStatus());
         m.put("createdAt", x.getCreatedAt() == null ? null : x.getCreatedAt().toString());
+        m.put("orderId", x.getOrderId());
+        // 售后表**没有自己的单号列**（只有退货运单号 return_express_no），
+        // 所以店员唯一能对上的标识是「关联订单号」。这里按 orderId 反查一次。
+        if (x.getOrderId() != null) {
+            orderRepo.findById(x.getOrderId())
+                    .ifPresent(o -> m.put("orderNo", o.getOrderNo()));
+        }
+        // 原因也带出来，待办卡片要显示"为什么退"
+        m.put("reason", x.getReason());
         return m;
     }
 
