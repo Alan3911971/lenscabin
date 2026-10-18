@@ -801,3 +801,29 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     血泪：2026-10-18 `paintBench(counts, staffCnt)` 内部用了 `load()` 的局部变量 `r`，
     本地因数据层没跑起来而没暴露，**生产真数据一跑整个加工台页崩**。
     → 函数签名里出现的东西必须都在参数里；JS 没有编译期检查，只能靠「本地 + 生产真数据」两轮跑。
+
+89. **★ 用 JPA 实体操作一张表前，必须三方对账「表列 / 实体字段 / 实际用法」**：
+    ```sql
+    SHOW CREATE TABLE 表名;        -- 表里有哪些列
+    grep "private " Xxx.java      -- 实体映射了哪些字段
+    ```
+    差集 = "表里有但实体写不进去"的字段。
+    血泪：2026-10-18 `lc_fission_withdraw` 表里有 `transfer_status`/`transfer_scene_id`/
+    `transfer_err`/`transfer_remark` 四列，但 `FissionWithdraw` 实体**一个都没映射** ——
+    因为 `FissionService` 全程用 JdbcTemplate 原生 SQL 绕过实体，老代码"一直能跑"，
+    **换 JPA 写法就编译失败**。
+    **更危险的判别口径**：某张表若是"历史遗留 + 有人用原生 SQL 绕开实体"，
+    它**必然存在实体与表的差集**，老代码测试全绿而新代码一用就断。
+    附：新增实体先照抄同目录现有实体的 import（Lombok 是 `lombok.Data`，
+    **不是** `jakarta.persistence.Lombok`）。
+
+90. **★ 涉及资金的异步操作，必须区分「受理」与「完成」**：
+    微信商家转账 `state` 有 6 种（ACCEPTED / PROCESSING / WAIT_USER_CONFIRM / SUCCESS /
+    FAIL / CANCELLED），**只有 SUCCESS 才是钱真到账**。
+    - 受理 → 落 `out_bill_no` + `state`，**不改业务终态**
+    - 完成 → 拿 SUCCESS 才置 PAID
+    - 中间态 → 原样暴露，让操作人知道"在等对方确认收款"
+    - 失败 → 不写成功，把微信返回的原因如实透出
+    血泪反面教材：老的 `approveWithdraw` 只有 `setStatus("PAID")`，**一分钱没转** ——
+    拿它当"打款"就是在骗人。判别口径：凡是"调外部接口且对方可能异步处理"的场景
+    （转账/退款/发货回调/支付回调）都按这个模型写。
