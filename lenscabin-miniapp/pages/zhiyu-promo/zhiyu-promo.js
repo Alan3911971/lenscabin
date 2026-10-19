@@ -3,7 +3,8 @@ var app = getApp();
 
 // 知遇会员分享卡片封面：首页轮播「专业验光」（带验光仪器）网络图
 // 微信分享 imageUrl 用网络图最稳；base64 / 本地临时文件路径在真机转发都可能发送失败（红色感叹号）
-var SHARE_COVER_URL = 'https://lenscabin.com/uploads/banners/banner4.jpg';
+var SHARE_COVER_MODE = 'network';
+var SHARE_COVER_URL = 'https://lenscabin.com/uploads/banners/banner4_share.jpg';
 
 // 金额按后台配置原样显示：297.00 → "297"，297.50 → "297.50"，0.01 → "0.01"
 // 2026-10-18：原先用 Math.round 会把 0.01 抹成 0，导致转发标题出现「0 终身」
@@ -84,13 +85,20 @@ Page({
    * 自动跳到扫码落地页 + 带 promoterId
    */
   onShareAppMessage() {
-    return {
+    // path 必须是「/」开头的完整路径，否则卡片可能无法生成/发送失败（2026-10-19）
+    var sharePath = '/pages/scan-tryon/index';
+    if (this.data.userId) {
+      sharePath += '?scene=' + encodeURIComponent('pt:' + this.data.userId);
+    }
+    var share = {
       title: '我加入了知遇会员（' + (this.data.planPrice || '297') + ' 终身），一起加入吧',
-      path: 'pages/scan-tryon/index?scene=pt:' + this.data.userId,
-      // 分享封面：首页轮播「专业验光」网络图（2026-10-19）
-      // 微信分享 imageUrl 最稳的形态是网络图片；base64 与本地临时文件路径在真机转发都可能发送失败
-      imageUrl: SHARE_COVER_URL
+      path: sharePath
     };
+    // 封面（2026-10-19）：'network' = 用网络图；'none' = 不带封面，回退微信默认页面截图（最保守，必能发成功）
+    if (SHARE_COVER_MODE === 'network') {
+      share.imageUrl = SHARE_COVER_URL;
+    }
+    return share;
   },
 
   /**
