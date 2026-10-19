@@ -21,6 +21,7 @@ Page({
     authAvatar: '',   // 头像本地临时路径
     authNickname: '',
     authBusy: false,
+    avatarReady: false, // 客户端是否已识别头像隐私 scope；false 时降级，避免点击无声无息
     aiTryon: false
   },
 
@@ -31,6 +32,7 @@ Page({
   onShow() {
     var flags = app.globalData.featureFlags || {};
     this.setData({ aiTryon: flags.aiTryon === true });
+    this.probeAvatarScope();
     var user = wx.getStorageSync('userInfo') || app.globalData.userInfo;
     if (user && !user.avatar) {
       user.avatar = user.avatarUrl || '';
@@ -86,6 +88,37 @@ Page({
         }
       });
     }
+  },
+
+  /**
+   * 探测客户端是否已加载《用户隐私保护指引》并识别头像 scope。
+   * needAuthorization=true 时 open-type=chooseAvatar 点击会被微信静默拦截（既不弹选择器也不报错），
+   * 因此未就绪时按钮降级为提示入口。与 login 页处理口径一致（2026-10-18）。
+   */
+  probeAvatarScope() {
+    var that = this;
+    if (wx.getPrivacySetting) {
+      wx.getPrivacySetting({
+        success: function(res) {
+          that.setData({ avatarReady: !res.needAuthorization });
+        },
+        fail: function() {
+          that.setData({ avatarReady: false });
+        }
+      });
+    } else {
+      that.setData({ avatarReady: false });
+    }
+  },
+
+  // 头像能力不可用时给明确反馈，避免「点了没反应」
+  hintAvatarUnavailable() {
+    wx.showModal({
+      title: '暂无法选择头像',
+      content: '当前微信客户端未加载到本小程序的《用户隐私保护指引》，请先到登录页完成授权，或更新微信后重试。',
+      showCancel: false,
+      confirmText: '知道了'
+    });
   },
 
   // ===== 登录授权弹窗 =====

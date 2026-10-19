@@ -19,7 +19,39 @@ Page({
     authAvatar: '',
     authNickname: '',
     authBusy: false,
+    avatarReady: false, // 客户端是否已识别头像隐私 scope；false 时降级提示，避免点击无反应
     loggedIn: false
+  },
+
+  /**
+   * 探测客户端是否已加载《用户隐私保护指引》并识别头像 scope。
+   * needAuthorization=true 时 open-type=chooseAvatar 会被微信静默拦截（不弹选择器也不报错），
+   * 未就绪时按钮降级为提示入口。与 login / user 页口径一致（2026-10-18）。
+   */
+  probeAvatarScope: function () {
+    var that = this;
+    if (wx.getPrivacySetting) {
+      wx.getPrivacySetting({
+        success: function (res) {
+          that.setData({ avatarReady: !res.needAuthorization });
+        },
+        fail: function () {
+          that.setData({ avatarReady: false });
+        }
+      });
+    } else {
+      that.setData({ avatarReady: false });
+    }
+  },
+
+  // 头像能力不可用时给明确反馈
+  hintAvatarUnavailable: function () {
+    wx.showModal({
+      title: '暂无法选择头像',
+      content: '当前微信客户端未加载到本小程序的《用户隐私保护指引》，请更新微信后重试，或先跳过头像继续。',
+      showCancel: false,
+      confirmText: '知道了'
+    });
   },
 
   onLoad: function(options) {
@@ -39,6 +71,7 @@ Page({
     }
     this.setData({ promoterId: promoterId || null });
     this.loadTryonOptions();
+    this.probeAvatarScope();
     // 检查本地登录状态
     var user = wx.getStorageSync('userInfo');
     var token = wx.getStorageSync('token');
