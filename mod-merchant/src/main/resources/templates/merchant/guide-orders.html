@@ -77,6 +77,7 @@
 <div id="memberIdentifyBar" class="alert py-1 px-2 mb-0 small alert-light border" style="display:none;">
   <span id="memberIdentifyText"></span>
   <span id="memberAssetText" class="ms-2"></span>
+  <button type="button" class="btn btn-link btn-sm p-0 ms-2 align-baseline" id="memberHistoryBtn" style="display:none" onclick="showMemberHistory({orders: window.__memberOrders})"><i class="fas fa-history me-1"></i>看历史</button>
 </div>
 </div>
 <div class="col-md-3"><label class="form-label small">顾客电话 <span class="text-danger">*</span></label>
@@ -747,14 +748,22 @@ function searchMemberByPhone() {
         var asset = '赠送余额 ¥' + (m.totalBalance != null ? m.totalBalance : 0)
           + ' · 积分 ' + (m.points != null ? m.points : 0) + ' 分';
         showMemberIdentify('已识别老会员：' + (m.name || '') + ' - ' + (m.phone || ''), 'alert-success', asset);
-        if (data.orders && data.orders.length) showMemberHistory({orders: data.orders});
+        // ★ 2026-10-20 不再自动弹「历史数据」模态框 —— 它会盖住整个页面，
+        //   店员扫完码还想改个手机号/加商品时点不动，被迫先关弹窗。
+        //   改为把数据挂到 window.__memberOrders，状态条上给「看历史」按钮自己点。
+        window.__memberOrders = data.orders || [];
+        document.getElementById('memberHistoryBtn').style.display =
+          (data.orders && data.orders.length) ? '' : 'none';
       } else {
         showMemberIdentify('本店没有这个手机号，按新顾客开单（姓名需手动填写）', 'alert-warning', '');
-        hideMemberHistory();
+        window.__memberOrders = [];
+        document.getElementById('memberHistoryBtn').style.display = 'none';
       }
     })
     .catch(function(error) {
       showMemberIdentify('查询失败：' + error.message, 'alert-danger', '');
+      window.__memberOrders = [];
+      document.getElementById('memberHistoryBtn').style.display = 'none';
       hideMemberHistory();
     });
 }

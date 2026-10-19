@@ -109,7 +109,7 @@ public class ApiMemberController {
             r.put("page", "pages/member/member");
             r.put("phone", phone.trim());
             r.put("maskPhone", maskPhone(phone.trim()));
-            r.put("memberName", member.getMemberName());
+            r.put("memberName", member.getName());
             r.put("points", member.getPoints() != null ? member.getPoints() : 0);
             return ResponseEntity.ok(r);
         } catch (Exception e) {
