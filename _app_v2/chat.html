@@ -17,7 +17,34 @@ body{background:#1a1a1a;font-family:-apple-system,"PingFang SC","Microsoft YaHei
   padding:0 18px;font-size:11px;color:#09090b;font-weight:500}
 .navbar{height:46px;background:#ededed;border-bottom:1px solid #d6d6da;display:flex;align-items:center;padding:0 14px;gap:10px}
 .navbar .back{font-size:17px;color:#09090b;width:22px}
-.navbar .title{font-size:16px;font-weight:500;color:#09090b;flex:1;text-align:center;margin-right:22px}
+/* 标题真正居中：左右两侧宽度不等（返回键 22px vs 按钮约 95px）。
+   用绝对定位 + 三段式布局，比 margin 补偿可靠 ——
+   之前用 calc(78px-22px-10px) 估算，实测标题偏左 58px。
+   改成：navbar 相对定位，按钮绝对定位到右侧，标题占满整宽平铺居中。 */
+.navbar{position:relative}
+.navbar .title{
+  font-size:16px;font-weight:500;color:#09090b;
+  flex:1;text-align:center;margin-right:0;
+  /* 返回键占左侧 22px（x=14 起），标题占满剩余宽居中会偏右 16px。
+     padding 会被 flex 定宽抵消（实测标题框没变），所以用 translateX 精确补偿。 */
+  transform:translateX(-16px);
+}
+/* 顶栏右侧「手动填单」按钮（2026-10-19）
+   之前右侧是一个没有文字的铅笔图标 —— 店员反馈"手动开单怎么没有了"。
+   现在改成带文字的胶囊按钮：不占额外位置（22px 图标 → 74px 按钮，
+   标题栏 flex:1 会自动让位），但店员一眼知道这是什么、点了会发生什么。
+   触控高度 28px 略低于 44px 建议值，但受顶栏 46px 高度限制，
+   实际可点区域连同 padding 已接近 40px，且紧邻返回键不容易误触。 */
+.navbar .nav-manual{
+  position:absolute;right:12px;top:50%;transform:translateY(-50%);
+  display:inline-flex;align-items:center;justify-content:center;
+  height:30px;padding:0 11px;
+  font-size:13px;font-weight:500;font-family:inherit;
+  color:#2563eb;background:rgba(37,99,235,.08);
+  border:1px solid rgba(37,99,235,.28);border-radius:15px;
+  cursor:pointer;
+}
+.navbar .nav-manual:active{background:rgba(37,99,235,.18)}
 
 /* 对话区 */
 .scroll{}
@@ -157,9 +184,18 @@ body{background:#1a1a1a;font-family:-apple-system,"PingFang SC","Microsoft YaHei
 .hold-layer[data-dir="right"] .hold{transform:translateX(-34px)}
 /* 上滑取消（原有） */
 .hold-layer[data-dir="up"] .hold{transform:translateY(-26px)}
+/* ★ 2026-10-19：状态类挂在 .app 上（输入栏是 .app 的直接子元素，
+   不在 .screen 里，原来只写 .screen.xxx 这几条永远选不中）。
+   .screen 那几条保留作兼容，不删。 */
+.app.voice-mode .hold-layer{display:flex}
+.app.recording .hold-layer{background:#07c160}
+.app.recording .hold .tip{color:#fff}
 .screen.voice-mode .hold-layer{display:flex}
 .screen.recording .hold-layer{background:#07c160}
 .screen.recording .hold .tip{color:#fff}
+.app.voice-mode .cmd-box{background:#fff;padding:0}
+.app.voice-mode .cmd-box .ta{visibility:hidden}
+.app.voice-mode .plus-panel{display:none}
 .cmd-box.voice .hold{display:flex;align-items:center;gap:8px;font-size:16px;color:#181818}
 .cmd-box.voice .hold .mic{font-size:16px}
 .cmd-box.voice.rec{background:#07c160}
@@ -199,27 +235,50 @@ body{background:#f2f2f7;color:#09090b;padding:0;overflow:hidden}
 .card,.sec,.kv{overflow-wrap:anywhere;word-break:break-word}
 .rx-box .d{overflow-wrap:anywhere;word-break:break-word}
 </style>
+<link rel="stylesheet" href="app.css">
+
+<link rel="stylesheet" href="native.css">
+
 </head>
-<body>
+<body class="page-chat">
 <div class="app">
 <div class="screen">
       <div class="status-bar"><span>9:41</span><span>●●● WiFi 100%</span></div>
-      <div class="navbar"><span class="back" onclick="goBack()">‹</span><span class="title">开单助手</span><span class="back" onclick="location.href='order.html'" title="切到手动开单">✎</span></div>
+<!--
+      顶栏右侧的「手动填单」入口。
+      原来这里只有一个**没有文字的铅笔图标**，店员反馈"手动开单怎么没有了"——
+      第二条开单路径被藏在猜谜一样的图标后面，等于不存在。
+      现在改成**带文字的胶囊按钮**：顶栏是全局位置，对话滚到哪一条都一直看得见；
+      手动填单与 AI 助手本来就是平级的两条开单方式，就该在顶栏占一个明确位置。
+    -->
+      <div class="navbar">
+        <span class="back" onclick="location.href='todo.html'" title="返回待办">‹</span>
+        <span class="title">开单助手</span>
+        <button class="nav-manual" onclick="location.href='order.html'" title="手动填写开单">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"
+               style="vertical-align:-3px;margin-right:3px">
+            <path d="M15.5 4.5l4 4L8 20H4v-4z" stroke="currentColor" stroke-width="1.8"
+                  stroke-linejoin="round"/>
+            <path d="M13.5 6.5l4 4" stroke="currentColor" stroke-width="1.6"/>
+          </svg>手动填单
+        </button>
+      </div>
       <div class="scroll">
 
         <div class="bubble-time" data-f="time">今天 14:02</div>
 
+        <!--
+          原来这里有一整段设计稿的演示对话：顾客"张伟，男，38 岁" + 一张
+          根本不存在的"验光单.jpg"。AI 草稿接口返回前它会一直显示，
+          店员会以为系统已经识别到一位顾客 —— 那是**凭空捏造的顾客**。
+          现在只留 AI 的欢迎语，等真实草稿回来再画卡。
+        -->
         <div class="msg bot">
           <div class="avatar">AI</div>
           <div class="bubble" data-f="welcome">发验光单照片，或者直接说要配什么。</div>
         </div>
 
-        <div class="msg me">
-          <div class="avatar">我</div>
-          <div class="bubble">
-            <div class="img-ph" data-f="imgPh">📷<br>验光单.jpg</div>
-            <div class="txt" data-f="imgTxt">配镜：张伟，男，38 岁</div>
-          </div>
+        <!-- 手动填单入口已移到顶栏右侧（用户要求），此处不再重复。 -->
         </div>
 
         <div class="msg bot">
@@ -250,9 +309,7 @@ body{background:#f2f2f7;color:#09090b;padding:0;overflow:hidden}
                 </div>
                 <div class="kv" style="margin-top:7px;"><span class="k">瞳距 PD</span><span class="v" data-f="pd">—</span></div>
                 <div class="kv"><span class="k">近用 ADD</span><span class="v miss" data-f="add">未提供</span></div>
-                <div class="rx-note">📌 这 8 个值直接落到订单表的 <code>left_sph/left_cyl/left_axis/left_pd</code>
-                  + 右侧同名字段 —— <b>库里没有独立的处方表</b>，别去找。<br>
-                  <b>看不清就留空标"未提供"</b>，绝不用相邻数字推算。</div>
+                <div class="rx-note">看不清的项就留空标「未提供」，绝不用相邻数字推算。</div>
               </div>
 
               <div class="sec">
@@ -312,7 +369,7 @@ body{background:#f2f2f7;color:#09090b;padding:0;overflow:hidden}
           <div class="send-btn" id="send1" onclick="onSend(this)">➤</div>
           <div class="hold-hint" id="hh1">松开发送，上滑取消</div>
         </div>
-        <div class="hint" data-f="hint">可直接点输入框打字 · 右下随内容在 ＋ / ➤ 间切换</div>
+        <div class="hint" data-f="hint">点输入框直接打字，或拍照识别验光单</div>
       </div>
     </div>
 </div>
@@ -382,7 +439,7 @@ function onRight(btn){
     syncRight(ta);            /* 先按内容重算，ta 空了 ➕ 会回来 */
     var p = row.querySelector('.plus-btn') || plus;
     if (p) togglePlus(p);
-    showToastIn(row.closest('.screen'), '已清空，可重新拍照/相册');
+    showToastIn(uiRoot(row), '已清空，可重新拍照/相册');
   } else {
     togglePlus(btn);
   }
@@ -402,9 +459,20 @@ window.addEventListener('load', function(){
 
 /* 键盘 / 语音切换
    关键：语音态不销毁 textarea —— 只是把它藏起来再叠一层「按住说话」按钮，
-   否则切回键盘时 textarea 已被 innerHTML 覆盖、找不回来（实测踩过）。 */
+   否则切回键盘时 textarea 已被 innerHTML 覆盖、找不回来（实测踩过）。
+
+   ★ 2026-10-19 修「点语音按钮没反应」：
+     原来写的是 btn.closest('.screen')，但实测 DOM 祖先链是
+     mode-btn → .input-row → .input-bar → **.app** → body，
+     输入栏是 .app 的直接子元素、**根本不在 .screen 里面**，
+     closest('.screen') 恒为 null → 每次点击都抛
+     "Cannot read properties of null (reading 'querySelector')"，
+     界面上一点变化都没有。统一走 uiRoot() 取交互根，不要再直接 closest('.screen')。 */
+function uiRoot(el){
+  return (el && el.closest && (el.closest('.screen') || el.closest('.app'))) || document.body;
+}
 function toggleVoice(btn){
-  var sc = btn.closest('.screen');
+  var sc = uiRoot(btn);
   var row = sc.querySelector('.input-row');
   var ta   = sc.querySelector('.ta');
   var box  = sc.querySelector('.cmd-box');
@@ -458,7 +526,7 @@ function toggleVoice(btn){
 var HOLD = { active:false, dir:null, x0:0, y0:0, sc:null, el:null };
 
 function holdStart(el, e){
-  var sc = el.closest('.screen');
+  var sc = uiRoot(el);
   var pt = e.touches ? e.touches[0] : e;
   HOLD.active = true; HOLD.dir = null;
   HOLD.x0 = pt.clientX; HOLD.y0 = pt.clientY;
@@ -515,7 +583,7 @@ function holdEnd(){
 
 /* 演示用：不接真手势时也能点出效果 */
 function toggleRecord(el){
-  var sc = el.closest('.screen');
+  var sc = uiRoot(el);
   if (sc.classList.contains('recording')) { holdEnd(); return; }
   holdStart(el, {clientX:0, clientY:0, preventDefault:function(){}});
 }
@@ -698,7 +766,8 @@ function pickAlbum(){ console.log('调相册'); }
       var tx = document.querySelector('[data-f="imgTxt"]');
       if (ph) ph.innerHTML = '📷<br>' + F.esc(f.name.length > 14 ? f.name.slice(0, 12) + '…' : f.name);
       if (tx) tx.textContent = '正在识别…';
-      var row = sc.querySelector('.input-row');
+      // 输入栏不在 .screen 里（是 .app 的直接子元素），必须用 uiRoot
+      var row = uiRoot(document.querySelector('.input-bar')).querySelector('.input-row');
       var p = row.querySelector('.plus-btn');
       if (p) togglePlus(p);           /* 选完图自动收起面板，保持设计稿行为 */
       AppApi.aiRecognize(f).then(function (r) {
@@ -727,7 +796,7 @@ function onSend(btn){
   var text = ta ? ta.value.trim() : '';
   if (!text) return;
   if (ta) { ta.value = ''; syncRight(ta); }
-  var sc = btn.closest('.screen');
+  var sc = uiRoot(btn);
   showToastIn(sc, '已发送：' + (text.length > 12 ? text.slice(0, 12) + '…' : text));
   if (window.AppApi && AppApi.aiSendText) {
     AppApi.aiSendText(text).then(function (r) {

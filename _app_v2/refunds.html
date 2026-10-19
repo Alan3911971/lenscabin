@@ -165,68 +165,39 @@ code{white-space:normal;word-break:break-all}
 /* 多屏合并：一页装下设计稿的 N 屏，按 .view 的 data-view 切换 */
 .view{position:absolute;inset:0;display:flex;flex-direction:column}
 </style>
+<link rel="stylesheet" href="app.css">
+
+<link rel="stylesheet" href="native.css">
+
 </head>
 <body>
 <div class="app">
 <div class="view v3" data-view="v3" style="display:flex"><div class="screen" id="sc3">
     <div class="topbar">
-      <h1>售后审核 · SH20261017001</h1>
+      <h1>售后审核</h1>
       <div class="tt" onclick="closeRf()">✕</div>
     </div>
 
     <div class="scroll" id="s3">
-      <div class="ocard" style="margin-bottom:9px">
-        <div class="oh">
-          <div class="who"><div class="nm">赵先生 <span class="tag tg-ref">退款</span></div>
-            <div class="ph">售后单 SH20261017001 · 申请 10-17 10:22</div></div>
-          <div class="amt" style="color:#dc2626">-¥598</div>
-        </div>
-        <div class="info">
-          <div class="r"><span>🔗</span><span>关联订单 <b>#A20261015088</b></span></div>
-          <div class="r"><span>📋</span><span>售后类型：<b>镜片更换</b> · 方向 <b>退货退款</b></span></div>
-          <div class="r"><span>💳</span><span>付款 微信支付 · 支付单号 4200001234</span></div>
-          <div class="r"><span>🚚</span><span>退货方式：<b>已寄回</b>（顺丰 SF1234567890）</span></div>
-          <div class="r"><span>📝</span><span>顾客原因：运输途中压碎，配件已碎裂</span></div>
-        </div>
+      <!--
+        这里原来写死了「赵先生 / 售后单 SH20261017001 / -¥598 / 顺丰 SF1234567890 /
+        运输压碎」，以及后面一张编造破损照的「开箱验货」卡。
+        带 ?id= 进来时 JS 会整块重建，但接口慢或失败的那一刻，
+        店员看到的是**捏造的售后单、捏造的金额和捏造的照片** ——
+        那是会直接导致误赔钱的假信息。
+        现在只留加载位，数据一律来自 /merchant/api/app/refunds。
+      -->
+      <div class="ocard" id="rfCard" style="margin-bottom:9px">
+        <div style="text-align:center;color:#9ca3af;font-size:12px;padding:14px 0">正在加载售后单…</div>
       </div>
 
-      <!-- 开箱照 -->
-      <div class="ocard" style="margin-bottom:9px">
-        <div class="gh" style="display:flex;align-items:center;gap:6px;margin-bottom:7px">
-          <span class="nm" style="font-size:13px;font-weight:700">📷 开箱验货</span>
-          <span style="margin-left:auto;font-size:11px;color:#059669;cursor:pointer"
-            onclick="toast(this,'打开相机重拍')">重拍</span>
-        </div>
-        <div style="display:flex;gap:6px">
-          <div style="flex:1;height:74px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;
-            display:flex;align-items:center;justify-content:center;font-size:24px">💥</div>
-          <div style="flex:1;height:74px;background:#f8fafc;border:1px solid #e4e4e7;border-radius:8px;
-            display:flex;align-items:center;justify-content:center;font-size:24px">📦</div>
-          <div style="flex:1;height:74px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;
-            display:flex;align-items:center;justify-content:center;font-size:20px;color:#94a3b8">＋</div>
-        </div>
-        <div style="font-size:10.5px;color:#71717a;margin-top:5px">
-          已拍 2 张（破损特写 + 包装）· <b style="color:#dc2626">必拍破损处</b>，否则无法判定
-        </div>
-      </div>
-
-      <!-- 逐项核对 -->
-      <div class="grp">
-        <div class="gh"><span class="dot" style="background:#dc2626"></span>
-          <span class="nm">逐项核对</span><span class="n">4 项</span></div>
-        <div class="scan-step ok"><span class="ic">✓</span>
-          <span class="t">镜片外观<span style="font-size:11px;opacity:.8"> · 已碎裂</span></span>
-          <span class="q">破损</span></div>
-        <div class="scan-step ok"><span class="ic">✓</span>
-          <span class="t">镜架是否退回<span style="font-size:11px;opacity:.8"> · 未随货退回</span></span>
-          <span class="q">缺件</span></div>
-        <div class="scan-step wait"><span class="ic">⏳</span>
-          <span class="t">度数是否与订单一致<span style="font-size:11px;opacity:.8"> · 需比对处方</span></span>
-          <span class="q">待查</span></div>
-        <div class="scan-step wait"><span class="ic">⏳</span>
-          <span class="t">配件（镜盒/镜布/发票）<span style="font-size:11px;opacity:.8"> · 需清点</span></span>
-          <span class="q">待查</span></div>
-      </div>
+      <!--
+        原来这里是「开箱验货」卡（两张编造的破损照 + "已拍 2 张"）
+        和「逐项核对」组（写死"镜片已碎裂 / 镜架未随货退回"等判定结论）。
+        库里既没有开箱照字段、也没有这些核对结果，
+        显示它们等于替店员做了退款判定 —— 那是**会导致误赔钱的假信息**。
+        现在全部删除，核对由店员在下面按真实情况逐项点选。
+      -->
 
       <!-- 判定 -->
       <div class="grp">
@@ -263,7 +234,7 @@ code{white-space:normal;word-break:break-all}
 
           <div class="fld" style="margin:11px 0 0">
             <label>判定说明 <span class="rq">*</span></label>
-            <input id="rfrm3" value="镜片运输压碎，已拍开箱照" oninput="chkRf()">
+            <input id="rfrm3" placeholder="请说明判定依据，这段话会同步给顾客" oninput="chkRf()">
             <div class="eg">会同步给顾客，写清楚能避免二次纠纷</div>
           </div>
           <div class="fld" style="margin:9px 0 0">
@@ -271,11 +242,9 @@ code{white-space:normal;word-break:break-all}
             <input id="rfamt3" value="598.00" oninput="chkRf()">
             <div class="eg" id="rfhint">原路退回微信，到账 1~3 天</div>
           </div>
-          <div style="font-size:10.5px;color:#a1a1aa;margin-top:9px;line-height:1.6;
-            border-top:1px dashed #e4e4e7;padding-top:8px">
-            💾 落库字段：<span class="mono">after_sale_type</span>（第一步的类型）+
-            <span class="mono">refund_type</span>（第二步的方向）+ <span class="mono">refund_amount</span>（你填的金额）<br>
-            ⚠️ <b>没有"门店自担 / 厂家承担"这个字段</b> —— 库里不存在，别在 App 上编一个出来。
+          <div style="font-size:12px;color:#6b7280;margin-top:10px;line-height:1.6;
+            border-top:1px solid #e5e7eb;padding-top:10px">
+            ⚠️ 退款金额较大时，请先与店长确认后再提交。
           </div>
         </div>
       </div>

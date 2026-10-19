@@ -112,15 +112,22 @@ class MerchantAuthInterceptor implements HandlerInterceptor {
         Object roleObj = request.getSession().getAttribute("merchantRole");
         String role = roleObj != null ? roleObj.toString() : "";
         if (isStoreRole(role)) {
-            // /merchant/stores 精确匹配(门店列表); /merchant/stores/{id} 是门店后台, 必须放行
-            boolean factoryOnly = uri.equals("/merchant/stores");
-            if (!factoryOnly) {
-                for (String prefix : FACTORY_ONLY_PREFIXES) {
-                    if (prefix.endsWith("/")) {
-                        if (uri.startsWith(prefix)) { factoryOnly = true; break; }
-                    } else if (uri.startsWith(prefix)) {
-                        factoryOnly = true; break;
-                    }
+            // /merchant/stores 精确匹配 → **放行给店长**（2026-10-18 改）
+            //
+            // 为什么改：门店管理页和员工管理已合并，这一页现在是店长的日常工作台
+            // （管本店员工 + 看本店消费流水）。原来把它算作 factoryOnly，
+            // 店长一访问就被弹回自己的门店后台，合并就没意义了。
+            // 越权风险已由页面内口径挡住：
+            //   · 员工列表 —— 店长只查本店（MerchantStoreController 里按 storeId 过滤）；
+            //   · 消费流水 —— 按本店 siteId 取；
+            //   · 门店列表 —— 店长看自己的那几行（下面的 controller 按 factoryId 查，
+            //     店长没有 factoryId 时会拿到空列表，不会看到别家店）。
+            boolean factoryOnly = false;
+            for (String prefix : FACTORY_ONLY_PREFIXES) {
+                if (prefix.endsWith("/")) {
+                    if (uri.startsWith(prefix)) { factoryOnly = true; break; }
+                } else if (uri.startsWith(prefix)) {
+                    factoryOnly = true; break;
                 }
             }
             if (factoryOnly) {

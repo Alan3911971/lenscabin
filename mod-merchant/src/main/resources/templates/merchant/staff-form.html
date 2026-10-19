@@ -5,11 +5,43 @@
 <body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content">
 <div class="card border-0 shadow-sm" style="max-width:600px"><div class="card-body p-4">
 <div th:if="${preselectStoreId != null}" class="alert alert-info py-2 mb-3"><i class="fas fa-info-circle me-1"></i>正在为门店 ID=<span th:text="${preselectStoreId}"></span> 授权店长账号（角色已默认选 MANAGER）</div>
-<form th:if="${staff.id == null}" th:action="@{/merchant/staff/save}" method="post">
+<!--
+  表单结构说明（2026-10-18）。
+
+  原来这里是两个并列的 form 开始标签（一个走 save、一个走 update），但只有一个闭合标签。
+  HTML 解析器遇到第二个 form 开始标签会忽略它（不允许 form 嵌套），
+  于是编辑页里浏览器实际解析出的 form 数量 = 0，整个表单区不渲染，
+  表现就是「点编辑进来是空白，改不了」。生产实测 HTTP 仍是 200、Thymeleaf 日志零 ERROR。
+
+  中间试过「一个 form + 三元 th:action」，也不行：
+  Thymeleaf 的链接表达式（@{...}）不能放在三元运算符里，
+  th:action 会求值成 null，渲染出的 form **没有 action 属性**，提交会打到当前 URL。
+
+  最终方案：**一个 form，action 由后端算好传进来**（formAction / preselectStoreId 同理）。
+  模板里不再做任何条件拼装，少一层不确定性。
+-->
+<form method="post" th:action="${formAction}">
 <input th:if="${preselectStoreId != null}" type="hidden" name="storeId" th:value="${preselectStoreId}">
-<form th:if="${staff.id != null}" th:action="@{/merchant/staff/update/{id}(id=${staff.id})}" method="post">
-    <div th:if="${staff.id != null}" class="mb-3"><label class="form-label">用户名</label><input type="text" class="form-control" th:value="${staff.username}" disabled readonly><small class="text-muted">用户名不可修改</small></div>
-    <div th:if="${staff.id == null}" class="mb-3"><label class="form-label">用户名 <span class="text-danger">*</span></label><input type="text" name="username" class="form-control" required maxlength="50" th:value="${staff.username}"></div>
+    <!--
+      登录账号（2026-10-18 改为可编辑，10-19 放宽长度下限）。
+      原来这里是 disabled + readonly，还写死一行「用户名不可修改」，
+      后端 update() 也没收 username —— 前后端两边都不支持改账号，
+      店长想改员工的登录名只能去数据库手动改。
+      现在放开：可以改，但后端会判重（库里 username 没有唯一索引，DB 不拦）。
+
+      ★ 2026-10-19 修 bug：pattern 原来要求 {3,50}，但生产库里**已经有2 位的账号（li）**。
+        打开那个账号的编辑页，浏览器会判定输入框不符合 pattern，
+        **点保存时页面直接不提交、也不给任何提示** —— 表现就是"改了没反应"。
+        下限改成 {2,50}，与库里已有的最短账号对齐。
+-->
+<div class="mb-3">
+    <label class="form-label">登录账号 <span class="text-danger">*</span></label>
+    <input type="text" name="username" class="form-control" required maxlength="50"
+           th:value="${staff.username}" pattern="[A-Za-z0-9_.-]{2,50}"
+           title="2-50 位，可用字母、数字、下划线、点、短横线">
+    <small class="text-muted" th:if="${staff.id != null}">改完员工要用新账号登录。账号不能与他人重复。</small>
+    <small class="text-muted" th:if="${staff.id == null}">2-50 位，可用字母、数字、下划线、点、短横线</small>
+</div>
     <div class="mb-3"><label class="form-label">姓名 <span class="text-danger">*</span></label><input type="text" name="realName" class="form-control" required maxlength="50" th:value="${staff.realName}"></div>
     <div class="mb-3"><label class="form-label">电话</label><input type="text" name="phone" class="form-control" maxlength="20" th:value="${staff.phone}"></div>
     <div class="mb-3"><label class="form-label">角色 <span class="text-danger">*</span></label><select name="role" class="form-select" required>
@@ -22,7 +54,7 @@
         <option value="DISABLED" th:selected="${staff.status == 'DISABLED'}">禁用</option>
     </select></div>
     <div class="mb-3"><label class="form-label"><span th:text="${staff.id == null} ? '初始密码（留空自动生成）' : '新密码（留空不修改）'"></span></label><input type="password" name="plainPassword" class="form-control" placeholder="留空则自动生成10位随机密码" maxlength="100"></div>
-    <div class="d-flex gap-2"><button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>保存</button><a class="btn btn-outline-secondary" th:href="@{/merchant/staff}">取消</a></div>
+    <div class="d-flex gap-2"><button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>保存</button><a class="btn btn-outline-secondary" th:href="@{/merchant/stores}">取消</a></div>
 </form>
 </div></div>
 </div></div>

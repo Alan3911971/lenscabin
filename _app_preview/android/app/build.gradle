@@ -1,0 +1,59 @@
+apply plugin: 'com.android.application'
+
+// Keep ASCII-only (see ../build.gradle for why).
+//
+// [!] Signing must be declared EXPLICITLY with an absolute keystore path.
+//   Relying on signingConfigs.debug makes Gradle generate a fresh debug.keystore
+//   under ~/.android (i.e. C:\Users\... on Windows) and the APK ends up UNSIGNED,
+//   which Android refuses to install.
+//   ANDROID_USER_HOME was set to D:\devtools\.android-home but Gradle ignored it,
+//   so the path is hardcoded here instead -- see rule 91 (everything on D:).
+
+def KEYSTORE = 'D:/devtools/.android-home/debug.keystore'
+
+android {
+    namespace 'com.lenscabin.storeapp'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.lenscabin.storeapp"
+        minSdk 24          // Android 7.0+ covers essentially all tablets/phones in use
+        targetSdk 34
+        // v1.0.1 (2026-10-19): app renamed to 试镜舱店员端 + icon aligned with the
+        //   try-on kiosk. versionCode MUST be bumped every release or Android
+        //   refuses to install over the previous build with the same package id.
+        versionCode 3
+        versionName "1.0.2"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(KEYSTORE)
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false   // shell is just a WebView; shrinking buys nothing
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    // Deliberately no androidx.appcompat / 3rd-party WebView SDK:
+    // the platform android.webkit.WebView is enough, smaller APK.
+}

@@ -5,9 +5,63 @@
 <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
 <div th:if="${printOrderId}" id="printOrderId" th:data-order-id="${printOrderId}" style="display:none;"></div>
 <input type="hidden" id="packagesData" th:value="${packagesJson}">
+<!-- 试戴预填数据（服务端序列化成 JSON，避免在 JS 里拼 Thymeleaf 表达式） -->
+<script th:inline="javascript">
+  /*<![CDATA[*/
+  window.__TRYON_PREFILL__ = /*[[${tryonPrefill}]]*/ null;
+  /*]]>*/
+  // 当前登录门店（AI 开单原来硬编码 storeId: 1，等于所有店的开单都记到 1 号店）
+  window.__MERCHANT_STORE_ID__ = /*[[${sessionStoreId}]]*/ null;
+</script>
 <div class="page-header"><div><h4>导购订单</h4><div class="page-desc">门店导购开单与订单列表</div></div></div>
+
+<!--
+  试戴记录横幅（2026-10-18 增量）。
+  原来从「试戴会话管理」点「基于此会话开单」是断的：按钮把 storeId 当 path 传、没带试戴记录，
+  点完落到会员列表页，试戴信息全丢。这里接收 tryonRecordId 后把顾客/镜架/试戴图预填进表单，
+  并用隐藏域把 tryonRecordId 回传给 save()，让订单侧落 order.tryon_record_id。
+  不重写本页任何既有 DOM/class/onclick，只在表单上方插入一段横幅 + 一个隐藏域。
+-->
+<div th:if="${tryonWarn}" class="alert alert-warning py-2"><i class="fas fa-exclamation-triangle me-1"></i><span th:text="${tryonWarn}">提示</span></div>
+<div th:if="${tryonPrefill != null}" class="card border-0 shadow-sm mb-3" style="border-left:4px solid #6366f1;border-radius:10px">
+  <div class="card-body py-2">
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      <div class="me-auto">
+        <div class="fw-bold text-primary mb-1">
+          <i class="fas fa-eye me-1"></i>由试戴记录 #<span th:text="${tryonPrefill.id}">-</span> 开单
+          <span class="badge bg-info ms-2" th:if="${tryonPrefill.source == 'DEVICE'}">AI试戴机</span>
+          <span class="badge bg-secondary ms-2" th:if="${tryonPrefill.source == 'ONLINE'}">线上试戴</span>
+          <span class="badge bg-secondary ms-2" th:if="${tryonPrefill.source == null}">来源未知</span>
+        </div>
+        <div class="small text-muted">
+          <span th:if="${tryonPrefill.deviceSn != null and tryonPrefill.deviceSn != ''}">设备 <b th:text="${tryonPrefill.deviceSn}">-</b> · </span>
+          <span th:if="${tryonPrefill.createdAtText != null}">试戴 <span th:text="${tryonPrefill.createdAtText}">时间未知</span></span>
+          <span th:if="${tryonPrefill.createdAtText == null}" class="text-warning">试戴时间未知</span>
+          <span th:if="${tryonPrefill.durationSec != null and tryonPrefill.durationSec > 0}"> · 停留 <b th:text="${tryonPrefill.durationSec}">0</b> 秒</span>
+        </div>
+      </div>
+      <!-- 试戴图：有图才渲染，没图不留空白框 -->
+      <img th:if="${tryonPrefill.resultImage != null and tryonPrefill.resultImage != ''}"
+           th:src="${tryonPrefill.resultImage}" class="rounded border" style="width:72px;height:72px;object-fit:cover" alt="试戴效果图">
+      <img th:unless="${tryonPrefill.resultImage != null and tryonPrefill.resultImage != ''}"
+           th:if="${tryonPrefill.snapshotUrl != null and tryonPrefill.snapshotUrl != ''}"
+           th:src="${tryonPrefill.snapshotUrl}" class="rounded border" style="width:72px;height:72px;object-fit:cover" alt="试戴快照">
+      <div th:if="${(tryonPrefill.resultImage == null or tryonPrefill.resultImage == '') and (tryonPrefill.snapshotUrl == null or tryonPrefill.snapshotUrl == '')}"
+           class="text-muted small text-center" style="width:72px">
+        <i class="fas fa-image fa-2x d-block mb-1"></i>无留证图
+      </div>
+    </div>
+    <!-- 归属别人时不覆盖，只提示 -->
+    <div th:if="${tryonPrefill.alreadyAssignedToOther}" class="alert alert-warning py-1 px-2 mt-2 mb-0 small">
+      <i class="fas fa-user-check me-1"></i>这条试戴记录已归属其他导购，提交后不会抢占其业绩。
+    </div>
+  </div>
+</div>
+
 <div class="ai-split" style="display:flex;gap:20px;align-items:stretch;"><div class="ai-left" style="flex:1;min-width:0;"><div class="card border-0 shadow-sm mb-3" style="border-radius:10px"><div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-plus-circle me-2"></i>导购开单（顾客资料+开单+收费一次完成）</h6></div><div class="card-body">
 <form method="post" th:action="@{/merchant/guide-orders/save}" class="row g-3">
+<!-- 试戴记录ID：从试戴会话页带过来，submit 后落 order.tryon_record_id。没带就为空，不影响普通开单 -->
+<input type="hidden" name="tryonRecordId" id="tryonRecordIdInput" th:value="${tryonRecordId != null} ? ${tryonRecordId} : ''">
 <!-- 顾客资料 -->
 <div class="col-12"><h6 class="text-primary mb-2"><i class="fas fa-user me-1"></i>顾客资料</h6></div>
 <div class="col-md-3"><label class="form-label small">导购</label>
@@ -270,15 +324,28 @@ function aiAssistPay(){
   if(!d.actualAmount || Number(d.actualAmount) <= 0){ alert('请先确认实收金额'); return; }
   var p = {};
   try{ p = JSON.parse(d.prescription||'{}'); }catch(e){}
+  // storeId 不再硬编码 1：原来写死 means 谁开单都算到 1 号店头上。
+  // 改成优先读本页试戴横幅带来的门店，其次读一个后端注入的真实门店。
   var body = {
-    storeId: 1,
+    storeId: (function(){
+      var pf = window.__TRYON_PREFILL__;
+      if(pf && pf.storeId) return pf.storeId;
+      if(window.__MERCHANT_STORE_ID__) return window.__MERCHANT_STORE_ID__;
+      return 1;
+    })(),
     customerName: d.customerName,
     customerPhone: d.customerPhone,
     prescription: p,
     frameName: d.frameName,
     lensName: d.lensName,
     actualAmount: Number(d.actualAmount),
-    notes: d.notes||''
+    notes: d.notes||'',
+    // 试戴转化归因（2026-10-18）：从试戴会话页进来时带上，后端据此落
+    // order.tryon_record_id 并回写试戴记录归属导购。不带就退化成普通 AI 开单。
+    tryonRecordId: (function(){
+      var el = document.getElementById('tryonRecordIdInput');
+      return (el && el.value) ? el.value : null;
+    })()
   };
   aiAssistMsg('bot','正在生成付款码…');
   fetch('/merchant/api/pay/native', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(res){
@@ -360,6 +427,7 @@ try {
 window.onload = function() {
     // 初始化会员类型显示
     switchMemberType();
+    applyTryonPrefill();
     var printOrderIdEl = document.getElementById('printOrderId');
     if (printOrderIdEl) {
         var orderId = printOrderIdEl.getAttribute('data-order-id');
@@ -370,6 +438,59 @@ window.onload = function() {
         }
     }
 };
+
+/**
+ * 试戴记录预填（2026-10-18 增量，配合 list() 的 tryonRecordId 参数）
+ *
+ * 刻意只填「空字段」，不覆盖店员已经手填的内容：
+ * 店员可能先手填了顾客再点别的路径进来，覆盖掉等于把人家输入弄丢。
+ * 镜框则交给既有的 selectedItems 机制走，不另外造一条商品写入路径 ——
+ * 造第二条就会和 calcTotal()/折扣倒推那套算法对不上账。
+ */
+function applyTryonPrefill(){
+  var pf = window.__TRYON_PREFILL__;
+  if(!pf) return;
+  var filled = [];
+  function fillIfEmpty(id, val){
+    var el = document.getElementById(id);
+    if(el && !el.value && val !== null && val !== undefined && val !== ''){
+      el.value = val;
+      el.style.background = '#fffbeb';
+      filled.push(id);
+    }
+  }
+  fillIfEmpty('consumerName', pf.customerName);
+  fillIfEmpty('consumerPhone', pf.customerPhone);
+
+  // 镜架：按 frameId 从后端拉商品真实价格，再塞进既有 selectedItems
+  if(pf.frameId && typeof selectedItems !== 'undefined' && selectedItems.length === 0){
+    fetch('/merchant/products/' + pf.frameId + '/json').then(function(resp){
+      return resp.json();
+    }).then(function(d){
+      if(!d.success) return;
+      if(selectedItems.some(function(i){ return i.id == d.id; })) return;
+      // notDiscountable 必须一起带过来：这个商品若限制打折，缺了它 calcTotal()
+      // 就会给它算上整体折扣 —— 总金额直接算错，而且是那种不容易当场发现的错。
+      selectedItems.push({
+        id: d.id, name: d.name, price: d.price, qty: 1,
+        discount: 100, notDiscountable: d.notDiscountable === true, fromTryon: true
+      });
+      renderSelected();
+      calcTotal();
+    }).catch(function(){});
+  } else if(pf.frameName && !pf.frameId){
+    // 只有名字没有商品ID —— 提示店员按名字搜，不猜价格
+    console.info('[试戴预填] 记录里只有镜架名「'+pf.frameName+'」，没有商品ID，请手工搜索添加');
+  }
+
+  // 给新加的商品行做视觉标记，便于店员确认「这行是试戴带出来的」
+  setTimeout(function(){
+    filled.forEach(function(id){
+      var el = document.getElementById(id);
+      if(el) el.title = '由试戴记录 #' + pf.id + ' 自动带出，可直接修改';
+    });
+  }, 100);
+}
 
 // 应用配镜套餐
 function applyPackage(packageId) {
@@ -878,11 +999,15 @@ function renderSelected() {
     var safeName = item.name.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     var itemDiscount = item.discount != null ? item.discount : 100;
     var notDiscountable = item.notDiscountable === true;
+    // 试戴带出的商品标一眼，店员一眼能看出这行不是自己搜的（2026-10-18 增量）
+    var fromTryonBadge = item.fromTryon === true
+      ? ' <span class="badge bg-info" title="该商品由试戴记录自动带出">试戴带出</span>'
+      : '';
     var discountInput = notDiscountable
       ? '<input type="number" class="form-control form-control-sm text-center" value="100" disabled style="width:70px;background:#f0f0f0;" title="该商品限制打折，不可修改折扣">'
       : '<input type="number" class="form-control form-control-sm text-center item-discount" value="' + itemDiscount + '" min="0" max="100" step="1" data-index="' + index + '" onchange="changeItemDiscount(this)" style="width:70px;">';
     html += '<tr><td class="text-center"><i class="fas fa-box text-muted"></i></td>' +
-      '<td class="small">' + safeName + (notDiscountable ? ' <span class="badge bg-warning text-dark" title="该商品限制打折">限制打折</span>' : '') + '</td>' +
+      '<td class="small">' + safeName + fromTryonBadge + (notDiscountable ? ' <span class="badge bg-warning text-dark" title="该商品限制打折">限制打折</span>' : '') + '</td>' +
       '<td>¥' + item.price.toFixed(2) + '</td>' +
       '<td><div class="input-group input-group-sm" style="width:80px"><button class="btn btn-outline-secondary btn-sm" type="button" data-pid="' + item.id + '" data-delta="-1" onclick="changeQtyFromBtn(this)">-</button>' +
       '<input type="text" class="form-control form-control-sm text-center" value="' + item.qty + '" readonly style="width:30px">' +

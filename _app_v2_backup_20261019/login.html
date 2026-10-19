@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>店员端 · 登录</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="login">
+  <div class="box">
+    <h1>LensCabin 店员端</h1>
+    <div class="sub">请用门店后台账号登录</div>
+    <div id="err" class="err" style="display:none"></div>
+    <div class="fld">
+      <label>用户名</label>
+      <input id="u" autocomplete="username" placeholder="门店员工账号">
+    </div>
+    <div class="fld">
+      <label>密码</label>
+      <input id="p" type="password" autocomplete="current-password" placeholder="登录密码">
+    </div>
+    <button class="btn" id="go" style="width:100%;margin-top:4px">登录</button>
+    <div style="font-size:11px;color:#a1a1aa;text-align:center;margin-top:14px;line-height:1.6">
+      登录后进入「今日待办」，开单、加工、发货、售后都在这里
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+
+  // 已有 token 直接进
+  if (AppToken.get()) { location.href = 'todo.html'; return; }
+
+  function showErr(msg) {
+    var e = $('err');
+    e.textContent = msg;
+    e.style.display = 'block';
+  }
+
+  function doLogin() {
+    var u = $('u').value.trim();
+    var p = $('p').value;
+    if (!u) { showErr('请输入用户名'); return; }
+    if (!p) { showErr('请输入密码'); return; }
+    $('err').style.display = 'none';
+    $('go').disabled = true;
+    $('go').textContent = '登录中…';
+
+    AppApi.login(u, p).then(function (r) {
+      $('go').disabled = false;
+      $('go').textContent = '登录';
+      if (!r.success) { showErr(r.message || '登录失败'); return; }
+      // 登录成功就直接进去，**不拦任何人**（2026-10-19 按用户要求改）
+      //
+      // 之前有个"首次登录必须改密码"的拦截，把店员堵在门外：
+      // 后台重置了密码 → 店员在 App 登录被拦 → 提示"请到门店后台改"
+      // 但店员手上只有手机，那条路走不通，只能干等着。
+      //
+      // 现在不再拦：店长重置密码后店员拿新密码直接登进去干活。
+      // 想改密码自己去「我的」里点，那里一直都有（change-password.html）。
+      AppToken.set(r.token);
+      location.href = 'todo.html';
+    });
+  }
+
+  $('go').addEventListener('click', doLogin);
+  $('p').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
+  $('u').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('p').focus(); });
+})();
+</script>
+</body>
+</html>

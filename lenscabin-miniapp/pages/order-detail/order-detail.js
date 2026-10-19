@@ -1,19 +1,35 @@
 // pages/order-detail/order-detail.js
 var app = getApp();
 
-// 加工阶段（与后端 PROCESSING_STATUS_PROGRESS 保持一致）
+// 加工阶段（按生产库 lc_spectacle_order.processing_status 实际取值登记，2026-10-19 实查）
 var PROCESS_STAGES = [
-  { key: 'PRESCRIPTION_PENDING', name: '待确认处方', progress: 10 },
-  { key: 'PENDING', name: '待加工', progress: 20 },
-  { key: 'PROCESSING', name: '加工中', progress: 50 },
-  { key: 'QC', name: '质检完成', progress: 80 },
-  { key: 'READY', name: '待取货', progress: 100 }
+  { key: 'PRESCRIPTION_PENDING', name: '待确认处方', progress: 10 }, // 源码常量有、库里 0 条
+  { key: 'PENDING', name: '待加工', progress: 20 },            // 库里 54 条
+  { key: 'PROCESSING', name: '加工中', progress: 50 },         // 库里 4 条
+  { key: 'QC', name: '质检完成', progress: 80 },               // 源码常量有、库里 0 条
+  { key: 'READY', name: '待取货', progress: 100 },            // 库里 3 条
+  { key: 'SHIPPED', name: '已发货', progress: 100 }             // 库里 1 条 + 中文脏数据 2 条
 ];
+
+// 归一化加工状态：生产库存在中文脏数据（已实测 '已发货' 2 条），
+// 按规矩 74 —— 脏数据在界面层兜底映射，禁止写生产库。
+var PROC_DIRTY_ALIAS = {
+  '已发货': 'SHIPPED',
+  '待加工': 'PENDING',
+  '加工中': 'PROCESSING',
+  '待取货': 'READY',
+  '已完成': 'READY'
+};
+function normProcStatus(s) {
+  if (!s) return '';
+  var t = String(s).trim();
+  return PROC_DIRTY_ALIAS[t] || t;
+}
 
 // 汇总加工进度：优先取后端 processingProgress / processingStatus，缺失时按订单状态兜底推算
 function buildProcInfo(order, status, inProc, afterProc) {
   var stageIndex = -1;
-  var procStatus = order.processingStatus || '';
+  var procStatus = normProcStatus(order.processingStatus || '');
   PROCESS_STAGES.forEach(function (s, i) {
     if (s.key === procStatus) stageIndex = i;
   });

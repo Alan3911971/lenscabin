@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>开单助手 · 店员端</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#1a1a1a;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:28px 20px;color:#e4e4e7}
+.badge{font-size:10px;padding:2px 6px;border-radius:4px;background:#3f3f46;color:#d4d4d8}
+.badge.new{background:#4f46e5;color:#fff}
+.badge.key{background:#b45309;color:#fff}
+.screen{width:375px;height:812px;background:#f2f2f7;border-radius:28px;overflow:hidden;position:relative;
+  box-shadow:0 12px 40px rgba(0,0,0,.5);border:8px solid #27272a}
+.status-bar{height:28px;background:#ededed;display:flex;align-items:center;justify-content:space-between;
+  padding:0 18px;font-size:11px;color:#09090b;font-weight:500}
+.navbar{height:46px;background:#ededed;border-bottom:1px solid #d6d6da;display:flex;align-items:center;padding:0 14px;gap:10px}
+.navbar .back{font-size:17px;color:#09090b;width:22px}
+.navbar .title{font-size:16px;font-weight:500;color:#09090b;flex:1;text-align:center;margin-right:22px}
+
+/* 对话区 */
+.scroll{}
+/* 屏1 面板展开时对话区上移，让面板完整可见 */
+.screen.open-panel .scroll{overflow-y:auto;padding:12px}
+.scroll::-webkit-scrollbar{display:none}
+.bubble-time{text-align:center;font-size:11px;color:#8e8e93;margin:2px 0 14px}
+
+.msg{display:flex;margin-bottom:14px}
+.msg.me{flex-direction:row-reverse}
+.avatar{width:34px;height:34px;border-radius:5px;flex-shrink:0;display:flex;align-items:center;
+  justify-content:center;font-size:11px;font-weight:500}
+.msg.bot .avatar{background:#5b5b60;color:#fff}
+.msg.me .avatar{background:#4f46e5;color:#fff}
+.bubble{max-width:258px;background:#fff;border-radius:6px;padding:9px 12px;font-size:15px;
+  color:#09090b;line-height:1.55}
+.msg.me .bubble{background:#95ec69}
+.bubble.wide{max-width:296px;padding:9px 9px 9px 11px}
+.bubble .img-ph{width:150px;height:110px;background:#e5e5ea;border-radius:4px;display:flex;
+  align-items:center;justify-content:center;font-size:11px;color:#8e8e93;flex-direction:column;gap:4px}
+.bubble .txt{font-size:11px;color:#8e8e93;margin-top:6px;padding:0 3px}
+.typing{display:flex;gap:4px;padding:11px 13px}
+.typing i{width:7px;height:7px;background:#c7c7cc;border-radius:50%;animation:tp 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}
+.typing i:nth-child(3){animation-delay:.4s}
+@keyframes tp{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-4px);opacity:1}}
+
+/* ===== 合并完整信息卡 ===== */
+.card{background:#fff;border-radius:8px;overflow:hidden}
+.card-h{padding:10px 12px;font-size:13px;font-weight:500;color:#09090b;
+  display:flex;align-items:center;gap:6px;border-bottom:1px solid #f1f1f3}
+.card-h .no{margin-left:auto;font-size:11px;color:#aeaeb2;font-weight:400}
+.sec{padding:9px 12px;border-bottom:1px solid #f5f5f7}
+.sec:last-of-type{border:0}
+.sec-t{font-size:11px;color:#8e8e93;margin-bottom:6px;display:flex;align-items:center;gap:5px}
+.sec-t .ic{font-size:12px}
+.kv{display:flex;justify-content:space-between;align-items:baseline;padding:3px 0;font-size:14px}
+.kv .k{color:#6b6b70;font-size:13px}
+.kv .v{color:#09090b;font-weight:500;text-align:right}
+.kv .v.miss{color:#dc2626;font-weight:400}
+.kv .v.big{font-size:19px;font-weight:600}
+.rx{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rx-box{background:#f8f8fa;border-radius:6px;padding:7px 9px}
+.rx-box .t{font-size:10px;color:#8e8e93;margin-bottom:3px}
+.rx-box .d{font-size:13px;color:#09090b;font-weight:500}
+.rx-box .u{font-size:10px;color:#aeaeb2;margin-top:2px}
+
+.warn{margin:0 12px 10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;
+  padding:9px 10px;font-size:12px;color:#9a3412;line-height:1.65}
+.warn b{display:block;margin-bottom:2px;font-size:12.5px}
+.ok-tip{margin:0 12px 10px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;
+  padding:8px 10px;font-size:11.5px;color:#166534;line-height:1.6}
+
+.foot{display:flex;border-top:1px solid #ececef}
+.foot > div{flex:1;height:42px;display:flex;align-items:center;justify-content:center;font-size:14px;cursor:pointer}
+.foot .fb{border-right:1px solid #ececef;color:#8e8e93}
+.foot .fq{color:#007aff;font-weight:500}
+.foot .fq.off{color:#aeaeb2}
+
+/* ===== 底部指令窗口：加大 ===== */
+/* ===== 底部 1:1 对齐微信 =====
+   微信真实结构：
+     行1  📷 🖼️ 👤 🕐 ......（右滑面板入口，从右往左滑出）
+     行2  [⌨️/🎤] [        输入框        ] [➤]
+   左下角只有一个按钮，在「键盘」与「语音」之间切换 */
+.input-bar{position:absolute;bottom:0;left:0;right:0;background:#f7f7f9;border-top:1px solid #dcdce0}
+
+/* 行2：模式键 + 输入框 + 加号（加号点开面板选相机/相册） */
+.input-row{display:flex;align-items:flex-end;gap:8px;padding:0 10px 10px}
+.plus-btn{width:34px;height:34px;flex-shrink:0;border-radius:5px;background:#fff;
+  font-size:23px;line-height:1;color:#181818;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;user-select:none;align-self:flex-end}
+.plus-btn.on{transform:rotate(45deg);transition:transform .18s}
+
+/* ➕ 展开的工具面板（微信同款：相机 / 相册 两宫格） */
+.plus-panel{display:none;position:absolute;left:0;right:0;bottom:100%;background:#f7f7f9;
+  border-top:1px solid #dcdce0;padding:14px 0 12px}
+.plus-panel.on{display:block}
+.pp-grid{display:flex;gap:26px;padding:0 20px}
+.pp-item{text-align:center;cursor:pointer;user-select:none}
+.pp-icon{width:58px;height:58px;border-radius:11px;background:#fff;display:flex;
+  align-items:center;justify-content:center;font-size:25px;margin-bottom:6px;
+  border:1px solid #ececef}
+.pp-item:active .pp-icon{background:#e9e9ec}
+.pp-label{font-size:12px;color:#57575c}
+.pp-close{position:absolute;top:10px;right:14px;font-size:17px;color:#8e8e93;cursor:pointer}
+.mode-btn{width:34px;height:34px;flex-shrink:0;border-radius:5px;background:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:19px;color:#181818;
+  cursor:pointer;user-select:none;align-self:flex-end;
+  /* 与 hold-layer 同为 input-row 的子级，必须保证它不被盖住 */
+  position:relative;z-index:5}
+.mode-btn.rec{background:#181818;color:#fff}
+.cmd-box{flex:1;min-width:0;background:#fff;border-radius:6px;padding:8px 10px;
+  min-height:36px;max-height:170px;overflow-y:auto;display:flex;align-items:center;
+  /* 关键（2026-10-17 修）：必须 position:relative。
+     hold-layer 是 position:absolute; inset:0，若 .cmd-box 不是定位祖先，
+     包含块会回退到 .input-bar/.screen，导致 hold-layer 盖住整条底部
+     —— 包括左侧 ⌨️ 按钮。语音态下点左下角点到的其实是 hold-layer，
+     toggleVoice 根本不执行 → 「切语音后切不回来」。 */
+  position:relative}
+/* 关键（2026-10-17 修）：textarea 用浏览器原生 field-sizing 自适应高度。
+   之前用 JS 读 scrollHeight 定死高度 —— 空 textarea 的 scrollHeight 只有 22px，
+   比 17px 字的行高还紧，光标几乎看不见，表现为「打不进字」。
+   field-sizing 是 Chrome 123+ 原生能力，与微信一致：随内容自动长高。 */
+.ta:where(:not(:placeholder-shown)){field-sizing:content}
+.cmd-box.tall{align-items:flex-start}
+.cmd-box .ph{color:#b2b2b7;font-size:17px;line-height:1.3}
+.cmd-box .txt{color:#09090b;font-size:17px;line-height:1.3;word-break:break-word}
+.ta{width:100%;border:0;outline:0;resize:none;font:inherit;font-size:17px;line-height:1.4;
+  color:#09090b;background:transparent;overflow-y:auto;min-height:24px;max-height:150px;
+  display:block;padding:0}
+.ta::placeholder{color:#b2b2b7}
+.caret{display:inline-block;width:2px;height:19px;background:#07c160;
+  vertical-align:-3px;margin-left:1px}
+.cmd-box::-webkit-scrollbar{width:0}
+.send-btn{width:34px;height:34px;flex-shrink:0;border-radius:5px;background:#07c160;color:#fff;
+  font-size:16px;display:none;align-items:center;justify-content:center}
+.send-btn.on{display:flex}
+.hint{font-size:10px;color:#aeaeb2;padding:0 12px 8px;line-height:1.5;text-align:center}
+.plus-panel{position:absolute}
+
+/* ===== 语音态：整个输入框变成「按住说话」长按钮 ===== */
+.cmd-box.voice{background:#fff;min-height:36px;padding:0;cursor:pointer;position:relative}
+.hold-layer{position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+  cursor:pointer;user-select:none;border-radius:6px;background:#fff;overflow:hidden;
+  z-index:2}
+/* 语音态按住说话：左右滑动可切回键盘 / 取消 */
+.hold-layer.swiping{background:#f2f2f7}
+.hold-layer .hold{transition:transform .12s ease;will-change:transform}
+.hold-layer .side-hint{position:absolute;font-size:12px;color:#8e8e93;opacity:0;
+  transition:opacity .15s;display:flex;align-items:center;gap:4px;white-space:nowrap}
+.side-hint.left{left:12px}
+.side-hint.right{right:12px}
+.hold-layer[data-dir="left"] .side-hint.left,
+.hold-layer[data-dir="right"] .side-hint.right{opacity:1}
+.hold-layer[data-dir="left"] .hold{transform:translateX(34px)}
+.hold-layer[data-dir="right"] .hold{transform:translateX(-34px)}
+/* 上滑取消（原有） */
+.hold-layer[data-dir="up"] .hold{transform:translateY(-26px)}
+.screen.voice-mode .hold-layer{display:flex}
+.screen.recording .hold-layer{background:#07c160}
+.screen.recording .hold .tip{color:#fff}
+.cmd-box.voice .hold{display:flex;align-items:center;gap:8px;font-size:16px;color:#181818}
+.cmd-box.voice .hold .mic{font-size:16px}
+.cmd-box.voice.rec{background:#07c160}
+.cmd-box.voice.rec .hold{color:#fff}
+.cmd-box.voice.rec .hold .tip{font-size:12px;opacity:.9}
+.hold-hint{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);
+  background:rgba(0,0,0,.78);color:#fff;font-size:12px;padding:6px 12px;border-radius:6px;
+  display:none;white-space:nowrap;z-index:9}
+.hold-hint.on{display:block}
+  background:#27272a;border-radius:8px;padding:12px}
+
+.rx-note{font-size:10.5px;color:#8e8e93;line-height:1.6;margin-top:7px;padding:6px 8px;background:rgba(0,0,0,.03);border-radius:6px}
+.rx-note code{background:rgba(0,0,0,.06);padding:1px 4px;border-radius:3px}
+
+/* ============ 从设计稿转为真实 App（全屏），视觉规则不改 ============ */
+html,body{height:100%;margin:0}
+body{background:#f2f2f7;color:#09090b;padding:0;overflow:hidden}
+.app{width:100%;height:100%;display:flex;flex-direction:column;position:relative;
+  background:#f2f2f7;overflow:hidden}
+.screen{width:100%;height:100%;background:#f2f2f7;border-radius:0;border:0;
+  box-shadow:none;display:flex;flex-direction:column;overflow:hidden;position:relative}
+/* 状态栏在真机由系统画，这里保留 9:41/电量占位以便一眼看出是设计稿迁移版 */
+.status-bar{flex:none}
+.navbar{flex:none}
+/* 对话区自适应填满（设计稿是写死 calc，这里改 flex，交互不变） */
+.scroll{flex:1;height:auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.screen.open-panel .scroll{flex:1;height:auto}
+/* 输入栏固定底部 */
+.input-bar{flex:none;position:relative;bottom:auto}
+/* toast 用 design 的样式 */
+.mini-toast{max-width:80%}
+/* 真实 App 视口比设计稿的 .phone(375px) 略宽，但 bubble max-width 仍是 258px，
+   长标识（left_sph/left_cyl/left_axis/left_pd 这类连写串）不换行会撑破卡片。
+   只补换行与溢出保护，不改任何字号/间距/配色。 */
+.rx-note{overflow-wrap:anywhere;word-break:break-word}
+.rx-note code{white-space:normal;word-break:break-all;overflow-wrap:anywhere}
+.card,.sec,.kv{overflow-wrap:anywhere;word-break:break-word}
+.rx-box .d{overflow-wrap:anywhere;word-break:break-word}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="screen">
+      <div class="status-bar"><span>9:41</span><span>●●● WiFi 100%</span></div>
+      <div class="navbar"><span class="back" onclick="goBack()">‹</span><span class="title">开单助手</span><span class="back" onclick="location.href='order.html'" title="切到手动开单">✎</span></div>
+      <div class="scroll">
+
+        <div class="bubble-time" data-f="time">今天 14:02</div>
+
+        <div class="msg bot">
+          <div class="avatar">AI</div>
+          <div class="bubble" data-f="welcome">发验光单照片，或者直接说要配什么。</div>
+        </div>
+
+        <div class="msg me">
+          <div class="avatar">我</div>
+          <div class="bubble">
+            <div class="img-ph" data-f="imgPh">📷<br>验光单.jpg</div>
+            <div class="txt" data-f="imgTxt">配镜：张伟，男，38 岁</div>
+          </div>
+        </div>
+
+        <div class="msg bot">
+          <div class="avatar">AI</div>
+          <div class="bubble" style="padding:8px 8px 8px 10px;">
+            <div class="card">
+              <div class="card-h">📋 开单信息（请确认）<span class="no" data-f="draftNo">草稿 #—</span></div>
+
+              <div class="sec">
+                <div class="sec-t"><span class="ic">👤</span>客户</div>
+                <div class="kv"><span class="k">姓名</span><span class="v" data-f="name">—</span></div>
+                <div class="kv"><span class="k">手机</span><span class="v miss" data-f="phone">未提供</span></div>
+              </div>
+
+              <div class="sec">
+                <div class="sec-t"><span class="ic">👓</span>验光处方</div>
+                <div class="rx">
+                  <div class="rx-box">
+                    <div class="t">右眼 OD</div>
+                    <div class="d" data-f="od">—</div>
+                    <div class="u">球镜 / 柱镜 / 轴位</div>
+                  </div>
+                  <div class="rx-box">
+                    <div class="t">左眼 OS</div>
+                    <div class="d" data-f="os">—</div>
+                    <div class="u">球镜 / 柱镜 / 轴位</div>
+                  </div>
+                </div>
+                <div class="kv" style="margin-top:7px;"><span class="k">瞳距 PD</span><span class="v" data-f="pd">—</span></div>
+                <div class="kv"><span class="k">近用 ADD</span><span class="v miss" data-f="add">未提供</span></div>
+                <div class="rx-note">📌 这 8 个值直接落到订单表的 <code>left_sph/left_cyl/left_axis/left_pd</code>
+                  + 右侧同名字段 —— <b>库里没有独立的处方表</b>，别去找。<br>
+                  <b>看不清就留空标"未提供"</b>，绝不用相邻数字推算。</div>
+              </div>
+
+              <div class="sec">
+                <div class="sec-t"><span class="ic">🕶</span>商品</div>
+                <div class="kv"><span class="k">镜架</span><span class="v miss" data-f="frame">未指定</span></div>
+                <div class="kv"><span class="k">镜片</span><span class="v miss" data-f="lens">未指定</span></div>
+                <div class="kv"><span class="k">加工费</span><span class="v" data-f="procFee">—</span></div>
+              </div>
+
+              <div class="sec">
+                <div class="kv"><span class="k">实收金额</span><span class="v miss" data-f="payAmt">未确认</span></div>
+              </div>
+
+              <div class="warn">
+                <b>还缺 4 项才能开单</b>
+                手机号 · 近用 ADD · 镜架 · 镜片 · 实收金额
+              </div>
+
+              <div class="foot">
+                <div class="fb" onclick="askFix()">改一下</div>
+                <div class="fq off" onclick="confirmDraft(this)">确认开单</div>
+              </div>
+            </div>
+            <div class="txt" data-f="tail">度数我按单子原文填的，没猜。缺的补上就能开。</div>
+          </div>
+        </div>
+
+      </div>
+      <div class="input-bar">
+        <div class="plus-panel">
+          <span class="pp-close" onclick="togglePlus(this.parentNode.querySelector('.plus-btn'))">✕</span>
+          <div class="pp-grid">
+            <div class="pp-item" onclick="pickCamera(event)">
+              <div class="pp-icon">📷</div><div class="pp-label">相机</div>
+            </div>
+            <div class="pp-item" onclick="pickAlbum(event)">
+              <div class="pp-icon">🖼️</div><div class="pp-label">相册</div>
+            </div>
+          </div>
+        </div>
+        <div class="input-row">
+          <div class="mode-btn" title="点此切换语音/键盘" onclick="toggleVoice(this)">⌨️</div>
+          <div class="cmd-box"><textarea id="ta1" class="ta" rows="1"
+             placeholder="说点什么…" oninput="syncRight(this)"></textarea>
+            <div class="hold-layer" onmousedown="holdStart(this,event)"
+                 ontouchstart="holdStart(this,event)"
+                 onmousemove="holdMove(event)"
+                 ontouchmove="holdMove(event)"
+                 onmouseup="holdEnd()" ontouchend="holdEnd()"
+                 onclick="event.stopPropagation()">
+              <div class="side-hint left">⌨️ 键盘</div>
+              <div class="side-hint right">✕ 取消</div>
+              <div class="hold"><span class="mic">🎤</span><span class="tip">按住 说话</span></div>
+            </div>
+          </div>
+          <div class="plus-btn" id="right1" onclick="onRight(this)">＋</div>
+          <div class="send-btn" id="send1" onclick="onSend(this)">➤</div>
+          <div class="hold-hint" id="hh1">松开发送，上滑取消</div>
+        </div>
+        <div class="hint" data-f="hint">可直接点输入框打字 · 右下随内容在 ＋ / ➤ 间切换</div>
+      </div>
+    </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+
+function togglePlus(btn){
+  var bar = btn.closest('.input-bar');
+  var p = bar.querySelector('.plus-panel');
+  var b = bar.querySelector('.plus-btn');
+  if(!p) return;
+  var open = !p.classList.contains('on');
+  p.classList.toggle('on', open);
+  if(b) b.classList.toggle('on', open);   /* 展开时 ➕ 旋转 45°，收起恢复 */
+}
+/* 能力探测：Chrome 123+ / Edge 123+ 支持 field-sizing。
+   用 CSS.supports 检测而非 UA 嗅探。 */
+var SUPPORTS_FIELD_SIZING = (function(){
+  try { return CSS && CSS.supports && CSS.supports('field-sizing','content'); }
+  catch(e){ return false; }
+})();
+
+function syncRight(ta){
+  var row = ta.closest('.input-row');
+  var plus = row.querySelector('.plus-btn');
+  var send = row.querySelector('.send-btn');
+  var has = ta.value.trim().length > 0;
+  /* 高度交给 CSS 的 field-sizing（.ta:where(:not(:placeholder-shown))）。
+     这里只做两件事：① 兜底不支持 field-sizing 的浏览器 ② 切换对齐方式。
+     不要再用 scrollHeight 定死空输入框的高度——空 textarea 的 scrollHeight
+     约 22px，会把框压到装不下 17px 字，光标看不见，表现为「打不进字」。 */
+  if (!SUPPORTS_FIELD_SIZING) {
+    ta.style.height = 'auto';
+    var need = Math.max(ta.scrollHeight, 24);
+    ta.style.height = Math.min(need, 150) + 'px';
+  }
+  var box = ta.closest('.cmd-box');
+  box.classList.toggle('tall', has);
+  if (has) {
+    if (plus) { plus.style.display='none'; }
+    if (send) { send.style.display='flex'; }
+  } else {
+    if (plus) { plus.style.display='flex'; }
+    if (send) { send.style.display='none'; }
+  }
+}
+/* 右侧按钮：➕ 与 ➤ 双向切换
+   · 无字 → 显示 ➕，点它开「相机/相册」面板
+   · 有字 → 显示 ➤，点它发送
+   · 有字时也能主动切回 ➕（清空 + 开面板），不会单向锁死 */
+function onRight(btn){
+  var row = btn.closest('.input-row');
+  var ta   = row.querySelector('.ta');
+  var plus = row.querySelector('.plus-btn');
+  var send = row.querySelector('.send-btn');
+  var isSend = send && getComputedStyle(send).display !== 'none';
+
+  if (isSend) {
+    /* 当前是发送态：点了就发 */
+    console.log('发送: ' + (ta ? ta.value : ''));
+    return;
+  }
+  /* 当前是加号态：有字就清空回加号并开面板，无字直接开面板 */
+  if (ta && ta.value.trim()) {
+    ta.value = '';
+    syncRight(ta);            /* 先按内容重算，ta 空了 ➕ 会回来 */
+    var p = row.querySelector('.plus-btn') || plus;
+    if (p) togglePlus(p);
+    showToastIn(row.closest('.screen'), '已清空，可重新拍照/相册');
+  } else {
+    togglePlus(btn);
+  }
+}
+
+/* ➤ 也接管点击：发完自动清空并回到 ➕，可继续下一条 */
+function onSend(btn){
+  var row = btn.closest('.input-row');
+  var ta   = row.querySelector('.ta');
+  console.log('发送: ' + (ta ? ta.value : ''));
+  if (ta) { ta.value = ''; syncRight(ta); }
+}
+/* 初始化：按各屏输入框已有内容决定右下显示 ➕ 还是 ➤ */
+window.addEventListener('load', function(){
+  document.querySelectorAll('.ta').forEach(function(ta){ syncRight(ta); });
+});
+
+/* 键盘 / 语音切换
+   关键：语音态不销毁 textarea —— 只是把它藏起来再叠一层「按住说话」按钮，
+   否则切回键盘时 textarea 已被 innerHTML 覆盖、找不回来（实测踩过）。 */
+function toggleVoice(btn){
+  var sc = btn.closest('.screen');
+  var row = sc.querySelector('.input-row');
+  var ta   = sc.querySelector('.ta');
+  var box  = sc.querySelector('.cmd-box');
+  var hold = sc.querySelector('.hold-layer');
+  var plus = sc.querySelector('.plus-btn');
+  var send = sc.querySelector('.send-btn');
+  var on = !row.classList.contains('voice-mode');
+
+  row.classList.toggle('voice-mode', on);
+  sc.classList.toggle('voice-mode', on);   /* CSS 挂在 .screen 上 */
+  btn.textContent = on ? '⌨️' : '⌨️';   /* 语音态下仍显 ⌨️：明示可点回输入 */
+  btn.classList.toggle('rec', on);
+  btn.title = on ? '点此切回输入' : '点此切换语音';
+
+  if (on) {
+    /* 语音态：文本框隐藏，露出「按住说话」层；➤ 隐藏，➕ 保留 */
+    if (hold) hold.style.display = 'flex';
+    if (ta) ta.style.visibility = 'hidden';
+    if (plus) plus.style.display = 'flex';
+    if (send) send.style.display = 'none';
+    /* 退出台标可能残留的 recording */
+    sc.classList.remove('recording');
+    var hintEl = sc.querySelector('.hold-hint');
+    if (hintEl) hintEl.classList.remove('on');
+    if (HOLD.active) { HOLD.active = false; HOLD.dir = null; HOLD.el = null; HOLD.sc = null; }
+  } else {
+    /* 键盘态：恢复文本框，并强制重算右下按钮状态。
+       必须调 syncRight —— 语音态下 ➤/➕ 是被 toggleVoice 直接改样式管的，
+       若不在切回时重算，会留下语音态的显示结果（实测：输入框里明明有字，
+       右下却还是 ➕，点了没反应）。这是「切语音→不操作→切回」的必测路径。 */
+    if (hold) hold.style.display = 'none';
+    if (ta) {
+      ta.style.visibility = 'visible';
+      syncRight(ta);
+    } else {
+      /* 极端兜底：textarea 不在时也要把两个按钮归位，不能留残态 */
+      if (plus) plus.style.display = 'flex';
+      if (send) send.style.display = 'none';
+    }
+  }
+}
+
+/* ================================================================
+ * 按住说话 · 手势
+ * ----------------------------------------------------------------
+ *   按住不放   → 录音中（绿），上浮提示「松开发送 · 上滑取消」
+ *   左滑  → 提示「⌨️ 键盘」，松手切回键盘态
+ *   右滑  → 提示「✕ 取消」，松手丢弃本次录音
+ *   上滑  → 提示取消，松手丢弃
+ * ================================================================ */
+var HOLD = { active:false, dir:null, x0:0, y0:0, sc:null, el:null };
+
+function holdStart(el, e){
+  var sc = el.closest('.screen');
+  var pt = e.touches ? e.touches[0] : e;
+  HOLD.active = true; HOLD.dir = null;
+  HOLD.x0 = pt.clientX; HOLD.y0 = pt.clientY;
+  HOLD.sc = sc; HOLD.el = el;
+  sc.classList.add('recording');
+  el.removeAttribute('data-dir');
+  el.classList.add('swiping');
+  var tip = el.querySelector('.tip'); if (tip) tip.textContent = '松开 发送 · 上滑 取消';
+  var hint = sc.querySelector('.hold-hint'); if (hint) hint.classList.add('on');
+  if (e.cancelable) e.preventDefault();
+}
+
+function holdMove(e){
+  if (!HOLD.active) return;
+  var pt = e.touches ? e.touches[0] : e;
+  var dx = pt.clientX - HOLD.x0;
+  var dy = pt.clientY - HOLD.y0;
+  /* 横向优先判定；横向位移大于纵向才算左右滑 */
+  var dir = null;
+  if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
+    dir = dx < 0 ? 'left' : 'right';
+  } else if (dy < -14) {
+    dir = 'up';
+  }
+  if (dir !== HOLD.dir) {
+    HOLD.dir = dir;
+    if (dir) HOLD.el.setAttribute('data-dir', dir);
+    else HOLD.el.removeAttribute('data-dir');
+    var tip = HOLD.el.querySelector('.tip');
+    if (tip) tip.textContent = dir === 'up' ? '松开 取消' : '松开 发送 · 上滑取消';
+  }
+  if (e.cancelable) e.preventDefault();
+}
+
+function holdEnd(){
+  if (!HOLD.active) return;
+  var sc = HOLD.sc, el = HOLD.el, dir = HOLD.dir;
+  HOLD.active = false; HOLD.dir = null;
+  sc.classList.remove('recording');
+  el.classList.remove('swiping');
+  el.removeAttribute('data-dir');
+  var hint = sc.querySelector('.hold-hint'); if (hint) hint.classList.remove('on');
+  var tip = el.querySelector('.tip'); if (tip) tip.textContent = '按住 说话';
+
+  if (dir === 'left') {
+    /* 左滑松手 → 切回键盘态 */
+    var btn = sc.querySelector('.mode-btn');
+    if (btn) toggleVoice(btn);
+  } else if (dir === 'right' || dir === 'up') {
+    /* 右滑/上滑 → 取消本次 */
+    showToastIn(sc, '已取消');
+  }
+}
+
+/* 演示用：不接真手势时也能点出效果 */
+function toggleRecord(el){
+  var sc = el.closest('.screen');
+  if (sc.classList.contains('recording')) { holdEnd(); return; }
+  holdStart(el, {clientX:0, clientY:0, preventDefault:function(){}});
+}
+
+function showToastIn(sc, msg){
+  var t = sc.querySelector('.mini-toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.className = 'mini-toast';
+    t.style.cssText = 'position:absolute;left:50%;top:44%;transform:translateX(-50%);'
+      + 'background:rgba(0,0,0,.8);color:#fff;font-size:13px;padding:9px 16px;'
+      + 'border-radius:8px;z-index:20;display:none';
+    sc.appendChild(t);
+  }
+  t.textContent = msg; t.style.display = 'block';
+  setTimeout(function(){ t.style.display = 'none'; }, 1400);
+}
+
+/* 语音能力检测：浏览器不支持 / 未授权时，不能把用户困在语音态 */
+var VOICE_OK = {
+  web: (typeof window !== 'undefined') &&
+       ((window.SpeechRecognition || window.webkitSpeechRecognition) ? true : false),
+  media: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+};
+function voiceSupported(){ return VOICE_OK.web && VOICE_OK.media; }
+
+function enterVoice(){
+  if (!voiceSupported()) {
+    /* 不支持语音 → 明确告知并留在键盘态，不做「假切换」 */
+    var sc = document.querySelectorAll('.screen')[0];
+    showToastIn(sc, '当前设备不支持语音，请用键盘输入');
+    return false;
+  }
+  return true;
+}
+
+function pickCamera(){ console.log('调相机'); }
+function pickAlbum(){ console.log('调相册'); }
+
+</script>
+<script>
+
+/* ======================================================================
+ * 以下为数据层（新增）。设计稿的全部交互函数在上方，一行未改。
+ * 数据来源：AppApi（app.js）。NULL 一律显「—」/「未提供」，不用 0 冒充。
+ * ====================================================================== */
+(function () {
+  'use strict';
+  var F = AppFmt;
+
+  if (!AppToken.get()) { location.href = 'login.html'; return; }
+
+  var DRAFT_ID = null;
+  var $ = function (k) { return document.querySelector('[data-f="' + k + '"]'); };
+
+  function setF(k, v, isMiss) {
+    var el = $(k); if (!el) return;
+    el.textContent = v;
+    if (isMiss) el.classList.add('miss'); else el.classList.remove('miss');
+  }
+
+  /* 处方 8 个字段：缺就是 null，前端显「未提供」，绝不推算 */
+  function rxText(sph, cyl, axis) {
+    if (sph === null || sph === undefined) return null;
+    var parts = [sph];
+    if (cyl !== null && cyl !== undefined) parts.push(cyl);
+    if (axis !== null && axis !== undefined && Number(axis) > 0) parts.push(axis);
+    return parts.join(' / ');
+  }
+
+  function paintDraft(d) {
+    DRAFT_ID = d.id;
+    setF('draftNo', '草稿 #' + F.dash(d.id));
+    setF('name', F.dash(d.consumerName), !d.consumerName);
+    setF('phone', d.consumerPhone ? F.phone(d.consumerPhone) : '未提供', !d.consumerPhone);
+
+    var rx = d.prescription || {};
+    var od = rxText(rx.rightSph, rx.rightCyl, rx.rightAxis);
+    var os = rxText(rx.leftSph, rx.leftCyl, rx.leftAxis);
+    setF('od', od || '未提供', !od);
+    setF('os', os || '未提供', !os);
+    var pd = rx.leftPd || rx.rightPd;
+    setF('pd', pd ? (pd + ' mm') : '未提供', !pd);
+    setF('add', '未提供', true);   /* ADD 无对应列，库里不存在，恒标未提供 */
+
+    setF('frame', d.frameName || '未指定', !d.frameName);
+    setF('lens', d.lensName || '未指定', !d.lensName);
+    var pf = d.processingFee;
+    setF('procFee', pf === null || pf === undefined ? '—' : F.money(pf), pf === null);
+    var pa = d.actualPayAmount;
+    setF('payAmt', pa === null || pa === undefined ? '未确认' : F.money(pa), pa === null);
+
+    /* 缺项清单：只列真的缺，不写死个数（设计稿写死"还缺4项"是编的） */
+    var miss = [];
+    if (!d.consumerName) miss.push('姓名');
+    if (!d.consumerPhone) miss.push('手机号');
+    if (!od || !os) miss.push('处方');
+    if (!d.frameName) miss.push('镜架');
+    if (!d.lensName) miss.push('镜片');
+    if (pa === null || pa === undefined) miss.push('实收金额');
+    var w = document.querySelector('.warn');
+    if (w) {
+      if (miss.length) {
+        w.style.display = '';
+        w.innerHTML = '<b>还缺 ' + miss.length + ' 项才能开单</b>' + F.esc(miss.join(' · '));
+      } else {
+        w.style.display = '';
+        w.innerHTML = '<b>信息齐了</b>确认无误就可以开单';
+      }
+    }
+    var q = document.querySelector('.fq');
+    if (q) {
+      if (miss.length) { q.classList.add('off'); }
+      else { q.classList.remove('off'); q.textContent = '确认开单'; }
+    }
+  }
+
+  /* ---- 载入最近一屏草稿（无草稿则保持设计稿的初始态）---- */
+  AppApi.aiDrafts().then(function (r) {
+    if (r && r.success && r.list && r.list.length) {
+      paintDraft(r.list[0]);
+    } else {
+      setF('time', '还没有草稿');
+      var b = document.querySelector('[data-f="welcome"]');
+      if (b) b.textContent = '发验光单照片，或者直接说要配什么。我识别后会给你一张完整信息卡。';
+    }
+  }).catch(function () {
+    var b = document.querySelector('[data-f="welcome"]');
+    if (b) b.textContent = '草稿加载失败，请下拉重试或直接发送照片。';
+  });
+
+  /* ---- 改一下：只提示改哪个字段（不猜用户想改什么）---- */
+  function askFix() {
+    var sc = document.querySelector('.screen');
+    var m = [];
+    var d = DRAFT_ID;
+    if (!d) { showToastIn(sc, '还没有草稿可改'); return; }
+    showToastIn(sc, '直接说「手机号是138…」或「镜架要XX」，我改完再出一张卡');
+  }
+
+  /* ---- 确认开单：走真实接口，失败不跳 ---- */
+  function confirmDraft(el) {
+    if (el.classList.contains('off')) {
+      var sc0 = document.querySelector('.screen');
+      showToastIn(sc0, '信息不全，改一下缺的再确认');
+      return;
+    }
+    if (!DRAFT_ID) { showToastIn(document.querySelector('.screen'), '没有可确认的草稿'); return; }
+    el.textContent = '提交中…';
+    AppApi.aiConfirm(DRAFT_ID).then(function (r) {
+      if (r && r.success) {
+        el.classList.remove('off');
+        el.textContent = '已确认';
+        showToastIn(document.querySelector('.screen'),
+          '已生成待支付订单 ' + (r.orderNo || '') + '，去「待办」收款');
+        setTimeout(function(){ location.href = 'todo.html'; }, 1600);
+      } else {
+        el.classList.add('off');
+        el.textContent = '确认开单';
+        showToastIn(document.querySelector('.screen'), (r && r.message) || '确认失败');
+      }
+    });
+  }
+
+  /* ---- 相机 / 相册：接真实 file input，识别走接口 ---- */
+  function bindFile(kind) {
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    if (kind === 'camera') inp.capture = 'environment';
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0];
+      document.body.removeChild(inp);
+      if (!f) return;
+      var sc = document.querySelector('.screen');
+      // 设计稿的「我方图片气泡」照旧复用，只是文案换成真实文件名
+      var ph = document.querySelector('[data-f="imgPh"]');
+      var tx = document.querySelector('[data-f="imgTxt"]');
+      if (ph) ph.innerHTML = '📷<br>' + F.esc(f.name.length > 14 ? f.name.slice(0, 12) + '…' : f.name);
+      if (tx) tx.textContent = '正在识别…';
+      var row = sc.querySelector('.input-row');
+      var p = row.querySelector('.plus-btn');
+      if (p) togglePlus(p);           /* 选完图自动收起面板，保持设计稿行为 */
+      AppApi.aiRecognize(f).then(function (r) {
+        if (r && r.success) {
+          if (tx) tx.textContent = r.summary || ('已识别 ' + f.name);
+          paintDraft(r.draft || {});
+        } else {
+          if (tx) tx.textContent = (r && r.message) || '识别失败，请手动输入';
+          showToastIn(sc, (r && r.message) || '识别失败');
+        }
+      }).catch(function () {
+        if (tx) tx.textContent = '识别接口异常，请重试或手动输入';
+      });
+    });
+    inp.click();
+  }
+  function pickCamera(e){ if (e) e.stopPropagation(); bindFile('camera'); }
+  function pickAlbum(e){ if (e) e.stopPropagation(); bindFile('album'); }
+})();
+
+/* 发送：设计稿只 console.log，这里接真实发送（保留函数名与签名） */
+var _origOnSend = onSend;
+function onSend(btn){
+  var row = btn.closest('.input-row');
+  var ta = row.querySelector('.ta');
+  var text = ta ? ta.value.trim() : '';
+  if (!text) return;
+  if (ta) { ta.value = ''; syncRight(ta); }
+  var sc = btn.closest('.screen');
+  showToastIn(sc, '已发送：' + (text.length > 12 ? text.slice(0, 12) + '…' : text));
+  if (window.AppApi && AppApi.aiSendText) {
+    AppApi.aiSendText(text).then(function (r) {
+      if (r && r.success && r.draft) paintDraftSafe(r.draft);
+    });
+  }
+}
+function paintDraftSafe(d){ try { (window.__paintDraft||function(){})(d); } catch(e){} }
+
+</script>
+</body>
+</html>

@@ -100,8 +100,12 @@ Content-Type: application/json
 ### 查看试戴列表
 
 ```bash
-GET /admin/store/guide-order/from-tryon/{tryonRecordId}
+GET /merchant/guide-orders/from-tryon/{tryonRecordId}
 ```
+
+> 2026-10-18 更正：本指南原写的是 `/admin/store/guide-order/from-tryon/{id}`，
+> 但该地址在代码里**从未存在**（`AiOrderService.startFromTryon()` 写好了却没有调用方）。
+> 门店店员日常用的是 mod-merchant(:8090)，实际路径已补在上述地址。
 
 导购在工作台看到:
 - 试戴记录(顾客信息 + 款式)

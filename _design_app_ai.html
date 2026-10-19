@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>LensCabin 店员端 App · AI 帮开单</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#1a1a1a;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:28px 20px;color:#e4e4e7}
+.page-head{text-align:center;margin-bottom:22px}
+.page-head h1{font-size:16px;font-weight:500;color:#fafafa;margin-bottom:5px}
+.page-head p{font-size:12px;color:#71717a}
+.phones{display:flex;gap:26px;justify-content:center;flex-wrap:wrap;align-items:flex-start}
+.phone{width:375px}
+.phone-label{font-size:12px;color:#a1a1aa;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.phone-label b{color:#fafafa;font-weight:500}
+.badge{font-size:10px;padding:2px 6px;border-radius:4px;background:#3f3f46;color:#d4d4d8}
+.badge.new{background:#4f46e5;color:#fff}
+.screen{width:375px;height:760px;background:#f8fafc;border-radius:28px;overflow:hidden;position:relative;
+  box-shadow:0 12px 40px rgba(0,0,0,.5);border:8px solid #27272a}
+.status-bar{height:30px;background:#fff;display:flex;align-items:center;justify-content:space-between;
+  padding:0 18px;font-size:11px;color:#09090b;font-weight:500}
+.navbar{height:48px;background:#fff;border-bottom:1px solid #e4e4e7;display:flex;align-items:center;padding:0 14px;gap:10px}
+.navbar .back{font-size:17px;color:#09090b;width:22px}
+.navbar .title{font-size:16px;font-weight:500;color:#09090b;flex:1}
+.navbar .icon{font-size:15px;color:#71717a}
+.scroll{height:634px;overflow-y:auto;padding:14px}
+.scroll::-webkit-scrollbar{display:none}
+
+/* 三个输入方式 tab */
+.modes{display:flex;gap:8px;margin-bottom:12px}
+.mode{flex:1;background:#fff;border:1px solid #e4e4e7;border-radius:10px;padding:10px 6px;text-align:center}
+.mode.on{background:#eef2ff;border-color:#4f46e5}
+.mode .ico{font-size:18px;margin-bottom:3px}
+.mode .nm{font-size:11px;color:#52525b}
+.mode.on .nm{color:#4f46e5;font-weight:500}
+
+/* 拍照区 */
+.capture{background:#fff;border:2px dashed #c7d2fe;border-radius:12px;padding:24px;text-align:center;margin-bottom:12px}
+.capture .big{font-size:30px;margin-bottom:6px}
+.capture .t1{font-size:13px;color:#4f46e5;font-weight:500;margin-bottom:3px}
+.capture .t2{font-size:11px;color:#a1a1aa;line-height:1.6}
+.shot-preview{margin-top:12px;position:relative}
+.shot-preview .ph{width:100%;height:150px;background:#f1f5f9;border-radius:10px;display:flex;
+  align-items:center;justify-content:center;font-size:11px;color:#94a3b8}
+.shot-preview .del{position:absolute;top:8px;right:8px;width:24px;height:24px;background:rgba(0,0,0,.55);
+  color:#fff;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:13px}
+
+/* 识别中 */
+.ocr{margin-top:12px;background:#fff;border-radius:10px;padding:12px;border:1px solid #e4e4e7}
+.ocr-head{font-size:11px;color:#71717a;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.spinner{width:12px;height:12px;border:2px solid #e5e7eb;border-top-color:#4f46e5;border-radius:50%;
+  animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.ocr-row{display:flex;justify-content:space-between;padding:5px 0;font-size:12px;border-bottom:1px dashed #f1f1f3}
+.ocr-row:last-child{border:0}
+.ocr-row span{color:#71717a}
+.ocr-row b{color:#09090b;font-weight:500}
+.ocr-row.warn b{color:#b45309}
+.ocr-note{margin-top:8px;font-size:11px;color:#b45309;background:#fffbeb;padding:7px 9px;border-radius:6px;line-height:1.6}
+
+/* 底部输入栏 */
+.input-bar{position:absolute;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e4e4e7;padding:10px 12px 14px}
+.input-row{display:flex;gap:8px;align-items:flex-end}
+.input-box{flex:1;min-height:40px;background:#f8fafc;border:1px solid #e4e4e7;border-radius:10px;
+  padding:10px 12px;font-size:13px;color:#a1a1aa;display:flex;align-items:center}
+.icon-btn{width:40px;height:40px;border-radius:10px;background:#f4f4f5;display:flex;
+  align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
+.icon-btn.send{background:#4f46e5;color:#fff}
+
+/* 草稿确认卡 */
+.draft{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;border:1px solid #fde68a;background:#fffbeb}
+.draft-h{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#92400e;margin-bottom:10px}
+.draft-row{display:flex;justify-content:space-between;padding:6px 0;font-size:12px;color:#78350f;
+  border-bottom:1px dashed #fde68a}
+.draft-row:last-of-type{border:0}
+.draft-row span{color:#a16207}
+.draft-row b{color:#78350f;font-weight:500}
+.draft-miss{margin-top:9px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;
+  font-size:11px;color:#991b1b;line-height:1.6}
+.draft-miss b{display:block;margin-bottom:3px;font-size:12px}
+.draft-btns{display:flex;gap:8px;margin-top:12px}
+.draft-btns .b1{flex:1;height:38px;border-radius:8px;background:#fff;border:1px solid #d4d4d8;
+  font-size:13px;color:#52525b;display:flex;align-items:center;justify-content:center}
+.draft-btns .b2{flex:1.4;height:38px;border-radius:8px;background:#4f46e5;color:#fff;font-size:13px;
+  display:flex;align-items:center;justify-content:center;gap:5px;font-weight:500}
+
+/* 付款码 */
+.pay{background:#fff;border-radius:12px;padding:20px;text-align:center;border:1px solid #e4e4e7}
+.pay-qr{width:190px;height:190px;margin:0 auto 14px;background:#fff;border:1px solid #e4e4e7;
+  border-radius:10px;display:flex;align-items:center;justify-content:center}
+.pay-amt{font-size:28px;font-weight:600;color:#09090b;margin-bottom:4px}
+.pay-lbl{font-size:12px;color:#71717a;margin-bottom:14px}
+.pay-tips{font-size:11px;color:#a1a1aa;line-height:1.8;background:#f8fafc;border-radius:8px;padding:10px;text-align:left}
+.steps{display:flex;gap:6px;margin-bottom:12px}
+.step{flex:1;text-align:center;font-size:10px;color:#a1a1aa}
+.step .n{width:20px;height:20px;border-radius:10px;background:#e4e4e7;color:#71717a;margin:0 auto 4px;
+  display:flex;align-items:center;justify-content:center;font-size:10px}
+.step.done .n{background:#16a34a;color:#fff}
+.step.done{color:#16a34a}
+.step.on .n{background:#4f46e5;color:#fff}
+.step.on{color:#4f46e5;font-weight:500}
+
+.note{width:375px;margin-top:12px;font-size:11px;color:#a1a1aa;line-height:1.7;
+  background:#27272a;border-radius:8px;padding:12px}
+.note b{color:#d4d4d8}
+.note .k{color:#f59e0b}
+</style>
+</head>
+<body>
+
+<div class="page-head">
+  <h1>LensCabin 店员端 App · AI 帮开单流程</h1>
+  <p>屏 2 拍照识别 → 屏 3 草稿确认 → 屏 4 付款码 · 演示数据</p>
+</div>
+
+<div class="phones">
+
+  <!-- ========== 屏 2：拍照识别 ========== -->
+  <div class="phone">
+    <div class="phone-label"><b>屏 2</b> AI 帮开单 · 拍照识别 <span class="badge new">新增</span></div>
+    <div class="screen">
+      <div class="status-bar"><span>9:41</span><span>●●● WiFi 100%</span></div>
+      <div class="navbar">
+        <span class="back">‹</span>
+        <span class="title">AI 帮开单</span>
+        <span class="icon">?</span>
+      </div>
+      <div class="scroll">
+
+        <div class="modes">
+          <div class="mode on"><div class="ico">📷</div><div class="nm">拍验光单</div></div>
+          <div class="mode"><div class="ico">🎤</div><div class="nm">语音口述</div></div>
+          <div class="mode"><div class="ico">⌨️</div><div class="nm">文字录入</div></div>
+        </div>
+
+        <div class="capture">
+          <div class="big">📷</div>
+          <div class="t1">拍摄验光单</div>
+          <div class="t2">对准单据拍清楚，AI 自动识别度数<br>识别结果需你核对后才会开单</div>
+          <div class="shot-preview">
+            <div class="ph">已选照片 · 验光单.jpg</div>
+            <div class="del">✕</div>
+          </div>
+        </div>
+
+        <div class="ocr">
+          <div class="ocr-head"><span class="spinner"></span>正在识别…</div>
+          <div class="ocr-row"><span>左眼球镜</span><b>-2.75</b></div>
+          <div class="ocr-row"><span>左眼柱镜</span><b>-0.50</b></div>
+          <div class="ocr-row"><span>左眼轴位</span><b>180</b></div>
+          <div class="ocr-row"><span>右眼球镜</span><b>-3.00</b></div>
+          <div class="ocr-row warn"><span>右眼轴位</span><b>未识别</b></div>
+          <div class="ocr-row"><span>瞳距 PD</span><b>62</b></div>
+          <div class="ocr-note">
+            右眼轴位被反光挡住，未读出。请手动补填，或重拍一张。<br>
+            <b>其余度数已按验光单原文填入，未做任何推测。</b>
+          </div>
+        </div>
+
+      </div>
+      <div class="input-bar">
+        <div class="input-row">
+          <div class="icon-btn">📷</div>
+          <div class="input-box">补充说明，例如：镜架钛合金方框，实收 918</div>
+          <div class="icon-btn send">↑</div>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <b>设计要点</b><br>
+      · 三种录入方式<span class="k">并列</span>，不藏入口：拍照 / 语音 / 文字，店员按当下情况选<br>
+      · 识别结果逐项列出，<span class="k">读不出就明说读不出</span>，绝不用"常见值"填补<br>
+      · 黄色提示条写清「哪些没读出来」+「已填的没做推测」，让店员知道该盯哪里
+    </div>
+  </div>
+
+  <!-- ========== 屏 3：草稿确认 ========== -->
+  <div class="phone">
+    <div class="phone-label"><b>屏 3</b> 草稿确认 · 核对后开单 <span class="badge">关键屏</span></div>
+    <div class="screen">
+      <div class="status-bar"><span>9:41</span><span>●●● WiFi 100%</span></div>
+      <div class="navbar">
+        <span class="back">‹</span>
+        <span class="title">确认草稿</span>
+        <span class="icon">✕</span>
+      </div>
+      <div class="scroll">
+
+        <div class="steps">
+          <div class="step done"><div class="n">✓</div>识别</div>
+          <div class="step on"><div class="n">2</div>确认</div>
+          <div class="step"><div class="n">3</div>收款</div>
+        </div>
+
+        <div class="draft">
+          <div class="draft-h">📋 预开单草稿 <span style="margin-left:auto;font-weight:400;font-size:11px;">草稿号 #128</span></div>
+          <div class="draft-row"><span>客户</span><b>张伟13812345678</b></div>
+          <div class="draft-row"><span>左眼</span><b>-2.75 / 散光 -0.50 / 轴位 180</b></div>
+          <div class="draft-row"><span>右眼</span><b>-3.00 / 散光 -0.75 / 轴位 <span style="color:#dc2626;">待补填</span></b></div>
+          <div class="draft-row"><span>瞳距</span><b>62</b></div>
+          <div class="draft-row"><span>镜架</span><b>钛合金方框 · 黑色</b></div>
+          <div class="draft-row"><span>镜片</span><b>1.67 非球面 绿膜</b></div>
+          <div class="draft-row"><span>加工费</span><b>¥0</b></div>
+          <div class="draft-row"><span>实收金额</span><b style="font-size:14px;">¥918</b></div>
+          <div class="draft-miss">
+            <b>⚠ 还缺 1 项必填</b>
+            右眼轴位未识别（照片反光）。请补填后再开单。
+          </div>
+          <div class="draft-btns">
+            <div class="b1">← 去补填</div>
+            <div class="b2" style="opacity:.45;">确认并生成付款码</div>
+          </div>
+        </div>
+
+        <div class="card" style="background:#f8fafc;">
+          <div class="card-title"><span class="dot" style="background:#a1a1aa;"></span>你还可以说</div>
+          <div style="font-size:12px;color:#71717a;line-height:2;">
+            · "镜片换成 1.74的，多80元"<br>
+            · "这个客户是老客户，走批发价"<br>
+            · "镜架要深棕色的"
+          </div>
+        </div>
+
+      </div>
+      <div class="input-bar">
+        <div class="input-row">
+          <div class="icon-btn">🎤</div>
+          <div class="input-box">继续补充要求…</div>
+          <div class="icon-btn send">↑</div>
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <b>设计要点</b><br>
+      · 必填项没齐时，<span class="k">确认按钮置灰</span>并写清缺什么 —— 不让店员稀里糊涂提交<br>
+      · 「去补填」保留在草稿卡上，不跳走，对话上下文不丢<br>
+      · 底部继续能说话：改镜片、改价格都能接着调，不用重新识别
+    </div>
+  </div>
+
+  <!-- ========== 屏 4：付款码 ========== -->
+  <div class="phone">
+    <div class="phone-label"><b>屏 4</b> 确认完成 · 收款码 <span class="badge new">新增</span></div>
+    <div class="screen">
+      <div class="status-bar"><span>9:41</span><span>●●● WiFi 100%</span></div>
+      <div class="navbar">
+        <span class="back">‹</span>
+        <span class="title">收款</span>
+        <span class="icon"></span>
+      </div>
+      <div class="scroll">
+
+        <div class="steps">
+          <div class="step done"><div class="n">✓</div>识别</div>
+          <div class="step done"><div class="n">✓</div>确认</div>
+          <div class="step on"><div class="n">3</div>收款</div>
+        </div>
+
+        <div class="pay">
+          <div class="pay-amt">¥918.00</div>
+          <div class="pay-lbl">订单号 LC20261017123456 · 张伟</div>
+          <div class="pay-qr">
+            <div style="text-align:center;">
+              <div style="width:150px;height:150px;background:repeating-conic-gradient(#09090b 0% 25%,#fff 0% 50%);background-size:16px 16px;border:6px solid #fff;outline:2px solid #09090b;"></div>
+              <div style="font-size:10px;color:#a1a1aa;margin-top:8px;">微信收款码</div>
+            </div>
+          </div>
+          <div class="pay-tips">
+            <b style="color:#52525b;">收款步骤</b><br>
+            ① 顾客微信扫上方二维码<br>
+            ② 输入付款金额 918 元<br>
+            ③ 付款成功后本页自动更新为「已收款」<br>
+            <span style="color:#b45309;">收款状态以微信回调为准，本页仅作展示</span>
+          </div>
+        </div>
+
+        <div class="draft-btns" style="margin-top:14px;">
+          <div class="b1">再开一单</div>
+          <div class="b2" style="background:#09090b;">查看订单</div>
+        </div>
+
+      </div>
+    </div>
+    <div class="note">
+      <b>设计要点</b><br>
+      · 收款金额<span class="k">大字号居中</span>，顾客站对面一眼能看清<br>
+      · 明写「收款状态以微信回调为准，本页仅作展示」—— 避免页面显示与实际到账不一致<br>
+      · 后端 `/merchant/api/ai-pay/native` + 回调<b>已就绪</b>，这屏是纯前端
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

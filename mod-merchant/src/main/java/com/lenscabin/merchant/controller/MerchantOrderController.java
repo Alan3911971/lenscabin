@@ -232,6 +232,9 @@ public class MerchantOrderController {
                 case "ONLINE" -> "线上用户下单";
                 case "GUIDE" -> "导购开单(页面手动)";
                 case "AGENT" -> "Agent语音对话开单";
+                // 试戴转化：AI 开单带 tryonRecordId 时落这个值。
+                // 不加这条映射，订单详情页会直接把英文 TRYON_CONVERT 显示出来。
+                case "TRYON_CONVERT" -> "试戴转化开单";
                 default -> order.getOrderSource();
             };
             model.addAttribute("orderSourceLabel", srcLabel);

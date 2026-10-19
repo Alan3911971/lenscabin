@@ -64,14 +64,25 @@ GET    /admin/store/guide/detail/{id}        详情
 ```
 
 ### 3.2 导购订单(AI 开单)
+> 门店后台实际部署在 mod-merchant(:8090)，本节列的是**真实存在**的路径。
+> 下方 `/admin/store/guide-order/*` 那组属于 mod-admin(:8089)，是另一套服务，登录态不通。
+
 ```http
+# 门店后台 · 真实可用（mod-merchant :8090）
+GET    /merchant/guide-orders?tryonRecordId={id}   开单页（带试戴记录预填）
+GET    /merchant/guide-orders/from-tryon/{id}      试戴转化的数据读取（只读，不写库）
+POST   /merchant/guide-orders/save                 保存订单
+POST   /merchant/guide-orders/claim-tryon          认领/分配试戴记录
+POST   /merchant/api/pay/native                    AI 草稿确认开单 + 生成付款码
+GET    /merchant/api/pay/status?orderId=           支付状态轮询
+
+# mod-admin :8089（另一套服务，门店日常不用）
 GET    /admin/store/guide-order/              列表
 GET    /admin/store/guide-order/create        手动开单
 POST   /admin/store/guide-order/save          保存订单
-GET    /admin/store/guide-order/from-tryon/{tryonRecordId}  试戴转化
-POST   /admin/store/guide-order/ai-start      AI 开单发起
+GET    /admin/store/guide-order/ai-chat       AI 对话开单页
 POST   /admin/store/guide-order/ai-confirm    AI 确认步骤
-POST   /admin/store/guide-order/ai-submit      AI 提交订单
+POST   /admin/store/guide-order/ai-submit     AI 提交订单
 GET    /admin/store/guide-order/detail/{id}   订单详情
 POST   /admin/store/guide-order/update-status/{id}  状态流转
 ```

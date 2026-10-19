@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#f5f5f7">
+<title>售后审核 · 店员端</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0f0f11;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:#e4e4e7;padding:30px 22px 60px}
+.badge{font-size:10.5px;padding:2px 8px;border-radius:9px;font-weight:600}
+.badge.t{background:#059669;color:#fff}
+.badge.s{background:#ea580c;color:#fff}
+.badge.r{background:#dc2626;color:#fff}
+.screen{width:375px;height:812px;background:#f2f2f7;border-radius:28px;overflow:hidden;position:relative;
+  box-shadow:0 12px 40px rgba(0,0,0,.5);border:8px solid #27272a}
+
+/* 顶栏 */
+.topbar{position:absolute;top:0;left:0;right:0;height:52px;background:#f7f7f9;
+  border-bottom:1px solid #dcdce0;display:flex;align-items:center;padding:0 12px;z-index:20}
+.topbar h1{font-size:16px;font-weight:600;flex:1;color:#181818}
+.topbar .tt{font-size:19px;color:#8e8e93;cursor:pointer}
+
+.scroll{position:absolute;top:52px;left:0;right:0;bottom:56px;overflow-y:auto;padding:10px 10px 6px}
+.scroll::-webkit-scrollbar{width:0}
+
+/* 底栏 */
+.tabbar{position:absolute;bottom:0;left:0;right:0;height:56px;background:#f7f7f9;
+  border-top:1px solid #dcdce0;display:flex}
+.tabbar .t{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font-size:10px;color:#8e8e93;cursor:pointer}
+.tabbar .t .ic{font-size:19px;line-height:1}
+.tabbar .t.on{color:#059669;font-weight:600}
+.tabbar .t .badge-n{position:absolute;transform:translate(16px,-4px);background:#dc2626;color:#fff;
+  font-size:9px;padding:0 4px;border-radius:8px;min-width:15px;height:15px;line-height:15px}
+
+/* 待办分组 */
+.grp{margin-bottom:11px}
+.grp .gh{display:flex;align-items:center;gap:6px;margin-bottom:6px;padding:0 2px}
+.grp .gh .dot{width:7px;height:7px;border-radius:50%}
+.grp .gh .nm{font-size:13px;font-weight:700;color:#181818}
+.grp .gh .n{font-size:11px;color:#71717a;background:#e4e4e7;padding:0 6px;border-radius:8px;
+  font-weight:600}
+.grp .gh .go{margin-left:auto;font-size:11.5px;color:#059669;cursor:pointer}
+
+.ocard{background:#fff;border-radius:10px;padding:10px 11px;margin-bottom:7px;
+  box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.ocard .oh{display:flex;align-items:flex-start;gap:7px;margin-bottom:6px}
+.ocard .who{flex:1;min-width:0}
+.ocard .who .nm{font-size:14px;font-weight:600;color:#181818;display:flex;align-items:center;gap:5px}
+.ocard .who .ph{font-size:11.5px;color:#8e8e93;margin-top:1px}
+.ocard .amt{font-size:15px;font-weight:700;color:#059669;font-variant-numeric:tabular-nums}
+.tag{font-size:9.5px;padding:1px 6px;border-radius:7px;font-weight:600;white-space:nowrap}
+.tg-pay{background:#dcfce7;color:#166534}
+.tg-wait{background:#fef3c7;color:#92400e}
+.tg-proc{background:#dbeafe;color:#1e40af}
+.tg-done{background:#f1f5f9;color:#64748b}
+.tg-ref{background:#fee2e2;color:#991b1b}
+.tg-new{background:#ede9fe;color:#5b21b6}
+.ocard .info{font-size:11.5px;color:#71717a;line-height:1.65;background:#f8fafc;
+  border-radius:6px;padding:7px 9px;margin-bottom:7px}
+.ocard .info .r{display:flex;gap:6px}
+.ocard .info .r b{color:#181818;font-weight:600}
+.ocard .acts{display:flex;gap:6px}
+.ocard .acts .b{flex:1;height:32px;border:0;border-radius:6px;font-size:12.5px;cursor:pointer;
+  font-family:inherit;font-weight:500;background:#f4f4f5;color:#3f3f46}
+.ocard .acts .b.pri{background:#059669;color:#fff}
+.ocard .acts .b.warn{background:#ea580c;color:#fff}
+.ocard .acts .b.dan{background:#fee2e2;color:#b91c1c}
+
+/* 空态 */
+.empty{text-align:center;padding:34px 20px;color:#a1a1aa;font-size:12.5px;line-height:1.7}
+
+/* 筛选 chips */
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#f7f7f9;
+  position:sticky;top:0;z-index:10;border-bottom:1px solid #e4e4e7}
+.chips::-webkit-scrollbar{height:0}
+.chip{flex-shrink:0;padding:5px 11px;border-radius:15px;font-size:12px;background:#fff;
+  border:1px solid #e4e4e7;color:#3f3f46;cursor:pointer}
+.chip.on{background:#059669;color:#fff;border-color:#059669;font-weight:500}
+.chip .c{opacity:.7;font-size:10.5px;margin-left:2px}
+
+/* 今日汇总 */
+.today{background:linear-gradient(135deg,#059669,#047857);border-radius:11px;padding:12px;
+  margin-bottom:11px;color:#fff}
+.today .t1{font-size:11px;opacity:.9;margin-bottom:7px}
+.today .row{display:flex;gap:8px}
+.today .c{flex:1;text-align:center}
+.today .c .v{font-size:21px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.today .c .l{font-size:10px;opacity:.88;margin-top:1px}
+.today .c.hot .v{color:#fde68a}
+
+/* 弹层 */
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:15px 15px 0 0;
+  box-shadow:0 -4px 20px rgba(0,0,0,.2);padding:14px 14px 16px;z-index:30;display:none;
+  animation:up .22s ease}
+.sheet.on{display:block}
+@keyframes up{from{transform:translateY(100%)}to{transform:translateY(0)}}
+.sheet .sh{display:flex;align-items:center;margin-bottom:12px}
+.sheet .sh .t{font-size:15.5px;font-weight:700;flex:1;color:#181818}
+.sheet .sh .x{font-size:19px;color:#8e8e93;cursor:pointer}
+.mask{position:absolute;inset:0;background:rgba(0,0,0,.4);z-index:29;display:none}
+.mask.on{display:block}
+.fld{margin-bottom:11px}
+.fld label{display:block;font-size:12px;color:#3f3f46;margin-bottom:5px}
+.fld label .rq{color:#dc2626}
+.fld select,.fld input{width:100%;height:40px;border:1px solid #e4e4e7;border-radius:8px;
+  padding:0 11px;font-size:14px;font-family:inherit;background:#fff}
+.fld select:focus,.fld input:focus{outline:0;border-color:#ea580c}
+.fld input.err{border-color:#dc2626;background:#fef2f2}
+.fld .eg{font-size:10.5px;color:#a1a1aa;margin-top:3px;line-height:1.5}
+.fld .eg b{color:#b45309}
+.express-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.express-grid .e{border:1px solid #e4e4e7;border-radius:8px;padding:9px 0;text-align:center;
+  font-size:11px;cursor:pointer;background:#fff}
+.express-grid .e.on{border-color:#ea580c;background:#fff7ed;color:#9a3412;font-weight:600}
+.express-grid .e .ei{font-size:17px;display:block;margin-bottom:2px}
+.sheet .sf{display:flex;gap:8px;margin-top:14px}
+.sheet .sf .c{flex:1;height:44px;border:1px solid #d4d4d8;border-radius:9px;background:#fff;
+  font-size:14.5px;cursor:pointer;font-family:inherit;color:#3f3f46}
+.sheet .sf .o{flex:2;height:44px;border:0;border-radius:9px;background:#ea580c;color:#fff;
+  font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+.sheet .sf .o.dis{background:#d4d4d8}
+
+/* 拣货核对 */
+.scan-step{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:8px;
+  margin-bottom:7px;font-size:13px}
+.scan-step.ok{background:#f0fdf4;border:1px solid #bbf7d0;color:#166534}
+.scan-step.no{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+.scan-step.wait{background:#f8fafc;border:1px dashed #cbd5e1;color:#64748a}
+.scan-step .ic{font-size:15px}
+.scan-step .t{flex:1}
+.scan-step .q{font-size:12px;font-weight:600}
+
+/* 验货判定 */
+.verdict{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.verdict .v{border:1px solid #e4e4e7;border-radius:8px;padding:11px 0;text-align:center;
+  cursor:pointer;font-size:12.5px;background:#fff;line-height:1.4}
+.verdict .v .vi{font-size:19px;display:block;margin-bottom:3px}
+.verdict .v.on{background:#fef2f2;border-color:#dc2626;color:#991b1b;font-weight:600}
+
+.mini-toast{position:absolute;left:50%;top:40%;transform:translateX(-50%);background:rgba(0,0,0,.84);
+  color:#fff;font-size:13px;padding:9px 16px;border-radius:8px;z-index:40;display:none;
+  max-width:84%;text-align:center;line-height:1.5}
+
+  font-size:12.5px;line-height:1.85;color:#d4d4d8}
+
+/* ===== 以下为「演示稿 → 真实 App」的适配层 =====
+   只改尺寸与滚动容器；设计稿的视觉规则（配色/间距/字号/圆角/阴影）全部保留原样 */
+html,body{height:100%;margin:0}
+body{background:var(--bg, #f5f5f7);padding:0;overflow:hidden}
+.app{width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden}
+.screen{width:100%!important;height:100%!important;border-radius:0!important;
+  border:0!important;box-shadow:none!important;display:flex;flex-direction:column}
+.topbar{flex:none}
+.scroll{flex:1;height:auto!important;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.tabbar{flex:none}
+.mini-toast{max-width:80%;white-space:pre-line}
+/* 长标识不换行会撑破卡片（真实视口比设计稿 375px 略宽） */
+.card,.ocard,.sec,.info,.r,.note{overflow-wrap:anywhere;word-break:break-word}
+code{white-space:normal;word-break:break-all}
+
+/* 多屏合并：一页装下设计稿的 N 屏，按 .view 的 data-view 切换 */
+.view{position:absolute;inset:0;display:flex;flex-direction:column}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="view v3" data-view="v3" style="display:flex"><div class="screen" id="sc3">
+    <div class="topbar">
+      <h1>售后审核 · SH20261017001</h1>
+      <div class="tt" onclick="closeRf()">✕</div>
+    </div>
+
+    <div class="scroll" id="s3">
+      <div class="ocard" style="margin-bottom:9px">
+        <div class="oh">
+          <div class="who"><div class="nm">赵先生 <span class="tag tg-ref">退款</span></div>
+            <div class="ph">售后单 SH20261017001 · 申请 10-17 10:22</div></div>
+          <div class="amt" style="color:#dc2626">-¥598</div>
+        </div>
+        <div class="info">
+          <div class="r"><span>🔗</span><span>关联订单 <b>#A20261015088</b></span></div>
+          <div class="r"><span>📋</span><span>售后类型：<b>镜片更换</b> · 方向 <b>退货退款</b></span></div>
+          <div class="r"><span>💳</span><span>付款 微信支付 · 支付单号 4200001234</span></div>
+          <div class="r"><span>🚚</span><span>退货方式：<b>已寄回</b>（顺丰 SF1234567890）</span></div>
+          <div class="r"><span>📝</span><span>顾客原因：运输途中压碎，配件已碎裂</span></div>
+        </div>
+      </div>
+
+      <!-- 开箱照 -->
+      <div class="ocard" style="margin-bottom:9px">
+        <div class="gh" style="display:flex;align-items:center;gap:6px;margin-bottom:7px">
+          <span class="nm" style="font-size:13px;font-weight:700">📷 开箱验货</span>
+          <span style="margin-left:auto;font-size:11px;color:#059669;cursor:pointer"
+            onclick="toast(this,'打开相机重拍')">重拍</span>
+        </div>
+        <div style="display:flex;gap:6px">
+          <div style="flex:1;height:74px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;
+            display:flex;align-items:center;justify-content:center;font-size:24px">💥</div>
+          <div style="flex:1;height:74px;background:#f8fafc;border:1px solid #e4e4e7;border-radius:8px;
+            display:flex;align-items:center;justify-content:center;font-size:24px">📦</div>
+          <div style="flex:1;height:74px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:8px;
+            display:flex;align-items:center;justify-content:center;font-size:20px;color:#94a3b8">＋</div>
+        </div>
+        <div style="font-size:10.5px;color:#71717a;margin-top:5px">
+          已拍 2 张（破损特写 + 包装）· <b style="color:#dc2626">必拍破损处</b>，否则无法判定
+        </div>
+      </div>
+
+      <!-- 逐项核对 -->
+      <div class="grp">
+        <div class="gh"><span class="dot" style="background:#dc2626"></span>
+          <span class="nm">逐项核对</span><span class="n">4 项</span></div>
+        <div class="scan-step ok"><span class="ic">✓</span>
+          <span class="t">镜片外观<span style="font-size:11px;opacity:.8"> · 已碎裂</span></span>
+          <span class="q">破损</span></div>
+        <div class="scan-step ok"><span class="ic">✓</span>
+          <span class="t">镜架是否退回<span style="font-size:11px;opacity:.8"> · 未随货退回</span></span>
+          <span class="q">缺件</span></div>
+        <div class="scan-step wait"><span class="ic">⏳</span>
+          <span class="t">度数是否与订单一致<span style="font-size:11px;opacity:.8"> · 需比对处方</span></span>
+          <span class="q">待查</span></div>
+        <div class="scan-step wait"><span class="ic">⏳</span>
+          <span class="t">配件（镜盒/镜布/发票）<span style="font-size:11px;opacity:.8"> · 需清点</span></span>
+          <span class="q">待查</span></div>
+      </div>
+
+      <!-- 判定 -->
+      <div class="grp">
+        <div class="gh"><span class="dot" style="background:#dc2626"></span>
+          <span class="nm">退款判定</span></div>
+        <div class="card" style="background:#fff;border-radius:10px;padding:11px">
+          <div style="font-size:11.5px;color:#71717a;line-height:1.6;margin-bottom:9px">
+            ⚠️ <b style="color:#991b1b">眼镜是定制品，退货必须先定"处理方式"</b>：
+            方式和金额是两件事 —— 方式决定顾客要不要寄回，金额由你单独填。
+          </div>
+
+          <div style="font-size:11px;color:#71717a;margin:0 0 5px">
+            <b style="color:#27272a">第一步 · 售后类型</b>
+            <span style="color:#a1a1aa">（后台 refunds.html 的 6 个真实选项）</span>
+          </div>
+          <div class="verdict" id="vdType" style="grid-template-columns:repeat(3,1fr)">
+            <div class="v on" onclick="pickType(this)"><span class="vi">💰</span>仅退款</div>
+            <div class="v" onclick="pickType(this)"><span class="vi">📮</span>退货退款</div>
+            <div class="v" onclick="pickType(this)"><span class="vi">🔁</span>度数重配</div>
+            <div class="v" onclick="pickType(this)"><span class="vi">🔧</span>镜框维修</div>
+            <div class="v" onclick="pickType(this)"><span class="vi">👓</span>镜片更换</div>
+            <div class="v" onclick="pickType(this)"><span class="vi">🧴</span>售后保养</div>
+          </div>
+
+          <div style="font-size:11px;color:#71717a;margin:11px 0 5px">
+            <b style="color:#27272a">第二步 · 处理方向</b>
+            <span style="color:#a1a1aa">（<span class="mono" style="font-size:10.5px">refund_type</span>：退 / 换 / 仅退款）</span>
+          </div>
+          <div class="verdict" id="vd">
+            <div class="v on" onclick="pickVd(this)"><span class="vi">↩️</span>退货退款<br>顾客寄回</div>
+            <div class="v" onclick="pickVd(this)"><span class="vi">🔄</span>换货<br>重配不退款</div>
+            <div class="v" onclick="pickVd(this)"><span class="vi">💵</span>仅退款<br>不要求寄回</div>
+          </div>
+
+          <div class="fld" style="margin:11px 0 0">
+            <label>判定说明 <span class="rq">*</span></label>
+            <input id="rfrm3" value="镜片运输压碎，已拍开箱照" oninput="chkRf()">
+            <div class="eg">会同步给顾客，写清楚能避免二次纠纷</div>
+          </div>
+          <div class="fld" style="margin:9px 0 0">
+            <label>退款金额 <span class="rq">*</span></label>
+            <input id="rfamt3" value="598.00" oninput="chkRf()">
+            <div class="eg" id="rfhint">原路退回微信，到账 1~3 天</div>
+          </div>
+          <div style="font-size:10.5px;color:#a1a1aa;margin-top:9px;line-height:1.6;
+            border-top:1px dashed #e4e4e7;padding-top:8px">
+            💾 落库字段：<span class="mono">after_sale_type</span>（第一步的类型）+
+            <span class="mono">refund_type</span>（第二步的方向）+ <span class="mono">refund_amount</span>（你填的金额）<br>
+            ⚠️ <b>没有"门店自担 / 厂家承担"这个字段</b> —— 库里不存在，别在 App 上编一个出来。
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabbar">
+      <div class="t" onclick="toast(this,'驳回并说明')">驳回</div>
+      <button class="t" id="rfGo" style="border:0;background:#dc2626;color:#fff;font-weight:600"
+        onclick="doRefund(3)">确认退款</button>
+      <div class="t" onclick="toast(this,'上报店长')">上报店长</div>
+    </div>
+    <div class="mini-toast" id="mt3"></div>
+  </div></div></div>
+
+</div>
+
+<script src="app.js"></script>
+<script>
+
+/* 提示条：每次调用先强制清掉旧内容再写新的。
+   否则禁用按钮被点击时，用户看到的是上一次操作残留的提示 ——
+   那等于「给了个不相干的反馈」，比不响应更糟（假成功的一种）。 */
+function toast(el, msg){
+  var sc = el.closest('.screen') || document.querySelector('.screen');
+  var t = sc.querySelector('.mini-toast');
+  if (!t) { t=document.createElement('div'); t.className='mini-toast'; sc.appendChild(t); }
+  if (t._tm) { clearTimeout(t._tm); t._tm=null; }
+  t.textContent = '';
+  t.style.display = 'block';
+  /* 强制回流后再写，保证旧文案被替换 */
+  void t.offsetWidth;
+  t.textContent = msg;
+  t._tm = setTimeout(function(){ t.textContent=''; t.style.display='none'; }, 1700);
+}
+
+function tgFlip(el){ el.classList.toggle('on'); }
+
+function openShip(i){ toast(document.getElementById('sc'+i), '演示：已进入发货流程'); }
+
+function pickEx(el){
+  Array.prototype.forEach.call(el.parentNode.children, function(c){ c.classList.remove('on'); });
+  el.classList.add('on');
+  toast(el, '已选：' + el.textContent.trim());
+}
+
+/* 只改外观与文案，**不设 disabled**。
+   disabled 的按钮点击事件根本不触发 → 用户点了完全没反应 = 静默失败 = 假反馈，
+   比给个错提示更糟。真正的拦截放在 doShip 里做，并明写差什么。 */
+function chkShip(i){
+  var sc = document.getElementById('sc'+i);
+  var no = document.getElementById('exno'+i);
+  var go = document.getElementById('shipGo');
+  var scanned = document.getElementById('sc1b').classList.contains('ok');
+  var ok = !!no.value.trim() && scanned;
+  if (ok) {
+    go.style.background = '#ea580c';
+    go.textContent = '确认发货';
+  } else {
+    go.style.background = '#d4d4d8';
+    go.textContent = scanned ? '请输入快递单号' : '请先扫完 2 件';
+  }
+}
+
+function doShip(i){
+  var go = document.getElementById('shipGo');
+  var no = document.getElementById('exno' + i);
+  var scanned = document.getElementById('sc1b').classList.contains('ok');
+  if (!scanned) {
+    toast(go, '⛔ 蔡司 1.67 那件还没扫 —— 扫错货发出去，顾客收到就是错的一副眼镜');
+    return;
+  }
+  if (!no.value.trim()) {
+    toast(go, '⛔ 还差快递单号（可扫码枪直接扫面单）');
+    return;
+  }
+  toast(go, '✅ 已发货，通知已发出（演示）');
+}
+
+/* 模拟扫码：把「待扫」变成「已扫」 */
+function scanOne(){
+  var b = document.getElementById('sc1b');
+  b.className = 'scan-step ok';
+  b.querySelector('.ic').textContent = '✓';
+  b.querySelector('.q').textContent = '已扫 1';
+  var a = document.getElementById('sc1a');
+  a.querySelector('.q').textContent = '已扫 1';
+  document.getElementById('scHint').innerHTML =
+    '✅ 两件都已扫过，<b>数量对上了</b>。可以填单号发货。';
+  chkShip(1);
+  toast(b, '已扫：蔡司 1.67 非球面钻膜');
+}
+
+function openRefund(i){ toast(document.getElementById('sc'+i), '演示：进入售后审核'); }
+
+function stripEmoji(s){
+  /* .v 里是 <span class="vi">emoji</span> + 文字，
+     textContent 会把 emoji 拼进文案，字典匹配必须先剥掉 */
+  return s.replace(/[←-⯿\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{20E3}]/gu,'')
+          .replace(/\s+/g,'').trim();
+}
+
+function pickType(el){
+  Array.prototype.forEach.call(el.parentNode.children, function(c){ c.classList.remove('on'); });
+  el.classList.add('on');
+  /* 售后类型只决定"怎么办"，不自动改金额 —— 金额由导购自己填，避免替顾客做决定 */
+  var h = document.getElementById('rfhint');
+  var t = stripEmoji(el.textContent);
+  var tips = {
+    '仅退款':'顾客不寄回，直接退钱',
+    '退货退款':'顾客寄回，收到后退款',
+    '度数重配':'不退款，按新处方重配一副',
+    '镜框维修':'修镜架，不换新',
+    '镜片更换':'只换镜片，镜架不动',
+    '售后保养':'清洁保养等非退款服务'
+  };
+  h.innerHTML = tips[t] || ('<b style="color:#dc2626">未识别的类型：' + t + '</b> —— 字典缺项，要补');
+  chkRf();
+  toast(el, '售后类型：' + t);
+}
+
+function pickVd(el){
+  Array.prototype.forEach.call(el.parentNode.children, function(c){ c.classList.remove('on'); });
+  el.classList.add('on');
+  var a = document.getElementById('rfamt3');
+  var h = document.getElementById('rfhint');
+  var txt = stripEmoji(el.textContent);
+  /* 处理方向决定顾客要不要寄回；金额仍由导购填写（这里只给建议值） */
+  if (txt.indexOf('仅退款') > -1) { h.innerHTML='<b>不要求顾客寄回</b> —— 金额请自行确认'; }
+  else if (txt.indexOf('换货') > -1) { a.value='0.00'; h.innerHTML='<b style="color:#ea580c">换货不产生退款</b>，退款金额应为 0'; }
+  else if (txt.indexOf('退货退款') > -1) { h.innerHTML='顾客寄回后，凭快递单号点「确认收货」再打款'; }
+  else { h.innerHTML='<b style="color:#dc2626">未识别的方向：' + txt + '</b> —— 字典缺项，要补'; }
+  chkRf();
+  toast(el, '处理方向：' + txt);
+}
+
+/* 同上：只改外观不禁用，拦截放 doRefund 里 */
+function chkRf(){
+  var rm = document.getElementById('rfrm3');
+  var amt = document.getElementById('rfamt3');
+  var go = document.getElementById('rfGo');
+  var ok = rm.value.trim() && amt.value.trim() && !isNaN(parseFloat(amt.value));
+  if (ok) { go.style.background='#dc2626'; go.textContent='确认退款'; }
+  else { go.style.background='#d1d5db'; go.textContent='请填说明与金额'; }
+}
+
+function doRefund(i){
+  var go = document.getElementById('rfGo');
+  var rm = document.getElementById('rfrm3');
+  var amt = document.getElementById('rfamt3');
+  if (!rm.value.trim()) { toast(go, '⛔ 还差判定说明 —— 这段话会同步给顾客，写清楚能避免二次纠纷'); return; }
+  if (!amt.value.trim() || isNaN(parseFloat(amt.value))) {
+    toast(go, '⛔ 还差退款金额'); return;
+  }
+  toast(go, '✅ 已提交退款，原路退回（演示）');
+}
+
+function closeShip(){}
+function closeRf(){}
+
+
+</script>
+<script>
+/* ======================================================================
+ * 屏3 售后 · 数据层（新增）
+ * 设计稿的 DOM / class / onclick 一行未改（6 个真实售后类型 + 3 个处理方向
+ * + 判定说明/金额双必填 + chkRf/doRefund 的拦截逻辑全部保留）。
+ * 只做：填真实售后单、把「编造的售后单号」换成真实可得的标识、
+ *      点确认走真实审核接口。
+ * ====================================================================== */
+(function () {
+  'use strict';
+  var F = AppFmt;
+  if (!AppToken.get()) { location.href = 'login.html'; return; }
+
+  var sc = document.getElementById('sc3');
+  var box = document.getElementById('s3');
+  var CUR = null;
+  var PICKED_TYPE = null;     // 第一步选中的售后类型（after_sale_type）
+  var PICKED_DIR = null;      // 第二步选中的处理方向（refund_type）
+  var qid = new URLSearchParams(location.search).get('id');
+
+  // 抓设计稿里的选中态
+  var _pickType = pickType;
+  pickType = function (el) {
+    _pickType(el);
+    PICKED_TYPE = stripEmoji(el.textContent);
+  };
+  var _pickVd = pickVd;
+  pickVd = function (el) {
+    _pickVd(el);
+    PICKED_DIR = stripEmoji(el.textContent);
+  };
+
+  /* 库里真实枚举 → 中文（与 app.js 的 F.afterSale / F.refundType 同一份） */
+  var TYPE_CN = {
+    'ONLY_REFUND': '仅退款', 'RETURN_REFUND': '退货退款', 'REMAKE': '度数重配',
+    'REPAIR': '镜框维修', 'LENS_CHANGE': '镜片更换', 'CARE': '售后保养'
+  };
+  var DIR_CN = { 'RETURN': '退货退款', 'EXCHANGE': '换货', 'REFUND': '仅退款' };
+  var CN_TYPE = {}; Object.keys(TYPE_CN).forEach(function (k) { CN_TYPE[TYPE_CN[k]] = k; });
+  var CN_DIR = {};  Object.keys(DIR_CN).forEach(function (k) { CN_DIR[DIR_CN[k]] = k; });
+
+  function markVerdict(wrapId, cn) {
+    var wrap = document.getElementById(wrapId);
+    if (!wrap) return false;
+    var hit = null;
+    Array.prototype.forEach.call(wrap.querySelectorAll('.v'), function (v) {
+      if (stripEmoji(v.textContent).indexOf(cn) === 0) hit = v;
+    });
+    if (!hit) return false;
+    Array.prototype.forEach.call(wrap.children, function (c) { c.classList.remove('on'); });
+    hit.classList.add('on');
+    return true;
+  }
+
+  function paint(o) {
+    CUR = o;
+    // 标题与卡片：售后表**没有单号列**（只有退货运单号），只能显示「售后 #id + 关联订单号」
+    var h1 = sc.querySelector('.topbar h1');
+    if (h1) h1.textContent = '售后审核 · #' + o.id + (o.orderNo ? ' ' + o.orderNo : '');
+
+    // 设计稿第一张之后的 .ocard 是「开箱验货」示例卡（含编造的破损照），
+    // 库里没有开箱照字段，真实数据下必须删掉 —— 显示假照片比不显示更糟。
+    var cards = box.querySelectorAll(':scope > .ocard');
+    for (var i = 1; i < cards.length; i++) cards[i].remove();
+    var card = cards[0];
+    if (card) {
+      var t = TYPE_CN[o.afterSaleType] || '常规售后';
+      var d = DIR_CN[o.refundType] || '—';
+      card.innerHTML =
+        '<div class="oh"><div class="who">' +
+          '<div class="nm">' + F.esc(F.dash(o.customerName)) +
+            ' <span class="tag tg-ref">' + F.esc(t) + '</span></div>' +
+          '<div class="ph">售后 #' + o.id +
+            (o.orderNo ? ' · 订单 ' + F.esc(o.orderNo) : '') +
+            ' · 申请 ' + F.ago(o.createdAt) + '</div>' +
+        '</div>' +
+        '<div class="amt" style="color:#dc2626">-' + F.esc(F.money0(o.refundAmount)) + '</div></div>' +
+        '<div class="info">' +
+          '<div class="r"><span>🔗</span><span>关联订单 <b>' +
+            F.esc(o.orderNo ? o.orderNo : ('#' + (o.orderId || '—'))) + '</b></span></div>' +
+          '<div class="r"><span>📋</span><span>售后类型：<b>' + F.esc(t) + '</b> · 方向 <b>' + F.esc(d) + '</b></span></div>' +
+          '<div class="r"><span>💳</span><span>付款 ' + F.esc(F.dash(o.paymentMethod)) +
+            (o.payNo ? ' · 支付单号 ' + F.esc(o.payNo) : ' · 支付单号 —') + '</span></div>' +
+          '<div class="r"><span>🚚</span><span>退货方式：<b>' +
+            (o.returnExpressNo ? '已寄回（' + F.esc(F.dash(o.returnExpressCompany)) + ' ' + F.esc(o.returnExpressNo) + '）'
+                               : '未寄回') + '</b></span></div>' +
+          '<div class="r"><span>📝</span><span>顾客原因：' +
+            (o.reason ? F.esc(o.reason) : '<b style="color:#b45309">未填写</b>') + '</span></div>' +
+        '</div>';
+    }
+
+    // 归位已选类型与方向（库里已有值就预选，不让店员重选一遍）
+    PICKED_TYPE = TYPE_CN[o.afterSaleType] || null;
+    PICKED_DIR = DIR_CN[o.refundType] || null;
+    if (PICKED_TYPE) markVerdict('vdType', PICKED_TYPE);
+    if (PICKED_DIR) markVerdict('vd', PICKED_DIR);
+
+    // 金额预填库里已有值
+    var amt = document.getElementById('rfamt3');
+    if (amt && o.refundAmount !== null && o.refundAmount !== undefined) amt.value = F.money(o.refundAmount);
+    // 库里 NULL 的 16 条 → 说明字段为空，不替店员编一个原因
+    var rm = document.getElementById('rfrm3');
+    if (rm && !rm.value.trim() && o.reason) rm.value = o.reason;
+
+    // 逐项核对：库里没有核对字段 → 全部显「待人工核对」，不预填假结论
+    var grp = box.querySelectorAll('.grp')[0];
+    if (grp) {
+      var steps = grp.querySelectorAll('.scan-step');
+      var labels = ['镜片外观', '镜架是否退回', '度数是否与订单一致', '配件（镜盒/镜布/发票）'];
+      Array.prototype.forEach.call(steps, function (s, i) {
+        s.className = 'scan-step wait';
+        s.querySelector('.ic').textContent = '⏳';
+        s.querySelector('.q').textContent = '待查';
+        var t2 = s.querySelector('.t');
+        if (t2) t2.innerHTML = labels[i] + '<span style="font-size:11px;opacity:.8"> · 需人工核对</span>';
+      });
+      grp.querySelector('.gh .n').textContent = steps.length + ' 项';
+    }
+
+    if (typeof chkRf === 'function') chkRf();
+    window.__READY = true;
+  }
+
+  /* ---------- 确认退款：接真实审核接口 ---------- */
+  var _doRefund = doRefund;
+  doRefund = function (i) {
+    var go = document.getElementById('rfGo');
+    if (!CUR) { toast(go, '⛔ 没有选中的售后单'); return; }
+    var rm = document.getElementById('rfrm3');
+    var amt = document.getElementById('rfamt3');
+    if (!PICKED_TYPE) { toast(go, '⛔ 请先选「售后类型」（第一步）'); return; }
+    if (!PICKED_DIR) { toast(go, '⛔ 请先选「处理方向」（第二步）'); return; }
+    if (!rm.value.trim()) { toast(go, '⛔ 还差判定说明 —— 这段话会同步给顾客，写清楚能避免二次纠纷'); return; }
+    if (!amt.value.trim() || isNaN(parseFloat(amt.value))) { toast(go, '⛔ 还差退款金额'); return; }
+
+    go.disabled = true;
+    go.textContent = '提交中…';
+    AppApi.auditRefund({
+      refundId: CUR.id,
+      action: 'APPROVE',
+      afterSaleType: CN_TYPE[PICKED_TYPE] || PICKED_TYPE,
+      refundType: CN_DIR[PICKED_DIR] || PICKED_DIR,
+      refundAmount: parseFloat(amt.value),
+      reason: rm.value.trim()
+    }).then(function (r) {
+      go.disabled = false;
+      if (r && r.success) {
+        toast(go, '✅ 已提交退款，原路退回');
+        setTimeout(function () { location.href = 'todo.html'; }, 1200);
+      } else {
+        go.textContent = '确认退款';
+        toast(go, (r && r.message) || '提交失败');
+      }
+    }).catch(function () {
+      go.disabled = false;
+      go.textContent = '确认退款';
+      toast(go, '请求异常，请重试');
+    });
+  };
+
+  /* ---------- 列表入口：不带 id 时先列待审售后 ---------- */
+  if (!qid) {
+    // 标题栏先置中性文案（设计稿写死了"售后审核 · SH20261017001"，库里根本没有这个单号）
+    var h1 = sc.querySelector('.topbar h1');
+    if (h1) h1.textContent = '售后审核';
+    // 先把设计稿的示例卡清掉（含编造的「赵先生 / SH20261017001 / 破损照」）
+    box.querySelectorAll(':scope > .ocard').forEach(function (e) { e.remove(); });
+    var listBox = document.createElement('div');
+    AppApi.refunds({ status: 'SUBMITTED', size: 30 }).then(function (r) {
+      if (!r.success || !r.list || !r.list.length) {
+        listBox.innerHTML = '<div style="background:#fff;border:1px dashed #d4d4d8;border-radius:10px;' +
+          'padding:22px 14px;text-align:center;color:#71717a;font-size:12px;line-height:1.7">' +
+          '<div style="font-size:22px;margin-bottom:5px">📭</div>' +
+          '<b style="color:#52525b">当前没有待审核的售后</b><br>' +
+          '<span style="font-size:11px;color:#a1a1aa">顾客提交的售后会出现在这里</span></div>';
+        box.insertBefore(listBox, box.firstChild);
+        window.__READY = true;
+        return;
+      }
+      var html = '<div class="grp"><div class="gh"><span class="dot" style="background:#dc2626"></span>' +
+        '<span class="nm">待审核</span><span class="n">' + r.list.length + '</span></div>';
+      r.list.forEach(function (x) {
+        var t = TYPE_CN[x.afterSaleType] || '常规售后';
+        html += '<div class="ocard" onclick="location.href=\'refunds.html?id=' + x.id + '\'">' +
+          '<div class="oh"><div class="who"><div class="nm">' + F.esc(F.dash(x.customerName)) +
+            ' <span class="tag tg-ref">' + F.esc(t) + '</span></div>' +
+            '<div class="ph">' + F.esc(F.phone(x.customerPhone)) + ' · ' + F.ago(x.createdAt) + '</div></div>' +
+            '<div class="amt" style="color:#dc2626">-' + F.esc(F.money0(x.refundAmount)) + '</div></div>' +
+          '<div class="info"><div class="r"><span>❓</span><span>' +
+            (x.reason ? F.esc(x.reason) : '顾客未填写原因') + '</span></div></div>' +
+          '<div class="acts"><button class="b dan">审核这单 ›</button></div></div>';
+      });
+      html += '</div>';
+      listBox.innerHTML = html;
+      box.insertBefore(listBox, box.firstChild);
+      window.__READY = true;
+    });
+    return;
+  }
+
+  AppApi.refunds({ size: 50 }).then(function (r) {
+    if (!r.success) { toast(sc, r.message || '加载失败'); return; }
+    var o = (r.list || []).filter(function (x) { return String(x.id) === String(qid); })[0];
+    if (!o) { toast(sc, '售后单不存在或已被处理'); return; }
+    paint(o);
+  });
+})();
+
+</script>
+</body>
+</html>

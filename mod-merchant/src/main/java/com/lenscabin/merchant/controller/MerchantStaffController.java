@@ -5,8 +5,10 @@ import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.common.repository.StoreRepository;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import com.lenscabin.common.audit.AuditLogger;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -98,6 +100,10 @@ public class MerchantStaffController {
             model.addAttribute("preselectStoreId", storeId);
         }
         model.addAttribute("staff", staff);
+        // 提交地址由后端给（2026-10-18）：模板里做三元拼装过两次都不work
+        // —— 链接表达式不能放三元里（th:action 会成 null），
+        // 两个并列 form 又会被 HTML 解析器吞掉一个。少在模板里做条件拼装。
+        model.addAttribute("formAction", "/merchant/staff/save");
         model.addAttribute("pageTitle", storeId != null ? "授权门店店长" : "添加门店员工");
         return "staff-form";
     }
@@ -114,7 +120,7 @@ public class MerchantStaffController {
 
         if (repo.findByUsernameAndStoreId(staff.getUsername(), targetStoreId).isPresent()) {
             ra.addFlashAttribute("error", "用户名已存在");
-            return "redirect:/merchant/staff";
+            return "redirect:/merchant/stores";
         }
 
         boolean isNew = staff.getId() == null;
@@ -145,7 +151,7 @@ public class MerchantStaffController {
                 ? "员工" + staff.getRealName() + "创建成功！初始密码：" + plainPwd + "（请安全转交）"
                 : "员工" + staff.getRealName() + "更新成功";
         ra.addFlashAttribute("success", msg);
-        return "redirect:/merchant/staff";
+        return "redirect:/merchant/stores";
     }
 
     private String generateRandomPassword(int len) {
@@ -160,17 +166,19 @@ public class MerchantStaffController {
     public String editForm(@PathVariable Long id, Model model) {
         StoreStaff staff = repo.findById(id).orElse(null);
         String userRole = MerchantSessionUtils.currentRole();
-        if (staff == null) return "redirect:/merchant/staff";
+        if (staff == null) return "redirect:/merchant/stores";
         if (!"FACTORY_ADMIN".equals(userRole) && !staff.getStoreId().equals(getCurrentStoreId())) {
-            return "redirect:/merchant/staff";
+            return "redirect:/merchant/stores";
         }
         model.addAttribute("staff", staff);
+        model.addAttribute("formAction", "/merchant/staff/update/" + id);
         model.addAttribute("pageTitle", "编辑门店员工");
         return "staff-form";
     }
 
     @PostMapping("/update/{id}")
     public String update(@PathVariable Long id,
+                         @RequestParam(required = false) String username,
                          @RequestParam String realName,
                          @RequestParam String phone,
                          @RequestParam String role,
@@ -181,23 +189,73 @@ public class MerchantStaffController {
         String userRole = MerchantSessionUtils.currentRole();
         if (staff == null || (!"FACTORY_ADMIN".equals(userRole) && !staff.getStoreId().equals(getCurrentStoreId()))) {
             ra.addFlashAttribute("error", "员工不存在");
-            return "redirect:/merchant/staff";
+            return "redirect:/merchant/stores";
         }
+
+        String oldUsername = staff.getUsername();
+
+        // ---- 登录账号可改（2026-10-18 新增，之前这里连 username 参数都不收）----
+        //
+        // 为什么要防重：lc_store_staff.username **没有唯一索引**（只有 PRIMARY），
+        // 数据库不会拦重复账号。而登录走的是 repo.findByUsername(username)（全局查），
+        // 一旦两个员工同名，登录时会取到其中不确定的那一个 —— 变成"用别人的账号登录上了"。
+        // 所以必须在这里自己拦。
+        //
+        // 注意口径：创建时校验用的是 findByUsernameAndStoreId（只管同店），
+        // 而登录是全局查 —— 两者宽窄不一致。所以这里按**登录的实际口径**判重，
+        // 宁可多拦一次，也不要出现同名账号导致登录串号。
+        //
+        // ★ 2026-10-19 补格式校验：原来只判重、不校验格式，全靠前端 input 的 pattern 拦。
+        // 但 pattern 被绕过（curl/改代码）时脏数据就进库了 —— 比如带空格的账号，
+        // 登录时要手打那个空格，极易登不上。所以后端必须自己兜一道。
+        // 下限 2 位：生产库里已经有2 位的账号（li），不能因为校验把它堵死。
+        if (username != null && !username.trim().isEmpty()
+                && !username.trim().equals(oldUsername)) {
+            String newName = username.trim();
+            if (!newName.matches("^[A-Za-z0-9_.-]{2,50}$")) {
+                ra.addFlashAttribute("error", "登录账号「" + newName + "」格式不对："
+                        + "需2-50 位，只能用字母、数字、下划线、点、短横线，且不能有空格");
+                return "redirect:/merchant/staff/edit/" + id;
+            }
+            Optional<StoreStaff> conflict = repo.findByUsername(newName);
+            if (conflict.isPresent() && !conflict.get().getId().equals(id)) {
+                ra.addFlashAttribute("error", "登录账号「" + newName + "」已被其他员工占用，请换一个");
+                return "redirect:/merchant/staff/edit/" + id;
+            }
+            staff.setUsername(newName);
+        }
+
         staff.setRealName(realName);
         staff.setPhone(phone);
         staff.setRole(role);
         staff.setStatus(status);
-        if (plainPassword != null && !plainPassword.isEmpty()) {
-            staff.setPassword(passwordEncoder.encode(plainPassword));
+        // 记住密码是否真被改了：回执里要如实说，填了空密码不能算"改过"
+        boolean pwdChanged = plainPassword != null && !plainPassword.trim().isEmpty();
+        if (pwdChanged) {
+            staff.setPassword(passwordEncoder.encode(plainPassword.trim()));
             staff.setMustChangePassword(true);
         }
         repo.save(staff);
         AuditLogger.audit(AuditLogger.Module.MERCHANT, "staff.update",
                 MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
                 AuditLogger.Result.SUCCESS, null,
-                "staff", String.valueOf(id), (int) 0, null);
-        ra.addFlashAttribute("success", "员工信息已更新");
-        return "redirect:/merchant/staff";
+                "staff", String.valueOf(id), (int) 0,
+                // 改过账号要留痕：不然事后查"这单谁经手的"会对不上登录名
+                "{\"oldUsername\":\"" + oldUsername + "\",\"username\":\"" + staff.getUsername()
+                        + "\",\"role\":\"" + staff.getRole() + "\"}");
+        // 回执要说清**两件事各改没改**（2026-10-19）。
+        // 原来只提账号改了，用户同时改了密码却看不到反馈，
+        // 就会怀疑"到底存没存上" —— 报不准比报错更让人不放心。
+        List<String> changes = new ArrayList<>();
+        if (oldUsername != null && !oldUsername.equals(staff.getUsername())) {
+            changes.add("登录账号：「" + oldUsername + "」→「" + staff.getUsername() + "」");
+        }
+        if (pwdChanged) changes.add("密码：已重置（员工下次登录须改密码）");
+        String msg = changes.isEmpty()
+                ? "员工信息已更新（账号和密码均未改动）"
+                : "员工信息已更新 —— " + String.join("；", changes);
+        ra.addFlashAttribute("success", msg);
+        return "redirect:/merchant/stores";
     }
 
     @PostMapping("/delete/{id}")
@@ -205,7 +263,7 @@ public class MerchantStaffController {
         StoreStaff staff = repo.findById(id).orElse(null);
         if (staff == null) {
             ra.addFlashAttribute("error", "员工不存在");
-            return "redirect:/merchant/staff";
+            return "redirect:/merchant/stores";
         }
         // 有业务数据的员工仅禁用不物理删除
         staff.setStatus("DISABLED");
@@ -216,7 +274,7 @@ public class MerchantStaffController {
                 "staff", String.valueOf(id), (int) 0,
                 "{\"username\":\"" + staff.getUsername() + "\",\"action\":\"disable\"}");
         ra.addFlashAttribute("success", "已有业务数据的员工已禁用（不支持物理删除）");
-        return "redirect:/merchant/staff";
+        return "redirect:/merchant/stores";
     }
 
     @PostMapping("/reset-password/{id}")
@@ -233,7 +291,7 @@ public class MerchantStaffController {
                     "staff", String.valueOf(id), (int) 0, null);
             ra.addFlashAttribute("success", "密码已重置：" + newPwd + "（请安全转交）");
         }
-        return "redirect:/merchant/staff";
+        return "redirect:/merchant/stores";
     }
 
     /**

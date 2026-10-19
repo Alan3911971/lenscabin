@@ -325,6 +325,9 @@ public class MerchantProductController {
         result.put("barcode", p.getBarcode());
         result.put("seoKeywords", p.getSeoKeywords());
         result.put("needProcessing", p.getNeedProcessing() != null ? p.getNeedProcessing() : true);
+        // 开单页的试戴预填要靠这个字段决定是否套用整体折扣（guide-orders.html 的
+        // applyTryonPrefill 会读它）。缺了它，限制打折的商品会被多算折扣 —— 金额直接算错。
+        result.put("notDiscountable", p.getNotDiscountable() != null && p.getNotDiscountable());
         // 返回推荐标签
         String recommendTags = "";
         if (p.getIsHot() != null && p.getIsHot() == 1) recommendTags += "热销,";

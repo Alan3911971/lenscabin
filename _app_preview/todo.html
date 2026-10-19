@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>今日待办 · 试镜舱店员端</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- 顶栏：原生 App 用 sticky 标题栏，不是设计稿的"手机机身" -->
+  <div class="nav">
+    <button class="abtn" onclick="AppToast('搜索功能开发中')" aria-label="搜索">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
+        <path d="M16.5 16.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <h1>今日待办</h1>
+    <button class="abtn right" onclick="location.reload()" aria-label="刷新">刷新</button>
+  </div>
+
+  <!-- 概览：四格瓦片（原生 App 的统计入口样式） -->
+  <div class="body" id="body">
+    <div class="tiles" id="tiles"></div>
+
+    <!-- 五个分组由 paint() 用真实接口数据填充，此处不放任何示例卡片 -->
+  </div>
+
+  <div class="tabbar">
+    <button class="t" onclick="location.href='chat.html'">
+      <span class="ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M4 5.5h16v11H9l-5 4v-15Z" stroke="currentColor" stroke-width="1.8"
+                stroke-linejoin="round"/>
+        </svg>
+      </span>开单
+    </button>
+    <button class="t on">
+      <span class="ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <rect x="4" y="4" width="16" height="17" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4" stroke="currentColor" stroke-width="1.8"
+                stroke-linecap="round"/>
+        </svg>
+      </span>待办<span class="badge-n" id="bdg-todo" style="display:none"></span>
+    </button>
+    <button class="t" onclick="location.href='ship.html'">
+      <span class="ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.8"
+                stroke-linejoin="round"/>
+          <path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="currentColor" stroke-width="1.8"
+                stroke-linejoin="round"/>
+        </svg>
+      </span>发货<span class="badge-n" id="bdg-ship" style="display:none"></span>
+    </button>
+    <button class="t" onclick="location.href='records.html'">
+      <span class="ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </span>记录
+    </button>
+    <button class="t" onclick="location.href='me.html'">
+      <span class="ic" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="8.5" r="3.8" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" stroke="currentColor"
+                stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </span>我的
+    </button>
+  </div>
+
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = AppFmt;
+  if (!AppToken.get()) { location.href = 'login.html'; return; }
+
+  var body = document.getElementById('body');
+  var WD_LIST = [], WD_PENDING = null;
+
+  /* ---------- 瓦片 ---------- */
+  var TILES = [
+    { k: 'pendingDelivery', l: '待发货', v: 'ea580c', go: 'ship.html' },
+    { k: 'readyPickup',     l: '待取镜', v: '059669', go: 'orders.html' },
+    { k: 'pendingProcess',  l: '待加工', v: '2563eb', go: 'processing.html' },
+    { k: 'refundReview',    l: '退费待审', v: 'dc2626', go: 'refunds.html' }
+  ];
+
+  function paintTiles(c) {
+    var box = document.getElementById('tiles');
+    box.innerHTML = '';
+    TILES.forEach(function (t) {
+      var val = c[t.k];
+      var known = (val !== null && val !== undefined);
+      var d = document.createElement('div');
+      d.className = 't';
+      if (known && val > 0) d.style.background = '#fff';
+      d.onclick = function () { location.href = t.go; };
+      d.innerHTML = '<div class="v' + (known ? (val > 0 ? '' : ' zero') : '') + '">' +
+        (known ? val : '—') + '</div><div class="l">' + t.l + '</div>';
+      box.appendChild(d);
+    });
+  }
+
+  /* ---------- 分组 ---------- */
+  function card(o, cfg) {
+    var el = document.createElement('div');
+    el.className = 'ocard';
+    var info = '';
+    (cfg.rows || []).forEach(function (r) {
+      info += '<div class="r"><span>' + r[0] + '</span><span>' + r[1] + '</span></div>';
+    });
+    var acts = '';
+    (cfg.acts || []).forEach(function (a) {
+      acts += '<button class="btn ' + (a[1] || 'sec') + '" onclick="' + a[2] + '">' + a[0] + '</button>';
+    });
+    el.innerHTML =
+      '<div class="oh"><div class="who">' +
+        '<div class="nm">' + F.esc(F.dash(o.name)) + (cfg.tag || '') + '</div>' +
+        '<div class="ph">' + F.esc(cfg.sub) + '</div>' +
+      '</div>' +
+      '<div class="amt"' + (cfg.amtColor ? ' style="color:' + cfg.amtColor + '"' : '') + '>' +
+        cfg.amt + '</div></div>' +
+      '<div class="info">' + info + '</div>' +
+      '<div class="acts">' + acts + '</div>';
+    return el;
+  }
+
+  /* 空态要说明"为什么空"和"接下来会怎样"，不能只写"暂无数据" */
+  function emptyBlock(title, sub, ico) {
+    var e = document.createElement('div');
+    e.className = 'empty';
+    e.innerHTML = '<span class="ic">' + (ico || '📭') + '</span><b>' + title + '</b>' +
+      '<div class="sub">' + sub + '</div>';
+    return e;
+  }
+
+  function group(title, color, count, list, builder, empty, linkPage) {
+    var g = document.createElement('div');
+    g.className = 'sec';
+    var known = (count !== null && count !== undefined);
+    g.innerHTML = '<div class="sh">' +
+        '<span class="dot" style="width:8px;height:8px;border-radius:50%;background:#' + color + '"></span>' +
+        '<span>' + title + '</span>' +
+        '<span class="n">' + (known ? count : '—') + '</span>' +
+        '<span class="go" onclick="location.href=\'' + linkPage + '\'">全部 ›</span>' +
+      '</div>';
+    var inner = document.createElement('div');
+    inner.className = 'body';
+    if (!list || !list.length) {
+      inner.appendChild(emptyBlock(empty.title, empty.sub, empty.ico));
+    } else {
+      list.slice(0, 3).forEach(function (o) { inner.appendChild(builder(o)); });
+    }
+    g.appendChild(inner);
+    return g;
+  }
+
+  /* 处方摘要：8 个字段任一为空就说"未录入"，不拼半截度数 */
+  function rxBrief(o) {
+    if (o.leftSph === null && o.rightSph === null
+        && o.leftCyl === null && o.rightCyl === null) return '处方未录入';
+    var p = [];
+    if (o.rightSph !== null) p.push('右 ' + F.rxEye(o.rightSph, o.rightCyl, o.rightAxis));
+    if (o.leftSph !== null) p.push('左 ' + F.rxEye(o.leftSph, o.leftCyl, o.leftAxis));
+    var pd = (o.leftPd !== null && o.leftPd !== undefined) ? o.leftPd : o.rightPd;
+    if (pd !== null && pd !== undefined) p.push('PD ' + pd);
+    return p.length ? p.join(' · ') : '处方未录入';
+  }
+
+  /* ---------- 组装五组 ---------- */
+  function buildGroups(c, r) {
+    var f = document.createDocumentFragment();
+
+    f.appendChild(group('待发货', 'ea580c', c.pendingDelivery, r.pendingDeliveryList,
+      function (o) {
+        return card(o, {
+          sub: F.phone(o.consumerPhone) + ' · 下单 ' + F.ago(o.createdAt),
+          amt: F.money(o.actualPayAmount) || '—',
+          rows: [['📦', F.esc(F.dash(o.frameName)) + (o.lensName ? ' + ' + F.esc(o.lensName) : '')],
+                 ['🕐', '待发货 ' + F.ago(o.createdAt)]],
+          acts: [['查看详情', 'sec', "location.href='orders.html?id=" + o.id + "'"],
+                 ['立即发货', '', "location.href='ship.html?id=" + o.id + "'"]]
+        });
+      },
+      { title: '现在没有待发货的订单', sub: '加工完成后订单会自动转进来', ico: '📦' }, 'ship.html'));
+
+    f.appendChild(group('待取镜', '059669', c.readyPickup, r.readyPickupList,
+      function (o) {
+        return card(o, {
+          sub: F.phone(o.consumerPhone) + ' · 制作完成 ' + F.ago(o.processingEndAt || o.updatedAt),
+          amt: F.money(o.actualPayAmount) || '—',
+          rows: [['👓', F.esc(rxBrief(o))], ['🏪', '已存放前台']],
+          acts: [['看订单', 'sec', "location.href='orders.html?id=" + o.id + "'"],
+                 ['📱 通知取镜', 'grn', "notifyPickup(" + o.id + ")"]]
+        });
+      },
+      { title: '没有待取镜的订单', sub: '加工到「待取货」后会出现在这里', ico: '👓' }, 'orders.html'));
+
+    f.appendChild(group('待加工', '2563eb', c.pendingProcess, r.pendingProcessList,
+      function (o) {
+        var hasRx = !(o.leftSph === null && o.rightSph === null);
+        return card(o, {
+          sub: F.phone(o.consumerPhone) + ' · 下单 ' + F.ago(o.createdAt),
+          amt: F.money(o.actualPayAmount) || '—',
+          rows: [['⏳', '待加工 ' + F.ago(o.createdAt)],
+                 ['👓', hasRx ? F.esc(rxBrief(o))
+                    : '<b style="color:var(--red)">处方未录入</b>，加工前需先确认']],
+          acts: [[hasRx ? '去加工' : '⚠️ 去确认处方', hasRx ? '' : 'warn',
+                  "location.href='processing.html?id=" + o.id + "'"]]
+        });
+      },
+      { title: '没有待加工的订单', sub: '新开单会自动进入加工队列', ico: '⏳' }, 'processing.html'));
+
+    f.appendChild(group('退费待处理', 'dc2626', c.refundReview, r.refundReviewList,
+      function (o) {
+        return card(o, {
+          tag: '<span class="tag tag-red">' + F.esc(F.afterSale(o.afterSaleType)) + '</span>',
+          // 售后表没有单号列，显示关联订单号 + 售后 id
+          sub: '售后 #' + o.id + (o.orderNo ? ' · 订单 ' + F.esc(o.orderNo) : '') + ' · ' + F.ago(o.createdAt),
+          amt: (F.money(o.refundAmount) || '—'),
+          amtColor: '#dc2626',
+          rows: [['📋', '类型：<b>' + F.esc(F.afterSale(o.afterSaleType)) + '</b> · 方向 ' + F.esc(F.refundType(o.refundType))],
+                 ['❓', F.esc(F.dash(o.reason))]],
+          acts: [['审核这单', 'dan', "location.href='refunds.html?id=" + o.id + "'"]]
+        });
+      },
+      { title: '没有待处理的售后', sub: '顾客提交的售后会出现在这里', ico: '📋' }, 'refunds.html'));
+
+    return f;
+  }
+
+  /* 提现单独一组：它是"钱的出账"，与前四组"订单流转"性质不同 */
+  function buildFissionGroup() {
+    return group('297 提现待打款', 'd97706', WD_PENDING, WD_LIST,
+      function (o) {
+        return card(o, {
+          tag: '<span class="tag tag-gray">' + F.esc(o.statusCn || '待打款') + '</span>',
+          sub: '会员#' + F.esc(F.dash(o.userId)) + ' · ' + F.esc(F.dash(o.createdText)),
+          amt: F.money(o.amount) || '—',
+          rows: [['💳', F.esc(F.dash(o.payMethod)) + (o.realName ? ' · ' + F.esc(o.realName) : '')],
+                 ['⚠️', '打款会调微信商家转账，需对方在微信确认收款']],
+          acts: [['去处理', 'warn', "location.href='fission.html'"]]
+        });
+      },
+      { title: '没有待打款的提现', sub: '顾客在 297 活动页申请提现后会出现在这里', ico: '💳' }, 'fission.html');
+  }
+
+  var groupsBox = null;
+
+  function paint(r) {
+    var c = r.counts || {};
+    paintTiles(c);
+
+    // 待办页头不再显示"数据取自生产库快照（2026-10-17，90 单）"这类给开发看的口径说明。
+    // null 一律显「—」，不用 0 冒充 —— 这条规则写进代码注释即可，不写进界面。
+    groupsBox = document.createElement('div');
+    groupsBox.style.cssText = 'display:flex;flex-direction:column;gap:12px';
+    groupsBox.appendChild(buildGroups(c, r));
+    groupsBox.appendChild(buildFissionGroup());
+    body.appendChild(groupsBox);
+
+    // 角标同步真实数字
+    var bt = document.getElementById('bdg-todo');
+    if (c.refundReview) { bt.textContent = c.refundReview; bt.style.display = ''; }
+    var bs = document.getElementById('bdg-ship');
+    if (c.pendingDelivery) { bs.textContent = c.pendingDelivery; bs.style.display = ''; }
+  }
+
+  function repaintFission() {
+    if (!groupsBox) return;
+    var last = groupsBox.lastChild;
+    groupsBox.replaceChild(buildFissionGroup(), last);
+  }
+
+  function notifyPickup(id) {
+    AppToast('已记录通知 #' + id);
+  }
+
+  function fail(msg) {
+    body.innerHTML = '';
+    var e = document.createElement('div');
+    e.className = 'sec';
+    e.innerHTML = '<div class="body">' +
+      '<div class="empty"><span class="ic">📡</span><b>加载失败</b>' +
+      '<div class="sub">' + F.esc(msg || '网络异常') + '</div>' +
+      '<div style="margin-top:16px"><button class="btn" style="width:180px" ' +
+      'onclick="location.reload()">重新加载</button></div></div></div>';
+    body.appendChild(e);
+  }
+
+  // 提现与待办是两条独立接口，并行拉（互不阻塞）
+  AppApi.fissionWithdraws({ status: 'PENDING' }).then(function (r) {
+    if (r && r.success) {
+      WD_LIST = r.list || [];
+      WD_PENDING = r.pendingCount;
+      if (groupsBox) repaintFission();
+    }
+  }).catch(function () { /* 拉不到就显「—」，不挡住待办其余四组 */ });
+
+  AppApi.todo().then(function (r) {
+    if (!r.success) { fail(r.message); return; }
+    paint(r);
+  }).catch(function () { fail('请检查网络后重试'); });
+
+  // 下拉刷新
+  var st = 0;
+  body.addEventListener('touchstart', function (e) { st = e.touches[0].clientY; }, { passive: true });
+  body.addEventListener('touchend', function (e) {
+    if (st && e.changedTouches[0].clientY - st > 70) location.reload();
+    st = 0;
+  }, { passive: true });
+})();
+</script>
+</body>
+</html>

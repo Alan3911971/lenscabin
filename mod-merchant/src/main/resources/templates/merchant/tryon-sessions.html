@@ -209,7 +209,20 @@ document.querySelectorAll('[data-bs-toggle="modal"]').forEach(function(btn){
       <div class="modal-body"></div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">关闭</button>
-        <a th:href="@{/merchant/stores/{id}/customers(id=${r.storeId})}" class="btn btn-primary">基于此会话开单</a>
+        <!--
+          「基于此会话开单」原来写的是 @{/merchant/stores/{id}/customers(id=${r.storeId})}：
+            ① 把 storeId 当成 path 变量 {id} 传，而 path 上本来就是它，等于白传一遍；
+            ② 真正的意图（试戴记录）一个参数都没带过去，点完只落到会员列表页；
+            ③ r.storeId 为 null 的线上试戴记录会拼出 /merchant/stores//customers。
+          现在改成跳导购开单页，并用 query 把 storeId / tryonRecordId 一起带过去，
+          由 guide-orders 的 list() 预填表单（顾客、镜架、试戴图都带过去）。
+        -->
+        <a th:if="${r.storeId != null}"
+           th:href="@{/merchant/guide-orders(storeId=${r.storeId}, tryonRecordId=${r.id})}"
+           class="btn btn-primary"><i class="fas fa-file-invoice me-1"></i>基于此会话开单</a>
+        <!-- 无门店归属的线上试戴记录：不允许凭空指定门店开单，直说原因，不给一条必然失败的链接 -->
+        <span th:if="${r.storeId == null}" class="btn btn-secondary disabled"
+              title="这条是线上试戴记录，没有归属门店，无法据此开单"><i class="fas fa-file-invoice me-1"></i>基于此会话开单</span>
       </div>
     </div>
   </div>

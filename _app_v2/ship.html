@@ -165,12 +165,16 @@ code{white-space:normal;word-break:break-all}
 /* 多屏合并：一页装下设计稿的 N 屏，按 .view 的 data-view 切换 */
 .view{position:absolute;inset:0;display:flex;flex-direction:column}
 </style>
+<link rel="stylesheet" href="app.css">
+
+<link rel="stylesheet" href="native.css">
+
 </head>
 <body>
 <div class="app">
 <div class="view v2" data-view="v2" style="display:flex"><div class="screen" id="sc2">
     <div class="topbar">
-      <h1>发货 · 刘敏 #A2026101601</h1>
+      <h1>发货</h1>
       <div class="tt" onclick="closeShip(1)">✕</div>
     </div>
 
@@ -183,52 +187,27 @@ code{white-space:normal;word-break:break-all}
 
     <div style="background:#eef6ff;border-left:3px solid #2563eb;border-radius:0 7px 7px 0;
       padding:7px 10px;margin:0 0 10px;font-size:10.5px;color:#1e3a8a;line-height:1.6">
-      🔎 <b>「待发货」= 订单状态 <span class="mono">PENDING_DELIVERY</span></b>，
-      与后台 orders.html 的发货按钮判据完全一致。<br>
-      不看 <span class="mono">delivery_mode</span> —— 生产库有 <b>15 单该项为 NULL</b>，用它筛会漏单。
+      📦 这里显示的是所有<b>待发货</b>的订单，加工完成后会自动出现在这里。
     </div>
 
     <div class="scroll" id="s2">
-      <div class="ocard" style="margin-bottom:10px">
-        <div class="oh">
-          <div class="who"><div class="nm">刘敏</div>
-            <div class="ph">138****8899 · 支付 微信 · ¥998</div></div>
-          <div class="amt">待发货</div>
-        </div>
-        <div class="info">
-          <div class="r"><span>📍</span><span>杭州市西湖区文三路 128 号 3 幢 502<br>王** 138****8899</span></div>
-          <div class="r"><span>👓</span><span>右 -2.75/-0.50/175 · 左 -2.75/-0.50/180 · PD 31.5</span></div>
-        </div>
+      <!--
+        原来这里写死了两张示例卡：「刘敏 ¥998（含假地址、假处方）」与
+        「王海涛 处方未录入 ¥1580」。JS 会用真实订单替换它们，
+        但接口慢或失败的那一刻，店员看到的是**捏造的顾客和捏造的金额**。
+        现在 HTML 里只留加载位，数据一律来自 /merchant/api/app/orders。
+      -->
+      <div class="ocard" id="curCard" style="margin-bottom:10px">
+        <div style="text-align:center;color:#9ca3af;font-size:12px;padding:14px 0">正在取待发货订单…</div>
       </div>
 
       <div style="background:#fffbeb;border-left:3px solid #d97706;border-radius:0 7px 7px 0;
         padding:8px 11px;margin-bottom:10px;font-size:10.5px;color:#78350f;line-height:1.65">
-        ⚠️ <b>处方为空时要如实显示「—」，不能拿 0 度或占位数冒充</b><br>
-        生产库 90 单里<span class="mono">只有 2 单</span>有 <span class="mono">left_sph/right_sph</span> 等
-        处方值，<span class="mono">prescription_id</span> <b>90 单全为 NULL</b>
-        （<span class="mono">lc_prescription</span> 表本身 0 条）。<br>
-        所以：<b>有值才显示度数，没值就写「处方未录入」，并给一个「补录处方」入口</b> ——
+        ⚠️ <b>没处方不能发货</b><br>
+        先在这里补录验光度数，或让验光师确认后再发。缺度数发货，顾客收到就是错的一副眼镜。
         绝不能让店员对着一个假处方去核对货。
       </div>
 
-      <!-- 处方未录入的真实状态（对应库里 88/90 单的情况） -->
-      <div class="ocard" style="margin-bottom:10px;border-left:3px solid #f59e0b">
-        <div class="oh">
-          <div class="who"><div class="nm">王海涛 <span class="tag tg-wait">加急</span></div>
-            <div class="ph">139****2200 · 支付 微信 · ¥1580</div></div>
-          <div class="amt" style="color:#b45309">处方未录入</div>
-        </div>
-        <div class="info">
-          <div class="r"><span>👓</span><span>右 <b style="color:#b45309">—</b> ·
-            左 <b style="color:#b45309">—</b> · PD <b style="color:#b45309">—</b>
-            <span style="color:#a1a1aa;font-size:10.5px">（库里这 8 个字段都是空的）</span></span></div>
-          <div class="r"><span>⚠️</span><span>没处方不能发货 —— 先补录或让验光师确认</span></div>
-        </div>
-        <div class="acts">
-          <button class="b" onclick="toast(this,'打开验光单拍照上传')">📷 拍验光单</button>
-          <button class="b pri" onclick="toast(this,'打开手工录入：左右眼 球镜/柱镜/轴位/瞳距')">补录处方</button>
-        </div>
-      </div>
 
       <!-- 拣货核对 -->
       <div class="grp">
@@ -284,6 +263,29 @@ code{white-space:normal;word-break:break-all}
             <label>发货备注（可选）</label>
             <input id="exrm1" placeholder="如：已通知顾客注意查收">
           </div>
+        </div>
+      </div>
+
+      <!--
+        收件信息现场补录（2026-10-18 补：后端早就支持，前端一直没接）
+        生产实况：待发货的线上单里，103/104 的 receiver_name/phone/address 全是 NULL，
+        快递单能扫到、收件人却没地方填 —— 这单就发不出去。
+        规则：**已有就显示、允许改；没有才要求填**（不强制覆盖已有数据）。
+        留空且原来就没有时，后端会拒并发明确原因，不让它悄悄发出一单发不到的单。
+      -->
+      <div class="ocard" id="rcvBox" style="background:#fffbeb;border:1px solid #fde68a">
+        <div class="sh">📍 收件信息（线上单如缺请现场补录）</div>
+        <div class="fld">
+          <label>收件人</label>
+          <input id="rcvName1" placeholder="如：苏女士">
+        </div>
+        <div class="fld">
+          <label>收件电话</label>
+          <input id="rcvPhone1" placeholder="11 位手机号">
+        </div>
+        <div class="fld">
+          <label>收件地址</label>
+          <input id="rcvAddr1" placeholder="省市区 + 详细门牌">
         </div>
       </div>
 
@@ -483,15 +485,19 @@ function closeRf(){}
     var grid = document.getElementById('ex1');
     if (!grid) return;
     // 设计稿写死 8 家；字典表有值就以字典为准（后台可改，App 跟着变）
-    var def = [{ n: '顺丰速运', i: '📦' }, { n: '京东物流', i: '🚚' }, { n: '中通快递', i: '📮' },
-               { n: '圆通速递', i: '📬' }, { n: '申通快递', i: '📭' }, { n: '韵达快递', i: '🚛' },
-               { n: '极兔速递', i: '⚡' }, { n: 'EMS', i: '🏛️' }];
+    // ★图标用 SVG 字母徽标，不能用 emoji：安卓 WebView 常无 emoji 字体，
+    //   emoji 会渲染成豆腐块 □。快递业通行做法就是字母标（SF/JD/ZTO...）。
+    var def = [{ n: '顺丰速运', t: 'SF', c: '#000000' }, { n: '京东物流', t: 'JD', c: '#c81623' },
+               { n: '中通快递', t: 'ZTO', c: '#0a68b7' }, { n: '圆通速递', t: 'YTO', c: '#e60012' },
+               { n: '申通快递', t: 'STO', c: '#f37000' }, { n: '韵达快递', t: 'YD', c: '#d60000' },
+               { n: '极兔速递', t: 'JT', c: '#e1121c' }, { n: 'EMS', t: 'EMS', c: '#1a4b8c' }];
     var list = (EXPR && EXPR.length) ? EXPR : def;
     grid.innerHTML = list.map(function (e, i) {
       var name = typeof e === 'string' ? e : (e.name || e.companyName || '');
-      var icon = (typeof e === 'object' && e.icon) ? e.icon : def[i % def.length].i;
+      var d = def[i % def.length];
+      var icon = '<span class="exlogo" style="color:' + d.c + '">' + F.esc(d.t) + '</span>';
       return '<div class="e' + (i === 0 ? ' on' : '') + '" onclick="pickEx(this)" data-n="' + F.esc(name) + '">' +
-             '<span class="ei">' + icon + '</span>' + F.esc(name.replace(/(速运|物流|快递|速递)$/, '')) + '</div>';
+             icon + F.esc(name.replace(/(速运|物流|快递|速递|速递股)$/, '')) + '</div>';
     }).join('');
   }
   // pickEx 原本只读 textContent，这里加一层：把公司名记到隐藏域
@@ -522,6 +528,16 @@ function closeRf(){}
     // 删掉第一张之后所有直属 .ocard 示例卡
     for (var i = 1; i < cards.length; i++) cards[i].remove();
     if (!first) return;
+    // 收件信息回填到补录输入框（2026-10-18）：已有就带出来让店员核对，
+    // 没有就留空让他填 —— 不覆盖已有值。
+    var rn = document.getElementById('rcvName1');
+    var rp = document.getElementById('rcvPhone1');
+    var ra = document.getElementById('rcvAddr1');
+    if (rn) rn.value = o.receiverName || '';
+    if (rp) rp.value = o.receiverPhone || '';
+    // shippingAddress 是下单时的地址，receiverAddress 是发货时补录的地址，
+    // 两个字段都可能有值 —— 优先用发货时补录的（那是最近一次确认过的）。
+    if (ra) ra.value = o.receiverAddress || o.shippingAddress || '';
     var rx = rxBrief(o);
     first.innerHTML =
       '<div class="oh"><div class="who">' +
@@ -534,9 +550,8 @@ function closeRf(){}
           (o.shippingAddress ? F.esc(o.shippingAddress)
             : '<b style="color:#b45309">收货地址未录入</b>') + '</span></div>' +
         '<div class="r"><span>👓</span><span>' +
-          (rx ? F.esc(rx)
-              : '<b style="color:#b45309">处方未录入</b>' +
-                '<span style="color:#a1a1aa;font-size:10.5px">（库里这 8 个字段都是空的）</span>') +
+        (rx ? F.esc(rx)
+            : '<b style="color:#b45309">处方未录入</b>') +
         '</span></div>' +
       '</div>';
     // 标题栏也用真数据
@@ -624,12 +639,38 @@ function closeRf(){}
     if (!picked) { toast(go, '⛔ 请先选快递公司'); return; }
     if (!no) { toast(go, '⛔ 还差快递单号（可扫码枪直接扫面单）'); return; }
 
+    // 收件信息校验（2026-10-18）：线上单没有收件人就发不出去，
+    // 与其让快递单发出去再退回来，不如现在拦住并说清缺什么。
+    var rn = (document.getElementById('rcvName1') || {}).value || '';
+    var rp = (document.getElementById('rcvPhone1') || {}).value || '';
+    var ra = (document.getElementById('rcvAddr1') || {}).value || '';
+    rn = rn.trim(); rp = rp.trim(); ra = ra.trim();
+    var needRcv = !CUR.receiverAddress && !CUR.shippingAddress;
+    if (needRcv) {
+      var missRcv = [];
+      if (!rn) missRcv.push('收件人');
+      if (!rp) missRcv.push('收件电话');
+      if (!ra) missRcv.push('收件地址');
+      if (missRcv.length) {
+        toast(go, '⛔ 还差：' + missRcv.join(' · ') + '（这单没有收件信息，快递发不出去）');
+        return;
+      }
+    }
+    if (rp && !/^1\d{10}$/.test(rp)) {
+      toast(go, '⛔ 收件电话格式不对（要 11 位手机号）');
+      return;
+    }
+
     go.disabled = true;
     go.textContent = '发货中…';
     AppApi.ship({
       orderId: CUR.id,
       expressCompany: picked,
       expressNo: no,
+      // 收件信息：原来前端一个都没传，后端 ship 接口白收这三个字段（#36 断链）
+      receiverName: rn || null,
+      receiverPhone: rp || null,
+      receiverAddress: ra || null,
       remark: document.getElementById('exrm1').value.trim() || null,
       notify: (document.getElementById('ntf1') || { classList: { contains: function () { return true; } } })
         .classList.contains('on')

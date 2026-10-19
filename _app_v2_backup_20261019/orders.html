@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>订单详情 · 店员端</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="tt" onclick="history.back()">‹</div>
+    <h1>订单详情</h1>
+    <div class="tt" onclick="load()">↻</div>
+  </div>
+  <div class="scroll" id="s">
+    <div class="load">加载中…</div>
+  </div>
+  <div class="tabbar">
+    <div class="t" onclick="location.href='chat.html'"><span class="ic">💬</span>开单</div>
+    <div class="t" onclick="location.href='todo.html'"><span class="ic">📋</span>待办</div>
+    <div class="t" onclick="location.href='ship.html'"><span class="ic">📦</span>发货</div>
+    <div class="t" onclick="location.href='records.html'"><span class="ic">🕘</span>记录</div>
+    <div class="t" onclick="location.href='me.html'"><span class="ic">👤</span>我的</div>
+  </div>
+</div>
+<script src="app.js"></script>
+<script>
+(function () {
+  'use strict';
+  var F = AppFmt;
+  if (!AppToken.get()) { location.href = 'login.html'; return; }
+  var id = (location.search.match(/id=(\d+)/) || [])[1];
+
+  function load() {
+    if (!id) { document.getElementById('s').innerHTML = '<div class="err">没有订单 ID</div>'; return; }
+    // 只拉这一笔，别拉 200 笔再在浏览器里 filter。
+    // 生产实测（2026-10-18）：size=200&withItems=true → 125KB / 40ms；
+    // size=1 → 1.3KB / 7ms。订单量涨上去这个差距会继续放大。
+    // 用后端新加的 id 参数精确查 —— **不能拿 keyword 传 ID**：
+    // keyword 只匹配订单号/顾客名/手机/镜架/镜片，不含 id，
+    // 实测 keyword=108 会命中 id=74 的 Alan 单，前端再 filter 就误报"找不到这笔订单"。
+    AppApi.orders({ id: id, size: 1, withItems: true }).then(function (r) {
+      var s = document.getElementById('s');
+      if (!r.success) { s.innerHTML = '<div class="err">' + F.esc(r.message || '加载失败') + '</div>'; return; }
+      var o = (r.list || [])[0];
+      if (!o || String(o.id) !== String(id)) {
+        s.innerHTML = '<div class="empty"><span class="ic">🔍</span><b>找不到这笔订单</b></div>'; return;
+      }
+      var h = '';
+
+      h += '<div class="card"><div class="sh">订单</div>' +
+        kv('订单号', o.orderNo) +
+        kv('顾客', F.dash(o.consumerName) + ' / ' + F.phone(o.consumerPhone)) +
+        kv('状态', F.orderStatus(o.status)) +
+        kv('来源', F.dash(o.orderSource)) +
+        kv('支付', F.dash(o.paymentMethod) === '—' ? '未收费' : o.paymentMethod) +
+        kv('下单时间', F.ago(o.createdAt)) +
+        '</div>';
+
+      h += '<div class="card"><div class="sh">👓 处方</div>';
+      var anyRx = o.leftSph || o.rightSph || o.leftCyl || o.rightCyl;
+      if (!anyRx) {
+        h += '<div class="note-bar warn">⚠️ 这单<b>没有处方</b> —— 生产库 90 单里只有 2 单填了度数。' +
+          '加工前必须先补录，不能拿假度数开工。</div>';
+      } else {
+        h += '<div class="rx"><div class="b"><div class="t">右眼 OD</div><div class="d">' +
+          F.esc(F.rxEye(o.rightSph, o.rightCyl, o.rightAxis)) + '</div></div>' +
+          '<div class="b"><div class="t">左眼 OS</div><div class="d">' +
+          F.esc(F.rxEye(o.leftSph, o.leftCyl, o.leftAxis)) + '</div></div></div>' +
+          kv('瞳距 PD', F.dash(o.leftPd === null ? o.rightPd : o.leftPd));
+      }
+      h += '</div>';
+
+      if (o.items && o.items.length) {
+        h += '<div class="card"><div class="sh">🕶 商品</div>';
+        o.items.forEach(function (it) {
+          h += '<div class="kv"><span class="k">' + F.esc(F.dash(it.itemType)) + '</span><span class="v">' +
+            F.esc(F.dash(it.frameName)) + ' ×' + F.esc(it.quantity) + ' · ' + F.esc(F.money0(it.subtotal)) + '</span></div>';
+        });
+        h += '</div>';
+      }
+
+      h += '<div class="card"><div class="sh">💰 金额</div>' +
+        kv('商品原价', F.money(o.totalAmount)) +
+        kv('实收', F.money(o.actualPayAmount)) +
+        kv('首单优惠', o.firstOrderDiscount ? '-' + F.money0(o.firstOrderDiscount) : null) +
+        kv('加工费', F.money(o.processingFee)) +
+        '</div>';
+
+      h += '<div class="card"><div class="sh">🔧 加工</div>' +
+        kv('加工状态', F.procStatus(o.processingStatus)) +
+        kv('加工人', F.dash(o.processorName)) +
+        kv('工费', o.processWage ? F.money(o.processWage) : null) +
+        kv('外包', o.outsourced ? ('是 · ' + F.dash(o.outsourcedTo)) : '否（本店加工）') +
+        kv('磨边机', F.dash(o.processMachineNo)) +
+        kv('中心/边缘厚', (o.processCenterThickness ? o.processCenterThickness : '—') + ' / ' +
+           (o.processEdgeThickness ? o.processEdgeThickness : '—')) +
+        '</div>';
+
+      if (o.receiverAddress) {
+        h += '<div class="card"><div class="sh">🚚 收货</div>' +
+          kv('收件人', F.dash(o.receiverName)) +
+          kv('电话', F.phone(o.receiverPhone)) +
+          kv('地址', o.receiverAddress) +
+          kv('快递', F.dash(o.expressCompany) + ' ' + F.dash(o.expressNo)) +
+          '</div>';
+      }
+
+      s.innerHTML = h;
+    });
+  }
+
+  function kv(k, v) {
+    var miss = (v === null || v === undefined) ? ' class="v miss"' : ' class="v"';
+    return '<div class="kv"><span class="k">' + k + '</span><span' + miss + '>' +
+      (v === null || v === undefined ? '—' : F.esc(v)) + '</span></div>';
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

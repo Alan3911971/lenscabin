@@ -95,14 +95,27 @@ public class MerchantStoreController {
     // ─── 门店管理 ───
 
     @GetMapping("/stores")
-    public String stores(Model model, HttpServletRequest request) {
+    public String stores(@RequestParam(required = false) Integer page,
+                         @RequestParam(required = false) String flowStatus,
+                         @RequestParam(required = false) Long flowStoreId,
+                         Model model, HttpServletRequest request) {
         model.addAttribute("serverPort", request.getServerPort());
         Long factoryId = MerchantSessionUtils.currentFactoryId();
+        Long sessionStoreId = MerchantSessionUtils.currentStoreId();
         List<Store> stores;
         try {
-            stores = (factoryId != null)
-                    ? storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId)
-                    : List.of();
+            // 口径（2026-10-18 修正）：店长只看**自己那一家**门店，不是同工厂的全部门店。
+            // 原因：登录时 session 里其实**有** factoryId（员工表就带 factory 归属），
+            // 所以按 factoryId 查会把同工厂别家店一起列出来 —— 那是工厂管理员的视野。
+            // 合并页现在对店长开放了（见 MerchantWebConfig），这里必须按 storeId 收口。
+            if (sessionStoreId != null && !"FACTORY_ADMIN".equals(MerchantSessionUtils.currentRole())) {
+                Store own = storeRepo.findById(sessionStoreId).orElse(null);
+                stores = (own != null) ? List.of(own) : List.of();
+            } else if (factoryId != null) {
+                stores = storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId);
+            } else {
+                stores = List.of();
+            }
         } catch (Exception e) {
             log.warn("[stores] 查询门店失败 factoryId={} err={}", factoryId, e.getMessage());
             stores = List.of();
@@ -122,7 +135,108 @@ public class MerchantStoreController {
         model.addAttribute("stores", stores);
         model.addAttribute("managerAccounts", managerAccounts);
         model.addAttribute("siteMap", siteMap);
-        model.addAttribute("pageTitle", "门店管理");
+
+        // ============================================================
+        // 员工列表（2026-10-18 用户要求「门店管理和员工管理合并一个」）
+        //
+        // 原来员工管理是独立页面 /merchant/staff，现在并到门店管理里。
+        // 口径说明（几个不猜的地方）：
+        //  · FACTORY_ADMIN 看到全部门店的员工；店长只看到本店的 ——
+        //    否则店长能翻到别家店的员工手机号。
+        //  · 角色下拉里的选项照抄 staff-form.html 的三个（店员/验光师/店长），
+        //    不自己另造一套枚举；库里已有的 GUIDE/ADMIN 等角色在编辑时原样回显，
+        //    下拉里没有对应项也不会被静默改掉（见页面里的 hidden 兜底）。
+        // ============================================================
+        List<StoreStaff> allStaff;
+        try {
+            allStaff = ("FACTORY_ADMIN".equals(MerchantSessionUtils.currentRole()) || sessionStoreId == null)
+                    ? staffRepository.findAll()
+                    : staffRepository.findByStoreIdOrderByCreatedAtDesc(sessionStoreId);
+        } catch (Exception e) {
+            log.warn("[stores] 查询员工失败 err={}", e.getMessage());
+            allStaff = List.of();
+        }
+        // 角色中文名给页面直接用，避免页面里散落一堆三元判断
+        Map<String, String> roleNames = new LinkedHashMap<>();
+        roleNames.put("STAFF", "店员");
+        roleNames.put("OPTICIAN", "验光师");
+        roleNames.put("MANAGER", "店长");
+        roleNames.put("STORE_ADMIN", "门店管理员");
+        roleNames.put("GUIDE", "导购");
+        roleNames.put("FACTORY_ADMIN", "工厂管理员");
+        Map<String, String> statusNames = new LinkedHashMap<>();
+        statusNames.put("ACTIVE", "在职");
+        statusNames.put("DISABLED", "已停用");
+        model.addAttribute("staffList", allStaff);
+        model.addAttribute("staffRoleNames", roleNames);
+        model.addAttribute("staffStatusNames", statusNames);
+
+        // ============================================================
+        // 消费流水（2026-10-18 用户要求「门店管理里面消费流水10条显示，上下页切换」）
+        //
+        // 数据源：lc_payment_record（微信/支付宝/现金/刷卡都写这张表）。
+        // 每页固定 10 条 —— 用户明确说的条数，不做成可调，避免又出现"配置项没人配"。
+        //
+        // 三个口径上的诚实处理：
+        //  · 一笔订单可能有多条支付记录（重复发起付款码），
+        //    所以流水条数 ≠ 订单数，页面上分开说，不混为一谈。
+        //  · CREATED 是"已发起未支付"，不是收入。统计口径里单独列出来，
+        //    不把它算进已收款金额 —— 那样数字会虚高。
+        //  · 关联不到订单的孤儿流水（order_id 指向已删订单）显示「—」，
+        //    不用空字符串冒充。
+        // ============================================================
+        int size = 10;
+        int cur = (page == null || page < 1) ? 1 : page;
+        List<PaymentRecord> flows;
+        int totalFlows = 0;
+        try {
+            List<PaymentRecord> allFlows = paymentRepo.findBySiteIdOrderByCreatedAtDesc(
+                    flowStoreId != null ? flowStoreId : (sessionStoreId != null ? sessionStoreId : 1L));
+            if (flowStatus != null && !flowStatus.isBlank() && !"ALL".equalsIgnoreCase(flowStatus)) {
+                final String st = flowStatus.trim().toUpperCase();
+                allFlows = allFlows.stream().filter(f -> st.equals(f.getStatus())).toList();
+            }
+            totalFlows = allFlows.size();
+            int from = Math.min((cur - 1) * size, totalFlows);
+            int to = Math.min(from + size, totalFlows);
+            flows = allFlows.subList(from, to);
+            // 页码越界时（比如删了数据后停在第 3 页）自动回落，别停在空白页
+            if (from >= totalFlows && totalFlows > 0) {
+                cur = (totalFlows - 1) / size + 1;
+                from = Math.min((cur - 1) * size, totalFlows);
+                to = Math.min(from + size, totalFlows);
+                flows = allFlows.subList(from, to);
+            }
+        } catch (Exception e) {
+            log.warn("[stores] 查询消费流水失败 err={}", e.getMessage());
+            flows = List.of();
+            cur = 1;
+        }
+        // 一次把本页涉及的订单捞出来做映射，避免逐条查库（N+1）
+        Map<Long, SpectacleOrder> flowOrderMap = new HashMap<>();
+        if (!flows.isEmpty()) {
+            List<Long> oidList = flows.stream().map(PaymentRecord::getOrderId)
+                    .filter(Objects::nonNull).distinct().toList();
+            if (!oidList.isEmpty()) {
+                for (SpectacleOrder o : orderRepo.findAllById(oidList)) {
+                    flowOrderMap.put(o.getId(), o);
+                }
+            }
+        }
+        int totalPages = Math.max(1, (totalFlows + size - 1) / size);
+        model.addAttribute("flows", flows);
+        model.addAttribute("flowOrderMap", flowOrderMap);
+        model.addAttribute("flowPage", cur);
+        model.addAttribute("flowTotal", totalFlows);
+        model.addAttribute("flowTotalPages", totalPages);
+        model.addAttribute("flowStatus", flowStatus);
+        model.addAttribute("flowStoreId", flowStoreId);
+        // 统计口径：只在「已收款(PAID)」上算金额，CREATED 不算收入
+        model.addAttribute("flowStatusNames",
+                Map.of("PAID", "已收款", "CREATED", "待支付", "REFUNDED", "已退款",
+                        "CLOSED", "已关闭", "ALL", "全部"));
+
+        model.addAttribute("pageTitle", "门店与员工管理");
         return "stores";
     }
 

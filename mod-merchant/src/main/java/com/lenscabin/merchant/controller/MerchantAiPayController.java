@@ -4,8 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lenscabin.common.entity.PaymentRecord;
 import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.entity.GuideProfile;
+import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.repository.PaymentRecordRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.repository.TryonRecordRepository;
+import com.lenscabin.common.repository.GuideProfileRepository;
 import com.lenscabin.merchant.service.MerchantWechatPayService;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,19 +38,42 @@ public class MerchantAiPayController {
     private final SpectacleOrderRepository orderRepo;
     private final PaymentRecordRepository payRecordRepo;
     private final MerchantWechatPayService wechatPayService;
+    private final TryonRecordRepository tryonRepo;
+    private final GuideProfileRepository guideRepo;
     private final ObjectMapper mapper = new ObjectMapper();
 
     public MerchantAiPayController(SpectacleOrderRepository orderRepo,
                                    PaymentRecordRepository payRecordRepo,
-                                   MerchantWechatPayService wechatPayService) {
+                                   MerchantWechatPayService wechatPayService,
+                                   TryonRecordRepository tryonRepo,
+                                   GuideProfileRepository guideRepo) {
         this.orderRepo = orderRepo;
         this.payRecordRepo = payRecordRepo;
         this.wechatPayService = wechatPayService;
+        this.tryonRepo = tryonRepo;
+        this.guideRepo = guideRepo;
+    }
+
+    /**
+     * 当前登录员工对应的导购档案 ID（店长/管理员没有导购档案时返回 null）。
+     *
+     * <p>为什么不直接用 {@code order.getGuideId()}：这个接口是给 AI 开单用的，
+     * 开单人可能是店长而不是导购。硬把店长当导购写进业绩表会造出假业绩。
+     */
+    private Long currentGuideProfileId() {
+        Long staffId = MerchantSessionUtils.currentUserId();
+        if (staffId == null) return null;
+        return guideRepo.findByStaffId(staffId).map(GuideProfile::getId).orElse(null);
     }
 
     /**
      * AI 草稿确认开单：创建订单并生成微信付款码
-     * body: {storeId, customerName, customerPhone, prescription:{...}, frameName, lensName, actualAmount, notes}
+     * body: {storeId, customerName, customerPhone, prescription:{...}, frameName, lensName,
+     *        actualAmount, notes, tryonRecordId}
+     *
+     * <p>2026-10-18 新增 tryonRecordId：原来这个接口只收 8 个字段，谁从 AI 开单出的单，
+     * 试戴记录绑不上、业绩也归不了导购 —— 试戴转化在数据上是看不见的。
+     * 现在把这条链补上：订单落 {@code tryon_record_id}，同时回写试戴记录的归属导购。
      */
     @PostMapping("/native")
     public ResponseEntity<?> createAndPay(@RequestBody Map<String, Object> body, HttpSession session) {
@@ -54,7 +81,14 @@ public class MerchantAiPayController {
             Long storeId = body.get("storeId") != null
                     ? Long.valueOf(body.get("storeId").toString())
                     : (Long) session.getAttribute("storeId");
-            if (storeId == null) storeId = 1L;
+            // 原来这里兜底 storeId = 1L。前端 guide-orders.html 的 AI 开单正好硬编码了
+            // storeId: 1，两者叠加的效果是：任何登录态失效的请求都会静默往 1 号店开单，
+            // 1 号店凭空多出别人的单。宁可拒绝，也不猜门店。
+            if (storeId == null) {
+                return ResponseEntity.status(401).body(Map.of(
+                        "success", false,
+                        "message", "登录态已失效，请刷新页面后重试"));
+            }
 
             String customerName = str(body.get("customerName"));
             String customerPhone = str(body.get("customerPhone"));
@@ -66,6 +100,32 @@ public class MerchantAiPayController {
                     : BigDecimal.ZERO;
             if (actualAmount.compareTo(BigDecimal.ZERO) <= 0) {
                 return ResponseEntity.ok(Map.of("success", false, "message", "实收金额无效，请确认后再开单"));
+            }
+
+            // ---- 试戴记录归因（新增）----
+            // 放在建单之前：门店隔离和不抢业绩这两件事一旦不通过，
+            // 得在建单前就知道，否则会出现"单已建但归因没落"的半成品状态。
+            Long tryonRecordId = null;
+            Long boundGuideId = null;
+            if (body.get("tryonRecordId") != null && !body.get("tryonRecordId").toString().trim().isEmpty()) {
+                Long sid = null;
+                try {
+                    sid = Long.valueOf(body.get("tryonRecordId").toString().trim());
+                } catch (NumberFormatException ignored) {
+                    return ResponseEntity.ok(Map.of("success", false, "message", "试戴记录编号格式不正确"));
+                }
+                TryonRecord tr = tryonRepo.findById(sid).orElse(null);
+                if (tr == null) {
+                    return ResponseEntity.ok(Map.of("success", false, "message", "试戴记录不存在，请刷新后重试"));
+                }
+                if (tr.getStoreId() != null && !tr.getStoreId().equals(storeId)) {
+                    return ResponseEntity.ok(Map.of("success", false, "message", "该试戴记录不属于本店，不能据此开单"));
+                }
+                tryonRecordId = tr.getId();
+                // 记录已归属别人：不覆盖（抢业绩比绑不上更糟），但订单仍记 tryon_record_id，
+                // 这样"这单来自哪次试戴"在订单详情里查得到。
+                // 归属为空时，下面回写阶段才填当前导购。
+                boundGuideId = tr.getGuideId();
             }
 
             // 创建后台配镜订单（未支付）
@@ -97,6 +157,14 @@ public class MerchantAiPayController {
                 order.setStaffId(staffId);
                 String uname = MerchantSessionUtils.currentUsername();
                 if (uname != null) order.setStaffName(uname);
+            }
+            // 试戴归因（新增）：订单侧留指向 + 业绩归导购。
+            // guideId 取记录上已有的归属（可能是别人已绑的），不覆盖别人的业绩。
+            if (tryonRecordId != null) {
+                order.setTryonRecordId(tryonRecordId);
+                if (boundGuideId != null) order.setGuideId(boundGuideId);
+                // 这单来自试戴，来源标成试戴转化，后台报表能单独筛出来
+                order.setOrderSource("TRYON_CONVERT");
             }
 
             // 处方解析
@@ -138,6 +206,28 @@ public class MerchantAiPayController {
                 // 加工台的「处方未录入」提示会拦住这类单
             }
             orderRepo.save(order);
+
+            // 试戴记录回写归属导购（新增）。
+            // 只在「原本没人归属」时才写 —— 已有归属说明业绩先记给别人了，
+            // 这时改写等于替店员决定业绩归谁，那比绑不上更糟。
+            // 归因失败不影响开单：这单已经建了，业绩归因是辅助信息。
+            if (tryonRecordId != null && boundGuideId == null) {
+                try {
+                    Long effectiveGuideId = currentGuideProfileId();
+                    if (effectiveGuideId != null) {
+                        TryonRecord tr = tryonRepo.findById(tryonRecordId).orElse(null);
+                        if (tr != null && tr.getGuideId() == null) {
+                            tr.setGuideId(effectiveGuideId);
+                            tryonRepo.save(tr);
+                            order.setGuideId(effectiveGuideId);
+                            orderRepo.save(order);
+                            log.info("[AI开单] 试戴记录 {} 归属导购 {}", tryonRecordId, effectiveGuideId);
+                        }
+                    }
+                } catch (Exception e) {
+                    log.warn("[AI开单] 试戴记录归属回写失败（不影响开单）: {}", e.getMessage());
+                }
+            }
 
             // 生成微信付款码
             String notifyDomain = "sj.lenscabin.com";

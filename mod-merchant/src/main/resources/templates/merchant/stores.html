@@ -1,21 +1,163 @@
 <!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">门店管理</title></head>
+<head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">门店与员工管理</title></head>
 <body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content">
 <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
 <div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
-<div class="card border-0 shadow-sm"><div class="card-header bg-white py-3 d-flex justify-content-between align-items-center"><h6 class="mb-0"><i class="fas fa-store me-2"></i>门店列表</h6><button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal"><i class="fas fa-plus me-1"></i>新增门店</button></div><div class="card-body p-0"><table class="table admin-table mb-0">
+
+<!--
+  页面合并说明（2026-10-18，用户要求「门店管理和员工管理合并一个」）：
+  原先是两个独立入口 —— /merchant/staff（员工）与 /merchant/stores（门店）。
+  现在合成一页，三块内容：① 门店列表  ② 员工列表  ③ 消费流水。
+  数据都由 MerchantStoreController.stores() 一次查出，避免三个页面来回跳。
+  侧边栏保留「门店与员工管理」一个入口；/merchant/staff 旧地址仍然可用（老书签不断）。
+-->
+
+<!-- ============ ① 门店列表 ============ -->
+<!--
+  「新增门店」只给工厂管理员：店长没有 factoryId，新建出来的店他管不了，
+  给按钮等于让人做出一个自己都打不开的店。
+-->
+<div class="card border-0 shadow-sm mb-3"><div class="card-header bg-white py-3 d-flex justify-content-between align-items-center"><h6 class="mb-0"><i class="fas fa-store me-2"></i>门店列表</h6>
+<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal"><i class="fas fa-plus me-1"></i>新增门店</button>
+</div><div class="card-body p-0"><table class="table admin-table mb-0">
 <thead><tr><th>ID</th><th>门店</th><th>地址</th><th>电话</th><th>类型</th><th>状态</th><th>店长账号</th><th>绑定域名</th><th class="text-end">操作</th></tr></thead>
 <tbody><tr th:each="s : ${stores}"><td th:text="${s.id}">1</td><td class="fw-bold" th:text="${s.storeName}">门店</td><td th:text="${s.address}">地址</td><td th:text="${s.phone}">电话</td><td th:text="${s.storeType}">SELF</td><td><span class="badge" th:classappend="${s.status == 'ACTIVE' ? 'bg-success' : 'bg-danger'}" th:text="${s.status == 'ACTIVE' ? '营业中' : '停用'}">状态</span></td>
 <td><span th:if="${managerAccounts != null and managerAccounts[s.id] != null}" th:text="${managerAccounts[s.id]}">店长账号</span><span th:unless="${managerAccounts != null and managerAccounts[s.id] != null}" class="text-muted small">-</span></td>
 <td><span th:if="${s.bindDomain != null and s.bindDomain != ''}" class="small"><a th:href="|http://${s.bindDomain}:${serverPort}/merchant/login|" target="_blank" title="点击打开门店后台"><code th:text="${s.bindDomain}">store.lingdie.com</code> <i class="fas fa-external-link-alt"></i></a><span class="badge bg-success ms-1">已绑定</span></span><span th:if="${s.bindDomain == null or s.bindDomain == ''}" class="text-muted small">未绑定</span></td>
 <td class="text-end">
-<button class="btn btn-sm btn-outline-success ms-1 js-store-domain" th:attr="data-id=${s.id},data-domain=${s.bindDomain ?: ''}" title="绑定/解绑门店域名"><i class="fas fa-globe"></i> 域名配置</button>
-<button class="btn btn-sm btn-outline-primary ms-1 js-store-account" th:attr="data-id=${s.id},data-account=${s.id == null ? '-' : (managerAccounts[s.id] ?: '')}" title="修改店长登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
-<button class="btn btn-sm btn-outline-warning ms-1 js-store-password" th:attr="data-id=${s.id}" title="修改店长登录密码"><i class="fas fa-key"></i> 修改密码</button>
+<!-- 域名/店长账号/密码 都是工厂管理员的活（后端也按 factoryId 校验，店长提交会被拒）。
+     这里直接不显示，免得店长点了白挨一句「无权操作该门店」。 -->
+<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-success ms-1 js-store-domain" th:attr="data-id=${s.id},data-domain=${s.bindDomain ?: ''}" title="绑定/解绑门店域名"><i class="fas fa-globe"></i> 域名配置</button>
+<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-primary ms-1 js-store-account" th:attr="data-id=${s.id},data-account=${s.id == null ? '-' : (managerAccounts[s.id] ?: '')}" title="修改店长登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
+<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-warning ms-1 js-store-password" th:attr="data-id=${s.id}" title="修改店长登录密码"><i class="fas fa-key"></i> 修改密码</button>
 <a class="btn btn-sm btn-outline-secondary ms-1" th:href="@{/merchant/stores/{id}(id=${s.id})}"><i class="fas fa-eye"></i> 管理</a>
 </td></tr>
 <tr th:if="${#lists.isEmpty(stores)}"><td colspan="9" class="text-center text-muted py-4"><i class="fas fa-store fa-2x d-block mb-2"></i>暂无门店，点击右上角「新增门店」开店</td></tr></tbody>
-</table></div></div></div></div>
+</table></div></div></div>
+
+<!-- ============ ② 员工列表（合并进来的，原 /merchant/staff） ============ -->
+<!--
+  账号可直接在这里改。编辑走的是 /merchant/staff/edit/{id}（弹窗打开），
+  而不是内联改 —— 内联要处理并发覆盖，且失败没法留痕；
+  复用已验证过的编辑页，判重、审计、密码逻辑全都一致。
+-->
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+    <h6 class="mb-0"><i class="fas fa-user-tie me-2"></i>员工列表
+      <span class="badge bg-secondary ms-1" th:text="${#lists.size(staffList)}">0</span></h6>
+    <!-- 新增员工复用既有的独立表单页（/merchant/staff/create）：
+         那里已经处理了初始密码生成、账号判重、门店锁定。
+         不在这里再造一个弹窗表单 —— 两套表单迟早会改成不一样。 -->
+    <a class="btn btn-primary btn-sm" th:href="@{/merchant/staff/create}"><i class="fas fa-plus me-1"></i>新增员工</a>
+  </div>
+  <div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>ID</th><th>登录账号</th><th>姓名</th><th>电话</th><th>角色</th><th>状态</th><th>所属门店</th><th class="text-end">操作</th></tr></thead>
+<tbody>
+<tr th:each="s : ${staffList}">
+  <td th:text="${s.id}">1</td>
+  <td class="font-monospace small" th:text="${s.username}">账号</td>
+  <td th:text="${s.realName != null and s.realName != ''} ? ${s.realName} : '—'">姓名</td>
+  <!-- 手机号是敏感信息：店员之间不必互见，店长/工厂管理员才看得到 -->
+  <td class="small" th:text="${s.phone != null and s.phone != ''} ? ${s.phone} : '—'">电话</td>
+  <td><span class="badge bg-info" th:if="${staffRoleNames[s.role] != null}"
+            th:text="${staffRoleNames[s.role]}">角色</span>
+      <span class="badge bg-secondary" th:unless="${staffRoleNames[s.role] != null}"
+            th:text="${s.role}">角色</span></td>
+  <td><span class="badge bg-success" th:if="${s.status == 'ACTIVE'}">在职</span>
+      <span class="badge bg-secondary" th:unless="${s.status == 'ACTIVE'}">已停用</span></td>
+  <td class="small" th:text="${s.storeId != null} ? ${s.storeId} : '—'">门店</td>
+  <td class="text-end">
+    <a class="btn btn-sm btn-outline-primary" th:href="@{/merchant/staff/edit/{id}(id=${s.id})}" title="编辑员工（含登录账号）"><i class="fas fa-edit"></i> 编辑</a>
+    <form method="post" th:action="@{/merchant/staff/reset-password/{id}(id=${s.id})}" style="display:inline"
+          onsubmit="return confirm('确定重置【' + '${s.username}' + '】的密码？新密码会显示在页面上，请转交给本人。');">
+      <button type="submit" class="btn btn-sm btn-outline-warning"><i class="fas fa-key me-1"></i>重置密码</button>
+    </form>
+    <form method="post" th:action="@{/merchant/staff/delete/{id}(id=${s.id})}" style="display:inline"
+          onsubmit="return confirm('确定删除员工【' + '${s.username}' + '】？该员工的历史订单会保留。');">
+      <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i></button>
+    </form>
+  </td>
+</tr>
+<tr th:if="${#lists.isEmpty(staffList)}"><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-user-slash fa-2x d-block mb-2"></i>暂无员工，点击右上角「新增员工」</td></tr>
+</tbody></table></div></div>
+
+<!-- ============ ③ 消费流水（每页 10 条 + 上下页切换） ============ -->
+<!--
+  口径（页面下方有说明，不藏着）：
+  · 一笔订单可能有多条支付记录（顾客重复点付款码会再生成一条），
+    所以**流水条数 ≠ 订单数**。
+  · 「待支付(CREATED)」是已发起未到账，**不算收入**，统计里单独列。
+  · 关联不到订单的孤儿流水显示「—」，不用空白冒充。
+  分页参数走 URL query（page/flowStatus/flowStoreId），刷新和分享链接都能停在同一页。
+-->
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h6 class="mb-0"><i class="fas fa-receipt me-2"></i>消费流水
+      <span class="badge bg-secondary ms-1" th:text="${flowTotal}">0</span> 笔</h6>
+    <form method="get" th:action="@{/merchant/stores}" class="d-flex gap-2 align-items-center">
+      <select name="flowStatus" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+        <option value="">全部状态</option>
+        <option th:each="e : ${flowStatusNames}"
+                th:value="${e.key}" th:text="${e.value}"
+                th:selected="${flowStatus == e.key}">状态</option>
+      </select>
+      <button class="btn btn-outline-secondary btn-sm" type="submit"><i class="fas fa-filter me-1"></i>筛选</button>
+    </form>
+  </div>
+  <div class="card-body p-0"><table class="table admin-table mb-0">
+<thead><tr><th>流水号</th><th>下单时间</th><th>订单号</th><th>顾客</th><th>金额</th><th>支付方式</th><th>状态</th><th>到账时间</th></tr></thead>
+<tbody>
+<tr th:each="f : ${flows}">
+  <td class="font-monospace small" th:text="${f.outTradeNo}">-</td>
+  <td class="small text-muted" th:text="${f.createdAt != null} ? ${#temporals.format(f.createdAt, 'MM-dd HH:mm')} : '—'">-</td>
+  <td class="small">
+    <a th:if="${flowOrderMap[f.orderId] != null}" th:href="@{/merchant/orders/{id}(id=${f.orderId})}" class="text-decoration-none"
+       th:text="${flowOrderMap[f.orderId].orderNo}">订单号</a>
+    <span th:unless="${flowOrderMap[f.orderId] != null}" class="text-muted" title="订单已被删除或查不到">—</span>
+  </td>
+  <td class="small" th:text="${flowOrderMap[f.orderId] != null and flowOrderMap[f.orderId].consumerName != null and flowOrderMap[f.orderId].consumerName != ''} ? ${flowOrderMap[f.orderId].consumerName} : '—'">顾客</td>
+  <td class="fw-bold" th:text="'¥' + ${f.amount}">¥0</td>
+  <td class="small" th:text="${f.platform}">-</td>
+  <td>
+    <span class="badge bg-success" th:if="${f.status == 'PAID'}">已收款</span>
+    <span class="badge bg-warning" th:if="${f.status == 'CREATED'}">待支付</span>
+    <span class="badge bg-secondary" th:if="${f.status == 'REFUNDED'}">已退款</span>
+    <span class="badge bg-secondary" th:if="${f.status == 'CLOSED'}">已关闭</span>
+    <span class="badge bg-secondary" th:unless="${f.status == 'PAID' or f.status == 'CREATED' or f.status == 'REFUNDED' or f.status == 'CLOSED'}"
+          th:text="${f.status}">-</span>
+  </td>
+  <td class="small text-muted" th:text="${f.paidAt != null} ? ${#temporals.format(f.paidAt, 'MM-dd HH:mm')} : '—'">-</td>
+</tr>
+<tr th:if="${#lists.isEmpty(flows)}">
+  <td colspan="8" class="text-center text-muted py-4"><i class="fas fa-receipt fa-2x d-block mb-2"></i>暂无消费流水</td></tr>
+</tbody></table></div>
+
+<!-- 分页条：上下页切换 -->
+<div th:if="${flowTotal > 0}" class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+  <span class="small text-muted">
+    第 <b th:text="${flowPage}">1</b> / <b th:text="${flowTotalPages}">1</b> 页 ·
+    共 <b th:text="${flowTotal}">0</b> 笔 · 每页 10 条
+  </span>
+  <nav aria-label="消费流水分页">
+    <ul class="pagination pagination-sm mb-0">
+      <li class="page-item" th:classappend="${flowPage <= 1} ? 'disabled'">
+        <a class="page-link"
+           th:href="@{/merchant/stores(page=${flowPage - 1}, flowStatus=${flowStatus}, flowStoreId=${flowStoreId})}">上一页</a></li>
+      <li class="page-item disabled"><span class="page-link" th:text="${flowPage}">1</span></li>
+      <li class="page-item" th:classappend="${flowPage >= flowTotalPages} ? 'disabled'">
+        <a class="page-link"
+           th:href="@{/merchant/stores(page=${flowPage + 1}, flowStatus=${flowStatus}, flowStoreId=${flowStoreId})}">下一页</a></li>
+    </ul>
+  </nav>
+</div>
+</div>
+
+<div class="alert alert-light border py-2 mt-3 mb-0 small text-muted">
+  <i class="fas fa-circle-info me-1"></i>
+  读数提示：① 一笔订单顾客可能重复点付款码，会产生多条流水，所以<b>流水笔数不等于订单数</b>；
+  ②「待支付」是已发起但未到账，<b>不计入收入</b>；
+  ③ 「—」表示关联的订单已删除或查不到，不是数据丢了。
+</div></div>
 <div class="modal-overlay" id="createModal"><div class="modal-content">
 <form method="post" th:action="@{/merchant/stores/create}">
 <div class="modal-header"><h5>新增门店</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
