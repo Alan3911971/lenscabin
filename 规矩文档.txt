@@ -571,14 +571,25 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
 59. **小程序上传走「手动带参数启 IDE + cli upload」，别在 CLI 自启黑屏上耗时间（2026-10-13）**：
     这台机器直接跑 `cli.bat upload` 会因 `global.enableCLI=false`，使 `--enable-service-port` 变成空串被过滤，
     CLI 自启的 IDE 黑屏无主窗口、端口 26982 不监听，30 秒后报 `wait IDE port timeout`。
-    固定流程（已验证，1.0.62 成功）：
+    固定流程（已验证，1.0.62 / 1.0.92 成功）：
       ① 关全部 IDE（Stop-Process 微信开发者工具），删残留 .ide/.cli（.ide-status 保留 On）；
-      ② 手动启动：`微信开发者工具.exe --cli --remote-port 3799 --enable-service-port --ide-http-port 26982`，等约 30 秒；
+      ② 手动启动（等价参数，实际经 `cli.bat` 注入）：
+         `微信开发者工具.exe --cli --remote-port 3799 --enable-service-port --ide-http-port 26982`，等约 30 秒；
       ③ 确认 `netstat -ano | findstr 26982` 为 LISTENING、`curl http://127.0.0.1:26982/upgrade` 返回 200；
       ④ 再 `cli.bat upload --project <小程序绝对路径> --port 26982 --version <版本> --desc <备注>`。
     ★ 命令行自动化失败先加 `--debug` 看实际 spawn args，空串参数（被 filter 掉）是隐形元凶。
     ★ 端口验证用 netstat/curl（本环境 Get-NetTCPConnection 偶发不返回）。
-    ★ 上传/提审前确认版本号在最新版基础上递增（当前线上 1.0.58，已传 1.0.62），严禁倒退。
+    ★ 上传/提审前确认版本号在最新版基础上递增（当前已传 1.0.92），严禁倒退。
+    ★★ **exe 不能直接接 `--cli`**：直接跑会报 `bad option: --cli` / `bad option: --remote-port`，
+       进程立刻退出（退出码 9），26982 永不 LISTEN。
+       `cli.bat` 内部靠 `ELECTRON_RUN_AS_NODE=1` + bootstrap JS 注入才构造出真实参数，
+       **所以 `cli.bat` 是唯一可用入口**（2026-10-19 实测）。
+    ★★ **上传必须在 IPv4 出口**：本机默认选中 IPv6 → 编译通过但上传报
+       `{"errCode":-10008,"errMsg":"invalid ip: 2408:823c:...}"`，
+       因为小程序后台 IP 白名单只认 IPv4。
+       ❌ `node --dns-result-order=ipv4first` **无效**（只改 DNS 解析顺序，不改路由选路）。
+       ✅ 解法 = 走生产服务器 `/opt/lenscabin/miniapp-ci` 跑 `node server_upload.js`
+          （服务器出口 121.229.160.2 已在白名单），或由用户把本机公网 IPv4 手工加白名单。
 
 60. **新增方法/路由前，先在工作区文件里 grep 方法名和映射路径，「git show HEAD 里没有」不等于「工作区没有」（2026-10-15）**：
     我用 `git show HEAD:...MerchantGeoController.java | grep geo/diagnose` 确认「没有」后新写了一份诊断接口，

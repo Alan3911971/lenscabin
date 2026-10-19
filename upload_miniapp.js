@@ -1,4 +1,4 @@
-// miniprogram-ci 上传脚本（1.0.77）
+// miniprogram-ci 上传脚本（1.0.92）
 const ci = require('miniprogram-ci');
 
 const project = new ci.Project({
@@ -11,8 +11,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.77',
-  desc: '试戴成功推荐更多眼镜可继续试戴；提交订单首次自动读取后台收货地址；提交订单先微信授权登录再提示填地址',
+  version: '1.0.92',
+  desc: '①「加工中」改名「加工进度」，订单详情页新增加工进度条（待确认处方10%/待加工20%/加工中50%/质检完成80%/待取货100%/已发货100%，取后端 processing_status，无数据不显示）②知遇会员分享卡片补封面图（网络图片，修复转发红色感叹号）③知遇会员页访问鉴权（未登录或未购买会员不放行）④头像授权隐私指引未就绪时的降级提示',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');

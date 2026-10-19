@@ -1,4 +1,4 @@
-// 服务器版 miniprogram-ci 上传（1.0.85）
+// 服务器版 miniprogram-ci 上传（1.0.92）
 const ci = require('/opt/lenscabin/miniapp-ci/node_modules/miniprogram-ci');
 
 const project = new ci.Project({
@@ -11,8 +11,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.85',
-  desc: '我的页昵称黄金会员贴头像32rpx、头像昵称授权登录流程(chooseAvatar+nickname+getPhoneNumber)、订单图片/加工状态对接后台、价格元字段不再除100、退换货申请入口、配送方式自取/快递、注册手机号唯一校验(后端)',
+  version: '1.0.92',
+  desc: '①「加工中」改名「加工进度」，订单详情页新增加工进度条（待确认处方10%/待加工20%/加工中50%/质检完成80%/待取货100%/已发货100%，取后端 processing_status，无数据不显示）②知遇会员分享卡片补封面图（网络图片，修复转发红色感叹号）③知遇会员页访问鉴权（未登录或未购买会员不放行）④头像授权隐私指引未就绪时的降级提示',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');
