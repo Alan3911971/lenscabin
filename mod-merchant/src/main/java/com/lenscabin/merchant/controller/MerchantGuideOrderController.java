@@ -9,6 +9,7 @@ import com.lenscabin.common.entity.LensProduct;
 import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.PrescriptionPackage;
 import com.lenscabin.common.entity.Coupon;
+import com.lenscabin.common.entity.MemberWallet;
 import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.OrderItem;
 import com.lenscabin.common.entity.FirstOrderDiscount;
@@ -41,6 +42,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.net.URLEncoder;
 import org.springframework.data.domain.PageRequest;
 
 /** 门店后台 — 导购订单 */
@@ -60,6 +62,7 @@ public class MerchantGuideOrderController {
     private final OrderItemRepository siteOrderItemRepo;
     private final FirstOrderDiscountRepository firstOrderRepo;
     private final TryonRecordRepository tryonRepo;
+    private final com.lenscabin.saas.service.MemberWalletService walletService;
     private final ObjectMapper objectMapper;
 
     public MerchantGuideOrderController(SpectacleOrderRepository orderRepo,
@@ -74,6 +77,7 @@ public class MerchantGuideOrderController {
                                         OrderItemRepository siteOrderItemRepo,
                                         FirstOrderDiscountRepository firstOrderRepo,
                                         TryonRecordRepository tryonRepo,
+                                        com.lenscabin.saas.service.MemberWalletService walletService,
                                         ObjectMapper objectMapper) {
         this.orderRepo = orderRepo;
         this.guideRepo = guideRepo;
@@ -87,6 +91,7 @@ public class MerchantGuideOrderController {
         this.siteOrderItemRepo = siteOrderItemRepo;
         this.firstOrderRepo = firstOrderRepo;
         this.tryonRepo = tryonRepo;
+        this.walletService = walletService;
         this.objectMapper = objectMapper;
     }
 
@@ -388,6 +393,30 @@ public class MerchantGuideOrderController {
             o.setStatus("PENDING");
         }
         orderRepo.save(o);
+
+        // ★ 2026-10-20 新增：余额支付（微信/支付宝/现金/银行卡之外的第 5 种）
+        // 余额来源只有「赠送」（盲盒发放，顾客不充值现金），扣的是 bonus_balance。
+        // ★ 关键：必须在 orderRepo.save 之后扣款，且扣不动就直接拒绝 ——
+        //   绝不静默转成现金/挂单，店员会以为收成了。
+        if ("BALANCE".equals(paymentMethod)) {
+            StoreMember m = memberRepo.findByStoreIdAndPhone(storeId, consumerPhone)
+                    .orElse(null);
+            if (m == null || m.getId() == null) {
+                return "redirect:/merchant/guide-orders?error="
+                        + URLEncoder.encode("这个手机号在本店查不到会员，无法用余额支付", java.nio.charset.StandardCharsets.UTF_8);
+            }
+            boolean paidByWallet;
+            try {
+                paidByWallet = walletService.pay(m.getId(), storeId, actualAmount, o.getId());
+            } catch (Exception e) {
+                return "redirect:/merchant/guide-orders?error="
+                        + URLEncoder.encode("余额扣款失败：" + e.getMessage(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+            if (!paidByWallet) {
+                return "redirect:/merchant/guide-orders?error="
+                        + URLEncoder.encode("会员余额不足（需 " + actualAmount + " 元），本单未收成、未扣款", java.nio.charset.StandardCharsets.UTF_8);
+            }
+        }
 
         // ---- 试戴记录绑定导购（2026-10-17 新增，用户拍板「导购开单自动绑定」）----
         // 背景：生产库 105 条 lc_tryon_record.guide_id 全是 NULL，「谁的业绩」算不出来。
@@ -775,6 +804,24 @@ public class MerchantGuideOrderController {
                 memberData.put("gender", found.getGender());
                 memberData.put("memberLevel", found.getMemberLevel());
                 memberData.put("points", found.getPoints());
+                // ★ 2026-10-20 新增：赠送余额与积分余额，供结算区显示。
+                //   钱包不存在（库里 0 行，从没发放过）就如实给 0，不返null 不报错。
+                //   余额只有赠送(cash 余额本项目没有充值来源)，两个都返回方便前端以后接。
+                try {
+                    MemberWallet w = walletService.getByStore(found.getId(), storeId);
+                    memberData.put("bonusBalance", w == null || w.getBonusBalance() == null
+                            ? BigDecimal.ZERO : w.getBonusBalance());
+                    memberData.put("cashBalance", w == null || w.getCashBalance() == null
+                            ? BigDecimal.ZERO : w.getCashBalance());
+                    memberData.put("totalBalance", w == null || w.getTotalBalance() == null
+                            ? BigDecimal.ZERO : w.getTotalBalance());
+                    memberData.put("hasWallet", w != null);
+                } catch (Exception we) {
+                    memberData.put("bonusBalance", BigDecimal.ZERO);
+                    memberData.put("cashBalance", BigDecimal.ZERO);
+                    memberData.put("totalBalance", BigDecimal.ZERO);
+                    memberData.put("hasWallet", false);
+                }
                 result.put("member", memberData);
                 // 查询会员历史订单
                 List<SpectacleOrder> memberOrders = orderRepo.findByStoreIdAndConsumerPhoneOrderByCreatedAtDesc(storeId, phone);

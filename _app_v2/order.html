@@ -181,21 +181,19 @@ code{white-space:normal;word-break:break-all}
       <div class="sec">
         <div class="sh"><span class="ic" data-ico="user"></span>顾客资料<span class="t ai">AI 填 2 项</span></div>
         <div class="sb">
-          <div class="row full"><label>会员类型</label><div class="ri">
-            <div class="seg2" style="width:100%">
-              <div class="s2 on" onclick="pickSeg(this)">新会员</div>
-              <div class="s2" onclick="pickSeg(this)">已有会员</div>
-            </div>
-          </div></div>
-          <div class="row full" id="mbrQ" style="display:none"><label>选顾客</label><div class="ri">
-            <input placeholder="输入姓名或手机号，空着看最近到店" id="mbrPhone">
-            <button class="btn-s wide" onclick="doMemberSearch(this)">查找</button>
+          <!-- 会员识别状态条：电话一填自动查，查到即老顾客，查不到即新会员 -->
+          <div class="row full"><div class="ri"><div id="mbrBar" class="mbr-bar" style="display:none">
+            <span id="mbrBarText"></span><span id="mbrAssetText" class="mbr-asset"></span>
+          </div></div></div>
+          <!-- 手机号在前，唯一电话输入框（#fPhone），扫码枪扫码自带回车即自动查 -->
+          <div class="row full"><label>手机号 <span class="rq">*</span></label><div class="ri" id="mbrQ">
+            <input placeholder="扫码枪扫或手输手机号" id="fPhone"
+                   onblur="onPhoneChanged(this)" onkeypress="onPhoneKey(event)">
+            <button class="btn-s wide" onclick="doMemberSearch(this)">查会员</button>
             <div id="mbrList" class="mbr-list" style="display:none"></div>
           </div></div>
           <div class="row"><label>姓名 <span class="rq">*</span></label><div class="ri">
             <input class="aif" placeholder="顾客姓名"></div></div>
-          <div class="row"><label>电话 <span class="rq">*</span></label><div class="ri">
-            <input class="aif" placeholder="手机号" id="fPhone"></div></div>
           <div class="row full"><label>发货地址</label><div class="ri">
             <input placeholder="发货地址"></div></div>
         </div>
@@ -337,6 +335,10 @@ code{white-space:normal;word-break:break-all}
             </select></div></div>
           <div class="row full" id="addr1" style="display:none"><label>发货地址</label><div class="ri">
             <input placeholder="请输入发货地址" id="fAddr"></div></div>
+          <!-- 会员资产条：选中老会员后显示赠送余额与积分（没有记录就 0.00，如实显示） -->
+          <div class="row full" id="mbrAssetRow" style="display:none"><div class="ri">
+            <div id="mbrAsset" class="mbr-asset-bar"></div>
+          </div></div>
           <div class="row full"><label>支付方式</label>
             <div class="ri"><div class="pay" style="width:100%" id="pay1">
               <div class="p unpaid on" onclick="pickPay(this)"><span>未收费<br>挂单</span></div>
@@ -345,6 +347,7 @@ code{white-space:normal;word-break:break-all}
               <div class="p" onclick="pickPay(this)"><span>银行卡</span></div>
               <div class="p" onclick="pickPay(this)"><span>支付宝</span></div>
               <div class="p" onclick="pickPay(this)"><span>其他</span></div>
+              <div class="p" id="pBalance" onclick="pickPay(this)"><span>会员余额<br>支付</span></div>
             </div></div></div>
         </div>
       </div>
@@ -392,12 +395,34 @@ function toast(el, msg){
   clearTimeout(t._tm); t._tm = setTimeout(function(){ t.style.display='none'; }, 1700);
 }
 
-function pickSeg(el){
-  var box = el.parentNode;
-  Array.prototype.forEach.call(box.children, function(c){ c.classList.remove('on'); });
-  el.classList.add('on');
-  var mbrQ = document.getElementById('mbrQ');
-  if (mbrQ) mbrQ.style.display = (el.textContent.indexOf('已有')>-1) ? '' : 'none';
+/* ★ 2026-10-20 会员合并：原来这里切「新会员/已有会员」两段，切换还会清空已填的姓名电话。
+   现在不再分段 —— 手机号是唯一判据：填了查得到就是老顾客，查不到就是新会员，
+   两条路合在一个输入框里（扫码枪扫的是同一个框）。 */
+
+/* 会员识别状态条 */
+function mbrBar(text, cls, asset){
+  var bar = document.getElementById('mbrBar');
+  if (!bar) return;
+  bar.style.display = 'block';
+  bar.className = 'mbr-bar ' + (cls || '');
+  document.getElementById('mbrBarText').textContent = text || '';
+  document.getElementById('mbrAssetText').textContent = asset || '';
+}
+function mbrBarHide(){
+  var bar = document.getElementById('mbrBar');
+  if (bar) bar.style.display = 'none';
+}
+/* 回车（扫码枪扫完自带回车）→ 立即查 */
+function onPhoneKey(e){
+  if (e.key === 'Enter') { e.preventDefault(); doMemberSearch(null); }
+}
+/* 失焦自动查；号码没变不重复查 */
+var __lastPhone = null;
+function onPhoneChanged(el){
+  var p = String((el && el.value) || '').trim();
+  if (!p) { __lastPhone = null; mbrBarHide(); return; }
+  if (p === __lastPhone) return;
+  doMemberSearch(null);
 }
 
 function doMemberSearch(btn){ if (window.__doMemberSearch) window.__doMemberSearch(btn); }
@@ -608,8 +633,21 @@ function toggleAddr(sel, i){
    而提交时 getField('支付方式') 是拿 label 文本找 input —— 支付方式是 div 不是 input，
    永远返回空 → 一律按 CASH 提交，店员选"微信"也照样记成现金。
    现在把值写到 #pay1 的 dataset 上，提交时直接读。 */
-var PAY_CODES = ['UNPAID', 'WECHAT', 'CASH', 'BANK_CARD', 'ALIPAY', 'OTHER'];
+var PAY_CODES = ['UNPAID', 'WECHAT', 'CASH', 'BANK_CARD', 'ALIPAY', 'OTHER', 'BALANCE'];
 function pickPay(el){
+  // 余额支付必须先选中老顾客且余额够，否则拒绝并说明原因（不做假成功）
+  if (el.id === 'pBalance') {
+    var m = window.__mbrPicked;
+    if (!m) { toast(document.getElementById('sc1'), '先查会员并选中顾客，才能用会员余额支付'); return; }
+    var bal = parseFloat(m.totalBalance != null ? m.totalBalance : 0) || 0;
+    var actEl = document.getElementById('act1');
+    var due = actEl ? (parseFloat(actEl.value) || 0) : 0;
+    if (bal <= 0) { toast(document.getElementById('sc1'), '该会员赠送余额为 0.00，不能用余额支付'); return; }
+    if (due > 0 && bal < due) {
+      toast(document.getElementById('sc1'), '余额不足：还差 ¥' + (due - bal).toFixed(2) + '，本单不能用余额付');
+      return;
+    }
+  }
   Array.prototype.forEach.call(el.parentNode.children, function(c){ c.classList.remove('on'); });
   el.classList.add('on');
   var box = document.getElementById('pay1');
@@ -824,7 +862,7 @@ window.__READY = true;
     if (!PICKED.length) { toast(go, '⛔ 还没选商品'); return; }
 
     // 必填项逐个检查，差什么说什么
-    var name = getField('姓名'), phone = getField('电话');
+    var name = getField('姓名'), phone = getField('手机号');
     var miss = [];
     if (!name) miss.push('姓名');
     if (!phone) miss.push('电话');
@@ -931,27 +969,44 @@ window.__READY = true;
     if (m.lastOrderAt) last = '最近下单 ' + String(m.lastOrderAt).slice(0, 10);
     else if (m.lastVisitAt) last = '最近到店 ' + String(m.lastVisitAt).slice(0, 10);
     return '<div class="mbr-item" onclick="pickMember(' + m.id + ')">' +
-      '<div class="mi-l"><b>' + esc(name) + '</b><span>' + esc(phone) + '</span></div>' +
+      '<div class="mi-l"><b>' + esc(name) + '</b><span>' + esc(phone) + '</span>' +
+      '<span class="mi-asset">余额 ¥' + esc(m.totalBalance != null ? m.totalBalance : 0)
+      + ' · 积分 ' + esc(m.points != null ? m.points : 0) + '</span></div>' +
       '<div class="mi-r">' + (last ? '<i>' + esc(last) + '</i>' : '') + '<em>选用</em></div></div>';
   }
 
   function doMemberSearch(btn) {
     var sc = uiRoot(btn);
-    var inp = document.getElementById('mbrPhone');
+    // ★ 2026-10-20：查询源从独立 #mbrPhone 改成唯一电话框 #fPhone。
+    //   框里为空时不查（避免每次失焦都弹最近顾客列表），点「查会员」才查。
+    var inp = document.getElementById('fPhone');
     var box = document.getElementById('mbrList');
-    var kw = (inp && inp.value || '').trim();
+    var kw = (inp && String(inp.value || '').trim()) || '';
+    __lastPhone = kw || null;
+    if (!kw) {
+      if (box) box.style.display = 'none';
+      mbrBarHide();
+      toast(sc, '先填手机号才能查会员');
+      return;
+    }
+    mbrBar('正在查询会员 ' + kw + ' …', 'mbr-busy', '');
     // ★ 不再强制 11 位手机号 —— 空着就是"看最近到店顾客"
     AppApi.searchMember(kw).then(function (r) {
-      if (!r || !r.success) { toast(sc, (r && r.message) || '查询失败，请检查网络后重试'); return; }
+      if (!r || !r.success) {
+        mbrBarHide();
+        toast(sc, (r && r.message) || '查询失败，请检查网络后重试');
+        return;
+      }
       var list = r.list || [];
       if (!box) {
+        mbrBar(list.length ? '已识别老会员' : '按新会员开单', list.length ? 'mbr-ok' : 'mbr-new', '');
         if (!list.length) toast(sc, '本店没有匹配的顾客，按新会员开单即可');
         return;
       }
       if (!list.length) {
         box.style.display = 'block';
-        box.innerHTML = '<div class="mbr-empty">' +
-          (kw ? '没找到「' + kw + '」，按新会员开单即可' : '本店还没有顾客记录') + '</div>';
+        box.innerHTML = '<div class="mbr-empty">没找到「' + kw + '」，按新会员开单即可</div>';
+        mbrBar('本店没有这个手机号，按新会员开单', 'mbr-new', '');
         return;
       }
       // 展示成员先存起来，pickMember 直接取，避免 onclick 里塞长 JSON
@@ -962,25 +1017,60 @@ window.__READY = true;
       else html += '<div class="mbr-title">找到 ' + list.length + ' 位顾客</div>';
       list.forEach(function (m) { html += memberRow(m); });
       box.innerHTML = html;
+      // 唯一命中时直接带出，不必店员再点一次「选用」
+      var hit = list[0];
+      if (list.length === 1) {
+        fillFromMember(hit);
+        mbrBar('已识别老会员：' + (hit.name || '未命名') + ' · ' + (hit.phone || ''), 'mbr-ok',
+          '赠送余额 ¥' + (hit.totalBalance != null ? hit.totalBalance : 0)
+          + ' · 积分 ' + (hit.points != null ? hit.points : 0) + ' 分');
+      } else {
+        mbrBar('找到 ' + list.length + ' 位顾客，点下面「选用」', 'mbr-ok', '');
+      }
       box.style.display = 'block';
     }).catch(function (e) {
       toast(sc, '查询失败：' + (e && e.message ? e.message : '未知错误'));
     });
   }
 
-  function pickMember(id) {
-    var m = (window.__mbrCache || {})[id];
-    if (!m) { toast(uiRoot(document.getElementById('mbrList')), '顾客信息已过期，请重新查找'); return; }
+  /* 从选中的会员回填姓名/电话/地址，并记下余额积分供结算区显示 */
+  function fillFromMember(m) {
+    if (!m) return;
     setField('姓名', m.name || '');
     var p = document.getElementById('fPhone');
     if (p && m.phone) p.value = m.phone;
-    // 会员等级/积分只在有值时播报，不编造
+    var addr = document.querySelector('#sc1 input[placeholder="发货地址"]');
+    if (addr && m.shippingAddress) addr.value = m.shippingAddress;
+    window.__mbrPicked = m;
+    refreshMemberAsset();
+  }
+
+  function pickMember(id) {
+    var m = (window.__mbrCache || {})[id];
+    if (!m) { toast(uiRoot(document.getElementById('mbrList')), '顾客信息已过期，请重新查找'); return; }
+    fillFromMember(m);
     var bits = [];
     if (m.memberLevel && m.memberLevel !== 'NORMAL') bits.push(m.memberLevel);
     var box = document.getElementById('mbrList');
     if (box) box.style.display = 'none';
+    mbrBar('已识别老会员：' + (m.name || '未命名'), 'mbr-ok',
+      '赠送余额 ¥' + (m.totalBalance != null ? m.totalBalance : 0)
+      + ' · 积分 ' + (m.points != null ? m.points : 0) + ' 分');
     toast(uiRoot(document.getElementById('mbrList')),
       '已选用顾客「' + (m.name || '未命名') + '」' + (bits.length ? ' · ' + bits.join(' · ') : ''));
+  }
+
+  /* 结算区会员资产条：余额 ¥x · 积分 x 分。钱包没有记录就显示 0.00，不编造（规矩 50） */
+  function refreshMemberAsset() {
+    var box = document.getElementById('mbrAsset');
+    var row = document.getElementById('mbrAssetRow');
+    if (!box) return;
+    var m = window.__mbrPicked;
+    if (!m) { box.style.display = 'none'; if (row) row.style.display = 'none'; return; }
+    box.style.display = 'block';
+    if (row) row.style.display = '';
+    box.textContent = '会员资产：赠送余额 ¥' + (m.totalBalance != null ? m.totalBalance : 0)
+      + ' · 积分 ' + (m.points != null ? m.points : 0) + ' 分';
   }
 
   window.__doMemberSearch = doMemberSearch;
@@ -990,7 +1080,7 @@ window.__READY = true;
   /* ---------- 从试戴记录带入 ---------- */
   if (FROM_TRYON) {
     setField('姓名', FROM_TRYON.consumerName || '');
-    setField('电话', FROM_TRYON.consumerPhone || '');
+    setField('手机号', FROM_TRYON.consumerPhone || '');
     var extra = FROM_TRYON.frameName ? ('试戴镜架：' + FROM_TRYON.frameName) : '';
     toast(sc, '已带入顾客与手机号。' + extra +
       ' 注意：试戴记录表没有处方字段，度数要另外验光或手填');

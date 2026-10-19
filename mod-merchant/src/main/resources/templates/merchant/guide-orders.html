@@ -72,29 +72,18 @@
 </select>
 <small class="text-muted" th:if="${currentRole != 'FACTORY_ADMIN'}">默认登录员工，仅管理员可修改</small>
 </div>
-<div class="col-md-3"><label class="form-label small">会员类型</label>
-<div class="d-flex gap-2">
-<div class="form-check">
-<input class="form-check-input" type="radio" name="memberType" id="newMember" value="new" checked onchange="switchMemberType()">
-<label class="form-check-label small" for="newMember">新会员</label>
-</div>
-<div class="form-check">
-<input class="form-check-input" type="radio" name="memberType" id="existingMember" value="existing" onchange="switchMemberType()">
-<label class="form-check-label small" for="existingMember">已有会员</label>
+<!-- 会员识别状态条：电话一填就自动查，查到即老顾客，查不到即按新顾客开单（不再分新/已有会员） -->
+<div class="col-12">
+<div id="memberIdentifyBar" class="alert py-1 px-2 mb-0 small alert-light border" style="display:none;">
+  <span id="memberIdentifyText"></span>
+  <span id="memberAssetText" class="ms-2"></span>
 </div>
 </div>
-</div>
-<div class="col-md-3" id="existingMemberSection" style="display:none;">
-<label class="form-label small">手机号查询</label>
-<div class="input-group input-group-sm">
-<input type="text" id="searchPhone" class="form-control form-control-sm" placeholder="输入手机号">
-<button type="button" class="btn btn-primary btn-sm" onclick="searchMember()"><i class="fas fa-search"></i> 查询</button>
-<button type="button" class="btn btn-success btn-sm" onclick="scanMemberQR()"><i class="fas fa-qrcode"></i> 扫码</button>
-</div>
-<small class="text-muted" id="searchResult"></small>
-</div>
+<div class="col-md-3"><label class="form-label small">顾客电话 <span class="text-danger">*</span></label>
+<input type="text" id="consumerPhone" name="consumerPhone" class="form-control form-control-sm" required
+       placeholder="扫码枪扫或手输手机号" onblur="onPhoneChanged()" onkeypress="onPhoneKeypress(event)">
+<button type="button" class="btn btn-outline-success btn-sm mt-1 w-100" onclick="focusPhoneForScan()"><i class="fas fa-qrcode me-1"></i> 扫码 / 查会员</button></div>
 <div class="col-md-3"><label class="form-label small">顾客姓名 <span class="text-danger">*</span></label><input type="text" id="consumerName" name="consumerName" class="form-control form-control-sm" required></div>
-<div class="col-md-3"><label class="form-label small">顾客电话 <span class="text-danger">*</span></label><input type="text" id="consumerPhone" name="consumerPhone" class="form-control form-control-sm" required></div>
 <div class="col-md-3"><label class="form-label small">发货地址</label><input type="text" name="shippingAddress" class="form-control form-control-sm" placeholder="输入发货地址"></div>
 <!-- 验光度数 -->
 <div class="col-12"><h6 class="text-primary mb-2 mt-2"><i class="fas fa-eye me-1"></i>验光度数</h6></div>
@@ -187,6 +176,7 @@
 <option value="ALIPAY">支付宝</option>
 <option value="CASH">现金</option>
 <option value="CARD">银行卡</option>
+<option value="BALANCE">会员余额支付（赠送余额）</option>
 </select></div>
 <div class="col-12 d-flex justify-content-center align-items-end mt-3">
 <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-check me-1"></i> 确认开单并收费</button>
@@ -425,8 +415,6 @@ try {
 
 // 页面加载时，如果有printOrderId，自动打开打印预览
 window.onload = function() {
-    // 初始化会员类型显示
-    switchMemberType();
     applyTryonPrefill();
     var printOrderIdEl = document.getElementById('printOrderId');
     if (printOrderIdEl) {
@@ -712,55 +700,65 @@ function recalcDiscountsFromActualAmount() {
 }
 function resetForm() {
   setTimeout(function() { calcTotal(); }, 10);
-  document.getElementById('newMember').checked = true;
-  switchMemberType();
   selectedItems = [];
   renderSelected();
+  hideMemberIdentify();
 }
-function switchMemberType() {
-  var isExisting = document.getElementById('existingMember').checked;
-  document.getElementById('existingMemberSection').style.display = isExisting ? 'block' : 'none';
-  if (!isExisting) {
-    document.getElementById('consumerName').value = '';
-    document.getElementById('consumerPhone').value = '';
-    document.getElementById('searchPhone').value = '';
-    document.getElementById('searchResult').textContent = '';
-    hideMemberHistory();
-  }
+// 会员识别状态条：三态 —— 已识别老顾客 / 按新顾客开单 / 查询中
+function showMemberIdentify(text, cls, assetText) {
+  var bar = document.getElementById('memberIdentifyBar');
+  if (!bar) return;
+  bar.style.display = 'block';
+  bar.className = 'alert py-1 px-2 mb-0 small border ' + cls;
+  document.getElementById('memberIdentifyText').textContent = text;
+  document.getElementById('memberAssetText').textContent = assetText || '';
 }
-function searchMember() {
-  var phone = document.getElementById('searchPhone').value.trim();
-  if (!phone) {
-    document.getElementById('searchResult').textContent = '请输入手机号';
-    document.getElementById('searchResult').className = 'small text-danger';
-    return;
-  }
-  document.getElementById('searchResult').textContent = '查询中...';
-  document.getElementById('searchResult').className = 'small text-muted';
+function hideMemberIdentify() {
+  var bar = document.getElementById('memberIdentifyBar');
+  if (bar) bar.style.display = 'none';
+}
+// 电话框回车（扫码枪扫完会自动回车）→ 立即查会员
+function onPhoneKeypress(e) {
+  if (e.key === 'Enter') { e.preventDefault(); searchMemberByPhone(); }
+}
+// 电话框失焦 → 自动查；查不到不动姓名（顾客可能正在手输姓名）
+function onPhoneChanged() {
+  var phone = document.getElementById('consumerPhone').value.trim();
+  if (!phone) { hideMemberIdentify(); return; }
+  if (phone === lastSearchedPhone) return;// 没改过别重复查
+  searchMemberByPhone();
+}
+var lastSearchedPhone = null;
+function searchMemberByPhone() {
+  var phone = document.getElementById('consumerPhone').value.trim();
+  if (!phone) { hideMemberIdentify(); return; }
+  if (phone === lastSearchedPhone && document.getElementById('memberIdentifyBar').style.display === 'block') return;
+  lastSearchedPhone = phone;
+  showMemberIdentify('正在查询会员 ' + phone + ' ...', 'alert-light', '');
   fetch('/merchant/guide-orders/search-member?phone=' + encodeURIComponent(phone))
     .then(function(response) { return response.json(); })
     .then(function(data) {
       if (data.success && data.member) {
-        document.getElementById('consumerName').value = data.member.name || '';
-        document.getElementById('consumerPhone').value = data.member.phone || '';
-        // 填充发货地址
-        if (data.member.shippingAddress) {
-          document.querySelector('input[name="shippingAddress"]').value = data.member.shippingAddress;
+        var m = data.member;
+        document.getElementById('consumerName').value = m.name || '';
+        if (m.shippingAddress) {
+          document.querySelector('input[name="shippingAddress"]').value = m.shippingAddress;
         }
-        document.getElementById('searchResult').textContent = '已找到会员：' + (data.member.name || '') + ' - ' + (data.member.phone || '');
-        document.getElementById('searchResult').className = 'small text-success';
+        var asset = '赠送余额 ¥' + (m.totalBalance != null ? m.totalBalance : 0)
+          + ' · 积分 ' + (m.points != null ? m.points : 0) + ' 分';
+        showMemberIdentify('已识别老会员：' + (m.name || '') + ' - ' + (m.phone || ''), 'alert-success', asset);
+        if (data.orders && data.orders.length) showMemberHistory({orders: data.orders});
       } else {
-        document.getElementById('searchResult').textContent = data.message || '未找到该手机号对应的会员';
-        document.getElementById('searchResult').className = 'small text-danger';
+        showMemberIdentify('本店没有这个手机号，按新顾客开单（姓名需手动填写）', 'alert-warning', '');
         hideMemberHistory();
       }
     })
     .catch(function(error) {
-      document.getElementById('searchResult').textContent = '查询失败：' + error.message;
-      document.getElementById('searchResult').className = 'small text-danger';
+      showMemberIdentify('查询失败：' + error.message, 'alert-danger', '');
       hideMemberHistory();
     });
 }
+function searchMember() { searchMemberByPhone(); }
 function showMemberHistory(data) {
   // 如果没有传入data，根据当前输入的手机号查询会员历史购买数据
   if (!data) {
@@ -1030,23 +1028,12 @@ function changeItemDiscount(input) {
     calcTotal();
   }
 }
-function scanMemberQR() {
-  // 扫码功能：调用摄像头扫描顾客二维码
-  // 这里先提示用户，实际扫码功能需要集成扫码库
-  alert('请使用扫描枪扫描顾客手机中的会员二维码，扫描后将自动填充会员信息。\n\n（扫码功能需要连接扫描枪设备）');
+// 扫码说明：扫码枪是键盘输入设备，扫会员二维码里的手机号会打进「顾客电话」框并自带回车，
+// 框上已绑 onkeypress/onblur，所以这里只需聚焦焦点，不必再写一套扫码逻辑。
+function focusPhoneForScan() {
+  var el = document.getElementById('consumerPhone');
+  if (el) { el.focus(); el.select(); }
 }
-// 支持扫描枪扫码：在手机号输入框中按回车触发查询
-document.addEventListener('DOMContentLoaded', function() {
-  var searchInput = document.getElementById('searchPhone');
-  if (searchInput) {
-    searchInput.addEventListener('keypress', function(e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        searchMember();
-      }
-    });
-  }
-});
 </script>
 
 

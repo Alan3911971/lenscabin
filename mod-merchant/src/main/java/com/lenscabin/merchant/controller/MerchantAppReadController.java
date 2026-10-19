@@ -6,6 +6,7 @@ import com.lenscabin.common.entity.OrderItem;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.StoreConfig;
 import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.entity.MemberWallet;
 import com.lenscabin.common.entity.StoreRefund;
 import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.entity.TryonRecord;
@@ -67,6 +68,7 @@ public class MerchantAppReadController {
     private final StoreConfigRepository configRepo;
     private final MerchantAppTokenService tokenService;
     private final LoginFailCheckService loginFailCheckService;
+    private final com.lenscabin.saas.service.MemberWalletService walletService;
     private final ObjectMapper objectMapper;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -82,6 +84,7 @@ public class MerchantAppReadController {
                                      StoreConfigRepository configRepo,
                                      MerchantAppTokenService tokenService,
                                      LoginFailCheckService loginFailCheckService,
+                                     com.lenscabin.saas.service.MemberWalletService walletService,
                                      ObjectMapper objectMapper) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
@@ -95,6 +98,7 @@ public class MerchantAppReadController {
         this.configRepo = configRepo;
         this.tokenService = tokenService;
         this.loginFailCheckService = loginFailCheckService;
+        this.walletService = walletService;
         this.objectMapper = objectMapper;
     }
 
@@ -982,6 +986,21 @@ public class MerchantAppReadController {
                 o.put("lastVisitAt", m.getLastVisitAt() == null ? null : m.getLastVisitAt().toString());
                 java.time.LocalDateTime lo = lastOrderAt.get(m.getPhone() == null ? "" : m.getPhone());
                 o.put("lastOrderAt", lo == null ? null : lo.toString());
+                // ★ 2026-10-20 新增：赠送余额 + 积分余额，供结算区显示。
+                //   钱包表生产 0 行（盲盒未启用，从没发放过赠送余额）→ 如实给 0，不返 null。
+                //   points 生产有 7 条 0、5 条 NULL；用户拍板 NULL 按 0 显示。
+                try {
+                    MemberWallet w = walletService.getByStore(m.getId(), storeId);
+                    o.put("bonusBalance", (w == null || w.getBonusBalance() == null)
+                            ? BigDecimal.ZERO : w.getBonusBalance());
+                    o.put("totalBalance", (w == null || w.getTotalBalance() == null)
+                            ? BigDecimal.ZERO : w.getTotalBalance());
+                } catch (Exception we) {
+                    o.put("bonusBalance", BigDecimal.ZERO);
+                    o.put("totalBalance", BigDecimal.ZERO);
+                }
+                o.put("points", m.getPoints() == null ? BigDecimal.ZERO
+                        : new BigDecimal(m.getPoints()));
                 list.add(o);
                 if (list.size() >= 20) break;   // 别把整店会员一次吐给 App
             }

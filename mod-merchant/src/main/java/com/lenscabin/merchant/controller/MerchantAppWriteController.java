@@ -14,6 +14,9 @@ import com.lenscabin.common.repository.StoreRefundRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.common.repository.TryonRecordRepository;
 import com.lenscabin.common.entity.StoreStaff;
+import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.repository.StoreMemberRepository;
+import com.lenscabin.saas.service.MemberWalletService;
 import com.lenscabin.merchant.service.GuideOrderPricingService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import com.lenscabin.merchant.service.MerchantAppContext;
@@ -58,6 +61,8 @@ public class MerchantAppWriteController {
     private final GuideProfileRepository guideRepo;
     private final OrderRepository siteOrderRepo;
     private final GuideOrderPricingService pricing;
+    private final StoreMemberRepository memberRepo;
+    private final MemberWalletService walletService;
     private final ObjectMapper objectMapper;
 
     public MerchantAppWriteController(SpectacleOrderRepository orderRepo,
@@ -68,6 +73,8 @@ public class MerchantAppWriteController {
                                       GuideProfileRepository guideRepo,
                                       OrderRepository siteOrderRepo,
                                       GuideOrderPricingService pricing,
+                                      StoreMemberRepository memberRepo,
+                                      MemberWalletService walletService,
                                       ObjectMapper objectMapper) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
@@ -77,6 +84,8 @@ public class MerchantAppWriteController {
         this.guideRepo = guideRepo;
         this.siteOrderRepo = siteOrderRepo;
         this.pricing = pricing;
+        this.memberRepo = memberRepo;
+        this.walletService = walletService;
         this.objectMapper = objectMapper;
     }
 
@@ -288,6 +297,28 @@ public class MerchantAppWriteController {
 
         // 试戴记录绑定（与后台同一套语义：显式指定或自动认领最近一条未归属）
         bindTryonRecord(o, storeId, tryonRecordId);
+
+        // ★ 2026-10-20 新增：余额支付扣款
+        // 放在明细与前台订单都落库<b>之后</b>是有意的：钱包扣款走 MemberWalletService
+        // 自己的 @Transactional，与本方法不是同一事务。放前面的话，明细写失败虽然订单回滚，
+        // 钱已经扣了 —— 变成「没单但扣了钱」，比没扣更糟。
+        if ("BALANCE".equals(paymentMethod)) {
+            StoreMember m = memberRepo.findByStoreIdAndPhone(storeId, consumerPhone).orElse(null);
+            if (m == null || m.getId() == null) {
+                throw new IllegalArgumentException("这个手机号在本店查不到会员，无法用余额支付");
+            }
+            boolean ok;
+            try {
+                ok = walletService.pay(m.getId(), storeId, o.getActualAmount(), o.getId());
+            } catch (Exception we) {
+                throw new IllegalArgumentException("余额扣款失败：" + we.getMessage());
+            }
+            if (!ok) {
+                // 余额不足 / 被并发抢先扣 —— 绝不静默转成现金或挂单，店员会以为收成了
+                throw new IllegalArgumentException("会员余额不足（本单需 " + o.getActualAmount() + " 元），本单未收成、未扣款");
+            }
+            r.put("paidByBalance", true);
+        }
 
         r.put("success", true);
         r.put("orderId", o.getId());

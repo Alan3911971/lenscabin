@@ -22,7 +22,15 @@ Page({
     authNickname: '',
     authBusy: false,
     avatarReady: false, // 客户端是否已识别头像隐私 scope；false 时降级，避免点击无声无息
-    aiTryon: false
+    aiTryon: false,
+    // 会员码（到店出示给店员扫码识别）
+    memberQrOpen: false,
+    memberQrImg: '',
+    memberQrName: '',
+    memberQrPhone: '',
+    memberQrPoints: 0,
+    memberQrMsg: '',
+    memberQrLoaded: false
   },
 
   applyFeatureFlags(flags) {
@@ -88,6 +96,56 @@ Page({
         }
       });
     }
+  },
+
+  /**
+   * 会员码：展开时按需加载，不占首屏请求
+   * 码里是明文手机号，店员扫到后走 search-member?phone= 查询（手输与扫码同一条路）
+   */
+  toggleMemberQr() {
+    var open = !this.data.memberQrOpen;
+    this.setData({ memberQrOpen: open });
+    if (open && !this.data.memberQrLoaded) {
+      this.loadMemberQr();
+    }
+  },
+
+  loadMemberQr() {
+    var that = this;
+    var openid = wx.getStorageSync('openid') || '';
+    if (!openid) {
+      this.setData({ memberQrMsg: '未取到微信身份，请退出后重新登录' });
+      return;
+    }
+    this.setData({ memberQrMsg: '' });
+    wx.request({
+      url: app.globalData.apiBase + '/member/qrcode?openid=' + encodeURIComponent(openid)
+            + '&storeId=' + (app.globalData.storeId || 1),
+      header: this.authHeader(),
+      success: function(res) {
+        var d = res.data || {};
+        if (d.success && d.qrcodeBase64) {
+          that.setData({
+            memberQrImg: d.qrcodeBase64,
+            memberQrName: d.memberName || '',
+            memberQrPhone: d.maskPhone || d.phone || '',
+            memberQrPoints: d.points || 0,
+            memberQrMsg: '',
+            memberQrLoaded: true
+          });
+        } else {
+          that.setData({ memberQrImg: '', memberQrMsg: d.error || '生成失败，请重试', memberQrLoaded: false });
+        }
+      },
+      fail: function() {
+        that.setData({ memberQrImg: '', memberQrMsg: '网络异常，请重试', memberQrLoaded: false });
+      }
+    });
+  },
+
+  authHeader() {
+    var token = wx.getStorageSync('token') || '';
+    return { Authorization: token ? 'Bearer ' + token : token };
   },
 
   /**
