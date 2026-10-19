@@ -1,6 +1,49 @@
 // pages/order-detail/order-detail.js
 var app = getApp();
 
+// 加工阶段（与后端 PROCESSING_STATUS_PROGRESS 保持一致）
+var PROCESS_STAGES = [
+  { key: 'PRESCRIPTION_PENDING', name: '待确认处方', progress: 10 },
+  { key: 'PENDING', name: '待加工', progress: 20 },
+  { key: 'PROCESSING', name: '加工中', progress: 50 },
+  { key: 'QC', name: '质检完成', progress: 80 },
+  { key: 'READY', name: '待取货', progress: 100 }
+];
+
+// 汇总加工进度：优先取后端 processingProgress / processingStatus，缺失时按订单状态兜底推算
+function buildProcInfo(order, status, inProc, afterProc) {
+  var stageIndex = -1;
+  var procStatus = order.processingStatus || '';
+  PROCESS_STAGES.forEach(function (s, i) {
+    if (s.key === procStatus) stageIndex = i;
+  });
+  if (stageIndex < 0) {
+    if (status === 'processing') stageIndex = 2;
+    else if (status === 'completed') stageIndex = 4;
+  }
+  var pct;
+  if (order.processingProgress != null && order.processingProgress !== '') {
+    pct = Number(order.processingProgress);
+  } else if (stageIndex >= 0) {
+    pct = PROCESS_STAGES[stageIndex].progress;
+  } else {
+    pct = 0;
+  }
+  pct = Math.max(0, Math.min(100, Math.round(pct)));
+  var stageName = stageIndex >= 0
+    ? PROCESS_STAGES[stageIndex].name
+    : (status === 'completed' ? '已完成' : '尚未开始加工');
+  var stages = PROCESS_STAGES.map(function (s, i) {
+    return { name: s.name, done: stageIndex >= i, current: stageIndex === i };
+  });
+  return {
+    pct: pct,
+    stageName: stageName,
+    stages: stages,
+    hasProc: !!procStatus
+  };
+}
+
 Page({
   data: {
     orderId: null,
@@ -8,7 +51,8 @@ Page({
     statusInfo: {},
     expressFlow: [],
     pickupFlow: [],
-    orderLogs: []
+    orderLogs: [],
+    procInfo: null
   },
 
   onLoad(options) {
@@ -143,7 +187,8 @@ Page({
     this.setData({
       expressFlow: expressFlow,
       pickupFlow: pickupFlow,
-      orderLogs: logs
+      orderLogs: logs,
+      procInfo: buildProcInfo(order, status, inProc, afterProc)
     });
   },
 
