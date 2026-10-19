@@ -215,6 +215,7 @@ public class MerchantAppReadController {
     public Map<String, Object> orders(@RequestParam(required = false) String status,
                                       @RequestParam(required = false) String processingStatus,
                                       @RequestParam(required = false) String keyword,
+                                      @RequestParam(required = false) Long id,
                                       @RequestParam(defaultValue = "0") int page,
                                       @RequestParam(defaultValue = "20") int size,
                                       @RequestParam(defaultValue = "false") boolean withItems) {
@@ -223,6 +224,15 @@ public class MerchantAppReadController {
         r.put("success", true);
 
         List<SpectacleOrder> all = orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+
+        // id 精确查（2026-10-18 新增）：订单详情页只拉这一笔。
+        // 为什么不能用 keyword 传 ID：keyword 只匹配订单号/顾客名/手机/镜架/镜片，
+        // **不含 id**（实测传 108 会命中 id=74 的 Alan 单），前端再 filter 就会误报"找不到"。
+        // 传了 id 就精确按主键取，同时仍按 storeId 校验 —— 不能越店查单。
+        if (id != null) {
+            final Long want = id;
+            all = all.stream().filter(o -> want.equals(o.getId())).toList();
+        }
 
         if (status != null && !status.isEmpty() && !"ALL".equalsIgnoreCase(status)) {
             final String s = status;
@@ -773,8 +783,229 @@ public class MerchantAppReadController {
     }
 
     // =================================================================
+    // 试戴记录操作（2026-10-18 补：App 原来调不通后台接口）
+    //
+    // 背景：App 前端一直调 /merchant/guide-orders/claim-tryon 和
+    //       /merchant/guide-orders/tryon-unassigned-count，
+    //       但那两个是**后台 session 接口**，App 走的是 token 鉴权 →
+    //       生产实测返回 302（认领接口 500），功能实际是坏的。
+    //       这里补 App 专用版本，鉴权与数据口径都跟 App 一致。
+    //
+    // 归因规则与后台完全一致（不重写成另一套规矩）：
+    //   跨店拒绝 / 已归属他人不覆盖 / 认领失败不阻断开单。
+    // =================================================================
+
+    /**
+     * 本店未归属的试戴记录数（记录页角标用）。
+     * GET /merchant/api/app/tryon-unassigned-count
+     */
+    @GetMapping("/tryon-unassigned-count")
+    public Map<String, Object> tryonUnassignedCount() {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        try {
+            List<TryonRecord> list =
+                    tryonRepo.findUnassignedByStoreId(storeId, org.springframework.data.domain.PageRequest.of(0, 100));
+            r.put("success", true);
+            r.put("count", list.size());
+            // 满 100 就是「至少 100」，不假装精确
+            r.put("capped", list.size() >= 100);
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("message", "查询失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /**
+     * 认领 / 分配试戴记录。
+     * POST /merchant/api/app/tryon/claim   body: {tryonRecordId, guideId?}
+     *
+     * <p>guideId 不传 = 认领为自己名下；传了 = 店长指定给某导购。
+     * 非店长不能指定别人（那是替别人决定业绩）。
+     */
+    @PostMapping("/tryon/claim")
+    public Map<String, Object> claimTryon(@RequestBody Map<String, Object> body) {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        try {
+            Long tryonRecordId = body.get("tryonRecordId") == null ? null
+                    : Long.valueOf(body.get("tryonRecordId").toString().trim());
+            if (tryonRecordId == null) {
+                r.put("message", "缺少试戴记录编号");
+                return r;
+            }
+            Long myGuideId = MerchantAppContext.currentGuideProfileId();
+            Long requested = body.get("guideId") == null || body.get("guideId").toString().trim().isEmpty()
+                    ? null : Long.valueOf(body.get("guideId").toString().trim());
+
+            // ---- 先查记录，再谈权限 ----
+            // 2026-10-18 修正：原先先判「你有没有导购档案」，再去查记录，
+            // 导致传一个根本不存在的 tryonRecordId，回报的还是「你还没有导购档案」——
+            // 报错信息与真实原因无关，会把排查带偏。
+            TryonRecord rec = tryonRepo.findById(tryonRecordId).orElse(null);
+            if (rec == null) {
+                r.put("message", "试戴记录不存在");
+                return r;
+            }
+            if (storeId != null && rec.getStoreId() != null && !storeId.equals(rec.getStoreId())) {
+                r.put("message", "这条记录不属于本店，不能认领");
+                return r;
+            }
+
+            Long targetGuideId;
+            String mode;
+            if (requested == null) {
+                if (myGuideId == null) {
+                    r.put("message", "你还没有导购档案，无法认领业绩");
+                    return r;
+                }
+                targetGuideId = myGuideId;
+                mode = "CLAIM";
+            } else {
+                if (!requested.equals(myGuideId) && !isStoreManager()) {
+                    r.put("message", "只有店长可以分配给其他导购");
+                    return r;
+                }
+                targetGuideId = requested;
+                mode = "ASSIGN";
+            }
+
+            // 指定的目标必须真属于本店，否则能把别家店的业绩算到自己头上
+            GuideProfile target = guideRepo.findById(targetGuideId).orElse(null);
+            if (target == null || (storeId != null && target.getStoreId() != null
+                    && !storeId.equals(target.getStoreId()))) {
+                r.put("message", "该导购不属于本店");
+                return r;
+            }
+
+            if (rec.getGuideId() != null && !rec.getGuideId().equals(targetGuideId)) {
+                r.put("message", "这条记录已归属其他导购，不能重复认领");
+                return r;
+            }
+            rec.setGuideId(targetGuideId);
+            tryonRepo.save(rec);
+            r.put("success", true);
+            r.put("message", "CLAIM".equals(mode) ? "已认领，业绩归到你名下" : "已分配给该导购");
+            r.put("mode", mode);
+            r.put("tryonRecordId", rec.getId());
+            r.put("guideId", targetGuideId);
+        } catch (NumberFormatException e) {
+            r.put("message", "参数格式不正确");
+        } catch (Exception e) {
+            r.put("message", "认领失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /**
+     * 查本店顾客（开单时带出顾客信息）。
+     * GET /merchant/api/app/members?keyword=
+     *
+     * <p>原来 App 调的是后台 /merchant/guide-orders/search-member，同样是 session 接口调不通。
+     *
+     * <p><b>2026-10-19 改（用户反馈"登录后查不到顾客"）</b>：
+     * <ul>
+     *   <li>原来只匹配手机号（{@code phone.contains(kw)}），搜「王芳」「Alan」一律 0 条——
+     *       店员脑子里记的是人名不是号码。</li>
+     *   <li>空关键词直接返回空列表，搜不了全店顾客。</li>
+     *   <li>库里存在不少 name/phone 为空的脏记录，直接返回 null 前端显示空白。</li>
+     * </ul>
+     * 现在：姓名 + 手机号 + 微信昵称一起匹配；空关键词返回本店最近到店顾客；
+     * 空名字用手机号兜底显示。
+     */
+    @GetMapping("/members")
+    public Map<String, Object> searchMember(
+            @RequestParam(name = "keyword", required = false) String keyword,
+            // 兼容旧参数名 phone=（前端历史调用）
+            @RequestParam(name = "phone", required = false) String legacyPhone) {
+        Long storeId = requireStore();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        try {
+            String kw = (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim()
+                    : (legacyPhone != null ? legacyPhone.trim() : "");
+            List<StoreMember> all = memberRepo.findByStoreId(storeId);
+            List<StoreMember> matched = new ArrayList<>();
+            for (StoreMember m : all) {
+                if (kw.isEmpty()) {
+                    // 空关键词：不搜，直接给本店顾客（按最近到店排序在后面统一做）
+                    matched.add(m);
+                    continue;
+                }
+                // 姓名 / 手机号 / 微信昵称 任一命中即可 —— 店员用哪个键找都说得通
+                boolean hit = (m.getPhone() != null && m.getPhone().contains(kw))
+                        || (m.getName() != null && m.getName().contains(kw))
+                        || (m.getWechatNickname() != null && m.getWechatNickname().contains(kw));
+                if (hit) matched.add(m);
+            }
+
+            // ★ 排序：下过单的排前面（按最近下单时间），没下过的排后面（按最后到店时间）。
+            //   一次 findByStoreId 拉全店单在内存里按手机号归组，店小，够用且不多打库。
+            java.util.Map<String, java.time.LocalDateTime> lastOrderAt = new java.util.HashMap<>();
+            // 用 findByStoreIdOrderByCreatedAtDesc：已经按时间倒序，首条命中即最新，不用再比较
+            for (SpectacleOrder so : orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId)) {
+                String ph = so.getConsumerPhone();
+                if (ph == null || ph.isEmpty()) continue;
+                lastOrderAt.putIfAbsent(ph, so.getCreatedAt());
+            }
+            matched.sort((a, b) -> {
+                java.time.LocalDateTime ta = lastOrderAt.get(a.getPhone() == null ? "" : a.getPhone());
+                java.time.LocalDateTime tb = lastOrderAt.get(b.getPhone() == null ? "" : b.getPhone());
+                if (ta != null && tb != null) return tb.compareTo(ta);
+                if (ta != null) return -1;            // 下过单的在前
+                if (tb != null) return 1;
+                java.time.LocalDateTime va = a.getLastVisitAt(), vb = b.getLastVisitAt();
+                if (va != null && vb != null) return vb.compareTo(va);
+                if (va != null) return -1;
+                if (vb != null) return 1;
+                return Long.compare(
+                        b.getId() == null ? 0 : b.getId(), a.getId() == null ? 0 : a.getId());
+            });
+
+            List<Map<String, Object>> list = new ArrayList<>();
+            for (StoreMember m : matched) {
+                Map<String, Object> o = new LinkedHashMap<>();
+                o.put("id", m.getId());
+                o.put("userId", m.getUserId());
+                // 空名兜底：给「手机号」或「未命名顾客」，不把 null 抛给前端
+                String disp = m.getName() == null || m.getName().trim().isEmpty()
+                        ? (m.getPhone() == null || m.getPhone().trim().isEmpty()
+                           ? "未命名顾客" : m.getPhone())
+                        : m.getName();
+                o.put("name", disp);
+                o.put("rawName", m.getName());          // 原始值，前端要区分就自己判断
+                o.put("phone", m.getPhone());
+                o.put("channel", m.getChannel());
+                o.put("memberLevel", m.getMemberLevel());
+                o.put("lastVisitAt", m.getLastVisitAt() == null ? null : m.getLastVisitAt().toString());
+                java.time.LocalDateTime lo = lastOrderAt.get(m.getPhone() == null ? "" : m.getPhone());
+                o.put("lastOrderAt", lo == null ? null : lo.toString());
+                list.add(o);
+                if (list.size() >= 20) break;   // 别把整店会员一次吐给 App
+            }
+            r.put("list", list);
+            r.put("total", list.size());
+            r.put("keyword", kw);
+            r.put("isRecent", kw.isEmpty());    // 前端据此显示"最近到店"标题而不是"搜索结果"
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("message", "查询失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    // =================================================================
     // 内部工具
     // =================================================================
+
+    /** 当前登录人是否是店长/管理员（可分配业绩给他人） */
+    private boolean isStoreManager() {
+        String role = MerchantAppContext.currentRole();
+        return "MANAGER".equals(role) || "STORE_ADMIN".equals(role)
+                || "FACTORY_ADMIN".equals(role) || "OWNER".equals(role);
+    }
 
     /** 取当前门店；取不到直接抛 401（理论上拦截器已挡住，这里是双保险） */
     private Long requireStore() {

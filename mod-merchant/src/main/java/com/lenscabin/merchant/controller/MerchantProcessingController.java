@@ -318,7 +318,16 @@ public class MerchantProcessingController {
         // 如果加工状态变为"待取货"，自动更新订单状态为"待发货/待取货"
         if ("READY".equals(processingStatus)) {
             order.setProcessingEndAt(LocalDateTime.now());
-            if (order.getStatus() == null || "PROCESSING".equals(order.getStatus())) {
+            // ★ 2026-10-20 修：原来只放行 null / PROCESSING 两种，
+            //   但 App 开单产生的单 status 是 PENDING(待收费)，加工完也不转状态
+            //   → 永久卡在中间态，App /ship 永远报「不是待交付，不能发货」，
+            //   实测 E2E 全生命周期卡死在这里（加工状态 READY/100% 但发不了货）。
+            //   现补齐已付款链路上的中间态：PAID / PENDING_PROCESS 都算"可交付"。
+            //   ★ 注意：PENDING（未收款）**故意不放行** —— 未付款不许发货，
+            //   所以这种单加工完仍留在 PENDING，/ship 会如实拦下，属预期行为。
+            String st = order.getStatus();
+            if (st == null || "PROCESSING".equals(st)
+                    || "PAID".equals(st) || "PENDING_PROCESS".equals(st)) {
                 order.setStatus("PENDING_DELIVERY");
             }
         } else if ("PROCESSING".equals(processingStatus)) {

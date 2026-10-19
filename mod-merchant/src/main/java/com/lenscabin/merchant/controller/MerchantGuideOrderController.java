@@ -38,6 +38,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.data.domain.PageRequest;
@@ -90,13 +91,19 @@ public class MerchantGuideOrderController {
     }
 
     @GetMapping({"", "/"})
-    public String list(@RequestParam(required = false) Long guideId, Model model) {
-        Long storeId = MerchantSessionUtils.currentStoreId();
+    public String list(@RequestParam(required = false) Long guideId,
+                       @RequestParam(required = false) Long tryonRecordId,
+                       @RequestParam(required = false) Long storeId,
+                       Model model) {
+        Long sessionStoreId = MerchantSessionUtils.currentStoreId();
+        // URL 带了 storeId 但它只是「从哪个店进的试戴会话页」的上下文，
+        // 真正取数据的必须还是当前登录门店 —— 否则改个 URL 参数就能看别家店的订单。
+        Long storeIdActual = sessionStoreId;
         List<SpectacleOrder> orders = guideId != null
                 ? orderRepo.findByGuideIdOrderByCreatedAtDesc(guideId)
-                : orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+                : orderRepo.findByStoreIdOrderByCreatedAtDesc(storeIdActual);
         model.addAttribute("orders", orders);
-        List<GuideProfile> guides = guideRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        List<GuideProfile> guides = guideRepo.findByStoreIdOrderByCreatedAtDesc(storeIdActual);
         model.addAttribute("guides", guides);
         Map<Long, String> guideNames = new HashMap<>();
         for (GuideProfile g : guides) {
@@ -106,14 +113,14 @@ public class MerchantGuideOrderController {
         }
         model.addAttribute("guideNames", guideNames);
         // 查询会员列表，用于开单时选择
-        List<StoreMember> members = memberRepo.findByStoreId(storeId);
+        List<StoreMember> members = memberRepo.findByStoreId(storeIdActual);
         members.sort((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()));
         model.addAttribute("members", members);
         // 查询配镜套餐列表，用于开单时选择
-        List<PrescriptionPackage> packages = packageRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        List<PrescriptionPackage> packages = packageRepo.findByStoreIdOrderByCreatedAtDesc(storeIdActual);
         model.addAttribute("packages", packages);
         // 查询优惠券列表，用于开单时选择
-        List<Coupon> coupons = couponRepo.findByStoreIdAndStatus(storeId, "ACTIVE");
+        List<Coupon> coupons = couponRepo.findByStoreIdAndStatus(storeIdActual, "ACTIVE");
         model.addAttribute("coupons", coupons);
         // 将会员数据转换为JSON，供JavaScript使用
         try {
@@ -161,6 +168,71 @@ public class MerchantGuideOrderController {
             }
         }
         model.addAttribute("currentGuideIdByUser", currentGuideIdByUser);
+        // 真实门店给前端：AI 开单的 storeId 原来写死 1
+        model.addAttribute("sessionStoreId", sessionStoreId);
+
+        // =================================================================
+        // 试戴记录预填（2026-10-18 补链路的落点）
+        //
+        // 背景：tryon-sessions.html 的「基于此会话开单」按钮原来把 storeId 当 path 变量传，
+        //       tryonRecordId 一个参数都没带，点完只能落到会员列表页 —— 试戴信息全丢。
+        //       这里让 URL 把 tryonRecordId 带进来，把顾客 / 镜架 / 试戴图预填进开单表单，
+        //       并在 save() 时通过隐藏域回传，订单侧落 order.tryon_record_id。
+        //
+        // 三条硬约束（都是真实踩过的坑，不是防御性编程）：
+        //   ① 门店隔离：别家店的试戴记录一律拒绝，不静默改写成自己的店；
+        //   ② 归因不抢功：记录已归属别的导购时不覆盖 —— 抢业绩比绑不上更糟；
+        //   ③ 缺就留空：镜框/顾客查不到就显「—」，绝不用占位数据糊过去。
+        // =================================================================
+        model.addAttribute("tryonRecordId", null);
+        model.addAttribute("tryonPrefill", null);
+        if (tryonRecordId != null) {
+            TryonRecord tr = tryonRepo.findById(tryonRecordId).orElse(null);
+            if (tr == null) {
+                model.addAttribute("tryonWarn", "试戴记录不存在（可能已被清理），请手工填写顾客与镜架");
+            } else if (storeIdActual != null && tr.getStoreId() != null
+                    && !storeIdActual.equals(tr.getStoreId())) {
+                model.addAttribute("tryonWarn", "该试戴记录不属于本店，无法据此开单");
+            } else {
+                Map<String, Object> pf = new LinkedHashMap<>();
+                pf.put("id", tr.getId());
+                // 门店 ID 一并给前端：AI 开单按钮原来硬编码 storeId: 1，
+                // 谁开单都算到 1 号店头上。这里把真实门店带给它。
+                pf.put("storeId", storeIdActual != null ? storeIdActual : tr.getStoreId());
+                pf.put("source", tr.getSource());
+                pf.put("deviceSn", tr.getDeviceSn());
+                pf.put("frameName", tr.getFrameName());
+                pf.put("frameId", tr.getFrameId());
+                pf.put("snapshotUrl", tr.getSnapshotUrl());
+                pf.put("resultImage", tr.getResultImage());
+                pf.put("createdAt", tr.getCreatedAt() == null ? null : tr.getCreatedAt().toString());
+                // 日期格式化在 Java 侧做完再给模板，不要在 Thymeleaf 里写
+                // ${x != null} ? ${#temporals.format(...)} : '...' 这种三元 + 方法调用 ——
+                // Thymeleaf 会把整个三元当成一个表达式去求值，2026-10-18 实测直接抛
+                // TemplateProcessingException 导致开单页 500（页面只剩 16KB、表单全丢）。
+                pf.put("createdAtText", tr.getCreatedAt() == null ? null
+                        : tr.getCreatedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+                pf.put("durationSec", tr.getDurationSec());
+                pf.put("alreadyAssignedToOther",
+                        tr.getGuideId() != null && !tr.getGuideId().equals(currentGuideIdByUser));
+
+                // 顾客：试戴记录本身没有姓名字段，只有 customer_id。
+                // 先按 member.id 找，找不到再按 user_id 找 —— 生产两种都存在过。
+                if (tr.getCustomerId() != null) {
+                    StoreMember mem = memberRepo.findById(tr.getCustomerId()).orElse(null);
+                    if (mem == null) {
+                        mem = memberRepo.findByUserId(tr.getCustomerId()).stream().findFirst().orElse(null);
+                    }
+                    if (mem != null) {
+                        pf.put("customerName", mem.getName());
+                        pf.put("customerPhone", mem.getPhone());
+                    }
+                }
+                model.addAttribute("tryonRecordId", tr.getId());
+                model.addAttribute("tryonPrefill", pf);
+            }
+        }
+
         model.addAttribute("pageTitle", "导购订单");
         return "guide-orders";
     }
@@ -356,10 +428,21 @@ public class MerchantGuideOrderController {
                     for (Map<String, Object> item : items) {
                         OrderItem oi = new OrderItem();
                         oi.setOrderId(savedSiteOrder.getId());
-                        oi.setItemType("FRAME");
-                        if (item.get("id") != null) oi.setFrameId(Long.valueOf(item.get("id").toString()));
-                        oi.setFrameName(item.get("name") != null ? item.get("name").toString() : "眼镜");
-                        oi.setFrameImage(item.get("image") != null ? item.get("image").toString() : null);
+                        // ★ 2026-10-19 修：原来写死 "FRAME"，镜片明细被当镜架存
+                        String it = item.get("itemType") != null
+                                ? item.get("itemType").toString().trim().toUpperCase() : "";
+                        boolean isLens = "LENS".equals(it);
+                        oi.setItemType(isLens ? "LENS" : "FRAME");
+                        Long itemId = item.get("id") != null ? Long.valueOf(item.get("id").toString()) : null;
+                        String itemName = item.get("name") != null ? item.get("name").toString() : (isLens ? "镜片" : "镜架");
+                        if (isLens) {
+                            oi.setLensId(itemId);
+                            oi.setLensName(itemName);
+                        } else {
+                            oi.setFrameId(itemId);
+                            oi.setFrameName(itemName);
+                            oi.setFrameImage(item.get("image") != null ? item.get("image").toString() : null);
+                        }
                         int qty = item.get("qty") != null ? Integer.parseInt(item.get("qty").toString()) : 1;
                         oi.setQuantity(qty);
                         BigDecimal price = item.get("price") != null ? new BigDecimal(item.get("price").toString()) : BigDecimal.ZERO;
@@ -567,6 +650,102 @@ public class MerchantGuideOrderController {
             result.put("capped", list.size() >= 100);
         } catch (Exception e) {
             result.put("success", false);
+            result.put("message", "查询失败：" + e.getMessage());
+        }
+        return result;
+    }
+
+    /**
+     * 试戴转化：把一条试戴记录读成可直接开单的数据（2026-10-18 补）。
+     *
+     * <p><b>为什么补这个接口</b>：{@code docs/api.md}、{@code docs/AI试戴机使用指南.md}、
+     * 全景架构图 v10/v11 三处都声明了 {@code from-tryon/{tryonRecordId}} 这个接口，
+     * 但全仓 grep 只有这 4 处文档命中，<b>Java 代码零命中</b>；
+     * {@code AiOrderService.startFromTryon()} 写好了却没有任何调用方，是死代码。
+     * 也就是说文档在骗人：写「设备厂商集成指南」的人会照着调一个不存在的地址。
+     *
+     * <p><b>为什么放在 mod-merchant 而不是文档写的 /admin</b>：
+     * 门店后台侧边栏的「试戴会话管理」「导购开单」都在 mod-merchant(:8090)，
+     * 店员实际用的也是这个服务。文档里那条 /admin/store/guide-order 路径属于 mod-admin(:8089)，
+     * 那是另一套部署，跨服务跳转会带不上 session 登录态。此处按真实使用路径实现，
+     * 并把文档路径更正为 /merchant/guide-orders/from-tryon/{id}。
+     *
+     * <p><b>刻意不做的事</b>：
+     * <ul>
+     *   <li>不写库 —— 这是只读接口，认领和开单各有各的接口，不在这里偷偷改数据；</li>
+     *   <li>不编造顾客 —— 试戴记录本身没有姓名字段，只反查会员表，查不到就 null；</li>
+     *   <li>不替他决定业绩归属 —— 只如实返回这条记录现在归谁（可能为 null）；</li>
+     *   <li>不跨店 —— 别家店的记录直接拒绝，不静默改写成当前店。</li>
+     * </ul>
+     */
+    @GetMapping("/from-tryon/{tryonRecordId}")
+    @ResponseBody
+    public Map<String, Object> fromTryon(@PathVariable Long tryonRecordId) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("success", false);
+        try {
+            Long storeId = MerchantSessionUtils.currentStoreId();
+            TryonRecord tr = tryonRepo.findById(tryonRecordId).orElse(null);
+            if (tr == null) {
+                result.put("message", "试戴记录不存在");
+                return result;
+            }
+            if (storeId != null && tr.getStoreId() != null && !storeId.equals(tr.getStoreId())) {
+                result.put("message", "该试戴记录不属于本店，不能据此开单");
+                return result;
+            }
+
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("tryonRecordId", tr.getId());
+            data.put("storeId", tr.getStoreId());
+            data.put("source", tr.getSource());
+            data.put("deviceSn", tr.getDeviceSn());
+            data.put("frameId", tr.getFrameId());
+            data.put("frameName", tr.getFrameName());
+            data.put("snapshotUrl", tr.getSnapshotUrl());
+            data.put("durationSec", tr.getDurationSec());
+            data.put("createdAt", tr.getCreatedAt() == null ? null : tr.getCreatedAt().toString());
+            // resultImage 可能是 base64 或超长 TEXT，回给前端会撑爆响应。
+            // 只回一个"有没有图"的标记，让前端决定要不要显示占位。
+            data.put("hasResultImage", tr.getResultImage() != null && !tr.getResultImage().isEmpty());
+            data.put("hasSnapshot", tr.getSnapshotUrl() != null && !tr.getSnapshotUrl().isEmpty());
+
+            // 顾客：记录里只有 customer_id，姓名要回会员表反查。查不到就是 null，不猜。
+            String customerName = null, customerPhone = null;
+            if (tr.getCustomerId() != null) {
+                StoreMember mem = memberRepo.findById(tr.getCustomerId()).orElse(null);
+                if (mem == null) {
+                    mem = memberRepo.findByUserId(tr.getCustomerId()).stream().findFirst().orElse(null);
+                }
+                if (mem != null) {
+                    customerName = mem.getName();
+                    customerPhone = mem.getPhone();
+                }
+            }
+            data.put("customerId", tr.getCustomerId());
+            data.put("customerName", customerName);
+            data.put("customerPhone", customerPhone);
+
+            // 镜架价格回商品表取实时售价，不信记录里的历史值（价格会变）
+            BigDecimal framePrice = null;
+            if (tr.getFrameId() != null) {
+                MerchantProduct fp = frameRepo.findById(tr.getFrameId()).orElse(null);
+                if (fp != null) framePrice = fp.getRetailPrice();
+            }
+            data.put("framePrice", framePrice);
+
+            // 业绩归属：如实返回现状，不代填
+            data.put("guideId", tr.getGuideId());
+            data.put("alreadyAssigned", tr.getGuideId() != null);
+
+            // 下一个动作的落地地址，前端不用自己拼
+            data.put("nextAction", "/merchant/guide-orders?storeId=" + tr.getStoreId()
+                    + "&tryonRecordId=" + tr.getId());
+            data.put("claimAction", "/merchant/guide-orders/claim-tryon?tryonRecordId=" + tr.getId());
+
+            result.put("success", true);
+            result.put("data", data);
+        } catch (Exception e) {
             result.put("message", "查询失败：" + e.getMessage());
         }
         return result;

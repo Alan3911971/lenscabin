@@ -13,7 +13,9 @@ import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreRefundRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.common.repository.TryonRecordRepository;
+import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.merchant.service.GuideOrderPricingService;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -111,6 +113,12 @@ public class MerchantAppWriteController {
             r.put("message", "请填写顾客手机号");
             return r;
         }
+        // ★ 2026-10-19 补：原来只判空不判格式，探针传 consumerPhone="123" 照样开单成功（订单112）。
+        //   同一个类的 ship() 里本来就有这个正则，开单处漏了，统一口径。
+        if (!consumerPhone.matches("^1[3-9]\\d{9}$")) {
+            r.put("message", "顾客手机号格式不对，要 11 位手机号");
+            return r;
+        }
         String itemsJson = null;
         List<Map<String, Object>> items = null;
         Object itemsObj = body.get("items");
@@ -134,6 +142,17 @@ public class MerchantAppWriteController {
         }
         BigDecimal processingFee = dec(body.get("processingFee"));
         BigDecimal discount = dec(body.get("discount"));
+        // ★ 2026-10-19 补：pricing 里 globalRate 只夹逼到 [0,100]，负数会被压成 0 → 实收 0 元白送单；
+        //   0~1 之间的小数会被当百分比 → 实收 0.00（探针实测 discount=0.2 / -5 各出一单 0 元单）。
+        //   折扣是百分比口径，显式拒绝"明显不是百分比"的值，别让它悄悄变成 0 元单。
+        //   注意 0 本身放行：清零是合法意图（赠送/全额抵扣），不能一律拦。
+        if (discount != null
+                && (discount.compareTo(BigDecimal.ZERO) < 0
+                    || (discount.compareTo(BigDecimal.ZERO) > 0
+                        && discount.compareTo(BigDecimal.valueOf(10)) < 0))) {
+            r.put("message", "整体折扣应是百分比（10~100），当前值看起来不是折扣");
+            return r;
+        }
         String paymentMethod = str(body.get("paymentMethod"));
         String pickupMethod = str(body.get("pickupMethod"));
         boolean applyFirstOrder = bool(body.get("applyFirstOrder"));
@@ -217,16 +236,32 @@ public class MerchantAppWriteController {
                 try {
                     OrderItem oi = new OrderItem();
                     oi.setOrderId(o.getId());
-                    oi.setItemType("FRAME");
-                    if (item.get("id") != null) oi.setFrameId(Long.valueOf(item.get("id").toString()));
-                    oi.setFrameName(item.get("name") != null ? item.get("name").toString() : "眼镜");
-                    oi.setFrameImage(item.get("image") != null ? item.get("image").toString() : null);
+                    // ★ 2026-10-19 修：原来写死 "FRAME"，镜片也被当镜架存
+                    //    （实测 E2E 订单 110 两条镜片明细 item_type 全 FRAME、lens_name 为空）
+                    //    现在按前端传的 itemType 分流，缺省按 FRAME（兼容旧版 App）
+                    String it = item.get("itemType") != null
+                            ? item.get("itemType").toString().trim().toUpperCase() : "";
+                    boolean isLens = "LENS".equals(it);
+                    oi.setItemType(isLens ? "LENS" : "FRAME");
+                    Long itemId = item.get("id") != null ? Long.valueOf(item.get("id").toString()) : null;
+                    String itemName = item.get("name") != null ? item.get("name").toString() : (isLens ? "镜片" : "镜架");
+                    if (isLens) {
+                        oi.setLensId(itemId);
+                        oi.setLensName(itemName);
+                    } else {
+                        oi.setFrameId(itemId);
+                        oi.setFrameName(itemName);
+                        oi.setFrameImage(item.get("image") != null ? item.get("image").toString() : null);
+                    }
                     oi.setQuantity(item.get("qty") != null ? Integer.parseInt(item.get("qty").toString()) : 1);
                     oi.setPrice(dec(item.get("price")) != null ? dec(item.get("price")) : BigDecimal.ZERO);
                     oi.setSubtotal(oi.getPrice().multiply(BigDecimal.valueOf(oi.getQuantity())));
                     itemRepo.save(oi);
                 } catch (Exception ie) {
+                    // ★ 不再静默吞掉：明细写失败必须让调用方看到，否则前端只显示"开单成功"、
+                    //   但加工台/发货拿不到镜架镜片配对关系，事后极难查
                     System.out.println("[AppOrder] 明细同步失败: " + ie.getMessage());
+                    throw new IllegalArgumentException("明细同步失败: " + ie.getMessage());
                 }
             }
         }
@@ -771,5 +806,81 @@ public class MerchantAppWriteController {
         if (v instanceof Boolean) return (Boolean) v;
         String s = v.toString().trim();
         return "1".equals(s) || "true".equalsIgnoreCase(s);
+    }
+
+    // =================================================================
+    // 修改自己的密码（2026-10-19 新增）
+    //
+    // ★ 为什么必须有这个接口：
+    //   登录接口在 mustChangePassword=true 时返回该标志（2026-10-13 加的安全规则），
+    //   App 前端据此提示「首次登录需要修改密码，请先到门店后台改好再来」——
+    //   但 **App 里根本没有改密码的页面，也没有可调的接口**。
+    //   结果就是：店长在后台重置了某个员工的密码 → 员工在 App 登录被挡 →
+    //   按提示要去"门店后台"改，可店员手上只有手机，这条路走不通。
+    //   死胡同。这个接口 + 前端页面把这条路补上。
+    //
+    // 口径：
+    //   · 必须验**旧密码** —— 防止拿到别人手机/已登录 session 就直接改密码
+    //   · 必须传当前登录的那个 staff，不能指定别人的 id（越权）
+    //   · 新密码长度下限 6，与后台规则一致
+    //   · 改完把 mustChangePassword 置 false，否则下次登录又被拦
+    // =================================================================
+
+    private final BCryptPasswordEncoder appPasswordEncoder = new BCryptPasswordEncoder();
+
+    @PostMapping("/password")
+    @Transactional
+    public Map<String, Object> changePassword(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+
+        Long staffId = MerchantAppContext.currentStaffId();
+        if (staffId == null) {
+            r.put("message", "未登录，请重新登录");
+            return r;
+        }
+        StoreStaff staff = staffRepo.findById(staffId).orElse(null);
+        if (staff == null) {
+            r.put("message", "账号不存在");
+            return r;
+        }
+
+        String oldPwd = str(body.get("oldPassword"));
+        String newPwd = str(body.get("newPassword"));
+        String confirm = str(body.get("confirmPassword"));
+
+        if (oldPwd.isEmpty()) {
+            r.put("message", "请输入当前密码");
+            return r;
+        }
+        if (!appPasswordEncoder.matches(oldPwd, staff.getPassword())) {
+            r.put("message", "当前密码不正确");
+            return r;
+        }
+        if (newPwd.isEmpty()) {
+            r.put("message", "请输入新密码");
+            return r;
+        }
+        if (newPwd.length() < 6) {
+            r.put("message", "新密码至少 6 位");
+            return r;
+        }
+        if (!newPwd.equals(confirm)) {
+            r.put("message", "两次输入的新密码不一致");
+            return r;
+        }
+        if (newPwd.equals(oldPwd)) {
+            r.put("message", "新密码不能与当前密码相同");
+            return r;
+        }
+
+        staff.setPassword(appPasswordEncoder.encode(newPwd));
+        // 改完就解除"首次登录必须改密"标记，否则下次登录又被挡在门外
+        staff.setMustChangePassword(false);
+        staffRepo.save(staff);
+
+        r.put("success", true);
+        r.put("message", "密码已修改");
+        return r;
     }
 }
