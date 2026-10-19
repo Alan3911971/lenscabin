@@ -46,22 +46,26 @@ Page({
   },
 
   onLoad() {
-    this.loadPlanPrice();
-    var user = wx.getStorageSync('userInfo') || app.globalData.userInfo;
-    var userId = user && (user.id || user.userId);
+    var that = this;
+    // 未登录或未购买知遇会员 → 不放行（2026-10-19）
+    app.checkFissionAccess(function (member, plan) {
+      that.loadPlanPrice();
+      var user = wx.getStorageSync('userInfo') || app.globalData.userInfo;
+      var userId = user && (user.id || user.userId);
 
-    if (!userId) {
-      wx.showModal({
-        title: '请先登录',
-        content: '生成AI试戴邀请码需要先登录账号',
-        showCancel: false,
-        confirmText: '知道了'
-      });
-      return;
-    }
+      if (!userId) {
+        wx.showModal({
+          title: '请先登录',
+          content: '生成AI试戴邀请码需要先登录账号',
+          showCancel: false,
+          confirmText: '知道了'
+        });
+        return;
+      }
 
-    this.setData({ userId: userId });
-    this.loadPromoQrcode(userId);
+      that.setData({ userId: userId });
+      that.loadPromoQrcode(userId);
+    });
   },
 
   onShow() {

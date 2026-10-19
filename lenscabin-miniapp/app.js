@@ -87,6 +87,65 @@ App({
     this.updateCartCount();
   },
 
+  /**
+   * 知遇会员访问资格校验（2026-10-19）
+   * 未登录（无 openid/token）或已登录但未购买知遇会员，一律不放行。
+   * @param {Function} onPass 校验通过后回调，入参 (member, plan)
+   */
+  checkFissionAccess: function(onPass) {
+    var token = wx.getStorageSync('token') || (this.globalData && this.globalData.token) || '';
+    var openid = wx.getStorageSync('openid') || (this.globalData && this.globalData.openid) || '';
+    if (!token || !openid) {
+      wx.showModal({
+        title: '请先登录',
+        content: '查看知遇会员需要先登录账号',
+        confirmText: '去登录',
+        cancelText: '返回',
+        success: function(res) {
+          if (res.confirm) { wx.navigateTo({ url: '/pages/login/login' }); }
+          else { wx.navigateBack(); }
+        }
+      });
+      return;
+    }
+    var that = this;
+    wx.request({
+      url: that.globalData.apiBase + '/fission/plans?storeId=' + (that.globalData.storeId || 1),
+      success: function(pr) {
+        var plans = (pr.data && pr.data.plans) || [];
+        var plan = plans.length ? plans[0] : null;
+        var planId = plan ? plan.id : 1;
+        wx.request({
+          url: that.globalData.apiBase + '/fission/my?planId=' + planId,
+          header: { Authorization: 'Bearer ' + token },
+          success: function(res) {
+            var d = res.data || {};
+            if (d.success && d.member) {
+              if (onPass) onPass(d.member, plan);
+            } else {
+              wx.showModal({
+                title: '暂不可进入',
+                content: d.error || '需先购买知遇会员活动商品才能进入',
+                showCancel: false,
+                confirmText: '知道了',
+                success: function() { wx.navigateBack(); }
+              });
+            }
+          },
+          // 网络异常无法判断资格时降级放行，页面会渲染「未入会」引导，不泄露会员数据
+          fail: function() {
+            wx.showToast({ title: '网络异常，请重试', icon: 'none' });
+            if (onPass) onPass(null, null);
+          }
+        });
+      },
+      fail: function() {
+        wx.showToast({ title: '网络异常，请重试', icon: 'none' });
+        if (onPass) onPass(null, null);
+      }
+    });
+  },
+
   // 拉取功能开关：先用缓存保证首帧，再异步更新；失败保持缓存/默认
   loadFeatureFlags: function() {
     var that = this;

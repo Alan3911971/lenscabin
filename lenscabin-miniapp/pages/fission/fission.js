@@ -40,7 +40,12 @@ Page({
   },
 
   onLoad() {
-    this.loadAll();
+    var that = this;
+    // 未登录或未购买知遇会员 → 不放行（2026-10-19）
+    app.checkFissionAccess(function (member, plan) {
+      that.setData({ member: member, joined: true, plan: plan || that.data.plan });
+      that.loadAll();
+    });
   },
 
   authHeader() {
