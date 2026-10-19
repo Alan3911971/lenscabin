@@ -1,6 +1,10 @@
 // pages/fission/fission.js — 297知遇会员（裂变）
 var app = getApp();
 
+// 知遇会员分享卡片封面：首页轮播「专业验光」（带验光仪器）网络图
+// 微信分享 imageUrl 用网络图最稳；base64 / 本地临时文件路径在真机转发都可能发送失败（红色感叹号）
+var SHARE_COVER_URL = 'https://lenscabin.com/uploads/banners/banner4.jpg';
+
 // 微信商家转账(transfer-bills) state → 中文展示
 var STATUS_TEXT = {
   WAIT_USER_CONFIRM: '待确认收款',
@@ -394,7 +398,8 @@ Page({
   onShareAppMessage() {
     return {
       title: 'LensCabin ' + (this.data.planPrice || '297') + '知遇会员 - 2人回本·7人成团·9人解锁分红',
-      path: '/pages/fission/fission'
+      path: '/pages/fission/fission',
+      imageUrl: SHARE_COVER_URL
     };
   }
 });

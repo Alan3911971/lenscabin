@@ -1,6 +1,10 @@
 // pages/zhiyu-promo/zhiyu-promo.js · 知遇会员AI试戴邀请码页
 var app = getApp();
 
+// 知遇会员分享卡片封面：首页轮播「专业验光」（带验光仪器）网络图
+// 微信分享 imageUrl 用网络图最稳；base64 / 本地临时文件路径在真机转发都可能发送失败（红色感叹号）
+var SHARE_COVER_URL = 'https://lenscabin.com/uploads/banners/banner4.jpg';
+
 // 金额按后台配置原样显示：297.00 → "297"，297.50 → "297.50"，0.01 → "0.01"
 // 2026-10-18：原先用 Math.round 会把 0.01 抹成 0，导致转发标题出现「0 终身」
 function fmtMoney(v) {
@@ -13,7 +17,6 @@ Page({
   data: {
     userId: null,
     qrUrl: '',
-    shareImgPath: '',     // 转发卡片用本地图片路径（微信 imageUrl 不支持 base64）
     promoLink: '',
     planPrice: '297',      // 入会金额（后台 FissionPlan.price 可配）
     rewardMin: '59.4',     // 直推奖下限 = 入会金额 × 一级比例
@@ -81,39 +84,13 @@ Page({
    * 自动跳到扫码落地页 + 带 promoterId
    */
   onShareAppMessage() {
-    var share = {
+    return {
       title: '我加入了知遇会员（' + (this.data.planPrice || '297') + ' 终身），一起加入吧',
-      path: 'pages/scan-tryon/index?scene=pt:' + this.data.userId
+      path: 'pages/scan-tryon/index?scene=pt:' + this.data.userId,
+      // 分享封面：首页轮播「专业验光」网络图（2026-10-19）
+      // 微信分享 imageUrl 最稳的形态是网络图片；base64 与本地临时文件路径在真机转发都可能发送失败
+      imageUrl: SHARE_COVER_URL
     };
-    // imageUrl 只在拿到本地文件路径后才带上；base64 data URI 会导致转发发送失败（红色感叹号，2026-10-18 修复）
-    if (this.data.shareImgPath) {
-      share.imageUrl = this.data.shareImgPath;
-    }
-    return share;
-  },
-
-  /**
-   * 把 base64 二维码写成本地临时文件，供转发卡片 imageUrl 使用。
-   * 微信分享 imageUrl 不支持 base64 data URI，传了消息会发送失败。
-   * 写文件失败时不带 imageUrl，回退微信默认页面截图。
-   */
-  prepareShareImage(dataUri) {
-    var that = this;
-    var base64 = dataUri.split(',')[1];
-    if (!base64) return;
-    var ext = dataUri.indexOf('image/jpeg') !== -1 ? '.jpg' : '.png';
-    var filePath = wx.env.USER_DATA_PATH + '/zhiyu_share_' + Date.now() + ext;
-    wx.getFileSystemManager().writeFile({
-      filePath: filePath,
-      data: base64,
-      encoding: 'base64',
-      success() {
-        that.setData({ shareImgPath: filePath });
-      },
-      fail() {
-        // 静默回退默认截图
-      }
-    });
   },
 
   /**
@@ -132,7 +109,6 @@ Page({
             qrUrl: d.qrcodeBase64,
             promoLink: 'pages/scan-tryon/index?scene=pt:' + userId
           });
-          that.prepareShareImage(d.qrcodeBase64);
         } else {
           wx.showToast({ title: d.error || '二维码生成失败', icon: 'none' });
         }
