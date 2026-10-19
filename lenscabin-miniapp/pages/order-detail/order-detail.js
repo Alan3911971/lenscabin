@@ -2,13 +2,14 @@
 var app = getApp();
 
 // 加工阶段（按生产库 lc_spectacle_order.processing_status 实际取值登记，2026-10-19 实查）
+// expressOnly=true 表示该节点只有「快递配送」订单才会走到（自提单链路到「待取货」结束）
 var PROCESS_STAGES = [
   { key: 'PRESCRIPTION_PENDING', name: '待确认处方', progress: 10 }, // 源码常量有、库里 0 条
   { key: 'PENDING', name: '待加工', progress: 20 },            // 库里 54 条
   { key: 'PROCESSING', name: '加工中', progress: 50 },         // 库里 4 条
   { key: 'QC', name: '质检完成', progress: 80 },               // 源码常量有、库里 0 条
   { key: 'READY', name: '待取货', progress: 100 },            // 库里 3 条
-  { key: 'SHIPPED', name: '已发货', progress: 100 }             // 库里 1 条 + 中文脏数据 2 条
+  { key: 'SHIPPED', name: '已发货', progress: 100, expressOnly: true } // 库里 1 条 + 中文脏数据 2 条
 ];
 
 // 归一化加工状态：生产库存在中文脏数据（已实测 '已发货' 2 条），
@@ -27,35 +28,52 @@ function normProcStatus(s) {
 }
 
 // 汇总加工进度：优先取后端 processingProgress / processingStatus，缺失时按订单状态兜底推算
+// ★ 链路长度由配送方式决定：只有 express 订单才走到「已发货」，自提单到「待取货」结束
 function buildProcInfo(order, status, inProc, afterProc) {
-  var stageIndex = -1;
   var procStatus = normProcStatus(order.processingStatus || '');
-  PROCESS_STAGES.forEach(function (s, i) {
+  var express = order.deliveryType === 'express';
+  var stageDefs = PROCESS_STAGES.filter(function (s) {
+    return express || !s.expressOnly;
+  });
+
+  var stageIndex = -1;
+  stageDefs.forEach(function (s, i) {
     if (s.key === procStatus) stageIndex = i;
   });
   if (stageIndex < 0) {
-    if (status === 'processing') stageIndex = 2;
-    else if (status === 'completed') stageIndex = 4;
+    // 脏数据兜底：自提单却标记了 SHIPPED/已发货 → 归到链路最后一节「待取货」
+    if (procStatus === 'SHIPPED') stageIndex = stageDefs.length - 1;
+    else if (status === 'processing') stageIndex = 2;
+    else if (status === 'completed') stageIndex = stageDefs.length - 1;
   }
   var pct;
   if (order.processingProgress != null && order.processingProgress !== '') {
     pct = Number(order.processingProgress);
   } else if (stageIndex >= 0) {
-    pct = PROCESS_STAGES[stageIndex].progress;
+    pct = stageDefs[stageIndex].progress;
   } else {
     pct = 0;
   }
   pct = Math.max(0, Math.min(100, Math.round(pct)));
   var stageName = stageIndex >= 0
-    ? PROCESS_STAGES[stageIndex].name
+    ? stageDefs[stageIndex].name
     : (status === 'completed' ? '已完成' : '尚未开始加工');
-  var stages = PROCESS_STAGES.map(function (s, i) {
+  var stages = stageDefs.map(function (s, i) {
     return { name: s.name, done: stageIndex >= i, current: stageIndex === i };
   });
+  // 签子上「已走过」的比例：当前第 n 节 → n/(总节数-1)
+  var fillPct = (stageDefs.length > 1 && stageIndex > 0)
+    ? Math.round(stageIndex * 100 / (stageDefs.length - 1))
+    : 0;
+  // 签子两端内缩 = 半节宽，保证线头正好停在首/末圆心上（段数变了必须跟着变）
+  var trackInset = (100 / (2 * stageDefs.length)).toFixed(3) + '%';
   return {
     pct: pct,
     stageName: stageName,
     stages: stages,
+    fillPct: fillPct,
+    trackInset: trackInset,
+    express: express,
     hasProc: !!procStatus
   };
 }
