@@ -827,3 +827,66 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     血泪反面教材：老的 `approveWithdraw` 只有 `setStatus("PAID")`，**一分钱没转** ——
     拿它当"打款"就是在骗人。判别口径：凡是"调外部接口且对方可能异步处理"的场景
     （转账/退款/发货回调/支付回调）都按这个模型写。
+
+91. **★ 所有开发工具链与构建产物一律装 D 盘，禁止在 C 盘留存**：
+    C 盘是系统盘（当前仅剩 8G、已用 91%），构建工具动辄几百 MB 起步，
+    装 C 盘会把系统盘塞爆。
+    - **下载中间件一律带绝对路径**：`/d/devtools/_downloads/xxx.zip`。
+      **禁止用 `/tmp` 或 `curl -o xxx` 的默认落点** ——
+      Git Bash 的 `/tmp` 实际指向 `C:/Users/<用户>/AppData/Local/Temp`，
+      看着像临时目录，**实际是系统盘**。
+      2026-10-18 我就是这样把 Gradle 下到 C 盘的，被用户当场拦下。
+    - **工具安装位置（已固化为用户级环境变量）**：
+      `ANDROID_HOME` / `ANDROID_SDK_ROOT` → `D:\devtools\android-sdk`
+      `GRADLE_USER_HOME` → `D:\devtools\.gradle-home`
+      （**不设的话 Gradle 默认写 C 盘的 `~/.gradle`**）
+      `ANDROID_USER_HOME` → `D:\devtools\.android-home`（含 `debug.keystore`，APK 签名用）
+      `TEMP` / `TMP` → `D:\devtools\_tmp`
+      Gradle 本体 → `D:\devtools\gradle-8.7`
+    - **改环境变量用注册表方式**：`Set-ItemProperty -Path 'HKCU:\Environment'`。
+      踩过的坑：Bash 工具里调 `powershell -Command` 会被安全策略拦，
+      `cmd.exe` 在两个工具里都被拦 —— 只能用 PowerShell 工具的原生语法。
+    - **迁移旧目录的正确顺序**：`cp -r` 到 D 盘 → `ls` + `cmp`/`du` 核对内容一致
+      → 再删 C 盘原件。**不许先删后拷**，也**不许跨盘 `mv`**
+      （跨盘 mv 实为「复制+删除」，中途断电就是数据全丢）。
+    - 项目内的产物（工程目录、APK、构建输出）放**项目自己的目录**，
+      不要散落到盘根或用户目录。
+    - 收尾自查：`df -h /c` 看剩余空间 + 逐个目录 `ls` 确认已清除，别只看"命令没报错"。
+
+92. **★ 每次收工前必须核对磁盘占用，别只凭"命令没报错"就交差**（2026-10-19）
+    用户发现 C 盘又少了 1G 来问，我第一反应是"不是我装的"——
+    **先去量，别先辩**。量完发现工具链全在 D 盘（1.3G），C 盘可用空间
+    反而比前一晚还多了 0.3G，那 1G 不是我占的。
+    但我确实有残留，只是很小（几 MB 的临时文件 + Gradle 建的空 `.android` 目录）。
+    - **收工三查**：
+      `df -h /c` 记数字 → 与本次会话开始时对比 → 对有疑问的目录逐个 `du -sh` 量。
+    - **判断"是不是我干的"要拿数据说话**，不能凭印象认领或推卸。
+      正确姿势是先把可疑目录列出来量，再下结论。
+    - 临时工作目录（解压 AXML、试写 Java）一律用 `D:/devtools/_tmp` 或项目内 `_tmp/`，
+      **不要用 `/tmp`**（它指向 C 盘，见规矩 91）。
+
+93. **★ 会话收工必须主动收磁盘，不能等用户来问**（2026-10-19 用户当面质问）
+    用户说"昨晚还有 9G 多，现在少了，没其它人使用"——
+    查出来 **sdkmanager 装完 SDK 后不退出，空挂 11 小时，占 1.2GB 提交内存**。
+    磁盘那 1G 则是 `.workbuddy/logs/sandbox/` 一天涨到 151MB 累积出来的。
+    判别口径：
+    - **长跑的安装类进程必须显式确认已退出**：
+      `sdkmanager` / `npm install` / `mvn` / `pip install` 这类装完就干的命令，
+      不能只看"输出跑完了"就算完，要 `Get-Process` 确认没有残留进程。
+      卡死的典型表现：文件已写完（时间戳停在安装那一刻），进程却还在，线程数=1。
+    - **沙箱日志会持续膨胀**：`.workbuddy/logs/sandbox/<日期>/` 每日几十到上百 MB。
+      大段输出（比如 `find /`、`du -sh` 扫盘、`pip list`）会放大这个量。
+      **别用大范围扫描命令查问题**，用 `ls` + 定点 `du` 代替。
+    - **收工前三查**：
+      ① `df -h /c` 与开工时对比 ② 没有我起的残留进程 ③ 我造的临时目录已删。
+    - 用户说"空间少了"时的正确第一反应：**先量，别先辩**。
+      拿数据说话；是我干的就认、马上清；不是我干的也要说清量到了什么。
+
+94. **★ 新版本发布后，必须清掉上一版 APK，只保留最新版一个**（2026-10-19 用户当面要求）
+    - 线上：`/www/wwwroot/lenscabin.com/download/` 只留最新版；旧版 `mv` 到
+      `/opt/lenscabin/backup-db/apk-archive/` 归档（不直接 `rm`，归档可回滚）。
+    - 本地：仓库根只留最新版 APK；旧版 `mv` 到 `_apk_archive/`。
+    - `find /www/wwwroot -name '*.apk'` 全盘确认没漏（别的站点的 apk 不要动）。
+    - 同理适用于其它**版本化构建产物**（jar/war/前端 dist 快照）——发布即清旧版，别堆一串。
+    - 归档 ≠ 删除：真要 `rm` 先问用户。
+74. **★ 小程序分享卡片封面 imageUrl 只允许「网络图片 URL」，禁用 base64 与本地临时文件（2026-10-19 实锤）**：知遇会员裂变页/邀请码页转发给微信好友，卡片发出即红色感叹号（发送失败），**正式版已过审发布同样复现**，先排除体验版限制。排查顺序：① base64（`promo-qrcode` 返回的 `qrcodeBase64` data URI）→ 必须改成网络图；② path 必须 `/` 开头完整路径，query 值用 `encodeURIComponent`；③ 封面图体积压到 ~100KB 以内。落地方式：页顶常量 `SHARE_COVER_MODE='network'|'none'` + `SHARE_COVER_URL`，两个分享入口共用一份常量，切换 `'none'` 即回退微信默认页面截图兜底。**★ 本次最大失误是流程**：开工没先读五件套（规矩8/24），也没先 grep 三端口径（规矩71）——事后补查发现门店后台**本来就统一叫「加工进度」**（`merchant/order-detail.html:103`、`processing.html:244`、`orders.html:205`），小程序改名只是对齐既有口径；先查能省一轮返工。另：PC 站（`_pc_site` 仅 index.html + checkout.html）**没有订单列表/详情页**，加工进度在 PC 端不存在，补齐属新增页面需用户确认。
