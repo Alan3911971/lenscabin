@@ -30,7 +30,8 @@ Page({
     memberQrPhone: '',
     memberQrPoints: 0,
     memberQrMsg: '',
-    memberQrLoaded: false
+    memberQrLoaded: false,
+    displayName: ''
   },
 
   applyFeatureFlags(flags) {
@@ -45,10 +46,22 @@ Page({
     if (user && !user.avatar) {
       user.avatar = user.avatarUrl || '';
     }
-    this.setData({ loggedIn: !!user, user: user });
+    this.setData({ loggedIn: !!user, user: user, displayName: this.resolveDisplayName(user) });
     if (user) {
       this.loadUserData();
     }
+  },
+
+  // 昵称三级优先：后台顾客姓名 > 微信昵称 > 系统生成
+  resolveDisplayName(u) {
+    if (!u) return '';
+    var name = u.name;            // 后台顾客姓名（StoreMember.name）
+    var nick = u.nickname;        // 微信昵称
+    var phone = u.phone || '';
+    if (name && name.trim()) return name.trim();
+    if (nick && nick.trim()) return nick.trim();
+    var tail = phone && String(phone).length >= 4 ? String(phone).slice(-4) : '';
+    return tail ? ('LensCabin会员' + tail) : 'LensCabin会员';
   },
 
   // 加载用户数据
@@ -424,7 +437,7 @@ Page({
       success: function(res) {
         var d = res.data || {};
         if (d.success && d.user) {
-          that.setData({ user: d.user });
+          that.setData({ user: d.user, displayName: that.resolveDisplayName(d.user) });
           wx.setStorageSync('userInfo', d.user);
           app.globalData.userInfo = d.user;
         }
