@@ -1,6 +1,8 @@
 package com.lenscabin.admin.controller;
 
+import com.lenscabin.common.entity.SaasConfig;
 import com.lenscabin.common.entity.VolcAccount;
+import com.lenscabin.common.repository.SaasConfigRepository;
 import com.lenscabin.saas.service.VolcAccountService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -9,11 +11,24 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 /**
- * SaaS后台 - 火山引擎多账号配置管理
+ * SaaS后台 - 模型配置（巡检模型供应商多渠道配置）
+ *
+ * 由原「火山引擎账号配置」改造而来（2026-10-20，设计稿视图D落地）：
+ *   · 页面新增「巡检模型·供应商配置」卡片区：智云（聚合）模型 / 火山引擎 / 阿里千问模型 / 百度模型，
+ *     支持多渠道并存、单选标记「当前使用」、可动态新增供应商。
+ *   · 原火山引擎账号列表 / 切换 / 余额刷新 / 启用禁用 / AI 试戴调用 —— 全部保留、不受影响。
+ *   · 供应商配置复用 lc_saas_config 表（configKey=geo.provider.*），与系统配置同源，无需建新表。
  */
 @Controller
 @RequestMapping("/admin/volc-accounts")
@@ -21,14 +36,24 @@ public class AdminVolcAccountController {
 
     private static final Logger log = LoggerFactory.getLogger(AdminVolcAccountController.class);
 
-    private final VolcAccountService volcAccountService;
+    /** 供应商配置在 lc_saas_config 的键前缀 */
+    private static final String PROVIDER_PREFIX = "geo.provider.";
+    /** 当前使用的供应商 key 存放键 */
+    private static final String ACTIVE_KEY = "geo.provider.active";
 
-    public AdminVolcAccountController(VolcAccountService volcAccountService) {
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final VolcAccountService volcAccountService;
+    private final SaasConfigRepository saasConfigRepo;
+
+    public AdminVolcAccountController(VolcAccountService volcAccountService,
+                                      SaasConfigRepository saasConfigRepo) {
         this.volcAccountService = volcAccountService;
+        this.saasConfigRepo = saasConfigRepo;
     }
 
     /**
-     * 账号列表页面
+     * 账号列表页面（改造后 = 模型配置页，火山账号列表保留在下方）
      */
     @GetMapping
     public String list(Model model) {
@@ -44,7 +69,7 @@ public class AdminVolcAccountController {
 
         model.addAttribute("accounts", accounts);
         model.addAttribute("activeAccount", activeAccount.orElse(null));
-        model.addAttribute("pageTitle", "火山账号配置");
+        model.addAttribute("pageTitle", "模型配置");
         return "admin/volc-accounts";
     }
 
@@ -189,5 +214,150 @@ public class AdminVolcAccountController {
             log.error("测试接口：余额查询失败", e);
             return "余额查询失败：" + e.getMessage();
         }
+    }
+
+    /* ============================ 巡检模型·供应商配置（复用 lc_saas_config） ============================ */
+
+    /**
+     * 供应商配置读取（页面 JS 拉取渲染，脱敏显示）。
+     * 存储：lc_saas_config
+     *   · geo.provider.active = 当前使用供应商 key（如 model_seller / volc / qwen / baidu）
+     *   · geo.provider.list   = JSON 数组 [{key,name,kind,apiKey,baseUrl,endpointId}, ...]
+     */
+    @GetMapping("/providers")
+    @ResponseBody
+    public Map<String, Object> providers() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        try {
+            String listJson = configValue(PROVIDER_PREFIX + "list");
+            String active = configValue(ACTIVE_KEY);
+            List<Map<String, Object>> list = new ArrayList<>();
+            if (!listJson.isEmpty()) {
+                list = JSON.readValue(listJson, new TypeReference<List<Map<String, Object>>>() {});
+            }
+            /* 脱敏：apiKey / endpointId 只留后 4 位，其余打码（与系统配置页口径一致） */
+            for (Map<String, Object> p : list) {
+                maskSecret(p, "apiKey");
+                maskSecret(p, "endpointId");
+            }
+            r.put("list", list);
+            r.put("active", active);
+        } catch (Exception e) {
+            log.error("读取供应商配置失败", e);
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    /**
+     * 供应商配置保存（整表替换）。
+     * body: { active: "model_seller", list: [{key,name,kind,apiKey,baseUrl,endpointId}, ...] }
+     * 规则：
+     *   · active 必须指向 list 中的某个 key，否则拒绝（保证「当前使用」永远有实义）；
+     *   · 已有 key 且 apiKey 传回的是脱敏串（****** 开头）→ 保留原值不回写，防止展示层覆盖真实密钥；
+     *   · 原火山账号列表/切换/余额刷新/启用禁用完全不动。
+     */
+    @PostMapping("/providers/save")
+    @ResponseBody
+    public Map<String, Object> saveProviders(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        try {
+            String active = body.get("active") == null ? "" : String.valueOf(body.get("active")).trim();
+            Object raw = body.get("list");
+            List<Map<String, Object>> list = new ArrayList<>();
+            if (raw instanceof List) {
+                for (Object o : (List<?>) raw) {
+                    if (o instanceof Map) list.add(new LinkedHashMap<>((Map<String, Object>) o));
+                }
+            }
+            if (list.isEmpty()) {
+                r.put("success", false);
+                r.put("error", "至少需要一个供应商");
+                return r;
+            }
+            boolean hit = false;
+            for (Map<String, Object> p : list) {
+                if (active.equals(String.valueOf(p.get("key")))) { hit = true; break; }
+            }
+            if (!hit) {
+                r.put("success", false);
+                r.put("error", "「当前使用」必须指向列表中的某个供应商");
+                return r;
+            }
+            /* 脱敏串保护：apiKey/endpointId 若以 ****** 开头则读取旧值保留 */
+            Map<String, String> old = new LinkedHashMap<>();
+            for (Map<String, Object> p : list) {
+                String key = String.valueOf(p.get("key"));
+                for (String f : new String[]{"apiKey", "endpointId"}) {
+                    Object v = p.get(f);
+                    if (v != null && String.valueOf(v).startsWith("******")) {
+                        old.putIfAbsent(key + "|" + f, f);
+                    }
+                }
+            }
+            if (!old.isEmpty()) {
+                List<Map<String, Object>> cur = new ArrayList<>();
+                String listJson = configValue(PROVIDER_PREFIX + "list");
+                if (!listJson.isEmpty()) cur = JSON.readValue(listJson, new TypeReference<List<Map<String, Object>>>() {});
+                for (Map<String, Object> p : list) {
+                    String key = String.valueOf(p.get("key"));
+                    for (Map<String, Object> c : cur) {
+                        if (key.equals(String.valueOf(c.get("key")))) {
+                            if (old.containsKey(key + "|apiKey")) p.put("apiKey", String.valueOf(c.get("apiKey")));
+                            if (old.containsKey(key + "|endpointId")) p.put("endpointId", String.valueOf(c.get("endpointId")));
+                        }
+                    }
+                }
+            }
+            setConfig(PROVIDER_PREFIX + "list", JSON.writeValueAsString(list));
+            setConfig(ACTIVE_KEY, active);
+            r.put("saved", list.size());
+            r.put("active", active);
+        } catch (Exception e) {
+            log.error("保存供应商配置失败", e);
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    /** 读取 lc_saas_config 某键值（不存在返回空串） */
+    private String configValue(String key) {
+        try {
+            Optional<SaasConfig> c = saasConfigRepo.findByConfigKey(key);
+            return c.map(SaasConfig::getConfigValue).orElse("");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** 写入 lc_saas_config（存在则更新，不存在则新增） */
+    private void setConfig(String key, String value) {
+        SaasConfig cfg = saasConfigRepo.findByConfigKey(key).orElseGet(() -> {
+            SaasConfig c = new SaasConfig();
+            c.setConfigKey(key);
+            return c;
+        });
+        cfg.setConfigValue(value);
+        cfg.setUpdatedAt(LocalDateTime.now());
+        saasConfigRepo.save(cfg);
+    }
+
+    /** 脱敏字段：空值不动；长度<=4 全打码；否则 ****** + 后4位 */
+    private static void maskSecret(Map<String, Object> p, String field) {
+        Object v = p.get(field);
+        if (v == null) return;
+        String s = String.valueOf(v);
+        if (s.trim().isEmpty()) return;
+        p.put(field, s.length() <= 4 ? "******" : "******" + s.substring(s.length() - 4));
+    }
+
+    /** 截断错误消息（避免把堆栈细节回显到页面） */
+    private static String cut(String s, int max) {
+        if (s == null) return "";
+        return s.length() <= max ? s : s.substring(0, max) + "…";
     }
 }
