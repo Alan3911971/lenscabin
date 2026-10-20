@@ -504,6 +504,44 @@ public class MerchantGeoController {
         return r;
     }
 
+    /* ============================ 门店 ============================ */
+
+    /**
+     * 可见门店全量列表（含尚未建 GEO 项目的门店）。
+     * 用途：建项目 / 改绑门店时的门店下拉数据源。
+     * ★ 不能用「已有项目」反向抠门店：新门店没有项目就永远不会出现在下拉里，形成死锁。
+     */
+    @GetMapping("/merchant/api/geo/stores")
+    @ResponseBody
+    public Map<String, Object> stores() {
+        Map<String, Object> r = ok();
+        Long factoryId = requireLogin(r);
+        if (factoryId == null) return r;
+        List<Long> stores = visibleStoreIds(factoryId);
+        String in = inClause(stores);
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT id, store_name, IFNULL(address,'') AS address, IFNULL(phone,'') AS phone, status "
+                            + "FROM lc_store WHERE id IN (" + in + ") ORDER BY id");
+            List<Map<String, Object>> list = new ArrayList<>();
+            for (Map<String, Object> x : rows) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", x.get("id"));
+                m.put("storeName", x.get("store_name"));
+                m.put("address", x.get("address"));
+                m.put("phone", x.get("phone"));
+                m.put("status", x.get("status"));
+                list.add(m);
+            }
+            r.put("list", list);
+        } catch (Exception e) {
+            log.error("GEO 门店列表失败", e);
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
     /* ============================ 项目 ============================ */
 
     @GetMapping("/merchant/api/geo/projects")
@@ -581,6 +619,68 @@ public class MerchantGeoController {
             r.put("tip", "已建项目。套餐档位只是服务标记，不含 token；跑巡检按实际 token 消耗计费");
         } catch (Exception e) {
             log.error("GEO 建项目失败", e);
+            r.put("success", false);
+            r.put("error", cut(e.getMessage(), 200));
+        }
+        return r;
+    }
+
+    /**
+     * 编辑项目（含改绑门店）。
+     * · 校验：项目必须属于当前商户可见门店；目标门店必须可见；品牌名非空。
+     * · 改绑语义：项目下的问句/知识/巡检历史按 project_id 归属，不受 store_id 影响；
+     *   但「后续巡检的 token 扣费」会切换到新门店的余额池（GEO 与 AI 试戴共用门店池），
+     *   因此返回值带 changed 标志 + 提示，前端据此提醒用户。
+     */
+    @PostMapping("/merchant/api/geo/projects/{id}")
+    @ResponseBody
+    public Map<String, Object> updateProject(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Map<String, Object> r = ok();
+        Long factoryId = requireLogin(r);
+        if (factoryId == null) return r;
+        try {
+            List<Long> stores = visibleStoreIds(factoryId);
+            Integer own = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM lc_geo_project WHERE id=? AND store_id IN (" + inClause(stores) + ") AND deleted=0",
+                    Integer.class, id);
+            if (own == null || own == 0) {
+                r.put("success", false);
+                r.put("error", "项目不存在或不属于当前商户");
+                return r;
+            }
+            Long newStoreId = body.get("storeId") == null ? null : Long.valueOf(String.valueOf(body.get("storeId")));
+            if (newStoreId != null && !stores.contains(newStoreId)) {
+                r.put("success", false);
+                r.put("error", "目标门店不可见");
+                return r;
+            }
+            String brand = cut(body.get("brandName"), 128);
+            if (brand.isEmpty()) {
+                r.put("success", false);
+                r.put("error", "品牌名不能为空");
+                return r;
+            }
+            Long oldStoreId = jdbc.queryForObject("SELECT store_id FROM lc_geo_project WHERE id=?", Long.class, id);
+            Long finalStoreId = newStoreId == null ? oldStoreId : newStoreId;
+            jdbc.update("UPDATE lc_geo_project SET store_id=?, brand_name=?, brand_alias=?, industry=?, "
+                            + "service_area=?, package_type=?, updated_at=NOW() WHERE id=?",
+                    finalStoreId, brand,
+                    cut(body.get("alias") == null ? "" : toJson(body.get("alias")), 255),
+                    cut(body.get("industry"), 64),
+                    cut(body.get("serviceArea"), 128),
+                    cut(body.getOrDefault("packageType", "B"), 8),
+                    id);
+            boolean changed = !String.valueOf(finalStoreId).equals(String.valueOf(oldStoreId));
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", id);
+            m.put("storeId", finalStoreId);
+            m.put("changed", changed);
+            m.put("tip", changed
+                    ? "已保存并改绑门店。后续巡检将扣新门店的 token 池（GEO 与 AI 试戴共用门店余额），请确认新门店余额充足"
+                    : "已保存。门店未变化，巡检扣费继续走原门店 token 池");
+            r.put("project", m);
+        } catch (Exception e) {
+            log.error("GEO 编辑项目失败", e);
             r.put("success", false);
             r.put("error", cut(e.getMessage(), 200));
         }

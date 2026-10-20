@@ -21,8 +21,9 @@ td { padding:10px;border-bottom:1px solid #f4f4f5;color:#09090b; }
     </div>
 
     <div style="display:grid;grid-template-columns:80px 1fr;gap:16px;">
-        <div th:replace="~{ai/geo-frag :: gnav('diagnose')}"></div>
+        <div th:replace="~{ai/geo-frag :: gnav('geo')}"></div>
         <div>
+            <div th:replace="~{ai/geo-frag :: gtabs('diagnose')}"></div>
             <div th:replace="~{ai/geo-frag :: gcommon}"></div>
 
             <div class="card" style="margin-bottom:16px;">
@@ -62,8 +63,8 @@ td { padding:10px;border-bottom:1px solid #f4f4f5;color:#09090b; }
             <div class="card" style="margin-bottom:16px;">
                 <div style="font-size:15px;font-weight:600;color:#09090b;margin-bottom:14px;">已有项目</div>
                 <table>
-                    <thead><tr><th>编号</th><th>品牌</th><th>门店</th><th>行业</th><th>服务区域</th><th>档位</th><th>状态</th><th>周期</th></tr></thead>
-                    <tbody id="projList"><tr><td colspan="8" style="color:#a1a1aa;">加载中…</td></tr></tbody>
+                    <thead><tr><th>编号</th><th>品牌</th><th>门店</th><th>行业</th><th>服务区域</th><th>档位</th><th>状态</th><th>周期</th><th>操作</th></tr></thead>
+                    <tbody id="projList"><tr><td colspan="9" style="color:#a1a1aa;">加载中…</td></tr></tbody>
                 </table>
             </div>
 
@@ -82,17 +83,12 @@ td { padding:10px;border-bottom:1px solid #f4f4f5;color:#09090b; }
 
 <script>
 function loadStores() {
-    window.GEO.get('/merchant/api/geo/projects').then(function (res) {
-        if (!res || !res.success) { return; }
+    /* 用独立门店接口：含尚无 GEO 项目的门店（否则新门店永远建不了项目） */
+    window.GEO.loadStores().then(function (list) {
         var sel = document.getElementById('fStore');
-        var list = res.list || [];
-        var seen = {};
         var h = '';
         for (var i = 0; i < list.length; i++) {
-            var sid = list[i].storeId;
-            if (seen[sid]) { continue; }
-            seen[sid] = 1;
-            h += '<option value="' + sid + '">' + window.GEO.esc(list[i].storeName || ('门店#' + sid)) + '</option>';
+            h += '<option value="' + list[i].id + '">' + window.GEO.esc(list[i].storeName) + '</option>';
         }
         if (!h) { h = '<option value="">（当前登录门店）</option>'; }
         sel.innerHTML = h;
@@ -103,12 +99,12 @@ function loadProjects() {
     window.GEO.get('/merchant/api/geo/projects').then(function (res) {
         var tb = document.getElementById('projList');
         if (!res || !res.success) {
-            tb.innerHTML = '<tr><td colspan="8" style="color:#dc2626;">加载失败</td></tr>';
+            tb.innerHTML = '<tr><td colspan="9" style="color:#dc2626;">加载失败</td></tr>';
             return;
         }
         var list = res.list || [];
         if (!list.length) {
-            tb.innerHTML = '<tr><td colspan="8" style="color:#a1a1aa;">还没有项目，先在上面建一个</td></tr>';
+            tb.innerHTML = '<tr><td colspan="9" style="color:#a1a1aa;">还没有项目，先在上面建一个</td></tr>';
             return;
         }
         var h = '';
@@ -120,7 +116,8 @@ function loadProjects() {
                 + '<td>' + window.GEO.esc(p.serviceArea || '-') + '</td>'
                 + '<td>' + window.GEO.esc(p.packageType || '-') + '</td>'
                 + '<td>' + window.GEO.esc(p.status || '-') + '</td>'
-                + '<td style="font-size:12px;color:#71717a;">' + window.GEO.esc((p.startDate || '') + ' ~ ' + (p.endDate || '')) + '</td></tr>';
+                + '<td style="font-size:12px;color:#71717a;">' + window.GEO.esc((p.startDate || '') + ' ~ ' + (p.endDate || '')) + '</td>'
+                + '<td><button type="button" onclick="window.GEO.openEdit(' + p.id + ')" style="padding:4px 10px;border-radius:6px;border:1px solid #e4e4e7;background:#fff;color:#7c3aed;font-size:12px;cursor:pointer;">编辑</button></td></tr>';
         }
         tb.innerHTML = h;
     });
