@@ -26,6 +26,10 @@ function backOrHome(where) {
 }
 
 App({
+  // 供页面复用的导航兜底（2026-10-20）
+  navFail: navFail,
+  backOrHome: backOrHome,
+
   globalData: {
     // API基础地址
     apiBase: 'https://lenscabin.com/api/v1',
@@ -117,11 +121,15 @@ App({
    * 知遇会员访问资格校验（2026-10-19）
    * 未登录（无 openid/token）或已登录但未购买知遇会员，一律不放行。
    * @param {Function} onPass 校验通过后回调，入参 (member, plan)
+   * @param {Function} onDeny 可选。不放行时回调，入参 {type:'login'|'notmember', error}
+   *   ★ 传了 onDeny 就**不弹原生 modal**，由页面自己渲染拦截层 ——
+   *     原生 wx.showModal 在开发者工具里 success 回调不可靠（点了没反应），页面内按钮才 100% 可点。
    */
-  checkFissionAccess: function(onPass) {
+  checkFissionAccess: function(onPass, onDeny) {
     var token = wx.getStorageSync('token') || (this.globalData && this.globalData.token) || '';
     var openid = wx.getStorageSync('openid') || (this.globalData && this.globalData.openid) || '';
     if (!token || !openid) {
+      if (onDeny) { onDeny({ type: 'login' }); return; }
       wx.showModal({
         title: '请先登录',
         content: '查看知遇会员需要先登录账号',
@@ -155,6 +163,8 @@ App({
             var d = res.data || {};
             if (d.success && d.member) {
               if (onPass) onPass(d.member, plan);
+            } else if (onDeny) {
+              onDeny({ type: 'notmember', error: d.error || '' });
             } else {
               wx.showModal({
                 title: '暂不可进入',

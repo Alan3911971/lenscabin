@@ -43,16 +43,54 @@ Page({
     showPromo: false,
     promoQr: '',
     // 从登录页返回后是否需要重新校验资格：onLoad 只跑一次，不重校验会停在空白页（2026-10-20）
-    _recheckArmed: false
+    _recheckArmed: false,
+    // 不放行时由页面自己渲染拦截层（不弹原生 modal），'' = 已放行（2026-10-20）
+    denyType: '',
+    denyMsg: ''
   },
 
   onLoad() {
     var that = this;
     // 未登录或未购买知遇会员 → 不放行（2026-10-19）
-    app.checkFissionAccess(function (member, plan) {
-      that.setData({ member: member, joined: true, plan: plan || that.data.plan, _recheckArmed: false });
-      that.loadAll();
+    // ★ 传 onDeny：由页面渲染拦截层。原生 wx.showModal 在开发者工具里点了没反应，页面内按钮才 100% 可点
+    app.checkFissionAccess(
+      function (member, plan) {
+        that.setData({ member: member, joined: true, plan: plan || that.data.plan, _recheckArmed: false, denyType: '' });
+        that.startLoad();
+      },
+      function (deny) {
+        // ★ 关键：不放行时必须关掉 loading，否则页面永远停在「加载中...」（2026-10-20 用户实见）
+        that.setData({ loading: false, denyType: deny.type, denyMsg: deny.error || '' });
+      }
+    );
+  },
+
+  // 加载全链（loadAll→loadMember→loadTeams→loadRewards→loadWithdraws）任一环节挂起都会让页面永远转圈，
+  // 而 loading:false 只写在最后一环 —— 加超时兜底，超时也要把页面放出来
+  startLoad() {
+    var that = this;
+    that.setData({ loading: true, denyType: '', denyMsg: '' });
+    clearTimeout(that._loadTimer);
+    that._loadTimer = setTimeout(function () {
+      if (that.data.loading) {
+        that.setData({ loading: false });
+        wx.showToast({ title: '加载超时，请下拉重试', icon: 'none' });
+      }
+    }, 8000);
+    that.loadAll();
+  },
+
+  // 拦截层按钮：去登录
+  goLogin() {
+    wx.navigateTo({
+      url: '/pages/login/login',
+      fail: function(e) { app.navFail('跳转登录页', e); }
     });
+  },
+
+  // 拦截层按钮：返回（栈只有 1 层时自动改回首页）
+  goBack() {
+    app.backOrHome('返回');
   },
 
   // 页面被跳走（去登录）时武装重校验；首次进入不会触发，避免 onShow 立刻弹第二层弹窗
@@ -65,10 +103,15 @@ Page({
     if (!that.data._recheckArmed || that.data.joined) return;
     that.setData({ _recheckArmed: false });
     // 登录完成后回到本页：重新校验，通过才加载内容
-    app.checkFissionAccess(function (member, plan) {
-      that.setData({ member: member, joined: true, plan: plan || that.data.plan, _recheckArmed: false });
-      that.loadAll();
-    });
+    app.checkFissionAccess(
+      function (member, plan) {
+        that.setData({ member: member, joined: true, plan: plan || that.data.plan, _recheckArmed: false, denyType: '' });
+        that.startLoad();
+      },
+      function (deny) {
+        that.setData({ loading: false, denyType: deny.type, denyMsg: deny.error || '' });
+      }
+    );
   },
 
   authHeader() {
@@ -156,9 +199,13 @@ Page({
         for (var i = 0; i < list.length; i++) {
           list[i].statusName = STATUS_TEXT[list[i].status] || list[i].status || '处理中';
         }
+        clearTimeout(that._loadTimer);
         that.setData({ withdraws: list, loading: false });
       },
-      fail: function() { that.setData({ loading: false }); }
+      fail: function() {
+        clearTimeout(that._loadTimer);
+        that.setData({ loading: false });
+      }
     });
   },
 
