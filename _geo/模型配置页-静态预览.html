@@ -37,6 +37,18 @@
   .prov .f{ font-size:11.5px; color:var(--mut); }
   .prov .f input{ display:block; margin-top:4px; width:230px; padding:7px 10px; border:1px solid var(--line); border-radius:7px; font-size:12.5px; color:var(--ink); background:#f8fafc; }
   .prov .f input[readonly]{ background:#f8fafc; }
+  /* 聚合模型列表（智云供应商下多个模型，每模型独立 API Key） */
+  .models{ margin-top:14px; border-top:1px dashed var(--line); padding-top:12px; }
+  .models .mh{ display:flex; justify-content:space-between; align-items:center; font-size:12.5px; font-weight:600; color:var(--ink); }
+  .models .mh .note{ font-weight:400; color:var(--mut); font-size:11px; }
+  .m-row{ display:flex; align-items:center; gap:8px; margin-top:8px; }
+  .m-row input{ flex:1; min-width:0; padding:6px 10px; border:1px solid var(--line); border-radius:7px; font-size:12.5px; color:var(--ink); background:#fff; }
+  .m-row .m-code{ max-width:150px; }
+  .m-row .m-key{ max-width:190px; font-family:ui-monospace,Consolas,monospace; }
+  .m-row .m-rm{ border:1px solid #fecaca; background:#fff; color:#dc2626; border-radius:7px; padding:5px 10px; font-size:12px; cursor:pointer; }
+  .m-row .m-rm:hover{ background:#fef2f2; }
+  .m-add{ margin-top:9px; border:1px dashed #cbd5e1; background:#fff; color:var(--sub); border-radius:7px; padding:6px 12px; font-size:12px; cursor:pointer; width:100%; }
+  .m-add:hover{ border-color:var(--acc); color:var(--acc); }
   .btn{ display:inline-block; padding:8px 18px; border:none; border-radius:7px; font-size:13px; font-weight:600; cursor:pointer; background:var(--acc); color:#fff; }
   .btn:hover{ filter:brightness(.94); }
   /* 表格 */
@@ -51,6 +63,21 @@
   .empty{ text-align:center; color:var(--mut); padding:26px 0; }
   .hint{ font-size:12px; color:var(--sub); margin-top:10px; line-height:1.7; }
   .hint li{ margin-left:16px; }
+  /* 智云聚合模型账号列表（参照火山账号列表功能） */
+  .m-tbl{ width:100%; border-collapse:collapse; font-size:12.5px; margin-top:10px; }
+  .m-tbl th{ text-align:left; background:#f8fafc; padding:8px 10px; color:var(--sub); font-weight:600; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .m-tbl td{ padding:7px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  .m-tbl td input{ width:100%; padding:6px 9px; border:1px solid var(--line); border-radius:6px; font-size:12.5px; color:var(--ink); background:#fff; }
+  .m-tbl td input:disabled{ background:#f1f5f9; color:#94a3b8; cursor:not-allowed; }
+  .m-tbl tr.m-row-act td{ background:#f0f9ff; }
+  .m-tbl .m-row-act td:first-child{ box-shadow:inset 3px 0 0 var(--acc); }
+  .m-tbl .m-key{ font-family:ui-monospace,Consolas,monospace; }
+  .m-tbl .m-ops{ white-space:nowrap; }
+  .m-tbl .m-ops button{ border:1px solid var(--line); background:#fff; color:var(--sub); border-radius:6px; padding:4px 9px; font-size:11.5px; cursor:pointer; margin-right:4px; }
+  .m-tbl .m-ops button:hover{ border-color:var(--acc); color:var(--acc); }
+  .m-tbl .m-ops .m-rm{ border-color:#fecaca; color:#dc2626; }
+  .m-tbl .m-ops .m-rm:hover{ background:#fef2f2; }
+  .toast{ position:fixed; left:50%; bottom:26px; transform:translateX(-50%); background:#0f172a; color:#fff; padding:10px 18px; border-radius:8px; font-size:13px; z-index:99; box-shadow:0 6px 20px rgba(0,0,0,.18); }
 </style>
 </head>
 <body>
@@ -88,8 +115,64 @@
           <b>智云（聚合）模型</b><span class="tag">当前使用</span><span class="kind">聚合总账号</span>
           <div class="desc">token.telecomjs.com · 厂商开户总账号<br>门店注册选模型充值 token → 自动建门店账号 → 量合并至总账号</div>
           <div class="fields">
-            <div class="f">总账号 API Key<input value="sk-****a9f2" readonly></div>
             <div class="f">Base URL<input value="https://api.telecomjs.com/v1"></div>
+          </div>
+          <div class="models" data-prov="model_seller">
+            <div class="mh">聚合模型列表 <span class="note">每模型独立 API Key，参照火山账号管理（当前使用/启用禁用），多模型额度合并调用</span></div>
+            <table class="m-tbl">
+              <thead><tr><th>模型名称</th><th>模型 ID</th><th>API Key</th><th>状态</th><th>当前使用</th><th>操作</th></tr></thead>
+              <tbody>
+                <tr class="m-row-act">
+                  <td><input class="m-name" value="DeepSeek" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="deepseek-chat" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****S6Sz" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><span class="m-act" style="color:#16a34a;">✓ 是</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+                <tr>
+                  <td><input class="m-name" value="MiniMax" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="MiniMax-M2.7" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****162" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><span class="m-act" style="color:#64748b;">-</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+                <tr>
+                  <td><input class="m-name" value="阿里千问" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="qwen-max" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****apbq" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><span class="m-act" style="color:#64748b;">-</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+                <tr>
+                  <td><input class="m-name" value="豆包" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="doubao-pro-32k" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****p9pC" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><span class="m-act" style="color:#64748b;">-</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+                <tr>
+                  <td><input class="m-name" value="Kimi" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="kimi-k2" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****SHks" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><span class="m-act" style="color:#64748b;">-</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+                <tr>
+                  <td><input class="m-name" value="智谱" placeholder="模型名称"></td>
+                  <td><input class="m-code" value="glm-4-plus" placeholder="模型 ID"></td>
+                  <td><input class="m-key" value="sk-****bLO1" placeholder="API Key（单独配置）"></td>
+                  <td><span class="badge b-ok">启用</span></td>
+                  <td><span class="m-act" style="color:#64748b;">-</span></td>
+                  <td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>
+                </tr>
+              </tbody>
+            </table>
+            <button class="m-add" onclick="addModel(this)">＋ 添加模型</button>
           </div>
         </div>
         <div class="prov" onclick="pickProv(this,'volc')">
@@ -167,6 +250,62 @@
   function pickProv(el, v){
     document.querySelectorAll('.prov').forEach(function(x){ x.classList.remove('on'); });
     el.classList.add('on');
+  }
+  function switchModel(btn){
+    var tbody = btn.closest('tbody');
+    tbody.querySelectorAll('.m-row-act').forEach(function(tr){ tr.classList.remove('m-row-act'); });
+    var tr = btn.closest('tr');
+    tr.classList.add('m-row-act');
+    tbody.querySelectorAll('.m-act').forEach(function(span){ span.textContent='-'; span.style.color='#64748b'; });
+    var act = tr.querySelector('.m-act');
+    act.textContent='✓ 是'; act.style.color='#16a34a';
+    toast('已切换当前使用模型：' + (tr.querySelector('.m-name').value || '未命名'));
+  }
+  function editModel(btn){
+    var tr = btn.closest('tr');
+    tr.querySelectorAll('input').forEach(function(i){ i.disabled = false; });
+    var nm = tr.querySelector('.m-name'); if (nm) nm.focus();
+    toast('进入编辑：可直接修改模型名称 / ID / API Key');
+  }
+  function toggleModel(btn){
+    var tr = btn.closest('tr');
+    var badge = tr.querySelector('.badge');
+    var isOn = badge.textContent === '启用';
+    badge.textContent = isOn ? '禁用' : '启用';
+    badge.className = 'badge ' + (isOn ? 'b-off' : 'b-ok');
+    btn.textContent = isOn ? '启用' : '禁用';
+    tr.querySelectorAll('input').forEach(function(i){ i.disabled = isOn; });
+    toast(isOn ? '模型已禁用（保存后生效）' : '模型已启用');
+  }
+  function addModel(btn){
+    var box = btn.closest('.models');
+    var tbody = box.querySelector('.m-tbl tbody');
+    var row = document.createElement('tr');
+    row.innerHTML = '<td><input class="m-name" placeholder="模型名称"></td>' +
+        '<td><input class="m-code" placeholder="模型 ID"></td>' +
+        '<td><input class="m-key" placeholder="API Key（单独配置）"></td>' +
+        '<td><span class="badge b-ok">启用</span></td>' +
+        '<td><span class="badge b-ok">启用</span></td>' +
+        '<td><span class="m-act" style="color:#64748b;">-</span></td>' +
+        '<td class="m-ops"><button class="m-rm" onclick="switchModel(this)">切换</button> <button class="m-rm" onclick="editModel(this)">编辑</button> <button class="m-rm" onclick="toggleModel(this)">禁用</button> <button class="m-rm" onclick="removeModel(this)">删除</button></td>';
+    if (tbody) { tbody.appendChild(row); }
+    toast('已添加一个模型，请填写名称、模型 ID 与 API Key');
+  }
+  function removeModel(btn){
+    var tr = btn.closest('tr');
+    if (tr) {
+      var tbody = tr.closest('tbody');
+      var rows = tbody.querySelectorAll('tr');
+      if (rows.length <= 1) { toast('至少保留一个模型'); return; }
+      tr.remove();
+      toast('模型已移除');
+      return;
+    }
+    var box = btn.closest('.models');
+    var rows = box.querySelectorAll('.m-row');
+    if (rows.length <= 1) { toast('至少保留一个模型'); return; }
+    btn.closest('.m-row').remove();
+    toast('模型已移除');
   }
   function toast(msg){
     var t = document.createElement('div');

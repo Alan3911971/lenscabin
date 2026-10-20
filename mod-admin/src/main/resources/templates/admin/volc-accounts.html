@@ -9,6 +9,24 @@
 <div class="admin-main">
     <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
     <div class="admin-content">
+        <style>
+            /* 智云聚合模型账号列表（参照火山账号列表功能） */
+            .m-tbl th{ font-size:12px; color:#6c757d; font-weight:600; white-space:nowrap; }
+            .m-tbl td{ vertical-align:middle; }
+            .m-tbl .m-col-name{ width:15%; }
+            .m-tbl .m-col-code{ width:17%; }
+            .m-tbl .m-col-key{ width:26%; }
+            .m-tbl .m-col-status{ width:9%; }
+            .m-tbl .m-col-act{ width:9%; }
+            .m-tbl .m-col-ops{ width:24%; }
+            .m-tbl .m-key-mono{ font-family:ui-monospace,Consolas,monospace; }
+            .m-tbl .m-ops{ white-space:nowrap; }
+            .m-tbl .m-ops .btn{ margin-right:2px; }
+            .m-tbl tr.m-row-act td{ background:#eef7ff; }
+            .m-tbl tr.m-row-act td:first-child{ box-shadow:inset 3px 0 0 #0d6efd; }
+            .m-tbl .m-act{ font-weight:600; }
+            .m-tbl td input:disabled{ background:#f1f5f9; color:#94a3b8; cursor:not-allowed; }
+        </style>
 
         <div class="page-header">
             <div>
@@ -231,13 +249,27 @@
     var providersData = [];
     var activeProviderKey = '';
 
+    /* 智云（聚合）预置六模型：门店注册页可选模型，每模型独立 API Key，多模型额度合并调用；
+       status=ENABLED/DISABLED（启用禁用），active=true 表示当前使用（参照火山账号列表） */
+    function defaultModels() {
+        return [
+            {name:'DeepSeek', code:'deepseek-chat', apiKey:'', status:'ENABLED', active:true},
+            {name:'MiniMax', code:'MiniMax-M2.7', apiKey:'', status:'ENABLED', active:false},
+            {name:'阿里千问', code:'qwen-max', apiKey:'', status:'ENABLED', active:false},
+            {name:'豆包', code:'doubao-pro-32k', apiKey:'', status:'ENABLED', active:false},
+            {name:'Kimi', code:'kimi-k2', apiKey:'', status:'ENABLED', active:false},
+            {name:'智谱', code:'glm-4-plus', apiKey:'', status:'ENABLED', active:false}
+        ];
+    }
+
     /* 预置默认四渠道（首次进入，服务端无配置时使用） */
     function defaultProviders() {
         return [
-            {key:'model_seller', name:'智云（聚合）模型', kind:'聚合总账号', apiKey:'', baseUrl:'https://api.telecomjs.com/v1', endpointId:''},
-            {key:'volc', name:'火山引擎', kind:'直连厂商', apiKey:'', baseUrl:'', endpointId:''},
-            {key:'qwen', name:'阿里千问模型', kind:'直连厂商', apiKey:'', baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1', endpointId:''},
-            {key:'baidu', name:'百度模型', kind:'直连厂商', apiKey:'', baseUrl:'https://qianfan.baidubce.com/v2', endpointId:''}
+            {key:'model_seller', name:'智云（聚合）模型', kind:'聚合总账号', apiKey:'', baseUrl:'https://api.telecomjs.com/v1', endpointId:'',
+             models:defaultModels()},
+            {key:'volc', name:'火山引擎', kind:'直连厂商', apiKey:'', baseUrl:'', endpointId:'', models:[]},
+            {key:'qwen', name:'阿里千问模型', kind:'直连厂商', apiKey:'', baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1', endpointId:'', models:[]},
+            {key:'baidu', name:'百度模型', kind:'直连厂商', apiKey:'', baseUrl:'https://qianfan.baidubce.com/v2', endpointId:'', models:[]}
         ];
     }
 
@@ -247,6 +279,46 @@
 
     function providerCard(p) {
         var checked = (p.key === activeProviderKey) ? 'checked' : '';
+        var isSeller = (p.key === 'model_seller');
+        var isVolc = (p.key === 'volc');
+        /* 智云聚合：无顶部 API Key（每模型独立密钥在模型列表配置）；火山引擎保留接入点 ID；其余直连厂商 = API Key + Base URL */
+        var fieldsHtml = '';
+        if (!isSeller) {
+            fieldsHtml +=
+                '    <div class="mb-2">' +
+                '      <label class="form-label small text-muted mb-1">API Key</label>' +
+                '      <input class="form-control form-control-sm p-apikey" value="' + esc(p.apiKey || '') + '" placeholder="sk-...">' +
+                '    </div>';
+        }
+        fieldsHtml +=
+            '    <div class="mb-2">' +
+            '      <label class="form-label small text-muted mb-1">Base URL</label>' +
+            '      <input class="form-control form-control-sm p-baseurl" value="' + esc(p.baseUrl || '') + '" placeholder="https://...">' +
+            '    </div>';
+        if (isVolc) {
+            fieldsHtml +=
+                '    <div class="mb-2">' +
+                '      <label class="form-label small text-muted mb-1">接入点 ID（火山引擎）</label>' +
+                '      <input class="form-control form-control-sm p-endpoint" value="' + esc(p.endpointId || '') + '" placeholder="ep-xxx">' +
+                '    </div>';
+        }
+        var modelsHtml = '';
+        if (isSeller) {
+            modelsHtml =
+                '    <div class="mt-2 pt-2" style="border-top:1px dashed #dee2e6;">' +
+                '      <div class="d-flex justify-content-between align-items-center mb-1">' +
+                '        <span class="small fw-bold text-muted">聚合模型列表</span>' +
+                '        <button class="btn btn-outline-primary btn-sm py-0 px-2" type="button" onclick="addModelRow(this)" title="添加模型（智云聚合渠道下可配置多个模型）">＋ 添加模型</button>' +
+                '      </div>' +
+                '      <div class="table-responsive">' +
+                '      <table class="table table-sm align-middle mb-1 m-tbl">' +
+                '        <thead><tr><th class="m-col-name">模型名称</th><th class="m-col-code">模型 ID</th><th class="m-col-key">API Key</th><th class="m-col-status">状态</th><th class="m-col-act">当前使用</th><th class="m-col-ops">操作</th></tr></thead>' +
+                '        <tbody class="model-list"></tbody>' +
+                '      </table>' +
+                '      </div>' +
+                '      <div class="small text-muted">API Key 仅用于模型 GEO 训练使用；如存储，脱敏显示。</div>' +
+                '    </div>';
+        }
         var card = document.createElement('div');
         card.className = 'col-md-6 col-xl-3';
         card.setAttribute('data-provider-key', p.key);
@@ -270,22 +342,117 @@
             '      <label class="form-label small text-muted mb-1">类型</label>' +
             '      <input class="form-control form-control-sm p-kind" value="' + esc(p.kind) + '" placeholder="如：聚合总账号 / 直连厂商">' +
             '    </div>' +
-            '    <div class="mb-2">' +
-            '      <label class="form-label small text-muted mb-1">API Key</label>' +
-            '      <input class="form-control form-control-sm p-apikey" value="' + esc(p.apiKey || '') + '" placeholder="sk-...">' +
-            '    </div>' +
-            '    <div class="mb-2">' +
-            '      <label class="form-label small text-muted mb-1">Base URL</label>' +
-            '      <input class="form-control form-control-sm p-baseurl" value="' + esc(p.baseUrl || '') + '" placeholder="https://...">' +
-            '    </div>' +
-            '    <div class="mb-2">' +
-            '      <label class="form-label small text-muted mb-1">接入点 ID（火山引擎）</label>' +
-            '      <input class="form-control form-control-sm p-endpoint" value="' + esc(p.endpointId || '') + '" placeholder="ep-xxx">' +
-            '    </div>' +
+            fieldsHtml +
+            modelsHtml +
             '    <button class="btn btn-outline-danger btn-sm mt-1" onclick="removeProviderCard(this)"><i class="fas fa-trash me-1"></i>移除</button>' +
             '  </div>' +
             '</div>';
+        // 渲染该供应商的模型列表；智云（聚合）无配置时兜底预置六模型
+        var models = (p.models && p.models.length > 0) ? p.models : (isSeller ? defaultModels() : []);
+        models.forEach(function(m) { appendModelRow(card, m); });
         return card;
+    }
+
+    function modelRowHtml(m) {
+        var enabled = (m.status === 'DISABLED') ? false : true;
+        var act = (m.active === true);
+        return '<tr class="model-row' + (act ? ' m-row-act' : '') + '">' +
+            '  <td><input class="form-control form-control-sm m-name" value="' + esc(m.name || '') + '" placeholder="模型名称（如 DeepSeek）" ' + (enabled ? '' : 'disabled') + '></td>' +
+            '  <td><input class="form-control form-control-sm m-code" value="' + esc(m.code || '') + '" placeholder="模型 ID（如 deepseek-chat）" ' + (enabled ? '' : 'disabled') + '></td>' +
+            '  <td><input class="form-control form-control-sm m-key m-key-mono" value="' + esc(m.apiKey || '') + '" placeholder="API Key（每模型单独配置）" ' + (enabled ? '' : 'disabled') + '></td>' +
+            '  <td><span class="badge ' + (enabled ? 'bg-success' : 'bg-secondary') + ' m-status">' + (enabled ? '启用' : '禁用') + '</span></td>' +
+            '  <td><span class="m-act">' + (act ? '✓ 是' : '-') + '</span></td>' +
+            '  <td class="m-ops">' +
+            '    <button class="btn btn-sm btn-outline-primary py-0 px-2 m-switch" type="button" onclick="switchModel(this)">切换</button> ' +
+            '    <button class="btn btn-sm btn-outline-primary py-0 px-2 m-edit" type="button" onclick="editModel(this)">编辑</button> ' +
+            '    <button class="btn btn-sm btn-outline-secondary py-0 px-2 m-toggle" type="button" onclick="toggleModel(this)">' + (enabled ? '禁用' : '启用') + '</button> ' +
+            '    <button class="btn btn-sm btn-outline-danger py-0 px-2 m-rm" type="button" onclick="removeModelRow(this)" title="删除该模型"><i class="fas fa-trash"></i></button>' +
+            '  </td>' +
+            '</tr>';
+    }
+
+    function appendModelRow(card, m) {
+        var tbody = card.querySelector('.model-list');
+        if (!tbody) return;
+        tbody.insertAdjacentHTML('beforeend', modelRowHtml(m || {name:'', code:'', apiKey:'', status:'ENABLED', active:false}));
+    }
+
+    function addModelRow(btn) {
+        var card = btn.closest('[data-provider-key]');
+        appendModelRow(card, {name:'', code:'', apiKey:'', status:'ENABLED', active:false});
+    }
+
+    /* 切换当前使用：仅智云聚合模型列表内单选（参照火山账号「切换」） */
+    function switchModel(btn) {
+        var tbody = btn.closest('tbody');
+        if (!tbody) return;
+        var rows = tbody.querySelectorAll('.model-row');
+        var tr = btn.closest('tr');
+        rows.forEach(function(r) {
+            r.classList.remove('m-row-act');
+            var span = r.querySelector('.m-act');
+            if (span) { span.textContent = '-'; span.style.color = ''; }
+        });
+        tr.classList.add('m-row-act');
+        var actSpan = tr.querySelector('.m-act');
+        if (actSpan) { actSpan.textContent = '✓ 是'; actSpan.style.color = '#16a34a'; }
+    }
+
+    /* 编辑：解锁本行输入（禁用态下重新启用编辑） */
+    function editModel(btn) {
+        var tr = btn.closest('tr');
+        if (!tr) return;
+        var nameInput = tr.querySelector('.m-name');
+        if (!nameInput) return;
+        if (nameInput.disabled) { toastMsg('该模型已禁用，请先「启用」后再编辑'); return; }
+        tr.querySelectorAll('input').forEach(function(i) { i.disabled = false; });
+        nameInput.focus();
+    }
+
+    /* 启用/禁用切换：状态徽章 + 输入框禁用联动 */
+    function toggleModel(btn) {
+        var tr = btn.closest('tr');
+        if (!tr) return;
+        var badge = tr.querySelector('.m-status');
+        var isEnabled = badge.textContent === '启用';
+        badge.textContent = isEnabled ? '禁用' : '启用';
+        badge.className = 'badge ' + (isEnabled ? 'bg-secondary' : 'bg-success');
+        btn.textContent = isEnabled ? '启用' : '禁用';
+        tr.querySelectorAll('input').forEach(function(i) { i.disabled = isEnabled; });
+        if (isEnabled) {
+            // 当前使用模型不能禁用
+            var actSpan = tr.querySelector('.m-act');
+            if (actSpan && actSpan.textContent === '✓ 是') {
+                toastMsg('当前使用模型不可禁用，请先切换其他模型');
+                toggleModel(btn);
+                return;
+            }
+        }
+    }
+
+    function removeModelRow(btn) {
+        var tbody = btn.closest('.model-list');
+        if (!tbody) return;
+        var rows = tbody.querySelectorAll('.model-row');
+        if (rows.length <= 1) {
+            toastMsg('至少保留一个模型');
+            return;
+        }
+        var tr = btn.closest('.model-row');
+        var actSpan = tr.querySelector('.m-act');
+        if (actSpan && actSpan.textContent === '✓ 是') {
+            toastMsg('当前使用模型不能删除，请先切换其他模型');
+            return;
+        }
+        tr.remove();
+    }
+
+    function toastMsg(msg) {
+        var box = document.getElementById('providerSaveMsg');
+        if (box) {
+            box.innerHTML = '<div class="alert alert-warning py-1 px-2 mb-0 small">' + esc(msg) + '</div>';
+            setTimeout(function(){ box.innerHTML = ''; }, 3000);
+        }
     }
 
     function renderProviders(list, active) {
@@ -313,7 +480,7 @@
 
     function addProviderCard() {
         var key = 'ext' + Date.now();
-        renderProviders(providersData.concat([{key:key, name:'新供应商', kind:'直连厂商', apiKey:'', baseUrl:'', endpointId:''}]), activeProviderKey);
+        renderProviders(providersData.concat([{key:key, name:'新供应商', kind:'直连厂商', apiKey:'', baseUrl:'', endpointId:'', models:[]}]), activeProviderKey);
         if (!activeProviderKey && providersData.length > 0) {
             // 若尚无当前使用，自动选中第一个
         }
@@ -334,14 +501,31 @@
         var cards = document.querySelectorAll('#providerGrid .card');
         var list = [];
         cards.forEach(function(c) {
+            var apikeyEl = c.querySelector('.p-apikey');
+            var baseurlEl = c.querySelector('.p-baseurl');
+            var endpointEl = c.querySelector('.p-endpoint');
             var p = {
                 key: c.querySelector('.p-key').value.trim(),
                 name: c.querySelector('.p-name').value.trim(),
                 kind: c.querySelector('.p-kind').value.trim(),
-                apiKey: c.querySelector('.p-apikey').value.trim(),
-                baseUrl: c.querySelector('.p-baseurl').value.trim(),
-                endpointId: c.querySelector('.p-endpoint').value.trim()
+                apiKey: apikeyEl ? apikeyEl.value.trim() : '',
+                baseUrl: baseurlEl ? baseurlEl.value.trim() : '',
+                endpointId: endpointEl ? endpointEl.value.trim() : '',
+                models: []
             };
+            var mList = c.querySelector('.model-list');
+            if (mList) {
+                mList.querySelectorAll('.model-row').forEach(function(r) {
+                    var name = r.querySelector('.m-name').value.trim();
+                    var code = r.querySelector('.m-code').value.trim();
+                    var apiKey = r.querySelector('.m-key').value.trim();
+                    var badge = r.querySelector('.m-status');
+                    var status = (badge && badge.textContent === '禁用') ? 'DISABLED' : 'ENABLED';
+                    var actSpan = r.querySelector('.m-act');
+                    var active = !!(actSpan && actSpan.textContent === '✓ 是');
+                    if (name || code) p.models.push({name: name, code: code, apiKey: apiKey, status: status, active: active});
+                });
+            }
             if (!p.key || !p.name) return;
             list.push(p);
         });

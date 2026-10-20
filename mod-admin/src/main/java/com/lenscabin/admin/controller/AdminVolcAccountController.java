@@ -222,7 +222,8 @@ public class AdminVolcAccountController {
      * 供应商配置读取（页面 JS 拉取渲染，脱敏显示）。
      * 存储：lc_saas_config
      *   · geo.provider.active = 当前使用供应商 key（如 model_seller / volc / qwen / baidu）
-     *   · geo.provider.list   = JSON 数组 [{key,name,kind,apiKey,baseUrl,endpointId}, ...]
+     *   · geo.provider.list   = JSON 数组 [{key,name,kind,apiKey,baseUrl,endpointId,models:[{name,code}]}, ...]
+     * models（聚合模型列表，仅智云聚合渠道使用）原样透传，不做脱敏——模型名称与 ID 非密钥。
      */
     @GetMapping("/providers")
     @ResponseBody
@@ -236,10 +237,17 @@ public class AdminVolcAccountController {
             if (!listJson.isEmpty()) {
                 list = JSON.readValue(listJson, new TypeReference<List<Map<String, Object>>>() {});
             }
-            /* 脱敏：apiKey / endpointId 只留后 4 位，其余打码（与系统配置页口径一致） */
+            /* 脱敏：apiKey / endpointId 只留后 4 位，其余打码（与系统配置页口径一致）；
+               聚合模型列表 models[].apiKey（每模型独立密钥）同样脱敏 */
             for (Map<String, Object> p : list) {
                 maskSecret(p, "apiKey");
                 maskSecret(p, "endpointId");
+                Object models = p.get("models");
+                if (models instanceof List) {
+                    for (Object mo : (List<?>) models) {
+                        if (mo instanceof Map) maskSecret((Map<String, Object>) mo, "apiKey");
+                    }
+                }
             }
             r.put("list", list);
             r.put("active", active);
@@ -253,10 +261,12 @@ public class AdminVolcAccountController {
 
     /**
      * 供应商配置保存（整表替换）。
-     * body: { active: "model_seller", list: [{key,name,kind,apiKey,baseUrl,endpointId}, ...] }
+     * body: { active: "model_seller", list: [{key,name,kind,apiKey,baseUrl,endpointId,models:[{name,code,apiKey}]}, ...] }
      * 规则：
      *   · active 必须指向 list 中的某个 key，否则拒绝（保证「当前使用」永远有实义）；
      *   · 已有 key 且 apiKey 传回的是脱敏串（****** 开头）→ 保留原值不回写，防止展示层覆盖真实密钥；
+     *   · models（聚合模型列表）整体透传保存：智云聚合渠道下可配置多个模型（DeepSeek/MiniMax/阿里千问/豆包/Kimi/智谱），
+     *     每个模型独立配置 API Key（对应聚合平台每模型一条密钥），多模型额度合并调用；models[].apiKey 同样受脱敏保护；
      *   · 原火山账号列表/切换/余额刷新/启用禁用完全不动。
      */
     @PostMapping("/providers/save")
@@ -287,7 +297,8 @@ public class AdminVolcAccountController {
                 r.put("error", "「当前使用」必须指向列表中的某个供应商");
                 return r;
             }
-            /* 脱敏串保护：apiKey/endpointId 若以 ****** 开头则读取旧值保留 */
+            /* 脱敏串保护：apiKey/endpointId 若以 ****** 开头则读取旧值保留；
+               聚合模型列表 models[].apiKey 同样保护（每模型独立密钥） */
             Map<String, String> old = new LinkedHashMap<>();
             for (Map<String, Object> p : list) {
                 String key = String.valueOf(p.get("key"));
@@ -295,6 +306,19 @@ public class AdminVolcAccountController {
                     Object v = p.get(f);
                     if (v != null && String.valueOf(v).startsWith("******")) {
                         old.putIfAbsent(key + "|" + f, f);
+                    }
+                }
+                Object models = p.get("models");
+                if (models instanceof List) {
+                    int mi = 0;
+                    for (Object mo : (List<?>) models) {
+                        if (mo instanceof Map) {
+                            Object mv = ((Map<?, ?>) mo).get("apiKey");
+                            if (mv != null && String.valueOf(mv).startsWith("******")) {
+                                old.putIfAbsent(key + "|m" + mi, "m" + mi);
+                            }
+                            mi++;
+                        }
                     }
                 }
             }
@@ -308,6 +332,19 @@ public class AdminVolcAccountController {
                         if (key.equals(String.valueOf(c.get("key")))) {
                             if (old.containsKey(key + "|apiKey")) p.put("apiKey", String.valueOf(c.get("apiKey")));
                             if (old.containsKey(key + "|endpointId")) p.put("endpointId", String.valueOf(c.get("endpointId")));
+                            Object newModels = p.get("models");
+                            Object oldModels = c.get("models");
+                            if (newModels instanceof List && oldModels instanceof List) {
+                                List<?> nl = (List<?>) newModels;
+                                List<?> ol = (List<?>) oldModels;
+                                for (int i = 0; i < nl.size(); i++) {
+                                    if (old.containsKey(key + "|m" + i) && i < ol.size()
+                                            && nl.get(i) instanceof Map && ol.get(i) instanceof Map) {
+                                        ((Map<String, Object>) nl.get(i)).put("apiKey",
+                                                String.valueOf(((Map<?, ?>) ol.get(i)).get("apiKey")));
+                                    }
+                                }
+                            }
                         }
                     }
                 }
