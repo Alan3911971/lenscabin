@@ -43,7 +43,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.net.URLEncoder;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
 /** 门店后台 — 导购订单 */
 @Controller
@@ -99,15 +101,24 @@ public class MerchantGuideOrderController {
     public String list(@RequestParam(required = false) Long guideId,
                        @RequestParam(required = false) Long tryonRecordId,
                        @RequestParam(required = false) Long storeId,
+                       @RequestParam(defaultValue = "0") int page,
                        Model model) {
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
         // URL 带了 storeId 但它只是「从哪个店进的试戴会话页」的上下文，
         // 真正取数据的必须还是当前登录门店 —— 否则改个 URL 参数就能看别家店的订单。
         Long storeIdActual = sessionStoreId;
-        List<SpectacleOrder> orders = guideId != null
-                ? orderRepo.findByGuideIdOrderByCreatedAtDesc(guideId)
-                : orderRepo.findByStoreIdOrderByCreatedAtDesc(storeIdActual);
-        model.addAttribute("orders", orders);
+        // 订单列表分页：10 条/页（2026-10-20 用户要求），服务端分页，按创建时间倒序
+        int pageSize = 10;
+        int safePage = Math.max(0, page);
+        Pageable pageable = PageRequest.of(safePage, pageSize);
+        Page<SpectacleOrder> orderPage = guideId != null
+                ? orderRepo.findByGuideIdOrderByCreatedAtDesc(guideId, pageable)
+                : orderRepo.findByStoreIdOrderByCreatedAtDesc(storeIdActual, pageable);
+        model.addAttribute("orders", orderPage.getContent());
+        model.addAttribute("page", safePage);
+        model.addAttribute("pageSize", pageSize);
+        model.addAttribute("totalPages", orderPage.getTotalPages());
+        model.addAttribute("totalCount", orderPage.getTotalElements());
         List<GuideProfile> guides = guideRepo.findByStoreIdOrderByCreatedAtDesc(storeIdActual);
         model.addAttribute("guides", guides);
         Map<Long, String> guideNames = new HashMap<>();

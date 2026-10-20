@@ -18,6 +18,8 @@ public interface SpectacleOrderRepository extends JpaRepository<SpectacleOrder, 
     List<SpectacleOrder> findByStoreIdAndProcessingStatusOrderByCreatedAtDesc(Long storeId, String processingStatus);
 
     List<SpectacleOrder> findByStoreIdOrderByCreatedAtDesc(Long storeId);
+    // ===== 分页查询（导购订单列表 10 条/页，2026-10-20 用户要求）=====
+    Page<SpectacleOrder> findByStoreIdOrderByCreatedAtDesc(Long storeId, Pageable pageable);
     List<SpectacleOrder> findByMemberIdOrderByCreatedAtDesc(Long memberId);
     List<SpectacleOrder> findByStoreIdAndConsumerPhoneOrderByCreatedAtDesc(Long storeId, String consumerPhone);
     Page<SpectacleOrder> findByConsumerPhoneOrderByCreatedAtDesc(String consumerPhone, Pageable pageable);
@@ -27,6 +29,7 @@ public interface SpectacleOrderRepository extends JpaRepository<SpectacleOrder, 
     List<SpectacleOrder> findByStoreIdAndStatusOrderByCreatedAtDesc(Long storeId, String status);
     List<SpectacleOrder> findByStaffId(Long staffId);
     List<SpectacleOrder> findByGuideIdOrderByCreatedAtDesc(Long guideId);
+    Page<SpectacleOrder> findByGuideIdOrderByCreatedAtDesc(Long guideId, Pageable pageable);
     List<SpectacleOrder> findByStoreIdAndOrderSourceOrderByCreatedAtDesc(Long storeId, String orderSource);
     List<SpectacleOrder> findByStoreIdAndChannelTypeOrderByCreatedAtDesc(Long storeId, String channelType);
     long countByGuideIdAndStatus(Long guideId, String status);
