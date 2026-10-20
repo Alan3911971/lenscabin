@@ -1,4 +1,4 @@
-// 服务器版 miniprogram-ci 上传（1.0.93）
+// 服务器版 miniprogram-ci 上传（1.0.94）
 const ci = require('/opt/lenscabin/miniapp-ci/node_modules/miniprogram-ci');
 
 const project = new ci.Project({
@@ -11,8 +11,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.93',
-  desc: '①加工进度改「羊肉串式」步骤条（签子连线 + 节点串起，走过的段与节点点亮；链路长度按配送方式裁剪：快递单 6 段到「已发货」、自提单 5 段到「待取货」）②我的页新增「我的会员码」，按需加载、含重新生成与降级提示③知遇会员分享卡片补封面图（网络图片，修复转发红色感叹号）④知遇会员页访问鉴权（未登录或未购买会员不放行）⑤头像授权隐私指引未就绪时的降级提示',
+  version: '1.0.94',
+  desc: '①我的页头像右侧新增常驻会员码入口（白色二维码图标，点击展开「我的会员码」）②昵称三级优先：后台顾客姓名→微信昵称→系统生成尾号兜底，修复登录时微信昵称覆盖后台顾客姓名的问题（配套后端 site-api 已部署）',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');
