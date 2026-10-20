@@ -448,9 +448,43 @@ button { cursor: pointer; border: none; background: none; font-family: inherit; 
       </div>
     </div>
   </section>
-  <!-- ★ 2026-10-20 对齐小程序：Hero 改为真实 banner 轮播（读后台装修配置 /api/v1/store/decoration）
-       原单屏hero 用的是 unsplash 假图 + 写死文案，已整体删除。 -->
+  <!-- ★ 2026-10-20 用户要求「网站这部分保留」：恢复原单屏 Hero（品牌主张 + 主图 + 数据）。
+     与下面的 banner 轮播并存：上面是品牌叙事，下面是活动/场景轮播。 -->
   <section class="hero" id="top">
+    <div class="container">
+      <div class="hero-grid">
+        <div class="hero-content">
+          <h1>
+            找到属于你的那一副
+            <span>Find Your Frame</span>
+          </h1>
+          <p class="hero-desc">
+            精选全球独立眼镜品牌，从经典到前卫，每一副都经过专业验光师的舒适度认证。AI 智能试戴，足不出户选到最适合你的眼镜。
+          </p>
+          <div class="hero-actions">
+            <a href="/products.html" class="btn-primary">
+              开始选镜
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
+            <a href="/tryon.html?v=20260907" class="btn-outline">AI 试戴体验</a>
+          </div>
+          <!-- 数字不写死：优先读后台配置 stats，没配置则整块不显示（不编造） -->
+          <div class="hero-stats" id="heroStats" style="display:none">
+            <div class="hero-stat"><h3 data-stat="orders">—</h3><p>累计订单</p></div>
+            <div class="hero-stat"><h3 data-stat="members">—</h3><p>注册会员</p></div>
+            <div class="hero-stat"><h3 data-stat="products">—</h3><p>在售镜框</p></div>
+          </div>
+        </div>
+        <div class="hero-visual">
+          <img id="heroMainImg" src="/uploads/round_229.jpg" alt="LensCabin精选眼镜" loading="eager">
+          <div class="hero-badge">📸 新品 · 春季系列</div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- ★ 2026-10-20 对齐小程序：Hero 改为真实 banner 轮播（读后台装修配置 /api/v1/store/decoration）
+       原单屏 hero 用的是 unsplash 假图 + 写死文案，已按用户要求保留在轮播上方。 -->
+  <section class="hero" id="heroBannerSection">
     <div class="container">
       <div class="hero-swiper" id="heroSwiper">
         <div class="home-empty text-center" style="padding:80px 0;color:var(--text-tertiary)">轮播图加载中…</div>
@@ -884,6 +918,32 @@ button { cursor: pointer; border: none; background: none; font-family: inherit; 
     }).join('');
   }
 
+  /* ---------- 单屏 Hero：主图取真实在售商品首图（不写死外链图） ---------- */
+  function fillHeroMain(list) {
+    var img = document.getElementById('heroMainImg');
+    if (!img) return;
+    var p = (list || []).filter(function (x) { return x.mainImage || x.main_image; })[0];
+    if (p) img.src = absImg(p.mainImage || p.main_image);
+  }
+
+  /* ---------- Hero 数据条：只读后台真实统计，没数据就不显示（不编数字） ---------- */
+  function fillHeroStats(stats) {
+    var box = document.getElementById('heroStats');
+    if (!box || !stats) return;
+    var map = [
+      { key: 'orders', val: stats.orders },
+      { key: 'members', val: stats.members },
+      { key: 'products', val: stats.products }
+    ];
+    var hasAny = map.some(function (m) { return m.val !== undefined && m.val !== null && m.val !== ''; });
+    if (!hasAny) return;   // 后台没配统计 → 整块不显示，绝不编造
+    map.forEach(function (m) {
+      var el = box.querySelector('[data-stat="' + m.key + '"]');
+      if (el && m.val !== undefined && m.val !== null && m.val !== '') el.textContent = m.val;
+    });
+    box.style.display = 'flex';
+  }
+
   function boot() {
     bindProductActions();
 
@@ -892,6 +952,7 @@ button { cursor: pointer; border: none; background: none; font-family: inherit; 
       renderHero(d.banners);
       renderBrands(d.brands);
       applyReviews(d.reviews);
+      fillHeroStats(d.stats);          // 后台未配 stats → 不显示该行
       if (d.styleCategories && d.styleCategories.length) {
         getJSON(API + '/glasses/frames?limit=200').then(function (r) {
           renderCategories(d.styleCategories, countByCategory(itemsOf(r)));
@@ -901,6 +962,10 @@ button { cursor: pointer; border: none; background: none; font-family: inherit; 
       var wrap = document.getElementById('heroSwiper');
       if (wrap) wrap.innerHTML = '<div class="text-center" style="padding:60px 0;color:#fff;opacity:.7">轮播图加载失败</div>';
     });
+
+    getJSON(API + '/glasses/frames?limit=200')
+      .then(function (r) { fillHeroMain(itemsOf(r)); })
+      .catch(function () { /* 主图保留 HTML 里的兜底自家图 */ });
 
     getJSON(API + '/glasses/frames?isRecommend=true&limit=100')
       .then(function (r) { fillGrid('gridRecommend', 'sec-recommend', itemsOf(r), '推荐', ''); })
