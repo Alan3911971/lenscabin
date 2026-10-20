@@ -1,4 +1,30 @@
 // LensCabin 试镜舱 - 小程序入口
+
+// 导航兜底：把「点了没反应」变成可见错误（2026-10-20）
+// 背景：知遇会员未登录弹窗的「去登录 / 返回」点了没反应——根因是 wx.navigateBack 在页面栈只有 1 层时
+// 必然失败，而导航调用没写 fail 回调，失败既无提示也无日志，用户只能看到「没反应」。
+function navFail(where, e) {
+  var msg = (e && e.errMsg) || '未知错误';
+  console.error('[nav] ' + where + ' 失败: ' + msg);
+  wx.showToast({ title: where + '失败：' + msg, icon: 'none', duration: 3500 });
+}
+
+// 返回上一页；页面栈只有 1 层时（开发者工具自定义编译直接打开本页就属此类）改回首页 tab，
+// 否则 navigateBack 必然报错且静默
+function backOrHome(where) {
+  var pages = (typeof getCurrentPages === 'function' && getCurrentPages()) || [];
+  if (pages.length > 1) {
+    wx.navigateBack({
+      fail: function(e) {
+        navFail(where || '返回', e);
+        wx.switchTab({ url: '/pages/index/index', fail: function(e2) { navFail('回首页', e2); } });
+      }
+    });
+  } else {
+    wx.switchTab({ url: '/pages/index/index', fail: function(e) { navFail('回首页', e); } });
+  }
+}
+
 App({
   globalData: {
     // API基础地址
@@ -102,9 +128,16 @@ App({
         confirmText: '去登录',
         cancelText: '返回',
         success: function(res) {
-          if (res.confirm) { wx.navigateTo({ url: '/pages/login/login' }); }
-          else { wx.navigateBack(); }
-        }
+          if (res.confirm) {
+            wx.navigateTo({
+              url: '/pages/login/login',
+              fail: function(e) { navFail('跳转登录页', e); }
+            });
+          } else {
+            backOrHome('返回');
+          }
+        },
+        fail: function(e) { navFail('弹出登录提示', e); }
       });
       return;
     }
@@ -128,7 +161,8 @@ App({
                 content: d.error || '需先购买知遇会员活动商品才能进入',
                 showCancel: false,
                 confirmText: '知道了',
-                success: function() { wx.navigateBack(); }
+                success: function() { backOrHome('返回'); },
+                fail: function(e) { navFail('弹出提示', e); }
               });
             }
           },

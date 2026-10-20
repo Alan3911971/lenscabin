@@ -1033,3 +1033,22 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
       ⑤ **最后再确认用户测的版本里有没有这些改动**（回到第 1 条）。
     - **通用规律**：**「代码改对了」和「用户能看到」是两件事，中间隔着一条发布链路**。
       这条链路（上传 / 审核 / 发布）里任何一环没走完，代码正确都等于零。
+
+105. **★★ `wx.navigateTo` / `navigateBack` / `switchTab` 必须带 `fail` 回调——不带就是「点了没反应」（2026-10-20 知遇会员弹窗两个按钮全失效实锤）**
+    场景：知遇会员未登录弹窗的「去登录」「返回」**点了都没反应**，控制台也不报错，查了一圈代码逻辑全对。
+    根因：`wx.navigateBack()` 在**页面栈只有 1 层**时必然失败（开发者工具自定义编译条件直接打开本页就属此类），
+    而导航调用**没写 `fail` 回调** → 失败既无提示也无日志，用户只能看到「没反应」。
+    - **硬要求**：小程序里任何 `navigateTo` / `navigateBack` / `switchTab` / `redirectTo` / `reLaunch`
+      **必须带 `fail` 回调**，把 `e.errMsg` 打 `console.error` 并用 `wx.showToast` 显示。
+      没有 fail 回调的导航 = 隐形地雷：失败时**用户和开发者都看不见**。
+    - **返回必须判栈深**（已沉淀为 `app.js` 的 `backOrHome()`）：
+      `getCurrentPages().length > 1` 才 `navigateBack`，否则 `switchTab` 回首页 tab；
+      `navigateBack` 的 fail 里也要兜底 `switchTab`。
+      ★ 用 `switchTab` 前先确认目标页在 `app.json` 的 `tabBar.list` 里（不在则 switchTab 同样失败）。
+    - **★ 连带缺陷：从登录页回跳后必须重新校验** —— 被拦截页面的 `onLoad` 只跑一次，
+      不重校验会停在空白页，用户感觉「登录了也没用」。
+      固定写法：页面加 `onHide` 置 `_recheckArmed = true`，`onShow` 里**仅当 armed 且尚未通过**才重校验；
+      **首次进入不 armed**（否则 onLoad→onShow 会连弹两层弹窗）。
+    - **通用规律**：**「没反应」不是没执行，是执行了但静默失败**。
+      凡是用户报告「点了没反应」，第一怀疑对象就是**没写 fail 回调的 API 调用**，
+      而不是去反复审查业务逻辑（本次业务逻辑从头到尾都是对的）。

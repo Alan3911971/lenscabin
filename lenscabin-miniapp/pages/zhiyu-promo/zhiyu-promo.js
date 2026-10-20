@@ -22,7 +22,9 @@ Page({
     planPrice: '297',      // 入会金额（后台 FissionPlan.price 可配）
     rewardMin: '59.4',     // 直推奖下限 = 入会金额 × 一级比例
     rewardMax: '237.6',    // 直推奖上限 = 入会金额 × 二级比例
-    stats: { scans: 0, joins: 0, rate: '0%' }
+    stats: { scans: 0, joins: 0, rate: '0%' },
+    // 从登录页返回后是否需要重新校验资格（onLoad 只跑一次，不重校验会停在空白页，2026-10-20）
+    _recheckArmed: false
   },
 
   // 读取后台配置的入会金额，并据此推算两级直推奖
@@ -53,23 +55,35 @@ Page({
     var that = this;
     // 未登录或未购买知遇会员 → 不放行（2026-10-19）
     app.checkFissionAccess(function (member, plan) {
-      that.loadPlanPrice();
-      var user = wx.getStorageSync('userInfo') || app.globalData.userInfo;
-      var userId = user && (user.id || user.userId);
-
-      if (!userId) {
-        wx.showModal({
-          title: '请先登录',
-          content: '生成AI试戴邀请码需要先登录账号',
-          showCancel: false,
-          confirmText: '知道了'
-        });
-        return;
-      }
-
-      that.setData({ userId: userId });
-      that.loadPromoQrcode(userId);
+      that.afterPass();
     });
+  },
+
+  // 页面被跳走（去登录）时武装重校验；首次进入不会触发，避免 onShow 立刻弹第二层弹窗
+  onHide() {
+    if (!this.data.userId) this.setData({ _recheckArmed: true });
+  },
+
+  // 资格校验通过后的加载逻辑（onLoad 与「登录回来重校验」共用，2026-10-20）
+  afterPass() {
+    var that = this;
+    that.setData({ _recheckArmed: false });
+    that.loadPlanPrice();
+    var user = wx.getStorageSync('userInfo') || app.globalData.userInfo;
+    var userId = user && (user.id || user.userId);
+
+    if (!userId) {
+      wx.showModal({
+        title: '请先登录',
+        content: '生成AI试戴邀请码需要先登录账号',
+        showCancel: false,
+        confirmText: '知道了'
+      });
+      return;
+    }
+
+    that.setData({ userId: userId });
+    that.loadPromoQrcode(userId);
   },
 
   onShow() {
@@ -78,6 +92,13 @@ Page({
       withShareTicket: true,
       menus: ['shareAppMessage', 'shareTimeline']
     });
+
+    // 从登录页返回后重新校验资格：onLoad 只跑一次，不重校验会停在空白页（2026-10-20）
+    var that = this;
+    if (that.data._recheckArmed && !that.data.userId) {
+      that.setData({ _recheckArmed: false });
+      app.checkFissionAccess(function () { that.afterPass(); });
+    }
   },
 
   /**

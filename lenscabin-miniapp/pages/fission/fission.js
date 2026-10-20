@@ -41,14 +41,32 @@ Page({
     joined: false,
     // 试戴推广码
     showPromo: false,
-    promoQr: ''
+    promoQr: '',
+    // 从登录页返回后是否需要重新校验资格：onLoad 只跑一次，不重校验会停在空白页（2026-10-20）
+    _recheckArmed: false
   },
 
   onLoad() {
     var that = this;
     // 未登录或未购买知遇会员 → 不放行（2026-10-19）
     app.checkFissionAccess(function (member, plan) {
-      that.setData({ member: member, joined: true, plan: plan || that.data.plan });
+      that.setData({ member: member, joined: true, plan: plan || that.data.plan, _recheckArmed: false });
+      that.loadAll();
+    });
+  },
+
+  // 页面被跳走（去登录）时武装重校验；首次进入不会触发，避免 onShow 立刻弹第二层弹窗
+  onHide() {
+    if (!this.data.joined) this.setData({ _recheckArmed: true });
+  },
+
+  onShow() {
+    var that = this;
+    if (!that.data._recheckArmed || that.data.joined) return;
+    that.setData({ _recheckArmed: false });
+    // 登录完成后回到本页：重新校验，通过才加载内容
+    app.checkFissionAccess(function (member, plan) {
+      that.setData({ member: member, joined: true, plan: plan || that.data.plan, _recheckArmed: false });
       that.loadAll();
     });
   },
