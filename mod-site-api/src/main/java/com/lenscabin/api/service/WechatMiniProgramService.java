@@ -191,6 +191,7 @@ public class WechatMiniProgramService {
         Map<String, Object> userInfo = new HashMap<>();
         userInfo.put("id", profile.getId());
         userInfo.put("nickname", profile.getNickname() != null ? profile.getNickname() : "LensCabin会员");
+        userInfo.put("name", profile.getNickname() != null ? profile.getNickname() : "");
         userInfo.put("avatar", profile.getAvatar() != null ? profile.getAvatar() : "");
         userInfo.put("phone", profile.getPhone() != null ? profile.getPhone() : "");
         userInfo.put("gender", profile.getGender() != null ? profile.getGender() : "");
@@ -291,9 +292,11 @@ public class WechatMiniProgramService {
                 member.setStatus("ACTIVE");
                 member.setCreatedAt(LocalDateTime.now());
             }
-            // 同步会员名称和手机号
-            if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
-                member.setName(profile.getNickname());
+            // 同步会员名称和手机号（仅当会员名空缺时才用微信昵称兜底，避免覆盖后台录入的顾客姓名）
+            if (member.getName() == null || member.getName().trim().isEmpty()) {
+                if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
+                    member.setName(profile.getNickname());
+                }
             }
             if (profile.getPhone() != null && !profile.getPhone().isEmpty()) {
                 member.setPhone(profile.getPhone());
@@ -305,6 +308,7 @@ public class WechatMiniProgramService {
             // 构建用户信息返回给前端
             Map<String, Object> userInfo = new HashMap<>();
             userInfo.put("id", profile.getId());
+            userInfo.put("name", member.getName() != null ? member.getName() : "");
             userInfo.put("nickname", profile.getNickname() != null ? profile.getNickname() : "LensCabin会员");
             userInfo.put("avatar", profile.getAvatar() != null ? profile.getAvatar() : "");
             userInfo.put("phone", profile.getPhone() != null ? profile.getPhone() : "");
