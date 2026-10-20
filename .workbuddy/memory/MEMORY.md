@@ -82,3 +82,11 @@
 - 三类第三方阻塞：① 抖音/快手账号掉线 `status=2` 需重扫码；② 头条号/小红书 403「流量不足」=蚁小二套餐额度耗尽；③ B站 `Locator.set_input_files: Timeout`。
 - 查账号：`HOME=/root YIXIAOER_PROJECT_DIR=/opt/yxer-project/yixiaoer-skill-3.2.20 /usr/local/bin/yxer accounts`。
 - 蚁小二错误在 stderr，需支持再抠一层 JSON。
+
+## 6. 小程序 UI 偏好（2026-10-20 用户反馈定）
+- **审美负反馈 = 做减法**：用户说「狗皮膏药」时去掉底框/文字标签只留纯色图形，别继续加边框/背景/标签（会员码入口四轮迭代：`▦`不明显 → 白底金边+标签像膏药 → 纯白二维码图形获认可）。
+- 深色渐变头部上的图标：**纯色（白）> 描边盒**；定宽 `flex-shrink:0` 图标要显式 `margin-right` 与相邻可点元素留间距（「太靠近按钮」）。
+- 小程序昵称三级：后台顾客姓名（`user.name`）→ 微信昵称（`user.nickname`）→ 尾号兜底 `LensCabin会员+尾号`；登录不得用微信昵称覆盖 `name`（site-api 已修，`04262f5` 已部署）。
+- **延续会话开工先 `git log --oneline -8` + `git status` + grep 磁盘**：user.js/后端很可能前会话已提交部署，别重做。
+- 小程序上传链：本机 IPv6 被 CI 拒 → 打 tgz（`tar --exclude node_modules`，结构 `lenscabin-platform/...`）→ 生产服务器 `server_upload_run.py`（managed venv 在 `.../python/envs/default/**Scripts**/python`，Windows venv 是 Scripts 不是 bin）。**UPLOAD_OK ≠ 线上生效，需用户 mp 后台提审。**
+- PC 官网（`/www/wwwroot/lenscabin.com/`）**无用户端会员中心页**（只有 index/checkout/addresses/after-sale 等公网页 + fastadmin 后台模板）→ 小程序会员功能无需 PC 同步。
