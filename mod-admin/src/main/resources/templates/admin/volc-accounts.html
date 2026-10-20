@@ -74,51 +74,45 @@
             </div>
         </div>
 
-        <!-- 当前激活火山账号卡片 -->
-        <div class="card border-0 shadow-sm mb-3" th:if="${activeAccount != null}">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <span class="text-muted small">当前激活火山账号</span>
-                        <div class="h5 mt-1 mb-0">
-                            <i class="fas fa-check-circle text-success me-2"></i>
-                            <span th:text="${activeAccount.accountName}">账号名称</span>
-                            <span class="badge bg-info ms-2" th:text="${activeAccount.accountType}">ARK</span>
+        <!-- 火山引擎账号数据（摘要+列表）：隐藏容器，JS 移入火山引擎供应商卡片内融合展示（原功能原路保留） -->
+        <div id="volcAccountsData" style="display:none;">
+            <div class="card border-0 shadow-sm mb-3" th:if="${activeAccount != null}">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <span class="text-muted small">当前激活火山账号</span>
+                            <div class="h5 mt-1 mb-0">
+                                <i class="fas fa-check-circle text-success me-2"></i>
+                                <span th:text="${activeAccount.accountName}">账号名称</span>
+                                <span class="badge bg-info ms-2" th:text="${activeAccount.accountType}">ARK</span>
+                            </div>
                         </div>
-                    </div>
-                    <div class="text-end">
-                        <div class="text-muted small">当前使用模型</div>
-                        <div class="fw-bold text-primary" th:if="${activeAccount.accountType == 'ARK'}" th:text="${activeAccount.arkModel}">-</div>
-                        <div class="fw-bold text-primary" th:if="${activeAccount.accountType != 'ARK'}" th:text="${activeAccount.region}">-</div>
-                        <div class="text-muted small mt-2">最后使用时间</div>
-                        <div class="fw-bold" th:text="${activeAccount.lastUsedAt != null ? #temporals.format(activeAccount.lastUsedAt, 'yyyy-MM-dd HH:mm:ss') : '未使用'}">-</div>
+                        <div class="text-end">
+                            <div class="text-muted small">当前使用模型</div>
+                            <div class="fw-bold text-primary" th:if="${activeAccount.accountType == 'ARK'}" th:text="${activeAccount.arkModel}">-</div>
+                            <div class="fw-bold text-primary" th:if="${activeAccount.accountType != 'ARK'}" th:text="${activeAccount.region}">-</div>
+                            <div class="text-muted small mt-2">最后使用时间</div>
+                            <div class="fw-bold" th:text="${activeAccount.lastUsedAt != null ? #temporals.format(activeAccount.lastUsedAt, 'yyyy-MM-dd HH:mm:ss') : '未使用'}">-</div>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
-
-        <!-- 火山引擎账号列表（原功能保留） -->
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white py-3">
-                <h6 class="mb-0 fw-bold"><i class="fas fa-fire text-warning me-2"></i>火山引擎账号列表（原功能保留）</h6>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>账号手机号</th>
-                                <th>账号名称</th>
-                                <th>类型</th>
-                                <th>模型/区域</th>
-                                <th>余额</th>
-                                <th>状态</th>
-                                <th>当前激活</th>
-                                <th>创建时间</th>
-                                <th>操作</th>
-                            </tr>
-                        </thead>
-                        <tbody>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>账号手机号</th>
+                            <th>账号名称</th>
+                            <th>类型</th>
+                            <th>模型/区域</th>
+                            <th>余额</th>
+                            <th>状态</th>
+                            <th>当前激活</th>
+                            <th>创建时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
                             <tr th:each="account : ${accounts}">
                                 <td th:text="${account.accountPhone}">-</td>
                                 <td class="fw-bold" th:text="${account.accountName}">账号名称</td>
@@ -204,7 +198,6 @@
                     </table>
                 </div>
             </div>
-        </div>
 
         <!-- 使用说明 -->
         <div class="card border-0 shadow-sm mt-3">
@@ -216,7 +209,7 @@
                     <li><strong>多渠道扩展</strong>：点击「新增供应商」可继续添加其他渠道，各渠道配置互不影响</li>
                     <li><strong>切换供应商</strong>：点选卡片标记「当前使用」→ 保存后立即生效，门店注册页按所选供应商展示模型与价格</li>
                     <li><strong>未配置</strong>：门店未开通自有模型前巡检暂不可用，不会使用平台后台模型</li>
-                    <li><strong>火山账号</strong>：下方列表为原火山引擎账号直连配置（ARK/CV），切换/余额刷新/启用禁用/删除功能不变</li>
+                    <li><strong>火山账号</strong>：火山引擎卡片内已融合账号列表（ARK/CV），切换/余额刷新/启用禁用/删除功能不变</li>
                 </ul>
             </div>
         </div>
@@ -319,6 +312,18 @@
                 '      <div class="small text-muted">API Key 仅用于模型 GEO 训练使用；如存储，脱敏显示。</div>' +
                 '    </div>';
         }
+        /* 火山引擎：卡片内融合「火山账号列表」（原功能原路保留，服务端表格移入此槽位） */
+        var volcAccountsHtml = '';
+        if (isVolc) {
+            volcAccountsHtml =
+                '    <div class="mt-2 pt-2" style="border-top:1px dashed #dee2e6;">' +
+                '      <div class="d-flex justify-content-between align-items-center mb-1">' +
+                '        <span class="small fw-bold text-muted">火山账号列表</span>' +
+                '        <span class="text-muted small">切换/编辑/禁用/删除 原功能不变</span>' +
+                '      </div>' +
+                '      <div class="volc-accounts-slot"></div>' +
+                '    </div>';
+        }
         var card = document.createElement('div');
         card.className = 'col-md-6 col-xl-3';
         card.setAttribute('data-provider-key', p.key);
@@ -344,6 +349,7 @@
             '    </div>' +
             fieldsHtml +
             modelsHtml +
+            volcAccountsHtml +
             '    <button class="btn btn-outline-danger btn-sm mt-1" onclick="removeProviderCard(this)"><i class="fas fa-trash me-1"></i>移除</button>' +
             '  </div>' +
             '</div>';
@@ -463,6 +469,16 @@
         providersData.forEach(function(p) {
             grid.appendChild(providerCard(p));
         });
+        /* 火山账号数据（摘要+列表）移入火山引擎卡片融合展示；数据源常驻 #volcAccountsData，每次重建卡片后克隆挂载 */
+        mountVolcAccounts();
+    }
+
+    function mountVolcAccounts() {
+        var slot = document.querySelector('[data-provider-key="volc"] .volc-accounts-slot');
+        var dataWrap = document.getElementById('volcAccountsData');
+        if (!slot || !dataWrap) return;
+        var clone = dataWrap.cloneNode(true);
+        while (clone.firstChild) slot.appendChild(clone.firstChild);
     }
 
     function onSelectProvider(radio) {
