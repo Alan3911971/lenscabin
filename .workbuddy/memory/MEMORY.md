@@ -89,4 +89,8 @@
 - 小程序昵称三级：后台顾客姓名（`user.name`）→ 微信昵称（`user.nickname`）→ 尾号兜底 `LensCabin会员+尾号`；登录不得用微信昵称覆盖 `name`（site-api 已修，`04262f5` 已部署）。
 - **延续会话开工先 `git log --oneline -8` + `git status` + grep 磁盘**：user.js/后端很可能前会话已提交部署，别重做。
 - 小程序上传链：本机 IPv6 被 CI 拒 → 打 tgz（`tar --exclude node_modules`，结构 `lenscabin-platform/...`）→ 生产服务器 `server_upload_run.py`（managed venv 在 `.../python/envs/default/**Scripts**/python`，Windows venv 是 Scripts 不是 bin）。**UPLOAD_OK ≠ 线上生效，需用户 mp 后台提审。**
-- PC 官网（`/www/wwwroot/lenscabin.com/`）**无用户端会员中心页**（只有 index/checkout/addresses/after-sale 等公网页 + fastadmin 后台模板）→ 小程序会员功能无需 PC 同步。
+- PC 官网用户端会员中心页 = `/www/wwwroot/lenscabin.com/lenscabin/frontend/public/member.html`（frontend FastAdmin 站点公页，**不是**后台模板）。
+  数据链路：nginx `/api/` → 8081 site-api `/api/v1/auth/me`（`ApiAuthController.java:263`，返 lc_user 字段）；
+  会员数据 = `lc_store_member`（门店后台会员数据），经 `store_id + user_id` 关联（注册 upsert，channel=ONLINE），`findByUserId` 已有。
+  **既有 bug**：member.html 读 `user.nickname||user.mobile` 但接口只返 username/phone → 用户名显示兜底"会员"、手机号"未绑定手机"，积分/优惠券/订单数全 0；PC 端缺昵称三级（name→nickname→尾号兜底）。
+  教训：**grep 结果不许 `| head` 截断就下结论**（2026-10-20 因此误报"PC 无会员中心页"被用户当场纠正）。
