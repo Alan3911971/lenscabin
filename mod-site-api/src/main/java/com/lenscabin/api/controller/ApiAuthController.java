@@ -278,6 +278,27 @@ public class ApiAuthController {
         r.put("avatar", u.getAvatar() != null ? u.getAvatar() : "");
         r.put("role", u.getRole());
         r.put("createdAt", u.getCreatedAt() != null ? u.getCreatedAt().toString() : "");
+        // MEMBER-SYNC-001: 附带关联门店会员数据（lc_store_member，经 userId 关联），供 PC 会员中心展示
+        // 昵称三级：后台顾客姓名(name) → 微信昵称(nickname) → 前端尾号兜底；原字段全部保留，纯增量
+        try {
+            List<StoreMember> members = storeMemberRepo.findByUserId(userId);
+            if (!members.isEmpty()) {
+                StoreMember sm = members.get(0);
+                r.put("name", sm.getName() != null ? sm.getName() : "");
+                r.put("nickname", sm.getWechatNickname() != null ? sm.getWechatNickname() : "");
+                r.put("memberId", sm.getId());
+                r.put("storeId", sm.getStoreId());
+                r.put("points", sm.getPoints() != null ? sm.getPoints() : 0);
+                r.put("memberLevel", sm.getMemberLevel());
+                // lc_user 未绑手机号时，用会员表手机号兜底（PC 会员中心原显示"未绑定手机"）
+                if ((u.getPhone() == null || u.getPhone().isBlank())
+                        && sm.getPhone() != null && !sm.getPhone().isBlank()) {
+                    r.put("phone", sm.getPhone());
+                }
+            }
+        } catch (Exception ignored) {
+            // 会员关联查询失败不影响主返回
+        }
         return ResponseEntity.ok(r);
     }
 
