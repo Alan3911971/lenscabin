@@ -475,14 +475,18 @@
 
     function onSelectProvider(radio) {
         activeProviderKey = radio.value;
-        var cards = document.querySelectorAll('#providerGrid .card');
+        /* 只遍历真正供应商卡（带 data-provider-key 的外层容器），避免误收集卡内融合的火山账号摘要卡 */
+        var cards = document.querySelectorAll('#providerGrid [data-provider-key]');
         cards.forEach(function(c) {
             var key = c.querySelector('.p-key').value;
             var isActive = (key === activeProviderKey);
-            c.style.borderColor = isActive ? '#0d6efd' : '#dee2e6';
+            var cardEl = c.querySelector('.card');
+            if (cardEl) cardEl.style.borderColor = isActive ? '#0d6efd' : '#dee2e6';
             var badge = c.querySelector('.badge');
-            badge.className = 'badge ' + (isActive ? 'bg-primary' : 'bg-light text-muted');
-            badge.textContent = isActive ? '当前使用' : '备用';
+            if (badge) {
+                badge.className = 'badge ' + (isActive ? 'bg-primary' : 'bg-light text-muted');
+                badge.textContent = isActive ? '当前使用' : '备用';
+            }
         });
     }
 
@@ -506,7 +510,8 @@
     }
 
     function saveProviders() {
-        var cards = document.querySelectorAll('#providerGrid .card');
+        /* 只遍历真正供应商卡（带 data-provider-key 的外层容器），避免误收集卡内融合的火山账号摘要卡 */
+        var cards = document.querySelectorAll('#providerGrid [data-provider-key]');
         var list = [];
         cards.forEach(function(c) {
             var apikeyEl = c.querySelector('.p-apikey');
