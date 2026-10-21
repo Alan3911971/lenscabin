@@ -8,7 +8,8 @@ Page({
     avatarReady: false, // 客户端是否已识别头像隐私 scope；false 时按钮降级为普通进入，避免硬报错
     authAvatar: '',
     nickName: '',
-    agreeChecked: false
+    agreeChecked: false,
+    agreeHint: false // 未勾选协议时高亮提示
   },
 
   onLoad() {
@@ -38,7 +39,15 @@ Page({
   // 校验是否已勾选同意用户协议和隐私政策
   checkAgree() {
     if (!this.data.agreeChecked) {
-      wx.showToast({ title: '请先阅读并同意《用户协议》和《隐私政策》', icon: 'none', duration: 2500 });
+      // 2026-10-21：原来只弹一个小字号 toast，用户感知上就是「点了没反应」。
+      // 改为同时高亮勾选框 + 明确弹窗，让用户一眼看到该点哪里。
+      this.setData({ agreeHint: true });
+      wx.showModal({
+        title: '请先同意协议',
+        content: '请先勾选下方的「我已阅读并同意《用户协议》和《隐私政策》」，再点击一键授权登录。',
+        showCancel: false,
+        confirmText: '我知道了'
+      });
       return false;
     }
     return true;
@@ -46,7 +55,7 @@ Page({
 
   // 勾选/取消同意
   toggleAgree() {
-    this.setData({ agreeChecked: !this.data.agreeChecked });
+    this.setData({ agreeChecked: !this.data.agreeChecked, agreeHint: false });
   },
 
   // 查看协议
