@@ -58,11 +58,8 @@ App({
     // 隐私授权处理：当调用隐私接口（chooseAvatar / getPhoneNumber 等）时，
     // 微信会拦截并回调此函数。弹窗让用户确认后调用 resolve 继续；拒绝则不调用。
     // 注意：这仅在后台《隐私保护指引》已声明对应 scope 且客户端已加载到协议时才会触发。
-    // ★ 2026-10-21 修正：API 名是 onNeedPrivacyAuthorization（带 -tion），
-    //   原来误写成 onNeedPrivacyAuthorize，导致 if 永远为 false，整段隐私授权逻辑从未执行过
-    //   → getPhoneNumber 被微信静默拦截（不弹窗、不报错）= 用户看到的「授权没反应」。
-    if (wx.onNeedPrivacyAuthorization) {
-      wx.onNeedPrivacyAuthorization(function (resolve, eventInfo) {
+    if (wx.onNeedPrivacyAuthorize) {
+      wx.onNeedPrivacyAuthorize(function (resolve, eventInfo) {
         wx.showModal({
           title: '隐私授权提示',
           content: '在使用该功能前，需要您同意《小程序用户隐私保护指引》',
@@ -71,15 +68,8 @@ App({
           success: function (res) {
             if (res.confirm) {
               resolve({ event: 'agree' });
-            } else {
-              // 必须显式回 disagree，否则微信侧会一直挂起等待，
-              // 表现为用户点了「暂不使用」之后按钮依然毫无反应
-              resolve({ event: 'disagree' });
             }
-          },
-          fail: function () {
-            // modal 自身失败也要 resolve，避免把隐私接口永久挂起
-            resolve({ event: 'disagree' });
+            // 拒绝时不调用 resolve，隐私接口会自动 fail，不影响已登录态
           }
         });
       });

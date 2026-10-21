@@ -8,8 +8,7 @@ Page({
     avatarReady: false, // 客户端是否已识别头像隐私 scope；false 时按钮降级为普通进入，避免硬报错
     authAvatar: '',
     nickName: '',
-    agreeChecked: false,
-    agreeHint: false // 未勾选协议时高亮提示
+    agreeChecked: false
   },
 
   onLoad() {
@@ -39,15 +38,7 @@ Page({
   // 校验是否已勾选同意用户协议和隐私政策
   checkAgree() {
     if (!this.data.agreeChecked) {
-      // 2026-10-21：原来只弹一个小字号 toast，用户感知上就是「点了没反应」。
-      // 改为同时高亮勾选框 + 明确弹窗，让用户一眼看到该点哪里。
-      this.setData({ agreeHint: true });
-      wx.showModal({
-        title: '请先同意协议',
-        content: '请先勾选下方的「我已阅读并同意《用户协议》和《隐私政策》」，再点击一键授权登录。',
-        showCancel: false,
-        confirmText: '我知道了'
-      });
+      wx.showToast({ title: '请先阅读并同意《用户协议》和《隐私政策》', icon: 'none', duration: 2500 });
       return false;
     }
     return true;
@@ -55,7 +46,7 @@ Page({
 
   // 勾选/取消同意
   toggleAgree() {
-    this.setData({ agreeChecked: !this.data.agreeChecked, agreeHint: false });
+    this.setData({ agreeChecked: !this.data.agreeChecked });
   },
 
   // 查看协议
@@ -98,34 +89,11 @@ Page({
     var that = this;
     if (!this.checkAgree()) return;
     if (this.data.logging) return;
-
-    // ★ 2026-10-21 修正：区分失败原因。原来所有失败都提示「未获取到手机号」，
-    //   导致「用户取消」「额度不足」「隐私未授权」完全无法区分，排查只能靠猜。
-    var d = e.detail || {};
-    console.warn('[onGetPhone] errno=' + d.errno + ' code=' + (d.code ? 'yes' : 'no') + ' errMsg=' + d.errMsg);
-
-    if (!d.code) {
-      var errno = d.errno;
-      var errMsg = String(d.errMsg || '');
-      var tip;
-      if (errno === 1400001) {
-        tip = '小程序手机号验证额度已用完，需在微信后台「付费管理」充值后再试。';
-      } else if (errMsg.indexOf('deny') > -1 || errMsg.indexOf('cancel') > -1) {
-        tip = '你取消了手机号授权，可以再点一次重新授权。';
-      } else if (errMsg.indexOf('no permission') > -1 || errMsg.indexOf('privacy') > -1) {
-        tip = '小程序隐私授权未通过，请重新进入页面后再试。';
-      } else {
-        tip = '获取手机号失败（' + (errno || errMsg || '未知原因') + '）。';
-      }
-      wx.showModal({
-        title: '未获取到手机号',
-        content: tip,
-        showCancel: false,
-        confirmText: '我知道了'
-      });
+    if (e.detail.errMsg && e.detail.errMsg.indexOf('ok') < 0) {
+      wx.showToast({ title: '未获取到手机号', icon: 'none' });
       return;
     }
-    var phoneCode = d.code;
+    var phoneCode = e.detail.code;
     this.setData({ logging: true });
 
     // 1. 先登录拿 openid
@@ -150,20 +118,7 @@ Page({
               app.globalData.openid = openid;
               app.globalData.userId = userId;
               // 2026-10-21 G3：token 只认后端签发（带签名），前端禁止自拼（规矩 108）
-              // ★ 2026-10-21 修正死锁：这里原来 return 前没有复位 logging，
-              //   导致 logging 永久为 true → 按钮 disabled={{logging}} 恒为 true
-              //   → 微信的 open-type="getPhoneNumber" 在 disabled 状态下点击会被组件层
-              //   直接吞掉，表现为「点手机号不再弹出选择框」，且重进页面也无法恢复。
-              if (!loginData.data.token) {
-                that.setData({ logging: false });
-                wx.showModal({
-                  title: '登录异常',
-                  content: '服务器未返回登录凭证，请退出小程序重新进入后再试。',
-                  showCancel: false,
-                  confirmText: '我知道了'
-                });
-                return;
-              }
+              if (!loginData.data.token) { wx.showToast({ title: '登录异常，请重试', icon: 'none' }); return; }
               app.globalData.token = loginData.data.token;
               wx.setStorageSync('userInfo', user);
               wx.setStorageSync('userId', userId);
@@ -305,17 +260,7 @@ Page({
                 app.globalData.openid = res.data.openid;
                 app.globalData.userId = userId;
                 // 2026-10-21 G3：token 只认后端签发（带签名），前端禁止自拼（规矩 108）
-                // ★ 同类死锁：必须先复位 logging 再 return，否则按钮永久 disabled
-                if (!res.data.token) {
-                  that.setData({ logging: false });
-                  wx.showModal({
-                    title: '登录异常',
-                    content: '服务器未返回登录凭证，请退出小程序重新进入后再试。',
-                    showCancel: false,
-                    confirmText: '我知道了'
-                  });
-                  return;
-                }
+                if (!res.data.token) { wx.showToast({ title: '登录异常，请重试', icon: 'none' }); return; }
                 app.globalData.token = res.data.token;
                 app.globalData.storeId = res.data.storeId || app.globalData.storeId;
 
