@@ -1226,3 +1226,33 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     - **禁用 toast 做拦截提示**：`wx.showToast({ icon:'none', duration:2500 })` 对小字号灰字
       用户基本感知不到，等于没提示。需要用户"必须处理才能继续"的场景一律用 `wx.showModal`
       （必须点确认才关）+ 对应表单项视觉高亮。
+
+118. **★★★ `open-type` 按钮禁用 `disabled` 做并发保护 = 点击被静默吞掉；
+       `loading/logging` 类状态每条 `return` 路径都必须复位**
+    （2026-10-21 小程序「点手机号不再弹出选择框」：logging 死锁 → 按钮恒 disabled
+      → `getPhoneNumber` 点击被组件层吞掉，不弹框、不回调、无任何报错）
+    - **硬事实**：微信 `open-type` 按钮（`getPhoneNumber` / `chooseAvatar` / `share` /
+      `getUserInfo` / `contact` 等）在 **`disabled` 为真时，点击连 `bind*` 回调都不会进**。
+      没有报错、没有 toast、没有 console 输出，表现与「按钮彻底坏掉」完全一致。
+    - **硬要求①**：`open-type` 按钮**禁止**用 `disabled="{{loading}}"` 做防重复提交。
+      正确做法是只保留 `loading="{{logging}}"` 视觉态，在 bind 回调首行
+      `if (this.data.logging) return;` 自己拦。
+    - **硬要求②**：凡是 `setData({ logging: true })` / `setData({ loading: true })`
+      这类"进入处理中"的状态，**之后每一条 `return` / 分支出口都必须复位为 `false`**，
+      包括看起来"不可能发生"的分支。自查方法：
+      ```bash
+      grep -n "logging: true"  <file>   # 数出 N 个
+      grep -n "logging: false" <file>   # 必须 >= N + 1（含初始值）
+      ```
+      然后逐个 early return 人工确认。**少一处就是永久死锁**，且症状极难归因。
+    - **硬要求③**：`open-type` 按钮的回调里，**成功判据以 `e.detail.code` 为准**，
+      不要用 `e.detail.errMsg.indexOf('ok')` —— 后者对失败原因毫无区分度。
+    - **硬要求④**：失败提示**必须按 `errno` 分类**。`getPhoneNumber` 关键错误码：
+      - `1400001` = 资源包额度不足（用户侧会看到微信半屏提示「该功能使用次数已达上限」）
+      - `errMsg` 含 `deny` / `cancel` = 用户主动取消
+      - `errMsg` 含 `privacy` / `no permission` = 隐私协议未通过
+      一律提示「未获取到手机号」等于把三种完全不同的原因压成一句废话，
+      排查时只能靠猜，会把「前端拦截」误判成「后端故障」。
+    - **反面教训（本次真实发生）**：我一度凭「10-01 能拿到、10-09 开始断续」这个时间吻合，
+      推断是「手机号组件 1000 次免费额度用完了」。查数据直接否掉——历史上成功绑定
+      只有 **5 条**。**凭时间吻合猜原因的，必须查数据证伪一次再下结论。**
