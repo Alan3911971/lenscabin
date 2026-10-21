@@ -36,8 +36,6 @@ public class MerchantStoreController {
     private final QuotaConsumptionRepository consumptionRepo;
     private final QuotaPurchaseRepository purchaseRepo;
     private final SiteRepository siteRepo;
-    private final StoreFrameInventoryRepository invRepo;
-    private final StoreInventoryLogRepository invLogRepo;
     private final StoreStaffRepository staffRepository;
     private final SpectacleOrderRepository orderRepo;
     private final TryonRecordRepository tryonRepo;
@@ -58,8 +56,6 @@ public class MerchantStoreController {
                                   QuotaConsumptionRepository consumptionRepo,
                                   QuotaPurchaseRepository purchaseRepo,
                                   SiteRepository siteRepo,
-                                  StoreFrameInventoryRepository invRepo,
-                                  StoreInventoryLogRepository invLogRepo,
                                   StoreStaffRepository staffRepository,
                                   SpectacleOrderRepository orderRepo,
                                   TryonRecordRepository tryonRepo,
@@ -78,8 +74,6 @@ public class MerchantStoreController {
         this.consumptionRepo = consumptionRepo;
         this.purchaseRepo = purchaseRepo;
         this.siteRepo = siteRepo;
-        this.invRepo = invRepo;
-        this.invLogRepo = invLogRepo;
         this.staffRepository = staffRepository;
         this.orderRepo = orderRepo;
         this.tryonRepo = tryonRepo;
@@ -1403,86 +1397,5 @@ public class MerchantStoreController {
         model.addAttribute("purchases", list);
         model.addAttribute("pageTitle", "采购记录");
         return "purchases";
-    }
-
-    // ====== 库存管理 ======
-
-    /**
-     * 库存总览 — 全部门店镜架库存
-     */
-    @GetMapping("/inventory")
-    public String inventory(@RequestParam(required = false) Long storeId,
-                            @RequestParam(defaultValue = "0") int lowStock,
-                            Model model) {
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        List<Store> stores = storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId);
-        Set<Long> storeIds = stores.stream().map(Store::getId).collect(Collectors.toSet());
-
-        List<StoreFrameInventory> allInv = invRepo.findByStoreIdIn(new ArrayList<>(storeIds));
-
-        // 按门店过滤
-        if (storeId != null) {
-            Long sid = storeId;
-            allInv = allInv.stream().filter(i -> sid.equals(i.getStoreId())).collect(Collectors.toList());
-        }
-
-        // 低库存过滤
-        if (lowStock > 0) {
-            int threshold = lowStock;
-            allInv = allInv.stream().filter(i -> i.getQuantity() <= threshold).collect(Collectors.toList());
-        }
-
-        // 汇总低库存预警
-        List<Map<String, Object>> lowStockAlerts = new ArrayList<>();
-        for (Store s : stores) {
-            for (StoreFrameInventory inv : invRepo.findByStoreId(s.getId())) {
-                if (inv.getQuantity() <= 5) {
-                    Map<String, Object> alert = new LinkedHashMap<>();
-                    alert.put("storeName", s.getStoreName());
-                    alert.put("frameName", inv.getFrameName());
-                    alert.put("quantity", inv.getQuantity());
-                    lowStockAlerts.add(alert);
-                }
-            }
-        }
-
-        // 按镜架汇总全部门店库存
-        Map<String, Integer> totalByFrame = new LinkedHashMap<>();
-        for (StoreFrameInventory inv : allInv) {
-            String name = inv.getFrameName() != null ? inv.getFrameName() : "镜架#" + inv.getFrameId();
-            totalByFrame.merge(name, inv.getQuantity(), Integer::sum);
-        }
-
-        model.addAttribute("inventories", allInv);
-        model.addAttribute("stores", stores);
-        model.addAttribute("storeId", storeId);
-        model.addAttribute("lowStock", lowStock);
-        model.addAttribute("lowStockAlerts", lowStockAlerts);
-        model.addAttribute("totalByFrame", totalByFrame);
-        model.addAttribute("pageTitle", "库存管理");
-        return "inventory";
-    }
-
-    /**
-     * 库存变更日志
-     */
-    @GetMapping("/inventory/logs")
-    public String inventoryLogs(@RequestParam(required = false) Long storeId, Model model) {
-        List<StoreInventoryLog> logs;
-        if (storeId != null) {
-            logs = invLogRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
-        } else {
-            logs = invLogRepo.findAll().stream()
-                    .sorted(Comparator.comparing(StoreInventoryLog::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
-                    .limit(200)
-                    .collect(Collectors.toList());
-        }
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        List<Store> stores = storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId);
-        model.addAttribute("logs", logs);
-        model.addAttribute("stores", stores);
-        model.addAttribute("storeId", storeId);
-        model.addAttribute("pageTitle", "库存日志");
-        return "inventory-logs";
     }
 }
