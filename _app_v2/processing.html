@@ -508,20 +508,21 @@ window.__READY = true;
   }
 
   /* ---------- 推进加工状态 ---------- */
+  // ★ 2026-10-21 修：原实现里两个前置校验只 toast 不 return，
+  //   拦完仍会继续往下走 doAdvance —— 用户看到「⛔ 先分配加工人再开工」的同时，
+  //   状态其实已经被推进了。改为口径统一的拦截：
+  //   拿不到该单信息 → 直接拦（不猜）；加工人为空 / 处方为空 → 拦。
   function advance(id, to) {
-    if (to === 'PROCESSING') {
-      // 开始加工前必须先有加工人，否则等于没人干活
-      AppApi.processing({ status: 'PROCESSING', size: 60 }).then(function (r) {
-        var o = (r.list || []).filter(function (x) { return String(x.id) === String(id); })[0];
-        if (o && !o.processorName) { toast(sc, '⛔ 先分配加工人再开工'); return; }
-        if (o && o.leftSph === null && o.rightSph === null) {
-          toast(sc, '⛔ 处方未录入，不能开工 —— 先补录或拍验光单'); return;
-        }
-        doAdvance(id, to);
-      });
-    } else {
+    if (to !== 'PROCESSING') { doAdvance(id, to); return; }
+    AppApi.processing({ status: 'PROCESSING', size: 60 }).then(function (r) {
+      var o = (r.list || []).filter(function (x) { return String(x.id) === String(id); })[0];
+      if (!o) { toast(sc, '⛔ 没查到这一单，无法开工（可能状态已变，下拉刷新）'); return; }
+      if (!o.processorName) { toast(sc, '⛔ 先分配加工人再开工'); return; }
+      if (o.leftSph === null && o.rightSph === null) {
+        toast(sc, '⛔ 处方未录入，不能开工 —— 先补录或拍验光单'); return;
+      }
       doAdvance(id, to);
-    }
+    });
   }
   function doAdvance(id, to) {
     AppApi.assignProcessor({ orderId: id, processingStatus: to }).then(function (r) {

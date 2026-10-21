@@ -53,6 +53,21 @@ import java.util.concurrent.ThreadLocalRandom;
 @RequestMapping("/merchant/api/app")
 public class MerchantAppWriteController {
 
+    /**
+     * 加工状态 → 进度百分比。★ 必须与 MerchantProcessingController.PROCESSING_STATUS_PROGRESS
+     * 保持逐项一致 —— App 与后台推进同一单时必须落到同一个 progress，否则两端显示不同百分比。
+     * （不直接引用那个类的私有 Map：它被 Spring 注入前为 null，且改其可见性会扩大耦合面。）
+     */
+    private static final java.util.LinkedHashMap<String, Integer> PROCESSING_STATUS_PROGRESS =
+            new java.util.LinkedHashMap<>();
+    static {
+        PROCESSING_STATUS_PROGRESS.put("PRESCRIPTION_PENDING", 10);  // 待确认处方
+        PROCESSING_STATUS_PROGRESS.put("PENDING", 20);                // 待加工
+        PROCESSING_STATUS_PROGRESS.put("PROCESSING", 50);             // 加工中
+        PROCESSING_STATUS_PROGRESS.put("QC", 80);                     // 质检完成
+        PROCESSING_STATUS_PROGRESS.put("READY", 100);                 // 待取货
+    }
+
     private final SpectacleOrderRepository orderRepo;
     private final OrderItemRepository itemRepo;
     private final TryonRecordRepository tryonRepo;
@@ -537,6 +552,12 @@ public class MerchantAppWriteController {
         String processorName = str(body.get("processorName"));
         Long processorStaffId = lng(body.get("processorStaffId"));
         BigDecimal wage = dec(body.get("processWage"));
+        // ★ 2026-10-21 修 P0：processing.html 推进加工状态时传的是 processingStatus，
+        //   而本方法原来只认 processorName/processorStaffId/processWage —— 参数被静默忽略，
+        //   接口仍返回 success:"已分配"，DB 里 processing_status 一个字没变，只有 updated_at 被刷新。
+        //   实测：传 PROCESSING 后 processing_status 仍 PENDING、progress 仍 20，三端全不生效。
+        //   现在补上状态推进分支，口径与后台 /merchant/processing/update-status 完全一致。
+        String newProcessingStatus = str(body.get("processingStatus"));
 
         if (orderId == null) { r.put("message", "订单 ID 无效"); return r; }
         SpectacleOrder o = orderRepo.findById(orderId).orElse(null);
@@ -551,16 +572,54 @@ public class MerchantAppWriteController {
         if (wage != null && wage.compareTo(BigDecimal.ZERO) < 0) {
             r.put("message", "工费不能是负数"); return r;
         }
+        // ★ 状态值必须校验：写进未知枚举会变成渲染层孤儿值（界面上无徽章裸文本）
+        if (!newProcessingStatus.isEmpty() && !PROCESSING_STATUS_PROGRESS.containsKey(newProcessingStatus)) {
+            r.put("message", "未知的加工状态：" + newProcessingStatus
+                    + "（可选：" + String.join("/", PROCESSING_STATUS_PROGRESS.keySet()) + "）");
+            return r;
+        }
 
-        if (!processorName.isEmpty()) o.setProcessorName(processorName);
-        if (processorStaffId != null) o.setProcessorStaffId(processorStaffId);
-        if (wage != null) o.setProcessWage(wage);
+        List<String> changed = new ArrayList<>();
+        if (!processorName.isEmpty()) { o.setProcessorName(processorName); changed.add("加工人"); }
+        if (processorStaffId != null) { o.setProcessorStaffId(processorStaffId); changed.add("加工人ID"); }
+        if (wage != null) { o.setProcessWage(wage); changed.add("工费"); }
+
+        // ---- 状态推进：与 MerchantProcessingController.PROCESSING_STATUS_PROGRESS 同口径 ----
+        if (!newProcessingStatus.isEmpty()) {
+            o.setProcessingStatus(newProcessingStatus);
+            o.setProcessingProgress(PROCESSING_STATUS_PROGRESS.getOrDefault(newProcessingStatus, 0));
+            o.setProcessingNode(newProcessingStatus);
+            if ("PROCESSING".equals(newProcessingStatus)) {
+                o.setProcessingStartAt(LocalDateTime.now());
+            }
+            // 置 READY 时联动订单状态；口径与后台完全一致（PENDING 未收款故意不放行）
+            if ("READY".equals(newProcessingStatus)) {
+                o.setProcessingEndAt(LocalDateTime.now());
+                String st = o.getStatus();
+                if (st == null || "PROCESSING".equals(st)
+                        || "PAID".equals(st) || "PENDING_PROCESS".equals(st)) {
+                    o.setStatus("PENDING_DELIVERY");
+                }
+            }
+            changed.add("加工状态→" + newProcessingStatus);
+        }
+
+        // ★ 什么都不改就报成功 = 假成功，必须拦下（本次 P0 的直接成因）
+        if (changed.isEmpty()) {
+            r.put("message", "没有需要更新的内容（processingStatus / processorName / processWage 至少传一个）");
+            return r;
+        }
+
         o.setUpdatedAt(LocalDateTime.now());
         orderRepo.save(o);
 
         r.put("success", true);
         r.put("orderId", o.getId());
-        r.put("message", "已分配");
+        r.put("processingStatus", o.getProcessingStatus());
+        r.put("processingProgress", o.getProcessingProgress());
+        r.put("orderStatus", o.getStatus());
+        r.put("changed", changed);
+        r.put("message", "已更新：" + String.join("、", changed));
         return r;
     }
 

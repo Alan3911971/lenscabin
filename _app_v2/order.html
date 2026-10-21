@@ -1095,6 +1095,23 @@ window.__READY = true;
       + String(now.getDate()).padStart(2, '0');
   }
 
+  /* ★ 2026-10-21 新增：支持 ?phone= 预填顾客手机号。
+     来源：记录页「顾客」tab 点该会员的「开单 / 查订单」带过来。
+     只填手机号、自动触发一次页面既有的会员识别（doMemberSearch），不替店员决定其他字段。 */
+  (function prefillPhone() {
+    var m = location.search.match(/[?&]phone=([^&]+)/);
+    if (!m) return;
+    var ph = decodeURIComponent(m[1]);
+    if (!/^1\d{10}$/.test(ph)) return;
+    var el = document.getElementById('fPhone');
+    if (!el) return;
+    el.value = ph;
+    // 复用页面既有识别逻辑，不另写一套，避免两种口径
+    if (typeof doMemberSearch === 'function') {
+      try { doMemberSearch(el); } catch (e) { /* 识别失败不阻断开单 */ }
+    }
+  })();
+
   if (document.getElementById('items1')) paintTable();
   window.__READY = true;
 })();

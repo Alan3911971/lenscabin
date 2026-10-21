@@ -302,6 +302,51 @@ function toast(el, msg){
     return p.join(' · ');
   }
 
+  /* 顾客卡 —— ★ 2026-10-21 修 P1：
+     原实现这里写的是「顾客档案暂未接入」，但 GET /merchant/api/app/members
+     实测早就有完整数据（success=true / 13 条，与后台 /merchant/stores/1/customers 一致）。
+     接口一直有，是前端没接。下面按后台同一口径渲染。 */
+  var CH_CN = { 'ONLINE': '线上', 'MANUAL': '手动添加' };
+  function memberCard(m) {
+    var el = document.createElement('div');
+    el.className = 'rc';
+    // 库里有 name 为 NULL 的记录（后台同样兜底成「未命名顾客」），口径保持一致
+    var nm = m.name && String(m.name).trim() && !/^wx_/.test(m.name)
+      ? m.name : (m.phone ? F.phone(m.phone) : '未命名顾客');
+    el.innerHTML =
+      '<div class="ph">🧑<span class="src">' + F.esc(CH_CN[m.channel] || F.dash(m.channel)) + '</span></div>' +
+      '<div class="bd">' +
+        '<div class="nm">' + F.esc(nm) + '</div>' +
+        '<div class="ph2">' + F.esc(m.phone ? F.phone(m.phone) : '未留手机号') +
+          ' · 最后到店 ' + (m.lastVisitAt ? F.ago(m.lastVisitAt) : '—') + '</div>' +
+        '<div class="meta">' +
+          '<div class="r"><span>🛍</span><span>最近下单 ' +
+            (m.lastOrderAt ? F.ago(m.lastOrderAt) : '从未下单') + '</span></div>' +
+          '<div class="r"><span>⭐</span><span>积分 ' +
+            F.esc(F.dash(m.points)) + ' · 余额 ' + F.esc(F.money0(m.totalBalance || 0)) + '</span></div>' +
+        '</div>' +
+        '<div class="acts">' +
+          '<button class="b" onclick="findOrdersOf(' + JSON.stringify(m.phone || '') + ')">查订单</button>' +
+          '<button class="b pri" onclick="openOrderFor(' + JSON.stringify(m.phone || '') + ')">开单</button>' +
+        '</div>' +
+      '</div>';
+    return el;
+  }
+
+  /* ★ 跳转前先确认目标页真的认这个参数，否则就是造一个点了就空页的假入口：
+     orders.html 只认 ?id=（单号精确查，见该文件第 35 行），**不认 keyword**；
+     App 里没有顾客详情页（members.html 不存在）。
+     所以两个按钮都落到真实存在的 order.html，把手机号作为预填带过去 ——
+     order.html 有 #fPhone 字段与 fillFromMember 回填逻辑，可直接复用。 */
+  function findOrdersOf(phone) {
+    openOrderFor(phone);
+  }
+
+  function openOrderFor(phone) {
+    if (!phone) { location.href = 'order.html'; return; }
+    location.href = 'order.html?phone=' + encodeURIComponent(phone);
+  }
+
   function paintStat(s) {
     if (!stat) return;
     var vs = stat.querySelectorAll('.d .v');
@@ -366,10 +411,22 @@ function toast(el, msg){
       return;
     }
     if (tab === 'members') {
-      // 顾客 tab 没有独立接口（后台 customers 路由未开放 JSON），如实说明
-      clearBox();
-      emptyBox('顾客档案暂未接入', '后台顾客页是页面式路由，接口补齐后可查');
-      window.__READY = true;
+      // ★ 2026-10-21 修：这里原来写「顾客档案暂未接入」，但接口一直是通的。
+      //   GET /merchant/api/app/members 实测 success=true / 13 条，与后台顾客页
+      //   /merchant/stores/1/customers 完全一致（姓名/手机号/最后到店）。
+      //   现在按真实数据渲染；空结果给明确文案，不留白。
+      AppApi.searchMember('').then(function (r) {
+        clearBox();
+        if (!r || !r.success) {
+          emptyBox('顾客加载失败', (r && r.message) || '网络异常 —— 下拉重试');
+          return;
+        }
+        var list = r.list || [];
+        paintChips({ tryon: null, orders: null, members: (typeof r.total === 'number' ? r.total : list.length) });
+        if (!list.length) { emptyBox('本店还没有顾客档案', '顾客线上下单或到店建档后会出现在这里'); return; }
+        list.forEach(function (m) { box.appendChild(memberCard(m)); });
+        window.__READY = true;
+      });
       return;
     }
     if (tab === 'created') {
