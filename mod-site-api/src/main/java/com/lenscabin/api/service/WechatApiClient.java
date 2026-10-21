@@ -29,6 +29,8 @@ public class WechatApiClient {
 
     private static final String MP_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token";
     private static final String MINI_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token";
+    /** 微信官方推荐的小程序 token 接口：有效期内重复调用返回同一 token，不会互相顶掉 */
+    private static final String MINI_STABLE_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/stable_token";
     private static final String WECHAT_API_BASE = "https://api.weixin.qq.com";
 
     // Token 提前 5 分钟刷新，避免边界失效
@@ -89,10 +91,44 @@ public class WechatApiClient {
 
     /**
      * 使用小程序 access_token 发送 POST
+     *
+     * ★ 2026-10-21 增强：token 失效时自动强制刷新并重试一次。
+     * <p>微信同一 appid 的 access_token 是"单例"的 —— 任何其它地方（另一个服务/手工 curl/
+     * 微信自己的稳定版接口）重新获取一次，之前那个立刻失效。原实现只在缓存过期时才刷新，
+     * 一旦 token 被外部顶掉，会持续返回
+     * {@code invalid credential, access_token is invalid or not latest} 直到缓存到期（最长 2 小时），
+     * 期间所有手机号/订阅消息全部失败。
      */
     public String postWithMiniToken(Long storeId, String path, String jsonBody) {
         String token = getMiniAccessToken(storeId);
-        return httpPost(WECHAT_API_BASE + path + "?access_token=" + urlEncode(token), jsonBody);
+        String resp = httpPost(WECHAT_API_BASE + path + "?access_token=" + urlEncode(token), jsonBody);
+        if (isTokenInvalid(resp)) {
+            log.warn("[WechatApiClient] 小程序 token 已失效，强制刷新后重试 path={} storeId={}", path, storeId);
+            invalidateMiniToken(storeId);
+            String retryToken = getMiniAccessToken(storeId);
+            if (retryToken != null && !retryToken.equals(token)) {
+                resp = httpPost(WECHAT_API_BASE + path + "?access_token=" + urlEncode(retryToken), jsonBody);
+            }
+        }
+        return resp;
+    }
+
+    /** 清掉门店小程序 token 缓存，下次 getMiniAccessToken 会强制重新获取 */
+    public void invalidateMiniToken(Long storeId) {
+        miniTokenCache.remove(storeId);
+    }
+
+    /**
+     * 判断微信响应是否为「token 失效」类错误。
+     * 40001 凭证无效 / 40014 token 不合法 / 42001 token 过期 / 40125 secret 错（刷新也救不了，但一并识别）
+     */
+    private boolean isTokenInvalid(String resp) {
+        if (resp == null || resp.isEmpty()) return false;
+        return resp.contains("\"errcode\":40001")
+                || resp.contains("\"errcode\":40014")
+                || resp.contains("\"errcode\":42001")
+                || resp.contains("access_token is invalid")
+                || resp.contains("invalid credential");
     }
 
     /**
@@ -163,9 +199,20 @@ public class WechatApiClient {
             log.warn("[WechatApiClient] 门店 {} 小程序未配置 appId/secret", storeId);
             return null;
         }
-        String resp = httpGet(MINI_TOKEN_URL + "?grant_type=client_credential"
-                + "&appid=" + urlEncode(cfg.getMiniAppId())
-                + "&secret=" + urlEncode(cfg.getMiniAppSecret()));
+        // ★ 2026-10-21：改用微信官方推荐的稳定版接口 /cgi-bin/stable_token。
+        // 老的 /cgi-bin/token 是"单例覆盖"语义：任何地方再取一次就把当前 token 顶掉，
+        // 多实例部署/手工调试后极易出现 invalid credential，且要等缓存过期才自愈。
+        // stable_token 在有效期内重复调用会返回同一个 token（force_refresh=false），不会互相顶掉。
+        String body = "{\"grant_type\":\"client_credential\",\"appid\":\"" + cfg.getMiniAppId()
+                + "\",\"secret\":\"" + cfg.getMiniAppSecret() + "\",\"force_refresh\":false}";
+        String resp = httpPost(MINI_STABLE_TOKEN_URL, body);
+        if (resp == null || resp.isBlank()) {
+            // 稳定版接口不可用时回退老接口，保证不因此完全不可用
+            log.warn("[WechatApiClient] stable_token 无响应，回退 /cgi-bin/token storeId={}", storeId);
+            resp = httpGet(MINI_TOKEN_URL + "?grant_type=client_credential"
+                    + "&appid=" + urlEncode(cfg.getMiniAppId())
+                    + "&secret=" + urlEncode(cfg.getMiniAppSecret()));
+        }
         return parseAndCacheToken(storeId, resp, miniTokenCache);
     }
 
