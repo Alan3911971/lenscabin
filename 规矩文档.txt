@@ -1082,3 +1082,118 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     - **排查模板**：用户报「一直加载中 / 一直转圈」→
       `grep -n "loading" 页面.js` 看 **`loading:false` 写了几处、分别在哪些分支**，
       再问「这些分支是不是每条路径都必然经过」——**前置拦截/异常路径最容易漏**。
+
+108. **★★★ 认证/鉴权 token 一律由后端签发并验签，前端**禁止**自拼（2026-10-21 G3 实锤，安全红线）**
+    背景：C 端 token 一直是前端手拼 `'site_' + userId + '_' + Date.now()`（PC 站 `login.html:102/118` 更糟，
+    后端 `/auth/login` 原本**根本不返回 token**，前端只好存 `'demo_' + Date.now()`），
+    后端 `resolveUserId` 只 `split("_")` 取 userId，**不校验签名、不校验过期** ——
+    任何登录过的人都能伪造成任意 userId 冒用身份（会员余额/积分/裂变提现/订单全受波及）。
+    - **硬要求（违反即安全缺陷，不算功能问题）**：
+      1. **前端不许出现 `'site_' + userId`、`'demo_' + Date.now()` 之类自拼 token**；
+         新增/改造登录必须用后端响应里的 `token` 字段，拿不到就按登录失败处理。
+      2. **后端 token 必须验签 + 验过期**；`resolveUserId(request)` 这类解析函数不许"解出 id 就用"。
+      3. **密钥不许硬编码、不许进 git**；落 `lc_saas_config`（键 `site.token.secret`），
+         读不到时打 ERROR 日志并降级到进程内随机密钥（重启即失效，宁可踢下线也不留永久后门）。
+      4. **三端必须同批规划、分步上线**：后端先上「兼容期」（旧格式放行 + WARN 去重日志），
+         前端陆续改完、观察旧格式日志绝迹后再把 `site.token.strict` 切 `true`。
+         **禁止「后端先严格 + 前端没跟」同批上线**——那会让全部存量用户掉线（见规矩 71）。
+    - **实现参考**：`mod-site-api/.../service/SiteTokenService.java`，
+      `site_{userId}_{ts}_{hex32}`，sig = HEX(HMAC-SHA256("{userId}.{ts}", secret)) 前 32 位，
+      手写 `Mac` 零依赖（同 `MerchantAppTokenService`，见规矩「别改回 jjwt」）。
+    - ★ **`"site_13_123_abc".split("_")` 的第 0 段是 `"site"` 不是空串**，userId 在 `parts[1]`。
+      我写单测时按"首段空串"断言，害得自己以为代码有 bug —— **测试脚本报错先验证断言本身**。
+
+109. **★★ 给 `lc_saas_config` 插配置键必须用 `INSERT ... WHERE NOT EXISTS`（2026-10-21 实证）**
+    生产实测 `SHOW INDEX FROM lc_saas_config` **只有 PRIMARY(id)，`config_key` 没有唯一索引**。
+    - **后果**：裸 `INSERT` 重复执行会产生两行同名键 → JPA `SaasConfigRepository.findByConfigKey`
+      返回 `Optional` 时抛 `IncorrectResultSizeDataAccessException` → **登录接口直接 500**。
+    - **硬要求**：所有往 `lc_saas_config` 加键的脚本一律写成
+      `INSERT INTO ... SELECT ... FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM lc_saas_config WHERE config_key='...');`
+      **脚本必须可重复执行且不产生重复行**。
+    - 同理适用于任何「自己加键、自己按 key 单条读」的配置表：**先 `SHOW INDEX` 确认唯一性**，
+      没唯一索引就得靠写法保证，不能靠运气。
+    - 迁移脚本模板：`_migration_site_token_20261021.sql`。
+
+110. **★★ 缓存一旦引入就必须有刷新策略（2026-10-21 SiteTokenService 实证）**
+    初版 `cachedSecret` 赋值后永不刷新，直接后果是**改 `lc_saas_config` 必须重启服务才生效**，
+    违背「配置化」的初衷。
+    - **硬要求**：凡是"为避免每请求查库"而加的缓存，**必须同时回答两个问题**：
+      ① 改了源数据多久能生效？（给 TTL）② 不重启能不能生效？
+      无 TTL 的配置缓存 = 假配置化。
+    - 落地写法：`volatile` 字段 + `cachedAt` 时间戳 + `SECRET_CACHE_MS` 常量，
+      双重检查锁内`if (缓存有效) return`，否则重读并更新 `cachedAt`。
+
+111. **★★ 静态解析 `public static` 方法要拿 Spring Bean，用 `@PostConstruct` 注册持有器，不要写在构造器里（2026-10-21 实证）**
+    场景：`ApiAuthController.resolveUserId` 是 `public static`（12 处调用方），
+    改造需要用到新 Service，但**不想改签名、不想动 12 处调用**。
+    - **正确做法**：Service 内 `private static final class HOLDER { static volatile X bean; }`，
+      **`@PostConstruct void registerHolder(){ HOLDER.bean = this; }`**，
+      静态方法里 `SiteTokenService svc = SiteTokenService.instance(); if (svc != null) {...}`。
+    - **不要在构造器里赋值**：AOP 代理、Bean 初始化顺序、构造期异常都可能让持有器拿到半成品对象。
+    - **静态方法里拿不到 Bean（null）必须能容忍**：降级到旧逻辑而不是 NPE 全线崩。
+
+112. **★★ `isSignedFormat` / 格式判定类函数只判"段数"是不够的（2026-10-21 实证）**
+    初版 `split("_").length == 4` 会把 `site_a_b_c` 这种脏 token 误判成"新格式"送去验签，
+    虽然最终会被签名挡住，但会**多打一条误导性的「签名校验失败」告警**，排查时被带偏。
+    - **硬要求**：格式判定要校验**该格式下每一段的语义约束** ——
+      数字段必须能 `parseLong`、签名段长度必须精确匹配、前缀必须完全一致。
+    - 判定函数只做"像不像"，验签函数才做"对不对"，**两者职责不要混**。
+
+113. **★★★ 改 PC 站（`/www/wwwroot/lenscabin.com`）前必须 `md5sum` 比对线上与本地副本，命中哪个改哪个（2026-10-21 实证，规矩 70⑤ 的具体化）**
+    PC 站**同一文件在仓库里存在多份副本，且内容不同**，改错版本的返工至少发生两次：
+    - `member.html`：线上服务的是**顶层 `/www/wwwroot/lenscabin.com/member.html`**（20713 字节），
+      而 `lenscabin/frontend/public/member.html`（13758 字节）是**另一份旧文件、不对外服务**
+      （2026-10-20 已因此返工一轮）；
+    - `login.html`：**线上 = 仓库 `.scripts/login.html`（15951 字节，md5 `a4d999f7...`）**，
+      而仓库根目录 `login.html`（11937 字节，md5 `d86a1a3e...`）**是过期副本，不对外服务**
+      （2026-10-21 实测确认）。
+    - **硬要求（四步，不许跳）**：
+      1. `curl -s -o /tmp/x.html -w "HTTP %{http_code} size=%{size_download}" https://lenscabin.com/<file>`；
+      2. `md5sum` 把线上文件与**仓库内所有同名副本**逐个比对（`glob` 找全，别只看一个目录）；
+      3. **md5 相同的那个才是要改的源**；都不相同 → 说明线上有仓库没有的版本，
+         先把线上文件拉回来做基线，**不许拿本地猜的版本往上覆盖**；
+      4. 改完再 `curl` 一次确认线上内容已变（规矩 104：改了 ≠ 生效）。
+    - ★ 本条的教训来源：我原先按目录结构猜"改 `frontend/public/login.html`"，
+      实际它不存在；真实源是**隐藏在 `.scripts/` 下的点目录**，`ls` 默认看不到。
+      **`grep -r` 要带 `--hidden` 或显式列点目录**，否则漏文件。
+    - 反例警戒：`grep ... | head` 截断输出就下「某页不存在」的结论 —— 已被用户当场纠正过（规矩 70）。
+
+
+114. **★★ 修复类任务交付前必须自问「这个 bug 是不是只在某一条路径上」（2026-10-21 G3 延伸发现的通用规律）**
+    本次排查 `site_` 伪造漏洞时，若只看小程序就漏了：**PC 站（`demo_` 假 token）+ 抖音小程序（6 处自拼）**。
+    - **硬要求**：任何「某处写错了」的结论，**必须 `grep` 全仓找出所有同类写法**再下判断，
+      并按端分类列清单（PC / 微信小程序 / 抖音小程序 / App / 后台），
+      **不许"修了用户提到的那一处"就宣布完成**。
+    - 配套：修完要能回答「还有哪个端没改、为什么可以先不改」（例如中间态兼容期）。
+
+115. **★★★ 把前端自拼值改成「只读后端字段」时，必须逐个端点 curl 证明后端真的下发了该字段**
+    （2026-10-21 G3 抖音端差点漏修）
+    - **错误做法**：看到前端写 `res.data.token || ('site_' + userId + '_' + Date.now())`，
+      就认为"已经兼容后端下发了"，只把兜底删掉。**实际后端从未返回过 `token` 字段**，
+      删掉兜底等于让登录直接拿到 `''`。
+    - **硬要求（三步）**：
+      1. 列出所有前端自拼点 → 反查它调的是**哪个后端端点**；
+      2. 对每个端点 `curl` 一次，**看响应体原文**里到底有没有该字段
+         （例如 `POST /api/v1/douyin/mini-login` 用空 code 时返回 400 + `{"error":"code 不能为空"}`，
+         证明接口通；再用真实 code 或看 service 层 `result.put("token"...)` 确认字段存在）；
+      3. 后端没有 → **先补后端、部署、再改前端**。顺序不能反。
+    - **核心判断**：前端有 `||` 兜底的项目，**兜底永远在跑**，说明后端一直没给值。
+      「有兜底」是缺陷信号，不是兼容性信号。
+    - 同类风险点：`data.token || ...`、`data.xxx || 默认值`、`if (res.data.token) {...}` —— 
+      只要后端不返回，这些分支全都不生效，且**不会报错**，静默降级最难查。
+
+116. **★★ 小程序上传包必须包含 `private.wx9f54c7127b829f57.key`（在仓库根，不在 git 里）**
+    （2026-10-21 因漏带私钥导致 CI 上传 ENOENT 返工一次）
+    - 标准打包命令（在 `D:/workspace-java/` 执行，三样都要带）：
+      ```bash
+      tar --exclude node_modules --exclude .git -czf miniapp.tgz \
+        lenscabin-platform/lenscabin-miniapp \
+        lenscabin-platform/server_upload.js \
+        lenscabin-platform/private.wx9f54c7127b829f57.key
+      ```
+    - `server_upload.js` 里的 `privateKeyPath` 指向
+      `/opt/lenscabin/miniapp-ci/lenscabin-platform/private.wx9f54c7127b829f57.key`，
+      解包目录结构必须与之匹配（即 tgz 内顶层必须是 `lenscabin-platform/`）。
+    - **私钥不进 git，但必须进上传包**。每次上传前 `tar -tzf miniapp.tgz | grep "key$"` 自查一次。
+    - 抖音小程序**没有 CI 上传通道**（无 appid 密钥/脚本），改完只能由人手动在抖音开发者工具上传，
+      **不许承诺"已自动上线"**，报告里要写清「需你手动上传」。
