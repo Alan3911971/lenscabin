@@ -1197,3 +1197,32 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     - **私钥不进 git，但必须进上传包**。每次上传前 `tar -tzf miniapp.tgz | grep "key$"` 自查一次。
     - 抖音小程序**没有 CI 上传通道**（无 appid 密钥/脚本），改完只能由人手动在抖音开发者工具上传，
       **不许承诺"已自动上线"**，报告里要写清「需你手动上传」。
+
+117. **★★★ 微信 API 用 `if (wx.xxx)` 守卫前必须逐字符核对名字；开 `__usePrivacyCheck__` 的项目
+     必须确认 `onNeedPrivacyAuthorization` 真的注册上了**
+    （2026-10-21 小程序「点授权毫无反应」：`onNeedPrivacyAuthorize` 漏了 `-tion`，
+      `if` 恒 false，隐私授权逻辑从未注册，`getPhoneNumber` 被微信静默拦截）
+    - **硬要求**：
+      1. `if (wx.someApi)` 这种"兼容性守卫"**会把拼写错误完全吞掉** —— 取不到属性只是 `undefined`，
+         不报错、不告警、不进 try/catch。凡是用守卫包微信 API，**必须对着官方文档逐字符核对**。
+         高危组合：`Authorize` / `Authorization`、`getSystemInfo` / `getSystemInfoSync`、
+         `success` / `complete`、`onShow` / `onLoad`。
+      2. `app.json` 里有 `__usePrivacyCheck__: true` 时，**任何隐私接口**
+         （`getPhoneNumber` / `chooseAvatar` / `chooseImage` / `getLocation` 等）
+         在没有注册 `wx.onNeedPrivacyAuthorization` 回调的情况下会被**静默拦截**：
+         不弹窗、不报错、不 toast，用户感知就是"点了没反应"。
+      3. `resolve` 必须**所有分支都调用**：`agree`、`disagree`、以及 `wx.showModal` 自身的 `fail`
+         兜底。少一个分支 = 微信侧永久挂起 = 后续所有隐私接口全部失效。
+      4. 新增/修改隐私接口调用后，**必须真机走一遍**：点按钮 → 应弹隐私授权窗 → 点同意 →
+         应正常拿到 `e.detail.code`/`avatarUrl`。只看代码"逻辑没问题"不算验证过。
+    - **「点了没反应」标准三段排查法**（照顺序掐，别跳）：
+      1. **后端**：`curl` appid/secret 打 `jscode2session`。返回 `40029 invalid code` = 凭据有效、
+         网络通（`40125` = secret 错）；返回超时/连接失败才是网络问题。这一步干净排除后端。
+      2. **事件到底进没进**：在 `bind` 处理函数首行加 `console.log`，真机 vConsole 看。
+         没打印 → 事件没绑上 / 被上层元素遮挡 / `open-type` 与 `bind*` 名字不匹配；
+         有打印 → 逻辑内部静默 `return`（如本次的 `checkAgree()`）。
+      3. **隐私校验**：`grep -rn "Privacy" app.js`，核对 API 名 + 确认 `app.json` 的
+         `__usePrivacyCheck__` 状态。
+    - **禁用 toast 做拦截提示**：`wx.showToast({ icon:'none', duration:2500 })` 对小字号灰字
+      用户基本感知不到，等于没提示。需要用户"必须处理才能继续"的场景一律用 `wx.showModal`
+      （必须点确认才关）+ 对应表单项视觉高亮。
