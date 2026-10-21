@@ -1256,3 +1256,43 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     - **反面教训（本次真实发生）**：我一度凭「10-01 能拿到、10-09 开始断续」这个时间吻合，
       推断是「手机号组件 1000 次免费额度用完了」。查数据直接否掉——历史上成功绑定
       只有 **5 条**。**凭时间吻合猜原因的，必须查数据证伪一次再下结论。**
+
+119. **★★★ 改「本来能用」的代码前，必须先搞清楚它为什么能用；禁止为代码洁癖去动能跑的逻辑**
+    （2026-10-21 血泪：我把 `wx.onNeedPrivacyAuthorize` 的拼写"修对"了，
+      导致原本正常的小程序授权变成 `errno=104 隐私未通过`，用户当场质问「你瞎搞什么」）
+    - **事故还原**：
+      - 原代码 `app.js` 写的是 `wx.onNeedPrivacyAuthorize`（少 `-tion`，API 不存在），
+        这段回调**从未注册过**；而微信官方机制是：`onNeedPrivacyAuthorization` 未响应时
+        **微信主动弹官方隐私弹窗兜底** → 用户点同意 → 授权正常。**这个"错误"代码恰恰能用。**
+      - 我把它"修对"后，微信把授权责任交给开发者；我的回调只弹 `wx.showModal` +
+        `resolve({event:'agree'})`，**缺 `buttonId`、无 `open-type="agreePrivacyAuthorization"` 按钮**
+        → 微信判定未有效同意 → `errno=104`。
+    - **硬要求**：
+      1. 看到"写法不对"的代码，**先问「它现在能不能跑」，不要直接判定为 bug**。
+         能跑就先搞清楚**为什么能跑**（可能触发的是平台兜底/默认行为/容错路径）。
+      2. **接管平台的自动兜底 = 接管全部责任**。典型兜底：
+         - 未注册 `onNeedPrivacyAuthorization` → 微信自己弹官方隐私弹窗；
+         - 未注册 `onShareAppMessage` → 走默认分享；
+         - 未配置 `fail` 回调 → 静默失败（这个是坏的兜底，要补）。
+         **动手接管前，必须把文档里该机制的完整要求读全**，否则就是"接了一半，坏了一整条"。
+      3. 自定义隐私授权**必须**按微信规范：
+         ```html
+         <button id="agree-btn" open-type="agreePrivacyAuthorization"
+                 bindagreeprivacyauthorization="onAgreePrivacy">同意</button>
+         ```
+         ```js
+         resolvePrivacyAuthorization({ buttonId: 'agree-btn', event: 'agree' });  // 同意
+         resolvePrivacyAuthorization({ event: 'disagree' });                     // 拒绝
+         ```
+         **`buttonId` 必须指向页面上真实存在的那个同意按钮**，`wx.showModal` 不算数。
+      4. **没有用户明确不满时，"能跑"优先级高于"代码好看"**。改动前自问：
+         「用户现在有没有说这里不好？」没有 → 别动。
+    - **配套（出事了怎么办）**：不要在现场硬修一个"看起来更对"的版本。
+      规矩 55 已写明：`git checkout <已知可用commit> -- <文件>` 回原版，
+      **sha256 逐个校验与目标版本一致**再提交回滚，然后在文档里复盘。本次即用此法（`fbaa090`）。
+    - **errno 速查**（微信隐私）：
+      | errno | 含义 | 处理 |
+      |---|---|---|
+      | 104 | 用户未同意隐私协议（官方直接弹窗样式） | 走官方弹窗，别自定义 |
+      | 103 | 用户拒绝（授权弹窗耦合样式） | 尊重用户，勿强弹（10 秒内不再弹） |
+      | 112 | MP 后台《用户隐私保护指引》未声明该隐私类型 | 补充声明，5 分钟后生效 |
