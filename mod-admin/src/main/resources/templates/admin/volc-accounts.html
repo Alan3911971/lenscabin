@@ -247,14 +247,12 @@
         ];
     }
 
-    /* 预置默认四渠道（首次进入，服务端无配置时使用） */
+    /* 预置默认渠道（首次进入，服务端无配置时使用） */
     function defaultProviders() {
         return [
             {key:'model_seller', name:'智云（聚合）模型', kind:'聚合总账号', apiKey:'', baseUrl:'https://api.telecomjs.com/v1', endpointId:'',
              models:defaultModels()},
-            {key:'volc', name:'火山引擎', kind:'直连厂商', apiKey:'', baseUrl:'', endpointId:'', models:[]},
-            {key:'qwen', name:'阿里千问模型', kind:'直连厂商', apiKey:'', baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1', endpointId:'', models:[]},
-            {key:'baidu', name:'百度模型', kind:'直连厂商', apiKey:'', baseUrl:'https://qianfan.baidubce.com/v2', endpointId:'', models:[]}
+            {key:'volc', name:'火山引擎', kind:'直连厂商', apiKey:'', baseUrl:'', endpointId:'', models:[]}
         ];
     }
 
@@ -266,25 +264,20 @@
         var checked = (p.key === activeProviderKey) ? 'checked' : '';
         var isSeller = (p.key === 'model_seller');
         var isVolc = (p.key === 'volc');
-        /* 智云聚合：无顶部 API Key（每模型独立密钥在模型列表配置）；火山引擎保留接入点 ID；其余直连厂商 = API Key + Base URL */
+        /* 智云聚合：无顶部 API Key（每模型独立密钥在模型列表配置）；火山引擎：真实调用走账号列表，卡内不展示供应商直连字段；其余直连厂商 = API Key + Base URL */
         var fieldsHtml = '';
-        if (!isSeller) {
+        if (!isVolc) {
+            if (!isSeller) {
+                fieldsHtml +=
+                    '    <div class="mb-2">' +
+                    '      <label class="form-label small text-muted mb-1">API Key</label>' +
+                    '      <input class="form-control form-control-sm p-apikey" value="' + esc(p.apiKey || '') + '" placeholder="sk-...">' +
+                    '    </div>';
+            }
             fieldsHtml +=
                 '    <div class="mb-2">' +
-                '      <label class="form-label small text-muted mb-1">API Key</label>' +
-                '      <input class="form-control form-control-sm p-apikey" value="' + esc(p.apiKey || '') + '" placeholder="sk-...">' +
-                '    </div>';
-        }
-        fieldsHtml +=
-            '    <div class="mb-2">' +
-            '      <label class="form-label small text-muted mb-1">Base URL</label>' +
-            '      <input class="form-control form-control-sm p-baseurl" value="' + esc(p.baseUrl || '') + '" placeholder="https://...">' +
-            '    </div>';
-        if (isVolc) {
-            fieldsHtml +=
-                '    <div class="mb-2">' +
-                '      <label class="form-label small text-muted mb-1">接入点 ID（火山引擎）</label>' +
-                '      <input class="form-control form-control-sm p-endpoint" value="' + esc(p.endpointId || '') + '" placeholder="ep-xxx">' +
+                '      <label class="form-label small text-muted mb-1">Base URL</label>' +
+                '      <input class="form-control form-control-sm p-baseurl" value="' + esc(p.baseUrl || '') + '" placeholder="https://...">' +
                 '    </div>';
         }
         var modelsHtml = '';
@@ -334,14 +327,16 @@
             '    </div>' +
             '    <div class="mb-2"><span class="fw-bold fs-6">' + esc(p.name) + '</span> <span class="text-muted small">' + esc(p.kind) + '</span></div>' +
             '    <input type="hidden" class="p-key" value="' + esc(p.key) + '">' +
-            '    <div class="mb-2">' +
-            '      <label class="form-label small text-muted mb-1">供应商名称</label>' +
-            '      <input class="form-control form-control-sm p-name" value="' + esc(p.name) + '" placeholder="如：智云（聚合）模型">' +
-            '    </div>' +
-            '    <div class="mb-2">' +
-            '      <label class="form-label small text-muted mb-1">类型</label>' +
-            '      <input class="form-control form-control-sm p-kind" value="' + esc(p.kind) + '" placeholder="如：聚合总账号 / 直连厂商">' +
-            '    </div>' +
+            (isVolc
+                ? '<input type="hidden" class="p-name" value="' + esc(p.name) + '"><input type="hidden" class="p-kind" value="' + esc(p.kind) + '">'
+                : '<div class="mb-2">' +
+                  '      <label class="form-label small text-muted mb-1">供应商名称</label>' +
+                  '      <input class="form-control form-control-sm p-name" value="' + esc(p.name) + '" placeholder="如：智云（聚合）模型">' +
+                  '    </div>' +
+                  '    <div class="mb-2">' +
+                  '      <label class="form-label small text-muted mb-1">类型</label>' +
+                  '      <input class="form-control form-control-sm p-kind" value="' + esc(p.kind) + '" placeholder="如：聚合总账号 / 直连厂商">' +
+                  '    </div>') +
             fieldsHtml +
             modelsHtml +
             volcAccountsHtml +
@@ -459,6 +454,8 @@
     function renderProviders(list, active) {
         providersData = list || [];
         activeProviderKey = active || '';
+        /* 阿里千问/百度暂不启用：从页面过滤（DB 保留数据，后续需要可再开启） */
+        providersData = providersData.filter(function(p){ return p.key !== 'qwen' && p.key !== 'baidu'; });
         var grid = document.getElementById('providerGrid');
         grid.innerHTML = '';
         providersData.forEach(function(p) {
