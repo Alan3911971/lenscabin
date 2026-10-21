@@ -26,6 +26,7 @@ import com.lenscabin.common.repository.CouponRepository;
 import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.OrderItemRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.OrderService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import org.springframework.stereotype.Controller;
@@ -66,6 +67,7 @@ public class MerchantGuideOrderController {
     private final TryonRecordRepository tryonRepo;
     private final com.lenscabin.saas.service.MemberWalletService walletService;
     private final ObjectMapper objectMapper;
+    private final OrderService orderService;
 
     public MerchantGuideOrderController(SpectacleOrderRepository orderRepo,
                                         GuideProfileRepository guideRepo,
@@ -80,7 +82,8 @@ public class MerchantGuideOrderController {
                                         FirstOrderDiscountRepository firstOrderRepo,
                                         TryonRecordRepository tryonRepo,
                                         com.lenscabin.saas.service.MemberWalletService walletService,
-                                        ObjectMapper objectMapper) {
+                                        ObjectMapper objectMapper,
+                                        OrderService orderService) {
         this.orderRepo = orderRepo;
         this.guideRepo = guideRepo;
         this.staffRepo = staffRepo;
@@ -95,6 +98,7 @@ public class MerchantGuideOrderController {
         this.tryonRepo = tryonRepo;
         this.walletService = walletService;
         this.objectMapper = objectMapper;
+        this.orderService = orderService;
     }
 
     @GetMapping({"", "/"})
@@ -278,316 +282,33 @@ public class MerchantGuideOrderController {
                        @RequestParam(required = false) String applyFirstOrder,
                        @RequestParam(required = false) Long tryonRecordId,
                        RedirectAttributes ra) {
-        Long storeId = MerchantSessionUtils.currentStoreId();
-        SpectacleOrder o = new SpectacleOrder();
-        o.setStoreId(storeId);
-        o.setGuideId(guideId);
-        o.setStaffId(MerchantSessionUtils.currentUserId());
-        o.setStaffName(MerchantSessionUtils.currentUsername());
-        o.setOrderNo(genOrderNo());
-        o.setConsumerName(consumerName);
-        o.setConsumerPhone(consumerPhone);
-        o.setOrderSource("GUIDE");
-        o.setChannelType("STORE");
-        o.setFrameName(frameName);
-        o.setFramePrice(framePrice != null ? framePrice : BigDecimal.ZERO);
-        o.setLensName(lensName);
-        o.setLensPrice(lensPrice != null ? lensPrice : BigDecimal.ZERO);
-        o.setProcessingFee(processingFee != null ? processingFee : BigDecimal.ZERO);
-        o.setLensSpecs(lensSpecs);
-        o.setLensBrand(lensBrand);
-        // 取镜方式为代发货时，使用代发货地址
-        if ("AGENT_DELIVERY".equals(pickupMethod) && shippingAddressPickup != null && !shippingAddressPickup.isEmpty()) {
-            o.setShippingAddress(shippingAddressPickup);
-        } else {
-            o.setShippingAddress(shippingAddress);
-        }
-        o.setPickupMethod(pickupMethod != null ? pickupMethod : "STORE_PICKUP");
-        // 开单日期
-        if (orderDate != null && !orderDate.isEmpty()) {
-            try {
-                o.setOrderDate(LocalDateTime.parse(orderDate + "T00:00:00"));
-            } catch (Exception e) {
-                o.setOrderDate(LocalDateTime.now());
-            }
-        } else {
-            o.setOrderDate(LocalDateTime.now());
-        }
-        // 计算总金额（从商品列表计算）
-        BigDecimal goodsTotal = BigDecimal.ZERO;
-        BigDecimal actualGoodsTotal = BigDecimal.ZERO;
-        // 整体折扣（百分比形式，100=不打折）
-        BigDecimal globalDiscountRate = discount != null ? discount : BigDecimal.valueOf(100);
-        if (globalDiscountRate.compareTo(BigDecimal.ZERO) < 0) globalDiscountRate = BigDecimal.ZERO;
-        if (globalDiscountRate.compareTo(BigDecimal.valueOf(100)) > 0) globalDiscountRate = BigDecimal.valueOf(100);
-        if (itemsJson != null && !itemsJson.isEmpty()) {
-            try {
-                List<Map<String, Object>> items = objectMapper.readValue(itemsJson, new TypeReference<List<Map<String, Object>>>() {});
-                for (Map<String, Object> item : items) {
-                    BigDecimal price = item.get("price") != null ? new BigDecimal(item.get("price").toString()) : BigDecimal.ZERO;
-                    int qty = item.get("qty") != null ? Integer.parseInt(item.get("qty").toString()) : 1;
-                    BigDecimal itemTotal = price.multiply(BigDecimal.valueOf(qty));
-                    goodsTotal = goodsTotal.add(itemTotal);
-                    // 商品折扣（百分比形式，默认100）
-                    BigDecimal itemDiscount = item.get("discount") != null ? new BigDecimal(item.get("discount").toString()) : BigDecimal.valueOf(100);
-                    boolean notDiscountable = item.get("notDiscountable") != null && Boolean.parseBoolean(item.get("notDiscountable").toString());
-                    if (notDiscountable) {
-                        // 限制打折的商品，不使用整体折扣，只使用商品自己的折扣（固定为100）
-                        actualGoodsTotal = actualGoodsTotal.add(itemTotal.multiply(itemDiscount).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP));
-                    } else {
-                        // 参与打折的商品，使用商品折扣 × 整体折扣
-                        BigDecimal finalDiscount = itemDiscount.multiply(globalDiscountRate).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
-                        actualGoodsTotal = actualGoodsTotal.add(itemTotal.multiply(finalDiscount).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP));
-                    }
-                }
-            } catch (Exception e) {
-                // 解析失败，使用默认值
-            }
-        }
-        // 如果商品列表为空，使用镜框和镜片价格
-        if (goodsTotal.compareTo(BigDecimal.ZERO) == 0) {
-            goodsTotal = o.getFramePrice().add(o.getLensPrice());
-            actualGoodsTotal = goodsTotal.multiply(globalDiscountRate).divide(BigDecimal.valueOf(100), 2, java.math.RoundingMode.HALF_UP);
-        }
-        BigDecimal total = goodsTotal.add(o.getProcessingFee());
-        o.setTotalAmount(total);
-        // 折扣和实收金额
-        o.setDiscountRate(globalDiscountRate);
-        BigDecimal actualAmount = actualGoodsTotal.add(o.getProcessingFee());
-
-        // ---- 新用户首单优惠（营销中心「首单优惠」配置）----
-        // 后台手动下单默认应用；操作员可在开单表单取消勾选（applyFirstOrder=0）来手动取消打折
-        // 只作用于实收金额（actualAmount），totalAmount 保留原价便于对账
-        BigDecimal firstOrderDiscountAmount = BigDecimal.ZERO;
-        // 只有显式传 1/true 才打折：表单 checkbox 未勾选时不会提交该参数，此时视为操作员手动取消打折
-        boolean applyFO = "1".equals(applyFirstOrder) || "true".equalsIgnoreCase(applyFirstOrder);
-        if (applyFO) {
-            try {
-                FirstOrderDiscount foCfg = firstOrderRepo.findFirstByStoreId(storeId != null ? storeId : 1L).orElse(null);
-                boolean foActive = foCfg != null && foCfg.getEnabled() != null && foCfg.getEnabled() == 1
-                        && (foCfg.getEndTime() == null || LocalDateTime.now().isBefore(foCfg.getEndTime()));
-                if (foActive && actualAmount.compareTo(BigDecimal.ZERO) > 0
-                        && consumerPhone != null && !consumerPhone.trim().isEmpty()) {
-                    long paidCount = siteOrderRepo.countByPhoneAndStatusIn(consumerPhone.trim(),
-                            java.util.List.of("PAID", "SHIPPED", "DELIVERED", "COMPLETED"));
-                    if (paidCount == 0) {
-                        BigDecimal rate = foCfg.getDiscountRate() != null ? foCfg.getDiscountRate() : new BigDecimal("0.80");
-                        BigDecimal payAmount = actualAmount.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
-                        firstOrderDiscountAmount = actualAmount.subtract(payAmount);
-                        actualAmount = payAmount;
-                        System.out.println("[GuideOrder] 首单优惠生效 phone=" + consumerPhone
-                                + " 立减=" + firstOrderDiscountAmount + " 实收=" + actualAmount);
-                    }
-                }
-            } catch (Exception foe) {
-                // 折扣计算失败绝不阻断开单，回退原价
-                System.out.println("[GuideOrder] 首单优惠计算失败，按原价开单: " + foe.getMessage());
-            }
-        }
-        o.setFirstOrderDiscount(firstOrderDiscountAmount);
-        o.setActualAmount(actualAmount);
-        // 度数信息保存到备注
-        StringBuilder notes = new StringBuilder();
-        if (leftDegree != null && !leftDegree.isEmpty()) notes.append("左眼:").append(leftDegree).append("度 ");
-        if (rightDegree != null && !rightDegree.isEmpty()) notes.append("右眼:").append(rightDegree).append("度 ");
-        if (leftAstigmatism != null && !leftAstigmatism.isEmpty()) notes.append("左散光:").append(leftAstigmatism).append(" ");
-        if (rightAstigmatism != null && !rightAstigmatism.isEmpty()) notes.append("右散光:").append(rightAstigmatism).append(" ");
-        if (firstOrderDiscountAmount.compareTo(BigDecimal.ZERO) > 0) notes.append("[新客户首单优惠]立减").append(firstOrderDiscountAmount).append("元 ");
-        if (notes.length() > 0) o.setNotes(notes.toString());
-        // 如果选择了支付方式，标记为已支付
-        if (paymentMethod != null && !paymentMethod.isEmpty()) {
-            o.setStatus("PAID");
-            o.setActualPayAmount(actualAmount);
-            o.setPaymentMethod(paymentMethod);
-            o.setPayTime(LocalDateTime.now());
-        } else {
-            o.setStatus("PENDING");
-        }
-        orderRepo.save(o);
-
-        // ★ 2026-10-20 新增：余额支付（微信/支付宝/现金/银行卡之外的第 5 种）
-        // 余额来源只有「赠送」（盲盒发放，顾客不充值现金），扣的是 bonus_balance。
-        // ★ 关键：必须在 orderRepo.save 之后扣款，且扣不动就直接拒绝 ——
-        //   绝不静默转成现金/挂单，店员会以为收成了。
-        if ("BALANCE".equals(paymentMethod)) {
-            StoreMember m = memberRepo.findByStoreIdAndPhone(storeId, consumerPhone)
-                    .orElse(null);
-            if (m == null || m.getId() == null) {
-                return "redirect:/merchant/guide-orders?error="
-                        + URLEncoder.encode("这个手机号在本店查不到会员，无法用余额支付", java.nio.charset.StandardCharsets.UTF_8);
-            }
-            boolean paidByWallet;
-            try {
-                paidByWallet = walletService.pay(m.getId(), storeId, actualAmount, o.getId());
-            } catch (Exception e) {
-                return "redirect:/merchant/guide-orders?error="
-                        + URLEncoder.encode("余额扣款失败：" + e.getMessage(), java.nio.charset.StandardCharsets.UTF_8);
-            }
-            if (!paidByWallet) {
-                return "redirect:/merchant/guide-orders?error="
-                        + URLEncoder.encode("会员余额不足（需 " + actualAmount + " 元），本单未收成、未扣款", java.nio.charset.StandardCharsets.UTF_8);
-            }
-        }
-
-        // ---- 试戴记录绑定导购（2026-10-17 新增，用户拍板「导购开单自动绑定」）----
-        // 背景：生产库 105 条 lc_tryon_record.guide_id 全是 NULL，「谁的业绩」算不出来。
-        // 两种绑定方式：
-        //   ① 显式：前端传了 tryonRecordId（「用这次试戴记录开单」按钮）→ 只绑这一条；
-        //   ② 隐式：没传 → 拿当前登录导购去认领本店最近一条未归属的试戴记录。
-        bindTryonRecord(o, storeId, guideId, tryonRecordId);
-
-        // 同步创建前台订单(lc_order)，使线下订单显示在顾客"我的订单"中，类型标记为线下
         try {
-            Order siteOrder = new Order();
-            siteOrder.setOrderNo(o.getOrderNo());
-            siteOrder.setSiteId(storeId != null ? storeId : 1L);
-            siteOrder.setUserId(0L);
-            siteOrder.setPhone(consumerPhone);
-            siteOrder.setTotalAmount(o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO);
-            siteOrder.setStatus(o.getStatus());
-            siteOrder.setShippingAddress(o.getShippingAddress());
-            siteOrder.setFulfillmentType("offline");
-            siteOrder.setProcessingStatus(o.getProcessingStatus() != null ? o.getProcessingStatus() : "PENDING");
-            siteOrder.setPayTime(o.getPayTime());
-            siteOrder.setCreatedAt(o.getCreatedAt() != null ? o.getCreatedAt() : LocalDateTime.now());
-            siteOrder.setUpdatedAt(LocalDateTime.now());
-            // 验光信息
-            if (o.getRightSph() != null) siteOrder.setRSph(o.getRightSph().toString());
-            if (o.getRightCyl() != null) siteOrder.setRCyl(o.getRightCyl().toString());
-            if (o.getRightAxis() != null) siteOrder.setRAxis(o.getRightAxis().toString());
-            if (o.getLeftSph() != null) siteOrder.setLSph(o.getLeftSph().toString());
-            if (o.getLeftCyl() != null) siteOrder.setLCyl(o.getLeftCyl().toString());
-            if (o.getLeftAxis() != null) siteOrder.setLAxis(o.getLeftAxis().toString());
-            if (o.getLeftPd() != null) siteOrder.setPd(o.getLeftPd().toString());
-            Order savedSiteOrder = siteOrderRepo.save(siteOrder);
-
-            // 同步订单明细
-            if (itemsJson != null && !itemsJson.isEmpty()) {
-                try {
-                    List<Map<String, Object>> items = objectMapper.readValue(itemsJson, new TypeReference<List<Map<String, Object>>>() {});
-                    for (Map<String, Object> item : items) {
-                        OrderItem oi = new OrderItem();
-                        oi.setOrderId(savedSiteOrder.getId());
-                        // ★ 2026-10-19 修：原来写死 "FRAME"，镜片明细被当镜架存
-                        String it = item.get("itemType") != null
-                                ? item.get("itemType").toString().trim().toUpperCase() : "";
-                        boolean isLens = "LENS".equals(it);
-                        oi.setItemType(isLens ? "LENS" : "FRAME");
-                        Long itemId = item.get("id") != null ? Long.valueOf(item.get("id").toString()) : null;
-                        String itemName = item.get("name") != null ? item.get("name").toString() : (isLens ? "镜片" : "镜架");
-                        if (isLens) {
-                            oi.setLensId(itemId);
-                            oi.setLensName(itemName);
-                        } else {
-                            oi.setFrameId(itemId);
-                            oi.setFrameName(itemName);
-                            oi.setFrameImage(item.get("image") != null ? item.get("image").toString() : null);
-                        }
-                        int qty = item.get("qty") != null ? Integer.parseInt(item.get("qty").toString()) : 1;
-                        oi.setQuantity(qty);
-                        BigDecimal price = item.get("price") != null ? new BigDecimal(item.get("price").toString()) : BigDecimal.ZERO;
-                        oi.setPrice(price);
-                        oi.setSubtotal(price.multiply(BigDecimal.valueOf(qty)));
-                        siteOrderItemRepo.save(oi);
-                    }
-                } catch (Exception ie) {
-                    System.out.println("[GuideOrder] 明细同步失败: " + ie.getMessage());
-                }
-            } else if (o.getFrameName() != null && !o.getFrameName().isEmpty()) {
-                // 没有itemsJson时，用frameName创建一条明细
-                OrderItem oi = new OrderItem();
-                oi.setOrderId(savedSiteOrder.getId());
-                oi.setItemType("FRAME");
-                oi.setFrameName(o.getFrameName());
-                oi.setQuantity(1);
-                oi.setPrice(o.getFramePrice() != null ? o.getFramePrice() : BigDecimal.ZERO);
-                oi.setSubtotal(o.getFramePrice() != null ? o.getFramePrice() : BigDecimal.ZERO);
-                siteOrderItemRepo.save(oi);
-            }
-            System.out.println("[GuideOrder] 同步创建前台订单成功: " + o.getOrderNo());
-        } catch (Exception soe) {
-            System.out.println("[GuideOrder] 同步创建前台订单失败: " + soe.getMessage());
-            soe.printStackTrace();
-        }
-
-        if ("PAID".equals(o.getStatus())) {
-            ra.addFlashAttribute("success", "导购订单已创建并收费成功：" + o.getOrderNo() + "，实收金额：¥" + actualAmount);
-            ra.addFlashAttribute("printOrderId", o.getId());
-        } else {
-            ra.addFlashAttribute("success", "导购订单已创建：" + o.getOrderNo() + "，待收费");
-        }
-        return "redirect:/merchant/guide-orders";
-    }
-
-    /**
-     * 开单时把试戴记录绑到导购名下（2026-10-17 新增）。
-     *
-     * 为什么需要：生产库 105 条 lc_tryon_record.guide_id **全是 NULL**，
-     * 导致「导购试戴转化率」的分母算不出来（分子有 guide_id，分母没有）。
-     *
-     * 两条绑定路径：
-     * ① tryonRecordId != null → 前端明确带了某条记录（「用这次记录开单」），只绑这一条；
-     * ② tryonRecordId == null → 自动认领本店最近 1 条未归属的记录。
-     *
-     * 刻意不做的事：
-     *  · 不批量回填历史 105 条 —— 那等于替用户决定这 105 条属于谁，属于编造业绩；
-     *    历史记录走 /claim-tryon 由导购自己认领。
-     *  · 认领失败不阻断开单 —— 业绩归因是辅助信息，绑不上不是开单的理由。
-     */
-    private void bindTryonRecord(SpectacleOrder order, Long storeId, Long guideId, Long tryonRecordId) {
-        if (tryonRepo == null) return;
-        try {
-            // 导购 ID 优先取显式传的 guideId，否则取当前登录员工
-            Long effectiveGuideId = guideId;
-            if (effectiveGuideId == null) {
-                GuideProfile gp = findGuideProfileOfCurrentStaff();
-                if (gp != null) effectiveGuideId = gp.getId();
-            }
-            if (effectiveGuideId == null) {
-                // 连导购身份都取不到（店长/管理员在开单），不硬绑，避免把记录算到某人头上
-                return;
-            }
-
-            TryonRecord target = null;
-            if (tryonRecordId != null) {
-                target = tryonRepo.findById(tryonRecordId).orElse(null);
-                if (target == null) {
-                    System.out.println("[GuideOrder] 指定的试戴记录不存在 id=" + tryonRecordId + "，跳过绑定");
-                    return;
-                }
-                // 门店隔离：不允许把别家门店的记录绑走
-                if (storeId != null && target.getStoreId() != null
-                        && !storeId.equals(target.getStoreId())) {
-                    System.out.println("[GuideOrder] 试戴记录不属于本店 storeId 不符，跳过绑定 id=" + tryonRecordId);
-                    return;
-                }
-                // 已经归属给别人就不抢 —— 抢业绩比绑不上更糟
-                if (target.getGuideId() != null && !effectiveGuideId.equals(target.getGuideId())) {
-                    System.out.println("[GuideOrder] 试戴记录已归属导购 guideId=" + target.getGuideId() + "，不覆盖");
-                    return;
-                }
+            Map<String, Object> r = orderService.createGuideOrder(guideId,
+                    consumerName, consumerPhone,
+                    frameName, framePrice,
+                    lensName, lensPrice,
+                    processingFee, discount,
+                    itemsJson, paymentMethod,
+                    leftDegree, rightDegree,
+                    leftAstigmatism, rightAstigmatism,
+                    orderDate, lensSpecs, lensBrand,
+                    shippingAddress, shippingAddressPickup,
+                    pickupMethod, applyFirstOrder,
+                    tryonRecordId);
+            String orderNo = String.valueOf(r.get("orderNo"));
+            BigDecimal actualAmount = (BigDecimal) r.get("actualAmount");
+            String status = (String) r.get("status");
+            Long orderId = r.get("orderId") != null ? Long.valueOf(r.get("orderId").toString()) : null;
+            if ("PAID".equals(status)) {
+                ra.addFlashAttribute("success", "导购订单已创建并收费成功：" + orderNo + "，实收金额：¥" + actualAmount);
+                ra.addFlashAttribute("printOrderId", orderId);
             } else {
-                List<TryonRecord> unassigned =
-                        tryonRepo.findUnassignedByStoreId(storeId, PageRequest.of(0, 1));
-                if (!unassigned.isEmpty()) target = unassigned.get(0);
+                ra.addFlashAttribute("success", "导购订单已创建：" + orderNo + "，待收费");
             }
-
-            if (target == null) {
-                System.out.println("[GuideOrder] 没有可绑定的试戴记录（本店未归属记录已认领完）");
-                return;
-            }
-            target.setGuideId(effectiveGuideId);
-            tryonRepo.save(target);
-            // 订单侧也留个指向，方便「这单是哪次试戴来的」回查
-            if (order != null) {
-                order.setTryonRecordId(target.getId());
-                orderRepo.save(order);
-            }
-            System.out.println("[GuideOrder] 试戴记录已绑定导购 tryonId=" + target.getId()
-                    + " guideId=" + effectiveGuideId);
-        } catch (Exception e) {
-            // 归因失败绝不阻断开单，只记日志
-            System.out.println("[GuideOrder] 试戴记录绑定失败（不影响开单）: " + e.getMessage());
+            return "redirect:/merchant/guide-orders";
+        } catch (IllegalStateException e) {
+            ra.addFlashAttribute("error", e.getMessage());
+            return "redirect:/merchant/guide-orders";
         }
     }
 
@@ -942,11 +663,6 @@ public class MerchantGuideOrderController {
             result.put("message", "查询失败：" + e.getMessage());
         }
         return result;
-    }
-
-    private String genOrderNo() {
-        return "GO" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
-                + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
     }
 
     /** 从 spec_json 取字段值(容错) */
