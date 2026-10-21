@@ -174,8 +174,10 @@ function handleLogin(){
   .then(function(r){return r.json()})
   .then(function(data){
     if(data.detail){document.getElementById('errorMsg').textContent=data.detail;document.getElementById('errorMsg').style.display='block';return}
-    var token=data.token||'demo_'+Date.now();
-    var user={nickname:data.nickname||mobile.slice(0,3)+'***'+mobile.slice(-4),phone:mobile};
+    // 2026-10-21 G3：token 只认后端签发，禁止前端自拼假 token（规矩 108）
+    if(!data.success||!data.token){document.getElementById('errorMsg').textContent=(data.error||'登录失败，请重试');document.getElementById('errorMsg').style.display='block';return}
+    var token=data.token;
+    var user={nickname:data.username||mobile.slice(0,3)+'***'+mobile.slice(-4),phone:mobile};
     localStorage.setItem('lenscabin_token',token);
     localStorage.setItem('lenscabin_user',JSON.stringify(user));
     var redirect=new URLSearchParams(window.location.search).get('redirect');if(redirect&&!redirect.startsWith('/'))redirect='/'+redirect;var target=redirect?redirect:'/member.html';target += (target.indexOf('?')>=0?'&':'?') + 'v=' + Date.now();window.location.href=target;
@@ -202,10 +204,17 @@ function handleCodeLogin(){
   if(!mobile||mobile.length!==11){errEl.textContent='请输入正确的手机号';errEl.style.display='block';return}
   if(!code||code.length!==6){errEl.textContent='请输入6位验证码';errEl.style.display='block';return}
   errEl.style.display='none';
-  var user={nickname:mobile.slice(0,3)+'***'+mobile.slice(-4),phone:mobile};
-  localStorage.setItem('lenscabin_token','code_token_'+Date.now());
-  localStorage.setItem('lenscabin_user',JSON.stringify(user));
-  var redirect=new URLSearchParams(window.location.search).get('redirect');if(redirect&&!redirect.startsWith('/'))redirect='/'+redirect;var target=redirect?redirect:'/member.html';target += (target.indexOf('?')>=0?'&':'?') + 'v=' + Date.now();window.location.href=target;
+  // 2026-10-21 G3：验证码登录改走真实接口 /api/v1/auth/sms/login，不再写假 token
+  fetch('/api/v1/auth/sms/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:mobile,code:code})})
+  .then(function(r){return r.json()})
+  .then(function(data){
+    if(!data.success||!data.token){errEl.textContent=(data.message||data.error||'登录失败，请重试');errEl.style.display='block';return}
+    var user={nickname:mobile.slice(0,3)+'***'+mobile.slice(-4),phone:mobile};
+    localStorage.setItem('lenscabin_token',data.token);
+    localStorage.setItem('lenscabin_user',JSON.stringify(user));
+    var redirect=new URLSearchParams(window.location.search).get('redirect');if(redirect&&!redirect.startsWith('/'))redirect='/'+redirect;var target=redirect?redirect:'/member.html';target += (target.indexOf('?')>=0?'&':'?') + 'v=' + Date.now();window.location.href=target;
+  })
+  .catch(function(){errEl.textContent='登录失败，请检查网络';errEl.style.display='block'});
 }
 
 // 微信一键授权登录
@@ -213,8 +222,12 @@ function wechatLogin(){
   alert('微信一键授权登录');
 }
 
-// If already logged in, redirect
-if(localStorage.getItem('lenscabin_token')){var redirect=new URLSearchParams(window.location.search).get('redirect');var target=redirect?redirect:'/member.html';target += (target.indexOf('?')>=0?'&':'?') + 'v=' + Date.now();window.location.href=target}
+// If already logged in, redirect（2026-10-21 G3：清理历史假 token，只认 site_ 开头的后端签发 token）
+(function(){
+  var t=localStorage.getItem('lenscabin_token');
+  if(t&&!/^site_\d+_/.test(t)){localStorage.removeItem('lenscabin_token');localStorage.removeItem('lenscabin_user');t=null}
+  if(t){var redirect=new URLSearchParams(window.location.search).get('redirect');var target=redirect?redirect:'/member.html';target += (target.indexOf('?')>=0?'&':'?') + 'v=' + Date.now();window.location.href=target}
+})();
 updateCartBadge();
 </script>
 <script src="/js/lenscabin-common.js"></script>

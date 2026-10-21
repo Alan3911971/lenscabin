@@ -352,7 +352,8 @@ Page({
     app.globalData.userInfo = user;
     app.globalData.openid = d.openid;
     app.globalData.userId = userId;
-    app.globalData.token = 'site_' + userId + '_' + Date.now();
+    // 2026-10-21 G3：token 只认后端签发（带签名），前端禁止自拼（规矩 108）
+    app.globalData.token = d.token || '';
     app.globalData.storeId = d.storeId || app.globalData.storeId;
 
     wx.setStorageSync('userInfo', user);

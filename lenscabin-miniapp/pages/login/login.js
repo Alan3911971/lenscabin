@@ -117,7 +117,9 @@ Page({
               app.globalData.userInfo = user;
               app.globalData.openid = openid;
               app.globalData.userId = userId;
-              app.globalData.token = 'site_' + userId + '_' + Date.now();
+              // 2026-10-21 G3：token 只认后端签发（带签名），前端禁止自拼（规矩 108）
+              if (!loginData.data.token) { wx.showToast({ title: '登录异常，请重试', icon: 'none' }); return; }
+              app.globalData.token = loginData.data.token;
               wx.setStorageSync('userInfo', user);
               wx.setStorageSync('userId', userId);
               wx.setStorageSync('openid', openid);
@@ -176,6 +178,11 @@ Page({
           var user = app.globalData.userInfo || {};
           user.phone = res.data.phone;
           app.globalData.userInfo = user;
+          // 2026-10-21 G3：绑定手机号后端也会回签名 token，顺手刷新本地登录态
+          if (res.data.token) {
+            app.globalData.token = res.data.token;
+            wx.setStorageSync('token', res.data.token);
+          }
           wx.setStorageSync('userInfo', user);
           // 上传微信头像（若已选择）
           if (that.data.authAvatar) {
@@ -252,7 +259,9 @@ Page({
                 app.globalData.userInfo = user;
                 app.globalData.openid = res.data.openid;
                 app.globalData.userId = userId;
-                app.globalData.token = 'site_' + userId + '_' + Date.now();
+                // 2026-10-21 G3：token 只认后端签发（带签名），前端禁止自拼（规矩 108）
+                if (!res.data.token) { wx.showToast({ title: '登录异常，请重试', icon: 'none' }); return; }
+                app.globalData.token = res.data.token;
                 app.globalData.storeId = res.data.storeId || app.globalData.storeId;
 
                 wx.setStorageSync('userInfo', user);

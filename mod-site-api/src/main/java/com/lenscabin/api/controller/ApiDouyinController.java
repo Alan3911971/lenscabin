@@ -1,6 +1,7 @@
 package com.lenscabin.api.controller;
 
 import com.lenscabin.api.service.DouyinMiniProgramService;
+import com.lenscabin.api.service.SiteTokenService;
 import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.entity.MemberWallet;
 import com.lenscabin.common.repository.StoreMemberRepository;
@@ -26,13 +27,33 @@ public class ApiDouyinController {
     private final DouyinMiniProgramService douyinService;
     private final StoreMemberRepository storeMemberRepo;
     private final MemberWalletRepository memberWalletRepo;
+    private final SiteTokenService siteTokenService;
 
     public ApiDouyinController(DouyinMiniProgramService douyinService,
                                StoreMemberRepository storeMemberRepo,
-                               MemberWalletRepository memberWalletRepo) {
+                               MemberWalletRepository memberWalletRepo,
+                               SiteTokenService siteTokenService) {
         this.douyinService = douyinService;
         this.storeMemberRepo = storeMemberRepo;
         this.memberWalletRepo = memberWalletRepo;
+        this.siteTokenService = siteTokenService;
+    }
+
+    /**
+     * 2026-10-21 G3：给登录结果补发后端签名的 token（与 ApiWechatController.withToken 同语义）。
+     * 只能从后端签发，前端禁止自拼 site_{userId}_{ts}（规矩 108）。
+     */
+    private Map<String, Object> withToken(Map<String, Object> result) {
+        if (result == null) return null;
+        if (Boolean.TRUE.equals(result.get("success")) && result.get("userId") != null) {
+            try {
+                Long userId = ((Number) result.get("userId")).longValue();
+                result.put("token", siteTokenService.issue(userId));
+            } catch (Exception ignored) {
+                // 签发失败不能让登录整体失败
+            }
+        }
+        return result;
     }
 
     /**
@@ -59,7 +80,7 @@ public class ApiDouyinController {
             douyinService.updateUserProfile(userId, avatar, nickName);
         }
         if (Boolean.TRUE.equals(result.get("success"))) {
-            return ResponseEntity.ok(result);
+            return ResponseEntity.ok(withToken(result));
         }
         return ResponseEntity.badRequest().body(result);
     }
@@ -82,7 +103,7 @@ public class ApiDouyinController {
 
         Map<String, Object> result = douyinService.bindPhone(storeId, code, openid);
         if (Boolean.TRUE.equals(result.get("success"))) {
-            return ResponseEntity.ok(result);
+            return ResponseEntity.ok(withToken(result));
         }
         return ResponseEntity.badRequest().body(result);
     }

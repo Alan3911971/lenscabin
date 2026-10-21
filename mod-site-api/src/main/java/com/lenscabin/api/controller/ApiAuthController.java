@@ -6,6 +6,7 @@ import com.lenscabin.common.entity.User;
 import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
+import com.lenscabin.api.service.SiteTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -26,12 +27,16 @@ public class ApiAuthController {
     private final UserRepository userRepo;
     private final StoreMemberRepository storeMemberRepo;
     private final LoginFailCheckService loginFailCheckService;
+    private final SiteTokenService siteTokenService;
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
-    public ApiAuthController(UserRepository userRepo, StoreMemberRepository storeMemberRepo, LoginFailCheckService loginFailCheckService) {
+    public ApiAuthController(UserRepository userRepo, StoreMemberRepository storeMemberRepo,
+                             LoginFailCheckService loginFailCheckService,
+                             SiteTokenService siteTokenService) {
         this.userRepo = userRepo;
         this.storeMemberRepo = storeMemberRepo;
         this.loginFailCheckService = loginFailCheckService;
+        this.siteTokenService = siteTokenService;
     }
 
     @PostMapping("/login")
@@ -98,6 +103,8 @@ public class ApiAuthController {
                 (int)(System.currentTimeMillis()-startMs), null);
         r.put("success", true); r.put("userId", user.getId());
         r.put("username", user.getUsername()); r.put("role", user.getRole());
+        // 2026-10-21：签发带签名 token（PC login.html 原来拿不到 token 只好存 demo_ 假 token，导致 /auth/me 恒 401）
+        r.put("token", siteTokenService.issue(user.getId()));
         return ResponseEntity.ok(r);
     }
 
@@ -158,6 +165,8 @@ public class ApiAuthController {
                 null, null);
         r.put("success", true); r.put("userId", user.getId());
         r.put("username", user.getUsername());
+        // 2026-10-21：注册即签发带签名 token，前端不再需要自拼
+        r.put("token", siteTokenService.issue(user.getId()));
         return ResponseEntity.ok(r);
     }
 
@@ -302,7 +311,18 @@ public class ApiAuthController {
         return ResponseEntity.ok(r);
     }
 
-    /** 从请求中解析userId（token格式 site_{userId}_{timestamp}） */
+    /**
+     * 从请求中解析 userId。
+     *
+     * <p><b>2026-10-21 加固（G3）：</b>原来只 {@code split("_")} 取第 2 段，不校验签名也不校验过期，
+     * 任何登录过的人都能伪造任意 userId 冒用身份。现分两路：
+     * <ul>
+     *   <li><b>新格式</b> {@code site_{userId}_{ts}_{sig}}（4 段）：走 {@link SiteTokenService#verify} 校验签名 + 30 天过期</li>
+     *   <li><b>旧格式</b> {@code site_{userId}_{timestamp}}（3 段，无签名）：兼容期内放行并记 WARN；
+     *       配置 {@code site.token.strict=true} 后直接拒绝</li>
+     * </ul>
+     * 方法签名保持 {@code public static}，12 处调用方零改动。
+     */
     public static Long resolveUserId(HttpServletRequest request) {
         String token = request.getHeader("Authorization");
         if (token == null || token.isBlank()) {
@@ -310,15 +330,32 @@ public class ApiAuthController {
         }
         if (token == null || token.isBlank()) return null;
         if (token.startsWith("Bearer ")) token = token.substring(7).trim();
-        // 格式 site_{userId}_{timestamp}
         if (!token.startsWith("site_")) return null;
+
+        SiteTokenService svc = SiteTokenService.instance();
+
+        // ---- 新格式：4 段带签名 ----
+        if (svc != null && svc.isSignedFormat(token)) {
+            return svc.verify(token);
+        }
+
+        // ---- 旧格式：3 段无签名（兼容期）----
         String[] parts = token.split("_");
         if (parts.length < 3) return null;
+        Long legacyUserId;
         try {
-            return Long.valueOf(parts[1]);
+            legacyUserId = Long.valueOf(parts[1]);
         } catch (NumberFormatException e) {
             return null;
         }
+        if (svc != null) {
+            if (svc.isStrict()) {
+                // 切换后旧格式一律拒绝
+                return null;
+            }
+            svc.warnLegacy(token, legacyUserId);
+        }
+        return legacyUserId;
     }
 
     /** 手机号脱敏：138****1234 */

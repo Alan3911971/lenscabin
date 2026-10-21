@@ -4,6 +4,7 @@ import com.lenscabin.common.entity.User;
 import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
+import com.lenscabin.api.service.SiteTokenService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
@@ -18,11 +19,29 @@ public class PhoneAuthController {
 
     private final UserRepository userRepository;
     private final StoreStaffRepository storeStaffRepository;
+    private final SiteTokenService siteTokenService;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    public PhoneAuthController(UserRepository userRepository, StoreStaffRepository storeStaffRepository) {
+    public PhoneAuthController(UserRepository userRepository, StoreStaffRepository storeStaffRepository,
+                               SiteTokenService siteTokenService) {
         this.userRepository = userRepository;
         this.storeStaffRepository = storeStaffRepository;
+        this.siteTokenService = siteTokenService;
+    }
+
+    /**
+     * 签发 C 端签名 token 并塞进响应（2026-10-21 G3 修复）。
+     * <p>原 {@code userToken} 是 UUID 且从不在后端校验，保留不动（避免影响存量前端），
+     * 新增 {@code token} 字段给升级后的客户端使用。
+     */
+    private void putSiteToken(Map<String, Object> r, User user) {
+        if (user == null || user.getId() == null) return;
+        try {
+            r.put("token", siteTokenService.issue(user.getId()));
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(PhoneAuthController.class)
+                    .warn("签发 site token 失败 userId={}: {}", user.getId(), e.getMessage());
+        }
     }
 
     // 内存存储验证码（手机号 -> 验证码+过期时间）
@@ -119,6 +138,7 @@ public class PhoneAuthController {
             r.put("userToken", userToken);
             r.put("userInfo", userInfo);
             r.put("message", "登录成功");
+            putSiteToken(r, user);
         } catch (Exception e) {
             e.printStackTrace();
             r.put("success", false);
@@ -206,6 +226,7 @@ public class PhoneAuthController {
                 r.put("userToken", userToken);
                 r.put("userInfo", userInfo);
                 r.put("message", "登录成功");
+                putSiteToken(r, user);   // 统一用户（lc_user）才发 C 端签名 token；门店员工分支不发
                 return r;
             }
 

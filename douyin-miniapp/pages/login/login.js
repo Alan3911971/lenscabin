@@ -97,7 +97,7 @@ Page({
               app.globalData.userInfo = user;
               app.globalData.openid = res.data.openid;
               app.globalData.userId = userId;
-              app.globalData.token = 'site_' + userId + '_' + Date.now();
+              app.globalData.token = (res.data && res.data.token) || (loginData.data && loginData.data.token) || '';  // 2026-10-21 G3
               tt.setStorageSync('userInfo', user);
               tt.setStorageSync('userId', userId);
               tt.setStorageSync('openid', res.data.openid);
@@ -201,7 +201,7 @@ Page({
           var userId = res.data.userId;
           app.globalData.userInfo = user;
           app.globalData.userId = userId;
-          app.globalData.token = res.data.token || ('site_' + userId + '_' + Date.now());
+          app.globalData.token = res.data.token || '';  // 2026-10-21 G3：只认后端签发 token
           app.globalData.openid = res.data.openid || null;
 
           tt.setStorageSync('userInfo', user);
@@ -251,7 +251,7 @@ Page({
           var userId = res.data.userId;
           app.globalData.userInfo = user;
           app.globalData.userId = userId;
-          app.globalData.token = res.data.token || ('site_' + userId + '_' + Date.now());
+          app.globalData.token = res.data.token || '';  // 2026-10-21 G3：只认后端签发 token
           app.globalData.openid = res.data.openid || null;
 
           tt.setStorageSync('userInfo', user);
@@ -306,7 +306,7 @@ Page({
               app.globalData.userInfo = user;
               app.globalData.openid = openid;
               app.globalData.userId = userId;
-              app.globalData.token = 'site_' + userId + '_' + Date.now();
+              app.globalData.token = (res.data && res.data.token) || (loginData.data && loginData.data.token) || '';  // 2026-10-21 G3
               tt.setStorageSync('userInfo', user);
               tt.setStorageSync('userId', userId);
               tt.setStorageSync('openid', openid);
@@ -452,7 +452,7 @@ Page({
                 app.globalData.userInfo = user;
                 app.globalData.openid = res.data.openid;
                 app.globalData.userId = userId;
-                app.globalData.token = 'site_' + userId + '_' + Date.now();
+                app.globalData.token = (res.data && res.data.token) || (loginData.data && loginData.data.token) || '';  // 2026-10-21 G3
                 app.globalData.storeId = res.data.storeId || app.globalData.storeId;
 
                 tt.setStorageSync('userInfo', user);

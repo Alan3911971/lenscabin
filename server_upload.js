@@ -11,8 +11,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.94',
-  desc: '①我的页头像右侧新增常驻会员码入口（白色二维码图标，点击展开「我的会员码」）②昵称三级优先：后台顾客姓名→微信昵称→系统生成尾号兜底，修复登录时微信昵称覆盖后台顾客姓名的问题（配套后端 site-api 已部署）',
+  version: '1.0.95',
+  desc: 'G3 登录态安全修复：登录 token 改由后端签发并校验 HMAC 签名（site_{userId}_{ts}_{sig}），前端不再自拼 site_{userId}_{时间戳} 假 token；覆盖微信静默登录/验证码登录/扫码试戴/我的页/自助机 5 处入口（配套 site-api 已上线，旧 token 兼容期内仍可用）',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');

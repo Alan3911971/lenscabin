@@ -1,6 +1,7 @@
 package com.lenscabin.api.controller;
 
 import com.lenscabin.api.service.WechatMiniProgramService;
+import com.lenscabin.api.service.SiteTokenService;
 import com.lenscabin.common.entity.MemberWallet;
 import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.repository.MemberWalletRepository;
@@ -26,15 +27,39 @@ public class ApiWechatController {
     private final WechatMpService mpService;
     private final StoreMemberRepository storeMemberRepo;
     private final MemberWalletRepository memberWalletRepo;
+    private final SiteTokenService siteTokenService;
 
     public ApiWechatController(WechatMiniProgramService miniProgramService,
                                WechatMpService mpService,
                                StoreMemberRepository storeMemberRepo,
-                               MemberWalletRepository memberWalletRepo) {
+                               MemberWalletRepository memberWalletRepo,
+                               SiteTokenService siteTokenService) {
         this.miniProgramService = miniProgramService;
         this.mpService = mpService;
         this.storeMemberRepo = storeMemberRepo;
         this.memberWalletRepo = memberWalletRepo;
+        this.siteTokenService = siteTokenService;
+    }
+
+    /**
+     * 登录成功后把后端签发的 token 塞进响应。
+     * <p>2026-10-21：小程序原来自己拼 {@code 'site_' + userId + '_' + Date.now()}（无签名可伪造），
+     * 改为后端签发；旧客户端读不到 token 字段时仍会降级自拼，兼容期不受影响。
+     * @return 原 result（原地修改，方便调用方直接 return）
+     */
+    private Map<String, Object> withToken(Map<String, Object> result) {
+        if (result == null) return null;
+        if (Boolean.TRUE.equals(result.get("success")) && result.get("userId") != null) {
+            try {
+                Long userId = ((Number) result.get("userId")).longValue();
+                result.put("token", siteTokenService.issue(userId));
+            } catch (Exception e) {
+                // 签发失败不能让登录整体失败：前端会降级到旧逻辑，兼容期内仍可用
+                org.slf4j.LoggerFactory.getLogger(ApiWechatController.class)
+                        .warn("mini login 签发 token 失败 userId={}: {}", result.get("userId"), e.getMessage());
+            }
+        }
+        return result;
     }
 
     /**
@@ -71,7 +96,7 @@ public class ApiWechatController {
             miniProgramService.updateUserProfile(userId, avatar, nickName);
         }
         if (Boolean.TRUE.equals(result.get("success"))) {
-            return ResponseEntity.ok(result);
+            return ResponseEntity.ok(withToken(result));
         }
         return ResponseEntity.badRequest().body(result);
     }
@@ -94,7 +119,7 @@ public class ApiWechatController {
 
         Map<String, Object> result = miniProgramService.bindPhone(storeId, code, openid);
         if (Boolean.TRUE.equals(result.get("success"))) {
-            return ResponseEntity.ok(result);
+            return ResponseEntity.ok(withToken(result));
         }
         return ResponseEntity.badRequest().body(result);
     }

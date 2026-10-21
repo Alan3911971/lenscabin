@@ -109,7 +109,7 @@ Page({
               app.globalData.userInfo = user;
               app.globalData.userId = d2.userId;
               app.globalData.openid = d2.openid || null;
-              app.globalData.token = 'site_' + d2.userId + '_' + Date.now();
+              app.globalData.token = d2.token || '';
               wx.setStorageSync('userInfo', user);
               wx.setStorageSync('userId', d2.userId);
               wx.setStorageSync('token', app.globalData.token);
