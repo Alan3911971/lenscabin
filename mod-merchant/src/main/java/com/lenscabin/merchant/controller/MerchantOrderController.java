@@ -15,6 +15,7 @@ import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.common.repository.FissionMemberRepository;
 import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.OrderService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -40,6 +41,7 @@ public class MerchantOrderController {
     private final OrderLogRepository orderLogRepo;
     private final FissionMemberRepository fissionMemberRepo;
     private final UserRepository userRepo;
+    private final OrderService orderService;
 
     public MerchantOrderController(SpectacleOrderRepository orderRepo,
                                   StoreRepository storeRepo,
@@ -47,7 +49,8 @@ public class MerchantOrderController {
                                   PaymentRecordRepository paymentRepo,
                                   OrderLogRepository orderLogRepo,
                                   FissionMemberRepository fissionMemberRepo,
-                                  UserRepository userRepo) {
+                                  UserRepository userRepo,
+                                  OrderService orderService) {
         this.orderRepo = orderRepo;
         this.storeRepo = storeRepo;
         this.tryonRepo = tryonRepo;
@@ -55,6 +58,7 @@ public class MerchantOrderController {
         this.orderLogRepo = orderLogRepo;
         this.fissionMemberRepo = fissionMemberRepo;
         this.userRepo = userRepo;
+        this.orderService = orderService;
     }
     /**
      * Shared filter logic for order list (used by orders() and exportOrders())
@@ -322,21 +326,7 @@ public class MerchantOrderController {
     public String updateOrderStatus(@PathVariable Long id,
                                     @RequestParam String status,
                                     RedirectAttributes ra) {
-        SpectacleOrder o = orderRepo.findById(id).orElse(null);
-        if (o != null) {
-            o.setStatus(status);
-            // 自动设置对应状态的时间戳
-            if ("PRODUCING".equals(status) && o.getSubmittedAt() == null) {
-                o.setSubmittedAt(LocalDateTime.now());
-            } else if ("ARRIVED".equals(status)) {
-                o.setArrivedAt(LocalDateTime.now());
-            } else if ("PICKED_UP".equals(status)) {
-                o.setPickedUpAt(LocalDateTime.now());
-            } else if ("SHIPPED".equals(status) && o.getSubmittedAt() == null) {
-                o.setSubmittedAt(LocalDateTime.now());
-            }
-            orderRepo.save(o);
-        }
+        orderService.updateStatus(id, status);
         ra.addFlashAttribute("success", "订单状态已更新");
         return "redirect:/merchant/orders";
     }
@@ -350,15 +340,8 @@ public class MerchantOrderController {
                             @RequestParam String expressNo,
                             @RequestParam(required = false) String shipRemark,
                             RedirectAttributes ra) {
-        SpectacleOrder o = orderRepo.findById(id).orElse(null);
-        if (o != null) {
-            o.setExpressCompany(expressCompany);
-            o.setExpressNo(expressNo);
-            o.setStatus("SHIPPED");
-            if (o.getArrivedAt() == null) {
-                o.setArrivedAt(LocalDateTime.now());
-            }
-            orderRepo.save(o);
+        boolean ok = orderService.ship(id, expressCompany, expressNo, shipRemark);
+        if (ok) {
             ra.addFlashAttribute("success", "发货成功！快递公司：" + expressCompany + "，快递单号：" + expressNo);
         } else {
             ra.addFlashAttribute("error", "订单不存在");
@@ -382,19 +365,9 @@ public class MerchantOrderController {
                                   @RequestParam(required = false) String lensSpecs,
                                   @RequestParam(required = false) String lensBrand,
                                   RedirectAttributes ra) {
-        SpectacleOrder o = orderRepo.findById(id).orElse(null);
-        if (o != null) {
-            if (leftSph != null) o.setLeftSph(leftSph);
-            if (leftCyl != null) o.setLeftCyl(leftCyl);
-            if (leftAxis != null) o.setLeftAxis(leftAxis);
-            if (leftPd != null) o.setLeftPd(leftPd);
-            if (rightSph != null) o.setRightSph(rightSph);
-            if (rightCyl != null) o.setRightCyl(rightCyl);
-            if (rightAxis != null) o.setRightAxis(rightAxis);
-            if (rightPd != null) o.setRightPd(rightPd);
-            if (lensSpecs != null) o.setLensSpecs(lensSpecs);
-            if (lensBrand != null) o.setLensBrand(lensBrand);
-            orderRepo.save(o);
+        boolean ok = orderService.updateInfo(id, leftSph, leftCyl, leftAxis, leftPd,
+                rightSph, rightCyl, rightAxis, rightPd, lensSpecs, lensBrand);
+        if (ok) {
             ra.addFlashAttribute("success", "订单信息已更新");
         } else {
             ra.addFlashAttribute("error", "订单不存在");
@@ -477,23 +450,7 @@ public class MerchantOrderController {
             ra.addFlashAttribute("error", "请选择订单");
             return "redirect:/merchant/production";
         }
-        int count = 0;
-        for (Long id : orderIds) {
-            SpectacleOrder o = orderRepo.findById(id).orElse(null);
-            if (o != null) {
-                o.setStatus(status);
-                if ("PRODUCING".equals(status) && o.getSubmittedAt() == null)
-                    o.setSubmittedAt(LocalDateTime.now());
-                else if ("SHIPPED".equals(status) && o.getSubmittedAt() == null)
-                    o.setSubmittedAt(LocalDateTime.now());
-                else if ("ARRIVED".equals(status))
-                    o.setArrivedAt(LocalDateTime.now());
-                else if ("PICKED_UP".equals(status))
-                    o.setPickedUpAt(LocalDateTime.now());
-                orderRepo.save(o);
-                count++;
-            }
-        }
+        int count = orderService.batchUpdateStatus(orderIds, status);
         ra.addFlashAttribute("success", "已更新 " + count + " 个订单状态为 " + getStatusText(status));
         return "redirect:/merchant/production";
     }
@@ -536,22 +493,12 @@ public class MerchantOrderController {
      */
     @PostMapping("/orders/delete/{id}")
     public String deleteOrder(@PathVariable Long id, RedirectAttributes ra) {
-        Optional<SpectacleOrder> opt = orderRepo.findById(id);
-        if (opt.isEmpty()) {
-            ra.addFlashAttribute("error", "订单不存在");
-            return "redirect:/merchant/guide-orders";
+        String result = orderService.deleteOrder(id);
+        switch (result) {
+            case "NOT_FOUND" -> ra.addFlashAttribute("error", "订单不存在");
+            case "PAID" -> ra.addFlashAttribute("error", "已收费的订单不能删除");
+            default -> ra.addFlashAttribute("success", "订单删除成功");
         }
-        SpectacleOrder order = opt.get();
-        // 只能删除未收费的订单
-        String status = order.getStatus();
-        if ("PAID".equals(status) || "PENDING_PROCESS".equals(status) || 
-            "PROCESSING".equals(status) || "PENDING_DELIVERY".equals(status) || 
-            "COMPLETED".equals(status)) {
-            ra.addFlashAttribute("error", "已收费的订单不能删除");
-            return "redirect:/merchant/guide-orders";
-        }
-        orderRepo.delete(order);
-        ra.addFlashAttribute("success", "订单删除成功");
         return "redirect:/merchant/guide-orders";
     }
 }
