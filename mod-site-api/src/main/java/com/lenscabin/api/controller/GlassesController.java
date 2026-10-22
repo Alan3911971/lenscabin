@@ -126,7 +126,11 @@ public class GlassesController {
         m.put("categoryId", p.getCategoryId());
         String material = p.getMaterial() != null ? p.getMaterial() : "";
         String shape = "";
-        String color = "";
+        // 2026-10-22：颜色加 DB 字段兜底。原逻辑 color 只从 specJson 取，但约 2/3 商品
+        // 的 specJson 没填 color（DB frame_color 却有值：黑/银/粉白/金），导致 PC 站商品卡
+        // 颜色空白、而小程序有颜色。改为 DB frame_color 兜底 + specJson 优先覆盖，
+        // 与上方 material 的处理方式对齐。
+        String color = p.getFrameColor() != null ? p.getFrameColor() : "";
         String gender = "";
         String ageGroup = "";
         String prescription = "";
