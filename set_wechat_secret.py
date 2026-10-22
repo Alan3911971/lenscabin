@@ -11,8 +11,8 @@ def run(cmd, t=30):
     print('>>>',cmd); print(out.strip()[-900:]); print()
 
 # 1. 更新配置
-run("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e \"UPDATE lc_store_wechat_config SET mini_app_id='wx9f54c7127b829f57', mini_app_secret='f6ddb887d9f14cb3113d5225bcee60c8' WHERE store_id=1;\" 2>/dev/null")
+run("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e \"UPDATE lc_store_wechat_config SET mini_app_id='wx9f54c7127b829f57', mini_app_secret='f6ddb887d9f14cb3113d5225bcee60c8' WHERE store_id=1;\" 2>/dev/null")
 # 2. 确认
-run("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e \"SELECT store_id, mini_app_id, mini_app_secret FROM lc_store_wechat_config WHERE store_id=1;\" 2>/dev/null")
+run("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e \"SELECT store_id, mini_app_id, mini_app_secret FROM lc_store_wechat_config WHERE store_id=1;\" 2>/dev/null")
 ssh.close()
 print("OK")

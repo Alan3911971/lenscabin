@@ -17,7 +17,7 @@ def dbq(sql):
     with sftp.file("/tmp/recheck2.sql", "w") as f:
         f.write(sql)
     sftp.close()
-    i, o, e = cli.exec_command("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com < /tmp/recheck2.sql 2>&1", timeout=60)
+    i, o, e = cli.exec_command("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com < /tmp/recheck2.sql 2>&1", timeout=60)
     return o.read().decode("utf-8", "replace").strip()
 
 # ============ P0-1 充值 ============

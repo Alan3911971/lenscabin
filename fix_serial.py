@@ -3,7 +3,7 @@ import pymysql
 conn = pymysql.connect(
     host='localhost',
     user='lenscabin_com',
-    password='3jDKD2z5Y8j6yEcS',
+    password='${DB_PASSWORD:CHANGE_ME_SEE_SERVER}',
     database='lenscabin_com',
     charset='utf8mb4'
 )

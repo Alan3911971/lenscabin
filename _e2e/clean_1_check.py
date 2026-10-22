@@ -19,7 +19,7 @@ sftp = ssh.open_sftp()
 with sftp.file('/tmp/clean0c.sql', 'w') as f:
     f.write(sql)
 sftp.close()
-stdin, stdout, stderr = ssh.exec_command("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com < /tmp/clean0c.sql 2>&1", timeout=60)
+stdin, stdout, stderr = ssh.exec_command("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com < /tmp/clean0c.sql 2>&1", timeout=60)
 stdout.channel.recv_exit_status()
 out = stdout.read().decode('utf-8', 'replace')
 with open(r'D:\workspace-java\lenscabin-platform\_e2e\clean_check.txt', 'w', encoding='utf-8') as f:

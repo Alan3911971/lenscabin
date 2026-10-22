@@ -15,4 +15,4 @@ for i in $(seq 1 40); do
 done
 curl -s -o /dev/null -w "oidc: %{http_code} %{time_total}s\n" http://127.0.0.1:8095/.well-known/openid-configuration
 echo '--- auth_user table ---'
-mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e "SELECT id,username,nickname,status FROM auth_user;" 2>/dev/null
+mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e "SELECT id,username,nickname,status FROM auth_user;" 2>/dev/null

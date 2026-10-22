@@ -27,12 +27,12 @@ newid=$(curl -s -b "$CJ" -o /dev/null -w '%{redirect_url}' \
   http://127.0.0.1:8090/merchant/marketing/flash-sales/save)
 echo "redirect: $newid"
 # find the created id
-ID=$(mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -N -e \
+ID=$(mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -N -e \
   "SELECT id FROM lc_flash_sale WHERE product_name='删除测试临时活动' ORDER BY id DESC LIMIT 1" 2>/dev/null)
 echo "created id: $ID"
 echo "=== delete it ==="
 curl -s -b "$CJ" -o /dev/null -w 'delete POST: %{http_code}\n' \
   -X POST "http://127.0.0.1:8090/merchant/marketing/flash-sales/delete/$ID"
-LEFT=$(mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -N -e \
+LEFT=$(mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -N -e \
   "SELECT COUNT(*) FROM lc_flash_sale WHERE id=$ID" 2>/dev/null)
 echo "rows after delete: $LEFT"

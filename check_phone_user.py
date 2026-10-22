@@ -7,7 +7,7 @@ def run(cmd, wait=40):
     i,o,e = ssh.exec_command(cmd, timeout=wait)
     try: return o.read().decode('utf-8','replace').strip()
     except Exception as ex: return str(ex)
-SQL = "mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e "
+SQL = "mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e "
 q1 = "SELECT id, site_id, phone, mini_openid, openid, union_id, nickname, created_at FROM lc_user WHERE phone='13851918986' OR mini_openid IS NOT NULL ORDER BY id DESC LIMIT 20;"
 q2 = "SELECT id, site_id, user_id, consignee, phone, address, region, is_default, created_at FROM lc_address WHERE phone='13851918986' ORDER BY id DESC LIMIT 20;"
 print('== users with 13851918986 or mini_openid ==')

@@ -1,7 +1,7 @@
 import pymysql
 import uuid
 
-conn = pymysql.connect(host='localhost', user='lenscabin_com', password='3jDKD2z5Y8j6yEcS', db='lenscabin_com', charset='utf8mb4')
+conn = pymysql.connect(host='localhost', user='lenscabin_com', password='${DB_PASSWORD:CHANGE_ME_SEE_SERVER}', db='lenscabin_com', charset='utf8mb4')
 cursor = conn.cursor()
 
 platforms = ['抖音', '快手', '小红书', '哔哩哔哩', '头条号', '视频号']

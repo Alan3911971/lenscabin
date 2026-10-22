@@ -1,7 +1,7 @@
 #!/bin/bash
 # GEO 部署后端到端验证（2026-10-13）：建验证项目 -> 录 3 条问句 -> 真跑巡检 -> 核对落库与扣费
 set -e
-M="mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com"
+M="mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com"
 C='GEO202610VERIFY1'
 
 echo "=== 0. 清掉同名历史验证数据 ==="

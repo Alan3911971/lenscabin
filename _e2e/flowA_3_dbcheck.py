@@ -12,7 +12,7 @@ queries = [
     ("lc_payment_record", "SELECT id, order_no, total_fee, pay_status, channel FROM lc_payment_record WHERE order_no LIKE '%LC17910403212771001%';"),
 ]
 for name, q in queries:
-    i, o, e = ssh.exec_command("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e \"%s\" 2>/dev/null" % q, timeout=30)
+    i, o, e = ssh.exec_command("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e \"%s\" 2>/dev/null" % q, timeout=30)
     out = o.read().decode('utf-8', 'replace').strip()
     print("== %s ==" % name)
     print(out if out else "(无记录)")

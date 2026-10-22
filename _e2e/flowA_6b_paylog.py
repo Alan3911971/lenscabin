@@ -19,7 +19,7 @@ sftp = ssh.open_sftp()
 with sftp.file('/tmp/q7.sql', 'w') as f:
     f.write(sql + "\n")
 sftp.close()
-out, err = run("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com < /tmp/q7.sql 2>&1")
+out, err = run("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com < /tmp/q7.sql 2>&1")
 print("== payment_record ==")
 print(out)
 

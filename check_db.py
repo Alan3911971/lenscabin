@@ -10,10 +10,10 @@ def run(cmd, t=30):
     print('>>>',cmd); print(out.strip()[-1200:]); print()
 
 # 1. 查一个测试用户
-run("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e \"SELECT id, phone, openid FROM lc_user WHERE role='CUSTOMER' ORDER BY id DESC LIMIT 3;\" 2>/dev/null")
+run("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e \"SELECT id, phone, openid FROM lc_user WHERE role='CUSTOMER' ORDER BY id DESC LIMIT 3;\" 2>/dev/null")
 # 2. 查地址表
-run("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e \"SELECT id, site_id, user_id, consignee, phone FROM lc_address ORDER BY id DESC LIMIT 5;\" 2>/dev/null")
+run("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e \"SELECT id, site_id, user_id, consignee, phone FROM lc_address ORDER BY id DESC LIMIT 5;\" 2>/dev/null")
 # 3. 查微信小程序配置
-run("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e \"SELECT store_id, mini_app_id, mini_app_secret FROM lc_store_wechat_config WHERE store_id=1;\" 2>/dev/null")
+run("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e \"SELECT store_id, mini_app_id, mini_app_secret FROM lc_store_wechat_config WHERE store_id=1;\" 2>/dev/null")
 ssh.close()
 print("OK")

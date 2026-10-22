@@ -642,7 +642,7 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/lenscabin_com?useSSL=false&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: lenscabin_com
-    password: 3jDKD2z5Y8j6yEcS
+    password: ${DB_PASSWORD:CHANGE_ME_SEE_SERVER}
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:

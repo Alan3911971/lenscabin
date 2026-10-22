@@ -1,6 +1,6 @@
 import pymysql
 
-conn = pymysql.connect(host='localhost', user='lenscabin_com', password='3jDKD2z5Y8j6yEcS', db='lenscabin_com', charset='utf8mb4')
+conn = pymysql.connect(host='localhost', user='lenscabin_com', password='${DB_PASSWORD:CHANGE_ME_SEE_SERVER}', db='lenscabin_com', charset='utf8mb4')
 cursor = conn.cursor()
 
 cursor.execute("SELECT id, platform, status FROM lc_ai_publish_task WHERE title LIKE '%批量测试%'")

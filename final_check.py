@@ -36,7 +36,7 @@ def main():
     run("curl -s -m 5 http://localhost:8081/api/v1/health")
     run("curl -s -m 5 -o /dev/null -w 'admin:%{http_code}\\n' http://localhost:8089/admin/login")
     run("curl -s -m 5 -o /dev/null -w 'merchant:%{http_code}\\n' http://localhost:8090/merchant/login")
-    run("""mysql -ulenscabin_com -p'3jDKD2z5Y8j6yEcS' lenscabin_com -e "SHOW TABLES LIKE 'lc_frame%'; SELECT COUNT(*) AS frame_products FROM lc_merchant_product WHERE type='FRAME';" 2>&1 | grep -v Warning""")
+    run("""mysql -ulenscabin_com -p'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}' lenscabin_com -e "SHOW TABLES LIKE 'lc_frame%'; SELECT COUNT(*) AS frame_products FROM lc_merchant_product WHERE type='FRAME';" 2>&1 | grep -v Warning""")
     ssh.close()
     print("=== DONE ===")
 

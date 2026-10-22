@@ -1,5 +1,5 @@
 import pymysql
-conn = pymysql.connect(host='localhost', user='lenscabin_com', password='3jDKD2z5Y8j6yEcS', database='lenscabin_com')
+conn = pymysql.connect(host='localhost', user='lenscabin_com', password='${DB_PASSWORD:CHANGE_ME_SEE_SERVER}', database='lenscabin_com')
 cursor = conn.cursor()
 # 更新任务11的video_url为正确的HTTP地址
 sql = "UPDATE lc_ai_publish_task SET video_url = %s, status = 'PENDING' WHERE id = 11"

@@ -7,7 +7,7 @@ def run(cmd, wait=40):
     i,o,e = ssh.exec_command(cmd, timeout=wait)
     try: return o.read().decode('utf-8','replace').strip()
     except Exception as ex: return str(ex)
-SQL = "mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e "
+SQL = "mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e "
 q = "SELECT id, site_id, phone, mini_openid, openid, union_id, nickname, real_name, created_at FROM lc_user WHERE id IN (30,31,32,33,34,35) ORDER BY id;"
 print(run(SQL + '"' + q + '"'))
 q2 = "SELECT id, site_id, user_id, consignee, phone, address, is_default, created_at FROM lc_address ORDER BY id DESC LIMIT 10;"

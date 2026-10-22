@@ -17,7 +17,7 @@ def run(cmd, t=60):
     print(out.strip()[:3000])
     print()
 
-M = "mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e "
+M = "mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e "
 
 # 1. 双扣流水：近14天 各来源消耗量
 run(M + "\"SELECT store_id, source, COUNT(*) cnt, DATE(created_at) d FROM lc_quota_consumption WHERE created_at >= NOW() - INTERVAL 14 DAY GROUP BY store_id, source, DATE(created_at) ORDER BY d DESC, store_id LIMIT 25;\"")

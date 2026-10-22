@@ -2,7 +2,7 @@
 # GEO 写接口闭环测试（建→改→删，规矩51④自带清理）+ 巡检触发的边界校验
 CJ=/tmp/geo_test_cj.txt
 B=http://127.0.0.1:8090
-M="mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com"
+M="mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com"
 CODE="GEOTEST$(date +%H%M%S)"
 
 echo "===== 1. 创建项目 ====="

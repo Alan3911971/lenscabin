@@ -7,7 +7,7 @@ ssh.connect('121.229.160.2', port=5366, username='root',
             key_filename=r'C:\Users\Administrator\.ssh\lenscabin_5366_key', timeout=30)
 
 def run(sql, t=30):
-    cmd = 'mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e "' + sql + '" 2>/dev/null'
+    cmd = 'mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e "' + sql + '" 2>/dev/null'
     i, o, e = ssh.exec_command(cmd, timeout=t)
     return o.read().decode('utf-8', 'replace')
 

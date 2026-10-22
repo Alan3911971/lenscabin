@@ -8,6 +8,6 @@ ssh.connect('121.229.160.2', port=5366, username='root',
 def run(cmd, t=30):
     i, o, e = ssh.exec_command(cmd, timeout=t)
     print(o.read().decode('utf-8', 'replace').strip()[:2000]); print()
-run("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e \"SHOW COLUMNS FROM lc_user;\" 2>/dev/null")
-run("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e \"SELECT id, username, phone, password, role FROM lc_user WHERE id IN (14,15,16,43) OR phone IN ('13800000002','13800000003','13800000004','13900001111');\" 2>/dev/null")
+run("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e \"SHOW COLUMNS FROM lc_user;\" 2>/dev/null")
+run("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e \"SELECT id, username, phone, password, role FROM lc_user WHERE id IN (14,15,16,43) OR phone IN ('13800000002','13800000003','13800000004','13900001111');\" 2>/dev/null")
 ssh.close()

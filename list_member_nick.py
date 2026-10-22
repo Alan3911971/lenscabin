@@ -7,7 +7,7 @@ USER = "root"
 KEY = r"C:\Users\Administrator\.ssh\prod_deploy_key"
 DB = "lenscabin_com"
 DB_USER = "lenscabin_com"
-DB_PASS = "3jDKD2z5Y8j6yEcS"
+DB_PASS = "${DB_PASSWORD:CHANGE_ME_SEE_SERVER}"
 
 sql = "SELECT COUNT(*) AS cnt FROM lc_store_member;\nSELECT id, store_id, wechat_nickname, wechat_openid, user_id FROM lc_store_member WHERE wechat_nickname IS NOT NULL AND wechat_nickname <> '';\nSELECT id, real_name, nickname FROM lc_user WHERE real_name IS NOT NULL AND real_name <> '';\n"
 

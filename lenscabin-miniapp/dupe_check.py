@@ -2,7 +2,7 @@
 import pymysql, json
 
 conn = pymysql.connect(host='121.229.160.2', port=3306, user='lenscabin_com',
-                       password='3jDKD2z5Y8j6yEcS', database='lenscabin_com', charset='utf8mb4')
+                       password='${DB_PASSWORD:CHANGE_ME_SEE_SERVER}', database='lenscabin_com', charset='utf8mb4')
 cur = conn.cursor()
 cur.execute("SELECT COUNT(*) FROM lc_user")
 print('total users:', cur.fetchone()[0])

@@ -4,12 +4,19 @@ import android.annotation.SuppressLint;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.speech.RecognizerIntent;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
 
 /**
  * 店员端 App —— WebView 壳（2026-10-18 新建）
@@ -38,6 +45,9 @@ public class MainActivity extends Activity {
 
     private WebView web;
 
+    /** 语音识别请求码（系统语音 UI 回来时用它认领结果） */
+    private static final int REQ_VOICE = 1001;
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,6 +62,18 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
+
+        // =============================================================
+        // ★ 语音输入桥（2026-10-21）
+        //------------------------------------------------------------
+        // 为什么必须有它：WebView **不带** SpeechRecognition，页面上
+        // `window.SpeechRecognition / webkitSpeechRecognition` 在真机里恒为 undefined，
+        // 「按住说话」只能提示"设备不支持"——是个死按钮。
+        // 这里挂一个 JS 桥，让页面调系统语音识别（RecognizerIntent）：
+        // 系统弹识别界面 → 用户说话 → 结果通过 window.__onVoiceResult 回传网页。
+        // 好处：不申请麦克风权限、不依赖 Google 服务，只要有任意语音识别 App 就能用。
+        // =============================================================
+        web.addJavascriptInterface(new VoiceBridge(), "AndroidVoice");
 
         // =============================================================
         // ★ 缓存策略：不用 WebView 缓存（2026-10-19v1.0.3 根治）
@@ -178,6 +200,53 @@ public class MainActivity extends Activity {
                         + "background:#2563eb;color:#fff;border:0;border-radius:10px'>重试</button>"
                         + "</body></html>",
                 "text/html", "UTF-8", null);
+    }
+
+    /** 供网页调用的语音桥：页面执行 AndroidVoice.start() 即拉起系统语音识别 */
+    private class VoiceBridge {
+        @JavascriptInterface
+        public void start() {
+            runOnUiThread(MainActivity.this::startVoiceRecognition);
+        }
+    }
+
+    /** 拉起系统语音识别界面；没有任何识别服务时立刻回错误，让页面给出可操作的提示 */
+    private void startVoiceRecognition() {
+        Intent it = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        it.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        it.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
+        it.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-CN");
+        it.putExtra(RecognizerIntent.EXTRA_PROMPT, "请说话，例如：镜架要XX，手机号138…");
+        try {
+            startActivityForResult(it, REQ_VOICE);
+        } catch (ActivityNotFoundException e) {
+            callJsVoice("", "no_recognizer");
+        }
+    }
+
+    /** 把识别结果（或错误码）回传给网页 */
+    private void callJsVoice(String text, String err) {
+        if (web == null) return;
+        String js = "window.__onVoiceResult&&window.__onVoiceResult("
+                + JSONObject.quote(text == null ? "" : text) + "," + JSONObject.quote(err) + ")";
+        web.evaluateJavascript(js, null);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_VOICE) return;
+        if (resultCode != RESULT_OK || data == null) {
+            callJsVoice("", "cancelled");
+            return;
+        }
+        ArrayList<String> list = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (list == null || list.isEmpty() || list.get(0) == null || list.get(0).trim().isEmpty()) {
+            callJsVoice("", "no_match");
+            return;
+        }
+        callJsVoice(list.get(0).trim(), "");
     }
 
     @Override

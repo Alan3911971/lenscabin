@@ -6,7 +6,7 @@
 BACKUP_DIR="/opt/lenscabin/backups"
 DB_NAME="lenscabin_com"
 DB_USER="lenscabin_com"
-DB_PASS="3jDKD2z5Y8j6yEcS"
+DB_PASS="${DB_PASSWORD:CHANGE_ME_SEE_SERVER}"
 DATE=$(date +%Y%m%d_%H%M%S)
 KEEP_DAYS=7
 

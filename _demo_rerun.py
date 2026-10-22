@@ -22,7 +22,7 @@ KEYS = ['task_id', 'status', 'current_step', 'step1_status', 'step2_status', 'st
 
 
 def sql(q):
-    cmd = SSH + ['mysql -ulenscabin_com -p\'3jDKD2z5Y8j6yEcS\' lenscabin_com -B -N -e "%s" 2>/dev/null' % q]
+    cmd = SSH + ['mysql -ulenscabin_com -p\'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}\' lenscabin_com -B -N -e "%s" 2>/dev/null' % q]
     out = subprocess.run(cmd, capture_output=True, timeout=120)
     return out.stdout.decode('utf-8', 'ignore').strip()
 

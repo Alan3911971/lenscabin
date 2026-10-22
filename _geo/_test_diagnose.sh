@@ -34,14 +34,14 @@ if [ -n "$PID" ]; then
     -d "{\"projectId\":$PID,\"models\":[\"minimax\"],\"limit\":1}" $B/merchant/api/geo/inspect/run | head -c 300
   echo ""
   echo "  清理测试项目 id=$PID"
-  mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e "DELETE FROM lc_geo_project WHERE id=$PID;" 2>/dev/null
-  echo "  剩余项目: $(mysql -N -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e 'SELECT COUNT(*) FROM lc_geo_project WHERE brand_name="闸门测试项目";' 2>/dev/null)"
+  mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e "DELETE FROM lc_geo_project WHERE id=$PID;" 2>/dev/null
+  echo "  剩余项目: $(mysql -N -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e 'SELECT COUNT(*) FROM lc_geo_project WHERE brand_name="闸门测试项目";' 2>/dev/null)"
 fi
 
 echo ""
 echo "===== 5. 巡检批次状态（并发闸门前置检查）====="
-mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e "SELECT id,project_id,round_no,status,question_count FROM lc_geo_inspect_run WHERE project_id=5 ORDER BY id;" 2>/dev/null
+mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e "SELECT id,project_id,round_no,status,question_count FROM lc_geo_inspect_run WHERE project_id=5 ORDER BY id;" 2>/dev/null
 
 echo ""
 echo "===== 6. 余额（闸门依赖）====="
-mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com -e "SELECT store_id,balance,total_consumed,(total_recharged-total_consumed) should_be,(balance-(total_recharged-total_consumed)) diff FROM lc_store_quota_model WHERE store_id=1;" 2>/dev/null
+mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com -e "SELECT store_id,balance,total_consumed,(total_recharged-total_consumed) should_be,(balance-(total_recharged-total_consumed)) diff FROM lc_store_quota_model WHERE store_id=1;" 2>/dev/null

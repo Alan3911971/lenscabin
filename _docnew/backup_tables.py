@@ -17,11 +17,11 @@ out, err = run('mkdir -p /opt/lenscabin/backup && ls /opt/lenscabin/backup | tai
 print('backup dir:', out.strip(), err.strip())
 
 # 2. 备份 lc_merchant_product 全表
-out, err = run('mysqldump -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com lc_merchant_product > /opt/lenscabin/backup/lc_merchant_product_bak_20260925_audit.sql 2>/dev/null && wc -l /opt/lenscabin/backup/lc_merchant_product_bak_20260925_audit.sql')
+out, err = run('mysqldump -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com lc_merchant_product > /opt/lenscabin/backup/lc_merchant_product_bak_20260925_audit.sql 2>/dev/null && wc -l /opt/lenscabin/backup/lc_merchant_product_bak_20260925_audit.sql')
 print('backup merchant_product:', out.strip(), err.strip())
 
 # 3. 备份 lc_store_decoration 全表
-out, err = run('mysqldump -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com lc_store_decoration > /opt/lenscabin/backup/lc_store_decoration_bak_20260925_audit.sql 2>/dev/null && wc -l /opt/lenscabin/backup/lc_store_decoration_bak_20260925_audit.sql')
+out, err = run('mysqldump -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com lc_store_decoration > /opt/lenscabin/backup/lc_store_decoration_bak_20260925_audit.sql 2>/dev/null && wc -l /opt/lenscabin/backup/lc_store_decoration_bak_20260925_audit.sql')
 print('backup store_decoration:', out.strip(), err.strip())
 
 ssh.close()

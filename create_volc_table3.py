@@ -6,14 +6,14 @@ ssh.connect('121.229.160.2', port=5366, username='root', key_filename=r'C:\Users
 
 # 执行SQL
 print('执行建表SQL...')
-cmd = "mysql -ulenscabin_com -p'3jDKD2z5Y8j6yEcS' lenscabin_com < /tmp/migration_volc_account_001.sql"
+cmd = "mysql -ulenscabin_com -p'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}' lenscabin_com < /tmp/migration_volc_account_001.sql"
 stdin, stdout, stderr = ssh.exec_command(cmd)
 print(stdout.read().decode())
 print(stderr.read().decode())
 
 # 验证表是否创建成功
 print('验证表是否创建成功...')
-cmd = "mysql -ulenscabin_com -p'3jDKD2z5Y8j6yEcS' lenscabin_com -e \"SHOW TABLES LIKE 'lc_volc_account';\""
+cmd = "mysql -ulenscabin_com -p'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}' lenscabin_com -e \"SHOW TABLES LIKE 'lc_volc_account';\""
 stdin, stdout, stderr = ssh.exec_command(cmd)
 print(stdout.read().decode())
 print(stderr.read().decode())

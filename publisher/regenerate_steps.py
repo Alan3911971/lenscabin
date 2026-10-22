@@ -39,7 +39,7 @@ def clean(o):
 # 读取任务数据
 import subprocess
 def sql(q):
-    r = subprocess.run(["mysql", "-ulenscabin_com", "-p3jDKD2z5Y8j6yEcS", "lenscabin_com", "-N", "-B", "-e", q],
+    r = subprocess.run(["mysql", "-ulenscabin_com", "-p${DB_PASSWORD:CHANGE_ME_SEE_SERVER}", "lenscabin_com", "-N", "-B", "-e", q],
                        capture_output=True, text=True)
     return r.stdout.strip()
 
@@ -86,7 +86,7 @@ def esc(x):
 upd = (f"UPDATE lc_ai_content_pipeline SET "
        f"step3_output='{esc(s3)}', step4_output='{esc(s4)}', step5_output='{esc(s5)}' "
        f"WHERE task_id='CP7D38558E'")
-r = subprocess.run(["mysql", "-ulenscabin_com", "-p3jDKD2z5Y8j6yEcS", "lenscabin_com", "-e", upd],
+r = subprocess.run(["mysql", "-ulenscabin_com", "-p${DB_PASSWORD:CHANGE_ME_SEE_SERVER}", "lenscabin_com", "-e", upd],
                    capture_output=True, text=True)
 print("UPDATE exit:", r.returncode, r.stderr[:200])
 print("DONE")

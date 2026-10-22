@@ -7,7 +7,7 @@ USER = "root"
 KEY = r"C:\Users\Administrator\.ssh\prod_deploy_key"
 DB = "lenscabin_com"
 DB_USER = "lenscabin_com"
-DB_PASS = "3jDKD2z5Y8j6yEcS"
+DB_PASS = "${DB_PASSWORD:CHANGE_ME_SEE_SERVER}"
 
 sql = "SELECT id, store_id, wechat_nickname, wechat_openid, user_id, phone, name FROM lc_store_member ORDER BY id;\n"
 

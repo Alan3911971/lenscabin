@@ -12,13 +12,13 @@ print(stderr.read().decode())
 
 # 查看MySQL用户
 print('查看MySQL用户...')
-stdin, stdout, stderr = ssh.exec_command("mysql -uroot -p'3jDKD2z5Y8j6yEcS' -e \"SELECT user, host FROM mysql.user;\" 2>&1")
+stdin, stdout, stderr = ssh.exec_command("mysql -uroot -p'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}' -e \"SELECT user, host FROM mysql.user;\" 2>&1")
 print(stdout.read().decode())
 print(stderr.read().decode())
 
 # 尝试用lenscabin用户
 print('尝试用lenscabin用户...')
-stdin, stdout, stderr = ssh.exec_command("mysql -ulenscabin -p'3jDKD2z5Y8j6yEcS' lenscabin -e \"SELECT 1;\" 2>&1")
+stdin, stdout, stderr = ssh.exec_command("mysql -ulenscabin -p'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}' lenscabin -e \"SELECT 1;\" 2>&1")
 print(stdout.read().decode())
 print(stderr.read().decode())
 

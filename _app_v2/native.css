@@ -72,7 +72,9 @@ body .topbar{
    拆壳后若不补 width:100%，在 flex 列容器里会退化成内容宽，导致标题换行 */
 body .topbar{width:100%;min-width:0;flex:none;align-self:stretch}
 body .topbar h1{
-  font-size:var(--fs-5)!important;font-weight:600!important;color:var(--ink)!important;
+  /* v4（2026-10-21c）：标题与 .nav 页（todo/me）同规格 —— 大号加粗、紧字距 */
+  font-size:var(--fs-6)!important;font-weight:700!important;color:var(--ink)!important;
+  letter-spacing:-.02em;
   flex:1;min-width:0;margin:0!important;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
@@ -666,3 +668,57 @@ body .man .mbr-asset-bar{padding:9px 12px!important;border-radius:9px!important;
   background:var(--brand-08)!important;border:1px solid var(--brand)!important;
   color:var(--brand)!important;font-size:13px!important;font-weight:600!important}
 body .man .mbr-item .mi-asset{font-size:11.5px!important;color:var(--brand)!important;opacity:.9!important}
+
+/* =====================================================================
+ * v4 预览追加：老品牌绿 #059669 / teal #0f766e → v4 品牌蓝
+ * 页面内联 style 硬编码的绿，靠 attribute 覆盖不了，用高特异性选择器映射。
+ * 合并到生产时：v4 app.css + 本段 native.css 一起上。
+ * ===================================================================== */
+body [style*="#059669"]:not(.tag){background:var(--brand)!important;color:#fff!important}
+body [style*="#0f766e"]:not(.tag){background:var(--brand)!important;color:#fff!important}
+body [style*="#059669"][style*="background:transparent"],
+body [style*="#0f766e"][style*="transparent"]{background:transparent!important;color:var(--brand)!important}
+body button[style*="#059669"],body button[style*="#0f766e"]{background:var(--brand)!important;color:#fff!important;border-color:var(--brand)!important}
+body .btn[style*="#059669"],body .btn[style*="#0f766e"]{background:var(--brand)!important}
+
+/* v4 追加②：内联 <style> 里 class 级的绿 → 品牌蓝（processing/ship/refunds 等页） */
+body .pc .acts .b.pri,body .pc .acts .b.grn,
+body .badge.k,
+body .steps .s.done .d,
+body .steps .s.done::before,
+body .b.pri,body .b.grn{background:var(--brand)!important;color:#fff!important}
+body .bench{background:linear-gradient(140deg,var(--brand),var(--brand-d))!important}
+body .steps .s.done .d,body .steps .s.done::before{background:var(--brand)!important}
+/* 绿色系 tag 保留语义（如「已完成」），只把品牌性绿换掉 */
+body .tag[style*="#059669"]{background:var(--brand-l)!important;color:var(--brand-d)!important}
+
+/* =====================================================================
+ * 底部主导航 .appnav（2026-10-21c）
+ * 目标：登录后每个页面底部都常驻「开单 / 待办 / 发货 / 记录 / 我的」五个 tab。
+ * 为什么单开 .appnav 而不用 .tabbar：ship/refunds 的 .tabbar 是**任务动作条**
+ *（确认发货 / 确认退款），不能拿来当导航；导航单开一个 .appnav，动作条抬到它上方。
+ * ===================================================================== */
+body.has-appnav{padding-bottom:0}
+.appnav{
+  position:fixed;left:0;right:0;bottom:0;z-index:46;
+  height:calc(var(--tab-h) + var(--safe-b));padding-bottom:var(--safe-b);
+  display:flex;background:rgba(255,255,255,.94);
+  backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px);
+  border-top:1px solid var(--line);box-shadow:none;
+}
+.appnav .t{
+  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  font-size:var(--fs-1);color:var(--sub);cursor:pointer;position:relative;
+  min-height:var(--tap);border:0;background:transparent;font-family:inherit;padding:0;
+  -webkit-tap-highlight-color:transparent;
+}
+.appnav .t .ic{font-size:21px;line-height:1;display:flex;align-items:center;justify-content:center}
+.appnav .t .ic svg{display:block}
+.appnav .t.on{color:var(--brand);font-weight:600}
+
+/* 有主导航的页面：把页面自带的动作条抬到导航上方，正文留出足够的底部空白 */
+body.has-appnav .abar{bottom:calc(var(--tab-h) + var(--safe-b))!important}   /* order 的「历史/重置/确认开单」 */
+body.has-appnav .tabbar{bottom:calc(var(--tab-h) + var(--safe-b))!important} /* ship/refunds 的动作条 */
+body.has-appnav .scroll{padding-bottom:calc(var(--tab-h) + var(--safe-b) + 72px)!important}
+body.has-appnav .man{padding-bottom:calc(96px + var(--tab-h) + var(--safe-b))!important}
+body.page-chat.has-appnav .input-bar{margin-bottom:calc(var(--tab-h) + var(--safe-b))!important}

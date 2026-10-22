@@ -22,10 +22,10 @@ def main():
         return out
 
     print("=== 1. 生产 FRAME 商品 (商品表) ===")
-    run("""mysql -ulenscabin_com -p'3jDKD2z5Y8j6yEcS' lenscabin_com -e "SELECT id, factory_id, type, name, retail_price, market_price, supply_price, status, sort_order, is_recommend FROM lc_merchant_product WHERE type='FRAME' ORDER BY id;" 2>&1 | grep -v Warning""")
+    run("""mysql -ulenscabin_com -p'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}' lenscabin_com -e "SELECT id, factory_id, type, name, retail_price, market_price, supply_price, status, sort_order, is_recommend FROM lc_merchant_product WHERE type='FRAME' ORDER BY id;" 2>&1 | grep -v Warning""")
 
     print("=== 2. 生产全部商品数(按type) ===")
-    run("""mysql -ulenscabin_com -p'3jDKD2z5Y8j6yEcS' lenscabin_com -e "SELECT type, COUNT(*) c, MIN(id) min_id, MAX(id) max_id FROM lc_merchant_product GROUP BY type;" 2>&1 | grep -v Warning""")
+    run("""mysql -ulenscabin_com -p'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}' lenscabin_com -e "SELECT type, COUNT(*) c, MIN(id) min_id, MAX(id) max_id FROM lc_merchant_product GROUP BY type;" 2>&1 | grep -v Warning""")
 
     print("=== 3. 试戴推荐接口 (本地8081) ===")
     run("""curl -s -m 10 -X POST 'http://localhost:8081/api/v1/tryon/studio/analyze' -H 'Content-Type: application/json' -d '{"photoBase64":"iVBORw0KGgo="}' | head -c 2500; echo""")

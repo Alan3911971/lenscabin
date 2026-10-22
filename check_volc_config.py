@@ -5,7 +5,7 @@ conn = pymysql.connect(
     host='121.229.160.2',
     port=3306,
     user='lenscabin_com',
-    password='3jDKD2z5Y8j6yEcS',
+    password='${DB_PASSWORD:CHANGE_ME_SEE_SERVER}',
     database='lenscabin_com',
     charset='utf8mb4'
 )

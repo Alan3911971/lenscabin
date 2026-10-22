@@ -6,14 +6,14 @@ ssh.connect('121.229.160.2', port=5366, username='root', key_filename=r'C:\Users
 
 # 查询火山账号表
 print("=== 查询火山账号表 ===")
-cmd = "mysql -u lenscabin_com -p'3jDKD2z5Y8j6yEcS' lenscabin_com -e 'SELECT id, account_name, account_type, active, status, ark_model, vision_model, region, created_at FROM lc_volc_account;'"
+cmd = "mysql -u lenscabin_com -p'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}' lenscabin_com -e 'SELECT id, account_name, account_type, active, status, ark_model, vision_model, region, created_at FROM lc_volc_account;'"
 stdin, stdout, stderr = ssh.exec_command(cmd)
 print(stdout.read().decode())
 print(stderr.read().decode())
 
 # 查询SaasConfig表中的火山配置
 print("\n=== 查询SaasConfig表中的火山配置 ===")
-cmd = "mysql -u lenscabin_com -p'3jDKD2z5Y8j6yEcS' lenscabin_com -e \"SELECT config_key, LEFT(config_value, 100) as config_value FROM lc_saas_config WHERE config_key LIKE '%huoshan%' OR config_key LIKE '%volc%' OR config_key LIKE '%ark%';\""
+cmd = "mysql -u lenscabin_com -p'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}' lenscabin_com -e \"SELECT config_key, LEFT(config_value, 100) as config_value FROM lc_saas_config WHERE config_key LIKE '%huoshan%' OR config_key LIKE '%volc%' OR config_key LIKE '%ark%';\""
 stdin, stdout, stderr = ssh.exec_command(cmd)
 print(stdout.read().decode())
 print(stderr.read().decode())

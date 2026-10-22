@@ -21,7 +21,7 @@ sftp = ssh.open_sftp()
 with sftp.file('/tmp/q8.sql', 'w') as f:
     f.write(sql)
 sftp.close()
-out, err = run("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com < /tmp/q8.sql 2>&1")
+out, err = run("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com < /tmp/q8.sql 2>&1")
 print("== 订单/支付关联 ==")
 print(out)
 

@@ -68,8 +68,8 @@ def main():
     run("curl -s -m 5 -o /dev/null -w 'merchant:%{http_code}\\n' http://localhost:8090/merchant/login")
 
     print("=== 6. 备份 lc_frame 数据 + DROP 表 ===")
-    run("""mysql -ulenscabin_com -p'3jDKD2z5Y8j6yEcS' lenscabin_com -e "CREATE TABLE lc_frame_bak_%s AS SELECT * FROM lc_frame; DROP TABLE lc_frame;" 2>&1 | grep -v Warning""" % TS.replace("-", ""))
-    run("mysql -ulenscabin_com -p'3jDKD2z5Y8j6yEcS' lenscabin_com -e \"SHOW TABLES LIKE 'lc_frame%';\" 2>&1 | grep -v Warning")
+    run("""mysql -ulenscabin_com -p'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}' lenscabin_com -e "CREATE TABLE lc_frame_bak_%s AS SELECT * FROM lc_frame; DROP TABLE lc_frame;" 2>&1 | grep -v Warning""" % TS.replace("-", ""))
+    run("mysql -ulenscabin_com -p'${DB_PASSWORD:CHANGE_ME_SEE_SERVER}' lenscabin_com -e \"SHOW TABLES LIKE 'lc_frame%';\" 2>&1 | grep -v Warning")
 
     ssh.close()
     print("=== DONE ===")

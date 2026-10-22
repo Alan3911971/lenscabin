@@ -10,6 +10,6 @@ sftp = ssh.open_sftp()
 with sftp.file('/tmp/qd6.sql', 'w') as f:
     f.write(sql)
 sftp.close()
-i, o, e = ssh.exec_command("mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com < /tmp/qd6.sql 2>&1", timeout=25)
+i, o, e = ssh.exec_command("mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com < /tmp/qd6.sql 2>&1", timeout=25)
 print(o.read().decode('utf-8', 'replace'))
 ssh.close()

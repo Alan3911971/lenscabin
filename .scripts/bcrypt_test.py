@@ -9,7 +9,7 @@ except ImportError:
         print('NO_BCRYPT_MODULE')
         sys.exit(0)
 out = subprocess.run(
-    ["mysql", "-ulenscabin_com", "-p3jDKD2z5Y8j6yEcS", "lenscabin_com", "-N", "-e",
+    ["mysql", "-ulenscabin_com", "-p${DB_PASSWORD:CHANGE_ME_SEE_SERVER}", "lenscabin_com", "-N", "-e",
      "SELECT password FROM lc_user WHERE username='admin' AND role='FACTORY_ADMIN' LIMIT 1"],
     capture_output=True, text=True)
 h = out.stdout.strip()

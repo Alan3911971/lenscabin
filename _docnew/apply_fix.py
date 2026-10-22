@@ -61,7 +61,7 @@ remote = '/tmp/fix_audit_20260925.sql'
 sftp.put(sql_path, remote)
 sftp.close()
 
-i, o, e = ssh.exec_command('mysql -ulenscabin_com -p3jDKD2z5Y8j6yEcS lenscabin_com < ' + remote + ' 2>&1', timeout=60)
+i, o, e = ssh.exec_command('mysql -ulenscabin_com -p${DB_PASSWORD:CHANGE_ME_SEE_SERVER} lenscabin_com < ' + remote + ' 2>&1', timeout=60)
 out = o.read().decode('utf-8', 'replace')
 err = e.read().decode('utf-8', 'replace')
 print('EXEC stdout:', out.strip()[:500])

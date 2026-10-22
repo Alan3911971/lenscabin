@@ -8,7 +8,7 @@ RESULT = {}
 
 HOST = "121.229.160.2"; PORT = 5366; USER = "root"
 KEY = r"C:\Users\Administrator\.ssh\lenscabin_5366_key"
-DB_USER = "lenscabin_com"; DB_PASS = "3jDKD2z5Y8j6yEcS"; DB = "lenscabin_com"
+DB_USER = "lenscabin_com"; DB_PASS = "${DB_PASSWORD:CHANGE_ME_SEE_SERVER}"; DB = "lenscabin_com"
 TS = str(int(time.time() * 1000))[-13:]
 
 cli = paramiko.SSHClient()

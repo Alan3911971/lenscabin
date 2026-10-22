@@ -7,7 +7,7 @@ USER = "root"
 KEY = r"C:\Users\Administrator\.ssh\prod_deploy_key"
 DB = "lenscabin_com"
 DB_USER = "lenscabin_com"
-DB_PASS = "3jDKD2z5Y8j6yEcS"
+DB_PASS = "${DB_PASSWORD:CHANGE_ME_SEE_SERVER}"
 
 sql = "SELECT id, openid, wechat_nickname FROM lc_store_member WHERE wechat_nickname='头像闭环测试';\nSELECT id, nickname FROM lc_user WHERE nickname='头像闭环测试';\nSELECT id, nickname FROM lc_customer_profile WHERE nickname='头像闭环测试';\nSELECT id, nickname FROM lc_site_user WHERE nickname='头像闭环测试';\n"
 
