@@ -7,6 +7,14 @@ import com.lenscabin.ai.entity.AiSalesAgentOrderDraft;
 import com.lenscabin.ai.repository.AiSalesAgentOrderDraftRepository;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.entity.MerchantProduct;
+import com.lenscabin.common.repository.MerchantProductRepository;
+import com.lenscabin.common.entity.OrderItem;
+import com.lenscabin.common.repository.OrderItemRepository;
+import com.lenscabin.common.entity.Order;
+import com.lenscabin.common.repository.OrderRepository;
+import com.lenscabin.common.entity.Store;
+import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.merchant.service.GuideOrderPricingService;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.lenscabin.merchant.service.MerchantWechatPayService;
@@ -76,6 +84,18 @@ public class MerchantAppAiController {
      * App 是 token 登录，永远 401。现在确认即出码，App 拿 codeUrl 直接给顾客扫。</p>
      */
     private final MerchantWechatPayService wechatPayService;
+
+    /** 商品资料（2026-10-22 新增）：confirm 时按草稿名称匹配商家商品库，跟手动开单一样挂真实商品。
+     *  用字段注入（不动构造签名，避免影响既有测试装配）；只在本类商品匹配路径使用。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MerchantProductRepository productRepo;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private OrderItemRepository orderItemRepo;
+    /** 前台订单 lc_order：明细行 lc_order_item.order_id 指的是<b>它</b>的 id，不是 lc_spectacle_order.id。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private OrderRepository siteOrderRepo;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private StoreRepository storeRepo;
 
     /** 图片落地目录：与 mod-ai-agent 的 AiFileUploadController 共用 /opt/lenscabin/uploads/ai，
      *  这样 /merchant/ai-files/** 这条已放行的静态映射就能直接访问，Agent 也能按 URL 抓图。 */
@@ -348,8 +368,98 @@ public class MerchantAppAiController {
             BigDecimal declaredAmount = nvl(d.getTotalAmount());     // 导购告知的实收，权威值
             BigDecimal fee = nvl(d.getProcessingFee());              // 加工费（导购告知，可为 0）
 
-            // 原价合计：能拿到真实单价才算，拿不到（=0）就退化为"实收 - 加工费"，
-            // 保证 goodsTotal 不会出现 0 这种明显失真的值。
+            // ---- 商品资料匹配（2026-10-22：跟手动开单一样挂商品库）----
+            // 手动开单是店员在商品库搜索选商品（search-json → MerchantProduct），订单挂真实商品 ID
+            // 并写 lc_order_item 明细行；AI 开单此前只存自由文本 frame_name/lens_name。
+            // 现按草稿名称在本店商家商品库匹配（精确 > 唯一包含，都命不中就不猜）：
+            // 命中 → 填 frame_id/lens_id、名称用资料名；草稿价缺失（=0）时补资料零售价作明细价。
+            // 红线不变：实收仍是 declaredAmount，资料价只作明细展示/对账，绝不反过来改实收。
+            // 池按商品类型分开：镜架名只在「镜架类」里找、镜片名只在「镜片类」里找，避免 "1.60镜片"
+            // 误命中某个同名镜架。是否镜片由调用方显式传参决定，不靠商品名称猜。
+            // ★ 实测（生产 11 个 ACTIVE 商品）：10 个 type 是<b>空字符串</b>（不是 null）、只有 2 个写对了
+            //   LENS。若按 "TYPE_LENS.equals(getType())" 严格判断，空 type 全被归进镜架池，
+            //   于是「1.67防蓝光近视镜片」「渐进多焦点老花镜」「隐形眼镜护理液」都能在镜架位误命中。
+            //   规则改成三级：① type 明确=LENS → 镜片；② type 明确属于非镜片类型(FRAME/FINISHED/...) → 镜架；
+            //   ③ type 为空 → 用名称判定：含"镜片/隐形/护理液/美瞳/老花镜/近视镜…"→ 镜片，含"眼镜/太阳镜/
+            //      镜盒/镜腿…"→ 镜架，判不出 → 镜架（历史默认值就是 FRAME）。
+            //   实测边界（20 例）：「验光检查」「镜盒」「镜布」「太阳镜」「眼镜链」都正确归镜架，
+            //   「渐进多焦点老花镜」「1.67防蓝光近视镜片」正确归镜片。宁可判成镜架漏挂，也不跨池错挂。
+            java.util.function.Function<String, Boolean> nameLooksLens = nm -> {
+                if (nm == null) return false;
+                String s = nm.trim();
+                if (s.isEmpty()) return false;
+                if (s.contains("镜片") || s.contains("镜架")) {
+                    return s.contains("镜片") && !s.contains("镜架");
+                }
+                if (s.contains("隐形") || s.contains("护理液") || s.contains("美瞳")) return true;
+                // 先排除"明显不是镜片"的（验光检查/镜盒/太阳镜/镜腿…都含"镜"字，不能只看"镜"）
+                if (s.contains("眼镜") || s.contains("墨镜") || s.contains("太阳镜")
+                        || s.contains("镜框") || s.contains("镜盒") || s.contains("镜布")
+                        || s.contains("镜链") || s.contains("镜腿")) return false;
+                // 再白名单兜底：只有这些词才算镜片
+                return s.contains("老花镜") || s.contains("远视镜") || s.contains("近视镜")
+                        || s.contains("护目镜") || s.contains("夜视镜");
+            };
+            final boolean[] isLensSlot = {false};
+            java.util.function.BiFunction<String, Long, MerchantProduct> matchProduct = (name, fid) -> {
+                if (name == null || name.trim().isEmpty() || fid == null || productRepo == null) return null;
+                String kw = name.trim().toLowerCase();
+                List<MerchantProduct> pool = new java.util.ArrayList<>();
+                for (MerchantProduct p : productRepo.findByFactoryId(fid)) {
+                    if (p.getName() == null) continue;
+                    if (p.getStatus() != null && !"ACTIVE".equals(p.getStatus())) continue;
+                    if ("mall_only".equals(p.getGoodsScope())) continue;   // 与手动开单 search-json 同口径
+                    // 类型栅栏（三级判定，见上）
+                    String pt = p.getType() == null ? "" : p.getType().trim().toUpperCase();
+                    boolean pIsLens;
+                    if (MerchantProduct.TYPE_LENS.equals(pt)) {
+                        pIsLens = true;
+                    } else if (pt.isEmpty()) {
+                        pIsLens = nameLooksLens.apply(p.getName());
+                    } else {
+                        pIsLens = false;
+                    }
+                    if (isLensSlot[0] != pIsLens) continue;
+                    pool.add(p);
+                }
+                List<MerchantProduct> hits = new java.util.ArrayList<>();
+                for (MerchantProduct p : pool) {
+                    String pn = p.getName().trim().toLowerCase();
+                    if (pn.equals(kw) || pn.contains(kw) || kw.contains(pn)) hits.add(p);
+                }
+                // 精确相等优先；多于一个命中时不猜（宁缺勿错，店员可在后台看到未关联再手动处理）
+                for (MerchantProduct p : hits) {
+                    if (p.getName().trim().toLowerCase().equals(kw)) return p;
+                }
+                return hits.size() == 1 ? hits.get(0) : null;
+            };
+            Long factoryId = null;
+            if (storeRepo != null) {
+                try {
+                    Store st = storeRepo.findById(storeId).orElse(null);
+                    if (st != null) factoryId = st.getFactoryId();
+                } catch (Exception se) {
+                    log.warn("[AI开单] 查门店商家归属失败 storeId={}", storeId, se);
+                }
+            }
+            isLensSlot[0] = false;   // 镜架位：排斥镜片类商品
+            MerchantProduct fp = matchProduct.apply(d.getFrameName(), factoryId);
+            isLensSlot[0] = true;    // 镜片位：只认镜片类商品
+            MerchantProduct lp = matchProduct.apply(d.getLensName(), factoryId);
+            if (fp != null) {
+                d.setFrameId(fp.getId());
+                d.setFrameName(fp.getName());
+                if (d.getFramePrice() == null || d.getFramePrice().signum() <= 0) d.setFramePrice(fp.getRetailPrice());
+            }
+            if (lp != null) {
+                d.setLensId(lp.getId());
+                d.setLensName(lp.getName());
+                if (d.getLensPrice() == null || d.getLensPrice().signum() <= 0) d.setLensPrice(lp.getRetailPrice());
+            }
+            r.put("frameMatched", fp != null);
+            r.put("lensMatched", lp != null);
+            // 原价合计：能拿到真实单价才算（商品匹配后可能是资料零售价），
+            // 拿不到（=0）就退化为"实收 - 加工费"，保证 goodsTotal 不会出现 0 这种明显失真的值。
             BigDecimal goodsTotal = BigDecimal.ZERO;
             if (d.getFramePrice() != null && d.getFramePrice().compareTo(BigDecimal.ZERO) > 0) {
                 goodsTotal = goodsTotal.add(d.getFramePrice());
@@ -385,8 +495,13 @@ public class MerchantAppAiController {
             o.setConsumerPhone(d.getCustomerPhone());
             o.setFrameName(d.getFrameName());
             o.setFrameId(d.getFrameId());
+            // 商品单价（原价口径）：仅供明细行展示与对账，绝不参与实收计算。
+            // 手动开单 createGuideOrder 同样是「明细价 = 原价、实收 = 折后+加工费」，
+            // 二者本就不相等（差额即 o.discountAmount），此处与之一致。
+            o.setFramePrice(nvl(d.getFramePrice()));
             o.setLensName(d.getLensName());
             o.setLensId(d.getLensId());
+            o.setLensPrice(nvl(d.getLensPrice()));
             o.setProcessingFee(fee);
             // 实收 = 导购告知的金额，原样落库，不经任何折扣/算法改写
             o.setActualPayAmount(declaredAmount);
@@ -413,6 +528,83 @@ public class MerchantAppAiController {
             o.setRightPd(dec(rx.get("rightPd")));
 
             orderRepo.save(o);
+
+            // ---- 同步前台订单 lc_order + 商品明细行 lc_order_item（跟手动开单 syncSiteOrder 一模一样）----
+            // ★ 为什么必须双写：lc_order_item.order_id 指的是<b>前台订单 lc_order.id</b>，
+            //   不是 lc_spectacle_order.id。两表各有独立自增序列，id 数值经常"看起来对得上"
+            //   （生产 68 行明细：62 命中 lc_order、58 也巧合命中 lc_spectacle_order）——
+            //   按错表挂会张冠李戴，越往后偏差越大。
+            //   手动开单 createGuideOrder 一直是「先建同号 lc_order，再用其 id 挂明细」，
+            //   AI 开单此前只写 lc_spectacle_order，前台/明细全缺，本轮补齐到同构。
+            //   失败只记 warn 不阻断：钱的主链路（SpectacleOrder）已经落库，收款码照常出。
+            Long siteOrderId = null;
+            if (siteOrderRepo != null) {
+                try {
+                    Order so = new Order();
+                    so.setOrderNo(o.getOrderNo());                  // 与配镜单同号，便于对账/回查
+                    so.setSiteId(storeId);
+                    so.setUserId(0L);
+                    so.setPhone(o.getConsumerPhone());
+                    so.setReceiverName(o.getConsumerName());
+                    so.setShippingAddress(o.getShippingAddress());
+                    so.setTotalAmount(nvl(o.getTotalAmount()));
+                    so.setDiscountAmount(nvl(o.getDiscountAmount()));
+                    so.setStatus("PENDING");
+                    so.setFulfillmentType("offline");
+                    so.setProcessingStatus(o.getProcessingStatus() != null ? o.getProcessingStatus() : "PENDING");
+                    so.setPayTime(o.getPayTime());
+                    so.setCreatedAt(java.time.LocalDateTime.now());
+                    so.setUpdatedAt(java.time.LocalDateTime.now());
+                    // 处方：与 syncSiteOrder 同口径，只做 toString，空值不填
+                    if (o.getRightSph() != null) so.setRSph(o.getRightSph().toString());
+                    if (o.getRightCyl() != null) so.setRCyl(o.getRightCyl().toString());
+                    if (o.getRightAxis() != null) so.setRAxis(o.getRightAxis().toString());
+                    if (o.getLeftSph() != null) so.setLSph(o.getLeftSph().toString());
+                    if (o.getLeftCyl() != null) so.setLCyl(o.getLeftCyl().toString());
+                    if (o.getLeftAxis() != null) so.setLAxis(o.getLeftAxis().toString());
+                    if (o.getLeftPd() != null) so.setPd(o.getLeftPd().toString());
+                    siteOrderId = siteOrderRepo.save(so).getId();
+                } catch (Exception se) {
+                    log.warn("[AI开单] 同步前台订单失败（不影响开单）orderNo={}", o.getOrderNo(), se);
+                }
+            }
+            r.put("orderNo", o.getOrderNo());
+            r.put("siteOrderId", siteOrderId);
+
+            // 明细行：挂 lc_order.id（不是配镜单 id）；匹配不到商品也照写，ID 留空、名称兜底，
+            // 保证 AI 单与手动单在明细结构上完全一致（后台详情/对账能看到商品构成）。
+            if (orderItemRepo != null && siteOrderId != null) {
+                try {
+                    if (o.getFrameName() != null && !o.getFrameName().trim().isEmpty()) {
+                        OrderItem fi = new OrderItem();
+                        fi.setOrderId(siteOrderId);
+                        fi.setItemType("FRAME");
+                        fi.setFrameId(o.getFrameId());
+                        fi.setFrameName(o.getFrameName());
+                        fi.setFrameImage(fp != null ? fp.getMainImage() : null);
+                        fi.setQuantity(1);
+                        BigDecimal fpp = nvl(o.getFramePrice());
+                        fi.setPrice(fpp);
+                        fi.setSubtotal(fpp);
+                        orderItemRepo.save(fi);
+                    }
+                    if (o.getLensName() != null && !o.getLensName().trim().isEmpty()) {
+                        OrderItem li = new OrderItem();
+                        li.setOrderId(siteOrderId);
+                        li.setItemType("LENS");
+                        li.setLensId(o.getLensId());
+                        li.setLensName(o.getLensName());
+                        li.setQuantity(1);
+                        BigDecimal lpp = nvl(o.getLensPrice());
+                        li.setPrice(lpp);
+                        li.setSubtotal(lpp);
+                        orderItemRepo.save(li);
+                    }
+                } catch (Exception ie) {
+                    // 明细行写失败不影响开单主流程（钱的事宁慢勿错，明细只是展示/对账）
+                    log.warn("[AI开单] 订单#{} 商品明细行写入失败（不影响开单）", o.getId(), ie);
+                }
+            }
 
             // 草稿标记为已确认
             d.setDraftStatus("CONFIRMED");
