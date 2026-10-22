@@ -381,7 +381,12 @@ public class MerchantAppReadController {
             List<Map<String, Object>> lenses = new ArrayList<>();
             String kw = keyword == null ? null : keyword.trim().toLowerCase();
             for (MerchantProduct p : all) {
-                boolean isFrame = "FRAME".equals(p.getType()) || "镜框".equals(p.getProductCategory());
+                // 镜架/镜片分组：三级判定（与 MerchantAppAiController.isLensProduct 同口径）。
+                // 原写法 "FRAME".equals(type) || "镜框".equals(productCategory) 有死条件：
+                // 生产 10/11 商品 type=''，而 product_category 存英文码 FRAME/LENS/FINISHED/CARE，
+                // "镜框".equals("FRAME") 恒为 false → 镜架全被归进 lenses，
+                // 而前端 order.html 用分组派生 isFrame → 提交 itemType，镜架会被写成 LENS（见踩坑 2026-10-22-27）。
+                boolean isFrame = !isLensProduct(p);
                 if (kw != null && !kw.isEmpty()) {
                     String hay = (p.getName() == null ? "" : p.getName())
                             + " " + (p.getBarcode() == null ? "" : p.getBarcode())
@@ -1245,6 +1250,40 @@ public class MerchantAppReadController {
         if (staffId == null) return null;
         StoreStaff s = staffRepo.findById(staffId).orElse(null);
         return s == null ? null : s.getRealName();
+    }
+
+    /**
+     * 是否镜片（三级判定，与 MerchantAppAiController.isLensProduct 同口径）：
+     * ① type 明确 LENS → 镜片；② type 明确非空且非 LENS → 镜架；
+     * ③ type 为空（生产 11 个 ACTIVE 商品有 10 个如此）→ 名称兜底优先，再用 product_category 英文码兜底。
+     * 为什么名称优先于 product_category：名称是强语义（「老花镜」「护理液」「镜片」），
+     * 而 product_category 是机器码（FRAME/LENS/FINISHED/CARE），两者冲突时以人写的中文名为准。
+     */
+    private boolean isLensProduct(MerchantProduct p) {
+        if (p == null) return false;
+        String t = p.getType() == null ? "" : p.getType().trim().toUpperCase();
+        if ("LENS".equals(t)) return true;
+        if (!t.isEmpty()) return false;
+        if (nameLooksLens(p.getName())) return true;
+        String pc = p.getProductCategory() == null ? "" : p.getProductCategory().trim().toUpperCase();
+        return "LENS".equals(pc);
+    }
+
+    /**
+     * 名称兜底判镜片：先排除表再白名单（顺序不能反）。
+     * 中文名里「验光检查/镜盒/太阳镜/镜腿」都含「镜」字，用 contains("镜") 会全判错。
+     */
+    private boolean nameLooksLens(String nm) {
+        if (nm == null) return false;
+        String s = nm.trim();
+        if (s.isEmpty()) return false;
+        if (s.contains("镜片") || s.contains("镜架")) return s.contains("镜片") && !s.contains("镜架");
+        if (s.contains("隐形") || s.contains("护理液") || s.contains("美瞳")) return true;
+        if (s.contains("眼镜") || s.contains("墨镜") || s.contains("太阳镜")
+                || s.contains("镜框") || s.contains("镜盒") || s.contains("镜布")
+                || s.contains("镜链") || s.contains("镜腿")) return false;
+        return s.contains("老花镜") || s.contains("远视镜") || s.contains("近视镜")
+                || s.contains("护目镜") || s.contains("夜视镜");
     }
 
     private String clientIp(jakarta.servlet.http.HttpServletRequest request) {

@@ -1,6 +1,6 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-10-22T21:24:38+08:00",
+ "updated_at": "2026-10-22T21:28:06+08:00",
  "hermes_wake": true,
  "notes": [
   "[2026-10-22T21:24] 店员端 App 完整测试完成（104 条断言全通过）+ 发现 1 个 P1 存量缺陷（/app/products 镜架归组错，需授权修复编译）。任务 LC-APPTEST-1022 done、LC-APPPROD-GROUP-1022 todo。",
@@ -798,8 +798,8 @@
   },
   {
    "id": "LC-APPPROD-GROUP-1022",
-   "title": "【P1 待授权修复】/app/products 镜架被归进镜片组 → 手动开单 item_type 写错",
-   "status": "todo",
+   "title": "【P1 已修待部署】/app/products 镜架被归进镜片组 → 手动开单 item_type 写错",
+   "status": "in_progress",
    "owner": "WorkBuddy",
    "notes": [
     "位置：mod-merchant MerchantAppReadController.java:384 —— boolean isFrame = \"FRAME\".equals(p.getType()) || \"镜框\".equals(p.getProductCategory());",
@@ -809,7 +809,12 @@
     "后果链路：order.html:570-571 分组派生 isFrame → :581 data-fr → :602 读回 → :618 itemType = isFrame?'FRAME':'LENS' 提交落 lc_order_item.item_type → 镜架被记成镜片（frame 槽空/lens 槽有值），后台加工单分栏与加工参数连带错",
     "存量缺陷：提交 b7ce813（2026-10-18）引入，非本轮引入；全局仅此一处同类判断",
     "建议修法（与 AI 开单 isLensProduct 对称的三级判定）：type 明确 LENS→镜片 / type 明确非空非 LENS→镜架 / type 空→productCategory 英文码（LENS→镜片，FRAME|FINISHED→镜架，CARE→按现有业务归镜架侧或单列）/ 再空→名称兜底（先排除表再白名单，复用 isLensProduct 的排除词表）",
-    "状态：本会话遵守「不得编译部署除非用户明确授权」，未改代码未编译。用户授权后：改 1 处判断 + mvn -pl mod-merchant -am package + class 清单比对 + 上传 + 重启 + 回归 T3 的 TC24 与 TC15 + 人工选 id=1 开单验 item_type"
+    "状态：本会话遵守「不得编译部署除非用户明确授权」，未改代码未编译。用户授权后：改 1 处判断 + mvn -pl mod-merchant -am package + class 清单比对 + 上传 + 重启 + 回归 T3 的 TC24 与 TC15 + 人工选 id=1 开单验 item_type",
+    "★ 2026-10-22 21:50 修复代码已落盘（未编译未部署，遵守「不得编译部署除非授权」）：MerchantAppReadController.java:384 改为 boolean isFrame = !isLensProduct(p)，并新增 isLensProduct()/nameLooksLens() 两个 private 方法（三级判定：type 明确 → 名称兜底优先 → product_category 英文码兜底，与 MerchantAppAiController.isLensProduct 同口径）",
+    "静态验证：花括号 119/119 平衡、clientIp 方法完整、9 个真实商品离线跑判定 → frames 由 [2] 变 [1,2,9,14]（3 个镜架修复），id=10 老花镜/id=13 护理液分组保持不变（无附带行为变化），3/6/12 镜片仍在 lenses",
+    "后续核查发现第二处同源死条件 MerchantAppReadController.java:503（建档 setType 反推），但 App 不传 productCategory 故不触发，本轮未改；type 空串的原始写入来源未溯源，属建档链路专项",
+    "待办（授权后执行）：mvn -Pprod -DskipTests -pl mod-merchant -am package → class 清单比对（基线 231）→ 上传 → deploy_merchant.sh → 回归 _app_test_t3.py 的 TC24/TC15 → 人工选 id=1 黑金开单验 lc_order_item.item_type=FRAME",
+    "风险提示：该改动已提交 git 但未编译验证；其他会话若编译部署 mod-merchant 会一并带上此改动，部署前需按上面步骤验证"
    ]
   }
  ]
