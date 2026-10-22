@@ -45,6 +45,10 @@ public class HuoshanTryonService {
     private static final String REQ_KEY = "seededit_v3.0";
     private static final String ARK_API_URL = "https://ark.cn-beijing.volces.com/api/v3/images/generations";
 
+    // 智云（TokenHub 聚合）图像生成配置：OpenAI Images 兼容，模型 Doubao-seedream-4.5
+    private static final String ZY_API_URL = "https://aigw.telecomjs.com/v1/images/generations";
+    private static final String ZY_MODEL = "Doubao-seedream-4.5";
+
     // 正向提示词（固定文案）
     private static final String POSITIVE_PROMPT_PREFIX =
         "以我上传的人像照片为底图，保持人物脸型、发型、衣服、背景和原始光影不变；" +
@@ -58,6 +62,10 @@ public class HuoshanTryonService {
     private String serviceName = "cv";
     private String arkApiKey = "";
     private String arkModel = "doubao-seedream-3-0-t2i-250415";
+
+    // 智云聚合图像模式（默认供应商切换为 model_seller 时注入）
+    private String zyApiKey = "";
+    private String zyModel = ZY_MODEL;
 
     // 轮询配置
     private static final int POLL_INTERVAL_MS = 2000;
@@ -224,6 +232,23 @@ public class HuoshanTryonService {
     /**
      * 配置火山方舟 Ark Bearer Token 模式（优先于 CV AK/SK）
      */
+    /**
+     * 配置智云（TokenHub 聚合）图像模式（优先于火山 Ark/CV 模式）
+     * @param apiKey 智云豆包（Doubao-seedream-4.5）密钥；传空则清除智云配置（切回火山）
+     * @param model 智云图像模型 ID（默认 Doubao-seedream-4.5）
+     */
+    public void configureZy(String apiKey, String model) {
+        if (apiKey != null && !apiKey.isBlank()) {
+            this.zyApiKey = apiKey;
+            this.zyModel = (model != null && !model.isBlank()) ? model : ZY_MODEL;
+            log.info("HuoshanTryonService ZY(智云聚合) mode configured (model={}, keyLength={})", this.zyModel, apiKey.length());
+        } else {
+            this.zyApiKey = "";
+            this.zyModel = ZY_MODEL;
+            log.info("HuoshanTryonService ZY(智云聚合) mode cleared (switch back to Volc)");
+        }
+    }
+
     public void configureArk(String arkKey, String model) {
         // 只有当 arkKey 不为空时才更新，避免被空值重置
         if (arkKey != null && !arkKey.isBlank()) {
@@ -247,6 +272,7 @@ public class HuoshanTryonService {
     }
 
     public boolean isConfigured() {
+        if (zyApiKey != null && !zyApiKey.isBlank()) return true;
         if (arkApiKey != null && !arkApiKey.isBlank()) return true;
         return accessKey != null && !accessKey.isBlank() && secretKey != null && !secretKey.isBlank();
     }
@@ -321,6 +347,12 @@ public class HuoshanTryonService {
                 log.error("Huoshan tryOn aborted: API keys still not configured after reload");
                 return new HuoshanResult(false, null, null, "AI试戴服务未配置，请联系管理员");
             }
+        }
+
+        // 智云聚合模式优先（geo.provider.active=model_seller 时由 VolcAccountService 注入）
+        if (zyApiKey != null && !zyApiKey.isBlank()) {
+            return tryOnZyWithRetry(userPhotoBase64, frameImageUrl, frameImageBase64,
+                    frameName, frameColor, frameMaterial, storeId, 0);
         }
 
         // 2. 检查当前账号余额并自动切换（如果余额不足）
@@ -424,6 +456,107 @@ public class HuoshanTryonService {
         }
 
         return result;
+    }
+
+    /**
+     * 智云聚合模式试戴（带余额不足重试）：POST https://aigw.telecomjs.com/v1/images/generations
+     * OpenAI Images 兼容：model / prompt / image(数组，图生图) / size / response_format=url
+     * 注意：智云网关自动注入 watermark=false，无需也不应传 watermark/image_weight（非 OpenAI Images 参数）
+     */
+    private HuoshanResult tryOnZyWithRetry(String userPhotoBase64, String frameImageUrl,
+                                            String frameImageBase64, String frameName,
+                                            String frameColor, String frameMaterial,
+                                            Long storeId, int retryCount) {
+        HuoshanResult result = tryOnZy(userPhotoBase64, frameImageUrl, frameImageBase64,
+                frameName, frameColor, frameMaterial, storeId);
+        // 智云余额不足/额度不足错误：记录明确文案（智云为总账号统一额度，不切火山账号）
+        if (!result.isSuccess() && retryCount < 1 && isBalanceInsufficientError(result.getError())) {
+            log.warn("智云模式余额不足，不再重试（智云为总账号统一额度，请充值后重试）: {}", result.getError());
+            return new HuoshanResult(false, null, null, "AI试戴余额不足（智云），请联系管理员充值");
+        }
+        return result;
+    }
+
+    private HuoshanResult tryOnZy(String userPhotoBase64, String frameImageUrl, String frameImageBase64,
+                                  String frameName, String frameColor, String frameMaterial, Long storeId) {
+        try {
+            // 镜框图：优先 base64，其次 URL 转 base64（保证网关收到图片数据）
+            String frameField = null;
+            if (frameImageBase64 != null && !frameImageBase64.isBlank()) {
+                frameField = frameImageBase64;
+                if (!frameField.startsWith("data:")) {
+                    frameField = "data:image/png;base64," + frameField;
+                }
+            } else if (frameImageUrl != null && !frameImageUrl.isBlank()) {
+                String b64 = urlToBase64(frameImageUrl);
+                frameField = b64 != null ? b64 : frameImageUrl;
+            }
+            String prompt;
+            if (frameField != null) {
+                prompt = "图1是人物自拍，图2是眼镜产品图。" +
+                    "核心规则：眼镜的镜框形状、颜色、材质、镜框粗细、镜片颜色、镜片透明度必须与图2完全一致，逐像素复制图2中的镜框和镜片，" +
+                    "禁止创造新的眼镜形状，禁止简化，禁止变形，禁止重新设计，禁止替换为其他款式，禁止改变镜片颜色。" +
+                    "将图2中的眼镜精确佩戴到图1人物脸上：镜框对齐眼眶，鼻托落在鼻梁，透视角度与脸型匹配。" +
+                    "保持人物五官、脸型、发型、衣服、背景、光线不变。镜片颜色和透明度与图2完全一致：墨镜保留深色镜片，普通眼镜保留透明镜片。" +
+                    "眼镜整体贴合面部，有真实阴影和光影融合。原生照片质感，看不出合成痕迹。";
+            } else {
+                prompt = buildPrompt(frameName, frameColor, frameMaterial);
+            }
+            String photoField = userPhotoBase64;
+            if (!photoField.startsWith("data:")) {
+                photoField = "data:image/jpeg;base64," + photoField;
+            }
+            var root = JSON.createObjectNode();
+            root.put("model", zyModel);
+            root.put("prompt", prompt);
+            if (frameField != null) {
+                var imgs = JSON.createArrayNode();
+                imgs.add(photoField);
+                imgs.add(frameField);
+                root.set("image", imgs);
+            } else {
+                root.put("image", photoField);
+            }
+            root.put("size", "2048x2048");
+            root.put("response_format", "url");
+            String body = JSON.writeValueAsString(root);
+
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(ZY_API_URL))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + zyApiKey)
+                    .timeout(Duration.ofSeconds(120))
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build();
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() != 200) {
+                String errMsg = extractErrorMessage(resp.body(), resp.statusCode());
+                log.warn("ZY tryon failed HTTP {}: {}", resp.statusCode(), errMsg);
+                return new HuoshanResult(false, null, null, errMsg);
+            }
+            JsonNode respRoot = JSON.readTree(resp.body());
+            JsonNode data = respRoot.get("data");
+            if (data != null && data.isArray() && data.size() > 0) {
+                String img = data.get(0).path("url").asText();
+                if (img == null || img.isEmpty()) {
+                    img = data.get(0).path("b64_json").asText();
+                    if (img != null && !img.isEmpty()) img = "data:image/png;base64," + img;
+                }
+                if (img != null && !img.isEmpty()) {
+                    String localImgUrl = downloadAndSaveImage(img);
+                    if (storeId != null) deductStoreQuota(storeId);
+                    String rid = respRoot.path("id").asText("zy-" + System.currentTimeMillis());
+                    log.info("ZY tryon success for store {} (image len={}, localUrl={})", storeId, localImgUrl.length(), localImgUrl);
+                    return new HuoshanResult(true, localImgUrl, rid, null);
+                }
+            }
+            String errMsg = respRoot.path("error").path("message").asText(resp.body());
+            log.warn("ZY tryon: no image in response: {}", errMsg.length() > 300 ? errMsg.substring(0, 300) : errMsg);
+            return new HuoshanResult(false, null, null, "生成完成但未返回图片");
+        } catch (Exception e) {
+            log.error("ZY tryon failed", e);
+            return new HuoshanResult(false, null, null, "试戴服务异常，请稍后重试");
+        }
     }
 
     /**

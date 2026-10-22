@@ -112,7 +112,7 @@ public class VideoGenerationService {
      * @param imageUrls 产品图URL列表（图生视频视觉参考，可空=文生视频）
      * @param duration 时长秒数（默认10）
      * @param ratio 画面比例（默认9:16竖屏，短视频平台）
-     * @return 方舟任务ID
+     * @return 任务ID（智云 output.task_id / 方舟顶层 id 均已兼容）
      */
     public String submitGeneration(String prompt, List<String> imageUrls, int duration, String ratio) {
         String apiUrl = getApiUrl();
@@ -127,24 +127,24 @@ public class VideoGenerationService {
             Map<String, Object> body = new HashMap<>();
             body.put("model", model);
 
-            // content：文本提示词（+ 可选图片）
+            // content：文本提示词 + 可选图片（智云/方舟新版 content 混合数组，type=text / image_url）
             List<Map<String, Object>> content = new ArrayList<>();
             content.add(Map.of("type", "text", "text", prompt));
-            body.put("content", content);
 
-            // 图生视频：产品图作为视觉参考
+            // 图生视频：产品图作为视觉参考（content[].image_url，智云与方舟通用）
             if (imageUrls != null && !imageUrls.isEmpty()) {
-                List<String> validImages = new ArrayList<>();
+                List<Map<String, Object>> imgs = new ArrayList<>();
                 for (String u : imageUrls) {
                     String trimmed = u.trim();
                     if (!trimmed.isEmpty() && trimmed.startsWith("http")) {
-                        validImages.add(trimmed);
+                        imgs.add(Map.of("type", "image_url", "image_url", Map.of("url", trimmed)));
                     }
                 }
-                if (!validImages.isEmpty()) {
-                    body.put("image_urls", validImages);
+                if (!imgs.isEmpty()) {
+                    content.addAll(imgs);
                 }
             }
+            body.put("content", content);
 
             // 时长（整数秒）、比例、音频、水印
             body.put("duration", duration);
@@ -171,8 +171,12 @@ public class VideoGenerationService {
             }
 
             JsonNode json = JSON.readTree(response.body());
-            String taskId = json.path("id").asText(null);
-            if (taskId == null || taskId.isEmpty()) {
+            // 智云返回 output.task_id；方舟返回顶层 id
+            String taskId = json.path("output").path("task_id").asText("");
+            if (taskId.isEmpty()) {
+                taskId = json.path("id").asText("");
+            }
+            if (taskId.isEmpty()) {
                 log.error("视频生成任务提交响应无taskId: {}", response.body());
                 throw new RuntimeException("视频生成任务提交响应无taskId");
             }
@@ -214,7 +218,11 @@ public class VideoGenerationService {
             }
 
             JsonNode json = JSON.readTree(response.body());
-            String status = json.path("status").asText("unknown");
+            // 智云返回 output.task_status；方舟返回顶层 status
+            String status = json.path("output").path("task_status").asText("");
+            if (status.isEmpty()) {
+                status = json.path("status").asText("unknown");
+            }
             switch (status) {
                 case "succeeded":
                 case "success":

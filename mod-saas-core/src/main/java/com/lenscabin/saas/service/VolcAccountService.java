@@ -2,6 +2,10 @@ package com.lenscabin.saas.service;
 
 import com.lenscabin.common.entity.VolcAccount;
 import com.lenscabin.common.repository.VolcAccountRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lenscabin.common.entity.SaasConfig;
+import com.lenscabin.common.repository.SaasConfigRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -17,22 +21,30 @@ import java.util.Optional;
 /**
  * 火山引擎多账号管理服务
  * 支持多账号配置、切换和动态调用
+ *
+ * 智云聚合桥接：当 SaaS 配置 geo.provider.active = model_seller 时，
+ * 从 geo.provider.list 读取智云豆包图像模型（Doubao-seedream-4.5）密钥，
+ * 注入 HuoshanTryonService 智云模式（优先于火山 Ark/CV）；切回火山时清除智云配置。
  */
 @Service
 public class VolcAccountService {
 
     private static final Logger log = LoggerFactory.getLogger(VolcAccountService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final VolcAccountRepository accountRepository;
     private final HuoshanTryonService huoshanTryonService;
     private final FaceAnalyzerService faceAnalyzerService;
+    private final SaasConfigRepository saasConfigRepository;
 
     public VolcAccountService(VolcAccountRepository accountRepository,
                               HuoshanTryonService huoshanTryonService,
-                              FaceAnalyzerService faceAnalyzerService) {
+                              FaceAnalyzerService faceAnalyzerService,
+                              SaasConfigRepository saasConfigRepository) {
         this.accountRepository = accountRepository;
         this.huoshanTryonService = huoshanTryonService;
         this.faceAnalyzerService = faceAnalyzerService;
+        this.saasConfigRepository = saasConfigRepository;
     }
 
     /**
@@ -220,9 +232,78 @@ public class VolcAccountService {
     }
 
     /**
+     * 智云聚合桥接：读取 geo.provider.active/list，默认供应商为 model_seller 时
+     * 用智云豆包图像模型（Doubao-seedream-4.5）密钥注入试戴服务；否则清除智云配置（沿用火山）
+     */
+    private void applyZyBridge() {
+        try {
+            String active = getSaasConfig("geo.provider.active", "");
+            if ("model_seller".equals(active)) {
+                String listJson = getSaasConfig("geo.provider.list", "");
+                String key = null;
+                String model = null;
+                if (!listJson.isEmpty()) {
+                    JsonNode arr = JSON.readTree(listJson);
+                    if (arr.isArray()) {
+                        for (JsonNode p : arr) {
+                            if ("model_seller".equals(p.path("key").asText())) {
+                                JsonNode models = p.path("models");
+                                for (JsonNode m : models) {
+                                    String code = m.path("code").asText("");
+                                    String k = m.path("apiKey").asText("");
+                                    // 智云图像模型：豆包 Doubao-seedream-4.5（图生图，试戴使用）
+                                    if (code.toLowerCase().contains("seedream") && !k.isBlank()) {
+                                        key = k;
+                                        model = code;
+                                        break;
+                                    }
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (key != null) {
+                    huoshanTryonService.configureZy(key, model);
+                    log.info("智云聚合桥接成功：AI试戴使用 {} (keyLength={})", model, key.length());
+                } else {
+                    huoshanTryonService.configureZy(null, null);
+                    log.warn("智云为默认供应商但未找到豆包图像模型密钥（seedream），AI试戴智云模式未启用");
+                }
+            } else {
+                huoshanTryonService.configureZy(null, null);
+            }
+        } catch (Exception e) {
+            log.error("智云聚合桥接失败，沿用火山配置", e);
+            huoshanTryonService.configureZy(null, null);
+        }
+    }
+
+    private String getSaasConfig(String key, String defaultValue) {
+        try {
+            SaasConfig cfg = saasConfigRepository.findByConfigKey(key).orElse(null);
+            if (cfg != null && cfg.getConfigValue() != null && !cfg.getConfigValue().isEmpty()) {
+                return cfg.getConfigValue();
+            }
+        } catch (Exception e) {
+            log.warn("读取配置[{}]失败: {}", key, e.getMessage());
+        }
+        return defaultValue;
+    }
+
+    /**
      * 初始化时加载激活账号配置
      */
     public void initActiveAccount() {
+        // 模型供应商二选一：智云（model_seller）与火山互斥，由 geo.provider.active 决定
+        String active = getSaasConfig("geo.provider.active", "");
+        boolean zyMode = "model_seller".equals(active);
+        if (zyMode) {
+            // 智云模式：火山账号不应用（数据保留不动），仅智云生效
+            applyZyBridge();
+            log.info("模型供应商二选一：当前使用智云（model_seller），火山账号未应用");
+            return;
+        }
         Optional<VolcAccount> activeAccountOpt = findActiveAccount();
         if (activeAccountOpt.isPresent()) {
             VolcAccount account = activeAccountOpt.get();
@@ -231,6 +312,8 @@ public class VolcAccountService {
         } else {
             log.warn("未找到火山激活账号，将使用默认配置或模拟模式");
         }
+        // 火山模式：清除智云配置，完全切回火山
+        applyZyBridge();
     }
 
     /**

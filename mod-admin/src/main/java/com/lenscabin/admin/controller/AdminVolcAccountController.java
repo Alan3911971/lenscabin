@@ -351,6 +351,12 @@ public class AdminVolcAccountController {
             }
             setConfig(PROVIDER_PREFIX + "list", JSON.writeValueAsString(list));
             setConfig(ACTIVE_KEY, active);
+            // 保存后立即刷新运行态：智云聚合（model_seller）→ 试戴/脸型服务切换智云密钥；火山 → 沿用火山账号
+            try {
+                volcAccountService.initActiveAccount();
+            } catch (Exception e) {
+                log.warn("保存后刷新运行态配置失败（不影响已保存数据）: {}", e.getMessage());
+            }
             r.put("saved", list.size());
             r.put("active", active);
         } catch (Exception e) {
