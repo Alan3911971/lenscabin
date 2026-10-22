@@ -948,6 +948,13 @@ function pickAlbum(){ console.log('调相册'); }
       showToastIn(document.querySelector('.screen'), '该订单已收款，无需重复收款');
       return;
     }
+    /* 券 + 余额把实收全额抵掉：钱已收齐，没有付款码可扫，直接去待办 */
+    if (r.paidByDeduction) {
+      showToastIn(document.querySelector('.screen'),
+        r.message || '券与余额已全额抵扣，本单已收款');
+      setTimeout(function(){ AppGo('todo.html'); }, 1600);
+      return;
+    }
     if (r.codeUrl) {
       showPayQr(r);
     } else if (r.payFailed) {
@@ -1023,28 +1030,46 @@ function pickAlbum(){ console.log('调相册'); }
       });
     }
 
-    /* 可用券 + 会员余额（只读展示：核销与余额扣款下期上线） */
+    /* 券（单选）+ 会员余额（勾选抵扣）：2026-10-22 起真实核销 / 真实扣款
+       只展示「系统能算准钱」的券（满减/无门槛）；折扣券等算不准面额的标「线下抵扣」且不可选，
+       避免系统替门店猜金额（多收或少收都是事故）。 */
+    var cpnRadio = 'style="margin-right:6px;" onchange="recalcPreview()"';
     if (r.coupons && r.coupons.length) {
-      h += '<div style="font-size:13px;font-weight:600;color:#111;margin:8px 0 4px;">可用优惠券</div>';
+      h += '<div style="font-size:13px;font-weight:600;color:#111;margin:8px 0 4px;">优惠券</div>';
+      h += '<label style="display:flex;align-items:center;font-size:12px;color:#374151;padding:2px 0;">'
+        + '<input type="radio" name="cpnSel" value="" checked ' + cpnRadio + '>不使用</label>';
       r.coupons.forEach(function (c) {
-        h += '<div style="font-size:12px;color:#374151;padding:2px 0;">· ' + escHtml(c.title || '')
-          + (c.thresholdAmount ? '（满 ' + (F.money(c.thresholdAmount) || '') + ' 可用）' : '') + '</div>';
+        var ded = (c.deduct === null || c.deduct === undefined || c.deduct === '') ? null : Number(c.deduct);
+        h += '<label style="display:flex;align-items:center;font-size:12px;color:#374151;padding:2px 0;">'
+          + '<input type="radio" name="cpnSel" value="' + c.recordId + '"'
+          + (ded === null ? ' data-deduct="" disabled' : ' data-deduct="' + ded + '"') + ' ' + cpnRadio + '>'
+          + escHtml(c.title || '')
+          + (c.thresholdAmount ? '（满 ' + (F.money(c.thresholdAmount) || '') + '）' : '')
+          + (ded === null
+              ? ' <span style="color:#9ca3af;">线下抵扣</span>'
+              : ' <span style="color:#b91c1c;">-¥' + ded.toFixed(2) + '</span>')
+          + '</label>';
       });
-      h += '<div style="font-size:11px;color:#9ca3af;">券核销下期上线，本期按门店线下规则处理</div>';
     }
-    if (r.balance && r.balance.hasWallet) {
-      h += '<div style="font-size:12px;color:#374151;margin-top:6px;">会员余额可用 '
-        + (F.money(r.balance.available) || '—')
-        + '（现金 ' + (F.money(r.balance.cash) || '—') + ' + 赠送 ' + (F.money(r.balance.bonus) || '—') + '）</div>';
-      h += '<div style="font-size:11px;color:#9ca3af;">余额支付下期上线，本期请微信收款</div>';
+    if (r.balance && r.balance.hasWallet && Number(r.balance.available) > 0) {
+      var availBal = Number(r.balance.available);
+      h += '<div style="font-size:13px;font-weight:600;color:#111;margin:8px 0 4px;">会员余额</div>';
+      h += '<label style="display:flex;align-items:center;font-size:12px;color:#374151;padding:2px 0;">'
+        + '<input type="checkbox" id="useBal" onchange="recalcPreview()" style="margin-right:6px;">'
+        + '使用余额抵扣（可用 ¥' + availBal.toFixed(2) + '，现金 '
+        + (F.money(r.balance.cash) || '0.00') + ' + 赠送 ' + (F.money(r.balance.bonus) || '0.00') + '）</label>';
+      h += '<input type="number" id="balAmt" min="0" step="0.01" value="0" oninput="recalcPreview()"'
+        + ' style="width:100%;margin-top:4px;border:1px solid #d1d5db;border-radius:8px;padding:6px 8px;'
+        + 'font-size:12px;box-sizing:border-box;" placeholder="抵扣金额">';
     }
 
-    /* 金额：原价合计 vs 实收（差额即折扣） */
+    /* 金额：原价合计 vs 实收（差额即折扣）；券/余额抵扣与待扫码金额由 recalcPreview 实时算 */
     h += '<div style="border-top:1px dashed #e5e7eb;margin-top:10px;padding-top:8px;">'
       + '<div style="display:flex;justify-content:space-between;font-size:12px;color:#6b7280;">'
       + '<span>原价合计</span><span>' + (F.money(r.goodsTotal) || '—') + '</span></div>'
       + '<div style="display:flex;justify-content:space-between;font-size:15px;font-weight:600;color:#111;margin-top:2px;">'
-      + '<span>实收金额</span><span>' + (F.money(r.declaredAmount) || '—') + '</span></div></div>';
+      + '<span>实收金额</span><span>' + (F.money(r.declaredAmount) || '—') + '</span></div>'
+      + '<div id="pvPay" style="margin-top:4px;"></div></div>';
 
     /* 取镜方式 + 收货地址（代发货/快递必填，与后端三道校验对应） */
     h += '<div style="font-size:13px;font-weight:600;color:#111;margin:10px 0 4px;">取镜方式</div>';
@@ -1068,7 +1093,51 @@ function pickAlbum(){ console.log('调相册'); }
     card.innerHTML = h;
     mask.appendChild(card);
     document.body.appendChild(mask);
+    recalcPreview();   // 初始化「待扫码」显示（券/余额默认未选，等价于全额扫码）
   }
+
+  /* 实时重算待收金额：实收 − 券抵扣 − 余额抵扣 = 待扫码。
+     规则全部前端只做「展示与上限夹取」，真实金额以后端回查账本为准：
+     券能不能用、余额够不够，都由后端在第二段再判一次（前端能被绕过）。 */
+  function recalcPreview() {
+    var r = window.__previewData;
+    if (!r) return;
+    var declared = Number(r.declaredAmount || 0);
+    var cpn = 0;
+    var sel = document.querySelector('input[name="cpnSel"]:checked');
+    if (sel && sel.dataset && sel.dataset.deduct) cpn = Number(sel.dataset.deduct) || 0;
+    if (cpn > declared) cpn = declared;
+    var availBal = (r.balance && r.balance.hasWallet) ? Number(r.balance.available || 0) : 0;
+    var maxBal = Math.max(0, Math.min(availBal, declared - cpn));
+    var cb = document.getElementById('useBal');
+    var inp = document.getElementById('balAmt');
+    var bal = 0;
+    if (cb && cb.checked && inp) {
+      inp.max = maxBal.toFixed(2);
+      // 勾上就先填满可用额（导购少按一次键），再让他按需改小
+      if (!inp.value || Number(inp.value) === 0) inp.value = maxBal.toFixed(2);
+      bal = Number(inp.value) || 0;
+      if (bal > maxBal) { bal = maxBal; inp.value = maxBal.toFixed(2); }
+      if (bal < 0) { bal = 0; inp.value = '0'; }
+    } else if (inp) {
+      inp.value = '0';
+    }
+    var pay = declared - cpn - bal;
+    if (pay < 0) pay = 0;
+    var box = document.getElementById('pvPay');
+    if (!box) return;
+    var line = function (label, amt) {
+      return '<div style="display:flex;justify-content:space-between;font-size:12px;color:#374151;">'
+        + '<span>' + label + '</span><span>-¥' + amt.toFixed(2) + '</span></div>';
+    };
+    box.innerHTML = (cpn > 0 ? line('券抵扣', cpn) : '')
+      + (bal > 0 ? line('余额抵扣', bal) : '')
+      + '<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-top:2px;color:'
+      + (pay > 0 ? '#111' : '#047857') + ';">'
+      + '<span>' + (pay > 0 ? '待扫码支付' : '已全额抵扣，无需扫码') + '</span>'
+      + '<span>¥' + pay.toFixed(2) + '</span></div>';
+  }
+  window.recalcPreview = recalcPreview;
   function closePreviewSheet() {
     var m = document.getElementById('previewMask');
     if (m) m.parentNode.removeChild(m);
@@ -1093,13 +1162,26 @@ function pickAlbum(){ console.log('调相册'); }
       return;
     }
     var pkgSel = document.querySelector('input[name="pkgSel"]:checked');
+    /* 券 / 余额（2026-10-22）：只把「导购选了的东西」传上去，金额一律后端重算校验 */
+    var cpnSel = document.querySelector('input[name="cpnSel"]:checked');
+    var couponRecordId = (cpnSel && cpnSel.value) ? Number(cpnSel.value) : undefined;
+    var useBalEl = document.getElementById('useBal');
+    var balEl = document.getElementById('balAmt');
+    var balanceAmount = 0;
+    if (useBalEl && useBalEl.checked && balEl && balEl.value !== '') {
+      balanceAmount = Number(balEl.value) || 0;
+    }
+    // 支付方式：只用余额付 → BALANCE；券+余额组合由后端按实际金额落 COMBINED
+    var payMethod = balanceAmount > 0 ? 'BALANCE' : 'WECHAT';
     var btn = document.getElementById('previewOkBtn');
     if (btn) { btn.textContent = '提交中…'; btn.style.pointerEvents = 'none'; }
     AppApi.aiConfirm(DRAFT_ID, {
       finalConfirm: true,
       pickupMethod: pm,
       shippingAddress: addr,
-      paymentMethod: 'WECHAT',
+      paymentMethod: payMethod,
+      couponRecordId: couponRecordId,
+      balanceAmount: balanceAmount > 0 ? balanceAmount : undefined,
       packageId: pkgSel ? Number(pkgSel.value) : undefined
     }).then(function (res) {
       if (res && res.needConfirm) {

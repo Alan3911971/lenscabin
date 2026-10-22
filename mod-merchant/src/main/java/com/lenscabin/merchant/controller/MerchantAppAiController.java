@@ -25,6 +25,9 @@ import com.lenscabin.common.entity.Coupon;
 import com.lenscabin.common.repository.CouponRepository;
 import com.lenscabin.common.entity.CouponRecord;
 import com.lenscabin.common.repository.CouponRecordRepository;
+import com.lenscabin.common.entity.WalletTransaction;
+import com.lenscabin.common.repository.WalletTransactionRepository;
+import com.lenscabin.saas.service.MemberWalletService;
 import com.lenscabin.merchant.service.GuideOrderPricingService;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.lenscabin.merchant.service.MerchantWechatPayService;
@@ -126,6 +129,16 @@ public class MerchantAppAiController {
     /** 会员领券记录 lc_coupon_record：AVAILABLE 的才是能用的 */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private CouponRecordRepository couponRecordRepo;
+    /** 钱包流水 lc_wallet_transaction：出码前回查该单已扣余额（重入补码不重复扣款） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WalletTransactionRepository walletTxRepo;
+    /**
+     * 余额支付服务（2026-10-22 新增）：内部 deductIfEnough 原子 UPDATE，扣不动返回 false。
+     * <p>与手动开单 {@code OrderService.createGuideOrder} 用的是同一个服务、同一套口径，
+     * 不再自己写一套扣款 SQL —— 余额只有一条扣款入口，对账才不会有第二种口径。</p>
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MemberWalletService walletService;
 
     /** 图片落地目录：与 mod-ai-agent 的 AiFileUploadController 共用 /opt/lenscabin/uploads/ai，
      *  这样 /merchant/ai-files/** 这条已放行的静态映射就能直接访问，Agent 也能按 URL 抓图。 */
@@ -314,6 +327,10 @@ public class MerchantAppAiController {
     // ============================================================
     @PostMapping("/confirm")
     @ResponseBody
+    // 2026-10-22：券核销 + 余额扣款接入后，本方法必须是一个事务 ——
+    // 「建单 / 核销券 / 扣余额 / 置 PAID」要么全成、要么全不成。注意方法体把异常全 catch 了，
+    // 所以失败路径必须显式 markRollback()（见 fail() 与各失败分支），否则事务会照常提交。
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
     public Map<String, Object> confirm(@RequestBody Map<String, Object> body) {
         Map<String, Object> r = new HashMap<>();
         r.put("success", true);
@@ -349,7 +366,20 @@ public class MerchantAppAiController {
                     r.put("message", "该草稿已支付完成，无需重复收款");
                     return r;
                 }
-                String codeUrl = ensurePayCode(d, exist, storeId, r);
+                BigDecimal remaining = remainingPayable(exist);
+                if (remaining.signum() == 0) {
+                    // 券 + 余额已把实收全额抵扣，但订单还停在 PENDING（老版本建的/中断在中间）：
+                    // 顺手把状态补成 PAID，别让顾客的钱收齐了单子还挂"待支付"。
+                    exist.setStatus("PAID");
+                    if (exist.getPayTime() == null) exist.setPayTime(java.time.LocalDateTime.now());
+                    orderRepo.save(exist);
+                    r.put("success", true); r.put("alreadyPaid", true);
+                    r.put("orderId", exist.getId()); r.put("orderNo", exist.getOrderNo());
+                    r.put("payableAmount", BigDecimal.ZERO);
+                    r.put("message", "券与余额已全额抵扣，本单已收款，无需扫码");
+                    return r;
+                }
+                String codeUrl = ensurePayCode(d, exist, storeId, r, remaining);
                 if (codeUrl != null) {
                     r.put("success", true);
                     r.put("orderId", exist.getId());
@@ -372,6 +402,10 @@ public class MerchantAppAiController {
             String paymentMethod = str(body.get("paymentMethod"));
             Long packageIdSel = body.get("packageId") == null ? null
                     : Long.valueOf(String.valueOf(body.get("packageId")));
+            // 券/余额（2026-10-22 接入）：couponRecordId 是<b>领券记录</b> id，不是券模板 id；
+            // balanceAmount = 本单打算用会员余额抵扣多少钱，空/0 表示不用余额。
+            Long couponRecordId = parseIdOrNull(body.get("couponRecordId"));
+            BigDecimal balanceDeduct = parseMoney(body.get("balanceAmount"));
             String ovName = str(body.get("customerName"));
             String ovPhone = str(body.get("customerPhone"));
             BigDecimal ovAmount = body.get("totalAmount") == null ? null
@@ -430,6 +464,76 @@ public class MerchantAppAiController {
             String addrFinal = (String) pc.get("shippingAddress");
             String custName = (String) pc.get("customerName");
             String custPhone = (String) pc.get("customerPhone");
+
+            // ===== 券与余额 · 只读校验（2026-10-22 接入，此前只展示不核销）=====
+            // 先把所有能拒的都拒掉，再动任何表 —— 本类铁律「先全量校验、再统一赋值」。
+            // 关键取舍：<b>实收金额（declaredAmount）不因券/余额而改变</b>。
+            // 券与余额是「这单怎么付」的构成，不是「这单卖多少钱」；改了实收就等于
+            // 系统替导购改价，违背「实收 = 导购告知」的红线。待收余额 = 实收 − 券 − 余额。
+            StoreMember payMember = null;
+            if (memberRepo != null && !custPhone.isEmpty()) {
+                payMember = memberRepo.findByStoreIdAndPhone(storeId, custPhone).orElse(null);
+            }
+            CouponRecord useCoupon = null;
+            BigDecimal couponDeductAmt = BigDecimal.ZERO;
+            if (couponRecordId != null) {
+                if (couponRecordRepo == null || couponRepo == null) {
+                    return fail(r, "券服务暂不可用，请稍后重试或线下处理");
+                }
+                useCoupon = couponRecordRepo.findById(couponRecordId).orElse(null);
+                if (useCoupon == null) return fail(r, "券不存在，请刷新待确认单后重试");
+                if (!"AVAILABLE".equals(useCoupon.getStatus())) {
+                    return fail(r, "该券已被使用或已失效（状态 " + useCoupon.getStatus() + "），不能再核销");
+                }
+                // 券必须属于「本店 × 本单这位会员」：券记录 id 是自增的，只校验 id 会核销到别人的券
+                if (payMember == null || !storeId.equals(useCoupon.getStoreId())
+                        || !payMember.getId().equals(useCoupon.getMemberId())) {
+                    return fail(r, "该券不属于本店这位会员，不能核销");
+                }
+                Coupon tpl = couponRepo.findById(useCoupon.getCouponId()).orElse(null);
+                if (tpl == null || !"ACTIVE".equals(tpl.getStatus())) {
+                    return fail(r, "券已停用，不能核销");
+                }
+                LocalDateTime nowT = LocalDateTime.now();
+                if (tpl.getStartTime() != null && nowT.isBefore(tpl.getStartTime())) {
+                    return fail(r, "券未到生效时间，不能核销");
+                }
+                if (tpl.getEndTime() != null && nowT.isAfter(tpl.getEndTime())) {
+                    return fail(r, "券已过期，不能核销");
+                }
+                if (tpl.getThresholdAmount() != null && declaredAmount.compareTo(tpl.getThresholdAmount()) < 0) {
+                    return fail(r, "未满足券门槛（满 " + tpl.getThresholdAmount() + " 元可用，本单实收 "
+                            + declaredAmount + " 元）");
+                }
+                BigDecimal cpnAmt = couponDeduct(tpl, declaredAmount);
+                if (cpnAmt == null) {
+                    return fail(r, "该券类型（" + tpl.getCouponType() + "）不支持系统自动抵扣，"
+                            + "请线下抵扣后按折后实收重新提交");
+                }
+                couponDeductAmt = cpnAmt;
+            }
+            if (balanceDeduct.signum() < 0) return fail(r, "余额抵扣金额不能为负");
+            if (balanceDeduct.signum() > 0) {
+                if (walletService == null || payMember == null) {
+                    return fail(r, "查不到本店会员，不能用会员余额抵扣");
+                }
+                balanceDeduct = balanceDeduct.setScale(2, java.math.RoundingMode.HALF_UP);
+                BigDecimal payableAfterCoupon = declaredAmount.subtract(couponDeductAmt);
+                if (balanceDeduct.compareTo(payableAfterCoupon) > 0) {
+                    return fail(r, "余额抵扣 " + balanceDeduct + " 元超过本单应收 " + payableAfterCoupon + " 元");
+                }
+                BigDecimal avail = BigDecimal.ZERO;
+                if (walletRepo != null) {
+                    MemberWallet w = walletRepo.findByMemberId(payMember.getId()).orElse(null);
+                    if (w != null) {
+                        avail = nvl(w.getCashBalance()).add(nvl(w.getBonusBalance()))
+                                .subtract(nvl(w.getFrozenBalance())).max(BigDecimal.ZERO);
+                    }
+                }
+                if (avail.compareTo(balanceDeduct) < 0) {
+                    return fail(r, "会员余额不足（可用 " + avail + " 元，需 " + balanceDeduct + " 元），本单未创建");
+                }
+            }
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> items = (List<Map<String, Object>>) pc.get("items");
             Map<String, Object> pkg = (Map<String, Object>) pc.get("package");
@@ -510,6 +614,50 @@ public class MerchantAppAiController {
 
             orderRepo.save(o);
 
+            // ---- 券核销 + 余额扣款（2026-10-22 接入）----
+            // 顺序：先落订单拿到 id，再核销/扣款 —— 两者的账本都要记 orderId。
+            // 任何一步失败都拒绝整单并置 rollback-only（订单虽已 save，但同事务回滚）。
+            if (useCoupon != null) {
+                int n = couponRecordRepo.redeem(useCoupon.getId(), payMember.getId(), storeId,
+                        o.getId(), couponDeductAmt);
+                if (n == 0) {
+                    // 影响 0 行 = 券刚被别人核销 / 已过期，绝不继续出单
+                    markRollback();
+                    return fail(r, "券刚被其他设备核销或已失效，本单未创建，请刷新后重试");
+                }
+                // 模板已用数 +1：券「是否发完」靠它判断，不增会让限量券被超额核销。
+                // 失败只告警不回滚 —— 券记录已核销，账在记录表上，模板计数是可重建的统计值。
+                try {
+                    couponRepo.incUsed(useCoupon.getCouponId());
+                } catch (Exception ce) {
+                    log.warn("[AI开单] 券模板已用数递增失败 couponId={}", useCoupon.getCouponId(), ce);
+                }
+            }
+            if (balanceDeduct.signum() > 0) {
+                boolean paidByWallet;
+                try {
+                    paidByWallet = walletService.pay(payMember.getId(), storeId, balanceDeduct, o.getId());
+                } catch (Exception we) {
+                    markRollback();
+                    return fail(r, "余额扣款失败：" + we.getMessage() + "，本单未创建");
+                }
+                if (!paidByWallet) {
+                    // 余额不足或被并发扣走：不静默转现金、不挂成待支付，直接拒单
+                    markRollback();
+                    return fail(r, "会员余额不足或已被其他设备扣走，本单未收成、未扣款");
+                }
+            }
+            BigDecimal remainingPay = declaredAmount.subtract(couponDeductAmt).subtract(balanceDeduct);
+            if (remainingPay.signum() < 0) remainingPay = BigDecimal.ZERO;
+            boolean fullyDeducted = remainingPay.signum() == 0;
+            if (fullyDeducted) {
+                // 券 + 余额已把应收全额抵掉：钱已收齐，不该再出付款码，也不能留待支付死单
+                o.setStatus("PAID");
+                o.setPayTime(LocalDateTime.now());
+                o.setPaymentMethod(payComposition(couponDeductAmt, balanceDeduct));
+                orderRepo.save(o);
+            }
+
             // ---- 同步前台订单 lc_order + 商品明细行 lc_order_item（跟手动开单 syncSiteOrder 一模一样）----
             // ★ 为什么必须双写：lc_order_item.order_id 指的是<b>前台订单 lc_order.id</b>，
             //   不是 lc_spectacle_order.id。两表各有独立自增序列，id 数值经常"看起来对得上"
@@ -530,7 +678,9 @@ public class MerchantAppAiController {
                     so.setShippingAddress(o.getShippingAddress());
                     so.setTotalAmount(nvl(o.getTotalAmount()));
                     so.setDiscountAmount(nvl(o.getDiscountAmount()));
-                    so.setStatus("PENDING");
+                    // 状态跟随配镜单：券+余额全额抵扣时配镜单已置 PAID，
+                    // 前台单若还硬写 PENDING，会出现「配镜单已收款、前台待支付」两套账。
+                    so.setStatus(o.getStatus() != null ? o.getStatus() : "PENDING");
                     // 配送类型按取镜方式映射（手动开单 syncSiteOrder 恒写 offline 是既有行为，
                     // 不改它；AI 单按真实方式写，与 lc_order 表里 delivery/self_pickup 的既有口径一致）
                     so.setFulfillmentType("STORE_PICKUP".equals(pmFinal) ? "self_pickup" : "delivery");
@@ -614,22 +764,39 @@ public class MerchantAppAiController {
             // 此前确认后只跳"待办"，收款要再调 /pay/native —— 那接口用 HttpSession 取身份，
             // App token 登录永远 401 → 草稿 pay_qr_code 全仓库无人写入（死字段）。
             // 现在建码失败不回滚订单（钱的事宁慢勿错），返回 payFailed 让店员重按"确认"补码。
-            String codeUrl = ensurePayCode(d, o, storeId, r);
+            String codeUrl = null;
+            if (!fullyDeducted) {
+                // 出码金额 = 实收 − 券抵扣 − 余额抵扣（剩余应付），绝不能按实收全额出码 ——
+                // 否则顾客扫码会把已经用券/余额抵过的钱再付一遍（多收）。
+                codeUrl = ensurePayCode(d, o, storeId, r, remainingPay);
+            }
             draftRepo.save(d);
 
             r.put("orderId", o.getId());
-            r.put("actualPayAmount", o.getActualPayAmount());
+            r.put("actualPayAmount", o.getActualPayAmount());   // 实收总额（券/余额抵扣前的应收）
+            r.put("couponDeduct", couponDeductAmt);             // 本单券抵扣
+            r.put("balanceDeduct", balanceDeduct);              // 本单余额抵扣
+            r.put("payableAmount", remainingPay);               // 还需扫码支付的金额
+            r.put("orderStatus", o.getStatus());
             r.put("goodsTotal", goodsTotal);
             r.put("itemCount", items.size());
             if (pkg != null) r.put("package", pkg);
-            if (codeUrl != null) {
+            if (fullyDeducted) {
+                r.put("paidByDeduction", true);
+                r.put("message", "券与余额已全额抵扣实收 " + declaredAmount + " 元，本单已收款，无需扫码");
+            } else if (codeUrl != null) {
                 r.put("codeUrl", codeUrl);
-                r.put("message", "订单已生成，付款码已就绪，请顾客扫码支付");
+                r.put("message", "订单已生成，还需扫码支付 " + remainingPay + " 元"
+                        + (couponDeductAmt.signum() > 0 ? "（券已抵 " + couponDeductAmt + " 元）" : "")
+                        + (balanceDeduct.signum() > 0 ? "（余额已抵 " + balanceDeduct + " 元）" : ""));
             } else {
                 r.put("payFailed", true);
                 r.put("message", "订单已生成，但付款码生成失败——请点击「确认开单」重试补码，订单不会重复创建");
             }
         } catch (Exception e) {
+            // 异常被吞成 success=false 时，Spring 不会自动回滚 —— 显式标记
+            markRollback();
+            log.error("[AI开单] 确认失败 draft={}", body.get("draftId"), e);
             r.put("success", false);
             r.put("message", "确认失败：" + e.getMessage());
         }
@@ -818,12 +985,19 @@ public class MerchantAppAiController {
                             if (c.getUsedQuantity() >= c.getTotalQuantity()) continue;
                             if (c.getThresholdAmount() != null && declared.compareTo(c.getThresholdAmount()) < 0) continue;
                             Map<String, Object> cm = new LinkedHashMap<>();
+                            // ★ id 是券<b>模板</b> id，用于展示；核销必须用 recordId（领券记录 id）——
+                            //   两者是不同表的自增主键，拿模板 id 去核销会核销到别人的券/核销不到。
                             cm.put("id", c.getId());
+                            cm.put("recordId", cr.getId());
                             cm.put("title", str(c.getTitle()));
                             cm.put("couponType", str(c.getCouponType()));
                             cm.put("discountAmount", c.getDiscountAmount());
                             cm.put("discountRate", c.getDiscountRate());
                             cm.put("thresholdAmount", c.getThresholdAmount());
+                            // 系统可抵金额：只认「满减/无门槛立减」两种能算准钱的类型。
+                            // DISCOUNT（折扣）/FREE_SERVICE/CATEGORY 的面额依赖商品范围与折扣算法，
+                            // 算错就是多收或少收，一律返回 null → 前端只展示、不做系统抵扣（线下按门店规则）。
+                            cm.put("deduct", couponDeduct(c, declared));
                             coupons.add(cm);
                         }
                     }
@@ -864,6 +1038,120 @@ public class MerchantAppAiController {
         out.put("coupons", coupons);
         out.put("balance", balance);
         return out;
+    }
+
+    /**
+     * 券的系统抵扣金额：只对「满减 / 无门槛立减」返回数值，其它类型返回 null。
+     *
+     * <p>为什么不给折扣券算金额：{@code DISCOUNT} 依赖 {@code discountRate} 的基准口径
+     * （0.8 是 8 折还是 80%？）与 {@code applicableScope}（全场/品类/指定商品）的组合，
+     * 算错一次就是多收或少收真金白银。宁可在待确认单上显示「该券需线下按门店规则抵扣」，
+     * 也不猜金额（规矩 134：价格口径宁可按高价，不可少收）。</p>
+     *
+     * <p>抵扣上限夹到应收金额：券面 100 而应收 60 时只抵 60，绝不产生负收款。</p>
+     */
+    private BigDecimal couponDeduct(Coupon c, BigDecimal declared) {
+        if (c == null) return null;
+        String t = c.getCouponType() == null ? "" : c.getCouponType().trim().toUpperCase();
+        BigDecimal amt = null;
+        if ("FULL_REDUCTION".equals(t) || "NO_THRESHOLD".equals(t)) {
+            amt = c.getDiscountAmount();
+        }
+        if (amt == null || amt.compareTo(BigDecimal.ZERO) <= 0) return null;
+        if (declared != null && declared.compareTo(BigDecimal.ZERO) > 0 && amt.compareTo(declared) > 0) {
+            amt = declared;
+        }
+        return amt.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    /** 统一失败返回：不抛异常（本方法已把异常全 catch，抛了也不回滚），写过的表另调 {@link #markRollback()} */
+    private Map<String, Object> fail(Map<String, Object> r, String msg) {
+        r.put("success", false);
+        r.put("message", msg);
+        return r;
+    }
+
+    /**
+     * 标记当前事务回滚。
+     *
+     * <p><b>为什么必须显式标记</b>：confirm() 整段包在 try/catch 里，catch 会把异常吞成
+     * {@code success=false}。Spring 的 {@code @Transactional} 只对「抛出的异常」回滚，
+     * 吞掉之后事务照常提交 —— 于是「券没核销成、订单却建了」或「余额没扣、单已出」。
+     * 这里用 setRollbackOnly 让"返回错误"与"数据回滚"两件事同时成立。</p>
+     */
+    private void markRollback() {
+        try {
+            org.springframework.transaction.interceptor.TransactionAspectSupport
+                    .currentTransactionStatus().setRollbackOnly();
+        } catch (Exception ignore) {
+            // 无活动事务（单测直调/未来去掉注解）：忽略，不影响返回
+        }
+    }
+
+    /** 解析 id：空串/"null"/0/负数一律视为「没选」，不抛异常打断开单 */
+    private Long parseIdOrNull(Object v) {
+        if (v == null) return null;
+        String s = String.valueOf(v).trim();
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) return null;
+        try {
+            long n = Long.parseLong(s);
+            return n > 0 ? n : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** 解析金额：空/非数字按 0（券与余额都是可选项，脏值不该炸掉整单，但负数会在调用处被拒） */
+    private BigDecimal parseMoney(Object v) {
+        if (v == null) return BigDecimal.ZERO;
+        String s = String.valueOf(v).trim();
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) return BigDecimal.ZERO;
+        try {
+            return new BigDecimal(s);
+        } catch (NumberFormatException e) {
+            return BigDecimal.ZERO;
+        }
+    }
+
+    /** 支付构成落到 payment_method：对账时要能一眼看出钱从哪儿来 */
+    private String payComposition(BigDecimal coupon, BigDecimal balance) {
+        boolean c = coupon != null && coupon.signum() > 0;
+        boolean b = balance != null && balance.signum() > 0;
+        if (c && b) return "COMBINED";
+        if (c) return "COUPON";
+        if (b) return "BALANCE";
+        return "WECHAT";
+    }
+
+    /**
+     * 该单还需扫码支付多少 = 实收 − 券已核销 − 余额已扣。
+     *
+     * <p><b>为什么回查账本而不是读请求参数</b>：确认是幂等的（重复点「确认开单」走补码分支），
+     * 补码时请求里可能没带 couponRecordId/balanceAmount。账本（券记录 + 钱包流水）是唯一事实来源，
+     * 回查才既不多收、也不重复扣。</p>
+     *
+     * <p>查账异常时返回 0（不出码）而不是全款 —— 宁可让店员看到"已抵扣"去核实，
+     * 也不能按全额出码把已抵扣的钱再收一遍。</p>
+     */
+    private BigDecimal remainingPayable(SpectacleOrder o) {
+        BigDecimal total = nvl(o.getActualPayAmount());
+        BigDecimal deducted = BigDecimal.ZERO;
+        try {
+            if (couponRecordRepo != null && o.getId() != null) {
+                BigDecimal c = couponRecordRepo.sumUsedAmountByOrderId(o.getId());
+                if (c != null) deducted = deducted.add(c);
+            }
+            if (walletTxRepo != null && o.getId() != null) {
+                for (WalletTransaction tx : walletTxRepo.findBySourceOrderIdAndTxType(o.getId(), "CONSUME")) {
+                    if (tx.getAmount() != null) deducted = deducted.add(tx.getAmount());
+                }
+            }
+        } catch (Exception e) {
+            log.error("[AI开单] 查订单已抵扣金额失败，为防多收暂不出码 orderId={}", o.getId(), e);
+            return BigDecimal.ZERO;
+        }
+        BigDecimal rest = total.subtract(deducted);
+        return rest.signum() < 0 ? BigDecimal.ZERO : rest;
     }
 
     /** 商品类型判定（三级）：明确 LENS → 镜片；明确非镜片（FRAME/FINISHED/…）→ 镜架；
@@ -1115,18 +1403,20 @@ public class MerchantAppAiController {
      * @return codeUrl（成功）或 null（失败，原因已写入 r.payError）
      */
     private String ensurePayCode(AiSalesAgentOrderDraft d, SpectacleOrder o, Long storeId,
-                                 Map<String, Object> r) {
+                                 Map<String, Object> r, BigDecimal payAmount) {
+        // 全额抵扣（券+余额 = 实收）时没有可收的钱，不出码
+        if (payAmount == null || payAmount.signum() <= 0) return null;
         if (d.getPayQrCode() != null && !d.getPayQrCode().trim().isEmpty()) {
             return d.getPayQrCode();
         }
         try {
             PaymentRecord rec = wechatPayService.createNativePayment(
-                    storeId, o.getId(), "sj.lenscabin.com",
-                    o.getActualPayAmount() != null ? o.getActualPayAmount() : d.getTotalAmount());
+                    storeId, o.getId(), "sj.lenscabin.com", payAmount);
             d.setPayQrCode(rec.getCodeUrl());
             r.put("outTradeNo", rec.getOutTradeNo());
-            log.info("[AI开单闭环] 草稿#{} 订单{} 付款码已生成 outTradeNo={} amount={}",
-                    d.getId(), o.getId(), rec.getOutTradeNo(), rec.getAmount());
+            log.info("[AI开单闭环] 草稿#{} 订单{} 付款码已生成 outTradeNo={} amount={}（实收{} − 已抵扣）",
+                    d.getId(), o.getId(), rec.getOutTradeNo(), rec.getAmount(),
+                    o.getActualPayAmount());
             return rec.getCodeUrl();
         } catch (Exception pe) {
             // 建码失败不能吞：订单已建，必须让店员知道"还差付款码"，重按确认走幂等补码

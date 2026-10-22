@@ -1,8 +1,27 @@
 package com.lenscabin.common.repository;
 import com.lenscabin.common.entity.Coupon;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import java.util.List;
 public interface CouponRepository extends JpaRepository<Coupon, Long> {
     List<Coupon> findByStoreIdOrderByCreatedAtDesc(Long storeId);
     List<Coupon> findByStoreIdAndStatus(Long storeId, String status);
+
+    /**
+     * 券模板「已使用数 +1」（2026-10-22 随券核销接入）。
+     *
+     * <p>为什么必须原子递增：{@code lc_coupon.used_quantity} 同时是「是否发完」的闸门
+     * （预检里 {@code usedQuantity >= totalQuantity} 就判不可用）。读-改-写会丢更新，
+     * 一张限量 100 的券可能被核销 120 次。</p>
+     *
+     * <p>{@code clearAutomatically=false}：调用点手里还有刚 flush 的订单实体，
+     * clear 会把它踢出持久化上下文，后续 {@code setStatus("PAID")} 就落不了库。</p>
+     */
+    @Modifying(clearAutomatically = false, flushAutomatically = true)
+    @Query(value = "UPDATE lc_coupon SET used_quantity = IFNULL(used_quantity,0) + 1 "
+            + " WHERE id = :id AND (total_quantity <= 0 OR used_quantity < total_quantity)",
+            nativeQuery = true)
+    int incUsed(@Param("id") Long id);
 }

@@ -1,8 +1,9 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-10-22T21:57:10+08:00",
+ "updated_at": "2026-10-22T22:45:00+08:00",
  "hermes_wake": true,
  "notes": [
+  "[2026-10-22T22:45] Phase 3 券核销 + 余额扣款 + 支付方式组合上线（AI 开单链路）：券按领券记录 id 原子核销（影响0行即拒单）+ 模板 used_quantity 原子+1；余额走 walletService.pay 原子扣款；出码金额改为「实收−已抵扣」，全额抵扣不出码直接 PAID 并同步 lc_order；confirm 加 @Transactional + markRollback。顺带修掉既有缺陷 MemberWalletService.pay 用扣后余额反推流水导致赠送扣款错记为现金。验证：T7 接口层 38/38、T7-UI 12/12，测试数据精确清理残留 0 行。生产现状：lc_member_wallet/lc_coupon_record 均 0 行、券模板 1 张 DRAFT，功能需门店发券/充余额后才可用。",
   "[2026-10-22T21:57] App 三个缺陷全部修复上线：P0 手动开单按钮永久禁用（refreshGo 动态解除）、P1 分组错（三级判定）、P1 明细外键语义分裂（读端兜底恢复 11 个历史订单可见）。两轮编译部署 + T4/T5/T6/接口层/T3 全绿，数据零残留（与备份表 diff=0）。任务 LC-APPPROD-GROUP-1022 转 done，新增 LC-APPORDER-GOBTN-1022 / LC-APPORDER-ITEMFK-1022 均 done。",
   "[2026-10-22T21:24] 店员端 App 完整测试完成（104 条断言全通过）+ 发现 1 个 P1 存量缺陷（/app/products 镜架归组错，需授权修复编译）。任务 LC-APPTEST-1022 done、LC-APPPROD-GROUP-1022 todo。",
   "[2026-10-22T20:13] AI开单两段式确认已上线（套餐优先+五要素预检+券/余额只读+取镜方式三态，E2E全绿，测试数据已清，前端已传 storeapp）。任务 LC-AIORDER-CONFIRM-1022 done。",
@@ -852,6 +853,22 @@
     "验证 T6 4/4：11 个目标订单明细全部可查（修复前全空）、正常订单 5/5 无退化、不带 withItems 契约不变",
     "上线：jar md5 74b7c392，class 231vs231 零差异，常量池 findByOrderNo/itemsOf/OrderRepository 命中，启动 15s，备份 bak-*-preItemsFallback",
     "已立规矩 144（子表外键多链路必须统一语义+注释写明；判断归属要双向统计不能抽查；优先读端兜底）"
+   ]
+  },
+  {
+   "id": "LC-COUPON-BALANCE-1022",
+   "title": "【已上线】Phase 3 券核销幂等 + 余额原子扣款 + 支付方式组合（AI 开单链路）",
+   "status": "done",
+   "owner": "WorkBuddy",
+   "notes": [
+    "券：precheck 返回 recordId（领券记录 id）+ deduct；confirm 用 CouponRecordRepository.redeem() 原子核销（WHERE id+member_id+store_id+status=AVAILABLE），0 行即拒单并 markRollback；模板 used_quantity 用 CouponRepository.incUsed() 原子+1",
+    "余额：复用 MemberWalletService.pay（内部 deductIfEnough 原子 UPDATE），扣不动即拒单，不静默转现金",
+    "组合：实收口径不变；出码金额 = 实收 − 券已核销 − 余额已扣（remainingPayable 回查账本，幂等补码不重复扣）；待收=0 → 不出码，订单 PAID+payTime+payment_method=COUPON/BALANCE/COMBINED，lc_order 状态同步",
+    "限制：只允许 FULL_REDUCTION / NO_THRESHOLD 走系统抵扣，折扣券等面额算不准的一律拒绝并提示线下处理",
+    "修掉既有缺陷：MemberWalletService.pay 用扣后余额反推流水账户 → 赠送170.50扣100被记成 BONUS70.50+CASH29.50（退款会退错账户），改用扣前快照与 SQL LEAST(bonus,amt) 对齐",
+    "验证：_app_test_t7.py 38/38（幂等/余额不足/负数/他人券/折扣券/全额抵扣/出码金额350），_app_test_t7ui.py 12/12（券单选/余额勾选/超额夹取/无console error）；生产数据零残留",
+    "部署：jar md5 93df3084599080746891bea8d90bd33b（22:28，启动13s），前端 storeapp/chat.html md5 34f2912f11fbcdc5612c87b7dbffec26",
+    "遗留：生产钱包/领券记录均为 0 行，功能需门店先发券、给会员充余额才实际可用；券模板仍是 DRAFT"
    ]
   }
  ]

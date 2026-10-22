@@ -66,11 +66,14 @@ public class MemberWalletService {
             return false;   // 余额不足 / 被别人抢先扣了，一律拒绝
         }
 
-        // ② 扣成功了，再算实际从哪个账户扣的（先消费金后现金），逐笔记流水
-        MemberWallet after = walletRepo.findById(wallet.getId()).orElse(wallet);
-        BigDecimal bonusAfter = nullSafe(after.getBonusBalance());
-        BigDecimal totalAfter = nullSafe(after.getTotalBalance());
-        BigDecimal usedBonus = totalAfter.add(amount).min(bonusAfter);
+        // ② 扣成功了，再算实际从哪个账户扣的（先消费金后现金），逐笔记流水。
+        // ★ 必须用「扣款前」的赠送余额来算，不能用扣后的余额反推：
+        //   2026-10-22 实测发现原实现用扣后余额，结果赠送 170.50 扣 100 元被记成
+        //   「赠送 70.50 + 现金 29.50」—— 而该会员现金余额本来是 0，等于凭空记了一笔现金扣款，
+        //   退款按流水原路退回时就会退出现金。这里与 deductIfEnough 的 SQL 口径对齐：
+        //   赠送余额扣 min(扣前赠送, 金额)，其余进现金。
+        BigDecimal bonusBefore = nullSafe(wallet.getBonusBalance());
+        BigDecimal usedBonus = bonusBefore.min(amount);
         if (usedBonus.compareTo(BigDecimal.ZERO) < 0) usedBonus = BigDecimal.ZERO;
         BigDecimal usedCash = amount.subtract(usedBonus);
 
