@@ -1,8 +1,9 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-10-22T20:13:31+08:00",
+ "updated_at": "2026-10-22T21:24:38+08:00",
  "hermes_wake": true,
  "notes": [
+  "[2026-10-22T21:24] 店员端 App 完整测试完成（104 条断言全通过）+ 发现 1 个 P1 存量缺陷（/app/products 镜架归组错，需授权修复编译）。任务 LC-APPTEST-1022 done、LC-APPPROD-GROUP-1022 todo。",
   "[2026-10-22T20:13] AI开单两段式确认已上线（套餐优先+五要素预检+券/余额只读+取镜方式三态，E2E全绿，测试数据已清，前端已传 storeapp）。任务 LC-AIORDER-CONFIRM-1022 done。",
   "[2026-10-22 15:35] AI开单已挂真实商品资料并双写 lc_order（E2E 全绿、已上线、提交 fbc2547）。店员测试账号 li/123123。",
   "2026-10-22 14:50 AOCI 专项第一步完成：687 一次性脚本归档 oneoff_archive_20261022/（d5c02c0 双推）。重跑 maintain 证实扫描大头=untracked 构建产物，专项会话须先配 ignore 规则。",
@@ -778,6 +779,37 @@
     "部署：jar 97166358，class 231vs231 零差异，常量池14项反查全OK，DEPLOY_TS=20261022-195828，启动14.1s",
     "前端已上传 /www/wwwroot/lenscabin.com/storeapp/：chat.html +220行（showPreviewSheet/doFinalConfirm/onOrderCreated/escHtml）、app.js（aiConfirm 支持 extra）；上传前做过 线上vs git基线 diff=0（坑26），md5双端一致+外网200+函数在位三重验证",
     "下期 Phase3：券核销幂等、余额原子扣款（deductIfEnough）+支付方式组合、颜色数据源、套餐数量字段、蚁小二地址透传"
+   ]
+  },
+  {
+   "id": "LC-APPTEST-1022",
+   "title": "店员端 App 完整测试：渲染/登录 + AI 开单两段式 + 逐页数据接口（104 条断言）",
+   "status": "done",
+   "owner": "WorkBuddy",
+   "notes": [
+    "测试脚本入库 _app_test_t1.py（渲染+登录+鉴权）/ _app_test_t2.py（AI开单两段式 13 用例）/ _app_test_t3.py（逐页接口+识别入口）；服务器副本 /root/，截图 /root/_app_shots/，结果 JSON /root/_app_test_t{1,2,3}.json",
+    "T1 23/23：12 页 HTTP 200、4 个静态资源 200、未登录 12 页 console/pageerror/失败请求/5xx 全 0 且守卫正常重定向 login.html、已登录 11 页全 0 异常、li/123123 登录写 lc_app_token 跳 todo",
+    "T2 61/61：套餐命中 450 省 36、建单 total=450/actual=418/discount=32、明细 2 行挂 lc_order.id + is_discountable=1、草稿 CONFIRMED+confirmed_by=4+package_id=1、fulfillment_type=self_pickup；幂等同号；代发货无地址 Stage1+Stage2 双拒、带地址 delivery+地址落库；LC-999 未匹配不阻塞；缺手机号双拒；LC-001x2 不享套餐(goodsTotal=576，少收漏洞回归)；无 token 401；券/余额只读(可用券1张/available=170.50 未核销未扣款)；UI 弹层 5 项渲染 + 缺项按钮禁用 + 前端本地拦截(sent=0) + 0 JS 报错",
+    "T3 20/20：todo/ship/records/refunds/processing/fission/me 接口全 200 无 success:false；order.html 真实触发搜索 → /app/products 200 + 渲染出黑金；orders.html?id=104 详情 200；/ai/text 真调 LLM 通；商品池接口 200",
+    "★ 发现 1 个 P1 存量缺陷（见 LC-APPPROD-GROUP-1022）：/app/products 把 type='' 的 3 个镜架归进镜片组，手动开单 itemType 会写错",
+    "数据卫生：三轮测试造的订单/前台单/明细/流水/草稿/测试券/钱包全清，基线复原 drafts=0 so=88 o=83 items=68 coupon=1 cprec=0 wallet=0 pay=28",
+    "未覆盖边界：Android WebView 真机环境（需 APK 安装真机）、iOS、弱网/断网重试、并发双击确认（本次仅接口幂等）"
+   ]
+  },
+  {
+   "id": "LC-APPPROD-GROUP-1022",
+   "title": "【P1 待授权修复】/app/products 镜架被归进镜片组 → 手动开单 item_type 写错",
+   "status": "todo",
+   "owner": "WorkBuddy",
+   "notes": [
+    "位置：mod-merchant MerchantAppReadController.java:384 —— boolean isFrame = \"FRAME\".equals(p.getType()) || \"镜框\".equals(p.getProductCategory());",
+    "根因：生产 11 个 ACTIVE 商品里 10 个 type=''，而 product_category 存英文码 FRAME/LENS/FINISHED/CARE，'镜框'.equals('FRAME') 恒 false → 判成镜片。与踩坑 2026-10-22-21 同一根因（上轮只修了 AI 开单 isLensProduct，未全局搜同类判断）",
+    "实测证据：GET /merchant/api/app/products?keyword=LC-001 → frames:[] , lenses:[{id:1,黑金系列复古圆框眼镜,type:'',productCategory:'FRAME'}]",
+    "错分商品（4 个镜架错 3 个）：id=1 黑金系列复古圆框眼镜 / id=9 近视成镜配镜套餐A / id=14 半框钛架眼镜；id=2 商务钛金方形眼镜(type=FRAME) 正确",
+    "后果链路：order.html:570-571 分组派生 isFrame → :581 data-fr → :602 读回 → :618 itemType = isFrame?'FRAME':'LENS' 提交落 lc_order_item.item_type → 镜架被记成镜片（frame 槽空/lens 槽有值），后台加工单分栏与加工参数连带错",
+    "存量缺陷：提交 b7ce813（2026-10-18）引入，非本轮引入；全局仅此一处同类判断",
+    "建议修法（与 AI 开单 isLensProduct 对称的三级判定）：type 明确 LENS→镜片 / type 明确非空非 LENS→镜架 / type 空→productCategory 英文码（LENS→镜片，FRAME|FINISHED→镜架，CARE→按现有业务归镜架侧或单列）/ 再空→名称兜底（先排除表再白名单，复用 isLensProduct 的排除词表）",
+    "状态：本会话遵守「不得编译部署除非用户明确授权」，未改代码未编译。用户授权后：改 1 处判断 + mvn -pl mod-merchant -am package + class 清单比对 + 上传 + 重启 + 回归 T3 的 TC24 与 TC15 + 人工选 id=1 开单验 item_type"
    ]
   }
  ]
