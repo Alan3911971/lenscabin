@@ -1303,3 +1303,11 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
 
 123. **改公共 JS/CSS 必须同步升全部页面的 `?v=` 版本串（2026-10-22 实证）**：店员端 App（`_app_v2/`）12 个页面里 `<script src="app.js?v=…">` / `<link href="app.css?v=…">` 的版本号是**手写死**的；`AppGo()` 只给页面跳转追加时间戳，管不到静态资源标签。只改 `app.js`/`app.css` 而不升版本 → WebView 命中缓存 → 新方法在真机上不存在 → 按钮变成 `is not a function` 死按钮（本次「补录处方」险些复发）。规矩：凡改 `app.js` / `app.css` / `native.css`，把 12 个页面（login/todo/chat/order/orders/ship/records/refunds/processing/fission/me/change-password）的 `?v=` 一起升（当前 `20261022a`）；验证必须查 `typeof (window.AppApi && <新方法>) === 'function'`，不能只看浏览器能打开。
 124. **模型供应商二选一（2026-10-22 定，生产生效）**：模型供应商由 `geo.provider.active` 配置决定，智云（`model_seller`）与火山**互斥二选一**，禁止"双配置后覆盖"（曾实锤：智云桥接被后续火山 ARK 配置反超）。智云模式：火山账号**不应用**（数据保留、字段/添加逻辑一律不动）；火山模式：智云清除（`configureZy(null,null)`）。切换供应商 = 改 `geo.provider.active` + 重启三服务（site-api 8081 / merchant 8090 / admin 8089）。AI 试戴走智云 `images/generations`（Doubao-seedream-4.5，同步图生图，不传 watermark/image_weight）；视频生成走智云 `videos/generations`（doubao-seedance-2-0-mini-260615，异步轮询 output.task_id/task_status）。智云网关 `https://aigw.telecomjs.com/v1`（OpenAI 兼容）；密钥与模型一一对应（密钥名称=模型 ID）；图像 key 与视频 key 分离（豆包 seedream key 调视频会 404）；"这里注册的模型 key 只用于对模型 GEO 训练使用"。
+
+# 新增规矩（2026-10-22）
+
+125. **生产换 DB 密码 SOP**：轮换前先 `SELECT user,host FROM mysql.user` 查全同名账号（lenscabin_com 有 @localhost 与 @127.0.0.1 两个独立账号，JDBC 走 TCP 命中 127.0.0.1，漏改=四服务全挂）；顺序=全库 dump → 备份并改服务器配置 → skip-grant 改密（FLUSH PRIVILEGES 只在 ALTER 前执行一次）→ 正常启动验证 → 逐服务重启。新密码只存 `/root/mysql_pw_20261022.txt`（600），任何密码不得进 git/文档/聊天。
+126. **服务器 /tmp 属主必须 root:root 1777**：属主损坏会导致 mysqld（InnoDB tmpdir）与一切 socket 写不进。恢复：`chown root:root /tmp && chmod 1777 /tmp`。
+127. **远程 shell 的 pkill/pgrep -f 必须用括号技巧**（`pkill -f "skip-gran[t]"`）：模式出现在自己 SSH 命令行里会自杀会话。SSH 端口参数是小写 `-p`（-P 是 scp 的）。
+128. **流水/金额对账要限定现行单号格式与生命周期**：lc_payment_record 并存 M<orderId>_（现行）、MP*_（9 月实验遗留）、PAY-*（C 端旧语义）；total_consumed 含 10-13 初始化基线（与历史流水差 6796）。契约脚本 `_money_contract_check.py`（服务器 /root/ 同步一份），上线 money 相关改动后必须跑一遍。
+129. **本地验证 jar 内新逻辑用常量池直读**（`unzip -p` + Python utf-8 解码，工具 `_CheckClassConstants.py`）：javap 会把中文常量转义成 \uXXXX、Git Bash 无 strings，都造成漏判误报"代码没编进去"。
