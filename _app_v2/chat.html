@@ -45,6 +45,17 @@ body{background:#1a1a1a;font-family:-apple-system,"PingFang SC","Microsoft YaHei
   cursor:pointer;
 }
 .navbar .nav-manual:active{background:rgba(37,99,235,.18)}
+/* 顶栏分段控件：与「手动填单」页(.order .seg)保持同一套视觉（2026-10-22） */
+.navbar .seg{flex:1;display:flex;background:var(--surface-2,#f4f5f8);border-radius:10px;
+  padding:3px;max-width:282px;margin:0 auto}
+.navbar .seg .seg-btn{flex:1;text-align:center;font-size:13.5px;font-weight:500;padding:6px 0;
+  border-radius:7px;color:var(--sub,#6d7480);cursor:pointer;display:flex;align-items:center;
+  justify-content:center;gap:5px}
+.navbar .seg .seg-btn.on{background:var(--surface,#fff);color:var(--brand,#3056d3);font-weight:600;
+  box-shadow:0 1px 3px rgba(20,22,26,.12)}
+.navbar .seg .seg-btn.on.c-ai{color:var(--brand,#3056d3)}
+.navbar .seg .seg-btn.c-manual{color:var(--sub,#6d7480)}
+.navbar .seg-dot{width:6px;height:6px;border-radius:50%;background:var(--brand,#3056d3)}
 
 /* 对话区 */
 .scroll{}
@@ -235,12 +246,106 @@ body{background:#f2f2f7;color:#09090b;padding:0;overflow:hidden}
 .card,.sec,.kv{overflow-wrap:anywhere;word-break:break-word}
 .rx-box .d{overflow-wrap:anywhere;word-break:break-word}
 </style>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=20261022a">
 
-<link rel="stylesheet" href="native.css">
+<link rel="stylesheet" href="native.css?v=20261022a">
 
+<style>
+/* =====================================================================
+ * v4 皮肤（2026-10-21c）：开单助手对齐 v4 设计系统
+ * 只改视觉：品牌蓝气泡、玻璃输入栏、v4 卡片/按钮；DOM/交互函数零改动。
+ * ===================================================================== */
+.navbar{background:rgba(255,255,255,.92)!important;
+  -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+  border-bottom:1px solid var(--line)!important}
+.navbar .title{font-size:var(--fs-5)!important;font-weight:700!important;
+  color:var(--ink)!important;letter-spacing:-.02em}
+.navbar .back{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:var(--r-s);color:var(--ink-2)!important;font-size:20px}
+.navbar .back:active{background:var(--surface-2)}
+.navbar .nav-manual{color:var(--brand)!important;background:var(--brand-l)!important;
+  border:1px solid var(--brand-bd)!important;border-radius:var(--r-full)!important;
+  height:32px!important;font-weight:600!important}
+/* 气泡：我方 = 品牌蓝（v4 语义色），对方 = 白卡原生分层 */
+.bubble{background:var(--surface)!important;color:var(--ink)!important;
+  border-radius:14px 14px 14px 4px;box-shadow:var(--sh-1);font-size:14.5px}
+.msg.me .bubble{background:var(--brand)!important;color:#fff!important;
+  border-radius:14px 14px 4px 14px;box-shadow:0 1px 2px rgba(48,86,211,.30)}
+.msg.me .bubble .txt{color:rgba(255,255,255,.78)!important}
+.avatar{border-radius:10px}
+.msg.bot .avatar{background:var(--brand-l)!important;color:var(--brand-d)!important}
+.msg.me .avatar{background:var(--brand)!important;color:#fff!important}
+.bubble-time{color:var(--sub-2)!important}
+/* 信息卡：v4 卡片语言 */
+.card{border-radius:var(--r-l)!important;border:1px solid var(--line-2)!important;
+  box-shadow:var(--sh-1)!important;background:var(--surface)!important}
+.card-h{font-weight:600!important;color:var(--ink)!important}
+.kv .v.big{color:var(--ink)}
+.warn{background:var(--amber-l)!important;border:1px solid var(--amber-bd)!important;
+  border-radius:var(--r-m)!important;color:#7c5203!important}
+.ok-tip{background:var(--green-l)!important;border:1px solid var(--green-bd)!important;
+  border-radius:var(--r-m)!important;color:var(--green)!important}
+/* 卡片底部操作：确认开单 = 品牌蓝 */
+.foot{border-top:1px solid var(--line-2)!important}
+.foot .fb{color:var(--sub)!important;border-right:1px solid var(--line-2)!important}
+.foot .fq{color:var(--brand)!important;font-weight:600!important}
+.foot .fq.off{color:var(--sub-2)!important;font-weight:400!important}
+/* 输入栏：毛玻璃 + filled 输入框 + 品牌蓝发送键 */
+.input-bar{background:rgba(255,255,255,.94)!important;border-top:1px solid var(--line)!important;
+  -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px)}
+.plus-panel{background:rgba(255,255,255,.97)!important;border-top:1px solid var(--line-2)!important}
+.mode-btn,.plus-btn{background:var(--surface-2)!important;border-radius:12px!important;color:var(--ink-2)!important}
+.cmd-box{background:var(--surface-2)!important;border-radius:14px!important}
+.cmd-box .ph{color:var(--sub-2)!important}
+.cmd-box.voice,.hold-layer{border-radius:14px!important}
+.send-btn{background:var(--brand)!important;border-radius:12px!important;
+  box-shadow:0 1px 2px rgba(48,86,211,.35)}
+/* 相机/相册面板：v4 瓦片 */
+.pp-icon{background:var(--surface)!important;border:1px solid var(--line)!important;
+  border-radius:16px!important}
+</style>
+
+<style>
+/* ===== 开单智能体 · 工作台舞台（2026-10-21c） ===== */
+body.page-chat .scroll.stage{gap:12px!important;padding:12px!important;padding-bottom:14px!important;background:var(--bg)!important}
+.stage-head{display:flex;align-items:center;gap:11px;border-radius:16px;padding:13px 14px;color:#fff;
+  background:linear-gradient(135deg,#3a5bdb,#2647b8);box-shadow:0 6px 18px rgba(48,86,211,.28)}
+.ai-orb{width:44px;height:44px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.5);font-weight:800;font-size:14px;position:relative}
+.ai-orb::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid rgba(255,255,255,.4);
+  animation:orbP 2.4s ease-out infinite}
+@keyframes orbP{0%{transform:scale(.85);opacity:.8}70%{transform:scale(1.3);opacity:0}100%{opacity:0}}
+.stage-id{flex:1;min-width:0}
+.st-title{font-size:15px;font-weight:700;letter-spacing:.01em}
+.st-sub{font-size:11.5px;opacity:.92;margin-top:2px;line-height:1.5}
+.st-state{flex-shrink:0;font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;
+  background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4)}
+.stage-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stp{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 3px;
+  text-align:center;font-size:10.5px;color:var(--sub);line-height:1.25;box-shadow:var(--sh-1)}
+.stp b{display:block;width:19px;height:19px;line-height:19px;border-radius:50%;margin:0 auto 4px;
+  font-size:11px;font-weight:700;background:var(--surface-2);color:var(--sub)}
+.stage.no-draft .stp[data-s="1"]{border-color:var(--brand);background:var(--brand-l);color:var(--brand-d)}
+.stage.no-draft .stp[data-s="1"] b{background:var(--brand);color:#fff}
+.stage:not(.no-draft) .stp{border-color:var(--green-bd);background:var(--green-l);color:var(--green)}
+.stage:not(.no-draft) .stp b{background:var(--green);color:#fff}
+.stage-result{display:flex;flex-direction:column;gap:8px}
+.stage-empty{display:none;text-align:center;padding:24px 16px;background:var(--surface);
+  border:1px dashed var(--line);border-radius:16px;color:var(--sub);font-size:12.5px;line-height:1.65}
+.stage.no-draft .stage-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1}
+.stage.no-draft .stage-result{display:none}
+.se-orb{font-size:30px;margin-bottom:6px}
+.stage-empty b{display:block;color:var(--ink);font-size:13.5px;margin-bottom:4px}
+.stage-result .card{background:var(--surface)!important;border-radius:16px!important;
+  box-shadow:var(--sh-1)!important;padding:14px!important}
+.stage-result .card .sec{background:transparent!important;box-shadow:none!important;border:0!important;
+  padding:0!important;margin-bottom:10px!important;overflow:visible!important;border-radius:0!important}
+.stage-result .card .sec:last-of-type{margin-bottom:10px!important}
+.stage-result .txt{font-size:11.5px;color:var(--sub);line-height:1.5;padding:0 2px}
+.stage .bubble-time{margin:2px auto!important}
+</style>
 </head>
-<body class="page-chat">
+<body class="page-chat has-appnav">
 <div class="app">
 <div class="screen">
       <div class="status-bar"><span>9:41</span><span>●●● WiFi 100%</span></div>
@@ -252,92 +357,98 @@ body{background:#f2f2f7;color:#09090b;padding:0;overflow:hidden}
       手动填单与 AI 助手本来就是平级的两条开单方式，就该在顶栏占一个明确位置。
     -->
       <div class="navbar">
-        <span class="back" onclick="location.href='todo.html'" title="返回待办">‹</span>
-        <span class="title">开单助手</span>
-        <button class="nav-manual" onclick="location.href='order.html'" title="手动填写开单">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"
-               style="vertical-align:-3px;margin-right:3px">
-            <path d="M15.5 4.5l4 4L8 20H4v-4z" stroke="currentColor" stroke-width="1.8"
-                  stroke-linejoin="round"/>
-            <path d="M13.5 6.5l4 4" stroke="currentColor" stroke-width="1.6"/>
-          </svg>手动填单
-        </button>
+        <span class="back" onclick="AppGo('todo.html')" title="返回待办">‹</span>
+        <!-- 2026-10-22：与「手动填单」页顶栏用同一套分段控件（AI 助手 / 手动填单），
+             原来这里是一个胶囊按钮，看着像按钮、点一下整页跳走，两种开单方式的位置和形态不一致。 -->
+        <div class="seg">
+          <div class="seg-btn on c-ai"><span class="seg-dot"></span>AI 助手</div>
+          <div class="seg-btn c-manual" onclick="AppGo('order.html')">手动开单</div>
+        </div>
       </div>
-      <div class="scroll">
+      <div class="scroll stage no-draft" id="stage1">
+
+        <!-- ===== 智能体舞台头：AI 角色 + 当前状态 ===== -->
+        <div class="stage-head">
+          <div class="ai-orb" aria-hidden="true"><span>AI</span></div>
+          <div class="stage-id">
+            <div class="st-title">开单智能体</div>
+            <div class="st-sub" data-f="welcome">发验光单照片，或者直接说要配什么。</div>
+          </div>
+          <span class="st-state" id="stState">待命</span>
+        </div>
+
+        <!-- ===== 智能体四步流程 ===== -->
+        <div class="stage-steps">
+          <div class="stp" data-s="1"><b>1</b><span>识别单据</span></div>
+          <div class="stp" data-s="2"><b>2</b><span>提取处方</span></div>
+          <div class="stp" data-s="3"><b>3</b><span>匹配商品</span></div>
+          <div class="stp" data-s="4"><b>4</b><span>生成开单</span></div>
+        </div>
+
+        <!-- ===== 无草稿引导 ===== -->
+        <div class="stage-empty" id="stageEmpty">
+          <div class="se-orb">📄</div>
+          <b>还没有开单草稿</b>
+          <span>拍一张验光单照片，或直接说要配的镜架镜片，我生成一张信息卡。</span>
+        </div>
+
+        <!-- ===== 舞台结果：草稿信息卡（data-f 钩子全部保留） ===== -->
+        <div class="stage-result">
+          <div class="card">
+            <div class="card-h">📋 开单信息（请确认）<span class="no" data-f="draftNo">草稿 #—</span></div>
+
+            <div class="sec">
+              <div class="sec-t"><span class="ic">👤</span>客户</div>
+              <div class="kv"><span class="k">姓名</span><span class="v" data-f="name">—</span></div>
+              <div class="kv"><span class="k">手机</span><span class="v miss" data-f="phone">未提供</span></div>
+            </div>
+
+            <div class="sec">
+              <div class="sec-t"><span class="ic">👓</span>验光处方</div>
+              <div class="rx">
+                <div class="rx-box">
+                  <div class="t">右眼 OD</div>
+                  <div class="d" data-f="od">—</div>
+                  <div class="u">球镜 / 柱镜 / 轴位</div>
+                </div>
+                <div class="rx-box">
+                  <div class="t">左眼 OS</div>
+                  <div class="d" data-f="os">—</div>
+                  <div class="u">球镜 / 柱镜 / 轴位</div>
+                </div>
+              </div>
+              <div class="kv" style="margin-top:7px;"><span class="k">瞳距 PD</span><span class="v" data-f="pd">—</span></div>
+              <div class="kv"><span class="k">近用 ADD</span><span class="v miss" data-f="add">未提供</span></div>
+              <div class="rx-note">看不清的项就留空标「未提供」，绝不用相邻数字推算。</div>
+            </div>
+
+            <div class="sec">
+              <div class="sec-t"><span class="ic">🕶</span>商品</div>
+              <div class="kv"><span class="k">镜架</span><span class="v miss" data-f="frame">未指定</span></div>
+              <div class="kv"><span class="k">镜片</span><span class="v miss" data-f="lens">未指定</span></div>
+              <div class="kv"><span class="k">加工费</span><span class="v" data-f="procFee">—</span></div>
+            </div>
+
+            <div class="sec">
+              <div class="kv"><span class="k">实收金额</span><span class="v miss" data-f="payAmt">未确认</span></div>
+            </div>
+
+            <div class="warn">
+              <b>还缺 4 项才能开单</b>
+              手机号 · 近用 ADD · 镜架 · 镜片 · 实收金额
+            </div>
+
+            <div class="foot">
+              <div class="fb" onclick="askFix()">改一下</div>
+              <div class="fq off" onclick="confirmDraft(this)">确认开单</div>
+            </div>
+          </div>
+          <div class="txt" data-f="tail">度数我按单子原文填的，没猜。缺的补上就能开。</div>
+        </div>
 
         <div class="bubble-time" data-f="time">今天 14:02</div>
-
-        <!--
-          原来这里有一整段设计稿的演示对话：顾客"张伟，男，38 岁" + 一张
-          根本不存在的"验光单.jpg"。AI 草稿接口返回前它会一直显示，
-          店员会以为系统已经识别到一位顾客 —— 那是**凭空捏造的顾客**。
-          现在只留 AI 的欢迎语，等真实草稿回来再画卡。
-        -->
-        <div class="msg bot">
-          <div class="avatar">AI</div>
-          <div class="bubble" data-f="welcome">发验光单照片，或者直接说要配什么。</div>
-        </div>
-
-        <!-- 手动填单入口已移到顶栏右侧（用户要求），此处不再重复。 -->
-        </div>
-
-        <div class="msg bot">
-          <div class="avatar">AI</div>
-          <div class="bubble" style="padding:8px 8px 8px 10px;">
-            <div class="card">
-              <div class="card-h">📋 开单信息（请确认）<span class="no" data-f="draftNo">草稿 #—</span></div>
-
-              <div class="sec">
-                <div class="sec-t"><span class="ic">👤</span>客户</div>
-                <div class="kv"><span class="k">姓名</span><span class="v" data-f="name">—</span></div>
-                <div class="kv"><span class="k">手机</span><span class="v miss" data-f="phone">未提供</span></div>
-              </div>
-
-              <div class="sec">
-                <div class="sec-t"><span class="ic">👓</span>验光处方</div>
-                <div class="rx">
-                  <div class="rx-box">
-                    <div class="t">右眼 OD</div>
-                    <div class="d" data-f="od">—</div>
-                    <div class="u">球镜 / 柱镜 / 轴位</div>
-                  </div>
-                  <div class="rx-box">
-                    <div class="t">左眼 OS</div>
-                    <div class="d" data-f="os">—</div>
-                    <div class="u">球镜 / 柱镜 / 轴位</div>
-                  </div>
-                </div>
-                <div class="kv" style="margin-top:7px;"><span class="k">瞳距 PD</span><span class="v" data-f="pd">—</span></div>
-                <div class="kv"><span class="k">近用 ADD</span><span class="v miss" data-f="add">未提供</span></div>
-                <div class="rx-note">看不清的项就留空标「未提供」，绝不用相邻数字推算。</div>
-              </div>
-
-              <div class="sec">
-                <div class="sec-t"><span class="ic">🕶</span>商品</div>
-                <div class="kv"><span class="k">镜架</span><span class="v miss" data-f="frame">未指定</span></div>
-                <div class="kv"><span class="k">镜片</span><span class="v miss" data-f="lens">未指定</span></div>
-                <div class="kv"><span class="k">加工费</span><span class="v" data-f="procFee">—</span></div>
-              </div>
-
-              <div class="sec">
-                <div class="kv"><span class="k">实收金额</span><span class="v miss" data-f="payAmt">未确认</span></div>
-              </div>
-
-              <div class="warn">
-                <b>还缺 4 项才能开单</b>
-                手机号 · 近用 ADD · 镜架 · 镜片 · 实收金额
-              </div>
-
-              <div class="foot">
-                <div class="fb" onclick="askFix()">改一下</div>
-                <div class="fq off" onclick="confirmDraft(this)">确认开单</div>
-              </div>
-            </div>
-            <div class="txt" data-f="tail">度数我按单子原文填的，没猜。缺的补上就能开。</div>
-          </div>
-        </div>
-
       </div>
+
       <div class="input-bar">
         <div class="plus-panel">
           <span class="pp-close" onclick="togglePlus(this.parentNode.querySelector('.plus-btn'))">✕</span>
@@ -374,7 +485,7 @@ body{background:#f2f2f7;color:#09090b;padding:0;overflow:hidden}
     </div>
 </div>
 
-<script src="app.js"></script>
+<script src="app.js?v=20261022a"></script>
 <script>
 
 function togglePlus(btn){
@@ -480,6 +591,8 @@ function toggleVoice(btn){
   var plus = sc.querySelector('.plus-btn');
   var send = sc.querySelector('.send-btn');
   var on = !row.classList.contains('voice-mode');
+  /* ★ 设备不支持语音就别进「语音态」——否则是假动画（按住说话松手什么都不发生） */
+  if (on && !voiceSupported()) { showToastIn(sc, '当前设备不支持语音，请用键盘输入'); return; }
 
   row.classList.toggle('voice-mode', on);
   sc.classList.toggle('voice-mode', on);   /* CSS 挂在 .screen 上 */
@@ -536,6 +649,7 @@ function holdStart(el, e){
   el.classList.add('swiping');
   var tip = el.querySelector('.tip'); if (tip) tip.textContent = '松开 发送 · 上滑 取消';
   var hint = sc.querySelector('.hold-hint'); if (hint) hint.classList.add('on');
+  try { startRec(); } catch (err) {}
   if (e.cancelable) e.preventDefault();
 }
 
@@ -573,11 +687,16 @@ function holdEnd(){
 
   if (dir === 'left') {
     /* 左滑松手 → 切回键盘态 */
+    stopRec(false);
     var btn = sc.querySelector('.mode-btn');
     if (btn) toggleVoice(btn);
   } else if (dir === 'right' || dir === 'up') {
     /* 右滑/上滑 → 取消本次 */
+    stopRec(false);
     showToastIn(sc, '已取消');
+  } else {
+    /* 正常松手 → 结束识别并按识别结果发送 */
+    stopRec(true);
   }
 }
 
@@ -606,9 +725,72 @@ function showToastIn(sc, msg){
 var VOICE_OK = {
   web: (typeof window !== 'undefined') &&
        ((window.SpeechRecognition || window.webkitSpeechRecognition) ? true : false),
-  media: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+  media: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+  /* 店员端 App 的桥：MainActivity 注入 AndroidVoice，调起系统语音识别并回传文字。
+     WebView 本身没有 SpeechRecognition，这条通路才是真机上「按住说话」能用起来的原因。 */
+  native: !!(typeof window !== 'undefined' && window.AndroidVoice && window.AndroidVoice.start)
 };
-function voiceSupported(){ return VOICE_OK.web && VOICE_OK.media; }
+function voiceSupported(){ return VOICE_OK.native || (VOICE_OK.web && VOICE_OK.media); }
+
+/* ★ 真实语音转写：按住说话启动 SpeechRecognition，松手把文字填进输入框并发送。
+   设备/WebView 不支持时 voiceSupported() 为 false，toggleVoice 会拦住，不出现「假语音」。*/
+var _REC = null, _REC_SEND = false;
+var _ANDROID_SEND = false;      // 系统语音：松手后是否自动发送
+function startRec(){
+  /* ① 店员端 App：走系统语音识别（不依赖 WebView 的 SpeechRecognition） */
+  if (VOICE_OK.native) {
+    try { window.AndroidVoice.start(); } catch (e) { /* 桥异常时退回下面的网页实现 */ }
+    return;
+  }
+  /* ② 浏览器：走 webkitSpeechRecognition */
+  if (!voiceSupported()) return;
+  try {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    _REC = new SR(); _REC.lang = 'zh-CN'; _REC.interimResults = true; _REC.continuous = false;
+    _REC.onresult = function (ev) {
+      var t = '';
+      for (var i = 0; i < ev.results.length; i++) t += ev.results[i][0].transcript;
+      var ta = document.getElementById('ta1');
+      if (ta) { ta.value = t; if (window.syncRight) syncRight(ta); }
+    };
+    _REC.onend = function () {
+      var ta = document.getElementById('ta1');
+      var txt = ta ? ta.value.trim() : '';
+      _REC = null;
+      if (_REC_SEND && txt) { var s = document.getElementById('send1'); if (s) s.click(); }
+      _REC_SEND = false;
+    };
+    _REC.onerror = function () {};
+    _REC.start();
+  } catch (err) { _REC = null; }
+}
+function stopRec(send){
+  _REC_SEND = !!send;
+  _ANDROID_SEND = !!send;          // 系统语音是「先弹识别界面、再回来」，这里只记是否要发
+  if (_REC) { try { _REC.stop(); } catch (err) {} }
+}
+
+/* 系统语音识别结果回传（MainActivity.VoiceBridge → evaluateJavascript 调用）
+   err: '' 成功 / cancelled 用户取消 / no_recognizer 本机无识别服务 / no_match 没听清 */
+window.__onVoiceResult = function (text, err) {
+  var sc = document.querySelectorAll('.screen')[0];
+  if (err) {
+    if (err === 'cancelled') return;                       // 用户自己取消，不弹提示
+    if (err === 'no_recognizer') {
+      showToastIn(sc, '本机没有可用的语音识别服务，请用键盘输入');
+    } else {
+      showToastIn(sc, '没听清，请再说一次');
+    }
+    _ANDROID_SEND = false;
+    return;
+  }
+  var ta = document.getElementById('ta1');
+  if (ta) { ta.value = text; if (window.syncRight) window.syncRight(ta); }
+  var send = _ANDROID_SEND;
+  _ANDROID_SEND = false;
+  if (send && text) { var btn = document.getElementById('send1'); if (btn) btn.click(); }
+};
 
 function enterVoice(){
   if (!voiceSupported()) {
@@ -632,9 +814,13 @@ function pickAlbum(){ console.log('调相册'); }
  * ====================================================================== */
 (function () {
   'use strict';
+  /* 2026-10-21：舞台卡的「改一下 / 确认开单」是内联 onclick 调用，
+     而这两个函数定义在本 IIFE 内 → 不挂到 window 就完全点不动（ReferenceError） */
+  window.askFix = askFix;
+  window.confirmDraft = confirmDraft;
   var F = AppFmt;
 
-  if (!AppToken.get()) { location.href = 'login.html'; return; }
+  if (!AppToken.get()) { AppGo('login.html'); return; }
 
   var DRAFT_ID = null;
   var $ = function (k) { return document.querySelector('[data-f="' + k + '"]'); };
@@ -739,7 +925,7 @@ function pickAlbum(){ console.log('调相册'); }
         el.textContent = '已确认';
         showToastIn(document.querySelector('.screen'),
           '已生成待支付订单 ' + (r.orderNo || '') + '，去「待办」收款');
-        setTimeout(function(){ location.href = 'todo.html'; }, 1600);
+        setTimeout(function(){ AppGo('todo.html'); }, 1600);
       } else {
         el.classList.add('off');
         el.textContent = '确认开单';
@@ -786,6 +972,19 @@ function pickAlbum(){ console.log('调相册'); }
   }
   function pickCamera(e){ if (e) e.stopPropagation(); bindFile('camera'); }
   function pickAlbum(e){ if (e) e.stopPropagation(); bindFile('album'); }
+  /* ★ 必须挂到 window：内联 onclick 调的是全局名，而全局那份是 console.log 演示版。
+     不挂 window = 相机/相册按钮点了没反应（假的）。 */
+  window.pickCamera = pickCamera;
+  window.pickAlbum = pickAlbum;
+  /* ★ 文字发送的草稿回填钩子：onSend 在 IIFE 外，靠它把 aiSendText 返回的 draft 画回舞台 */
+  window.__paintDraft = paintDraft;
+  /* ★ 供外部（onSend）把 AI 回复文字展示到舞台状态 */
+  window.__stageSay = function (msg) {
+    var sub = document.querySelector('.st-sub');
+    var stt = document.getElementById('stState');
+    if (sub && msg) sub.textContent = msg;
+    if (stt) stt.textContent = '已回复';
+  };
 })();
 
 /* 发送：设计稿只 console.log，这里接真实发送（保留函数名与签名） */
@@ -800,12 +999,40 @@ function onSend(btn){
   showToastIn(sc, '已发送：' + (text.length > 12 ? text.slice(0, 12) + '…' : text));
   if (window.AppApi && AppApi.aiSendText) {
     AppApi.aiSendText(text).then(function (r) {
-      if (r && r.success && r.draft) paintDraftSafe(r.draft);
-    });
+      if (r && r.success) {
+        var d = r.draft || r.data || null;
+        if (d) paintDraftSafe(d);                       /* 代码草稿回填进舞台 */
+        var msg = r.reply || r.message || r.answer;
+        if (msg) { if (window.__stageSay) window.__stageSay(msg); else showToastIn(sc, msg); }
+        else if (d) showToastIn(sc, 'AI 已回填开单信息');
+      } else {
+        showToastIn(sc, (r && r.message) || 'AI 未返回结果，请重试');
+      }
+    }).catch(function () { showToastIn(sc, '发送失败，请重试'); });
   }
 }
 function paintDraftSafe(d){ try { (window.__paintDraft||function(){})(d); } catch(e){} }
 
 </script>
+<div class="appnav" role="navigation" aria-label="主导航">
+  <button class="t on"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v11H9l-5 4v-15Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>开单</button>
+  <button class="t" onclick="AppGo('todo.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="17" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>待办</button>
+  <button class="t" onclick="AppGo('ship.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>发货</button>
+  <button class="t" onclick="AppGo('records.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>记录</button>
+  <button class="t" onclick="AppGo('me.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8.5" r="3.8" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>我的</button>
+</div>
+<script>
+/* 舞台状态：无草稿 → 引导空态；有草稿 → 结果卡。以 [data-f="draftNo"] 文本为准，不改动数据层 */
+(function(){
+  var st=document.querySelector('.stage');
+  var no=document.querySelector('[data-f="draftNo"]');
+  if(!st||!no) return;
+  function has(){ var t=(no.textContent||'').trim(); return !!t && t.indexOf('#—')<0 && t.indexOf('#-')<0; }
+  function sync(){ st.classList.toggle('no-draft', !has()); }
+  try{ new MutationObserver(sync).observe(no,{childList:true,characterData:true,subtree:true}); }catch(e){}
+  sync();
+})();
+</script>
+
 </body>
 </html>

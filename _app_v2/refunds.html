@@ -165,12 +165,12 @@ code{white-space:normal;word-break:break-all}
 /* 多屏合并：一页装下设计稿的 N 屏，按 .view 的 data-view 切换 */
 .view{position:absolute;inset:0;display:flex;flex-direction:column}
 </style>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=20261022a">
 
-<link rel="stylesheet" href="native.css">
+<link rel="stylesheet" href="native.css?v=20261022a">
 
 </head>
-<body>
+<body class="has-appnav" data-nav="待办">
 <div class="app">
 <div class="view v3" data-view="v3" style="display:flex"><div class="screen" id="sc3">
     <div class="topbar">
@@ -251,17 +251,16 @@ code{white-space:normal;word-break:break-all}
     </div>
 
     <div class="tabbar">
-      <div class="t" onclick="toast(this,'驳回并说明')">驳回</div>
+      <div class="t" onclick="rejectRefund()">驳回</div>
       <button class="t" id="rfGo" style="border:0;background:#dc2626;color:#fff;font-weight:600"
         onclick="doRefund(3)">确认退款</button>
-      <div class="t" onclick="toast(this,'上报店长')">上报店长</div>
     </div>
     <div class="mini-toast" id="mt3"></div>
   </div></div></div>
 
 </div>
 
-<script src="app.js"></script>
+<script src="app.js?v=20261022a"></script>
 <script>
 
 /* 提示条：每次调用先强制清掉旧内容再写新的。
@@ -401,8 +400,23 @@ function doRefund(i){
   toast(go, '✅ 已提交退款，原路退回（演示）');
 }
 
-function closeShip(){}
-function closeRf(){}
+/* 驳回：委托数据层真实审核接口；无选中售后单/未填原因会明确提示 */
+function rejectRefund(){ if (window.__rejectRefund) window.__rejectRefund(); }
+
+/* 2026-10-22：✕ 原来是**空函数** —— 全量点击审计抓到「点了没任何反应」。
+   语义 = 关掉当前这屏：带 ?id= 进的详情页退回列表页；
+   否则有上一页就返回，没有（直接点底栏进来、history.length 为 1）就回待办。
+   ★ 不能只写 history.back()：那种情况下 back() 什么都不做，等于又造一个死按钮。 */
+function closeShip(){
+  if (/[?&]id=/.test(location.search || '')) { AppGo('ship.html'); return; }
+  if (history.length > 1) { history.back(); return; }
+  AppGo('todo.html');
+}
+function closeRf(){
+  if (/[?&]id=/.test(location.search || '')) { AppGo('refunds.html'); return; }
+  if (history.length > 1) { history.back(); return; }
+  AppGo('todo.html');
+}
 
 
 </script>
@@ -417,7 +431,7 @@ function closeRf(){}
 (function () {
   'use strict';
   var F = AppFmt;
-  if (!AppToken.get()) { location.href = 'login.html'; return; }
+  if (!AppToken.get()) { AppGo('login.html'); return; }
 
   var sc = document.getElementById('sc3');
   var box = document.getElementById('s3');
@@ -517,12 +531,16 @@ function closeRf(){}
       var labels = ['镜片外观', '镜架是否退回', '度数是否与订单一致', '配件（镜盒/镜布/发票）'];
       Array.prototype.forEach.call(steps, function (s, i) {
         s.className = 'scan-step wait';
-        s.querySelector('.ic').textContent = '⏳';
-        s.querySelector('.q').textContent = '待查';
+        /* ★ 2026-10-22 修：详情页的核对项里没有 .ic/.q 节点（跟在列表页结构不同），
+           原来直接 .textContent 赋 null → 抛 "Cannot set properties of null"，
+           整段 paint 从这里中断，后面「待查」标记、chkRf 校验全不执行。 */
+        var ic = s.querySelector('.ic'); if (ic) ic.textContent = '⏳';
+        var q = s.querySelector('.q'); if (q) q.textContent = '待查';
         var t2 = s.querySelector('.t');
         if (t2) t2.innerHTML = labels[i] + '<span style="font-size:11px;opacity:.8"> · 需人工核对</span>';
       });
-      grp.querySelector('.gh .n').textContent = steps.length + ' 项';
+      var gn = grp.querySelector('.gh .n');
+      if (gn) gn.textContent = steps.length + ' 项';   // 该页没有这个计数节点，判空再写
     }
 
     if (typeof chkRf === 'function') chkRf();
@@ -554,7 +572,7 @@ function closeRf(){}
       go.disabled = false;
       if (r && r.success) {
         toast(go, '✅ 已提交退款，原路退回');
-        setTimeout(function () { location.href = 'todo.html'; }, 1200);
+        setTimeout(function () { AppGo('todo.html'); }, 1200);
       } else {
         go.textContent = '确认退款';
         toast(go, (r && r.message) || '提交失败');
@@ -563,6 +581,36 @@ function closeRf(){}
       go.disabled = false;
       go.textContent = '确认退款';
       toast(go, '请求异常，请重试');
+    });
+  };
+
+  /* 驳回：接真实审核接口（action=REJECT），原因走判定说明或站内弹层补填
+     ★ 2026-10-21：原来用 window.prompt 补填 —— WebView 无 WebChromeClient 时返回 null，
+       真机上点「驳回」永远提示"请填写驳回原因"。改站内输入弹层。 */
+  window.__rejectRefund = function () {
+    var go = document.getElementById('rfGo');
+    if (!CUR) { toast(go, '⛔ 没有选中的售后单'); return; }
+    var rm = document.getElementById('rfrm3');
+    var filled = (rm && rm.value.trim()) || '';
+    var pReason = filled
+      ? Promise.resolve(filled)
+      : AppPrompt({
+          title: '驳回售后',
+          message: '驳回原因（会同步给顾客）',
+          placeholder: '例如：镜片已加工，不支持无理由退款',
+          multiline: true
+        }).then(function (v) { return v === null ? '' : v.trim(); });
+
+    pReason.then(function (reason) {
+      if (!reason) { toast(go, '⛔ 请填写驳回原因'); return; }
+      go.disabled = true; go.textContent = '驳回中…';
+      AppApi.auditRefund({ refundId: CUR.id, action: 'REJECT', reason: reason }).then(function (r) {
+        go.disabled = false;
+        if (r && r.success) {
+          toast(go, '已驳回');
+          setTimeout(function () { AppGo('todo.html'); }, 1000);
+        } else { go.textContent = '确认退款'; toast(go, (r && r.message) || '驳回失败'); }
+      }).catch(function () { go.disabled = false; go.textContent = '确认退款'; toast(go, '请求异常，请重试'); });
     });
   };
 
@@ -589,7 +637,7 @@ function closeRf(){}
         '<span class="nm">待审核</span><span class="n">' + r.list.length + '</span></div>';
       r.list.forEach(function (x) {
         var t = TYPE_CN[x.afterSaleType] || '常规售后';
-        html += '<div class="ocard" onclick="location.href=\'refunds.html?id=' + x.id + '\'">' +
+        html += '<div class="ocard" onclick="AppGo(\'refunds.html?id=' + x.id + '\')">' +
           '<div class="oh"><div class="who"><div class="nm">' + F.esc(F.dash(x.customerName)) +
             ' <span class="tag tg-ref">' + F.esc(t) + '</span></div>' +
             '<div class="ph">' + F.esc(F.phone(x.customerPhone)) + ' · ' + F.ago(x.createdAt) + '</div></div>' +
@@ -615,5 +663,12 @@ function closeRf(){}
 })();
 
 </script>
+<div class="appnav" role="navigation" aria-label="主导航">
+  <button class="t" onclick="AppGo('chat.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v11H9l-5 4v-15Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>开单</button>
+  <button class="t" onclick="AppGo('todo.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="17" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>待办</button>
+  <button class="t" onclick="AppGo('ship.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>发货</button>
+  <button class="t" onclick="AppGo('records.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>记录</button>
+  <button class="t" onclick="AppGo('me.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8.5" r="3.8" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>我的</button>
+</div>
 </body>
 </html>

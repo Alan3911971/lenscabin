@@ -165,12 +165,58 @@ code{white-space:normal;word-break:break-all}
 /* 多屏合并：一页装下设计稿的 N 屏，按 .view 的 data-view 切换 */
 .view{position:absolute;inset:0;display:flex;flex-direction:column}
 </style>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=20261022a">
 
-<link rel="stylesheet" href="native.css">
+<link rel="stylesheet" href="native.css?v=20261022a">
+
+<style>
+/* =====================================================================
+ * v4 皮肤（2026-10-21c）：发货页对齐 v4 设计系统
+ * 只改视觉：底部操作条改真按钮、filled 输入框、品牌蓝就绪态、语义色步骤。
+ * DOM / onclick / 数据层零改动。
+ * ===================================================================== */
+.topbar .tt{width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:var(--r-full);background:var(--surface-2)!important;color:var(--ink-2)!important;
+  font-size:14px!important;flex-shrink:0}
+/* 底部操作条：这页的 .tabbar 不是页签，是「上一步/确认发货/跳过」操作条 ——
+   按真按钮条重排（原来被 native.css 当 tab 渲染成三个 10px 小字，看着像坏的） */
+.tabbar{height:auto!important;min-height:0!important;padding:8px 12px
+  calc(8px + env(safe-area-inset-bottom,0px))!important;gap:8px;align-items:center}
+.tabbar .t{flex:1;flex-direction:row!important;height:44px!important;min-height:44px!important;
+  font-size:13.5px!important;color:var(--ink-2)!important;
+  background:var(--surface)!important;border:1px solid var(--line)!important;border-radius:12px!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;gap:2px!important;
+  font-family:inherit;cursor:pointer}
+/* 确认发货主按钮：未就绪=中性灰底（不可点感），就绪=品牌蓝填充。
+   颜色用 .ready 类控，不能用 JS 内联 background —— 会被下方 .tabbar .t 的 !important 盖掉。 */
+.tabbar #shipGo{flex:2!important;border:0!important;border-radius:12px!important;
+  font-size:14.5px!important;font-weight:600!important;
+  background:var(--surface-2)!important}
+.tabbar #shipGo.ready{background:var(--brand)!important;color:#fff!important;
+  -webkit-text-fill-color:#fff!important}
+.tabbar #shipGo:disabled{opacity:.6!important;cursor:default}
+/* 表单：filled 风格 */
+.fld input,.fld select{border:1.5px solid transparent!important;border-radius:12px!important;
+  background:var(--surface-2)!important;color:var(--ink)!important}
+.fld input:focus,.fld select:focus{outline:0!important;border-color:var(--brand)!important;
+  background:var(--surface)!important}
+/* 快递公司九宫格：选中 = 品牌蓝 */
+.express-grid .e{border:1px solid var(--line)!important;border-radius:12px!important;
+  background:var(--surface)!important;color:var(--ink-2)!important}
+.express-grid .e.on{border-color:var(--brand)!important;background:var(--brand-l)!important;
+  color:var(--brand-d)!important;font-weight:600!important}
+/* 拣货步骤：v4 语义色 */
+.scan-step.ok{background:var(--green-l)!important;border:1px solid var(--green-bd)!important;
+  color:var(--green)!important}
+.scan-step.wait{background:var(--surface-2)!important;border:1px dashed var(--line)!important;
+  color:var(--sub)!important}
+.scan-step.no{background:var(--red-l)!important;border:1px solid var(--red-bd)!important;color:var(--red)!important}
+/* 分组头小圆点：内联硬编码的橙 #ea580c / 绿 #059669 → 统一品牌蓝（!important 压内联普通样式） */
+.grp .gh .dot{background:var(--brand)!important}
+</style>
 
 </head>
-<body>
+<body class="has-appnav">
 <div class="app">
 <div class="view v2" data-view="v2" style="display:flex"><div class="screen" id="sc2">
     <div class="topbar">
@@ -179,10 +225,10 @@ code{white-space:normal;word-break:break-all}
     </div>
 
     <div class="chips">
-      <span class="chip on">待发货 <span class="c">8</span></span>
-      <span class="chip">已发货 <span class="c">2</span></span>
-      <span class="chip">异常 <span class="c">1</span></span>
-      <span class="chip">今日</span>
+      <span class="chip on" onclick="__shipFilter('PENDING_DELIVERY')">待发货 <span class="c">—</span></span>
+      <span class="chip" onclick="__shipFilter('SHIPPED')">已发货 <span class="c">—</span></span>
+      <span class="chip">异常 <span class="c">—</span></span>
+      <span class="chip" style="display:none">今日</span>
     </div>
 
     <div style="background:#eef6ff;border-left:3px solid #2563eb;border-radius:0 7px 7px 0;
@@ -211,9 +257,9 @@ code{white-space:normal;word-break:break-all}
 
       <!-- 拣货核对 -->
       <div class="grp">
-        <div class="gh"><span class="dot" style="background:#ea580c"></span>
-          <span class="nm">扫码拣货</span><span class="n">2 件</span>
-          <span class="go" onclick="toast(this,'扫全 2 件')">一键全扫</span></div>
+        <div class="gh"><span class="dot"></span>
+          <span class="nm">扫码拣货</span><span class="n" id="scanCnt">—</span>
+          <span class="go" onclick="scanAll&&scanAll()">一键全扫</span></div>
 
         <div class="scan-step ok" id="sc1a">
           <span class="ic">✓</span>
@@ -303,17 +349,17 @@ code{white-space:normal;word-break:break-all}
     </div>
 
     <div class="tabbar">
-      <div class="t" onclick="toast(this,'上一步')">‹ 上一步</div>
-      <button class="t" id="shipGo" style="border:0;background:#d4d4d8;color:#fff;font-weight:600"
+      <div class="t" onclick="AppGo('todo.html')">‹ 上一步</div>
+      <button class="t" id="shipGo" style="border:0;font-weight:600"
         onclick="doShip(1)">确认发货</button>
-      <div class="t" onclick="toast(this,'跳过这单')">跳过 ›</div>
+      <div class="t" onclick="AppGo('todo.html')">跳过 ›</div>
     </div>
     <div class="mini-toast" id="mt2"></div>
   </div></div></div>
 
 </div>
 
-<script src="app.js"></script>
+<script src="app.js?v=20261022a"></script>
 <script>
 
 /* 提示条：每次调用先强制清掉旧内容再写新的。
@@ -339,7 +385,10 @@ function openShip(i){ toast(document.getElementById('sc'+i), '演示：已进入
 function pickEx(el){
   Array.prototype.forEach.call(el.parentNode.children, function(c){ c.classList.remove('on'); });
   el.classList.add('on');
-  toast(el, '已选：' + el.textContent.trim());
+  /* 2026-10-22：格子里的字母徽标（SF/JD/ZTO…）也是 textContent 的一部分，
+     直接读文本会吐出「已选：JD京东」这种半串。优先用 data-n（字典里的正式公司名）。 */
+  var nm = el.getAttribute('data-n') || el.textContent.trim();
+  toast(el, '已选：' + nm);
 }
 
 /* 只改外观与文案，**不设 disabled**。
@@ -349,13 +398,17 @@ function chkShip(i){
   var sc = document.getElementById('sc'+i);
   var no = document.getElementById('exno'+i);
   var go = document.getElementById('shipGo');
-  var scanned = document.getElementById('sc1b').classList.contains('ok');
+  if (!go) return;
+  /* sc1b 可能被数据层重建/移除，先判空，避免 .classList 抛错 */
+  var sc1b = document.getElementById('sc1b');
+  var scanned = sc1b ? sc1b.classList.contains('ok') : false;
   var ok = !!no.value.trim() && scanned;
+  /* v4：就绪=品牌蓝填充，未就绪=中性灰底；用 .ready 类控制（内联 background 会被 !important 盖掉） */
   if (ok) {
-    go.style.background = '#ea580c';
+    go.classList.add('ready');
     go.textContent = '确认发货';
   } else {
-    go.style.background = '#d4d4d8';
+    go.classList.remove('ready');
     go.textContent = scanned ? '请输入快递单号' : '请先扫完 2 件';
   }
 }
@@ -453,8 +506,21 @@ function doRefund(i){
   toast(go, '✅ 已提交退款，原路退回（演示）');
 }
 
-function closeShip(){}
-function closeRf(){}
+/* 2026-10-22：✕ 原来是**空函数** —— 店员点了完全没反应（全量点击审计抓到）。
+   它的语义是「关掉当前这屏」：带 ?id= 进的详情页退回列表页，
+   否则有上一页就返回、没有（直接点底栏进来）就回待办。
+   ★ 不要用 history.back() 兜底一切：WebView 里直接点底栏进来时
+     history.length 为 1，back() 什么都不做，等于又造一个死按钮。 */
+function closeShip(){
+  if (/[?&]id=/.test(location.search || '')) { AppGo('ship.html'); return; }
+  if (history.length > 1) { history.back(); return; }
+  AppGo('todo.html');
+}
+function closeRf(){
+  if (/[?&]id=/.test(location.search || '')) { AppGo('refunds.html'); return; }
+  if (history.length > 1) { history.back(); return; }
+  AppGo('todo.html');
+}
 
 
 </script>
@@ -468,7 +534,7 @@ function closeRf(){}
 (function () {
   'use strict';
   var F = AppFmt;
-  if (!AppToken.get()) { location.href = 'login.html'; return; }
+  if (!AppToken.get()) { AppGo('login.html'); return; }
 
   var sc = document.getElementById('sc2');
   var box = sc.querySelector('.scroll');
@@ -588,6 +654,8 @@ function closeRf(){}
     var tmp = document.createElement('div');
     tmp.innerHTML = html;
     grp.insertBefore(tmp, hint);
+    // 建完扫码行立刻同步「已扫/总数」与按钮状态，避免初始显示「—」
+    refreshScanHint();
   }
 
   /* 一键全扫：设计稿的 scanOne 只扫一件，这里包一层扫全部（保留单件 scanOne） */
@@ -610,11 +678,15 @@ function closeRf(){}
     b.querySelector('.q').textContent = '已扫 1';
   }
   function scanAll() { scanOne(null); }
+  /* 内联 onclick 调的是全局名，IIFE 里的局部函数必须显式挂到 window */
+  window.scanAll = scanAll;
   function refreshScanHint() {
     var wait = document.querySelectorAll('.scan-step.wait').length;
     var total = document.querySelectorAll('.scan-step').length;
     var hint = document.getElementById('scHint');
     var go = document.getElementById('shipGo');
+    var cnt = document.getElementById('scanCnt');
+    if (cnt) cnt.textContent = total ? (total - wait) + '/' + total + ' 件' : '—';
     if (wait === 0 && total > 0) {
       hint.innerHTML = '✅ 全部已扫过，<b>数量对上了</b>。可以填单号发货。';
     } else {
@@ -678,19 +750,25 @@ function closeRf(){}
       go.disabled = false;
       if (r && r.success) {
         toast(go, '✅ 已发货，' + (r.notified ? '通知已发出' : '未通知顾客'));
-        setTimeout(function () { location.href = 'todo.html'; }, 1200);
+        setTimeout(function () { AppGo('todo.html'); }, 1200);
       } else {
-        go.textContent = '确认发货';
+        if (typeof chkShip === 'function') chkShip(1);   /* 重新推导按钮态，别写死文案 */
         toast(go, (r && r.message) || '发货失败');
       }
     }).catch(function () {
       go.disabled = false;
-      go.textContent = '确认发货';
+      if (typeof chkShip === 'function') chkShip(1);
       toast(go, '发货请求异常，请重试');
     });
   };
 
   /* ---------- 列表加载 ---------- */
+  /* 顶部筛选条：待发货 / 已发货（2026-10-22 之前这两个 chip 没有点击行为） */
+  window.__shipFilter = function (f) {
+    filter = f;
+    load();
+  };
+
   function load() {
     // 标题栏先置中性文案：设计稿写死了"发货 · 刘敏 #A2026..."，
     // 接口没回来之前那行会直接把不存在的顾客显示给店员
@@ -729,14 +807,29 @@ function closeRf(){}
         return;
       }
       var list = r.list || [];
-      // chips 数字同步真实数量
+      // chips 数字同步真实数量。
+      // ★ /merchant/api/app/orders 不返回 counts，只有 /todo 返回；
+      //   所以待发货数单独问一次 /todo。「已发货」没有任何接口给口径 → 保持「—」，不编。
       var chips = sc.querySelectorAll('.chips .chip');
       if (chips.length) {
-        var pd = (r.counts && r.counts.pendingDelivery);
-        var done = (r.counts && r.counts.shipped);
-        chips[0].innerHTML = '待发货 <span class="c">' + (pd === null || pd === undefined ? '—' : pd) + '</span>';
-        if (chips[1]) chips[1].innerHTML = '已发货 <span class="c">' + (done === null || done === undefined ? '—' : done) + '</span>';
         if (chips[2]) chips[2].style.display = 'none';   // 「异常」没有数据来源，不摆演示数
+        // 高亮跟着当前筛选走（两个 tab 都可点）
+        if (chips[0]) chips[0].classList.toggle('on', filter === 'PENDING_DELIVERY');
+        if (chips[1]) chips[1].classList.toggle('on', filter === 'SHIPPED');
+        AppApi.todo().then(function (t) {
+          var pd = (t && t.counts) ? t.counts.pendingDelivery : null;
+          if (chips[0]) chips[0].innerHTML = '待发货 <span class="c">' +
+            (pd === null || pd === undefined ? '—' : pd) + '</span>';
+        }).catch(function () {
+          if (chips[0]) chips[0].innerHTML = '待发货 <span class="c">—</span>';
+        });
+        // 已发货：/orders 按 status=SHIPPED 的 total 就是真实条数
+        AppApi.orders({ status: 'SHIPPED', size: 1 }).then(function (r2) {
+          if (chips[1]) chips[1].innerHTML = '已发货 <span class="c">' +
+            (r2 && typeof r2.total === 'number' ? r2.total : '—') + '</span>';
+        }).catch(function () {
+          if (chips[1]) chips[1].innerHTML = '已发货 <span class="c">—</span>';
+        });
       }
       if (!list.length) {
         var empty = document.createElement('div');
@@ -772,5 +865,12 @@ function closeRf(){}
 })();
 
 </script>
+<div class="appnav" role="navigation" aria-label="主导航">
+  <button class="t" onclick="AppGo('chat.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v11H9l-5 4v-15Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>开单</button>
+  <button class="t" onclick="AppGo('todo.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="17" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>待办</button>
+  <button class="t on"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>发货</button>
+  <button class="t" onclick="AppGo('records.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>记录</button>
+  <button class="t" onclick="AppGo('me.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8.5" r="3.8" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>我的</button>
+</div>
 </body>
 </html>

@@ -2,6 +2,23 @@
    店员端 App v2 · 公共 JS
    2026-10-17  API 封装 + 格式化 + 空值处理
    ===================================================================== */
+
+/* [2026-10-21] 版本化跳转：给同源 html 跳转自动加 ?v=<时间戳>。
+   ★ 原来写死 ?v=20261021b —— 这个 URL 一旦被 WebView 缓存，之后每次跳转
+   都命中同一 URL，页面永远停在旧版本（用户反馈「开单/发货/记录没变化」的真因）。
+   改成时间戳：每次跳转都是新 URL，必定走网络拿最新 HTML（内联皮肤随之生效）。 */
+function AppGo(u) {
+  if (typeof u !== 'string') { location.href = u; return; }
+  var s = u.trim();
+  if (/^[a-zA-Z0-9_.\-]+\.html(\?[^#]*)?(#.*)?$/i.test(s)) {
+    var hash = '';
+    var h = s.indexOf('#');
+    if (h >= 0) { hash = s.slice(h); s = s.slice(0, h); }
+    s += (s.indexOf('?') >= 0 ? '&' : '?') + 'v=' + Date.now();
+    s += hash;
+  }
+  location.href = s;
+}
 (function (global) {
   'use strict';
 
@@ -101,6 +118,36 @@
     });
   }
 
+  /**
+   * 把图片真正上传到服务端，返回可公网访问的绝对地址。
+   *
+   * ★ 为什么必须有这一步（2026-10-21 实测）：
+   *   Agent 的视觉模型只吃 **http(s) 图片地址**。之前 aiRecognize 直接发 dataURL，
+   *   实测返回「草稿保存失败…客户：；镜架：；金额：0.0」——识别字段全空。
+   *   换成 https 地址后同一张图就能出草稿。所以先 POST /merchant/api/app/ai/upload
+   *   （App 专用、返回 data.url），再拼成 https://lenscabin.com/... 交给识别接口。
+   */
+  function uploadAiFile(file) {
+    if (!file) return Promise.reject(new Error('没有选择文件'));
+    var fd = new FormData();
+    fd.append('file', file);
+    var headers = {};
+    var token = Token.get();
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    return fetch(API_BASE + '/merchant/api/app/ai/upload', { method: 'POST', headers: headers, body: fd })
+      .then(function (res) { return res.text(); })
+      .then(function (txt) {
+        var d = {};
+        try { d = JSON.parse(txt); } catch (e) {}
+        if (!d || !d.success || !d.data || !d.data.url) {
+          throw new Error((d && d.message) || '上传失败');
+        }
+        var url = d.data.url;
+        if (url.indexOf('http') !== 0) url = location.origin + url;
+        return url;
+      });
+  }
+
   var API = {
     // 鉴权
     login: function (username, password) {
@@ -122,7 +169,16 @@
     expressCompanies: function () { return request('/merchant/api/app/express-companies'); },
     // AI 开单（chat 页用）
     aiDrafts: function (limit) { return request('/merchant/api/app/ai/drafts', { query: { limit: limit || 5 } }); },
-    aiRecognize: function (file) { return uploadWithImage('/merchant/api/app/ai/recognize', file); },
+    // 先上传拿 URL，再让 Agent 识别（Agent 只认 http(s) 图片地址，不认 dataURL）
+    aiRecognize: function (file) {
+      return uploadAiFile(file).then(function (url) {
+        return request('/merchant/api/app/ai/recognize', {
+          method: 'POST', body: { imageUrl: url, imageName: (file && file.name) || 'photo.jpg' }
+        });
+      }).catch(function (e) {
+        return { success: false, message: '上传失败：' + ((e && e.message) || '未知错误') };
+      });
+    },
     aiSendText: function (text) { return request('/merchant/api/app/ai/text', { method: 'POST', body: { text: text } }); },
     aiConfirm: function (draftId) { return request('/merchant/api/app/ai/confirm', { method: 'POST', body: { draftId: draftId } }); },
     // 297 裂变提现（2026-10-18）
@@ -140,6 +196,14 @@
     assignProcessor: function (data) { return request('/merchant/api/app/processing/assign', { method: 'POST', body: data }); },
     outsource: function (data) { return request('/merchant/api/app/outsource', { method: 'POST', body: data }); },
     processParams: function (data) { return request('/merchant/api/app/processing/params', { method: 'POST', body: data }); },
+    /* 处方补录 / 核对（2026-10-22 新增）
+       后端：POST /merchant/api/app/orders/{id}/prescription
+       加工台「补录处方」原来点了没反应（App 里根本没有能把度数写回订单的地方），
+       处方为空的单子也就永远推进不到「待开工」。
+       advance 默认 true：补完自动 处方待确认 → 待开工；只想存不想推进就传 advance:false。 */
+    savePrescription: function (id, data) {
+      return request('/merchant/api/app/orders/' + id + '/prescription', { method: 'POST', body: data || {} });
+    },
     // 商品搜索（App 专用接口：后台那几个走 session 登录态，App 用 token 拿不到）
     products: function (kw) { return request('/merchant/api/app/products', { query: { keyword: kw } }); },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
@@ -504,3 +568,155 @@
   // 供页面手动调用（如列表刷新后）
   Icons.scan = scan;
 })(window);
+
+/* ===== 子页所属主 tab 高亮（2026-10-21） =====
+   订单详情 / 加工台 / 售后 / 提现 / 改密 这些子页本身不是主 tab，
+   但底部导航必须标出它「属于哪个主 tab」，否则五个 tab 全灰、用户不知道自己在哪。
+   页面只要在 <body data-nav="记录"> 声明归属，不用每页抄一份逻辑。
+   注意：refunds/ship 的 .tabbar 是动作条（驳回/确认发货），不能拿它当导航，
+   所以优先取 .appnav；没有 .appnav 时才退回最后一个 .tabbar。 */
+(function () {
+  function mark() {
+    var want = (document.body && document.body.getAttribute('data-nav')) || '';
+    if (!want) return;
+    var bars = Array.prototype.slice.call(document.querySelectorAll('.appnav'));
+    if (!bars.length) {
+      bars = Array.prototype.slice.call(document.querySelectorAll('.tabbar')).slice(-1);
+    }
+    bars.forEach(function (bar) {
+      Array.prototype.forEach.call(bar.children, function (t) {
+        var txt = (t.textContent || '').replace(/\s+/g, '');
+        if (txt.indexOf(want) === 0) t.classList.add('on');
+      });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mark);
+  else mark();
+})();
+
+/* ===== AppPrompt：站内输入弹层，替代 window.prompt（2026-10-21） =====
+   ★ 为什么必须换：Android WebView 壳（MainActivity）没有设置 WebChromeClient，
+     而 WebView 在缺少 WebChromeClient 时不会显示原生 alert/confirm/prompt，
+     `prompt()` 直接返回 null。结果是——认领试戴记录、分配加工人、填驳回原因、
+     打款补真实姓名、手工新建商品这些流程，在真机上点完全没反应（浏览器里却是好的）。
+   语义与 prompt 一致：确认返回输入字符串（可为空串），取消返回 null。 */
+window.AppPrompt = function (opts) {
+  opts = opts || {};
+  return new Promise(function (resolve) {
+    var old = document.getElementById('_appPrompt');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+
+    var mask = document.createElement('div');
+    mask.id = '_appPrompt';
+    mask.setAttribute('style', 'position:fixed;inset:0;z-index:300;background:rgba(17,20,28,.45);' +
+      'display:flex;align-items:center;justify-content:center;padding:22px;' +
+      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;');
+
+    var msg = opts.message
+      ? '<div style="font-size:12.5px;line-height:1.65;color:#6d7480;margin-bottom:10px;white-space:pre-wrap">' +
+        String(opts.message).replace(/[&<>]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c];
+        }) + '</div>'
+      : '';
+
+    var field = opts.multiline
+      ? '<textarea id="_apIn" rows="3" style="width:100%;box-sizing:border-box;border:1px solid #e8e9ee;' +
+        'border-radius:10px;padding:10px 11px;font-size:14px;color:#14161a;outline:0;resize:none;background:#fff"></textarea>'
+      : '<input id="_apIn" ' + (opts.numeric ? 'inputmode="decimal" ' : '') +
+        'style="width:100%;box-sizing:border-box;height:42px;border:1px solid #e8e9ee;border-radius:10px;' +
+        'padding:0 11px;font-size:14px;color:#14161a;outline:0;background:#fff">';
+
+    mask.innerHTML =
+      '<div style="width:100%;max-width:330px;background:#fff;border-radius:16px;padding:16px;' +
+        'box-shadow:0 18px 40px rgba(17,20,28,.22)">' +
+        '<div style="font-size:16px;font-weight:700;color:#14161a;letter-spacing:-.01em;margin-bottom:8px">' +
+          String(opts.title || '请输入').replace(/[&<>]/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c];
+          }) + '</div>' +
+        msg + field +
+        '<div style="display:flex;gap:9px;margin-top:14px">' +
+          '<button id="_apCancel" style="flex:1;height:42px;border-radius:11px;border:1px solid #e8e9ee;' +
+            'background:#fff;color:#14161a;font-size:14px;font-weight:600">取消</button>' +
+          '<button id="_apOk" style="flex:1;height:42px;border-radius:11px;border:0;' +
+            'background:#3056d3;color:#fff;font-size:14px;font-weight:600">确定</button>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(mask);
+
+    var input = mask.querySelector('#_apIn');
+    if (input) {
+      input.value = opts.value === undefined || opts.value === null ? '' : String(opts.value);
+      if (opts.placeholder) input.setAttribute('placeholder', opts.placeholder);
+      setTimeout(function () {
+        try { input.focus(); if (input.select) input.select(); } catch (e) { /* 忽略 */ }
+      }, 60);
+    }
+
+    function done(val) {
+      if (mask.parentNode) mask.parentNode.removeChild(mask);
+      resolve(val);
+    }
+    mask.querySelector('#_apCancel').onclick = function () { done(null); };
+    mask.querySelector('#_apOk').onclick = function () {
+      done(input ? input.value : '');
+    };
+    if (input && !opts.multiline) {
+      input.addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); done(input.value); }
+      });
+    }
+    mask.addEventListener('click', function (e) {
+      if (e.target === mask) done(null);      // 点遮罩=取消
+    });
+  });
+};
+
+/* ===== AppConfirm：站内确认弹层，替代 window.confirm（2026-10-21） =====
+   同 AppPrompt 的原因：WebView 缺少 WebChromeClient 时 confirm() 直接返回 false，
+   「退出登录」「确认打款」这类必须用户点头的操作在真机上会永远被当成取消。
+   返回 Promise<boolean>。 */
+window.AppConfirm = function (opts) {
+  opts = opts || {};
+  return new Promise(function (resolve) {
+    var old = document.getElementById('_appConfirm');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+
+    function esc(s) {
+      return String(s === undefined || s === null ? '' : s)
+        .replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; });
+    }
+
+    var mask = document.createElement('div');
+    mask.id = '_appConfirm';
+    mask.setAttribute('style', 'position:fixed;inset:0;z-index:300;background:rgba(17,20,28,.45);' +
+      'display:flex;align-items:center;justify-content:center;padding:22px;' +
+      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;');
+    mask.innerHTML =
+      '<div style="width:100%;max-width:330px;background:#fff;border-radius:16px;padding:16px;' +
+        'box-shadow:0 18px 40px rgba(17,20,28,.22)">' +
+        '<div style="font-size:16px;font-weight:700;color:#14161a;letter-spacing:-.01em;margin-bottom:8px">' +
+          esc(opts.title || '请确认') + '</div>' +
+        (opts.message
+          ? '<div style="font-size:13px;line-height:1.7;color:#6d7480;white-space:pre-wrap">' +
+            esc(opts.message) + '</div>'
+          : '') +
+        '<div style="display:flex;gap:9px;margin-top:16px">' +
+          '<button id="_acNo" style="flex:1;height:42px;border-radius:11px;border:1px solid #e8e9ee;' +
+            'background:#fff;color:#14161a;font-size:14px;font-weight:600">' + esc(opts.cancelText || '取消') + '</button>' +
+          '<button id="_acYes" style="flex:1;height:42px;border-radius:11px;border:0;' +
+            'background:' + (opts.danger ? '#de3b3b' : '#3056d3') + ';color:#fff;font-size:14px;font-weight:600">' +
+            esc(opts.okText || '确定') + '</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(mask);
+
+    function done(v) {
+      if (mask.parentNode) mask.parentNode.removeChild(mask);
+      resolve(v);
+    }
+    mask.querySelector('#_acNo').onclick = function () { done(false); };
+    mask.querySelector('#_acYes').onclick = function () { done(true); };
+    mask.addEventListener('click', function (e) { if (e.target === mask) done(false); });
+  });
+};

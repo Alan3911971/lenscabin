@@ -143,9 +143,25 @@ code{white-space:normal;word-break:break-all}
 /* 多屏合并：一页装下设计稿的 N 屏，按 .view 的 data-view 切换 */
 .view{position:absolute;inset:0;display:flex;flex-direction:column}
 </style>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=20261022a">
 
-<link rel="stylesheet" href="native.css">
+<link rel="stylesheet" href="native.css?v=20261022a">
+
+<style>
+/* =====================================================================
+ * v4 皮肤（2026-10-21c）：记录页对齐 v4 设计系统
+ * native.css 已接管 .rc / .dstat / .chip / .tabbar / .topbar / .searchbar，
+ * 这里只补 native.css 没覆盖到的两处：① 顶栏齿轮改成圆形按钮 ② 记录卡头像底片染品牌色。
+ * DOM / onclick / 数据层零改动。
+ * ===================================================================== */
+/* 顶栏齿轮 ⚙️：与其它页一致的圆形按钮（native.css 只设了字号/颜色，没加按钮底） */
+body .topbar .tt{width:34px;height:34px;display:inline-flex!important;align-items:center;
+  justify-content:center;border-radius:var(--r-full);background:var(--surface-2)!important;
+  color:var(--ink-2)!important;font-size:14px!important;flex-shrink:0}
+/* 记录卡头像占位：灰渐变 → 品牌浅蓝，图标与来源标也用品牌系 */
+body .rc .ph{background:var(--brand-l)!important;color:var(--brand-d)!important}
+body .rc .ph .src{background:var(--brand-d)!important;color:#fff!important}
+</style>
 
 </head>
 <body>
@@ -164,10 +180,10 @@ code{white-space:normal;word-break:break-all}
     </div>
 
     <div class="chips">
-      <span class="chip on">试戴记录 <span class="c">105</span></span>
-      <span class="chip">我的订单 <span class="c">42</span></span>
-      <span class="chip">顾客 <span class="c">11</span></span>
-      <span class="chip">现场建档 <span class="c">7</span></span>
+      <span class="chip on">试戴记录 <span class="c">—</span></span>
+      <span class="chip">我的订单 <span class="c">—</span></span>
+      <span class="chip">顾客 <span class="c">—</span></span>
+      <span class="chip">现场建档 <span class="c">—</span></span>
     </div>
 
     <div class="scroll">
@@ -190,18 +206,18 @@ code{white-space:normal;word-break:break-all}
     </div>
 
     <div class="tabbar">
-      <div class="t" onclick="location.href='chat.html'"><span class="ic">💬</span>开单</div>
-      <div class="t" onclick="location.href='todo.html'"><span class="ic">📋</span>待办</div>
-      <div class="t" onclick="location.href='ship.html'"><span class="ic">📦</span>发货</div>
-      <div class="t on"><span class="ic">🕘</span>记录</div>
-      <div class="t" onclick="location.href='me.html'"><span class="ic">👤</span>我的</div>
+      <div class="t" onclick="AppGo('chat.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v11H9l-5 4v-15Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>开单</div>
+      <div class="t" onclick="AppGo('todo.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="17" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>待办</div>
+      <div class="t" onclick="AppGo('ship.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>发货</div>
+      <div class="t on"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>记录</div>
+      <div class="t" onclick="AppGo('me.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8.5" r="3.8" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>我的</div>
     </div>
     <div class="mini-toast" id="mt1"></div>
   </div></div></div>
 
 </div>
 
-<script src="app.js"></script>
+<script src="app.js?v=20261022a"></script>
 <script>
 
 function toast(el, msg){
@@ -229,13 +245,26 @@ function toast(el, msg){
  * ====================================================================== */
 (function () {
   'use strict';
+  /* 2026-10-21：记录卡的「认领 / 用这次记录开单 / 查订单 / 开单」是渲染出来的内联 onclick，
+     函数在本 IIFE 内 → 挂到 window，否则点了直接 ReferenceError */
+  window.claimDlg = claimDlg;
+  window.openOrder = openOrder;
+  window.openOrderFor = openOrderFor;
+  window.findOrdersOf = findOrdersOf;
   var F = AppFmt;
-  if (!AppToken.get()) { location.href = 'login.html'; return; }
+  if (!AppToken.get()) { AppGo('login.html'); return; }
 
   var sc = document.getElementById('sc1');
   var box = sc.querySelector('.scroll');
   var stat = sc.querySelector('.dstat');
-  var tab = 'tryon';
+  /* 支持从别处深链指定页签：records.html?tab=orders|members|created（2026-10-21）
+     「我的 → 小票与电子面单」原来跳 orders.html（没有 id 只会显示"没有指定订单"），
+     现在改跳本页的「我的订单」页签。 */
+  var tab = (function () {
+    var m = (location.search || '').match(/[?&]tab=([a-zA-Z]+)/);
+    var t = m ? m[1].toLowerCase() : 'tryon';
+    return ['tryon', 'orders', 'members', 'created'].indexOf(t) >= 0 ? t : 'tryon';
+  })();
   var kw = '';
 
   var SRC_CN = { 'DEVICE': '设备', 'PC': '电脑', 'ONLINE': '线上', 'MOBILE': '手机', 'KIOSK': '试镜舱' };
@@ -289,7 +318,7 @@ function toast(el, msg){
             (o.lensName ? ' + ' + F.esc(o.lensName) : '') + '</span></div>' +
           '<div class="r"><span>👓</span><span>' + (rxBrief(o) || '处方未录入') + '</span></div>' +
         '</div>' +
-        '<div class="acts"><button class="b pri" onclick="location.href=\'orders.html?id=' + o.id + '\'">看订单</button></div>' +
+        '<div class="acts"><button class="b pri" onclick="AppGo(\'orders.html?id=' + o.id + '\')">看订单</button></div>' +
       '</div>';
     return el;
   }
@@ -306,7 +335,7 @@ function toast(el, msg){
      原实现这里写的是「顾客档案暂未接入」，但 GET /merchant/api/app/members
      实测早就有完整数据（success=true / 13 条，与后台 /merchant/stores/1/customers 一致）。
      接口一直有，是前端没接。下面按后台同一口径渲染。 */
-  var CH_CN = { 'ONLINE': '线上', 'MANUAL': '手动添加' };
+  var CH_CN = { 'ONLINE': '线上', 'MANUAL': '门店建档' };
   function memberCard(m) {
     var el = document.createElement('div');
     el.className = 'rc';
@@ -343,8 +372,8 @@ function toast(el, msg){
   }
 
   function openOrderFor(phone) {
-    if (!phone) { location.href = 'order.html'; return; }
-    location.href = 'order.html?phone=' + encodeURIComponent(phone);
+    if (!phone) { AppGo('order.html'); return; }
+    AppGo('order.html?phone=' + encodeURIComponent(phone));
   }
 
   function paintStat(s) {
@@ -355,18 +384,43 @@ function toast(el, msg){
     if (vs[2]) vs[2].textContent = s.unassigned === null || s.unassigned === undefined ? '—' : s.unassigned;
   }
 
+  /* 四个页签的计数缓存：进页面就并行预取，避免「先显 — 点开才出数」 */
+  var CNT = { tryon: null, orders: null, members: null, created: null };
+  var CNT_CAP = { members: false, created: false };   // 接口单次最多 20 条，超了标「≥」
+
   function paintChips(c) {
+    c = c || {};
+    ['tryon', 'orders', 'members', 'created'].forEach(function (k) {
+      if (c[k] !== undefined && c[k] !== null) CNT[k] = c[k];
+    });
+    if (c.membersCap !== undefined) CNT_CAP.members = c.membersCap;
+    if (c.createdCap !== undefined) CNT_CAP.created = c.createdCap;
+
     var chips = sc.querySelectorAll('.chips .chip');
     var names = ['试戴记录', '我的订单', '顾客', '现场建档'];
-    var vals = [c.tryon, c.orders, c.members, 0];
+    var keys = ['tryon', 'orders', 'members', 'created'];
+    var tabs = ['tryon', 'orders', 'members', 'created'];
     for (var i = 0; i < chips.length && i < 4; i++) {
-      // 「现场建档」没有数据源（没有建档日志表），显示「—」而不是编一个数
-      chips[i].innerHTML = names[i] + ' <span class="c">' +
-        (vals[i] === null || vals[i] === undefined ? '—' : vals[i]) + '</span>';
-      chips[i].classList.toggle('on', tab === ['tryon', 'orders', 'members'][i]);
+      // 四项都有真实口径：试戴/订单各来自自己的接口；顾客=会员档案条数；
+      // 现场建档 = 会员档案里 channel=MANUAL（店员在门店手工建档）的那批顾客。
+      // 接口单次最多回 20 条 → 命中上限时标「≥N」，不把 20 当真实总数。
+      var v = CNT[keys[i]];
+      var txt = (v === null || v === undefined) ? '—'
+        : (CNT_CAP[keys[i]] ? '≥' + v : v);
+      chips[i].innerHTML = names[i] + ' <span class="c">' + txt + '</span>';
+      chips[i].classList.toggle('on', tab === tabs[i]);
       chips[i].onclick = function () { tab = this.getAttribute('data-t'); load(); };
-      chips[i].setAttribute('data-t', ['tryon', 'orders', 'members', 'created'][i]);
+      chips[i].setAttribute('data-t', tabs[i]);
     }
+  }
+
+  /* 列表只渲染最近 30 条：总数更大时必须说明，别让人以为「总共就 30 条」 */
+  function moreNote(total, shown) {
+    if (typeof total !== 'number' || total <= shown) return;
+    var d = document.createElement('div');
+    d.style.cssText = 'text-align:center;color:#8e8e93;font-size:11.5px;padding:10px 0 2px';
+    d.textContent = '共 ' + total + ' 条 · 当前显示最近 ' + shown + ' 条';
+    box.appendChild(d);
   }
 
   function clearBox() {
@@ -403,9 +457,10 @@ function toast(el, msg){
       AppApi.orders({ size: 30 }).then(function (r) {
         clearBox();
         var c = r.counts || {};
-        paintChips({ tryon: null, orders: r.total, members: null });
+        paintChips({ orders: r.total });
         if (!r.list || !r.list.length) { emptyBox('本店还没有订单', '开单后会出现在这里'); return; }
         r.list.forEach(function (o) { box.appendChild(orderCard(o)); });
+        moreNote(r.total, r.list.length);
         window.__READY = true;
       });
       return;
@@ -422,7 +477,7 @@ function toast(el, msg){
           return;
         }
         var list = r.list || [];
-        paintChips({ tryon: null, orders: null, members: (typeof r.total === 'number' ? r.total : list.length) });
+        paintChips({ members: list.length, membersCap: list.length >= 20 });
         if (!list.length) { emptyBox('本店还没有顾客档案', '顾客线上下单或到店建档后会出现在这里'); return; }
         list.forEach(function (m) { box.appendChild(memberCard(m)); });
         window.__READY = true;
@@ -430,9 +485,28 @@ function toast(el, msg){
       return;
     }
     if (tab === 'created') {
-      clearBox();
-      emptyBox('现场建档记录暂未接入', '系统没有建档日志表，无法统计');
-      window.__READY = true;
+      // ★ 2026-10-21 补：原来这里写「系统没有建档日志表」，但会员表本身就有 channel。
+      //   生产实测 lc_store_member：channel=MANUAL 6 条（店员在门店手工建档）、ONLINE 7 条。
+      //   所以「现场建档」不需要新表 —— 按 channel=MANUAL 筛会员档案即为真实口径。
+      AppApi.searchMember('').then(function (r) {
+        clearBox();
+        if (!r || !r.success) {
+          emptyBox('现场建档加载失败', (r && r.message) || '网络异常 —— 下拉重试');
+          return;
+        }
+        var all = r.list || [];
+        var list = all.filter(function (m) {
+          return String(m.channel || '').toUpperCase() === 'MANUAL';
+        });
+        paintChips({ created: list.length, createdCap: all.length >= 20 });
+        if (!list.length) {
+          emptyBox('本店还没有现场建档的顾客',
+            '店员在门店给顾客建档（会员档案 channel=手动添加）后会出现在这里');
+          return;
+        }
+        list.forEach(function (m) { box.appendChild(memberCard(m)); });
+        window.__READY = true;
+      });
       return;
     }
     // 默认：试戴记录
@@ -444,22 +518,31 @@ function toast(el, msg){
         toast(sc, r.message || '加载失败');
         return;
       }
-      paintChips({ tryon: r.total, orders: null, members: null });
+      paintChips({ tryon: r.total });
       paintStat(r.stats || {});
       if (!r.list || !r.list.length) { emptyBox('本店还没有试戴记录', '顾客在试镜舱试戴后会记录在这里'); return; }
       r.list.forEach(function (o) { box.appendChild(rec(o)); });
+      moreNote(r.total, r.list.length);
       window.__READY = true;
     });
   }
 
-  /* 认领试戴记录（店长可分配给指定导购） */
+  /* 认领试戴记录（店长可分配给指定导购）
+     ★ 2026-10-21：原来用 window.prompt —— Android WebView 壳没设 WebChromeClient，
+       原生 prompt 不显示且直接返回 null，真机上点「认领」永远没反应。改站内弹层。 */
   function claimDlg(id) {
-    var v = prompt('认领为自己名下？\n输入数字=归属给第 N 号导购档案；直接回车=认领给自己');
-    if (v === null) return;
-    var gid = v.trim() ? parseInt(v.trim(), 10) : null;
-    AppApi.claimTryon(id, gid).then(function (r) {
-      if (r.success) { toast(sc, r.message || '已处理'); load(); }
-      else toast(sc, r.message || '认领失败');
+    AppPrompt({
+      title: '认领试戴记录',
+      message: '直接「确定」= 认领给自己；填数字 = 归属给第 N 号导购档案',
+      placeholder: '导购编号（可留空）',
+      numeric: true
+    }).then(function (v) {
+      if (v === null) return;
+      var gid = v.trim() ? parseInt(v.trim(), 10) : null;
+      AppApi.claimTryon(id, gid).then(function (r) {
+        if (r.success) { toast(sc, r.message || '已处理'); load(); }
+        else toast(sc, r.message || '认领失败');
+      });
     });
   }
 
@@ -476,7 +559,7 @@ function toast(el, msg){
       sessionStorage.setItem('lc_from_tryon', JSON.stringify({
         id: o.id, consumerName: nm, consumerPhone: o.customerPhone, frameName: o.frameName
       }));
-      setTimeout(function () { location.href = 'order.html?from=tryon'; }, 600);
+      setTimeout(function () { AppGo('order.html?from=tryon'); }, 600);
     });
   }
 
@@ -491,7 +574,33 @@ function toast(el, msg){
     });
   }
 
+  /* 四个页签的计数一次性并行预取：让 chip 上的数字一进页面就是真的，
+     不用先点一遍才出数。订单 total 由后端给全量；会员接口单次最多 20 条 →
+     命中上限标「≥N」，不把 20 当真实总数。 */
+  function prefetchCounts() {
+    AppApi.orders({ size: 1 }).then(function (r) {
+      if (r && r.success && typeof r.total === 'number') paintChips({ orders: r.total });
+    }).catch(function () { /* 拉不到就保持 —，不挡当前页签 */ });
+    AppApi.tryonRecords({ size: 1 }).then(function (r) {
+      if (r && r.success && typeof r.total === 'number') paintChips({ tryon: r.total });
+    }).catch(function () { /* 同上 */ });
+    AppApi.searchMember('').then(function (r) {
+      if (!r || !r.success) return;
+      var list = r.list || [];
+      var man = list.filter(function (m) {
+        return String(m.channel || '').toUpperCase() === 'MANUAL';
+      });
+      paintChips({
+        members: list.length,
+        membersCap: list.length >= 20,
+        created: man.length,
+        createdCap: list.length >= 20
+      });
+    }).catch(function () { /* 同上 */ });
+  }
+
   load();
+  prefetchCounts();
 })();
 
 </script>

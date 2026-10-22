@@ -347,6 +347,232 @@ public class MerchantAppWriteController {
     }
 
     // =================================================================
+    // 处方（补录 / 核对）
+    // =================================================================
+
+    /**
+     * 补录 / 核对处方
+     * POST /merchant/api/app/orders/{id}/prescription
+     * body: {leftSph, leftCyl, leftAxis, leftPd, rightSph, rightCyl, rightAxis, rightPd, advance}
+     *
+     * <p><b>为什么要有这个接口（2026-10-22）</b>：加工台卡片上的「补录处方 / 核对处方」
+     * 点了没反应 —— 那个按钮原来只是把订单取回来赋值，渲染回调 {@code window.__PROC_DETAIL}
+     * 全项目只被读取、从没被赋值过。App 里从来没有一处能把验光度数<b>写回</b>订单，
+     * 于是「处方待确认」的单子永远推进不到「待开工」（前端 advance() 会先拦处方为空）。
+     *
+     * <p>口径说明（与后台 {@code MerchantOrderController#updateOrderInfo} 的差异是刻意的）：
+     * <ul>
+     *   <li>后台那个接口<b>只写度数、不推进状态</b>；这里是店员在加工台上补录，
+     *       补完就该进加工队列，所以在 {@code advance=true}（默认）时把
+     *       PRESCRIPTION_PENDING → PENDING。前端可以传 advance:false 只存不推进。</li>
+     *   <li>已经走到交付/完成/退款的单子<b>不回退</b>——补录处方不该把已完工的单拽回待加工。</li>
+     *   <li>8 个度数字段按「传了才改」处理：传空串 = 清空该字段，没传 = 不动。
+     *       全部没传 / 传了但值没变 → 直接报错，不给假成功。</li>
+     * </ul>
+     */
+    @PostMapping("/orders/{id}/prescription")
+    @Transactional
+    public Map<String, Object> savePrescription(@PathVariable Long id,
+                                                @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) { r.put("message", "未登录或门店信息缺失"); return r; }
+        if (id == null) { r.put("message", "订单 ID 无效"); return r; }
+        Map<String, Object> b = (body == null) ? new LinkedHashMap<>() : body;
+
+        // ---------- 第一步：查单 + 门店隔离 ----------
+        SpectacleOrder o = orderRepo.findById(id).orElse(null);
+        if (o == null) { r.put("message", "订单不存在"); return r; }
+        if (o.getStoreId() != null && !storeId.equals(o.getStoreId())) {
+            r.put("message", "该订单不属于本店"); return r;
+        }
+
+        // ---------- 第二步：全量校验（不碰实体）----------
+        Num nLSph = decIn(b.get("leftSph"), SPH_MIN, SPH_MAX, "左眼球镜(SPH)");
+        Num nLCyl = decIn(b.get("leftCyl"), CYL_MIN, CYL_MAX, "左眼散光(CYL)");
+        Num nLAxis = intIn(b.get("leftAxis"), 0, 180, "左眼轴位(AXIS)");
+        Num nLPd = decIn(b.get("leftPd"), PD_MIN, PD_MAX, "左眼瞳距(PD)");
+        Num nRSph = decIn(b.get("rightSph"), SPH_MIN, SPH_MAX, "右眼球镜(SPH)");
+        Num nRCyl = decIn(b.get("rightCyl"), CYL_MIN, CYL_MAX, "右眼散光(CYL)");
+        Num nRAxis = intIn(b.get("rightAxis"), 0, 180, "右眼轴位(AXIS)");
+        Num nRPd = decIn(b.get("rightPd"), PD_MIN, PD_MAX, "右眼瞳距(PD)");
+        for (Num n : new Num[]{nLSph, nLCyl, nLAxis, nLPd, nRSph, nRCyl, nRAxis, nRPd}) {
+            if (n.err != null) { r.put("message", n.err); return r; }
+        }
+
+        List<Num> given = new ArrayList<>();
+        List<String> keys = List.of("leftSph", "leftCyl", "leftAxis", "leftPd",
+                "rightSph", "rightCyl", "rightAxis", "rightPd");
+        List<Num> vals = List.of(nLSph, nLCyl, nLAxis, nLPd, nRSph, nRCyl, nRAxis, nRPd);
+        for (int i = 0; i < keys.size(); i++) {
+            if (b.containsKey(keys.get(i))) given.add(vals.get(i));
+        }
+        if (given.isEmpty()) {
+            r.put("message", "没有传任何度数（8 个字段一个都没传）");
+            return r;
+        }
+
+        // ★ 必须在赋值**之前**取快照：判断「这单原来有没有处方」只能看旧值，
+        //   放到赋值之后读到的就是刚填进去的新值，判断恒为 false，留痕永远不会打。
+        boolean firstFill = o.getLeftSph() == null && o.getRightSph() == null
+                && o.getLeftCyl() == null && o.getRightCyl() == null;
+
+        // ---------- 第三步：赋值（只改真正变化的字段）----------
+        List<String> changed = new ArrayList<>();
+        if (b.containsKey("leftSph") && !sameDec(o.getLeftSph(), nLSph.v)) {
+            o.setLeftSph(nLSph.v); changed.add("左眼球镜");
+        }
+        if (b.containsKey("leftCyl") && !sameDec(o.getLeftCyl(), nLCyl.v)) {
+            o.setLeftCyl(nLCyl.v); changed.add("左眼散光");
+        }
+        if (b.containsKey("leftAxis") && !sameInt(o.getLeftAxis(), nLAxis.iv)) {
+            o.setLeftAxis(nLAxis.iv); changed.add("左眼轴位");
+        }
+        if (b.containsKey("leftPd") && !sameDec(o.getLeftPd(), nLPd.v)) {
+            o.setLeftPd(nLPd.v); changed.add("左眼瞳距");
+        }
+        if (b.containsKey("rightSph") && !sameDec(o.getRightSph(), nRSph.v)) {
+            o.setRightSph(nRSph.v); changed.add("右眼球镜");
+        }
+        if (b.containsKey("rightCyl") && !sameDec(o.getRightCyl(), nRCyl.v)) {
+            o.setRightCyl(nRCyl.v); changed.add("右眼散光");
+        }
+        if (b.containsKey("rightAxis") && !sameInt(o.getRightAxis(), nRAxis.iv)) {
+            o.setRightAxis(nRAxis.iv); changed.add("右眼轴位");
+        }
+        if (b.containsKey("rightPd") && !sameDec(o.getRightPd(), nRPd.v)) {
+            o.setRightPd(nRPd.v); changed.add("右眼瞳距");
+        }
+        if (changed.isEmpty()) {
+            r.put("message", "处方没有变化（填的度数和库里一样）");
+            return r;
+        }
+
+        boolean hasRxNow = o.getLeftSph() != null || o.getRightSph() != null
+                || o.getLeftCyl() != null || o.getRightCyl() != null;
+
+        // ---------- 第四步：状态推进（与 assignProcessor 同口径）----------
+        boolean advance = b.get("advance") == null || bool(b.get("advance"));
+        String cur = o.getProcessingStatus();
+        boolean done = o.getStatus() != null && FINISHED_ORDER_STATUS.contains(o.getStatus());
+        boolean needAdvance = "PRESCRIPTION_PENDING".equals(cur)
+                || ((cur == null || cur.trim().isEmpty()) && !done);
+        boolean advanced = false;
+        if (advance && needAdvance) {
+            o.setProcessingStatus("PENDING");
+            o.setProcessingProgress(PROCESSING_STATUS_PROGRESS.get("PENDING"));
+            o.setProcessingNode("PENDING");
+            changed.add("加工状态→PENDING");
+            advanced = true;
+        }
+
+        if (firstFill && hasRxNow) {
+            String line = " [App补录处方 " + LocalDateTime.now().format(TS_FMT)
+                    + " by " + (currentStaffName() == null ? "店员" : currentStaffName()) + "]";
+            o.setNotes((o.getNotes() == null ? "" : o.getNotes()) + line);
+        }
+
+        o.setUpdatedAt(LocalDateTime.now());
+        orderRepo.save(o);
+
+        r.put("success", true);
+        r.put("orderId", o.getId());
+        r.put("orderNo", o.getOrderNo());
+        r.put("processingStatus", o.getProcessingStatus());
+        r.put("processingProgress", o.getProcessingProgress());
+        r.put("advanced", advanced);
+        r.put("changed", changed);
+        r.put("prescription", rxOf(o));
+        r.put("message", "处方已保存：" + String.join("、", changed)
+                + (advanced ? "，已推进到「待开工」" : ""));
+        return r;
+    }
+
+    /** 已走到交付及以后的订单状态：补录处方不该把它们拽回待加工 */
+    private static final List<String> FINISHED_ORDER_STATUS = List.of(
+            "PENDING_DELIVERY", "SHIPPED", "已发货", "COMPLETED", "REFUNDED", "CANCELLED");
+    private static final DateTimeFormatter TS_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    /** 球镜合理区间（超过这个数基本是手滑多敲一个 0） */
+    private static final BigDecimal SPH_MIN = new BigDecimal("-30"), SPH_MAX = new BigDecimal("30");
+    /** 散光合理区间 */
+    private static final BigDecimal CYL_MIN = new BigDecimal("-10"), CYL_MAX = new BigDecimal("10");
+    /** 瞳距合理区间（成人 50~80，放开到 20~90 兼容儿童与瞳距仪极值） */
+    private static final BigDecimal PD_MIN = new BigDecimal("20"), PD_MAX = new BigDecimal("90");
+
+    /** 8 个度数列回显（供前端保存后直接渲染，不用再拉一次列表） */
+    private Map<String, Object> rxOf(SpectacleOrder o) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("leftSph", o.getLeftSph());
+        m.put("leftCyl", o.getLeftCyl());
+        m.put("leftAxis", o.getLeftAxis());
+        m.put("leftPd", o.getLeftPd());
+        m.put("rightSph", o.getRightSph());
+        m.put("rightCyl", o.getRightCyl());
+        m.put("rightAxis", o.getRightAxis());
+        m.put("rightPd", o.getRightPd());
+        return m;
+    }
+
+    /** 小数值比较（都为空视为相同） */
+    private boolean sameDec(BigDecimal a, BigDecimal b) {
+        if (a == null && b == null) return true;
+        if (a == null || b == null) return false;
+        return a.compareTo(b) == 0;
+    }
+
+    private boolean sameInt(Integer a, Integer b) {
+        if (a == null && b == null) return true;
+        if (a == null || b == null) return false;
+        return a.intValue() == b.intValue();
+    }
+
+    /** 解析结果：err 非空 = 校验不通过，err 里的文案可直接回给前端 */
+    private static class Num {
+        BigDecimal v;
+        Integer iv;
+        String err;
+    }
+
+    private Num decIn(Object raw, BigDecimal min, BigDecimal max, String label) {
+        Num n = new Num();
+        String s = str(raw);
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) { n.v = null; return n; }
+        BigDecimal d;
+        try {
+            d = new BigDecimal(s);
+        } catch (NumberFormatException e) {
+            n.err = label + "不是数字（填的是「" + s + "」）";
+            return n;
+        }
+        if (d.compareTo(min) < 0 || d.compareTo(max) > 0) {
+            n.err = label + "超出合理范围（应在 " + min + " ~ " + max + "，填的是 " + s + "）";
+            return n;
+        }
+        n.v = d;
+        return n;
+    }
+
+    private Num intIn(Object raw, int min, int max, String label) {
+        Num n = new Num();
+        String s = str(raw);
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) { n.iv = null; return n; }
+        int i;
+        try {
+            i = (int) Math.round(Double.parseDouble(s));
+        } catch (NumberFormatException e) {
+            n.err = label + "不是数字（填的是「" + s + "」）";
+            return n;
+        }
+        if (i < min || i > max) {
+            n.err = label + "应在 " + min + " ~ " + max + " 之间（填的是 " + s + "）";
+            return n;
+        }
+        n.iv = i;
+        return n;
+    }
+
+    // =================================================================
     // 发货
     // =================================================================
 

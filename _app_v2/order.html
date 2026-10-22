@@ -92,12 +92,20 @@ body{background:#0f0f11;font-family:-apple-system,"PingFang SC","Microsoft YaHei
   font-size:12.5px;font-family:inherit}
 .srch .btn-s{width:38px;height:31px;border:0;border-radius:6px;background:#f4f4f5;color:#3f3f46;
   font-size:14px;cursor:pointer}
+/* 新增商品：跟在「搜索」后面的小按钮（2026-10-21 用户要求：变小、放搜索后面） */
+.srch .mk-btn{flex:0 0 auto;height:31px;padding:0 10px;border:0;border-radius:6px;
+  background:transparent;color:var(--brand,#3056d3);
+  font-size:12.5px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;font-family:inherit}
+.srch .mk-btn:active{background:rgba(48,86,211,.10)}
 .res{max-height:132px;overflow-y:auto;border:1px solid #f1f1f3;border-radius:6px}
 .res .ri2{display:flex;justify-content:space-between;align-items:center;padding:7px 9px;
   border-bottom:1px solid #f1f1f3;font-size:12px;cursor:pointer}
 .res .ri2:last-child{border-bottom:0}
 .res .ri2:active{background:#f8fafc}
 .res .ri2 .rp{color:#059669;font-weight:600}
+/* 历史成交价（2026-10-21）：搜索结果里每个商品后面那行灰字，数据来自 lc_order_item */
+.res .ri2 .hist{display:block;font-size:10.5px;color:#8e8e93;line-height:1.5;margin-top:1px}
+.res .ri2 .hist.has{color:#3056d3}
 
 /* 金额汇总 */
 .amt{background:#f8fafc;border-radius:8px;padding:9px 11px}
@@ -157,22 +165,124 @@ code{white-space:normal;word-break:break-all}
 /* 多屏合并：一页装下设计稿的 N 屏，按 .view 的 data-view 切换 */
 .view{position:absolute;inset:0;display:flex;flex-direction:column}
 </style>
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=20261022a">
 
-<link rel="stylesheet" href="native.css">
+<link rel="stylesheet" href="native.css?v=20261022a">
 
+<style>
+/* =====================================================================
+ * v4 皮肤（2026-10-21c）：手动开单对齐 v4 设计系统
+ * 只改视觉：filled 输入框、v4 分组头/标签、玻璃操作栏、品牌蓝主按钮。
+ * DOM / onclick / 数据层零改动。
+ * ===================================================================== */
+/* 顶部分段（AI 助手 | 手动填单）→ v4 分段控件 */
+.topbar .back,.topbar .more{width:34px;height:34px;display:inline-flex;align-items:center;
+  justify-content:center;border-radius:var(--r-s);color:var(--ink-2)!important;font-size:18px;
+  flex-shrink:0;cursor:pointer}
+.seg{background:var(--surface-2)!important;border-radius:10px!important;padding:3px!important}
+.seg .seg-btn{color:var(--sub)!important;font-weight:500!important}
+.seg .seg-btn.on{background:var(--surface)!important;color:var(--ink)!important;
+  box-shadow:0 1px 3px rgba(20,22,26,.12)!important}
+.seg .seg-btn.on.c-ai,.seg .seg-btn.on.c-manual{color:var(--brand)!important}
+/* 分组头：去灰底描边，v4 分组标题 + 语义标签 */
+.sec .sh{background:transparent!important;border-bottom:0!important;
+  padding:12px 14px 6px!important;font-size:var(--fs-3)!important;font-weight:700!important;
+  color:var(--ink)!important;letter-spacing:.01em}
+.sec .sh .t{border-radius:var(--r-full)!important;font-weight:600!important;
+  font-size:10px!important;padding:2px 8px!important}
+.t.ai{background:var(--green-l)!important;color:var(--green)!important}
+.t.must{background:var(--red-l)!important;color:var(--red)!important}
+.t.opt{background:var(--surface-2)!important;color:var(--sub)!important}
+/* 输入控件：filled 风格（原生 App 主流），聚焦品牌蓝描边 */
+.man .row input,.man .row select{height:40px!important;border:1.5px solid transparent!important;
+  border-radius:12px!important;background:var(--surface-2)!important;font-size:14px!important;
+  padding:0 12px!important;transition:border-color .15s,background .15s;color:var(--ink)!important}
+.man .row input:focus,.man .row select:focus{outline:0!important;border-color:var(--brand)!important;
+  background:var(--surface)!important;box-shadow:0 0 0 3px rgba(48,86,211,.12)!important}
+/* AI 填过 = 绿色软底（语义保留）；缺失 = 红色软底 */
+.man .row input.aif{border-color:transparent!important;background:var(--green-l)!important}
+.man .row input.aif:focus{border-color:var(--green)!important;background:var(--surface)!important}
+.man .row input.miss{border-color:var(--red-bd)!important;background:var(--red-l)!important}
+.man .row>label{color:var(--sub)!important}
+.man .hint{color:var(--sub)!important}
+.man .hint b{color:var(--amber)!important}
+/* 三个连排小输入（轴位/瞳距/ADD） */
+.man .e3 .e em{color:var(--sub-2)!important}
+.man .e3 .e input{height:36px!important;border:1.5px solid transparent!important;
+  border-radius:10px!important;background:var(--surface-2)!important;color:var(--ink)!important}
+.man .e3 .e input:focus{outline:0!important;border-color:var(--brand)!important;background:var(--surface)!important}
+/* 会员类型分段 */
+.seg2{background:var(--surface-2)!important;border-radius:10px!important}
+.seg2 .s2{color:var(--sub)!important}
+.seg2 .s2.on{background:var(--surface)!important;color:var(--ink)!important;
+  box-shadow:0 1px 2px rgba(20,22,26,.10)!important}
+/* 已选商品表格：v4 细线 + filled 微输入 */
+.gt th{background:transparent!important;color:var(--sub-2)!important;
+  border-bottom:1px solid var(--line-2)!important}
+.gt td{border-bottom:1px solid var(--line-2)!important}
+.gt input{height:30px!important;border:1.5px solid transparent!important;border-radius:8px!important;
+  background:var(--surface-2)!important;color:var(--ink)!important}
+.gt input:focus{outline:0!important;border-color:var(--brand)!important;background:var(--surface)!important}
+.gt .nd{border:1px dashed var(--line)!important;color:var(--sub-2)!important;background:var(--surface)!important}
+/* 金额汇总：v4 amount */
+.amt{background:var(--surface-2)!important;border-radius:var(--r-m)!important}
+.amt .r{color:var(--ink-2)!important}
+.amt .r.tot{border-top:1px solid var(--line)!important;color:var(--ink)!important}
+.amt .r.tot .v{color:var(--green)!important}
+.amt .r .warnv{color:var(--red)!important}
+/* 支付方式九宫格：选中 = 品牌蓝 */
+.man .pay .p{border-radius:12px!important;color:var(--ink-2)!important}
+.man .pay .p.on{border-color:var(--brand)!important;background:var(--brand-l)!important;color:var(--brand-d)!important}
+.man .pay .p.unpaid.on{border-color:var(--amber)!important;background:var(--amber-l)!important;color:var(--amber)!important}
+/* 新客首单开关 → v4 提示条语义 */
+.man .sw{background:var(--amber-l)!important;border:1px solid var(--amber-bd)!important;
+  border-radius:12px!important}
+.man .sw .tx{color:#7c5203!important}
+.man .sw .tg{background:var(--line)!important}
+.man .sw .tg.on{background:var(--green)!important}
+/* 底部操作栏：毛玻璃 + v4 按钮（主=品牌蓝，次=白底描边） */
+.abar{background:rgba(255,255,255,.94)!important;
+  -webkit-backdrop-filter:saturate(180%) blur(14px);backdrop-filter:saturate(180%) blur(14px);
+  border-top:1px solid var(--line)!important;
+  padding:9px 12px calc(9px + env(safe-area-inset-bottom,0px))!important}
+.abar .g{height:42px!important;border:1px solid var(--line)!important;border-radius:12px!important;
+  background:var(--surface)!important;color:var(--ink-2)!important;font-size:13.5px!important;
+  font-weight:500!important}
+.abar .go{height:42px!important;border-radius:12px!important;font-size:14.5px!important;
+  box-shadow:0 1px 2px rgba(48,86,211,.35)!important}
+.abar .go.dis{background:var(--line-2)!important;color:var(--sub)!important;box-shadow:none!important}
+</style>
+
+<style>
+/* 查会员按钮 + 结果列表已挪到「顾客资料」段末，独立容器样式（手机号字段本身未动） */
+body .man #mbrLookup{display:flex!important;flex-wrap:wrap!important;gap:8px!important}
+body .man #mbrLookup>.btn-s{flex:1 1 100%!important;width:100%!important;height:40px!important;
+  font-size:14px!important;font-weight:600!important;border:1px solid var(--brand-bd)!important;
+  border-radius:12px!important;background:var(--brand-l)!important;color:var(--brand)!important;font-family:inherit}
+body .man #mbrLookup>#mbrList{flex:1 1 100%!important;margin-top:0!important}
+
+/* 已选商品 + 搜索区合并成一块（2026-10-21 用户要求）：
+   搜索区不再自成一张带框的小卡，改成同一张卡里的底部工具条 ——
+   表格 → 一条分隔线 → 搜索行（浅灰）→ 结果列表，视觉上是一个整体。 */
+body .man .pick-wrap{border:0!important;border-radius:0!important;background:transparent!important;
+  margin-top:4px!important;overflow:visible!important}
+body .man .pick-wrap .srch{border-top:1px solid var(--line,#e8e9ee)!important;
+  border-radius:0!important;padding:7px 0 0!important;background:transparent!important;
+  border-bottom:0!important}
+body .man .pick-wrap .res{border-radius:0!important;margin-top:8px!important}
+</style>
 </head>
-<body>
+<body class="has-appnav">
 <div class="app">
 <div class="view v1" data-view="v1" style="display:flex"><div class="screen" id="sc1">
     <div class="topbar">
-      <div class="back" onclick="location.href='chat.html'" title="返回开单助手">‹</div>
+      <div class="back" onclick="AppGo('chat.html')" title="返回开单助手">‹</div>
       <div class="seg">
-        <div class="seg-btn c-ai" onclick="location.href='chat.html'">
+        <div class="seg-btn c-ai" onclick="AppGo('chat.html')">
           <span class="seg-dot"></span>AI 助手</div>
-        <div class="seg-btn on c-manual" onclick="scrollTo(0,0)">手动填单</div>
+        <div class="seg-btn on c-manual" onclick="scrollTo(0,0)">手动开单</div>
       </div>
-      <div class="more" onclick="location.href='orders.html'" title="我的订单">⋯</div>
+      <div class="more" onclick="AppGo('records.html?tab=orders')" title="我的订单">⋯</div>
     </div>
 
     <div class="man" id="man1">
@@ -185,17 +295,20 @@ code{white-space:normal;word-break:break-all}
           <div class="row full"><div class="ri"><div id="mbrBar" class="mbr-bar" style="display:none">
             <span id="mbrBarText"></span><span id="mbrAssetText" class="mbr-asset"></span>
           </div></div></div>
-          <!-- 手机号在前，唯一电话输入框（#fPhone），扫码枪扫码自带回车即自动查 -->
+          <!-- 手机号（唯一电话输入框 #fPhone），扫码枪扫码自带回车即自动查 -->
           <div class="row full"><label>手机号 <span class="rq">*</span></label><div class="ri" id="mbrQ">
             <input placeholder="扫码枪扫或手输手机号" id="fPhone"
                    onblur="onPhoneChanged(this)" onkeypress="onPhoneKey(event)">
-            <button class="btn-s wide" onclick="doMemberSearch(this)">查会员</button>
-            <div id="mbrList" class="mbr-list" style="display:none"></div>
           </div></div>
           <div class="row"><label>姓名 <span class="rq">*</span></label><div class="ri">
             <input class="aif" placeholder="顾客姓名"></div></div>
           <div class="row full"><label>发货地址</label><div class="ri">
             <input placeholder="发货地址"></div></div>
+          <!-- 查会员按钮 + 结果列表：按用户要求挪到本段末尾（手机号字段本身不动） -->
+          <div class="row full"><div class="ri" id="mbrLookup">
+            <button class="btn-s wide" onclick="doMemberSearch(this)">查会员</button>
+            <div id="mbrList" class="mbr-list" style="display:none"></div>
+          </div></div>
         </div>
       </div>
 
@@ -258,17 +371,6 @@ code{white-space:normal;word-break:break-all}
           </table>
           </div>
 
-          <!-- 套餐 -->
-          <div class="row full"><label>配镜套餐</label>
-            <div class="ri"><select disabled
-              style="background:#f4f4f5;color:#a1a1aa;cursor:not-allowed">
-              <option>本店暂未配置套餐</option>
-            </select></div></div>
-          <div class="hint" style="background:#fafbfc;border:1px dashed #d4d4d8;
-            border-radius:6px;padding:6px 8px;color:#a1a1aa;font-size:10.5px;line-height:1.55">
-            本店还没有配置镜片套餐。需要套餐请联系店长在后台配置，配好后这里会自动出现。
-          </div>
-
           <!-- ★ 2026-10-19 2-3：搜索框 + 结果列表合并成一个上下连体的方块。
                原来中间空 7px、两边各自独立圆角，看着像两个不相干的控件，
                店员不知道结果是不是搜索出来的。 -->
@@ -277,14 +379,27 @@ code{white-space:normal;word-break:break-all}
               <input placeholder="搜索商品名称 / 条码" id="q1"
                      onkeydown="if(event.key==='Enter')doSearch(1)">
               <button class="btn-s" onclick="doSearch(1)">搜索</button>
+              <button class="mk-btn" onclick="mkProd()">＋ 新增商品</button>
             </div>
             <div class="res" id="res1">
               <div class="empty">输入关键词搜索商品，点一下加入已选</div>
             </div>
           </div>
-          <div style="margin-top:7px;display:flex;gap:6px">
-            <button class="btn-s" style="width:auto;flex:1;height:32px;font-size:12px;border-radius:8px"
-              onclick="mkProd()">＋ 现场建档</button>
+        </div>
+      </div>
+
+      <!-- 配镜套餐（2026-10-21 用户要求：挪到「商品选择」后面，与已选商品分开） -->
+      <div class="sec">
+        <div class="sh"><span class="ic" data-ico="tag"></span>配镜套餐<span class="t opt">选填</span></div>
+        <div class="sb">
+          <div class="row full"><label>配镜套餐</label>
+            <div class="ri"><select disabled
+              style="background:#f4f4f5;color:#a1a1aa;cursor:not-allowed">
+              <option>本店暂未配置套餐</option>
+            </select></div></div>
+          <div class="hint" style="background:#fafbfc;border:1px dashed #d4d4d8;
+            border-radius:6px;padding:6px 8px;color:#a1a1aa;font-size:10.5px;line-height:1.55">
+            本店还没有配置镜片套餐。需要套餐请联系店长在后台配置，配好后这里会自动出现。
           </div>
         </div>
       </div>
@@ -363,7 +478,7 @@ code{white-space:normal;word-break:break-all}
 
 </div>
 
-<script src="app.js"></script>
+<script src="app.js?v=20261022a"></script>
 <script>
 
 /* ★ 商品数据不再用本地 DEMO 数组（2026-10-19）
@@ -455,16 +570,22 @@ function doSearch(i){
     (r.frames || []).forEach(function (x) { all.push({ n: x.name, p: x.retailPrice, id: x.id, isFrame: true }); });
     (r.lenses || []).forEach(function (x) { all.push({ n: x.name, p: x.retailPrice, id: x.id, isFrame: false }); });
     if (!all.length) {
-      box.innerHTML = '<div class="empty">本店商品库里没有「' + F.esc(q) + '」<br>可点下方「＋ 现场建档」新建</div>';
+      box.innerHTML = '<div class="empty">本店商品库里没有「' + F.esc(q) + '」<br>可点下方「＋ 新增商品」新增</div>';
       return;
     }
     var h = '';
     all.forEach(function (d) {
+      // 每个商品带一行历史成交价（数据来自订单明细，进来时就预取了）
+      var hk = 'p:' + d.id;
       h += '<div class="ri2" data-nm="' + F.esc(d.n) + '" data-pr="' + d.p + '" data-id="' + d.id
         + '" data-fr="' + (d.isFrame ? 1 : 0) + '" onclick="addRow(this,' + i + ')">'
-        + '<span>' + F.esc(d.n) + '</span><span class="rp">¥' + d.p + ' ＋</span></div>';
+        + '<span>' + F.esc(d.n)
+        + '<span class="hist" data-hk="' + hk + '">' + F.esc(histText(d.isFrame, d.id)) + '</span></span>'
+        + '<span class="rp">¥' + d.p + ' ＋</span></div>';
     });
     box.innerHTML = h;
+    // 历史价是预取/按顾客现取的，画完再刷一遍：既补上「有历史」的高亮，也把「查询中…」换成结果
+    if (window.__refreshPriceHist) window.__refreshPriceHist();
     toast(qEl, '搜到 ' + all.length + ' 个，点一下即加入');
   }).catch(function (e) {
     // ★ 把真实异常带出来，别再一律吞成"网络异常"——上一版就是这么把
@@ -479,7 +600,7 @@ function addRow(el, i){
   var pr = el.getAttribute('data-pr');
   var pid = el.getAttribute('data-id');
   var isFrame = el.getAttribute('data-fr') === '1';
-  // ★ 2026-10-19：改走 addItem()，与"现场建档"同一个入口。
+  // ★ 2026-10-19：改走 addItem()，与"新增商品"同一个入口。
   //   原来这里手写 DOM 直接插tr，而 PICKED（真正提交的数据源）不会被更新 ——
   //   也就是"看得见但提交不上去"，另一处断链。
   // ★★ 再修一层：addItem 定义在下面的 IIFE 里，是**私有函数**，
@@ -677,7 +798,7 @@ function showHistory(){
       return;
     }
     box.innerHTML = list.slice(0, 20).map(function (o) {
-      return '<div class="ri2" onclick="location.href=\'orders.html?id=' + o.id + '\'">' +
+      return '<div class="ri2" onclick="AppGo(\'orders.html?id=' + o.id + '\')">' +
         '<span>' + F.esc(F.dash(o.orderNo || ('#' + o.id))) + ' · ' +
         F.esc(F.dash(o.consumerName || '—')) + '</span>' +
         '<span class="rp">¥' + F.esc(F.money0(o.actualPayAmount)) + '</span></div>';
@@ -694,7 +815,7 @@ function showHistory(){
 /* ★★ 2026-10-19：这三个（mkProd / submit1 / resetF）原来在设计稿脚本里各有一份
    "演示版"实现，IIFE 里的真实现被它们**同名遮蔽**了 ——
    onclick 走的一定是全局这份，于是点「确认开单并收费」只会弹一句
-   「确认开单并收费（演示稿）」，根本不提交；「＋ 现场建档」也是死的。
+   「确认开单并收费（演示稿）」，根本不提交；「＋ 新增商品」也是死的。
    全部改成转发给 IIFE 挂上来的真函数（window.__xxx）。 */
 function mkProd(i){ if (window.__mkProd) window.__mkProd(); }
 
@@ -727,8 +848,17 @@ window.__READY = true;
  * ====================================================================== */
 (function () {
   'use strict';
+  /* 2026-10-21：商品表格的删除按钮是内联 onclick，而 delIt/delItem 在本 IIFE 内。
+     外层还残留一份同名全局 delItem（只删 DOM、不同步 PICKED 数据）→ 用真实的覆盖掉 */
+  window.delIt = delIt;
+  window.delItem = delItem;
+  /* 2026-10-22：表格里的单价/数量/折扣是内联 oninput="upd(...)"，
+     而 upd 定义在本 IIFE 内（'use strict'）—— 不挂到 window 上，
+     店员在已选商品里改价格/数量时：数据不同步、合计也不变（死输入）。
+     与 delIt 同理，必须显式导出。 */
+  window.upd = upd;
   var F = AppFmt;
-  if (!AppToken.get()) { location.href = 'login.html'; return; }
+  if (!AppToken.get()) { AppGo('login.html'); return; }
 
   var sc = document.getElementById('sc1');
   var PICKED = [];        // 已选商品 [{id,name,price,qty,discount,notDiscountable,itemType}]
@@ -774,8 +904,8 @@ window.__READY = true;
     PICKED.forEach(function (it, i) {
       var mark = it.notDiscountable ? '<td class="no-lock">🔒</td>'
         : (it.builtNew ? '<td>🆕</td>' : '<td></td>');
-      var sub = it.notDiscountable ? ('¥' + F.money0(it.price) + ' · 不参与打折')
-              : ('¥' + F.money0(it.price));
+      var sub = it.notDiscountable ? (F.money0(it.price) + ' · 不参与打折')
+              : (F.money0(it.price));
       html += '<tr>' + mark +
         '<td class="nm"><div class="nm-t">' + F.esc(it.name) + '</div>' +
           '<div class="sub">' + sub + '</div></td>' +
@@ -800,7 +930,23 @@ window.__READY = true;
     if (!it) return;
     if (f === 1) it.price = parseFloat(v) || 0;
     if (f === 2) it.qty = parseInt(v, 10) || 1;
-    if (f === 3) it.discount = parseFloat(v);
+    if (f === 3) it.discount = v === '' || v === null ? null : parseFloat(v);
+    /* 小计列是渲染时算好的静态文本，不改就永远停在旧值。
+       只改这一格、不整表重绘 —— 重绘会让输入框失焦，没法连续输入。 */
+    var tb = document.getElementById('items1');
+    var tr = tb && tb.rows ? tb.rows[i] : null;
+    if (tr && tr.cells) {
+      if (tr.cells[4]) {
+        tr.cells[4].textContent = F.money0((it.price || 0) * (it.qty || 1));
+      }
+      /* 名称下面的那行副标题就是单价，不刷会永远停在加入时的价格 */
+      var sub = tr.cells[1] && tr.cells[1].querySelector('.sub');
+      if (sub) {
+        sub.textContent = it.notDiscountable
+          ? (F.money0(it.price) + ' · 不参与打折')
+          : F.money0(it.price);
+      }
+    }
     if (typeof calc === 'function') calc(1);
   }
   function delIt(i) { PICKED.splice(i, 1); paintTable(); }
@@ -827,29 +973,42 @@ window.__READY = true;
   window.__addItem = addItem;
   window.__pickedCount = function () { return PICKED.length; };
 
-  /* ---------- 现场建档：名称+售价+标签照三项必填 ---------- */
+  /* ---------- 新增商品：名称+售价+标签照三项必填 ----------
+     ★ 2026-10-21：原来两次 window.prompt —— WebView 壳无 WebChromeClient →
+       原生 prompt 不出弹窗且返回 null，真机上「新增商品」点了没反应。改站内弹层。 */
   function mkProd() {
-    var n = prompt('商品名（必填）');
-    if (!n) return;
-    var p = prompt('售价（必填）', '0');
-    if (p === null) return;
-    if (isNaN(parseFloat(p))) { toast(sc, '售价必须是数字'); return; }
-    // 标签照是店长事后审价格填得对不对的唯一依据，没有照片的建档一律拦住
-    var inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = 'image/*';
-    inp.style.display = 'none';
-    document.body.appendChild(inp);
-    inp.addEventListener('change', function () {
-      var f = inp.files && inp.files[0];
-      document.body.removeChild(inp);
-      if (!f) { toast(sc, '⛔ 必须拍商品标签照才能建档 —— 没照片店长事后没法审价格'); return; }
-      addItem({
-        id: null, name: n.trim(), price: parseFloat(p), qty: 1,
-        notDiscountable: false, discount: 100, builtNew: true, tagPhoto: f.name
+    AppPrompt({
+      title: '新增商品 · 1/2',
+      message: '商品名（必填）',
+      placeholder: '如：醋酸板材深棕方框'
+    }).then(function (n) {
+      if (n === null || !n.trim()) return;
+      return AppPrompt({
+        title: '新增商品 · 2/2',
+        message: '售价（元，必填）',
+        value: '0',
+        numeric: true
+      }).then(function (p) {
+        if (p === null) return;
+        if (isNaN(parseFloat(p))) { toast(sc, '售价必须是数字'); return; }
+        // 标签照是店长事后审价格填得对不对的唯一依据，没有照片的建档一律拦住
+        var inp = document.createElement('input');
+        inp.type = 'file'; inp.accept = 'image/*';
+        inp.style.display = 'none';
+        document.body.appendChild(inp);
+        inp.addEventListener('change', function () {
+          var f = inp.files && inp.files[0];
+          document.body.removeChild(inp);
+          if (!f) { toast(sc, '⛔ 必须拍商品标签照才能新增 —— 没照片店长事后没法审价格'); return; }
+          addItem({
+            id: null, name: n.trim(), price: parseFloat(p), qty: 1,
+            notDiscountable: false, discount: 100, builtNew: true, tagPhoto: f.name
+          });
+          toast(sc, '已新增商品：' + n.trim() + '（标签照 ' + f.name + '）');
+        });
+        inp.click();
       });
-      toast(sc, '已建档并加入：' + n.trim() + '（标签照 ' + f.name + '）');
     });
-    inp.click();
   }
 
   /* ---------- 提交：走后端算价，不用设计稿的本地结果 ---------- */
@@ -911,7 +1070,7 @@ window.__READY = true;
       if (r && r.success) {
         toast(go, '✅ 已开单 ' + (r.orderNo || '') + ' 实收 ' + F.money0(r.actualPayAmount));
         PICKED = [];
-        setTimeout(function () { location.href = 'orders.html?id=' + r.orderId; }, 1200);
+        setTimeout(function () { AppGo('orders.html?id=' + r.orderId); }, 1200);
       } else {
         go.textContent = '确认开单';
         toast(go, (r && r.message) || '开单失败');
@@ -1128,6 +1287,110 @@ window.__READY = true;
   });
 })();
 
+</script>
+<div class="appnav" role="navigation" aria-label="主导航">
+  <button class="t on"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 5.5h16v11H9l-5 4v-15Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>开单</button>
+  <button class="t" onclick="AppGo('todo.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="17" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>待办</button>
+  <button class="t" onclick="AppGo('ship.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 7.5 12 12l9-4.5M12 12v9" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>发货</button>
+  <button class="t" onclick="AppGo('records.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>记录</button>
+  <button class="t" onclick="AppGo('me.html')"><span class="ic" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8.5" r="3.8" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4s6.1 1.8 7.5 5.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>我的</button>
+</div>
+<script>
+/* ===== 该顾客的历史成交价（2026-10-21 · 第二版，已按用户口径纠正）=====
+   用户口径：不是「本店近期订单」，而是**这位顾客本人**的**全部**销售历史；
+   用途：手动开单里搜索/新增商品时，一眼看到「这个客人以前买这个商品是多少钱」。
+   数据源：/merchant/api/app/orders?keyword=<手机号>&withItems=true&size=500
+     · 后端 keyword 是模糊匹配（会命中姓名/镜架/镜片），所以拿到结果后
+       再按「手机号完全相等」过滤一次，避免同名不同人被算进来；
+     · size=500 覆盖本店全部历史（当前库内 88 单），不是只取最近若干单。
+   展示口径：最近一次付款价 + 共买过几次 + 最近购买日期；
+            同一个商品历史价不止一种时，把差异也列出来（如 ¥368（也曾 ¥0.01））。 */
+(function () {
+  var CACHE = {};        // phone -> { 'frame:12': [{p,t}...], 'lens:3': [...] }
+  var PENDING = {};      // phone -> true（同一手机号并发只发一次）
+
+  function phoneNow() {
+    var el = document.getElementById('fPhone');
+    return el ? String(el.value || '').trim() : '';
+  }
+
+  /* 索引只用「商品 id」，不区分 frame/lens：
+     lc_order_item 里镜架记 frame_id、镜片记 lens_id，但两者都是 lc_merchant_product 的 id；
+     而 /products 接口是按 type 分流到 frames / lenses 两组的 —— type 为空的商品
+     （如「半框钛架眼镜」）会被塞进 lenses 组，若按 frame:/lens: 前缀查就会永远对不上。 */
+  function keyOf(it) {
+    var id = it.frameId || it.lensId;
+    return id ? ('p:' + id) : null;
+  }
+
+  function ensureHist(phone, done) {
+    if (!phone) { done && done(null); return; }
+    if (CACHE[phone]) { done && done(CACHE[phone]); return; }
+    if (PENDING[phone]) return;
+    PENDING[phone] = true;
+    AppApi.orders({ keyword: phone, withItems: true, size: 500 }).then(function (r) {
+      var map = {};
+      ((r && r.list) || []).forEach(function (o) {
+        if (String(o.consumerPhone || '') !== phone) return;   // 只要这位顾客本人的单
+        (o.items || []).forEach(function (it) {
+          var k = keyOf(it);
+          if (!k) return;
+          (map[k] = map[k] || []).push({ p: Number(it.price || 0), t: o.createdAt || '' });
+        });
+      });
+      CACHE[phone] = map;
+      delete PENDING[phone];
+      done && done(map);
+      refresh();
+    }).catch(function () {
+      delete PENDING[phone];
+      done && done(null);
+    });
+  }
+  window.__ensureCustHist = ensureHist;
+
+  /* 三种状态必须分开说，不能把「还没查」说成「没买过」 */
+  window.histText = function (isFrame, id) {
+    var phone = phoneNow();
+    if (!phone) return '填手机号后显示该顾客历史价';
+    var map = CACHE[phone];
+    if (!map) { ensureHist(phone); return '查询中…'; }
+    var arr = map['p:' + id] || [];   // 与 keyOf 同口径：只认商品 id
+    if (!arr.length) return '该顾客未买过';
+    var sorted = arr.slice().sort(function (a, b) { return (a.t || '') < (b.t || '') ? 1 : -1; });
+    var last = sorted[0];
+    var uniq = [];
+    sorted.forEach(function (x) { if (uniq.indexOf(x.p) < 0) uniq.push(x.p); });
+    var md = (last.t || '').slice(5, 10).replace('-', '/');
+    var also = uniq.filter(function (p) { return p !== last.p; }).slice(0, 2);
+    return '该客买过 ¥' + last.p
+      + (also.length ? '（也曾 ¥' + also.join(' / ¥') + '）' : '')
+      + ' · 共 ' + arr.length + ' 次' + (md ? ' · 最近 ' + md : '');
+  };
+
+  function refresh() {
+    var els = document.querySelectorAll('.hist[data-hk]');
+    for (var i = 0; i < els.length; i++) {
+      var hk = els[i].getAttribute('data-hk') || '';
+      var id = hk.replace(/^p:/, '');
+      var txt = window.histText(false, id);   // 第二个参数只剩兼容用，实际按 id 查
+      if (els[i].textContent !== txt) els[i].textContent = txt;
+      els[i].className = 'hist' + (txt.indexOf('该客买过 ¥') === 0 ? ' has' : '');
+    }
+  }
+  window.__refreshPriceHist = refresh;
+
+  /* 手机号手输 / 扫码 / 查会员回填 任一变化 → 重新取该顾客历史，并刷新已画出的行 */
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'fPhone') refresh();
+  });
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'fPhone') { ensureHist(phoneNow()); refresh(); }
+  });
+  document.addEventListener('blur', function (e) {
+    if (e.target && e.target.id === 'fPhone') { ensureHist(phoneNow()); refresh(); }
+  }, true);
+})();
 </script>
 </body>
 </html>

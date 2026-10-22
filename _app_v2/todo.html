@@ -6,21 +6,58 @@
 <meta name="theme-color" content="#ffffff">
 <title>今日待办 · 试镜舱店员端</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=20261022a">
+<style>
+/* 搜索 / 通知取镜 底部弹层（2026-10-21：把原来的假 toast 换成真功能） */
+.ts-mask{position:fixed;inset:0;background:rgba(17,20,28,.42);z-index:90;display:flex;align-items:flex-end;animation:tsIn .16s ease-out}
+@keyframes tsIn{from{opacity:0}to{opacity:1}}
+.ts-panel{width:100%;max-height:80vh;background:var(--surface,#fff);border-radius:20px 20px 0 0;
+  display:flex;flex-direction:column;overflow:hidden;padding-bottom:env(safe-area-inset-bottom,0)}
+.ts-hd{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px;flex-shrink:0}
+.ts-hd b{font-size:16px;font-weight:700;color:var(--ink,#14161a);letter-spacing:-.01em}
+.ts-x{font-size:13px;color:var(--sub,#6d7480);padding:4px 2px}
+.ts-bd{overflow:auto;-webkit-overflow-scrolling:touch;padding:0 16px 16px}
+.ts-in{width:100%;height:42px;border:0;border-radius:12px;background:var(--surface-2,#f4f5f8);
+  padding:0 12px;font-size:14px;color:var(--ink,#14161a);outline:0;box-sizing:border-box}
+.ts-in:focus{box-shadow:0 0 0 2px var(--brand-bd,#c7d5f8) inset}
+.ts-list{margin-top:10px}
+.ts-empty{padding:22px 0;text-align:center;font-size:13px;color:var(--sub,#6d7480)}
+.ts-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;
+  border-radius:12px;background:var(--surface-2,#f4f5f8);margin-bottom:8px}
+.ts-l{min-width:0;flex:1}
+.ts-l .ts-ph{font-size:11.5px;color:var(--sub,#6d7480)}
+.ts-sub{font-size:11.5px;color:var(--sub,#6d7480);margin-top:3px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ts-r{text-align:right;flex-shrink:0}
+.ts-r b{font-size:14px;color:var(--ink,#14161a)}
+.ts-st{font-size:11px;color:var(--sub,#6d7480);margin-top:2px}
+.ts-acts{display:flex;gap:8px;margin-top:12px}
+.ts-btn{flex:1;height:44px;border-radius:12px;border:1px solid var(--line,#e8e9ee);background:var(--surface,#fff);
+  color:var(--ink,#14161a);font-size:14px;font-weight:600;display:flex;align-items:center;
+  justify-content:center;text-decoration:none;box-sizing:border-box}
+.ts-btn.pri{border:0;background:var(--brand,#3056d3);color:#fff}
+.ts-info{background:var(--surface-2,#f4f5f8);border-radius:12px;padding:12px;font-size:13px;
+  line-height:1.65;color:var(--ink,#14161a);white-space:pre-wrap;word-break:break-word}
+.ts-kv{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--sub,#6d7480);margin-bottom:7px}
+.ts-kv b{color:var(--ink,#14161a);font-weight:600;text-align:right;word-break:break-all}
+</style>
 </head>
 <body>
 <div class="app">
 
   <!-- 顶栏：原生 App 用 sticky 标题栏，不是设计稿的"手机机身" -->
   <div class="nav">
-    <button class="abtn" onclick="AppToast('搜索功能开发中')" aria-label="搜索">
+    <button class="abtn" onclick="openSearch()" aria-label="搜索">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
         <path d="M16.5 16.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
     </button>
     <h1>今日待办</h1>
-    <button class="abtn right" onclick="location.reload()" aria-label="刷新">刷新</button>
+    <!-- 2026-10-22：刷新原来点了毫无反馈（重载后数据没变就看不到任何动静，
+         店员只会以为按钮是坏的）。标记写进 sessionStorage，重载后的首帧再弹
+         「已刷新」—— 先弹再 reload 来不及，页面立刻被销毁。 -->
+    <button class="abtn right" onclick="try{sessionStorage.setItem('__todoRefreshed','1')}catch(e){};location.reload()" aria-label="刷新">刷新</button>
   </div>
 
   <!-- 概览：四格瓦片（原生 App 的统计入口样式） -->
@@ -31,7 +68,7 @@
   </div>
 
   <div class="tabbar">
-    <button class="t" onclick="location.href='chat.html'">
+    <button class="t" onclick="AppGo('chat.html')">
       <span class="ic" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
           <path d="M4 5.5h16v11H9l-5 4v-15Z" stroke="currentColor" stroke-width="1.8"
@@ -48,7 +85,7 @@
         </svg>
       </span>待办<span class="badge-n" id="bdg-todo" style="display:none"></span>
     </button>
-    <button class="t" onclick="location.href='ship.html'">
+    <button class="t" onclick="AppGo('ship.html')">
       <span class="ic" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
           <path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5v-9Z" stroke="currentColor" stroke-width="1.8"
@@ -58,7 +95,7 @@
         </svg>
       </span>发货<span class="badge-n" id="bdg-ship" style="display:none"></span>
     </button>
-    <button class="t" onclick="location.href='records.html'">
+    <button class="t" onclick="AppGo('records.html')">
       <span class="ic" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
           <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.8"/>
@@ -66,7 +103,7 @@
         </svg>
       </span>记录
     </button>
-    <button class="t" onclick="location.href='me.html'">
+    <button class="t" onclick="AppGo('me.html')">
       <span class="ic" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
           <circle cx="12" cy="8.5" r="3.8" stroke="currentColor" stroke-width="1.8"/>
@@ -79,12 +116,22 @@
 
 </div>
 
-<script src="app.js"></script>
+<script src="app.js?v=20261022a"></script>
 <script>
 (function () {
   'use strict';
+  /* 2026-10-22：刷新按钮现在先在 sessionStorage 里留标记再 reload，
+     这里在重载后的首帧读标记弹「已刷新」——
+     直接先弹再 reload 是来不及的：reload 立刻销毁页面，toast 根本看不到。 */
+  try {
+    if (sessionStorage.getItem('__todoRefreshed') === '1') {
+      sessionStorage.removeItem('__todoRefreshed');
+      setTimeout(function () { if (window.AppToast) AppToast('已刷新'); }, 350);
+    }
+  } catch (e) { /* 隐私模式拿不到 sessionStorage 就静默，刷新本身不受影响 */ }
+
   var F = AppFmt;
-  if (!AppToken.get()) { location.href = 'login.html'; return; }
+  if (!AppToken.get()) { AppGo('login.html'); return; }
 
   var body = document.getElementById('body');
   var WD_LIST = [], WD_PENDING = null;
@@ -106,7 +153,7 @@
       var d = document.createElement('div');
       d.className = 't';
       if (known && val > 0) d.style.background = '#fff';
-      d.onclick = function () { location.href = t.go; };
+      d.onclick = function () { AppGo(t.go); };
       d.innerHTML = '<div class="v' + (known ? (val > 0 ? '' : ' zero') : '') + '">' +
         (known ? val : '—') + '</div><div class="l">' + t.l + '</div>';
       box.appendChild(d);
@@ -179,7 +226,9 @@
         '<span class="dot" style="width:8px;height:8px;border-radius:50%;background:#' + color + '"></span>' +
         '<span>' + title + '</span>' +
         '<span class="n">' + (known ? count : '—') + '</span>' +
-        '<span class="go" onclick="location.href=\'' + linkPage + '\'">全部 ›</span>' +
+        /* ★ 2026-10-22 修：原来拼成 onclick="AppGo(' &lt;page&gt; ") —— 引号/括号不配对，
+           点「全部 ›」直接抛 "missing ) after argument list"，四个分组的入口全部点不动。 */
+        '<span class="go" onclick="AppGo(\'' + linkPage + '\')">全部 ›</span>' +
       '</div>';
     var inner = document.createElement('div');
     inner.className = 'body';
@@ -215,8 +264,8 @@
           amt: F.money(o.actualPayAmount) || '—',
           rows: [['📦', F.esc(F.dash(o.frameName)) + (o.lensName ? ' + ' + F.esc(o.lensName) : '')],
                  ['🕐', '待发货 ' + F.ago(o.createdAt)]],
-          acts: [['查看详情', 'sec', "location.href='orders.html?id=" + o.id + "'"],
-                 ['立即发货', '', "location.href='ship.html?id=" + o.id + "'"]]
+          acts: [['查看详情', 'sec', "AppGo('orders.html?id=" + o.id + "')"],
+                 ['立即发货', '', "AppGo('ship.html?id=" + o.id + "')"]]
         });
       },
       { title: '现在没有待发货的订单', sub: '加工完成后订单会自动转进来', ico: 'box' }, 'ship.html'));
@@ -227,11 +276,13 @@
           sub: F.phone(o.consumerPhone) + ' · 制作完成 ' + F.ago(o.processingEndAt || o.updatedAt),
           amt: F.money(o.actualPayAmount) || '—',
           rows: [['', F.esc(rxBrief(o)), 'glass'], ['', '已存放前台', 'store']],
-          acts: [['看订单', 'sec', "location.href='orders.html?id=" + o.id + "'"],
+          acts: [['看订单', 'sec', "AppGo('orders.html?id=" + o.id + "')"],
                  [ico('phone', 16) + ' 通知取镜', 'pri', "notifyPickup(" + o.id + ")"]]
         });
       },
-      { title: '没有待取镜的订单', sub: '加工到「待取货」后会出现在这里', ico: 'glass' }, 'orders.html'));
+      /* 「全部」跳订单列表：orders.html 必须带 ?id=（它是详情页），
+         不带 id 只会显示“没有指定订单” —— 所以指到记录页的「我的订单」页签。 */
+      { title: '没有待取镜的订单', sub: '加工到「待取货」后会出现在这里', ico: 'glass' }, 'records.html?tab=orders'));
 
     f.appendChild(group('待加工', '2563eb', c.pendingProcess, r.pendingProcessList,
       function (o) {
@@ -243,7 +294,7 @@
                  ['', hasRx ? F.esc(rxBrief(o))
                     : '<b style="color:var(--red)">处方未录入</b>，加工前需先确认', 'glass']],
           acts: [[hasRx ? ico('in', 16) + ' 去加工' : ico('alert', 16) + ' 去确认处方', hasRx ? 'pri' : 'warn',
-                  "location.href='processing.html?id=" + o.id + "'"]]
+                  "AppGo('processing.html?id=" + o.id + "')"]]
         });
       },
       { title: '没有待加工的订单', sub: '新开单会自动进入加工队列', ico: 'in' }, 'processing.html'));
@@ -258,7 +309,7 @@
           amtColor: '#dc2626',
           rows: [['', '类型：<b>' + F.esc(F.afterSale(o.afterSaleType)) + '</b> · 方向 ' + F.esc(F.refundType(o.refundType)), 'doc'],
                  ['', F.esc(F.dash(o.reason)), 'alert']],
-          acts: [['审核这单', 'dan', "location.href='refunds.html?id=" + o.id + "'"]]
+          acts: [['审核这单', 'dan', "AppGo('refunds.html?id=" + o.id + "')"]]
         });
       },
       { title: '没有待处理的售后', sub: '顾客提交的售后会出现在这里', ico: 'doc' }, 'refunds.html'));
@@ -276,7 +327,7 @@
           amt: F.money(o.amount) || '—',
           rows: [['', F.esc(F.dash(o.payMethod)) + (o.realName ? ' · ' + F.esc(o.realName) : ''), 'money'],
                  ['', '打款会调微信商家转账，需对方在微信确认收款', 'alert']],
-          acts: [['去处理', 'warn', "location.href='fission.html'"]]
+          acts: [['去处理', 'warn', "AppGo('fission.html')"]]
         });
       },
       { title: '没有待打款的提现', sub: '顾客在 297 活动页申请提现后会出现在这里', ico: 'money' }, 'fission.html');
@@ -309,9 +360,154 @@
     groupsBox.replaceChild(buildFissionGroup(), last);
   }
 
-  function notifyPickup(id) {
-    AppToast('已记录通知 #' + id);
+  /* ================= 底部弹层：搜索 / 通知取镜 ================= */
+  var ST_CN = {
+    PENDING_PAYMENT: '待付款', PENDING: '待处理', PAID: '已付款',
+    PRODUCING: '生产中', SHIPPED: '已发货', ARRIVED: '已到店',
+    PICKED_UP: '已取镜', CANCELLED: '已取消', REFUNDED: '已退款'
+  };
+
+  function sheet(title, html) {
+    var old = document.getElementById('tsSheet');
+    if (old) old.parentNode.removeChild(old);
+    var wrap = document.createElement('div');
+    wrap.id = 'tsSheet';
+    wrap.className = 'ts-mask';
+    wrap.innerHTML = '<div class="ts-panel"><div class="ts-hd"><b>' + F.esc(title) +
+      '</b><span class="ts-x">关闭</span></div><div class="ts-bd">' + html + '</div></div>';
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', function (e) {
+      if (e.target === wrap || e.target.className === 'ts-x') {
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      }
+    });
+    return wrap;
   }
+
+  function closeSheet() {
+    var w = document.getElementById('tsSheet');
+    if (w && w.parentNode) w.parentNode.removeChild(w);
+  }
+
+  /* ---------- 搜索：真调 /merchant/api/app/orders?keyword= ---------- */
+  function openSearch() {
+    var w = sheet('搜索订单 / 顾客',
+      '<input id="tsQ" class="ts-in" placeholder="订单号 / 顾客姓名 / 手机号 / 镜架" autocomplete="off">' +
+      '<div id="tsR" class="ts-list"><div class="ts-empty">输入关键词，搜本店全部订单</div></div>');
+    var q = w.querySelector('#tsQ');
+    var box = w.querySelector('#tsR');
+    var timer = null;
+    if (q) {
+      q.focus();
+      q.addEventListener('input', function () {
+        clearTimeout(timer);
+        var kw = q.value.trim();
+        timer = setTimeout(function () { runSearch(kw, box); }, 280);
+      });
+      q.addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') { clearTimeout(timer); runSearch(q.value.trim(), box); }
+      });
+    }
+  }
+
+  function runSearch(kw, box) {
+    if (!box) return;
+    if (!kw) {
+      box.innerHTML = '<div class="ts-empty">输入关键词，搜本店全部订单</div>';
+      return;
+    }
+    box.innerHTML = '<div class="ts-empty">搜索中…</div>';
+    AppApi.orders({ keyword: kw, size: 20 }).then(function (r) {
+      var list = (r && r.list) || [];
+      if (!list.length) {
+        box.innerHTML = '<div class="ts-empty">没有匹配「' + F.esc(kw) + '」的订单</div>';
+        return;
+      }
+      box.innerHTML = list.map(function (o) {
+        return '<div class="ts-row" data-id="' + o.id + '">' +
+          '<div class="ts-l">' + F.esc(o.consumerName || '顾客') +
+          ' <span class="ts-ph">' + F.esc(F.phone(o.consumerPhone)) + '</span>' +
+          '<div class="ts-sub">' + F.esc(o.orderNo || ('#' + o.id)) + ' · ' +
+          F.esc(F.dash(o.frameName)) + (o.lensName ? ' + ' + F.esc(o.lensName) : '') +
+          '</div></div>' +
+          '<div class="ts-r"><b>' + (F.money(o.actualPayAmount) || '—') + '</b>' +
+          '<div class="ts-st">' + F.esc(ST_CN[o.status] || o.status || '') + '</div></div></div>';
+      }).join('');
+      Array.prototype.forEach.call(box.querySelectorAll('.ts-row'), function (row) {
+        row.onclick = function () { AppGo('orders.html?id=' + row.getAttribute('data-id')); };
+      });
+    }).catch(function () {
+      box.innerHTML = '<div class="ts-empty">搜索失败，请检查网络</div>';
+    });
+  }
+
+  /* ---------- 通知取镜：拉真实订单，给出电话与提醒文案（可拨打/可复制） ---------- */
+  function noticeText(o) {
+    var tail = (o.consumerPhone || '').slice(-4);
+    return '【试镜舱】' + (o.consumerName || '您好') + '，您的眼镜已制作完成，可以到店取镜了。\n' +
+      '订单号：' + (o.orderNo || ('#' + o.id)) + '\n' +
+      '镜架：' + F.dash(o.frameName) + (o.lensName ? '｜镜片：' + o.lensName : '') + '\n' +
+      '到店报手机号尾号 ' + tail + ' 即可取镜。';
+  }
+
+  function copyText(txt) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(txt);
+    }
+    return new Promise(function (resolve, reject) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        resolve();
+      } catch (e) { reject(e); }
+    });
+  }
+
+  function notifyPickup(id) {
+    var w = sheet('通知取镜', '<div class="ts-empty">读取订单…</div>');
+    AppApi.orders({ id: id, size: 1 }).then(function (r) {
+      var o = (r && r.list && r.list[0]) || null;
+      if (!o) {
+        w.querySelector('.ts-bd').innerHTML = '<div class="ts-empty">没查到这笔订单，可能状态已变</div>';
+        return;
+      }
+      var phone = o.consumerPhone || '';
+      var txt = noticeText(o);
+      w.querySelector('.ts-bd').innerHTML =
+        '<div class="ts-kv"><span>订单</span><b>' + F.esc(o.orderNo || ('#' + o.id)) + '</b></div>' +
+        '<div class="ts-kv"><span>顾客</span><b>' + F.esc(o.consumerName || '—') + '</b></div>' +
+        '<div class="ts-kv"><span>手机号</span><b>' + F.esc(F.phone(phone) || '—') + '</b></div>' +
+        '<div class="ts-kv"><span>金额</span><b>' + (F.money(o.actualPayAmount) || '—') + '</b></div>' +
+        '<div class="ts-info" style="margin-top:10px">' + F.esc(txt) + '</div>' +
+        '<div class="ts-acts">' +
+        (phone
+          ? '<a class="ts-btn" id="tsCall" href="tel:' + F.esc(phone) + '">拨打电话</a>'
+          : '<div class="ts-btn" style="opacity:.5">无手机号</div>') +
+        '<div class="ts-btn pri" id="tsCopy">复制提醒文案</div></div>' +
+        '<div class="ts-acts"><div class="ts-btn" id="tsOrder">查看这笔订单</div></div>';
+      var cp = document.getElementById('tsCopy');
+      if (cp) cp.onclick = function () {
+        copyText(txt).then(function () {
+          cp.textContent = '已复制 ✓';
+          setTimeout(function () { cp.textContent = '复制提醒文案'; }, 1600);
+        }).catch(function () { AppToast('复制失败，请长按文案手动复制'); });
+      };
+      var od = document.getElementById('tsOrder');
+      if (od) od.onclick = function () { AppGo('orders.html?id=' + o.id); };
+    }).catch(function () {
+      w.querySelector('.ts-bd').innerHTML = '<div class="ts-empty">读取失败，请检查网络</div>';
+    });
+  }
+
+  /* 内联 onclick 调的是全局名，IIFE 内的函数必须显式挂到 window */
+  window.openSearch = openSearch;
+  window.notifyPickup = notifyPickup;
+  window.closeSheet = closeSheet;
 
   function fail(msg) {
     body.innerHTML = '';
