@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.GuideProfile;
 import com.lenscabin.common.entity.MerchantProduct;
+import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.OrderItem;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.StoreConfig;
@@ -13,6 +14,7 @@ import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.audit.LoginFailCheckService;
 import com.lenscabin.common.repository.GuideProfileRepository;
 import com.lenscabin.common.repository.OrderItemRepository;
+import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.ProductCreateLogRepository;
 import com.lenscabin.common.entity.ProductCreateLog;
@@ -58,6 +60,8 @@ public class MerchantAppReadController {
 
     private final SpectacleOrderRepository orderRepo;
     private final OrderItemRepository itemRepo;
+    /** 只用于明细兜底查询（历史/部分链路把明细挂同号 lc_order.id），见 itemsOf() */
+    private final OrderRepository siteOrderRepo;
     private final MerchantProductRepository productRepo;
     private final ProductCreateLogRepository createLogRepo;
     private final TryonRecordRepository tryonRepo;
@@ -85,9 +89,11 @@ public class MerchantAppReadController {
                                      MerchantAppTokenService tokenService,
                                      LoginFailCheckService loginFailCheckService,
                                      com.lenscabin.saas.service.MemberWalletService walletService,
-                                     ObjectMapper objectMapper) {
+                                     ObjectMapper objectMapper,
+                                     OrderRepository siteOrderRepo) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
+        this.siteOrderRepo = siteOrderRepo;
         this.productRepo = productRepo;
         this.createLogRepo = createLogRepo;
         this.tryonRepo = tryonRepo;
@@ -265,7 +271,7 @@ public class MerchantAppReadController {
         List<Map<String, Object>> list = new ArrayList<>();
         for (SpectacleOrder o : pageList) {
             Map<String, Object> m = fullOrder(o);
-            if (withItems) m.put("items", itemsOf(o.getId()));
+            if (withItems) m.put("items", itemsOf(o));
             list.add(m);
         }
         r.put("total", total);
@@ -1139,11 +1145,25 @@ public class MerchantAppReadController {
         return m;
     }
 
-    /** 订单明细（发货拣货扫码用） */
-    private List<Map<String, Object>> itemsOf(Long orderId) {
-        if (orderId == null) return Collections.emptyList();
+    /** 订单明细（发货拣货扫码用）
+     *
+     * <p>★ 2026-10-22 修：明细外键在两条链路语义不同 ——
+     * 手动开单（MerchantAppWriteController）挂 <b>lc_spectacle_order.id</b>，
+     * AI 开单与部分历史链路挂 <b>同号 lc_order.id</b>。本接口原先只用配镜单 id 查，
+     * 导致后者（生产实测 11 单，如 LC17894466838661001 / API1790693388291）在 App 详情与
+     * 发货拣货里明细为空 —— 店员扫码拣不到货。
+     * 这里做读端兜底：先按配镜单 id 查，为空再按 order_no 找同号 lc_order 的明细。
+     * 只在"配镜单查不到"时才兜底，不动写入语义、不改历史数据，新旧订单都能查到。</p>
+     */
+    private List<Map<String, Object>> itemsOf(SpectacleOrder o) {
+        if (o == null || o.getId() == null) return Collections.emptyList();
+        List<OrderItem> rows = itemRepo.findByOrderId(o.getId());
+        if (rows.isEmpty() && o.getOrderNo() != null && siteOrderRepo != null) {
+            Order site = siteOrderRepo.findByOrderNo(o.getOrderNo()).orElse(null);
+            if (site != null && site.getId() != null) rows = itemRepo.findByOrderId(site.getId());
+        }
         List<Map<String, Object>> list = new ArrayList<>();
-        for (OrderItem it : itemRepo.findByOrderId(orderId)) {
+        for (OrderItem it : rows) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", it.getId());
             m.put("itemType", it.getItemType());

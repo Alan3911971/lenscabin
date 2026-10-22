@@ -888,6 +888,29 @@ window.__READY = true;
      行的 DOM 结构照抄设计稿（7 列：标记/名称/单价/数量/小计/折扣/删除），
      这样设计稿原版 calc() 能直接用上 —— 它遍历 tr 取 ins[0]=单价 ins[1]=数量、
      再找 input[disabled] 判断「限制打折」，列序变了它就全算错。 */
+  /* ---------- 提交按钮可用态 ----------
+     ★ 2026-10-22 修：#go1 初始是 class="go dis"，但全文件**没有一处移除 dis**
+       （只有第 475 行写字面量、第 1017 行 contains 判断），于是 submit1() 一进来
+       就被 `if (go.classList.contains('dis')) { toast('请先选商品 / 补齐必填项'); return; }`
+       短路 —— 手动开单页的「确认开单并收费」**永久禁用、根本提交不了**。
+       这里让 dis 跟随真实可提交条件（有商品 + 姓名 + 合规手机号）动态增减。 */
+  function refreshGo() {
+    var go = document.getElementById('go1');
+    if (!go) return;
+    var name = getField('姓名');
+    var phone = getField('手机号');
+    var ok = PICKED.length > 0 && !!name && /^1\d{10}$/.test(phone);
+    go.classList.toggle('dis', !ok);
+  }
+  window.refreshGo = refreshGo;
+
+  /* 姓名 / 手机号是用户手输，paintTable 不会被触发，单独监听 input */
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (!t) return;
+    if (t.id === 'fPhone' || (t.classList && t.classList.contains('aif'))) refreshGo();
+  });
+
   function paintTable() {
     var tb = document.getElementById('items1');
     if (!tb) return;
@@ -898,6 +921,7 @@ window.__READY = true;
       tb.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#a1a1aa;padding:22px 0;font-size:12.5px">'
         + '还没有添加商品，在下方搜索框搜商品名/条码，点一下即加入</td></tr>';
       if (typeof calc === 'function') calc(1);
+      refreshGo();
       return;
     }
     var html = '';
@@ -922,6 +946,7 @@ window.__READY = true;
     });
     tb.innerHTML = html;
     if (typeof calc === 'function') calc(1);
+    refreshGo();
   }
 
   /* 表格内联编辑 → 同步到 PICKED（设计稿的 calc 会重算金额） */
@@ -1202,6 +1227,8 @@ window.__READY = true;
     if (addr && m.shippingAddress) addr.value = m.shippingAddress;
     window.__mbrPicked = m;
     refreshMemberAsset();
+    // 回填是 JS 直接赋值，不触发 input 事件 → 手动刷一次按钮可用态
+    if (window.refreshGo) window.refreshGo();
   }
 
   function pickMember(id) {

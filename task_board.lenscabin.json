@@ -1,8 +1,9 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-10-22T21:28:06+08:00",
+ "updated_at": "2026-10-22T21:57:10+08:00",
  "hermes_wake": true,
  "notes": [
+  "[2026-10-22T21:57] App 三个缺陷全部修复上线：P0 手动开单按钮永久禁用（refreshGo 动态解除）、P1 分组错（三级判定）、P1 明细外键语义分裂（读端兜底恢复 11 个历史订单可见）。两轮编译部署 + T4/T5/T6/接口层/T3 全绿，数据零残留（与备份表 diff=0）。任务 LC-APPPROD-GROUP-1022 转 done，新增 LC-APPORDER-GOBTN-1022 / LC-APPORDER-ITEMFK-1022 均 done。",
   "[2026-10-22T21:24] 店员端 App 完整测试完成（104 条断言全通过）+ 发现 1 个 P1 存量缺陷（/app/products 镜架归组错，需授权修复编译）。任务 LC-APPTEST-1022 done、LC-APPPROD-GROUP-1022 todo。",
   "[2026-10-22T20:13] AI开单两段式确认已上线（套餐优先+五要素预检+券/余额只读+取镜方式三态，E2E全绿，测试数据已清，前端已传 storeapp）。任务 LC-AIORDER-CONFIRM-1022 done。",
   "[2026-10-22 15:35] AI开单已挂真实商品资料并双写 lc_order（E2E 全绿、已上线、提交 fbc2547）。店员测试账号 li/123123。",
@@ -798,8 +799,8 @@
   },
   {
    "id": "LC-APPPROD-GROUP-1022",
-   "title": "【P1 已修待部署】/app/products 镜架被归进镜片组 → 手动开单 item_type 写错",
-   "status": "in_progress",
+   "title": "【已上线】/app/products 镜架被归进镜片组 → 手动开单 item_type 写错",
+   "status": "done",
    "owner": "WorkBuddy",
    "notes": [
     "位置：mod-merchant MerchantAppReadController.java:384 —— boolean isFrame = \"FRAME\".equals(p.getType()) || \"镜框\".equals(p.getProductCategory());",
@@ -814,7 +815,43 @@
     "静态验证：花括号 119/119 平衡、clientIp 方法完整、9 个真实商品离线跑判定 → frames 由 [2] 变 [1,2,9,14]（3 个镜架修复），id=10 老花镜/id=13 护理液分组保持不变（无附带行为变化），3/6/12 镜片仍在 lenses",
     "后续核查发现第二处同源死条件 MerchantAppReadController.java:503（建档 setType 反推），但 App 不传 productCategory 故不触发，本轮未改；type 空串的原始写入来源未溯源，属建档链路专项",
     "待办（授权后执行）：mvn -Pprod -DskipTests -pl mod-merchant -am package → class 清单比对（基线 231）→ 上传 → deploy_merchant.sh → 回归 _app_test_t3.py 的 TC24/TC15 → 人工选 id=1 黑金开单验 lc_order_item.item_type=FRAME",
-    "风险提示：该改动已提交 git 但未编译验证；其他会话若编译部署 mod-merchant 会一并带上此改动，部署前需按上面步骤验证"
+    "风险提示：该改动已提交 git 但未编译验证；其他会话若编译部署 mod-merchant 会一并带上此改动，部署前需按上面步骤验证",
+    "★ 2026-10-22 21:38 已编译部署上线（jar md5 59cb66e8，class 231vs231 零差异，启动 15s，旧 jar 备份 bak-*-preAppFix）",
+    "生产实测：/app/products 分组由 frames=[2]/lenses=[1,3,4,6,7,9,10,12,13,14] → frames=[1,2,4,7,9,14]/lenses=[3,6,10,12,13]，3 个镜架归位；keyword=LC-001 命中且在 frames",
+    "端到端（T4 15/15）：搜索黑金 data-fr=1（修复前 0）→ 提交报文 itemType=\"FRAME\" → 落库 lc_order_item.item_type=FRAME / frame_name 有值 / lens_name NULL"
+   ]
+  },
+  {
+   "id": "LC-APPORDER-GOBTN-1022",
+   "title": "【已上线·P0】手动开单页 #go1 永久禁用（dis 无移除逻辑）→ 页面根本提交不了",
+   "status": "done",
+   "owner": "WorkBuddy",
+   "notes": [
+    "发现：T4 真实浏览器端到端时点「确认开单并收费」4.5s 内无 POST /app/orders，#go1 class 恒为 'go dis'",
+    "根因：order.html:475 写死 class='go dis'，submit1():1017 第一行 if(contains('dis')){toast('请先选商品 / 补齐必填项');return;}，但全文件 grep 只有「写字面量/判断/CSS配色」三类，无任何 classList.remove/toggle/className 赋值 → 永久禁用",
+    "为何长期没暴露：AI 开单走 chat.html 另一入口；.btn.dis 的 pointer-events:none 只作用于带 .btn 的元素，'go dis' 不含 .btn 所以按钮点得动、只是变灰+弹误导提示；此前 104 条自动化断言无一条点过提交按钮",
+    "修复：新增 refreshGo()，按 PICKED.length>0 && getField('姓名') && /^1\\d{10}$/.test(getField('手机号')) 动态 classList.toggle('dis', !ok)；paintTable() 两处出口（含空购物车 early return）、document.addEventListener('input') 监听姓名/手机、fillFromMember() 各调一次（回填是直接赋值不触发 input）",
+    "验证 T4 15/15：加入商品+填姓名手机后 #go1 class='go'，提交报文 items[0].itemType='FRAME'，落库 item_type=FRAME",
+    "验证 T5 反向三态 5/5：空态禁用 / 有商品无表单禁用 / 齐了放开 / 手机不足11位重新禁用 / 删光商品重新禁用（防止修成永远放开）",
+    "上线：order.html 上传前 线上vs git基线 diff=0，双端 md5 c61c0db1 一致，外网 200 且 refreshGo ×6 在位；html Cache-Control:no-store 不需要升版本串",
+    "已立规矩 141（初始禁用按钮必须 grep 到解除逻辑）、142（主操作按钮必须有真点+抓报文端到端用例）"
+   ]
+  },
+  {
+   "id": "LC-APPORDER-ITEMFK-1022",
+   "title": "【已上线·P1】明细 order_id 两链路语义分裂 → 11 个历史订单发货拣货看不到商品（读端兜底修复）",
+   "status": "done",
+   "owner": "WorkBuddy",
+   "notes": [
+    "发现：核对手动开单落库，明细 order_id=118 而 lc_order 无 id=118，反查源码发现两条链路语义不同",
+    "语义：MerchantAppWriteController:262 oi.setOrderId(o.getId()) 的 o 是 SpectacleOrder → 挂配镜单 id；MerchantAppAiController:565 oi.setOrderId(siteOrderId) → 挂新建 lc_order.id",
+    "消费方：MerchantAppReadController itemsOf(o.getId()) 只用配镜单 id 查（注释「订单明细（发货拣货扫码用）」）→ 挂 lc_order.id 的订单 items 恒为空",
+    "生产影响面：11 单（LC17894466838661001 / API1790693388291 / MB1792069826571 / LC1784858468073 / LC17894466838661001 等，最早 2026-07-24）→ 长期存量问题",
+    "为何难发现：两表独立自增会撞号（68 行明细 62 命中 lc_order、58 命中配镜单、其中 54 行是撞号巧合）；明细空时不报错只是列表空着",
+    "修复（读端兜底，不改写入语义、不刷历史数据）：itemsOf(SpectacleOrder o) 先按配镜单 id 查，为空再 siteOrderRepo.findByOrderNo(o.getOrderNo()) 找同号 lc_order 的明细；配镜单有明细绝不兜底（防撞号串单）；构造器新增 OrderRepository 注入",
+    "验证 T6 4/4：11 个目标订单明细全部可查（修复前全空）、正常订单 5/5 无退化、不带 withItems 契约不变",
+    "上线：jar md5 74b7c392，class 231vs231 零差异，常量池 findByOrderNo/itemsOf/OrderRepository 命中，启动 15s，备份 bak-*-preItemsFallback",
+    "已立规矩 144（子表外键多链路必须统一语义+注释写明；判断归属要双向统计不能抽查；优先读端兜底）"
    ]
   }
  ]
