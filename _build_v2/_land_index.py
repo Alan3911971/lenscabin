@@ -140,8 +140,10 @@ CARD_NEW = """'<div class="pcard">' +
         '<div class="pprice"><span class="cur">¥' + money(price) + '</span>' + origHtml + '</div>' +
         '<div class="pact">' +
           '<a href="/tryon.html?v=20260907" class="ai">✨ AI 试戴</a>' +
-          '<button class="btn btn-add-cart buy" data-id="' + p.id + '" data-name="' + esc(p.name) + '" data-price="' + priceInCent + '" data-image="' + esc(img) + '">加入购物车</button>' +
-          '<button class="btn btn-buy-now" data-id="' + p.id + '" hidden>立即购买</button>' +
+          '<div class="pactrow">' +
+            '<button class="btn btn-add-cart buy" data-id="' + p.id + '" data-name="' + esc(p.name) + '" data-price="' + priceInCent + '" data-image="' + esc(img) + '">加入购物车</button>' +
+            '<button class="btn btn-buy-now" data-id="' + p.id + '">立即购买</button>' +
+          '</div>' +
         '</div>' +
       '</div></div>'"""
 
@@ -437,13 +439,21 @@ def main():
 .pcard .pprice{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}
 .pcard .pprice .cur{font-size:17px;font-weight:700;font-family:var(--fd)}
 .pcard .pprice .original{font-size:12px;color:var(--ink3);text-decoration:line-through}
-.pcard .pact{display:flex;gap:8px;align-items:center}
-.pcard .pact .ai{font-size:11.5px;color:var(--ink2);border:1px solid var(--line);border-radius:var(--r-btn-xs);
-  padding:6px 9px;white-space:nowrap;transition:.2s;flex:0 0 auto}
-.pcard .pact .ai:hover{border-color:var(--ink);color:var(--ink)}
-.pcard .pact .buy{flex:1;background:var(--ink);color:#fff;border:none;border-radius:var(--r-btn-xs);
+/* ★ 2026-10-22：按钮布局按用户参考图重排为两行
+   第一行 AI 试戴（黑填充 --ink，占满整行）；第二行 加入购物车（白底描边）+ 立即购买
+   （红填充 --accent #b3322a）等宽并排。btn-buy-now 原本带 hidden（方案C 时隐藏），
+   现放开显示——生产 JS 第1183行已有 closest('.btn-buy-now') 事件绑定，可直接使用。 */
+.pcard .pact{display:flex;flex-direction:column;gap:8px}
+.pcard .pact .ai{display:block;width:100%;background:var(--ink);color:#fff;border:none;border-radius:var(--r-btn-xs);
+  font-size:12.5px;font-weight:650;padding:8px 0;text-align:center;white-space:nowrap;transition:.2s}
+.pcard .pact .ai:hover{background:#333;color:#fff}
+.pcard .pact .pactrow{display:flex;gap:8px}
+.pcard .pact .pactrow .buy{flex:1;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:var(--r-btn-xs);
   font-size:12.5px;font-weight:650;padding:8px 0;cursor:pointer;transition:.2s;font-family:inherit}
-.pcard .pact .buy:hover{background:#333}
+.pcard .pact .pactrow .buy:hover{border-color:var(--ink)}
+.pcard .pact .pactrow .btn-buy-now{flex:1;background:var(--accent);color:#fff;border:none;border-radius:var(--r-btn-xs);
+  font-size:12.5px;font-weight:650;padding:8px 0;cursor:pointer;transition:.2s;font-family:inherit}
+.pcard .pact .pactrow .btn-buy-now:hover{background:#9c2b24}
 .pcard .product-tag{position:absolute;top:10px;left:10px;background:var(--accent);color:#fff;
   font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:6px;z-index:2}
 /* 移动端抽屉（沿用生产页既有类名） */
