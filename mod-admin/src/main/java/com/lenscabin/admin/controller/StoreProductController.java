@@ -216,9 +216,10 @@ public class StoreProductController {
             try {
                 Map<String, Object> spec = JSON.readValue(p.getSpecJson(), Map.class);
                 m.put("source", spec.getOrDefault("source", "SELF"));
-                // 仅当 spec_json 里 material 非空才覆盖，否则保留上面 DB material 列的兜底值
+                // 口径统一（与 toProductMap 一致）：material 列优先，spec_json 仅在列为空时兜底
                 Object specMaterial = spec.get("material");
-                if (specMaterial != null && !String.valueOf(specMaterial).isEmpty()) {
+                if (String.valueOf(m.get("frameMaterial")).isEmpty()
+                        && specMaterial != null && !String.valueOf(specMaterial).isEmpty()) {
                     m.put("frameMaterial", String.valueOf(specMaterial));
                 }
                 m.put("frameColor", spec.getOrDefault("color", ""));

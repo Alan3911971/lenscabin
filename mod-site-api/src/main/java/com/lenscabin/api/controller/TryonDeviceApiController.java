@@ -208,7 +208,8 @@ public class TryonDeviceApiController {
             // 2026-10-22：材质加 DB material 列兜底。lc_merchant_product 有独立 material 列且多数
             // 有值（钛金属/板材/金属/树脂），但多数门店商品 spec_json 为空，原逻辑只读 spec_json
             // 会丢材质。颜色无 frame_color 列可兜底，仍只能来自 spec_json。
-            if ((frameMaterial == null || frameMaterial.isBlank()) && product.getMaterial() != null) {
+            // 口径同 PublicProductController.toProductMap()：material 列优先，spec_json 仅兜底。
+            if (product.getMaterial() != null && !product.getMaterial().isBlank()) {
                 frameMaterial = product.getMaterial();
             }
             String frameImg = frameImage != null && !frameImage.isEmpty() ? frameImage : product.getMainImage();

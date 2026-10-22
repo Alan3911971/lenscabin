@@ -147,7 +147,10 @@ public class GlassesController {
         if (p.getSpecJson() != null && !p.getSpecJson().isEmpty()) {
             try {
                 JsonNode spec = objectMapper.readTree(p.getSpecJson());
-                if (spec.has("material")) material = spec.get("material").asText();
+                // 2026-10-22 口径统一：material 列优先（后台"材质"输入框维护的权威值），
+                // spec_json 仅作兜底 —— 与 PublicProductController.toProductMap() 保持一致。
+                // （id=2 的 spec_json 里是旧值"钛合金"，会与筛选项"钛金属"对不上，故列优先。）
+                if (material.isEmpty() && spec.has("material")) material = spec.get("material").asText();
                 if (spec.has("shape")) shape = spec.get("shape").asText();
                 if (spec.has("color")) color = spec.get("color").asText();
                 if (spec.has("gender")) gender = spec.get("gender").asText();
