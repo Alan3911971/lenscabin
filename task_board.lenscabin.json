@@ -1,8 +1,9 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-10-22T15:55:00+08:00",
+ "updated_at": "2026-10-22T20:13:31+08:00",
  "hermes_wake": true,
  "notes": [
+  "[2026-10-22T20:13] AI开单两段式确认已上线（套餐优先+五要素预检+券/余额只读+取镜方式三态，E2E全绿，测试数据已清，前端已传 storeapp）。任务 LC-AIORDER-CONFIRM-1022 done。",
   "[2026-10-22 15:35] AI开单已挂真实商品资料并双写 lc_order（E2E 全绿、已上线、提交 fbc2547）。店员测试账号 li/123123。",
   "2026-10-22 14:50 AOCI 专项第一步完成：687 一次性脚本归档 oneoff_archive_20261022/（d5c02c0 双推）。重跑 maintain 证实扫描大头=untracked 构建产物，专项会话须先配 ignore 规则。",
   "2026-10-22 14:35 AOCI aoci_maintain blocked（整批重编排2015目标，governance未对齐，非今日改动引起），用户决策暂缓待专项会话。批次身份在 %TEMP%/maintain.json。",
@@ -758,6 +759,26 @@
    "owner": "workbuddy-agent(deploy)",
    "title": "全量部署核对：网站 19 页 + 微信小程序 1.0.97",
    "note": "①网站：19 页本地 vs 线上 sha256 全量比对不一致 0，外网 18 页 200+零 pageerror（shop 301→products），无积压需部署。②微信小程序：打包 163867B（lenscabin-platform/{private.key,lenscabin-miniapp}）→ 生产 IPv4 出口 miniprogram-ci → UPLOAD_OK，1.0.97，81 代码文件，主包 381196B。③1.0.96 上午那次无成功日志（server_upload_run.py 不落盘），不可考故升版重传。④抖音小程序无 CI 密钥/脚本，只能人工在抖音开发者工具上传（appid tt4b7c3dc1d5044bf901）。⑤待用户 mp 后台提审 + 真机验授权链路。"
+  },
+  {
+   "id": "LC-AIORDER-CONFIRM-1022",
+   "title": "AI开单两段式确认：套餐优先 + 五要素预检快照 + 券/余额只读 + 取镜方式三态",
+   "status": "done",
+   "owner": "WorkBuddy",
+   "notes": [
+    "用户诉求：有套餐优先按套餐、其它按商品编码查商品开单（名称/规格/颜色/材质/数量/是否打折）、先查可用券与余额、支付方式确认、取镜方式；缺项都要发给开单导购确认；代发货必须有地址；整单确认",
+    "架构：POST /merchant/api/app/ai/confirm 一个入口两段式。Stage1 预检（不带 finalConfirm）= precheck() 只读纯计算返回 needConfirm 快照（missing/items/unmatchedCodes/package+packageCandidates/member/coupons/balance/goodsTotal），永不建单；Stage2（finalConfirm=true）缺项非空拒、多套餐候选未选拒，建单落 confirmed_by/confirmed_at",
+    "套餐优先：识别集合与 lc_prescription_package.product_ids 严格集合相等 + allQtyOne（每件qty=1）才命中，套餐价作 total_amount 明细仍按子商品零售价；2副同款不按套餐价（少收漏洞封堵，坑24）",
+    "编码查询链：productNo（11/11可靠）→ productCode（5/11）→ 名称匹配兜底；识别 Agent 只输出 items:[{code,qty}]，编码看不清→null 进 missingInfo",
+    "明细新列 lc_order_item +spec（折射率｜度数范围）/color（商品库无颜色字段恒null不猜）/is_discountable（not_discountable取反）；OrderItem 加 @DynamicInsert 防手动开单插 NULL（坑23）",
+    "取镜方式三态：STORE_PICKUP→self_pickup；AGENT_DELIVERY/EXPRESS→delivery（lc_order.fulfillment_type）；代发货地址三道校验：预检missing→Stage2门禁→建单前",
+    "券/余额只读展示不扣：可用券=lc_coupon_record(AVAILABLE)×lc_coupon(ACTIVE/有效期/未发完/满门槛)；可用余额=lc_member_wallet cash+bonus−frozen；核销/扣款属下期",
+    "DDL 已执行（先备份）：lc_order_item +spec/color/is_discountable（备份68行）；ai_sales_agent_order_draft +items_json/pickup_method/shipping_address/payment_method/package_id/confirmed_by/confirmed_at（备份0行）。测试套餐 lc_prescription_package id=1「测试套餐A」450元[1,3] 用户授权保留未删",
+    "E2E 生产（li/123123）：草稿2 编码+套餐命中450省36→订单106/前台118 total=450 actual=418 confirmed_by=4；草稿3 名称兜底命中→108/120；草稿4 代发货无地址Stage1/Stage2双拒→带地址后107 fulfillment_type=delivery；草稿5 LC-999未匹配不阻塞→109；幂等重按返回同码。测试数据已全清（draft_left=0、items_left=68复原）",
+    "部署：jar 97166358，class 231vs231 零差异，常量池14项反查全OK，DEPLOY_TS=20261022-195828，启动14.1s",
+    "前端已上传 /www/wwwroot/lenscabin.com/storeapp/：chat.html +220行（showPreviewSheet/doFinalConfirm/onOrderCreated/escHtml）、app.js（aiConfirm 支持 extra）；上传前做过 线上vs git基线 diff=0（坑26），md5双端一致+外网200+函数在位三重验证",
+    "下期 Phase3：券核销幂等、余额原子扣款（deductIfEnough）+支付方式组合、颜色数据源、套餐数量字段、蚁小二地址透传"
+   ]
   }
  ]
 }

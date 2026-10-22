@@ -117,6 +117,7 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                   },
                   "frameName": "导购指定的镜架款式（无则空字符串）",
                   "lensName": "导购指定的镜片（无则空字符串）",
+                  "items": [{"code": "LC-001", "qty": 1}],
                   "actualAmount": 918.00,
                   "processingFee": 0,
                   "notes": "导购备注（无则空字符串）",
@@ -153,6 +154,17 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                 - frameName/lensName 必须是导购明确指定的款式，导购未指定则空字符串并在missingInfo中提示
                 - 只生成草稿，不生成正式订单，不收款
                 - 手机号格式校验，无效手机号需提示
+
+                【商品编码识别规则 · 拍照商品标签/小票/价签时优先按编码】
+                1. 照片是商品标签、小票、价签时，优先识别<b>商品编码</b>（形如 LC-001）和数量，
+                   输出到 items 数组：[{"code":"LC-001","qty":1},{"code":"LC-003","qty":1}]
+                2. 编码看不清就填 null 并在 missingInfo 写"商品编码未识别"，绝不猜编码、
+                   绝不把看错的编码写进 items —— 编码错会挂错商品、收错钱。
+                3. 导购口述商品名（如"黑金系列复古圆框眼镜"）时，仍按 frameName/lensName 输出，
+                   系统会按名称在商品库匹配；两种都给也可以（items 优先按编码精确匹配）。
+                4. qty 是数量，默认 1；同一商品出现多次要合并数量。
+                5. 如果识别出的多个商品正好是某个配镜套餐的组合，不用你做任何判断，
+                   系统会自动按套餐优先计价，你只管如实输出 items。
                 """;
     }
 
@@ -247,6 +259,7 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                     nvlOrNull(d.get("customerPhone")),
                     prescriptionJson,
                     nvlOrNull(d.get("prescriptionImage")),
+                    nvlOrNull(d.get("items")),
                     nvlOrNull(d.get("frameName")),
                     nvlOrNull(d.get("lensName")),
                     dec(d.get("processingFee")),
@@ -256,9 +269,9 @@ public class OrderAssistAgent extends BaseAgentPlugin {
             final String sql =
                     "INSERT INTO ai_sales_agent_order_draft "
                   + "(store_id, agent_type, draft_status, customer_name, customer_phone, "
-                  + " prescription, prescription_image, frame_name, lens_name, processing_fee, "
+                  + " prescription, prescription_image, items_json, frame_name, lens_name, processing_fee, "
                   + " total_amount, created_by) "
-                  + "VALUES (?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                  + "VALUES (?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             KeyHolder kh = new GeneratedKeyHolder();
             jdbc.update(connection -> {
                 PreparedStatement ps = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
@@ -287,6 +300,12 @@ public class OrderAssistAgent extends BaseAgentPlugin {
     private String nvlOrNull(Object o) {
         String v = nvl(o);
         return v.isEmpty() ? null : v;
+    }
+
+    /** JSON 字符串转义：商品名可能含引号/反斜杠，手拼 items JSON 必须转，否则落库是坏 JSON */
+    private String escJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     @Override
@@ -318,6 +337,25 @@ public class OrderAssistAgent extends BaseAgentPlugin {
         draftData.put("processingFee", json.has("processingFee") ? json.get("processingFee").asDouble() : 0);
         draftData.put("notes", json.has("notes") ? json.get("notes").asText() : "");
         draftData.put("missingInfo", json.has("missingInfo") ? json.get("missingInfo").toString() : "[]");
+        // 商品数组（2026-10-22 拍照按编码开单）：优先 items[{code,qty}]（AI 从商品标签/小票认编码）；
+        // 旧格式只有 frameName/lensName 两个名称时，合成 items（code 位放名称）——confirm() 侧
+        // 按编码查不到就退化为按名称匹配，所以所有草稿统一走 items_json 一套逻辑。
+        String itemsJson;
+        if (json.has("items") && json.get("items").isArray() && json.get("items").size() > 0) {
+            itemsJson = json.get("items").toString();
+        } else {
+            StringBuilder ib = new StringBuilder("[");
+            String fn0 = nvl(draftData.get("frameName"));
+            String ln0 = nvl(draftData.get("lensName"));
+            if (!fn0.isEmpty()) ib.append("{\"code\":\"").append(escJson(fn0)).append("\",\"qty\":1}");
+            if (!ln0.isEmpty()) {
+                if (ib.length() > 1) ib.append(",");
+                ib.append("{\"code\":\"").append(escJson(ln0)).append("\",\"qty\":1}");
+            }
+            ib.append("]");
+            itemsJson = ib.toString();
+        }
+        draftData.put("items", itemsJson);
 
         // 4. 写入草稿表 ai_sales_agent_order_draft
         //    这是整条链路的断点修复点：修复前 draftId 恒为 null，AI 识别结果只挂在内存响应上，
@@ -341,8 +379,18 @@ public class OrderAssistAgent extends BaseAgentPlugin {
             message.append("处方：左眼").append(json.get("prescription").get("leftSph").asText())
                     .append(" 右眼").append(json.get("prescription").get("rightSph").asText()).append("\n");
         }
-        message.append("镜架：").append(draftData.get("frameName")).append("\n");
-        message.append("镜片：").append(draftData.get("lensName")).append("\n");
+        if (json.has("items") && json.get("items").isArray() && json.get("items").size() > 0) {
+            // 拍照按编码开单：展示"编码×数量"，导购可当场核对是否挂对商品
+            StringBuilder ib = new StringBuilder();
+            for (com.fasterxml.jackson.databind.JsonNode it : json.get("items")) {
+                if (ib.length() > 0) ib.append("、");
+                ib.append(it.path("code").asText("")).append("×").append(it.path("qty").asInt(1));
+            }
+            message.append("商品：").append(ib).append("\n");
+        } else {
+            message.append("镜架：").append(draftData.get("frameName")).append("\n");
+            message.append("镜片：").append(draftData.get("lensName")).append("\n");
+        }
         message.append("实收金额：¥").append(draftData.get("actualAmount")).append("\n\n");
         if (json.has("missingInfo") && json.get("missingInfo").isArray() && json.get("missingInfo").size() > 0) {
             message.append("还缺少：").append(json.get("missingInfo").toString()).append("\n\n");

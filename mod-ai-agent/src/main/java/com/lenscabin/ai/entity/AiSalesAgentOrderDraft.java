@@ -123,6 +123,54 @@ public class AiSalesAgentOrderDraft {
     @Column(name = "pay_qr_code", length = 500)
     private String payQrCode;
 
+    /* ===== 2026-10-22 拍照按编码开单 + 缺项回传 + 整单确认（新增 7 列，DDL 已上生产）===== */
+
+    /**
+     * 商品数组 JSON：[{"code":"LC-001","qty":1}, ...]
+     * <p>拍照识别商品标签/小票时由 Agent 输出；旧格式（frameName/lensName 两个字符串）
+     * 没有本字段，confirm() 会自动退化按名称匹配，向后兼容。</p>
+     */
+    @Column(name = "items_json", columnDefinition = "TEXT")
+    private String itemsJson;
+
+    /** 取镜方式：STORE_PICKUP 到店自取 / AGENT_DELIVERY 代发货 / EXPRESS 快递 */
+    @Column(name = "pickup_method", length = 20)
+    private String pickupMethod;
+
+    /** 收货地址：代发货/快递必填（缺地址不许确认，见 confirm() 三道校验） */
+    @Column(name = "shipping_address", length = 500)
+    private String shippingAddress;
+
+    /** 支付方式：WECHAT 微信扫码（当前唯一可用；余额支付下期） */
+    @Column(name = "payment_method", length = 20)
+    private String paymentMethod;
+
+    /** 整单确认时命中的套餐ID（lc_prescription_package.id，未命中为 null） */
+    @Column(name = "package_id")
+    private Long packageId;
+
+    /** 整单确认人（lc_store_staff.id）—— 整单确认必须留痕，不能只靠前端弹窗 */
+    @Column(name = "confirmed_by")
+    private Long confirmedBy;
+
+    /** 整单确认时间 */
+    @Column(name = "confirmed_at")
+    private LocalDateTime confirmedAt;
+
+    public String getItemsJson() { return itemsJson; }
+    public void setItemsJson(String itemsJson) { this.itemsJson = itemsJson; }
+    public String getPickupMethod() { return pickupMethod; }
+    public void setPickupMethod(String pickupMethod) { this.pickupMethod = pickupMethod; }
+    public String getShippingAddress() { return shippingAddress; }
+    public void setShippingAddress(String shippingAddress) { this.shippingAddress = shippingAddress; }
+    public String getPaymentMethod() { return paymentMethod; }
+    public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
+    public Long getPackageId() { return packageId; }
+    public void setPackageId(Long packageId) { this.packageId = packageId; }
+    public Long getConfirmedBy() { return confirmedBy; }
+    public void setConfirmedBy(Long confirmedBy) { this.confirmedBy = confirmedBy; }
+    public LocalDateTime getConfirmedAt() { return confirmedAt; }
+    public void setConfirmedAt(LocalDateTime confirmedAt) { this.confirmedAt = confirmedAt; }
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getStoreId() { return storeId; }

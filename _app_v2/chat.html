@@ -246,7 +246,7 @@ body{background:#f2f2f7;color:#09090b;padding:0;overflow:hidden}
 .card,.sec,.kv{overflow-wrap:anywhere;word-break:break-word}
 .rx-box .d{overflow-wrap:anywhere;word-break:break-word}
 </style>
-<link rel="stylesheet" href="app.css?v=20261022a">
+<link rel="stylesheet" href="app.css?v=20261022b">
 
 <link rel="stylesheet" href="native.css?v=20261022a">
 
@@ -485,7 +485,7 @@ body.page-chat .scroll.stage{gap:12px!important;padding:12px!important;padding-b
     </div>
 </div>
 
-<script src="app.js?v=20261022a"></script>
+<script src="app.js?v=20261022b"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script>
 
@@ -911,7 +911,19 @@ function pickAlbum(){ console.log('调相册'); }
     showToastIn(sc, '直接说「手机号是138…」或「镜架要XX」，我改完再出一张卡');
   }
 
-  /* ---- 确认开单：走真实接口，成功直接弹付款码 ---- */
+  /* ---- 确认开单：两段式（2026-10-22 拍照按编码开单 · 缺项回传 · 整单确认）----
+     第一段：预检（不带 finalConfirm）→ 后端永远不建单，只回待确认单快照
+             （商品/套餐/可用券/余额/取镜方式/缺项），弹整单确认层给导购核对
+     第二段：导购在预览层点「确认开单」→ 带 finalConfirm 再调；
+             后端缺项未清会再拒一次（防绕过），通过才建单 + 出付款码 */
+  var PICKUP_LABELS = { STORE_PICKUP: '到店自取', AGENT_DELIVERY: '代发货', EXPRESS: '快递' };
+
+  function escHtml(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
   function confirmDraft(el) {
     if (el.classList.contains('off')) {
       var sc0 = document.querySelector('.screen');
@@ -921,31 +933,193 @@ function pickAlbum(){ console.log('调相册'); }
     if (!DRAFT_ID) { showToastIn(document.querySelector('.screen'), '没有可确认的草稿'); return; }
     el.textContent = '提交中…';
     AppApi.aiConfirm(DRAFT_ID).then(function (r) {
-      if (r && r.success) {
-        el.classList.remove('off');
-        el.textContent = '已确认';
-        if (r.alreadyPaid) {
-          showToastIn(document.querySelector('.screen'), '该订单已收款，无需重复收款');
-          return;
-        }
-        if (r.codeUrl) {
-          showPayQr(r);
-        } else if (r.payFailed) {
-          showToastIn(document.querySelector('.screen'),
-            (r.message || '订单已生成，但付款码生成失败') + '——点击「确认开单」重试补码');
-          el.textContent = '确认开单';
-        } else {
-          showToastIn(document.querySelector('.screen'),
-            '已生成待支付订单 ' + (r.orderNo || '') + '，去「待办」收款');
-          setTimeout(function(){ AppGo('todo.html'); }, 1600);
-        }
-      } else {
-        el.classList.add('off');
-        el.textContent = '确认开单';
-        showToastIn(document.querySelector('.screen'), (r && r.message) || '确认失败');
-      }
+      el.textContent = '确认开单';
+      if (r && r.needConfirm) { showPreviewSheet(r); return; }
+      if (r && r.success) { onOrderCreated(r, el); return; }
+      el.classList.add('off');
+      showToastIn(document.querySelector('.screen'), (r && r.message) || '确认失败');
     });
   }
+
+  /* 订单创建成功后的分支（付款码/已收款/跳待办），两段确认共用；el 可空 */
+  function onOrderCreated(r, el) {
+    if (el) { el.classList.remove('off'); el.textContent = '已确认'; }
+    if (r.alreadyPaid) {
+      showToastIn(document.querySelector('.screen'), '该订单已收款，无需重复收款');
+      return;
+    }
+    if (r.codeUrl) {
+      showPayQr(r);
+    } else if (r.payFailed) {
+      showToastIn(document.querySelector('.screen'),
+        (r.message || '订单已生成，但付款码生成失败') + '——点击「确认开单」重试补码');
+      if (el) el.textContent = '确认开单';
+    } else {
+      showToastIn(document.querySelector('.screen'),
+        '已生成待支付订单 ' + (r.orderNo || '') + '，去「待办」收款');
+      setTimeout(function(){ AppGo('todo.html'); }, 1600);
+    }
+  }
+
+  /* 整单确认预览层：缺项/商品/套餐/券/余额/取镜方式/地址/金额一屏看清 */
+  function showPreviewSheet(r) {
+    window.__previewData = r;
+    var old = document.getElementById('previewMask');
+    if (old) old.parentNode.removeChild(old);
+    var mask = document.createElement('div');
+    mask.id = 'previewMask';
+    mask.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9998;'
+      + 'display:flex;align-items:center;justify-content:center;padding:16px;';
+    var card = document.createElement('div');
+    card.style.cssText = 'background:#fff;border-radius:14px;padding:18px 16px;width:100%;max-width:340px;'
+      + 'max-height:88vh;overflow-y:auto;box-shadow:0 8px 30px rgba(0,0,0,.25);';
+
+    var h = '';
+    h += '<div style="font-size:16px;font-weight:600;color:#111;">整单确认</div>';
+    h += '<div style="font-size:12px;color:#6b7280;margin:2px 0 10px;">请核对以下信息，确认后生成订单并出付款码</div>';
+
+    /* 缺项：红字列出，未清空不许确认（后端也会再拒一次） */
+    if (r.missing && r.missing.length) {
+      h += '<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;margin-bottom:10px;">'
+        + '<div style="font-size:13px;font-weight:600;color:#b91c1c;margin-bottom:4px;">还缺以下信息</div><ul style="margin:0;padding-left:18px;">';
+      r.missing.forEach(function (m) { h += '<li style="font-size:12px;color:#b91c1c;">' + escHtml(m) + '</li>'; });
+      h += '</ul><div style="font-size:11px;color:#b91c1c;margin-top:4px;">返回对话补上（如「手机号是138…」）后再来确认</div></div>';
+    }
+
+    /* 商品明细：名称/规格/数量/单价/是否打折 */
+    if (r.items && r.items.length) {
+      h += '<div style="font-size:13px;font-weight:600;color:#111;margin:8px 0 4px;">商品</div>';
+      r.items.forEach(function (it) {
+        h += '<div style="display:flex;justify-content:space-between;font-size:12px;color:#374151;padding:3px 0;">'
+          + '<span style="flex:1;padding-right:8px;">' + escHtml(it.name || '')
+          + (it.spec ? '（' + escHtml(it.spec) + '）' : '')
+          + (it.material ? ' · ' + escHtml(it.material) : '')
+          + ' ×' + (it.qty || 1) + '</span>'
+          + '<span style="white-space:nowrap;">' + (F.money(it.price) || '—')
+          + (it.discountable === false ? ' 不打折' : '') + '</span></div>';
+      });
+    }
+
+    /* 未匹配编码：黄字警告，不阻塞但要说清 */
+    if (r.unmatchedCodes && r.unmatchedCodes.length) {
+      h += '<div style="font-size:12px;color:#b45309;background:#fffbeb;border-radius:6px;padding:6px 8px;margin-top:6px;">'
+        + '以下编码商品库里没找到：' + r.unmatchedCodes.map(escHtml).join('、')
+        + '（不阻塞开单，但订单里不会有这些商品）</div>';
+    }
+
+    /* 套餐：唯一命中直接展示；多个候选要导购选 */
+    if (r.package) {
+      h += '<div style="font-size:12px;color:#065f46;background:#ecfdf5;border-radius:6px;padding:6px 8px;margin-top:6px;">'
+        + '命中套餐「' + escHtml(r.package.name || '') + '」，套餐价 ' + (F.money(r.package.price) || '—')
+        + '（比单买省 ' + (F.money(r.package.saving) || '—') + '）</div>';
+    } else if (r.packageCandidates && r.packageCandidates.length > 1) {
+      h += '<div style="font-size:12px;color:#b45309;background:#fffbeb;border-radius:6px;padding:6px 8px;margin-top:6px;">'
+        + '检测到 ' + r.packageCandidates.length + ' 个可用套餐，请选择一个：</div>';
+      r.packageCandidates.forEach(function (c) {
+        h += '<label style="display:flex;align-items:center;font-size:12px;color:#374151;padding:3px 0;">'
+          + '<input type="radio" name="pkgSel" value="' + c.id + '" style="margin-right:6px;">'
+          + escHtml(c.name || '') + ' ' + (F.money(c.price) || '—')
+          + '（省 ' + (F.money(c.saving) || '—') + '）</label>';
+      });
+    }
+
+    /* 可用券 + 会员余额（只读展示：核销与余额扣款下期上线） */
+    if (r.coupons && r.coupons.length) {
+      h += '<div style="font-size:13px;font-weight:600;color:#111;margin:8px 0 4px;">可用优惠券</div>';
+      r.coupons.forEach(function (c) {
+        h += '<div style="font-size:12px;color:#374151;padding:2px 0;">· ' + escHtml(c.title || '')
+          + (c.thresholdAmount ? '（满 ' + (F.money(c.thresholdAmount) || '') + ' 可用）' : '') + '</div>';
+      });
+      h += '<div style="font-size:11px;color:#9ca3af;">券核销下期上线，本期按门店线下规则处理</div>';
+    }
+    if (r.balance && r.balance.hasWallet) {
+      h += '<div style="font-size:12px;color:#374151;margin-top:6px;">会员余额可用 '
+        + (F.money(r.balance.available) || '—')
+        + '（现金 ' + (F.money(r.balance.cash) || '—') + ' + 赠送 ' + (F.money(r.balance.bonus) || '—') + '）</div>';
+      h += '<div style="font-size:11px;color:#9ca3af;">余额支付下期上线，本期请微信收款</div>';
+    }
+
+    /* 金额：原价合计 vs 实收（差额即折扣） */
+    h += '<div style="border-top:1px dashed #e5e7eb;margin-top:10px;padding-top:8px;">'
+      + '<div style="display:flex;justify-content:space-between;font-size:12px;color:#6b7280;">'
+      + '<span>原价合计</span><span>' + (F.money(r.goodsTotal) || '—') + '</span></div>'
+      + '<div style="display:flex;justify-content:space-between;font-size:15px;font-weight:600;color:#111;margin-top:2px;">'
+      + '<span>实收金额</span><span>' + (F.money(r.declaredAmount) || '—') + '</span></div></div>';
+
+    /* 取镜方式 + 收货地址（代发货/快递必填，与后端三道校验对应） */
+    h += '<div style="font-size:13px;font-weight:600;color:#111;margin:10px 0 4px;">取镜方式</div>';
+    ['STORE_PICKUP', 'AGENT_DELIVERY', 'EXPRESS'].forEach(function (k) {
+      var checked = (r.pickupMethod || 'STORE_PICKUP') === k ? ' checked' : '';
+      h += '<label style="display:flex;align-items:center;font-size:13px;color:#374151;padding:3px 0;">'
+        + '<input type="radio" name="pickupSel" value="' + k + '"' + checked + ' style="margin-right:6px;">'
+        + PICKUP_LABELS[k] + '</label>';
+    });
+    h += '<textarea id="previewAddr" rows="2" placeholder="收货地址（代发货/快递必填）"'
+      + ' style="width:100%;margin-top:6px;border:1px solid #d1d5db;border-radius:8px;padding:6px 8px;'
+      + 'font-size:12px;box-sizing:border-box;font-family:inherit;">' + escHtml(r.shippingAddress || '') + '</textarea>';
+
+    var disabled = (r.missing && r.missing.length) ? 'opacity:.5;pointer-events:none;' : '';
+    h += '<div style="display:flex;gap:10px;margin-top:12px;">'
+      + '<div onclick="closePreviewSheet()" style="flex:1;padding:9px 0;background:#f3f4f6;border-radius:8px;'
+      + 'font-size:14px;color:#374151;text-align:center;cursor:pointer;">再想想</div>'
+      + '<div id="previewOkBtn" onclick="doFinalConfirm()" style="flex:2;padding:9px 0;background:#111;'
+      + 'border-radius:8px;font-size:14px;color:#fff;text-align:center;cursor:pointer;' + disabled + '">确认开单</div></div>';
+
+    card.innerHTML = h;
+    mask.appendChild(card);
+    document.body.appendChild(mask);
+  }
+  function closePreviewSheet() {
+    var m = document.getElementById('previewMask');
+    if (m) m.parentNode.removeChild(m);
+  }
+
+  /* 第二段 · 整单确认：finalConfirm=true。缺项未清/代发货无地址 → 前端先拦，
+     后端还有三道校验兜底（防绕过） */
+  function doFinalConfirm() {
+    var r = window.__previewData;
+    if (!r) return;
+    if (r.missing && r.missing.length) {
+      showToastIn(document.querySelector('.screen'), '还缺：' + r.missing.join(' · '));
+      return;
+    }
+    var pm = 'STORE_PICKUP';
+    var sel = document.querySelector('input[name="pickupSel"]:checked');
+    if (sel) pm = sel.value;
+    var addrEl = document.getElementById('previewAddr');
+    var addr = addrEl ? addrEl.value.trim() : '';
+    if ((pm === 'AGENT_DELIVERY' || pm === 'EXPRESS') && !addr) {
+      showToastIn(document.querySelector('.screen'), PICKUP_LABELS[pm] + '必须填写收货地址');
+      return;
+    }
+    var pkgSel = document.querySelector('input[name="pkgSel"]:checked');
+    var btn = document.getElementById('previewOkBtn');
+    if (btn) { btn.textContent = '提交中…'; btn.style.pointerEvents = 'none'; }
+    AppApi.aiConfirm(DRAFT_ID, {
+      finalConfirm: true,
+      pickupMethod: pm,
+      shippingAddress: addr,
+      paymentMethod: 'WECHAT',
+      packageId: pkgSel ? Number(pkgSel.value) : undefined
+    }).then(function (res) {
+      if (res && res.needConfirm) {
+        /* 后端又说缺（并发改单/绕过）：刷新预览层重新列缺项 */
+        closePreviewSheet();
+        showPreviewSheet(res);
+        return;
+      }
+      if (res && res.success) {
+        closePreviewSheet();
+        onOrderCreated(res, null);
+        return;
+      }
+      if (btn) { btn.textContent = '确认开单'; btn.style.pointerEvents = ''; }
+      showToastIn(document.querySelector('.screen'), (res && res.message) || '确认失败');
+    });
+  }
+  window.showPreviewSheet = showPreviewSheet;
+  window.closePreviewSheet = closePreviewSheet;
+  window.doFinalConfirm = doFinalConfirm;
 
   /* ---- 付款码弹层：确认开单后直接出码 ---- */
   function showPayQr(r) {

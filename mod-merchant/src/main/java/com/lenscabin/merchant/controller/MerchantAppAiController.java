@@ -15,6 +15,16 @@ import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.repository.StoreRepository;
+import com.lenscabin.common.entity.PrescriptionPackage;
+import com.lenscabin.common.repository.PrescriptionPackageRepository;
+import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.repository.StoreMemberRepository;
+import com.lenscabin.common.entity.MemberWallet;
+import com.lenscabin.common.repository.MemberWalletRepository;
+import com.lenscabin.common.entity.Coupon;
+import com.lenscabin.common.repository.CouponRepository;
+import com.lenscabin.common.entity.CouponRecord;
+import com.lenscabin.common.repository.CouponRecordRepository;
 import com.lenscabin.merchant.service.GuideOrderPricingService;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.lenscabin.merchant.service.MerchantWechatPayService;
@@ -32,6 +42,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
@@ -96,6 +107,25 @@ public class MerchantAppAiController {
     private OrderRepository siteOrderRepo;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private StoreRepository storeRepo;
+
+    /* ===== 2026-10-22 拍照按编码开单（套餐优先/券/余额/整单确认）新增注入 =====
+     * 一律字段注入 + required=false：不动构造签名（MerchantControllerTest 等既有装配依赖它），
+     * 单测里这些仓库为 null 时相关分支自动跳过（查不到会员/套餐就不显示，不报错）。 */
+    /** 配镜套餐 lc_prescription_package：识别商品正好凑成套餐时优先按套餐计价 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PrescriptionPackageRepository packageRepo;
+    /** 门店会员 lc_store_member：按手机号找会员，券和余额都挂在她身上 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private StoreMemberRepository memberRepo;
+    /** 会员钱包 lc_member_wallet：余额展示（cash+bonus-frozen）；原子扣款 deductIfEnough 已存在，下期做余额支付 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private MemberWalletRepository walletRepo;
+    /** 券模板 lc_coupon：核验券是否在有效期/是否发完 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CouponRepository couponRepo;
+    /** 会员领券记录 lc_coupon_record：AVAILABLE 的才是能用的 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private CouponRecordRepository couponRecordRepo;
 
     /** 图片落地目录：与 mod-ai-agent 的 AiFileUploadController 共用 /opt/lenscabin/uploads/ai，
      *  这样 /merchant/ai-files/** 这条已放行的静态映射就能直接访问，Agent 也能按 URL 抓图。 */
@@ -332,158 +362,94 @@ public class MerchantAppAiController {
                 return r;
             }
 
-            // ---- 第一步：全量校验，一个字段都不碰实体 ----
-            List<String> miss = new ArrayList<>();
-            if (d.getCustomerName() == null || d.getCustomerName().trim().isEmpty()) miss.add("姓名");
-            if (d.getCustomerPhone() == null || d.getCustomerPhone().trim().isEmpty()) miss.add("手机号");
-            if (d.getFrameName() == null || d.getFrameName().trim().isEmpty()) miss.add("镜架");
-            if (d.getLensName() == null || d.getLensName().trim().isEmpty()) miss.add("镜片");
-            Map<String, Object> rx = parseRx(d.getPrescription());
-            if (!hasRx(rx)) miss.add("验光处方");
-            // 实收金额必须 > 0：原来这里不校验，草稿 totalAmount=0 也能"确认成功"，
-            // 生成的订单进 /pay/native 会被拒（金额≤0），变成永远收不到钱的死单。
-            // 2026-10-22 起与上面几项并列在入口拦下，让店员当场补金额。
-            if (d.getTotalAmount() == null || d.getTotalAmount().compareTo(BigDecimal.ZERO) <= 0) {
-                miss.add("实收金额（须大于 0）");
-            }
-            if (!storeId.equals(d.getStoreId())) miss.add("草稿不属于本店");
-            if (!"PENDING".equals(d.getDraftStatus())) miss.add("草稿已处理过");
+            // ---- 解析整单确认参数（2026-10-22 两段式：预检 → 整单确认）----
+            // 导购在待确认单上选的取镜方式/地址/支付方式/套餐，以及顺手补的顾客信息。
+            // 只取值、不写实体 —— 本类铁律「先全量校验、再统一赋值」，校验不过就 return，
+            // 绝不让半成品状态落进草稿表。
+            boolean finalConfirm = Boolean.parseBoolean(String.valueOf(body.get("finalConfirm")));
+            String pickupMethod = str(body.get("pickupMethod"));
+            String shippingAddress = str(body.get("shippingAddress"));
+            String paymentMethod = str(body.get("paymentMethod"));
+            Long packageIdSel = body.get("packageId") == null ? null
+                    : Long.valueOf(String.valueOf(body.get("packageId")));
+            String ovName = str(body.get("customerName"));
+            String ovPhone = str(body.get("customerPhone"));
+            BigDecimal ovAmount = body.get("totalAmount") == null ? null
+                    : new BigDecimal(String.valueOf(body.get("totalAmount")));
 
+            // ---- 统一预检：商品/套餐/券/余额/缺项一次算全（两段共用同一方法）----
+            // 导购在预览层看到的内容与最终建单的内容必然一致 —— 不会出现
+            // 「预览说套餐价 450、建单却按 486」这种前后不一致。
+            Map<String, Object> pc = precheck(d, storeId, ovName, ovPhone, ovAmount,
+                    pickupMethod, shippingAddress, packageIdSel);
+            @SuppressWarnings("unchecked")
+            List<String> miss = (List<String>) pc.get("missing");
+
+            if (!finalConfirm) {
+                // ===== 第一段 · 预检：只出待确认单，永不建单 =====
+                // 缺项回传导购（用户 2026-10-22 要求「缺什么都需要发给开单导购确认」）；
+                // 不缺项也给完整预览（商品/套餐/可用券/余额/取镜方式），导购整单核对后才进第二段。
+                r.put("success", false);
+                r.put("needConfirm", true);
+                r.put("missing", miss);
+                r.put("items", pc.get("items"));
+                r.put("unmatchedCodes", pc.get("unmatchedCodes"));
+                r.put("package", pc.get("package"));
+                r.put("packageCandidates", pc.get("packageCandidates"));
+                r.put("member", pc.get("member"));
+                r.put("coupons", pc.get("coupons"));
+                r.put("balance", pc.get("balance"));
+                r.put("goodsTotal", pc.get("goodsTotal"));
+                r.put("declaredAmount", pc.get("declaredAmount"));
+                r.put("pickupMethod", pc.get("pickupMethod"));
+                r.put("customerName", pc.get("customerName"));
+                r.put("customerPhone", pc.get("customerPhone"));
+                r.put("message", miss.isEmpty()
+                        ? "请核对整单信息（商品/套餐/取镜方式/金额）后确认开单"
+                        : "还缺：" + String.join(" · ", miss));
+                return r;
+            }
+
+            // ===== 第二段 · 整单确认：缺项未清不许建单 =====
             if (!miss.isEmpty()) {
                 r.put("success", false);
-                r.put("message", "还缺：" + String.join(" · ", miss));
+                r.put("message", "还缺：" + String.join(" · ", miss) + "，补齐后才能开单");
                 return r;
             }
-
-            // ---- 第二步：算价 ----
-            // ★★★ 2026-10-22 修资损级 bug：原实现用 d.getFramePrice() 建 items，
-            //     而 frame_price / lens_price 全项目无人写入、默认 BigDecimal.ZERO，
-            //     于是 pricing.price() 必然算出 actualAmount = 0 + processingFee，
-            //     把导购口述的实收金额（d.totalAmount）覆盖成 0。
-            //     后果：库里入库 0 元，且 /pay/native 见 actualAmount<=0 拒绝建码
-            //     → 该单永远收不到钱、只能作废重开。
-            //     产品红线本来就是「不算价、实收由导购明确告知」，所以 authoritative
-            //     一定是 d.totalAmount；pricing 只用来补 goodsTotal（原价合计）便于对账，
-            //     绝不反过来覆盖实收。
-            BigDecimal declaredAmount = nvl(d.getTotalAmount());     // 导购告知的实收，权威值
-            BigDecimal fee = nvl(d.getProcessingFee());              // 加工费（导购告知，可为 0）
-
-            // ---- 商品资料匹配（2026-10-22：跟手动开单一样挂商品库）----
-            // 手动开单是店员在商品库搜索选商品（search-json → MerchantProduct），订单挂真实商品 ID
-            // 并写 lc_order_item 明细行；AI 开单此前只存自由文本 frame_name/lens_name。
-            // 现按草稿名称在本店商家商品库匹配（精确 > 唯一包含，都命不中就不猜）：
-            // 命中 → 填 frame_id/lens_id、名称用资料名；草稿价缺失（=0）时补资料零售价作明细价。
-            // 红线不变：实收仍是 declaredAmount，资料价只作明细展示/对账，绝不反过来改实收。
-            // 池按商品类型分开：镜架名只在「镜架类」里找、镜片名只在「镜片类」里找，避免 "1.60镜片"
-            // 误命中某个同名镜架。是否镜片由调用方显式传参决定，不靠商品名称猜。
-            // ★ 实测（生产 11 个 ACTIVE 商品）：10 个 type 是<b>空字符串</b>（不是 null）、只有 2 个写对了
-            //   LENS。若按 "TYPE_LENS.equals(getType())" 严格判断，空 type 全被归进镜架池，
-            //   于是「1.67防蓝光近视镜片」「渐进多焦点老花镜」「隐形眼镜护理液」都能在镜架位误命中。
-            //   规则改成三级：① type 明确=LENS → 镜片；② type 明确属于非镜片类型(FRAME/FINISHED/...) → 镜架；
-            //   ③ type 为空 → 用名称判定：含"镜片/隐形/护理液/美瞳/老花镜/近视镜…"→ 镜片，含"眼镜/太阳镜/
-            //      镜盒/镜腿…"→ 镜架，判不出 → 镜架（历史默认值就是 FRAME）。
-            //   实测边界（20 例）：「验光检查」「镜盒」「镜布」「太阳镜」「眼镜链」都正确归镜架，
-            //   「渐进多焦点老花镜」「1.67防蓝光近视镜片」正确归镜片。宁可判成镜架漏挂，也不跨池错挂。
-            java.util.function.Function<String, Boolean> nameLooksLens = nm -> {
-                if (nm == null) return false;
-                String s = nm.trim();
-                if (s.isEmpty()) return false;
-                if (s.contains("镜片") || s.contains("镜架")) {
-                    return s.contains("镜片") && !s.contains("镜架");
-                }
-                if (s.contains("隐形") || s.contains("护理液") || s.contains("美瞳")) return true;
-                // 先排除"明显不是镜片"的（验光检查/镜盒/太阳镜/镜腿…都含"镜"字，不能只看"镜"）
-                if (s.contains("眼镜") || s.contains("墨镜") || s.contains("太阳镜")
-                        || s.contains("镜框") || s.contains("镜盒") || s.contains("镜布")
-                        || s.contains("镜链") || s.contains("镜腿")) return false;
-                // 再白名单兜底：只有这些词才算镜片
-                return s.contains("老花镜") || s.contains("远视镜") || s.contains("近视镜")
-                        || s.contains("护目镜") || s.contains("夜视镜");
-            };
-            final boolean[] isLensSlot = {false};
-            java.util.function.BiFunction<String, Long, MerchantProduct> matchProduct = (name, fid) -> {
-                if (name == null || name.trim().isEmpty() || fid == null || productRepo == null) return null;
-                String kw = name.trim().toLowerCase();
-                List<MerchantProduct> pool = new java.util.ArrayList<>();
-                for (MerchantProduct p : productRepo.findByFactoryId(fid)) {
-                    if (p.getName() == null) continue;
-                    if (p.getStatus() != null && !"ACTIVE".equals(p.getStatus())) continue;
-                    if ("mall_only".equals(p.getGoodsScope())) continue;   // 与手动开单 search-json 同口径
-                    // 类型栅栏（三级判定，见上）
-                    String pt = p.getType() == null ? "" : p.getType().trim().toUpperCase();
-                    boolean pIsLens;
-                    if (MerchantProduct.TYPE_LENS.equals(pt)) {
-                        pIsLens = true;
-                    } else if (pt.isEmpty()) {
-                        pIsLens = nameLooksLens.apply(p.getName());
-                    } else {
-                        pIsLens = false;
-                    }
-                    if (isLensSlot[0] != pIsLens) continue;
-                    pool.add(p);
-                }
-                List<MerchantProduct> hits = new java.util.ArrayList<>();
-                for (MerchantProduct p : pool) {
-                    String pn = p.getName().trim().toLowerCase();
-                    if (pn.equals(kw) || pn.contains(kw) || kw.contains(pn)) hits.add(p);
-                }
-                // 精确相等优先；多于一个命中时不猜（宁缺勿错，店员可在后台看到未关联再手动处理）
-                for (MerchantProduct p : hits) {
-                    if (p.getName().trim().toLowerCase().equals(kw)) return p;
-                }
-                return hits.size() == 1 ? hits.get(0) : null;
-            };
-            Long factoryId = null;
-            if (storeRepo != null) {
-                try {
-                    Store st = storeRepo.findById(storeId).orElse(null);
-                    if (st != null) factoryId = st.getFactoryId();
-                } catch (Exception se) {
-                    log.warn("[AI开单] 查门店商家归属失败 storeId={}", storeId, se);
-                }
-            }
-            isLensSlot[0] = false;   // 镜架位：排斥镜片类商品
-            MerchantProduct fp = matchProduct.apply(d.getFrameName(), factoryId);
-            isLensSlot[0] = true;    // 镜片位：只认镜片类商品
-            MerchantProduct lp = matchProduct.apply(d.getLensName(), factoryId);
-            if (fp != null) {
-                d.setFrameId(fp.getId());
-                d.setFrameName(fp.getName());
-                if (d.getFramePrice() == null || d.getFramePrice().signum() <= 0) d.setFramePrice(fp.getRetailPrice());
-            }
-            if (lp != null) {
-                d.setLensId(lp.getId());
-                d.setLensName(lp.getName());
-                if (d.getLensPrice() == null || d.getLensPrice().signum() <= 0) d.setLensPrice(lp.getRetailPrice());
-            }
-            r.put("frameMatched", fp != null);
-            r.put("lensMatched", lp != null);
-            // 原价合计：能拿到真实单价才算（商品匹配后可能是资料零售价），
-            // 拿不到（=0）就退化为"实收 - 加工费"，保证 goodsTotal 不会出现 0 这种明显失真的值。
-            BigDecimal goodsTotal = BigDecimal.ZERO;
-            if (d.getFramePrice() != null && d.getFramePrice().compareTo(BigDecimal.ZERO) > 0) {
-                goodsTotal = goodsTotal.add(d.getFramePrice());
-            }
-            if (d.getLensPrice() != null && d.getLensPrice().compareTo(BigDecimal.ZERO) > 0) {
-                goodsTotal = goodsTotal.add(d.getLensPrice());
-            }
-            if (goodsTotal.compareTo(BigDecimal.ZERO) == 0) {
-                goodsTotal = declaredAmount.subtract(fee);
-                if (goodsTotal.compareTo(BigDecimal.ZERO) < 0) goodsTotal = BigDecimal.ZERO;
-            }
-            goodsTotal = goodsTotal.add(fee);
-
-            // 第二道防线：第一步的 miss 校验已经拦过 totalAmount<=0，这里再判一次，
-            // 是为了防止将来有人调整校验顺序或新增调用路径时绕过入口检查。
-            // 0 元单绝不能进支付链路（/pay/native 也会拒），否则留下"订单已建但收不到钱"的死单。
+            // 实收必须 > 0：0 元单进支付链路会被拒，变成永远收不到钱的死单。
+            // 预检里已拦（miss），这里再判一次是防将来越权路径绕过入口检查。
+            BigDecimal declaredAmount = (BigDecimal) pc.get("declaredAmount");
             if (declaredAmount.compareTo(BigDecimal.ZERO) <= 0) {
                 r.put("success", false);
-                r.put("message", "实收金额为 " + declaredAmount.stripTrailingZeros().toPlainString()
-                        + " 元，无法开单。请在草稿里填写导购实际收到的金额后重新确认。");
+                r.put("message", "实收金额须大于 0，无法开单");
                 return r;
             }
+            BigDecimal fee = (BigDecimal) pc.get("fee");
+            BigDecimal goodsTotal = (BigDecimal) pc.get("goodsTotal");
+            String pmFinal = (String) pc.get("pickupMethod");
+            String addrFinal = (String) pc.get("shippingAddress");
+            String custName = (String) pc.get("customerName");
+            String custPhone = (String) pc.get("customerPhone");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> items = (List<Map<String, Object>>) pc.get("items");
+            Map<String, Object> pkg = (Map<String, Object>) pc.get("package");
+            Map<String, Object> rx = parseRx(d.getPrescription());
 
-            // ---- 第三步：统一赋值 + 落库 ----
+            // ---- 算价与商品匹配已上移至 precheck()（2026-10-22 两段式改造）----
+            // 原「第二步」整块（declaredAmount/fee、matchProduct 名称匹配、goodsTotal、
+            // 第二道防线）全部迁入 precheck()，两段 confirm 共用，保证预览即所得。
+            // 红线不变：实收 = 导购告知（draft.totalAmount，可被 body 覆盖值改写），
+            // 商品资料价只进 total_amount 与明细，绝不反过来改实收。
+
+
+            // ---- 第三步：统一赋值 + 落库（校验全过才动实体）----
+            // 主商品列（frame_id/lens_id）保持手动开单位语义：镜架类进 frame 列、镜片类进 lens 列。
+            // 多商品时各取第一个；套餐命中也照写（明细行才是完整商品构成）。
+            Map<String, Object> frameItem = null, lensItem = null;
+            for (Map<String, Object> it : items) {
+                if ("FRAME".equals(it.get("type")) && frameItem == null) frameItem = it;
+                if ("LENS".equals(it.get("type")) && lensItem == null) lensItem = it;
+            }
             SpectacleOrder o = new SpectacleOrder();
             o.setOrderNo(genOrderNo());
             o.setStoreId(storeId);
@@ -491,27 +457,33 @@ public class MerchantAppAiController {
             o.setChannelType("STORE");
             o.setOrderType("SPECTACLE");
             o.setStatus("PENDING");              // 待支付，不是 UNPAID（后台认不出那个值）
-            o.setConsumerName(d.getCustomerName());
-            o.setConsumerPhone(d.getCustomerPhone());
-            o.setFrameName(d.getFrameName());
-            o.setFrameId(d.getFrameId());
+            o.setConsumerName(custName);
+            o.setConsumerPhone(custPhone);
+            o.setFrameName(frameItem != null ? (String) frameItem.get("name") : d.getFrameName());
+            o.setFrameId(frameItem != null ? (Long) frameItem.get("productId") : d.getFrameId());
             // 商品单价（原价口径）：仅供明细行展示与对账，绝不参与实收计算。
             // 手动开单 createGuideOrder 同样是「明细价 = 原价、实收 = 折后+加工费」，
             // 二者本就不相等（差额即 o.discountAmount），此处与之一致。
-            o.setFramePrice(nvl(d.getFramePrice()));
-            o.setLensName(d.getLensName());
-            o.setLensId(d.getLensId());
-            o.setLensPrice(nvl(d.getLensPrice()));
+            o.setFramePrice(frameItem != null ? (BigDecimal) frameItem.get("price") : nvl(d.getFramePrice()));
+            o.setLensName(lensItem != null ? (String) lensItem.get("name") : d.getLensName());
+            o.setLensId(lensItem != null ? (Long) lensItem.get("productId") : d.getLensId());
+            o.setLensPrice(lensItem != null ? (BigDecimal) lensItem.get("price") : nvl(d.getLensPrice()));
             o.setProcessingFee(fee);
             // 实收 = 导购告知的金额，原样落库，不经任何折扣/算法改写
             o.setActualPayAmount(declaredAmount);
-            // 原价合计（含加工费）：拿得到真实单价时用于对账，拿不到时退化为实收
+            // 原价合计（含加工费）：套餐命中 = 套餐价；否则 = 各商品零售价×数量之和。
+            // 与手动开单同款语义：原价是"吊牌价"，实收是导购给的，差额即折扣。
             o.setTotalAmount(goodsTotal);
             // 折扣 = 原价 - 实收（导购给的相当于折扣时为正，否则为负——负数如实保留，
             // 不强行归零，否则对账时"原价与实收差多少"就查不出来了）
             o.setDiscountAmount(goodsTotal.subtract(declaredAmount));
             o.setOrderDate(java.time.LocalDateTime.now());
-            o.setNotes("AI 草稿 #" + d.getId() + " 确认生成");
+            // 取镜方式 + 收货地址（2026-10-22 拍照开单新增）：代发货/快递的地址已由
+            // 预检 + 本处两道校验保证非空，这里直接落库。
+            o.setPickupMethod(pmFinal);
+            o.setShippingAddress(addrFinal.isEmpty() ? null : addrFinal);
+            o.setNotes("AI 草稿 #" + d.getId() + " 确认生成"
+                    + (pkg != null ? "（套餐：" + pkg.get("name") + "，套餐价 " + pkg.get("price") + " 元）" : ""));
             if (staffId != null) {
                 o.setStaffId(staffId);
                 o.setStaffName(MerchantAppContext.currentRealName());
@@ -526,6 +498,15 @@ public class MerchantAppAiController {
             o.setRightCyl(dec(rx.get("rightCyl")));
             o.setRightAxis(axis(rx.get("rightAxis")));
             o.setRightPd(dec(rx.get("rightPd")));
+
+            // 第三道代发货/快递地址校验（建单前最后一关）：
+            // 第一道在预检缺项清单（导购预览时就看到）、第二段在整单确认门禁（miss 非空即拒），
+            // 这里是最后一关 —— 宁可炸掉返回错误，也绝不让无地址的代发货单落库。
+            if (("AGENT_DELIVERY".equals(pmFinal) || "EXPRESS".equals(pmFinal)) && addrFinal.isEmpty()) {
+                r.put("success", false);
+                r.put("message", ("AGENT_DELIVERY".equals(pmFinal) ? "代发货" : "快递") + "必须填写收货地址，否则不许出单");
+                return r;
+            }
 
             orderRepo.save(o);
 
@@ -550,7 +531,9 @@ public class MerchantAppAiController {
                     so.setTotalAmount(nvl(o.getTotalAmount()));
                     so.setDiscountAmount(nvl(o.getDiscountAmount()));
                     so.setStatus("PENDING");
-                    so.setFulfillmentType("offline");
+                    // 配送类型按取镜方式映射（手动开单 syncSiteOrder 恒写 offline 是既有行为，
+                    // 不改它；AI 单按真实方式写，与 lc_order 表里 delivery/self_pickup 的既有口径一致）
+                    so.setFulfillmentType("STORE_PICKUP".equals(pmFinal) ? "self_pickup" : "delivery");
                     so.setProcessingStatus(o.getProcessingStatus() != null ? o.getProcessingStatus() : "PENDING");
                     so.setPayTime(o.getPayTime());
                     so.setCreatedAt(java.time.LocalDateTime.now());
@@ -571,34 +554,38 @@ public class MerchantAppAiController {
             r.put("orderNo", o.getOrderNo());
             r.put("siteOrderId", siteOrderId);
 
-            // 明细行：挂 lc_order.id（不是配镜单 id）；匹配不到商品也照写，ID 留空、名称兜底，
-            // 保证 AI 单与手动单在明细结构上完全一致（后台详情/对账能看到商品构成）。
+            // 明细行：挂 lc_order.id（不是配镜单 id）；逐商品一行（2026-10-22 起支持多商品），
+            // 带商品 ID/数量/单价/小计/规格/材质/是否打折 —— 与手动开单结构一致，
+            // 后台订单详情/对账能看到完整商品构成。匹配不到商品的不写行（已在 Stage 1
+            // 通过 unmatchedCodes 告知导购），不拿空 ID 硬凑。
             if (orderItemRepo != null && siteOrderId != null) {
                 try {
-                    if (o.getFrameName() != null && !o.getFrameName().trim().isEmpty()) {
-                        OrderItem fi = new OrderItem();
-                        fi.setOrderId(siteOrderId);
-                        fi.setItemType("FRAME");
-                        fi.setFrameId(o.getFrameId());
-                        fi.setFrameName(o.getFrameName());
-                        fi.setFrameImage(fp != null ? fp.getMainImage() : null);
-                        fi.setQuantity(1);
-                        BigDecimal fpp = nvl(o.getFramePrice());
-                        fi.setPrice(fpp);
-                        fi.setSubtotal(fpp);
-                        orderItemRepo.save(fi);
-                    }
-                    if (o.getLensName() != null && !o.getLensName().trim().isEmpty()) {
-                        OrderItem li = new OrderItem();
-                        li.setOrderId(siteOrderId);
-                        li.setItemType("LENS");
-                        li.setLensId(o.getLensId());
-                        li.setLensName(o.getLensName());
-                        li.setQuantity(1);
-                        BigDecimal lpp = nvl(o.getLensPrice());
-                        li.setPrice(lpp);
-                        li.setSubtotal(lpp);
-                        orderItemRepo.save(li);
+                    for (Map<String, Object> it : items) {
+                        OrderItem oi = new OrderItem();
+                        oi.setOrderId(siteOrderId);
+                        String type = (String) it.get("type");
+                        Long pid = (Long) it.get("productId");
+                        String pname = (String) it.get("name");
+                        int qty = (Integer) it.get("qty");
+                        BigDecimal price = (BigDecimal) it.get("price");
+                        if ("LENS".equals(type)) {
+                            oi.setItemType("LENS");
+                            oi.setLensId(pid);
+                            oi.setLensName(pname);
+                        } else {
+                            oi.setItemType("FRAME");
+                            oi.setFrameId(pid);
+                            oi.setFrameName(pname);
+                            oi.setFrameImage((String) it.get("image"));
+                        }
+                        oi.setQuantity(qty);
+                        oi.setPrice(price);
+                        oi.setSubtotal(price.multiply(BigDecimal.valueOf(qty)));
+                        oi.setMaterial((String) it.get("material"));
+                        oi.setSpec((String) it.get("spec"));
+                        oi.setColor((String) it.get("color"));   // 商品库无颜色字段，恒 null，不猜
+                        oi.setIsDiscountable((Boolean) it.get("discountable"));
+                        orderItemRepo.save(oi);
                     }
                 } catch (Exception ie) {
                     // 明细行写失败不影响开单主流程（钱的事宁慢勿错，明细只是展示/对账）
@@ -606,9 +593,21 @@ public class MerchantAppAiController {
                 }
             }
 
-            // 草稿标记为已确认
+            // ---- 草稿回写：整单确认留痕（2026-10-22）----
+            // confirmed_by/confirmed_at 必须落库 —— 「整单确认」不能只靠前端弹窗，
+            // 事后要能查清是谁在什么时候确认了这单。
+            if (!ovName.isEmpty()) d.setCustomerName(ovName);
+            if (!ovPhone.isEmpty()) d.setCustomerPhone(ovPhone);
+            if (ovAmount != null) d.setTotalAmount(ovAmount);
             d.setDraftStatus("CONFIRMED");
             d.setFormalOrderId(o.getId());
+            d.setPickupMethod(pmFinal);
+            d.setShippingAddress(addrFinal.isEmpty() ? null : addrFinal);
+            d.setPaymentMethod(paymentMethod.isEmpty() ? "WECHAT" : paymentMethod);
+            d.setPackageId(pkg != null ? (Long) pkg.get("id") : null);
+            d.setConfirmedBy(staffId);
+            d.setConfirmedAt(java.time.LocalDateTime.now());
+            d.setItemsJson(serializeItems(items));
             d.setUpdatedAt(java.time.LocalDateTime.now());
 
             // ---- 确认即出码（2026-10-22 闭环）----
@@ -619,8 +618,10 @@ public class MerchantAppAiController {
             draftRepo.save(d);
 
             r.put("orderId", o.getId());
-            r.put("orderNo", o.getOrderNo());
             r.put("actualPayAmount", o.getActualPayAmount());
+            r.put("goodsTotal", goodsTotal);
+            r.put("itemCount", items.size());
+            if (pkg != null) r.put("package", pkg);
             if (codeUrl != null) {
                 r.put("codeUrl", codeUrl);
                 r.put("message", "订单已生成，付款码已就绪，请顾客扫码支付");
@@ -633,6 +634,360 @@ public class MerchantAppAiController {
             r.put("message", "确认失败：" + e.getMessage());
         }
         return r;
+    }
+
+    // ============================================================
+    // 拍照按编码开单 · 统一预检（2026-10-22 两段式确认的核心）
+    // ============================================================
+    /**
+     * 把「待确认单」需要的全部信息一次算齐：商品（按编码/名称）、套餐优先、可用券、余额、缺项。
+     *
+     * <p><b>为什么两段 confirm 共用它</b>：导购在预览层看到的内容必须与最终建单的内容一致，
+     * 否则会出现「预览说套餐价 450、建单却按 486」——预览即所得，同一方法同一结果。</p>
+     *
+     * <p><b>只读 + 纯计算，不写任何表</b>。导购补的信息（姓名/手机/实收）以参数传入，
+     * 由调用方在全部校验通过后才赋值回草稿 —— 本类铁律「先全量校验、再统一赋值」。</p>
+     *
+     * <p><b>宁缺勿错</b>：编码查不到商品 → 进 unmatchedCodes 告知导购，不猜、不阻塞开单；
+     * 名称匹配多个命中 → 不猜；套餐多个候选 → 要导购显式选。</p>
+     */
+    private Map<String, Object> precheck(AiSalesAgentOrderDraft d, Long storeId,
+                                         String ovName, String ovPhone, BigDecimal ovAmount,
+                                         String pickupMethod, String shippingAddress,
+                                         Long packageIdSel) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        List<String> miss = new ArrayList<>();
+
+        // ---- 覆盖值优先（导购在待确认单上补的），取不到才用草稿原值 ----
+        String custName = ovName.isEmpty() ? str(d.getCustomerName()) : ovName;
+        String custPhone = ovPhone.isEmpty() ? str(d.getCustomerPhone()) : ovPhone;
+        BigDecimal declared = ovAmount != null ? ovAmount : nvl(d.getTotalAmount());
+        BigDecimal fee = nvl(d.getProcessingFee());
+        String pm = pickupMethod.isEmpty() ? str(d.getPickupMethod()) : pickupMethod;
+        if (pm.isEmpty()) pm = "STORE_PICKUP";   // 默认到店自取：无需地址、不构成缺项
+        String addr = shippingAddress.isEmpty() ? str(d.getShippingAddress()) : shippingAddress;
+
+        // ---- 本店商家商品池（口径同手动开单 search-json：ACTIVE、排除 mall_only）----
+        Long factoryId = null;
+        if (storeRepo != null) {
+            try {
+                Store st = storeRepo.findById(storeId).orElse(null);
+                if (st != null) factoryId = st.getFactoryId();
+            } catch (Exception se) {
+                log.warn("[AI开单] 查门店商家归属失败 storeId={}", storeId, se);
+            }
+        }
+        List<MerchantProduct> pool = new java.util.ArrayList<>();
+        if (productRepo != null && factoryId != null) {
+            for (MerchantProduct p : productRepo.findByFactoryId(factoryId)) {
+                if (p.getName() == null) continue;
+                if (p.getStatus() != null && !"ACTIVE".equals(p.getStatus())) continue;
+                if ("mall_only".equals(p.getGoodsScope())) continue;
+                pool.add(p);
+            }
+        }
+
+        // ---- items 解析：优先 items_json（拍照认的编码），旧草稿退化为 frameName/lensName ----
+        List<Map<String, Object>> items = new java.util.ArrayList<>();
+        List<String> unmatched = new ArrayList<>();
+        boolean hasItems = false;
+        String itemsJson = d.getItemsJson();
+        if (itemsJson != null && !itemsJson.trim().isEmpty() && !itemsJson.trim().equals("[]")) {
+            try {
+                com.fasterxml.jackson.databind.JsonNode arr = objectMapper.readTree(itemsJson);
+                if (arr.isArray()) {
+                    for (com.fasterxml.jackson.databind.JsonNode n : arr) {
+                        String code = n.path("code").asText("").trim();
+                        int qty = Math.max(1, n.path("qty").asInt(1));
+                        if (code.isEmpty()) continue;
+                        hasItems = true;
+                        MerchantProduct p = resolveProduct(pool, code);
+                        if (p == null) { unmatched.add(code); continue; }
+                        items.add(buildItem(code, p, isLensProduct(p) ? "LENS" : "FRAME", qty));
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("[AI开单] 草稿#{} items_json 解析失败，退化为名称匹配：{}", d.getId(), itemsJson, e);
+            }
+        }
+        if (!hasItems) {
+            // 旧格式草稿（只有 frameName/lensName 两个字符串）：按名称匹配，行为与上轮一致
+            MerchantProduct fp = matchByName(pool, d.getFrameName());
+            if (fp != null) items.add(buildItem(d.getFrameName(), fp, isLensProduct(fp) ? "LENS" : "FRAME", 1));
+            else if (!str(d.getFrameName()).isEmpty()) unmatched.add(d.getFrameName());
+            MerchantProduct lp = matchByName(pool, d.getLensName());
+            if (lp != null) items.add(buildItem(d.getLensName(), lp, isLensProduct(lp) ? "LENS" : "FRAME", 1));
+            else if (!str(d.getLensName()).isEmpty()) unmatched.add(d.getLensName());
+        }
+
+        // ---- 套餐优先：识别商品与套餐子商品<b>严格相等</b>（且每件各 1 件）才命中 ----
+        // 套餐表只存商品 id 数组（无数量字段）→ 套餐语义恒为「每件各 1 件」。
+        // 所以必须同时满足：① 商品集合与套餐集合严格相等；② 每件数量都是 1。
+        // 为什么加第②条：买 2 副同款镜架时集合仍然相等，但套餐只含 1 副 ——
+        // 按套餐价收会少收一副的钱（资损）。多数量订单按散件计价，宁不少收。
+        // 多候选全部列出让导购选（价低不自动选 —— 选哪款是业务决策，不是系统决策）。
+        List<Map<String, Object>> candidates = new java.util.ArrayList<>();
+        if (packageRepo != null && !items.isEmpty()) {
+            java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
+            boolean allQtyOne = true;
+            for (Map<String, Object> it : items) {
+                ids.add((Long) it.get("productId"));
+                if ((Integer) it.get("qty") != 1) allQtyOne = false;
+            }
+            if (allQtyOne) {
+                for (PrescriptionPackage p : packageRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, "ACTIVE")) {
+                    java.util.Set<Long> ps = parseProductIds(p.getProductIds());
+                    if (ps.isEmpty() || !ps.equals(ids)) continue;
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", p.getId());
+                    m.put("name", p.getPackageName());
+                    m.put("price", nvl(p.getPrice()));
+                    BigDecimal sum = BigDecimal.ZERO;
+                    for (Map<String, Object> it : items) {
+                        sum = sum.add(((BigDecimal) it.get("price")).multiply(BigDecimal.valueOf((Integer) it.get("qty"))));
+                    }
+                    m.put("sumOfParts", sum);
+                    m.put("saving", sum.subtract(nvl(p.getPrice())));   // 负数=套餐比散件贵，如实显示
+                    candidates.add(m);
+                }
+            }
+        }
+        Map<String, Object> pkg = null;
+        if (packageIdSel != null) {
+            for (Map<String, Object> c : candidates) {
+                if (packageIdSel.equals(c.get("id"))) { pkg = c; break; }
+            }
+        }
+        if (pkg == null && candidates.size() == 1) pkg = candidates.get(0);
+
+        // ---- 缺项清单（能自动确定的不问，无法确定的一项都不猜）----
+        if (custName.isEmpty()) miss.add("姓名");
+        if (custPhone.isEmpty()) miss.add("手机号");
+        if (!hasRx(parseRx(d.getPrescription()))) miss.add("验光处方");
+        if (items.isEmpty()) miss.add("商品（编码未识别或商品库无此货）");
+        if (declared.compareTo(BigDecimal.ZERO) <= 0) miss.add("实收金额（须大于 0）");
+        if (!storeId.equals(d.getStoreId())) miss.add("草稿不属于本店");
+        if (!"PENDING".equals(d.getDraftStatus())) miss.add("草稿已处理过");
+        // 代发货/快递：地址必填（用户 2026-10-22 硬约束「代发货一定要求有地址」）
+        if ("AGENT_DELIVERY".equals(pm) || "EXPRESS".equals(pm)) {
+            if (addr.isEmpty()) miss.add("收货地址（" + ("AGENT_DELIVERY".equals(pm) ? "代发货" : "快递") + "必填）");
+        }
+        // 多个套餐都能凑成 → 必须导购显式选，不默认
+        if (candidates.size() > 1 && pkg == null) miss.add("选择套餐（命中 " + candidates.size() + " 个，请指定）");
+
+        // ---- 计价：套餐价优先，否则商品零售价合计；都拿不到就退化为实收 ----
+        BigDecimal goodsTotal;
+        if (pkg != null) {
+            goodsTotal = (BigDecimal) pkg.get("price");
+        } else {
+            goodsTotal = BigDecimal.ZERO;
+            for (Map<String, Object> it : items) {
+                goodsTotal = goodsTotal.add(((BigDecimal) it.get("price")).multiply(BigDecimal.valueOf((Integer) it.get("qty"))));
+            }
+        }
+        goodsTotal = goodsTotal.add(fee);
+
+        // ---- 会员/可用券/余额（按手机号查；只读展示，本期不核销不扣款）----
+        Map<String, Object> member = null;
+        List<Map<String, Object>> coupons = new java.util.ArrayList<>();
+        Map<String, Object> balance = new LinkedHashMap<>();
+        balance.put("hasWallet", false);
+        balance.put("cash", BigDecimal.ZERO);
+        balance.put("bonus", BigDecimal.ZERO);
+        balance.put("frozen", BigDecimal.ZERO);
+        balance.put("available", BigDecimal.ZERO);
+        if (memberRepo != null && !custPhone.isEmpty()) {
+            try {
+                StoreMember m = memberRepo.findByStoreIdAndPhone(storeId, custPhone).orElse(null);
+                if (m != null) {
+                    member = new LinkedHashMap<>();
+                    member.put("id", m.getId());
+                    member.put("name", str(m.getName()));
+                    member.put("phone", custPhone);
+                    member.put("level", str(m.getMemberLevel()));
+                    member.put("points", m.getPoints());
+                    // 可用券：会员手里 AVAILABLE 的券 × 模板在有效期 × 未发完 × 满门槛
+                    if (couponRecordRepo != null && couponRepo != null) {
+                        LocalDateTime now = LocalDateTime.now();
+                        for (CouponRecord cr : couponRecordRepo.findByMemberIdOrderByClaimedAtDesc(m.getId())) {
+                            if (!"AVAILABLE".equals(cr.getStatus())) continue;
+                            Coupon c = couponRepo.findById(cr.getCouponId()).orElse(null);
+                            if (c == null || !"ACTIVE".equals(c.getStatus())) continue;
+                            if (c.getStartTime() != null && now.isBefore(c.getStartTime())) continue;
+                            if (c.getEndTime() != null && now.isAfter(c.getEndTime())) continue;
+                            if (c.getUsedQuantity() >= c.getTotalQuantity()) continue;
+                            if (c.getThresholdAmount() != null && declared.compareTo(c.getThresholdAmount()) < 0) continue;
+                            Map<String, Object> cm = new LinkedHashMap<>();
+                            cm.put("id", c.getId());
+                            cm.put("title", str(c.getTitle()));
+                            cm.put("couponType", str(c.getCouponType()));
+                            cm.put("discountAmount", c.getDiscountAmount());
+                            cm.put("discountRate", c.getDiscountRate());
+                            cm.put("thresholdAmount", c.getThresholdAmount());
+                            coupons.add(cm);
+                        }
+                    }
+                    // 余额：可用 = cash + bonus - frozen（与 MemberWallet 既有口径一致）
+                    if (walletRepo != null) {
+                        MemberWallet w = walletRepo.findByMemberId(m.getId()).orElse(null);
+                        if (w != null) {
+                            BigDecimal cash = nvl(w.getCashBalance());
+                            BigDecimal bonus = nvl(w.getBonusBalance());
+                            BigDecimal frozen = nvl(w.getFrozenBalance());
+                            balance.put("hasWallet", true);
+                            balance.put("cash", cash);
+                            balance.put("bonus", bonus);
+                            balance.put("frozen", frozen);
+                            balance.put("available", cash.add(bonus).subtract(frozen).max(BigDecimal.ZERO));
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                // 券/余额查失败不阻塞开单：只是待确认单上少两块信息，导购可线下核实
+                log.warn("[AI开单] 查会员/券/余额失败 phone={}", custPhone, e);
+            }
+        }
+
+        out.put("customerName", custName);
+        out.put("customerPhone", custPhone);
+        out.put("declaredAmount", declared);
+        out.put("fee", fee);
+        out.put("pickupMethod", pm);
+        out.put("shippingAddress", addr);
+        out.put("items", items);
+        out.put("unmatchedCodes", unmatched);
+        out.put("package", pkg);
+        out.put("packageCandidates", candidates);
+        out.put("goodsTotal", goodsTotal);
+        out.put("missing", miss);
+        out.put("member", member);
+        out.put("coupons", coupons);
+        out.put("balance", balance);
+        return out;
+    }
+
+    /** 商品类型判定（三级）：明确 LENS → 镜片；明确非镜片（FRAME/FINISHED/…）→ 镜架；
+     *  type 为空字符串 → 名称兜底。生产实测 11 个 ACTIVE 商品有 10 个 type=''，
+     *  严格按常量判会把镜片全漏进镜架池（见踩坑日志 2026-10-22-21）。 */
+    private boolean isLensProduct(MerchantProduct p) {
+        String pt = p.getType() == null ? "" : p.getType().trim().toUpperCase();
+        if (MerchantProduct.TYPE_LENS.equals(pt)) return true;
+        if (pt.isEmpty()) return nameLooksLens(p.getName());
+        return false;
+    }
+
+    /**
+     * 名称判是否镜片（type 为空时的兜底）：<b>先排除、再白名单</b>。
+     * 不能只看"镜"字 —— 「验光检查」「镜盒」「镜布」「太阳镜」「镜腿」全都含"镜"，
+     * 用 contains("镜") 会把它们全判成镜片（本地 20 例边界验证过）。
+     */
+    private boolean nameLooksLens(String nm) {
+        if (nm == null) return false;
+        String s = nm.trim();
+        if (s.isEmpty()) return false;
+        if (s.contains("镜片") || s.contains("镜架")) return s.contains("镜片") && !s.contains("镜架");
+        if (s.contains("隐形") || s.contains("护理液") || s.contains("美瞳")) return true;
+        if (s.contains("眼镜") || s.contains("墨镜") || s.contains("太阳镜")
+                || s.contains("镜框") || s.contains("镜盒") || s.contains("镜布")
+                || s.contains("镜链") || s.contains("镜腿")) return false;
+        return s.contains("老花镜") || s.contains("远视镜") || s.contains("近视镜")
+                || s.contains("护目镜") || s.contains("夜视镜");
+    }
+
+    /**
+     * 按编码查商品：先 productNo（11/11 商品有值，可靠），再 productCode（仅 5/11 有值，兜底）；
+     * 都查不到 → 按名称匹配（旧草稿 items 里放的是名称，走这条；大小写不敏感）。
+     */
+    private MerchantProduct resolveProduct(List<MerchantProduct> pool, String codeOrName) {
+        if (codeOrName == null || codeOrName.trim().isEmpty()) return null;
+        String kw = codeOrName.trim();
+        for (MerchantProduct p : pool) {
+            if (kw.equalsIgnoreCase(str(p.getProductNo()))) return p;
+        }
+        for (MerchantProduct p : pool) {
+            if (kw.equalsIgnoreCase(str(p.getProductCode()))) return p;
+        }
+        return matchByName(pool, kw);
+    }
+
+    /** 按名称匹配商品：名称自身判镜架/镜片池（不跨池），精确相等优先，唯一包含才采用，多命中不猜 */
+    private MerchantProduct matchByName(List<MerchantProduct> pool, String name) {
+        if (name == null || name.trim().isEmpty()) return null;
+        String kw = name.trim().toLowerCase();
+        boolean wantLens = nameLooksLens(name);
+        List<MerchantProduct> hits = new java.util.ArrayList<>();
+        for (MerchantProduct p : pool) {
+            if (p.getName() == null) continue;
+            if (isLensProduct(p) != wantLens) continue;   // 不跨池匹配
+            String pn = p.getName().trim().toLowerCase();
+            if (pn.equals(kw) || pn.contains(kw) || kw.contains(pn)) hits.add(p);
+        }
+        for (MerchantProduct p : hits) {
+            if (p.getName().trim().toLowerCase().equals(kw)) return p;
+        }
+        return hits.size() == 1 ? hits.get(0) : null;
+    }
+
+    /** 组装一条商品行（只放基础类型，响应可安全 JSON 序列化；不带实体引用） */
+    private Map<String, Object> buildItem(String code, MerchantProduct p, String type, int qty) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("code", code);
+        m.put("productId", p.getId());
+        m.put("name", p.getName());
+        m.put("type", type);
+        m.put("qty", qty);
+        m.put("price", nvl(p.getRetailPrice()));
+        m.put("spec", specOf(p));
+        m.put("material", str(p.getMaterial()).isEmpty() ? null : p.getMaterial());
+        m.put("color", null);   // 商品库没有颜色字段：列已加（lc_order_item.color），有数据源前恒 null，不猜
+        // 是否打折取 not_discountable 的反值；该列生产全为 NULL（实体默认 false）→ 一律可打折
+        m.put("discountable", !Boolean.TRUE.equals(p.getNotDiscountable()));
+        m.put("image", p.getMainImage());
+        m.put("matched", true);
+        return m;
+    }
+
+    /** 规格拼接：折射率｜度数范围。商品资料没有的就不拼 —— 留空不等于编造 */
+    private String specOf(MerchantProduct p) {
+        StringBuilder sb = new StringBuilder();
+        String ri = str(p.getLensRefractiveIndex());
+        String dr = str(p.getDegreeRange());
+        if (!ri.isEmpty()) sb.append("折射率").append(ri);
+        if (!dr.isEmpty()) {
+            if (sb.length() > 0) sb.append("｜");
+            sb.append("度数").append(dr);
+        }
+        return sb.length() == 0 ? null : sb.toString();
+    }
+
+    /** 解析套餐 product_ids（JSON 数组如 [1,3]）；解析失败/空 → 空集合（不猜） */
+    private java.util.Set<Long> parseProductIds(String json) {
+        java.util.Set<Long> s = new java.util.LinkedHashSet<>();
+        if (json == null || json.trim().isEmpty()) return s;
+        try {
+            com.fasterxml.jackson.databind.JsonNode arr = objectMapper.readTree(json);
+            if (arr.isArray()) {
+                for (com.fasterxml.jackson.databind.JsonNode n : arr) {
+                    long v = n.asLong(0);
+                    if (v > 0) s.add(v);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[AI开单] 套餐 product_ids 解析失败：{}", json, e);
+        }
+        return s;
+    }
+
+    /** 把最终 items 序列化回草稿 items_json（留证据：这单究竟挂了哪些商品） */
+    private String serializeItems(List<Map<String, Object>> items) {
+        StringBuilder sb = new StringBuilder("[");
+        for (Map<String, Object> it : items) {
+            if (sb.length() > 1) sb.append(",");
+            sb.append("{\"code\":\"").append(str(it.get("code")).replace("\\", "\\\\").replace("\"", "\\\""))
+              .append("\",\"qty\":").append(it.get("qty")).append("}");
+        }
+        sb.append("]");
+        return sb.toString();
     }
 
     // ============================================================

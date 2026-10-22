@@ -180,7 +180,13 @@ function AppGo(u) {
       });
     },
     aiSendText: function (text) { return request('/merchant/api/app/ai/text', { method: 'POST', body: { text: text } }); },
-    aiConfirm: function (draftId) { return request('/merchant/api/app/ai/confirm', { method: 'POST', body: { draftId: draftId } }); },
+    // 确认开单（2026-10-22 两段式）：不带 extra = 第一段预检（只回待确认单，不建单）；
+    // 带 {finalConfirm:true, pickupMethod, shippingAddress, paymentMethod, packageId} = 第二段整单确认
+    aiConfirm: function (draftId, extra) {
+      var body = { draftId: draftId };
+      if (extra) { for (var k in extra) { if (extra[k] !== undefined && extra[k] !== null) body[k] = extra[k]; } }
+      return request('/merchant/api/app/ai/confirm', { method: 'POST', body: body });
+    },
     // 297 裂变提现（2026-10-18）
     fissionWithdraws: function (q) { return request('/merchant/api/app/fission/withdraws', { query: q || {} }); },
     fissionWithdraw: function (id) { return request('/merchant/api/app/fission/withdraws/' + id); },
