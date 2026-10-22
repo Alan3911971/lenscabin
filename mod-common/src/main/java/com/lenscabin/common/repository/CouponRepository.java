@@ -24,4 +24,16 @@ public interface CouponRepository extends JpaRepository<Coupon, Long> {
             + " WHERE id = :id AND (total_quantity <= 0 OR used_quantity < total_quantity)",
             nativeQuery = true)
     int incUsed(@Param("id") Long id);
+
+    /**
+     * 券模板「已使用数 -1」（2026-10-22 随整单退货退券新增）。
+     *
+     * <p>{@code GREATEST(...,0)} 兜底：used_quantity 同时是发放闸门，
+     * 万一被减成负数，{@code usedQuantity >= totalQuantity} 就恒 false，
+     * 这张限量券会被无限发放 —— 宁可少减一次也不能越过 0。</p>
+     */
+    @Modifying(clearAutomatically = false, flushAutomatically = true)
+    @Query(value = "UPDATE lc_coupon SET used_quantity = GREATEST(IFNULL(used_quantity,0) - 1, 0) "
+            + " WHERE id = :id", nativeQuery = true)
+    int decUsed(@Param("id") Long id);
 }

@@ -18,6 +18,7 @@ import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import com.lenscabin.saas.service.MemberWalletService;
 import com.lenscabin.merchant.service.GuideOrderPricingService;
+import com.lenscabin.merchant.service.AfterSaleSettlementService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -53,6 +54,9 @@ import java.util.concurrent.ThreadLocalRandom;
 @RequestMapping("/merchant/api/app")
 public class MerchantAppWriteController {
 
+    private static final org.slf4j.Logger LOG =
+            org.slf4j.LoggerFactory.getLogger(MerchantAppWriteController.class);
+
     /**
      * 加工状态 → 进度百分比。★ 必须与 MerchantProcessingController.PROCESSING_STATUS_PROGRESS
      * 保持逐项一致 —— App 与后台推进同一单时必须落到同一个 progress，否则两端显示不同百分比。
@@ -78,6 +82,7 @@ public class MerchantAppWriteController {
     private final GuideOrderPricingService pricing;
     private final StoreMemberRepository memberRepo;
     private final MemberWalletService walletService;
+    private final AfterSaleSettlementService afterSaleSettlement;
     private final ObjectMapper objectMapper;
 
     public MerchantAppWriteController(SpectacleOrderRepository orderRepo,
@@ -90,6 +95,7 @@ public class MerchantAppWriteController {
                                       GuideOrderPricingService pricing,
                                       StoreMemberRepository memberRepo,
                                       MemberWalletService walletService,
+                                      AfterSaleSettlementService afterSaleSettlement,
                                       ObjectMapper objectMapper) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
@@ -101,6 +107,7 @@ public class MerchantAppWriteController {
         this.pricing = pricing;
         this.memberRepo = memberRepo;
         this.walletService = walletService;
+        this.afterSaleSettlement = afterSaleSettlement;
         this.objectMapper = objectMapper;
     }
 
@@ -725,7 +732,23 @@ public class MerchantAppWriteController {
             r.put("message", "驳回必须写明原因"); return r;
         }
 
-        // 赋值
+        // ---------- 状态机：防重复审核 / 重复退款 ----------
+        // 2026-10-22 补：原来没有任何状态校验，同一张售后单可以反复 APPROVE。
+        // 一旦审核通过就会真退余额，重复提交 = 重复退钱（顾客不会主动说）。
+        String curStatus = str(rf.getStatus());
+        if ("APPROVE".equals(action) && !"SUBMITTED".equals(curStatus)) {
+            r.put("message", "该售后单当前状态为 " + curStatus + "，已处理过，不能重复审核"); return r;
+        }
+        if ("REJECT".equals(action) && !"SUBMITTED".equals(curStatus)) {
+            r.put("message", "该售后单当前状态为 " + curStatus + "，不能再驳回"); return r;
+        }
+        if ("RECEIVE".equals(action) && !"APPROVED".equals(curStatus)
+                && !"RETURN_SHIPPED".equals(curStatus)) {
+            r.put("message", "该售后单当前状态为 " + curStatus + "，不能确认收货"); return r;
+        }
+
+        // ---------- 赋值 + 结算 ----------
+        Map<String, Object> settle = null;
         if ("APPROVE".equals(action)) {
             rf.setAfterSaleType(afterSaleType);
             rf.setRefundType(refundType);
@@ -733,6 +756,10 @@ public class MerchantAppWriteController {
             if (!reason.isEmpty()) rf.setReason(reason);
             rf.setStatus("APPROVED");
             rf.setHandledBy(currentStaffName());
+            // 退货退款要等货回来，先不结算；其余（仅退款/重配/维修/换片/护理）审核通过即结算
+            if (!"RETURN_REFUND".equals(afterSaleType)) {
+                settle = afterSaleSettlement.settle(rf, so, storeId);
+            }
         } else if ("REJECT".equals(action)) {
             rf.setStatus("REJECTED");
             rf.setRejectReason(rejectReason);
@@ -745,6 +772,7 @@ public class MerchantAppWriteController {
             so.setStatus("REFUNDED");
             so.setUpdatedAt(LocalDateTime.now());
             orderRepo.save(so);
+            settle = afterSaleSettlement.settle(rf, so, storeId);
         } else {
             r.put("message", "不支持的操作：" + action); return r;
         }
@@ -754,6 +782,21 @@ public class MerchantAppWriteController {
         r.put("success", true);
         r.put("refundId", rf.getId());
         r.put("status", rf.getStatus());
+        if (settle != null) {
+            r.put("settle", settle);
+            BigDecimal bal = (BigDecimal) settle.get("balanceRefund");
+            BigDecimal cpn = (BigDecimal) settle.get("couponRestored");
+            BigDecimal cash = (BigDecimal) settle.get("cashPending");
+            StringBuilder sb = new StringBuilder();
+            if (bal.compareTo(BigDecimal.ZERO) > 0) sb.append("余额已退 ").append(bal).append(" 元；");
+            if (cpn.compareTo(BigDecimal.ZERO) > 0) sb.append("券已退回顾客账户；");
+            if (cash.compareTo(BigDecimal.ZERO) > 0) {
+                sb.append("还需原路退 ").append(cash).append(" 元（微信/现金部分请到收款渠道退）");
+            } else if (sb.length() == 0) {
+                sb.append("本单没有可退入系统的金额");
+            }
+            r.put("settleText", sb.toString());
+        }
         r.put("message", "APPROVE".equals(action) ? "已通过审核"
                 : "REJECT".equals(action) ? "已驳回" : "已确认收货");
         return r;

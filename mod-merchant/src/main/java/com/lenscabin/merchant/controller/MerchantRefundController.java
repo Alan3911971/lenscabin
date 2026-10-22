@@ -9,9 +9,12 @@ import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.PaymentRecordRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AfterSaleSettlementService;
 import com.lenscabin.merchant.service.RefundService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.PrintWriter;
+import java.math.BigDecimal;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
@@ -35,15 +38,18 @@ public class MerchantRefundController {
     private final SpectacleOrderRepository spectacleOrderRepo;
     private final PaymentRecordRepository paymentRecordRepo;
     private final RefundService refundService;
+    private final AfterSaleSettlementService afterSaleSettlement;
 
     public MerchantRefundController(StoreRefundRepository refundRepo, OrderRepository orderRepo,
                                     SpectacleOrderRepository spectacleOrderRepo,
-                                    PaymentRecordRepository paymentRecordRepo, RefundService refundService) {
+                                    PaymentRecordRepository paymentRecordRepo, RefundService refundService,
+                                    AfterSaleSettlementService afterSaleSettlement) {
         this.refundRepo = refundRepo;
         this.orderRepo = orderRepo;
         this.spectacleOrderRepo = spectacleOrderRepo;
         this.paymentRecordRepo = paymentRecordRepo;
         this.refundService = refundService;
+        this.afterSaleSettlement = afterSaleSettlement;
     }
 
     /**
@@ -260,6 +266,27 @@ public class MerchantRefundController {
                         String refundNo = "RF" + System.currentTimeMillis();
                         String platform = r.getPlatform() != null ? r.getPlatform() : "WECHAT";
 
+                        // ★ 2026-10-22：先把「余额」和「券」各退回顾客账户（幂等），
+                        //   再算支付渠道该退多少。原来直接用退款单金额调渠道退款，
+                        //   券和余额抵掉的那部分会被再退一次现金 = 多退钱。
+                        Map<String, Object> settle = afterSaleSettlement.settle(r, o, o.getStoreId());
+                        BigDecimal netRefund = afterSaleSettlement.channelRefundAmount(r, o);
+                        log.info("[Refund] 退款单 id={} 订单={} 退款额={} 结算={} 渠道应退={}",
+                                id, o.getOrderNo(), r.getRefundAmount(), settle, netRefund);
+
+                        if (netRefund.compareTo(BigDecimal.ZERO) <= 0) {
+                            // 全额都被余额/券抵掉了：不调渠道，直接完成，避免「零元退款」报错
+                            r.setStatus("COMPLETED");
+                            r.setReturnReceivedAt(java.time.LocalDateTime.now());
+                            r.setHandledBy(MerchantSessionUtils.currentUsername());
+                            refundRepo.save(r);
+                            o.setStatus("REFUNDED");
+                            spectacleOrderRepo.save(o);
+                            ra.addFlashAttribute("success",
+                                    "已确认收货：余额与券已退回顾客账户，本单无需支付渠道退款");
+                            return;
+                        }
+
                         // 从支付流水表获取正确的out_trade_no（支付宝/微信支付时使用的商户订单号）
                         String outTradeNo = o.getOrderNo();
                         List<PaymentRecord> records = paymentRecordRepo.findByOrderIdOrderByCreatedAtDesc(o.getId());
@@ -269,12 +296,13 @@ public class MerchantRefundController {
                                 break;
                             }
                         }
-                        log.info("[Refund] 退款单 id={} 订单={} 平台={} outTradeNo={} 金额={}", id, o.getOrderNo(), platform, outTradeNo, r.getRefundAmount());
+                        log.info("[Refund] 退款单 id={} 订单={} 平台={} outTradeNo={} 渠道退款额={}",
+                                id, o.getOrderNo(), platform, outTradeNo, netRefund);
 
                         RefundService.RefundResult result = refundService.refund(
                             o.getStoreId() != null ? o.getStoreId() : 1L,
                             outTradeNo,
-                            r.getRefundAmount() != null ? r.getRefundAmount() : o.getTotalAmount(),
+                            netRefund,
                             o.getTotalAmount(),
                             r.getReason(),
                             refundNo,

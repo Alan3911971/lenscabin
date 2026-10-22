@@ -98,41 +98,114 @@ public class MemberWalletService {
      */
     @Transactional
     public void refund(Long memberId, Long storeId, BigDecimal amount, Long orderId) {
-        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) return;
-        MemberWallet wallet = getOrCreate(memberId, storeId);
+        refundCapped(memberId, storeId, amount, orderId);
+    }
 
-        BigDecimal bonusRefund = BigDecimal.ZERO;
-        BigDecimal cashRefund = BigDecimal.ZERO;
+    /**
+     * 退款结果。为什么需要一个对象而不是 void：
+     * 一笔退款金额里可能只有一部分是钱包付的（其余是微信扫码/现金），
+     * 那部分<b>不能</b>凭「退款 500」就往钱包里塞 500 —— 那是凭空造钱。
+     * 调用方要能区分「退进钱包多少」和「还得线下原路退多少」。
+     */
+    public static class RefundOutcome {
+        public BigDecimal applied = BigDecimal.ZERO;   // 实际退进钱包的合计
+        public BigDecimal bonus = BigDecimal.ZERO;     // 退进消费金（赠送余额）
+        public BigDecimal cash = BigDecimal.ZERO;      // 退进现金余额
+        public BigDecimal skipped = BigDecimal.ZERO;   // 超出「已扣未退」的部分（属微信/线下）
+        public boolean isCapped() { return skipped.compareTo(BigDecimal.ZERO) > 0; }
+    }
+
+    /**
+     * ★ 2026-10-22 新增：按「该订单已扣 − 该订单已退」封顶退款（幂等）。
+     *
+     * <p><b>为什么必须封顶</b>：App 售后审核和后台「确认收货」是两个入口，
+     * 店员在 App 点一次、后台再点一次，或者接口被重复提交，原实现会把同一笔扣款退两遍
+     * （每次都能读到同一批 CONSUME 流水）。钱多退出去是要不回来的。
+     * 这里每笔退款前先算剩余可退，退到 0 就停。</p>
+     *
+     * <p><b>为什么不按「流水覆盖不了就补赠送余额」</b>（原口径）：那会让没扣过余额的老订单
+     * 退款时凭空产生余额。现在查不到扣款流水就是可退 0，记入 {@code skipped} 由线下处理。</p>
+     *
+     * <p><b>账户顺序</b>：先消费金后现金 —— 与 {@link #pay} 的扣款顺序一致（先扣消费金），
+     * 退款反过来补齐，账目才对得上。</p>
+     */
+    @Transactional
+    public RefundOutcome refundCapped(Long memberId, Long storeId, BigDecimal amount, Long orderId) {
+        RefundOutcome out = new RefundOutcome();
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) return out;
+
+        BigDecimal need = amount;
+        BigDecimal bonusAvail;
+        BigDecimal cashAvail;
         if (orderId != null) {
-            // 按该订单的扣款流水分摊退款：先按流水原路，流水覆盖不了的差额记赠送余额
-            BigDecimal need = amount;
-            for (WalletTransaction tx : txRepo.findBySourceOrderIdAndTxType(orderId, "CONSUME")) {
-                if (need.compareTo(BigDecimal.ZERO) <= 0) break;
-                if (tx.getAmount() == null) continue;
-                BigDecimal part = tx.getAmount().min(need);
-                if ("CASH".equals(tx.getAccountType())) {
-                    cashRefund = cashRefund.add(part);
-                } else {
-                    bonusRefund = bonusRefund.add(part);
-                }
-                need = need.subtract(part);
-            }
-            if (need.compareTo(BigDecimal.ZERO) > 0) {
-                bonusRefund = bonusRefund.add(need);
-            }
+            BigDecimal[] consumed = sumByAccount(orderId, "CONSUME");
+            BigDecimal[] refunded = sumByAccount(orderId, "REFUND");
+            bonusAvail = consumed[1].subtract(refunded[1]).max(BigDecimal.ZERO);
+            cashAvail = consumed[0].subtract(refunded[0]).max(BigDecimal.ZERO);
         } else {
-            bonusRefund = amount;   // 没有订单号可依据时，只退赠送余额
+            // 没有订单号可依据时只退消费金（沿用旧口径，不猜现金）
+            bonusAvail = amount;
+            cashAvail = BigDecimal.ZERO;
         }
 
-        if (bonusRefund.compareTo(BigDecimal.ZERO) > 0) {
-            wallet.setBonusBalance(nullSafe(wallet.getBonusBalance()).add(bonusRefund));
-            recordTx(wallet.getId(), "REFUND", bonusRefund, "BONUS", orderId, "退款（消费金原路退回）");
+        BigDecimal bonusTake = need.min(bonusAvail);
+        need = need.subtract(bonusTake);
+        BigDecimal cashTake = need.min(cashAvail);
+        need = need.subtract(cashTake);
+
+        out.bonus = bonusTake;
+        out.cash = cashTake;
+        out.skipped = need;
+        out.applied = bonusTake.add(cashTake);
+        if (out.applied.compareTo(BigDecimal.ZERO) <= 0) {
+            // 一分都退不进钱包：不建钱包、不写流水，否则会凭空多出一个空钱包
+            return out;
         }
-        if (cashRefund.compareTo(BigDecimal.ZERO) > 0) {
-            wallet.setCashBalance(nullSafe(wallet.getCashBalance()).add(cashRefund));
-            recordTx(wallet.getId(), "REFUND", cashRefund, "CASH", orderId, "退款（现金原路退回）");
+
+        MemberWallet wallet = getOrCreate(memberId, storeId);
+        if (bonusTake.compareTo(BigDecimal.ZERO) > 0) {
+            wallet.setBonusBalance(nullSafe(wallet.getBonusBalance()).add(bonusTake));
+            recordTx(wallet.getId(), "REFUND", bonusTake, "BONUS", orderId, "退款（消费金原路退回）");
+        }
+        if (cashTake.compareTo(BigDecimal.ZERO) > 0) {
+            wallet.setCashBalance(nullSafe(wallet.getCashBalance()).add(cashTake));
+            recordTx(wallet.getId(), "REFUND", cashTake, "CASH", orderId, "退款（现金原路退回）");
         }
         walletRepo.save(wallet);
+        return out;
+    }
+
+    /** 该订单在钱包里扣掉的合计（CONSUME 流水，正数） */
+    public BigDecimal consumedByOrder(Long orderId) {
+        BigDecimal[] s = sumByAccount(orderId, "CONSUME");
+        return s[0].add(s[1]);
+    }
+
+    /** 该订单已经退回钱包的合计（REFUND 流水，正数） */
+    public BigDecimal refundedByOrder(Long orderId) {
+        BigDecimal[] s = sumByAccount(orderId, "REFUND");
+        return s[0].add(s[1]);
+    }
+
+    /** 该订单还剩多少可以退进钱包（已扣 − 已退，负数归零） */
+    public BigDecimal refundableByOrder(Long orderId) {
+        if (orderId == null) return BigDecimal.ZERO;
+        return consumedByOrder(orderId).subtract(refundedByOrder(orderId)).max(BigDecimal.ZERO);
+    }
+
+    /** 按账户汇总某订单某类流水：返回 [现金, 消费金] */
+    private BigDecimal[] sumByAccount(Long orderId, String txType) {
+        BigDecimal cash = BigDecimal.ZERO;
+        BigDecimal bonus = BigDecimal.ZERO;
+        for (WalletTransaction tx : txRepo.findBySourceOrderIdAndTxType(orderId, txType)) {
+            if (tx.getAmount() == null) continue;
+            if ("CASH".equals(tx.getAccountType())) {
+                cash = cash.add(tx.getAmount());
+            } else {
+                bonus = bonus.add(tx.getAmount());
+            }
+        }
+        return new BigDecimal[]{cash, bonus};
     }
 
     private BigDecimal nullSafe(BigDecimal v) {

@@ -46,4 +46,21 @@ public interface CouponRecordRepository extends JpaRepository<CouponRecord, Long
     @Query(value = "SELECT IFNULL(SUM(used_amount),0) FROM lc_coupon_record "
             + " WHERE order_id = :orderId AND status = 'USED'", nativeQuery = true)
     BigDecimal sumUsedAmountByOrderId(@Param("orderId") Long orderId);
+
+    /**
+     * ★ 2026-10-22 新增：整单退货时把券退回顾客（核销的逆向操作，幂等）。
+     *
+     * <p><b>WHERE 里为什么要 order_id 和 status</b>：只按 id 恢复的话，一张券被重复退货
+     * 请求命中会反复刷成 AVAILABLE，甚至把别人订单用的券刷回来。两个条件一起限定，
+     * 影响 0 行 = 这张券不是该单核销的、或已经退过了 —— 调用方按「无需再退」处理。</p>
+     *
+     * <p><b>used_amount / used_at 必须清空</b>：券回到 AVAILABLE 后再用，
+     * 旧的抵扣金额留着会让对账把这张券算两次。</p>
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "UPDATE lc_coupon_record SET status = 'AVAILABLE', order_id = NULL, "
+            + " used_amount = NULL, used_at = NULL "
+            + " WHERE id = :id AND order_id = :orderId AND status = 'USED'",
+            nativeQuery = true)
+    int restore(@Param("id") Long id, @Param("orderId") Long orderId);
 }
