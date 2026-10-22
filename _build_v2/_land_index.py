@@ -137,6 +137,7 @@ CARD_NEW = """'<div class="pcard">' +
       '<div class="pinfo">' +
         '<div class="pbrand">' + esc(brand) + '</div>' +
         '<div class="pname">' + esc(p.name) + '</div>' +
+        metaHtml +
         '<div class="pprice"><span class="cur">¥' + money(price) + '</span>' + origHtml + '</div>' +
         '<div class="pact">' +
           '<a href="/tryon.html?v=20260907" class="ai">✨ AI 试戴</a>' +
@@ -436,6 +437,10 @@ def main():
 .pcard .pbrand{font-size:10.5px;letter-spacing:1.6px;color:var(--ink3);text-transform:uppercase;margin-bottom:6px}
 .pcard .pname{font-size:14.5px;font-weight:600;line-height:1.4;margin-bottom:8px;min-height:40px;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* 2026-10-22 材质/颜色行：metaHtml 由 productCard() 内按接口 material / color 拼出，
+   任一为空则省略该项、两者皆空不渲染整行（接口 12 个商品里约 8 个 color 为空）。
+   接口字段是 material / color，不是 DB 列名 frame_material / frame_color。 */
+.pcard .pmeta{font-size:11.5px;color:var(--ink3);margin:0 0 8px;letter-spacing:.3px}
 .pcard .pprice{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}
 .pcard .pprice .cur{font-size:17px;font-weight:700;font-family:var(--fd)}
 .pcard .pprice .original{font-size:12px;color:var(--ink3);text-decoration:line-through}
