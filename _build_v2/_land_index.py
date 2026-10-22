@@ -138,6 +138,7 @@ CARD_NEW = """'<div class="pcard">' +
         '<div class="pbrand">' + esc(brand) + '</div>' +
         '<div class="pname">' + esc(p.name) + '</div>' +
         metaHtml +
+        colorsHtml +
         '<div class="pprice"><span class="cur">¥' + money(price) + '</span>' + origHtml + '</div>' +
         '<div class="pact">' +
           '<a href="/tryon.html?v=20260907" class="ai">✨ AI 试戴</a>' +
@@ -441,6 +442,18 @@ def main():
    任一为空则省略该项、两者皆空不渲染整行（接口 12 个商品里约 8 个 color 为空）。
    接口字段是 material / color，不是 DB 列名 frame_material / frame_color。 */
 .pcard .pmeta{font-size:11.5px;color:var(--ink3);margin:0 0 8px;letter-spacing:.3px}
+/* ★ 2026-10-22：颜色选择（对齐小程序 detail 页固定 4 色板）
+   色点 20px 圆 + 2px 灰边，选中改黑边；小程序是 72rpx 外圈 / 48rpx 内点，PC 卡片内等比缩小。
+   colorsHtml / PICK_COLORS 定义在 renderProducts 内（生产 index.html），色值固定：
+   #1a1a1a 黑色 / #8b7355 棕色 / #c0c0c0 银色 / #d4a574 金色，默认选中第 1 个。
+   ★ .pmeta 只显示材质、不再拼 color —— 否则商品真实颜色（如"粉白"）与色板默认选中
+     （黑色）会给出互相矛盾的两个答案。 */
+.pcard .pcolors{display:flex;gap:9px;align-items:center;margin:0 0 10px}
+.pcard .pcolors .cdot{width:20px;height:20px;border-radius:50%;border:2px solid #e5e5e5;
+  box-sizing:border-box;cursor:pointer;display:inline-block;transition:border-color .15s,transform .15s;flex:0 0 auto}
+.pcard .pcolors .cdot:hover{transform:scale(1.08)}
+.pcard .pcolors .cdot.on{border-color:#1a1a1a}
+.pcard .pcolors .cname{font-size:11px;color:var(--ink3);margin-left:2px;letter-spacing:.3px}
 .pcard .pprice{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}
 .pcard .pprice .cur{font-size:17px;font-weight:700;font-family:var(--fd)}
 .pcard .pprice .original{font-size:12px;color:var(--ink3);text-decoration:line-through}
