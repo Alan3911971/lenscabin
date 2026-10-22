@@ -1,0 +1,848 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>页面装修 - 商家</title>
+    <link rel="stylesheet" href="/static/merchant/vendor/bootstrap/bootstrap.min.css">
+    <link rel="stylesheet" href="/static/merchant/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/static/merchant/merchant.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&amp;display=swap" rel="stylesheet">
+    <style>
+        .admin-sidebar { background: #0a1628 !important; }
+        .admin-sidebar .nav-link, .admin-sidebar .nav-link span { color: #c8d6e5 !important; }
+        .admin-sidebar .nav-link:hover, .admin-sidebar .nav-link:hover span { color: #fff !important; background: rgba(255,255,255,.08) !important; }
+        .admin-sidebar .brand span { color: #fff !important; }
+        .admin-sidebar .brand small { color: #c8a96a !important; }
+        .admin-sidebar .menu-group > .nav-link { color: #8fa3bd !important; }
+    </style>
+    <!-- 前端监控系统（临时禁用排查） -->
+    <!-- <script th:src="@{/static/js/monitor.js}" defer></script> -->
+</head>
+<body><div>
+    <div class="admin-sidebar" id="adminSidebar">
+        <div class="brand">
+            <i class="fas fa-industry"></i>
+            <span>LensCabin</span>
+            <small>MERCHANT</small>
+            <button class="menu-toggle btn-icon" id="sidebarToggle" type="button" title="折叠/展开">
+                <i class="fas fa-chevron-left"></i>
+            </button>
+        </div>
+        <nav>
+            <!-- 门店后台 + 商家后台：店长/店员/配镜师/导购/商家管理员都能看到完整业务菜单 -->
+            <div>
+                <div class="menu-group">
+                    <a class="nav-link nav-link-top" href="/merchant/stores/1/fullscreen" title="全渠道运营控制大屏">
+                        <i class="fas fa-expand me-2"></i><span>全渠道运营控制大屏</span>
+                    </a>
+                </div>
+                
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-credit-card me-2"></i>交易管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/orders"><i class="fas fa-box me-2"></i><span>订单管理</span></a>
+                        <a class="nav-link" href="/merchant/processing"><i class="fas fa-cogs me-2"></i><span>加工管理</span></a>
+                        <a class="nav-link" href="/merchant/comments"><i class="fas fa-comments me-2"></i><span>评论管理</span></a>
+                        <a class="nav-link" href="/merchant/refunds"><i class="fas fa-undo me-2"></i><span>退款管理</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-users me-2"></i>会员管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/stores/1/customers"><i class="fas fa-user-friends me-2"></i><span>会员数据</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-user-tie me-2"></i>导购管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/guide-orders"><i class="fas fa-file-invoice me-2"></i><span>导购开单</span></a>
+                        <a class="nav-link" href="/merchant/guide-report"><i class="fas fa-chart-line me-2"></i><span>导购业绩报表</span></a>
+                        <a class="nav-link" href="/merchant/guide-settlements"><i class="fas fa-coins me-2"></i><span>导购佣金结算</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-eye me-2"></i>试戴管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/tryon-sessions"><i class="fas fa-history me-2"></i><span>试戴会话管理</span></a>
+                        <a class="nav-link" href="/merchant/tryon-stats"><i class="fas fa-chart-bar me-2"></i><span>试戴记录统计</span></a>
+                        <a class="nav-link" href="/merchant/tryon-media"><i class="fas fa-photo-video me-2"></i><span>试戴屏保媒体</span></a>
+                        <a class="nav-link" href="/merchant/face-recommends"><i class="fas fa-smile me-2"></i><span>脸型推荐</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-box-open me-2"></i>商品管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/products"><i class="fas fa-list me-2"></i><span>商品列表</span></a>
+                        <a class="nav-link" href="/merchant/optical-packages"><i class="fas fa-glasses me-2"></i><span>配镜套餐</span></a>
+                        <a class="nav-link" href="/merchant/brands"><i class="fas fa-copyright me-2"></i><span>品牌管理</span></a>
+                        <a class="nav-link" href="/merchant/categories"><i class="fas fa-tags me-2"></i><span>分类管理</span></a>
+                        <div class="menu-sub-header" style="padding:6px 16px 2px;font-size:10px;color:rgba(255,255,255,.35);letter-spacing:1px;text-transform:uppercase">进销存管理</div>
+                        <a class="nav-link" href="/merchant/inventory/inbounds"><i class="fas fa-truck me-2"></i><span>入库管理</span></a>
+                        <a class="nav-link" href="/merchant/inventory/outbounds"><i class="fas fa-truck-loading me-2"></i><span>出库管理</span></a>
+                        <a class="nav-link" href="/merchant/inventory/stocktakes"><i class="fas fa-clipboard-check me-2"></i><span>盘点管理</span></a>
+                        <a class="nav-link" href="/merchant/inventory/overview"><i class="fas fa-boxes me-2"></i><span>库存总览</span></a>
+                        <a class="nav-link" href="/merchant/inventory/transfers?direction=inbound"><i class="fas fa-clipboard-check me-2"></i><span>待确认入库</span></a>
+                    </div>
+                </div>
+                <div class="menu-group open">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-paint-brush me-2"></i>店铺装修</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/shop-templates"><i class="fas fa-th-large me-2"></i><span>店铺模板</span></a>
+                        <a class="nav-link active" href="/merchant/decorations"><i class="fas fa-paint-roller me-2"></i><span>页面装修</span></a>
+                        <a class="nav-link" href="/merchant/media"><i class="fas fa-images me-2"></i><span>图片空间</span></a>
+                        <a class="nav-link" href="/merchant/store-config"><i class="fas fa-sliders-h me-2"></i><span>店铺配置</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-bullhorn me-2"></i>营销管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/marketing"><i class="fas fa-chart-pie me-2"></i><span>营销概览</span></a>
+                        <a class="nav-link" href="/merchant/marketing/coupons"><i class="fas fa-ticket-alt me-2"></i><span>优惠券</span></a>
+                        <a class="nav-link" href="/merchant/marketing/coupon-records"><i class="fas fa-receipt me-2"></i><span>优惠券记录</span></a>
+                        <a class="nav-link" href="/merchant/marketing/flash-sales"><i class="fas fa-bolt me-2"></i><span>秒杀活动</span></a>
+                        <a class="nav-link" href="/merchant/marketing/group-buys"><i class="fas fa-layer-group me-2"></i><span>拼团活动</span></a>
+                        <a class="nav-link" href="/merchant/marketing/group-instances"><i class="fas fa-cog me-2"></i><span>拼团管理</span></a>
+                        <a class="nav-link" href="/merchant/fission-orders"><i class="fas fa-share-alt me-2"></i><span>裂变</span></a>
+                        <a class="nav-link" href="/merchant/multi-discounts"><i class="fas fa-percent me-2"></i><span>多副折扣</span></a>
+                        <a class="nav-link" href="/merchant/price-zones"><i class="fas fa-money-bill-wave me-2"></i><span>价格专区</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-coins me-2"></i>财务管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/finance"><i class="fas fa-chart-pie me-2"></i><span>财务概览</span></a>
+                        <a class="nav-link" href="/merchant/payments"><i class="fas fa-cash-register me-2"></i><span>收费管理</span></a>
+                        <a class="nav-link" href="/merchant/reconciliation"><i class="fas fa-balance-scale me-2"></i><span>财务对账</span></a>
+                        <a class="nav-link" href="/merchant/settlements"><i class="fas fa-file-invoice me-2"></i><span>对账单</span></a>
+                        <a class="nav-link" href="/merchant/withdrawals"><i class="fas fa-hand-holding-usd me-2"></i><span>提现管理</span></a>
+                        <a class="nav-link" href="/merchant/profit-settlements"><i class="fas fa-gift me-2"></i><span>297分红结算</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-robot me-2"></i>数字员工中心</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/ai/pipeline"><i class="fas fa-robot me-2"></i><span>AI 数字员工中心</span></a>
+                        <a class="nav-link" href="/merchant/wx-binding"><i class="fas fa-weixin me-2"></i><span>员工微信绑定</span></a>
+                    </div>
+                </div>
+            </div>
+            <!-- 商家后台特有：额度管理、门店采购、生产ERP -->
+            
+            <!-- 通用：系统设置（门店后台和商家后台都可见） -->
+            <div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-cog me-2"></i>系统设置</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/recharge"><i class="fas fa-coins me-2"></i><span>模型充值</span></a>
+                        <!--
+                          2026-10-18：员工管理与门店管理合并为一个入口（用户要求）。
+                          旧地址 /merchant/staff 仍可访问（老书签/历史链接不断），
+                          但侧边栏只保留一个入口，避免两处入口指向同一个页面。
+                        -->
+                        <a class="nav-link" href="/merchant/stores"><i class="fas fa-store me-2"></i><span>门店与员工</span></a>
+                        <a class="nav-link" href="/merchant/roles"><i class="fas fa-user-shield me-2"></i><span>角色权限管理</span></a>
+                        <a class="nav-link" href="/merchant/devices"><i class="fas fa-tablet-alt me-2"></i><span>设备管理</span></a>
+                        <a class="nav-link" href="/merchant/dict-config"><i class="fas fa-book me-2"></i><span>字典配置</span></a>
+                        <a class="nav-link" href="/merchant/sys-logs"><i class="fas fa-sliders-h me-2"></i><span>系统参数</span></a>
+                        <a class="nav-link" href="/merchant/monitor"><i class="fas fa-bug me-2"></i><span>监控日志</span></a>
+                    </div>
+                </div>
+            </div>
+            <hr class="border-secondary mx-3" style="border-color:rgba(200,169,106,.15) !important;">
+            <a class="nav-link text-danger" href="/merchant/logout"><i class="fas fa-sign-out-alt me-2"></i><span>退出</span></a>
+        </nav>
+    </div>
+</div><div class="merchant-main"><div>
+    <div class="admin-header">
+        <span class="page-title">页面装修</span>
+        <div class="d-flex align-items-center gap-2 ms-auto">
+            <div class="store-switch" style="cursor: default;" title="当前账号只能查看本门店数据">
+                <i class="fas fa-store"></i>
+                <span>Demo门店-旗舰店</span>
+            </div>
+            
+            <div class="global-search">
+                <i class="fas fa-search"></i>
+                <input type="text" placeholder="搜索订单号 / 客户 / 商品 SKU..." id="globalSearchInput">
+                <span class="badge bg-secondary small" style="opacity:.6">/</span>
+            </div>
+            <button class="icon-btn" type="button" title="全屏" onclick="toggleFullScreen()"><i class="fas fa-expand"></i></button>
+            <button class="icon-btn" type="button" title="通知">
+                <i class="fas fa-bell"></i>
+                <span class="badge-counter">3</span>
+            </button>
+            <div class="user-menu" id="userMenu">
+                <div class="user-avatar">S</div>
+                <div class="user-info">
+                    <div class="user-name">sjdz</div>
+                    <div class="user-role">店长</div>
+                </div>
+                <i class="fas fa-chevron-down" style="font-size:10px; color:var(--muted);"></i>
+                <div class="user-menu-dropdown">
+                    <a class="user-menu-item" href="/merchant/logout"><i class="fas fa-sign-out-alt me-2"></i>退出登录</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div><div class="merchant-content">
+
+<!-- ★ 页面样式必须放 body 内：head 被 th:replace 整体替换，head 里的 style 会静默丢弃（2026-10-22 踩坑） -->
+<style>
+.dc-wrap{max-width:1180px}
+.dc-grid{display:grid;grid-template-columns:1fr 380px;gap:18px;align-items:start}
+@media(max-width:1200px){.dc-grid{grid-template-columns:1fr}}
+.dc-card{background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.07);overflow:hidden}
+.dc-card-h{padding:14px 18px;border-bottom:1px solid #f0f0f0;display:flex;align-items:center;justify-content:space-between}
+.dc-card-h h6{margin:0;font-size:14px;font-weight:600;color:#1a1a1a}
+.dc-card-h .hint{font-size:12px;color:#9a9a9a}
+.dc-card-b{padding:16px 18px}
+.dc-row{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid #eee;border-radius:8px;margin-bottom:10px;background:#fcfcfc}
+.dc-row:hover{border-color:#d8d8d8}
+.dc-thumb{width:132px;height:74px;border-radius:6px;background:#f2f2f2;flex-shrink:0;overflow:hidden;position:relative;border:1px solid #e8e8e8;display:flex;align-items:center;justify-content:center}
+.dc-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.dc-thumb .ph{font-size:11px;color:#bbb;text-align:center;line-height:1.4}
+.dc-fields{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dc-fields .full{grid-column:1 / -1}
+.dc-fields label{font-size:11px;color:#8a8a8a;display:block;margin-bottom:3px}
+.dc-fields input{width:100%;font-size:12px;padding:5px 8px;border:1px solid #ddd;border-radius:5px;box-sizing:border-box}
+.dc-fields input:focus{outline:none;border-color:#2563EB}
+.dc-ops{display:flex;flex-direction:column;gap:4px;flex-shrink:0}
+.dc-ops button{width:28px;height:26px;border:1px solid #e0e0e0;background:#fff;border-radius:5px;font-size:12px;color:#666;cursor:pointer;line-height:1}
+.dc-ops button:hover{background:#f5f5f5;color:#2563EB;border-color:#2563EB}
+.dc-ops button.del:hover{background:#fff1f0;color:#e54d42;border-color:#e54d42}
+.dc-ops button:disabled{opacity:.35;cursor:not-allowed}
+.dc-add{width:100%;padding:9px;border:1px dashed #cfcfcf;background:#fafafa;border-radius:8px;color:#666;font-size:13px;cursor:pointer}
+.dc-add:hover{border-color:#2563EB;color:#2563EB;background:#f5f9ff}
+.dc-cover{width:100%;aspect-ratio:5/4;border-radius:8px;background:#f4f4f4;overflow:hidden;border:1px solid #e8e8e8;display:flex;align-items:center;justify-content:center;margin-bottom:10px}
+.dc-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.dc-cover .ph{font-size:12px;color:#b5b5b5;text-align:center;line-height:1.6;padding:16px}
+.dc-tip{font-size:12px;color:#8a8a8a;line-height:1.7;background:#fafafa;border-left:3px solid #e0e0e0;padding:8px 10px;border-radius:0 5px 5px 0;margin-top:10px}
+.dc-tip b{color:#e54d42;font-weight:600}
+.dc-badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:10px;background:#eef4ff;color:#2563EB;margin-left:6px;font-weight:400}
+.dc-radio{display:flex;gap:16px;margin-bottom:10px;font-size:12px;color:#555}
+.dc-radio label{display:flex;align-items:center;gap:5px;cursor:pointer}
+.dc-actions{position:sticky;bottom:0;background:#fff;border-top:1px solid #f0f0f0;padding:12px 18px;display:flex;gap:10px;align-items:center}
+.dc-preview-link{font-size:12px;color:#2563EB;text-decoration:none;margin-left:auto}
+</style>
+
+<div>
+    <div class="admin-sidebar" id="adminSidebar">
+        <div class="brand">
+            <i class="fas fa-industry"></i>
+            <span>LensCabin</span>
+            <small>MERCHANT</small>
+            <button class="menu-toggle btn-icon" id="sidebarToggle" type="button" title="折叠/展开">
+                <i class="fas fa-chevron-left"></i>
+            </button>
+        </div>
+        <nav>
+            <!-- 门店后台 + 商家后台：店长/店员/配镜师/导购/商家管理员都能看到完整业务菜单 -->
+            <div>
+                <div class="menu-group">
+                    <a class="nav-link nav-link-top" href="/merchant/stores/1/fullscreen" title="全渠道运营控制大屏">
+                        <i class="fas fa-expand me-2"></i><span>全渠道运营控制大屏</span>
+                    </a>
+                </div>
+                
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-credit-card me-2"></i>交易管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/orders"><i class="fas fa-box me-2"></i><span>订单管理</span></a>
+                        <a class="nav-link" href="/merchant/processing"><i class="fas fa-cogs me-2"></i><span>加工管理</span></a>
+                        <a class="nav-link" href="/merchant/comments"><i class="fas fa-comments me-2"></i><span>评论管理</span></a>
+                        <a class="nav-link" href="/merchant/refunds"><i class="fas fa-undo me-2"></i><span>退款管理</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-users me-2"></i>会员管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/stores/1/customers"><i class="fas fa-user-friends me-2"></i><span>会员数据</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-user-tie me-2"></i>导购管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/guide-orders"><i class="fas fa-file-invoice me-2"></i><span>导购开单</span></a>
+                        <a class="nav-link" href="/merchant/guide-report"><i class="fas fa-chart-line me-2"></i><span>导购业绩报表</span></a>
+                        <a class="nav-link" href="/merchant/guide-settlements"><i class="fas fa-coins me-2"></i><span>导购佣金结算</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-eye me-2"></i>试戴管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/tryon-sessions"><i class="fas fa-history me-2"></i><span>试戴会话管理</span></a>
+                        <a class="nav-link" href="/merchant/tryon-stats"><i class="fas fa-chart-bar me-2"></i><span>试戴记录统计</span></a>
+                        <a class="nav-link" href="/merchant/tryon-media"><i class="fas fa-photo-video me-2"></i><span>试戴屏保媒体</span></a>
+                        <a class="nav-link" href="/merchant/face-recommends"><i class="fas fa-smile me-2"></i><span>脸型推荐</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-box-open me-2"></i>商品管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/products"><i class="fas fa-list me-2"></i><span>商品列表</span></a>
+                        <a class="nav-link" href="/merchant/optical-packages"><i class="fas fa-glasses me-2"></i><span>配镜套餐</span></a>
+                        <a class="nav-link" href="/merchant/brands"><i class="fas fa-copyright me-2"></i><span>品牌管理</span></a>
+                        <a class="nav-link" href="/merchant/categories"><i class="fas fa-tags me-2"></i><span>分类管理</span></a>
+                        <div class="menu-sub-header" style="padding:6px 16px 2px;font-size:10px;color:rgba(255,255,255,.35);letter-spacing:1px;text-transform:uppercase">进销存管理</div>
+                        <a class="nav-link" href="/merchant/inventory/inbounds"><i class="fas fa-truck me-2"></i><span>入库管理</span></a>
+                        <a class="nav-link" href="/merchant/inventory/outbounds"><i class="fas fa-truck-loading me-2"></i><span>出库管理</span></a>
+                        <a class="nav-link" href="/merchant/inventory/stocktakes"><i class="fas fa-clipboard-check me-2"></i><span>盘点管理</span></a>
+                        <a class="nav-link" href="/merchant/inventory/overview"><i class="fas fa-boxes me-2"></i><span>库存总览</span></a>
+                        <a class="nav-link" href="/merchant/inventory/transfers?direction=inbound"><i class="fas fa-clipboard-check me-2"></i><span>待确认入库</span></a>
+                    </div>
+                </div>
+                <div class="menu-group open">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-paint-brush me-2"></i>店铺装修</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/shop-templates"><i class="fas fa-th-large me-2"></i><span>店铺模板</span></a>
+                        <a class="nav-link active" href="/merchant/decorations"><i class="fas fa-paint-roller me-2"></i><span>页面装修</span></a>
+                        <a class="nav-link" href="/merchant/media"><i class="fas fa-images me-2"></i><span>图片空间</span></a>
+                        <a class="nav-link" href="/merchant/store-config"><i class="fas fa-sliders-h me-2"></i><span>店铺配置</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-bullhorn me-2"></i>营销管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/marketing"><i class="fas fa-chart-pie me-2"></i><span>营销概览</span></a>
+                        <a class="nav-link" href="/merchant/marketing/coupons"><i class="fas fa-ticket-alt me-2"></i><span>优惠券</span></a>
+                        <a class="nav-link" href="/merchant/marketing/coupon-records"><i class="fas fa-receipt me-2"></i><span>优惠券记录</span></a>
+                        <a class="nav-link" href="/merchant/marketing/flash-sales"><i class="fas fa-bolt me-2"></i><span>秒杀活动</span></a>
+                        <a class="nav-link" href="/merchant/marketing/group-buys"><i class="fas fa-layer-group me-2"></i><span>拼团活动</span></a>
+                        <a class="nav-link" href="/merchant/marketing/group-instances"><i class="fas fa-cog me-2"></i><span>拼团管理</span></a>
+                        <a class="nav-link" href="/merchant/fission-orders"><i class="fas fa-share-alt me-2"></i><span>裂变</span></a>
+                        <a class="nav-link" href="/merchant/multi-discounts"><i class="fas fa-percent me-2"></i><span>多副折扣</span></a>
+                        <a class="nav-link" href="/merchant/price-zones"><i class="fas fa-money-bill-wave me-2"></i><span>价格专区</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-coins me-2"></i>财务管理</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/finance"><i class="fas fa-chart-pie me-2"></i><span>财务概览</span></a>
+                        <a class="nav-link" href="/merchant/payments"><i class="fas fa-cash-register me-2"></i><span>收费管理</span></a>
+                        <a class="nav-link" href="/merchant/reconciliation"><i class="fas fa-balance-scale me-2"></i><span>财务对账</span></a>
+                        <a class="nav-link" href="/merchant/settlements"><i class="fas fa-file-invoice me-2"></i><span>对账单</span></a>
+                        <a class="nav-link" href="/merchant/withdrawals"><i class="fas fa-hand-holding-usd me-2"></i><span>提现管理</span></a>
+                        <a class="nav-link" href="/merchant/profit-settlements"><i class="fas fa-gift me-2"></i><span>297分红结算</span></a>
+                    </div>
+                </div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-robot me-2"></i>数字员工中心</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/ai/pipeline"><i class="fas fa-robot me-2"></i><span>AI 数字员工中心</span></a>
+                        <a class="nav-link" href="/merchant/wx-binding"><i class="fas fa-weixin me-2"></i><span>员工微信绑定</span></a>
+                    </div>
+                </div>
+            </div>
+            <!-- 商家后台特有：额度管理、门店采购、生产ERP -->
+            
+            <!-- 通用：系统设置（门店后台和商家后台都可见） -->
+            <div>
+                <div class="menu-group">
+                    <button type="button" class="menu-toggle"><span><i class="fas fa-cog me-2"></i>系统设置</span><i class="fas fa-chevron-down"></i></button>
+                    <div class="menu-sub">
+                        <a class="nav-link" href="/merchant/recharge"><i class="fas fa-coins me-2"></i><span>模型充值</span></a>
+                        <!--
+                          2026-10-18：员工管理与门店管理合并为一个入口（用户要求）。
+                          旧地址 /merchant/staff 仍可访问（老书签/历史链接不断），
+                          但侧边栏只保留一个入口，避免两处入口指向同一个页面。
+                        -->
+                        <a class="nav-link" href="/merchant/stores"><i class="fas fa-store me-2"></i><span>门店与员工</span></a>
+                        <a class="nav-link" href="/merchant/roles"><i class="fas fa-user-shield me-2"></i><span>角色权限管理</span></a>
+                        <a class="nav-link" href="/merchant/devices"><i class="fas fa-tablet-alt me-2"></i><span>设备管理</span></a>
+                        <a class="nav-link" href="/merchant/dict-config"><i class="fas fa-book me-2"></i><span>字典配置</span></a>
+                        <a class="nav-link" href="/merchant/sys-logs"><i class="fas fa-sliders-h me-2"></i><span>系统参数</span></a>
+                        <a class="nav-link" href="/merchant/monitor"><i class="fas fa-bug me-2"></i><span>监控日志</span></a>
+                    </div>
+                </div>
+            </div>
+            <hr class="border-secondary mx-3" style="border-color:rgba(200,169,106,.15) !important;">
+            <a class="nav-link text-danger" href="/merchant/logout"><i class="fas fa-sign-out-alt me-2"></i><span>退出</span></a>
+        </nav>
+    </div>
+</div><div class="merchant-main"><div>
+    <div class="admin-header">
+        <span class="page-title">页面装修</span>
+        <div class="d-flex align-items-center gap-2 ms-auto">
+            <div class="store-switch" style="cursor: default;" title="当前账号只能查看本门店数据">
+                <i class="fas fa-store"></i>
+                <span>Demo门店-旗舰店</span>
+            </div>
+            
+            <div class="global-search">
+                <i class="fas fa-search"></i>
+                <input type="text" placeholder="搜索订单号 / 客户 / 商品 SKU..." id="globalSearchInput">
+                <span class="badge bg-secondary small" style="opacity:.6">/</span>
+            </div>
+            <button class="icon-btn" type="button" title="全屏" onclick="toggleFullScreen()"><i class="fas fa-expand"></i></button>
+            <button class="icon-btn" type="button" title="通知">
+                <i class="fas fa-bell"></i>
+                <span class="badge-counter">3</span>
+            </button>
+            <div class="user-menu" id="userMenu">
+                <div class="user-avatar">S</div>
+                <div class="user-info">
+                    <div class="user-name">sjdz</div>
+                    <div class="user-role">店长</div>
+                </div>
+                <i class="fas fa-chevron-down" style="font-size:10px; color:var(--muted);"></i>
+                <div class="user-menu-dropdown">
+                    <a class="user-menu-item" href="/merchant/logout"><i class="fas fa-sign-out-alt me-2"></i>退出登录</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div><div class="merchant-content">
+
+
+
+
+<div class="page-header"><div><h4>页面装修</h4>
+<div class="page-desc">小程序首页轮播图 · 分享卡片封面。改完点底部「保存并生效」，小程序下次打开即生效（已分享出去的旧卡片不会变）。</div></div></div>
+
+<form method="post" action="/merchant/decorations/save" id="dcForm" class="dc-wrap">
+<input type="hidden" name="id" value="1">
+<input type="hidden" name="templateName" value="2026默认版">
+
+<div class="dc-grid">
+
+  <div>
+    <div class="dc-card">
+      <div class="dc-card-h">
+        <h6>首页轮播图 <span class="dc-badge" id="bnCount">6 张</span></h6>
+        <span class="hint">建议 16:9，第一张是首屏主视觉</span>
+      </div>
+      <div class="dc-card-b">
+        <div id="bnList">
+          <div class="dc-row">
+            <div class="dc-thumb">
+              <img src="https://lenscabin.com/uploads/banners/banner1.jpg" alt="">
+              
+            </div>
+            <div class="dc-fields">
+              <div class="full">
+                <label>图片地址（https:// 开头，或点「上传」）</label>
+                <input type="text" name="bannerImage" class="bn-img" value="https://lenscabin.com/uploads/banners/banner1.jpg" placeholder="https://lenscabin.com/uploads/banners/banner1.jpg">
+              </div>
+              <div><label>标题（覆盖在图上，可空）</label><input type="text" name="bannerTitle" value="大海与眼镜" placeholder="大海与眼镜"></div>
+              <div><label>副标题（可空）</label><input type="text" name="bannerDesc" value="夏日海边，时尚随行" placeholder="夏日海边，时尚随行"></div>
+            </div>
+            <div class="dc-ops">
+              <button type="button" class="bn-up" title="上移">↑</button>
+              <button type="button" class="bn-down" title="下移">↓</button>
+              <button type="button" class="bn-file" title="上传图片">⬆</button>
+              <button type="button" class="bn-del del" title="删除">✕</button>
+            </div>
+          </div>
+          <div class="dc-row">
+            <div class="dc-thumb">
+              <img src="https://lenscabin.com/uploads/banners/banner2.jpg" alt="">
+              
+            </div>
+            <div class="dc-fields">
+              <div class="full">
+                <label>图片地址（https:// 开头，或点「上传」）</label>
+                <input type="text" name="bannerImage" class="bn-img" value="https://lenscabin.com/uploads/banners/banner2.jpg" placeholder="https://lenscabin.com/uploads/banners/banner1.jpg">
+              </div>
+              <div><label>标题（覆盖在图上，可空）</label><input type="text" name="bannerTitle" value="书本与眼镜" placeholder="大海与眼镜"></div>
+              <div><label>副标题（可空）</label><input type="text" name="bannerDesc" value="知识视界，清晰可见" placeholder="夏日海边，时尚随行"></div>
+            </div>
+            <div class="dc-ops">
+              <button type="button" class="bn-up" title="上移">↑</button>
+              <button type="button" class="bn-down" title="下移">↓</button>
+              <button type="button" class="bn-file" title="上传图片">⬆</button>
+              <button type="button" class="bn-del del" title="删除">✕</button>
+            </div>
+          </div>
+          <div class="dc-row">
+            <div class="dc-thumb">
+              <img src="https://lenscabin.com/uploads/banners/banner3.jpg" alt="">
+              
+            </div>
+            <div class="dc-fields">
+              <div class="full">
+                <label>图片地址（https:// 开头，或点「上传」）</label>
+                <input type="text" name="bannerImage" class="bn-img" value="https://lenscabin.com/uploads/banners/banner3.jpg" placeholder="https://lenscabin.com/uploads/banners/banner1.jpg">
+              </div>
+              <div><label>标题（覆盖在图上，可空）</label><input type="text" name="bannerTitle" value="AI智能试戴" placeholder="大海与眼镜"></div>
+              <div><label>副标题（可空）</label><input type="text" name="bannerDesc" value="足不出户，体验百变风格" placeholder="夏日海边，时尚随行"></div>
+            </div>
+            <div class="dc-ops">
+              <button type="button" class="bn-up" title="上移">↑</button>
+              <button type="button" class="bn-down" title="下移">↓</button>
+              <button type="button" class="bn-file" title="上传图片">⬆</button>
+              <button type="button" class="bn-del del" title="删除">✕</button>
+            </div>
+          </div>
+          <div class="dc-row">
+            <div class="dc-thumb">
+              <img src="https://lenscabin.com/uploads/banners/banner4.jpg" alt="">
+              
+            </div>
+            <div class="dc-fields">
+              <div class="full">
+                <label>图片地址（https:// 开头，或点「上传」）</label>
+                <input type="text" name="bannerImage" class="bn-img" value="https://lenscabin.com/uploads/banners/banner4.jpg" placeholder="https://lenscabin.com/uploads/banners/banner1.jpg">
+              </div>
+              <div><label>标题（覆盖在图上，可空）</label><input type="text" name="bannerTitle" value="专业验光" placeholder="大海与眼镜"></div>
+              <div><label>副标题（可空）</label><input type="text" name="bannerDesc" value="专业验光师一对一服务" placeholder="夏日海边，时尚随行"></div>
+            </div>
+            <div class="dc-ops">
+              <button type="button" class="bn-up" title="上移">↑</button>
+              <button type="button" class="bn-down" title="下移">↓</button>
+              <button type="button" class="bn-file" title="上传图片">⬆</button>
+              <button type="button" class="bn-del del" title="删除">✕</button>
+            </div>
+          </div>
+          <div class="dc-row">
+            <div class="dc-thumb">
+              <img src="https://lenscabin.com/uploads/banners/banner5.jpg" alt="">
+              
+            </div>
+            <div class="dc-fields">
+              <div class="full">
+                <label>图片地址（https:// 开头，或点「上传」）</label>
+                <input type="text" name="bannerImage" class="bn-img" value="https://lenscabin.com/uploads/banners/banner5.jpg" placeholder="https://lenscabin.com/uploads/banners/banner1.jpg">
+              </div>
+              <div><label>标题（覆盖在图上，可空）</label><input type="text" name="bannerTitle" value="品质保障" placeholder="大海与眼镜"></div>
+              <div><label>副标题（可空）</label><input type="text" name="bannerDesc" value="正品保障，售后无忧" placeholder="夏日海边，时尚随行"></div>
+            </div>
+            <div class="dc-ops">
+              <button type="button" class="bn-up" title="上移">↑</button>
+              <button type="button" class="bn-down" title="下移">↓</button>
+              <button type="button" class="bn-file" title="上传图片">⬆</button>
+              <button type="button" class="bn-del del" title="删除">✕</button>
+            </div>
+          </div>
+          <div class="dc-row">
+            <div class="dc-thumb">
+              <img src="https://lenscabin.com/uploads/banners/banner6.jpg" alt="">
+              
+            </div>
+            <div class="dc-fields">
+              <div class="full">
+                <label>图片地址（https:// 开头，或点「上传」）</label>
+                <input type="text" name="bannerImage" class="bn-img" value="https://lenscabin.com/uploads/banners/banner6.jpg" placeholder="https://lenscabin.com/uploads/banners/banner1.jpg">
+              </div>
+              <div><label>标题（覆盖在图上，可空）</label><input type="text" name="bannerTitle" value="新用户专享" placeholder="大海与眼镜"></div>
+              <div><label>副标题（可空）</label><input type="text" name="bannerDesc" value="首单享8折，免费镜片升级" placeholder="夏日海边，时尚随行"></div>
+            </div>
+            <div class="dc-ops">
+              <button type="button" class="bn-up" title="上移">↑</button>
+              <button type="button" class="bn-down" title="下移">↓</button>
+              <button type="button" class="bn-file" title="上传图片">⬆</button>
+              <button type="button" class="bn-del del" title="删除">✕</button>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="dc-add" id="bnAdd">+ 添加一张轮播图</button>
+        <div class="dc-tip">
+          留空图片地址的行不会被保存。轮播图按此处顺序从左到右播放；想暂停某张，先删掉再保存（内容记下来即可）。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="dc-card">
+      <div class="dc-card-h">
+        <h6>小程序分享封面</h6>
+        <span class="hint">实际显示 5:4</span>
+      </div>
+      <div class="dc-card-b">
+        <div class="dc-cover" id="cvBox">
+          <img src="https://lenscabin.com/uploads/banners/banner4_share.jpg" id="cvImg" alt="">
+          
+        </div>
+
+        <label style="font-size:11px;color:#8a8a8a;display:block;margin-bottom:3px">封面图地址</label>
+        <input type="text" name="shareCover" id="cvInput" value="https://lenscabin.com/uploads/banners/banner4_share.jpg" placeholder="https://lenscabin.com/uploads/banners/banner4_share.jpg" style="width:100%;font-size:12px;padding:6px 8px;border:1px solid #ddd;border-radius:5px;box-sizing:border-box;margin-bottom:8px">
+
+        <div style="display:flex;gap:8px;margin-bottom:10px">
+          <button type="button" id="cvUpload" class="btn btn-sm btn-outline-primary" style="font-size:12px">上传图片</button>
+          <button type="button" id="cvClear" class="btn btn-sm btn-outline-secondary" style="font-size:12px">清空</button>
+        </div>
+
+        <div class="dc-radio">
+          <label><input type="radio" name="shareCoverEnabled" value="1" checked="checked"> 启用</label>
+          <label><input type="radio" name="shareCoverEnabled" value="0"> 停用（回退自动截图）</label>
+        </div>
+
+        <div class="dc-tip">
+          这一个封面同时用于：<b>知遇会员邀请</b>、<b>AI 试戴推广</b>、<b>裂变活动</b>、<b>首页</b> 的转发卡片。<br>
+          必须是<b>网络图片</b>（https:// 开头），base64 或本地图片真机转发会变成红色感叹号。<br>
+          尺寸建议 <b>900×720（5:4）</b>，体积压到 100KB 以内最稳。
+        </div>
+      </div>
+    </div>
+
+    <div class="dc-card" style="margin-top:16px">
+      <div class="dc-card-h"><h6>首页模块开关</h6></div>
+      <div class="dc-card-b">
+        <div class="dc-radio" style="margin-bottom:6px">
+          <label><input type="checkbox" name="showHot" value="1" checked="checked"> 热门推荐</label>
+        </div>
+        <div class="dc-radio" style="margin-bottom:6px">
+          <label><input type="checkbox" name="showNew" value="1" checked="checked"> 新品上架</label>
+        </div>
+        <div class="dc-radio">
+          <label><input type="checkbox" name="showRecommend" value="1" checked="checked"> 首页推荐</label>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="dc-actions">
+  <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save"></i> 保存并生效</button>
+  <a href="/merchant/decorations" class="btn btn-sm btn-outline-secondary">重置</a>
+  <a href="https://lenscabin.com/merchant/" target="_blank" class="dc-preview-link">查看线上小程序首页 →</a>
+</div>
+</form>
+
+<input type="file" id="dcFile" accept="image/*" style="display:none">
+
+<div>
+    <script>
+    document.addEventListener("DOMContentLoaded", function() {
+        // Modal 开关
+        document.querySelectorAll("[data-bs-toggle=modal]").forEach(function(btn) {
+            btn.addEventListener("click", function(e) {
+                e.preventDefault();
+                var target = document.querySelector(this.getAttribute("data-bs-target"));
+                if (target) { target.style.display = "flex"; target.classList.add("show"); }
+            });
+        });
+        document.querySelectorAll("[data-bs-dismiss=modal]").forEach(function(btn) {
+            btn.addEventListener("click", function() {
+                var modal = this.closest(".modal, .modal-overlay");
+                if (modal) { modal.classList.remove("show"); modal.style.display = "none"; }
+            });
+        });
+        // 侧边栏一级/二级折叠
+        document.querySelectorAll(".menu-toggle").forEach(function(btn) {
+            if (btn.id === "sidebarToggle") return;
+            btn.addEventListener("click", function(e) {
+                e.stopPropagation();
+                this.parentElement.classList.toggle("open");
+            });
+        });
+        // 侧边栏全折叠按钮
+        var sb = document.getElementById("adminSidebar");
+        var sbToggle = document.getElementById("sidebarToggle");
+        if (sbToggle) {
+            sbToggle.addEventListener("click", function(e) {
+                e.stopPropagation();
+                sb.classList.toggle("collapsed");
+                var collapsed = sb.classList.contains("collapsed");
+                localStorage.setItem("sidebarCollapsed", collapsed ? "1" : "0");
+                this.querySelector("i").className = collapsed ? "fas fa-chevron-right" : "fas fa-chevron-left";
+            });
+        }
+        // 恢复折叠状态
+        if (sb && localStorage.getItem("sidebarCollapsed") === "1") {
+            sb.classList.add("collapsed");
+            if (sbToggle) sbToggle.querySelector("i").className = "fas fa-chevron-right";
+        }
+        // 自动展开当前页面所在分组并高亮当前链接
+        var path = location.pathname;
+        document.querySelectorAll(".menu-group").forEach(function(group) {
+            var matched = false, active = null;
+            group.querySelectorAll("a.nav-link").forEach(function(a) {
+                var href = a.getAttribute("href");
+                if (!href || href === "#" || href.indexOf("#") === 0) { return; }
+                try {
+                    var p = new URL(href, location.origin).pathname;
+                    if (p && path.indexOf(p) === 0) { matched = true; }
+                    if (p && p === path) { active = a; }
+                } catch (e) {}
+            });
+            if (matched) { group.classList.add("open"); }
+            if (active) { active.classList.add("active"); }
+        });
+        // 全局快捷键: / 聚焦搜索, Esc 关闭 modal/drawer
+        document.addEventListener("keydown", function(e) {
+            if (e.key === "/" && document.activeElement && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {
+                e.preventDefault();
+                var inp = document.getElementById("globalSearchInput");
+                if (inp) inp.focus();
+            }
+            if (e.key === "Escape") {
+                document.querySelectorAll(".modal.show, .drawer-overlay.show").forEach(function(el) { el.classList.remove("show"); });
+            }
+        });
+        // 用户菜单点击：展开/收起下拉
+        var um = document.getElementById("userMenu");
+        if (um) {
+            um.addEventListener("click", function(e) {
+                e.stopPropagation();
+                um.classList.toggle("open");
+            });
+            document.addEventListener("click", function(e) {
+                if (!um.contains(e.target)) { um.classList.remove("open"); }
+            });
+        }
+        // 全屏切换
+        window.toggleFullScreen = function() {
+            if (!document.fullscreenElement) { document.documentElement.requestFullscreen(); }
+            else { document.exitFullscreen(); }
+        };
+        // 全局搜索功能：搜索当前页面表格数据
+        var searchInput = document.getElementById("globalSearchInput");
+        if (searchInput) {
+            searchInput.addEventListener("input", function() {
+                var keyword = this.value.trim().toLowerCase();
+                var tables = document.querySelectorAll(".table-responsive table tbody");
+                tables.forEach(function(tbody) {
+                    var rows = tbody.querySelectorAll("tr");
+                    var visibleCount = 0;
+                    rows.forEach(function(row) {
+                        if (row.querySelector("td[colspan]")) {
+                            // 空数据行，始终显示
+                            row.style.display = "";
+                            return;
+                        }
+                        var text = row.textContent.toLowerCase();
+                        if (keyword === "" || text.indexOf(keyword) !== -1) {
+                            row.style.display = "";
+                            visibleCount++;
+                        } else {
+                            row.style.display = "none";
+                        }
+                    });
+                    // 显示/隐藏空数据提示
+                    var emptyRow = tbody.querySelector("tr td[colspan]");
+                    if (emptyRow) {
+                        if (keyword !== "" && visibleCount === 0) {
+                            emptyRow.parentElement.style.display = "";
+                            emptyRow.textContent = "未找到匹配的数据";
+                        } else {
+                            emptyRow.parentElement.style.display = "none";
+                        }
+                    }
+                });
+            });
+            // 按Enter键清除搜索
+            searchInput.addEventListener("keydown", function(e) {
+                if (e.key === "Escape") {
+                    this.value = "";
+                    this.dispatchEvent(new Event("input"));
+                }
+            });
+        }
+        // 开发中占位提示
+        document.querySelectorAll("a[data-dev]").forEach(function(a) {
+            a.addEventListener("click", function(e) {
+                e.preventDefault();
+                alert("该功能开发中，敬请期待");
+            });
+        });
+    });
+    </script>
+    <script src="/static/merchant/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+</div>
+<script>
+(function(){
+  var list = document.getElementById('bnList');
+  var fileInput = document.getElementById('dcFile');
+  var pendingInput = null;
+
+  function refreshCount(){
+    document.getElementById('bnCount').textContent = list.querySelectorAll('.dc-row').length + ' 张';
+  }
+  function bindRow(row){
+    var img = row.querySelector('.bn-img');
+    var thumb = row.querySelector('.dc-thumb');
+    img.addEventListener('input', function(){
+      var v = this.value.trim();
+      thumb.innerHTML = v ? '<img src="'+v.replace(/"/g,'')+'" alt="">' : '<div class="ph">暂无图<br>填地址或上传</div>';
+    });
+    row.querySelector('.bn-up').addEventListener('click', function(){
+      var prev = row.previousElementSibling;
+      if (prev) list.insertBefore(row, prev);
+    });
+    row.querySelector('.bn-down').addEventListener('click', function(){
+      var next = row.nextElementSibling;
+      if (next) list.insertBefore(next, row);
+    });
+    row.querySelector('.bn-del').addEventListener('click', function(){
+      if (list.querySelectorAll('.dc-row').length <= 1){
+        img.value = ''; img.dispatchEvent(new Event('input')); return;
+      }
+      row.remove(); refreshCount();
+    });
+    row.querySelector('.bn-file').addEventListener('click', function(){
+      pendingInput = img; fileInput.click();
+    });
+  }
+  list.querySelectorAll('.dc-row').forEach(bindRow);
+
+  document.getElementById('bnAdd').addEventListener('click', function(){
+    var row = document.createElement('div');
+    row.className = 'dc-row';
+    row.innerHTML =
+      '<div class="dc-thumb"><div class="ph">暂无图<br>填地址或上传</div></div>' +
+      '<div class="dc-fields">' +
+        '<div class="full"><label>图片地址（https:// 开头，或点「上传」）</label>' +
+        '<input type="text" name="bannerImage" class="bn-img" placeholder="https://lenscabin.com/uploads/banners/banner1.jpg"></div>' +
+        '<div><label>标题（覆盖在图上，可空）</label><input type="text" name="bannerTitle" placeholder="大海与眼镜"></div>' +
+        '<div><label>副标题（可空）</label><input type="text" name="bannerDesc" placeholder="夏日海边，时尚随行"></div>' +
+      '</div>' +
+      '<div class="dc-ops">' +
+        '<button type="button" class="bn-up" title="上移">↑</button>' +
+        '<button type="button" class="bn-down" title="下移">↓</button>' +
+        '<button type="button" class="bn-file" title="上传图片">⬆</button>' +
+        '<button type="button" class="bn-del del" title="删除">✕</button>' +
+      '</div>';
+    list.appendChild(row);
+    bindRow(row);
+    refreshCount();
+  });
+
+  document.getElementById('cvUpload').addEventListener('click', function(){
+    pendingInput = document.getElementById('cvInput');
+    fileInput.click();
+  });
+  document.getElementById('cvClear').addEventListener('click', function(){
+    document.getElementById('cvInput').value = '';
+    syncCover('');
+  });
+  document.getElementById('cvInput').addEventListener('input', function(){
+    syncCover(this.value.trim());
+  });
+  function syncCover(v){
+    var box = document.getElementById('cvBox');
+    box.innerHTML = v ? '<img src="'+v.replace(/"/g,'')+'" alt="">'
+                      : '<div class="ph">未设置<br>小程序将自动截取页面顶部<br>（容易只截到一半）</div>';
+  }
+
+  fileInput.addEventListener('change', function(){
+    var f = this.files && this.files[0];
+    if (!f || !pendingInput) return;
+    if (f.type && !/^image\//.test(f.type)) { alert('只能上传图片文件'); fileInput.value=''; pendingInput=null; return; }
+    if (f.size > 5 * 1024 * 1024) { alert('图片不能超过 5MB（分享封面建议 100KB 以内）'); fileInput.value=''; pendingInput=null; return; }
+    var fd = new FormData();
+    fd.append('files', f);
+    var target = pendingInput;
+    var old = target.value;
+    target.value = '上传中…';
+    fetch('/merchant/media/upload', { method:'POST', body: fd, credentials:'same-origin' })
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (d && d.success && d.url){
+          var url = d.url.indexOf('http') === 0 ? d.url : ('https://lenscabin.com' + d.url);
+          target.value = url;
+          target.dispatchEvent(new Event('input'));
+        } else {
+          alert('上传失败：' + ((d && d.message) || '未知错误'));
+          target.value = old;
+        }
+      })
+      .catch(function(e){ alert('上传失败：' + e); target.value = old; })
+      .finally(function(){ fileInput.value = ''; pendingInput = null; });
+  });
+})();
+</script>
+</div></div>
+
+</div></div></body></html>

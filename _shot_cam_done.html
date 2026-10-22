@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LensCabin 小程序 tabBar 五页重设计 · 静态预览（待确认）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#eef0f3;color:#1f2328;font:14px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:24px 20px 60px}
+.wrap{max-width:1280px;margin:0 auto}
+header h1{font-size:20px;font-weight:600;margin-bottom:6px}
+header p{font-size:13px;color:#5c6370;max-width:860px}
+.tabs{display:flex;gap:8px;margin:18px 0 22px;flex-wrap:wrap}
+.tabs button{border:1px solid #d4d9e0;background:#fff;border-radius:8px;padding:8px 18px;font-size:13.5px;cursor:pointer;color:#374151}
+.tabs button.on{background:#1a1a1a;color:#fff;border-color:#1a1a1a}
+.cols{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+/* 手机框 */
+.phone{width:375px;flex:0 0 375px;background:#fff;border-radius:44px;box-shadow:0 12px 40px rgba(15,23,42,.14);padding:10px;position:sticky;top:16px}
+.phone .notch{width:120px;height:26px;background:#1a1a1a;border-radius:0 0 16px 16px;margin:0 auto 6px;position:relative;z-index:5}
+.screen{width:355px;height:644px;border-radius:34px 34px 0 0;overflow-y:auto;overflow-x:hidden;background:#f6f5f2;scrollbar-width:none}
+.screen::-webkit-scrollbar{display:none}
+.pg{display:none;min-height:100%;padding-bottom:24px}
+.pg.on{display:block}
+/* 底部 tabbar（手机框内的静态底部栏，不随内容滚动） */
+.tabbar{height:56px;flex:0 0 56px;background:#fff;border-top:1px solid #eae7e1;border-radius:0 0 34px 34px;display:flex;overflow:hidden}
+.tabbar .t{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;color:#9c9a92}
+.tabbar .t.on{color:#1a1a1a;font-weight:600}
+.tabbar svg{width:22px;height:22px}
+/* ========== 设计令牌（升级后） ========== */
+.pg{--ink:#1a1a1a;--ink2:#57564f;--ink3:#9c9a92;--accent:#b3322a;--accent-soft:#faf1ef;--line:#eae7e1;--surface:#fff}
+.statusbar{height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:11px;font-weight:600;color:var(--ink);background:#f6f5f2}
+.navbar{height:44px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600;background:#f6f5f2;color:var(--ink)}
+.sec{padding:0 16px;margin-top:18px}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.sec-title{font-size:17px;font-weight:650;color:var(--ink);letter-spacing:.2px}
+.sec-sub{font-size:12px;color:var(--ink3);margin-top:2px}
+.more{font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:2px}
+.card{background:var(--surface);border-radius:16px;box-shadow:0 1px 2px rgba(26,26,26,.03),0 8px 24px rgba(26,26,26,.05)}
+/* 公告 */
+.notice{background:#1a1a1a;color:#f5f2ea;font-size:11.5px;padding:7px 16px;display:flex;align-items:center;gap:8px}
+.notice .dot{width:5px;height:5px;border-radius:50%;background:#d8b4a0;flex:0 0 5px}
+.notice text{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 知遇 banner */
+.zhiyu{margin:14px 16px 0;background:#1a1a1a;border-radius:16px;padding:16px 18px;color:#fff;display:flex;align-items:center;gap:12px}
+.zhiyu .z-badge{font-size:10px;letter-spacing:1.5px;color:#d8b4a0;font-weight:600}
+.zhiyu .z-t{font-size:15px;font-weight:650;margin-top:3px}
+.zhiyu .z-s{font-size:11px;color:#a9a49b;margin-top:3px}
+.zhiyu .z-go{margin-left:auto;flex:0 0 auto;font-size:11.5px;border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:5px 12px;display:flex;align-items:center;gap:3px}
+/* 搜索 */
+.searchbar{padding:12px 16px 4px}
+.searchbox{height:38px;background:#fff;border-radius:999px;display:flex;align-items:center;padding:0 14px;gap:8px;color:var(--ink3);font-size:13px;box-shadow:0 1px 2px rgba(26,26,26,.04)}
+.searchbox svg{width:16px;height:16px;color:var(--ink3);flex:0 0 16px}
+/* hero */
+.hero{margin:12px 16px 0;border-radius:16px;overflow:hidden;position:relative;height:170px}
+.hero img{width:100%;height:100%;object-fit:cover;display:block}
+.hero .mask{position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,18,16,.05),rgba(20,18,16,.42))}
+.hero .cap{position:absolute;left:16px;bottom:14px;right:16px;color:#fff}
+.hero .cap .t1{font-size:11px;letter-spacing:2px;opacity:.85}
+.hero .cap .t2{font-size:17px;font-weight:650;margin-top:2px}
+.hero .cap .t3{font-size:11.5px;opacity:.85;margin-top:2px}
+.hero .cta{position:absolute;right:16px;bottom:14px;background:#fff;color:#1a1a1a;font-size:11.5px;font-weight:600;border-radius:999px;padding:6px 14px}
+.hero .dots{position:absolute;left:16px;right:16px;bottom:6px;display:flex;gap:4px}
+.hero .dots i{height:2.5px;border-radius:2px;background:rgba(255,255,255,.45);flex:1}
+.hero .dots i.on{background:#fff}
+/* 分类 */
+.cats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.cat{position:relative;height:86px;border-radius:14px;overflow:hidden}
+.cat img{width:100%;height:100%;object-fit:cover;display:block}
+.cat .m{position:absolute;inset:0;background:linear-gradient(180deg,transparent,rgba(20,18,16,.5))}
+.cat .n{position:absolute;left:12px;bottom:10px;color:#fff;font-size:13.5px;font-weight:600}
+.cat .c{position:absolute;left:12px;bottom:26px;color:rgba(255,255,255,.75);font-size:10px}
+/* chip 切换 + 商品卡 */
+.chip{font-size:12px;padding:5px 13px;border-radius:999px;background:#fff;color:var(--ink2);border:1px solid var(--line);flex:0 0 auto}
+.chip.on{background:#1a1a1a;color:#fff;border-color:#1a1a1a;font-weight:600}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pcard{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 2px rgba(26,26,26,.03),0 6px 18px rgba(26,26,26,.05);position:relative}
+.pcard .imgwrap{position:relative;aspect-ratio:1/1;background:#f3f1ec}
+.pcard .imgwrap img{width:100%;height:100%;object-fit:contain;display:block;padding:10px}
+.pcard .tag{position:absolute;left:8px;top:8px;background:#1a1a1a;color:#fff;font-size:9.5px;font-weight:600;border-radius:5px;padding:2.5px 7px;letter-spacing:.5px}
+.pcard .info{padding:9px 9px 11px}
+.pcard .brand{font-size:9.5px;color:var(--ink3);letter-spacing:.8px;font-weight:600}
+.pcard .name{font-size:12.5px;color:var(--ink);font-weight:550;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35;min-height:34px}
+.pcard .prow{display:flex;align-items:center;justify-content:space-between;margin-top:7px}
+.pcard .price{font-size:15px;font-weight:700;color:var(--ink)}
+.pcard .price small{font-size:10px;font-weight:600}
+.pcard .orig{font-size:10px;color:var(--ink3);text-decoration:line-through;margin-left:4px}
+/* 商品卡三按钮（功能与现设计完全一致：一排等宽，短文案+图标，解决两排拥挤） */
+.pcard .colors{display:flex;gap:4px;flex:0 0 auto}
+.pcard .colors i{width:11px;height:11px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px var(--line);display:block}
+.pcard .meta{font-size:10px;color:var(--ink3);margin-top:3px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.acts3{margin-top:8px;display:flex;flex-direction:column;gap:7px}
+.acts3>div,.acts3 .a3-row>div{height:34px;border-radius:10px;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px;padding:0 5px;min-width:0;overflow:hidden;white-space:nowrap}
+.acts3 div svg{width:13px;height:13px;flex:0 0 13px;stroke-width:1.5}
+.acts3 .a3-row{display:flex;gap:6px}
+.acts3 .a3-row>div{flex:1}
+.a3-tryon{background:#1a1a1a;color:#fff}
+.a3-cart{background:#fff;border:1px solid #cfc9bc;color:#333331}
+.a3-buy{background:var(--accent);color:#fff}
+/* AI 推广条 */
+.tryonban{margin:0 16px;background:#1a1a1a;border-radius:16px;padding:16px;color:#fff;display:flex;gap:12px;align-items:center}
+.tryonban .ic{width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;flex:0 0 42px}
+.tryonban .ic svg{width:20px;height:20px;color:#fff}
+.tryonban .t1{font-size:14px;font-weight:650}
+.tryonban .t2{font-size:11px;color:#a9a49b;margin-top:2px}
+.tryonban .go{margin-left:auto;font-size:11.5px;background:#fff;color:#1a1a1a;font-weight:600;border-radius:999px;padding:5px 12px;flex:0 0 auto}
+/* 服务特点 */
+.feats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.feat{background:#fff;border-radius:14px;padding:14px}
+.feat svg{width:20px;height:20px;color:var(--accent)}
+.feat .t{font-size:13px;font-weight:600;margin-top:8px}
+.feat .d{font-size:10.5px;color:var(--ink3);margin-top:2px;line-height:1.5}
+/* 评价 */
+.reviews{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.reviews::-webkit-scrollbar{display:none}
+.review{flex:0 0 220px;background:#fff;border-radius:14px;padding:14px}
+.review .stars{display:flex;gap:2px;color:var(--accent)}
+.review .stars svg{width:11px;height:11px}
+.review .txt{font-size:11.5px;color:var(--ink2);margin-top:8px;line-height:1.6}
+.review .who{display:flex;align-items:center;gap:7px;margin-top:10px}
+.review .av{width:24px;height:24px;border-radius:50%;background:#efe9df;color:#8a7a5f;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.review .nm{font-size:11px;font-weight:600}
+.review .pd{font-size:9.5px;color:var(--ink3)}
+/* ===== 商品页 ===== */
+.seg{margin:10px 16px 0;display:flex;background:#e9e6e0;border-radius:10px;padding:3px;gap:2px}
+.seg .s{flex:1;text-align:center;font-size:12px;padding:5px 0;border-radius:8px;color:var(--ink2)}
+.seg .s.on{background:#fff;color:var(--ink);font-weight:650;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.resultrow{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 10px;font-size:11.5px;color:var(--ink3)}
+.catchips{display:flex;gap:8px;overflow-x:auto;padding:0 16px 2px;scrollbar-width:none}
+.catchips::-webkit-scrollbar{display:none}
+/* ===== 试戴页 ===== */
+.thead{padding:20px 16px 4px}
+.thead .t1{font-size:21px;font-weight:700;line-height:1.3}
+.thead .t1 em{font-style:normal;color:var(--accent)}
+.thead .t2{font-size:12px;color:var(--ink2);margin-top:6px;line-height:1.6}
+.steps{display:flex;align-items:center;gap:6px;margin:14px 16px 0}
+.steps .bar{height:3px;border-radius:2px;background:#e3dfd7;flex:1}
+.steps .bar.on{background:#1a1a1a}
+.steps .lb{font-size:10px;color:var(--ink3);flex:0 0 auto}
+.steps .lb.on{color:var(--ink);font-weight:600}
+.paramcard{margin:12px 16px 0;background:#fff;border-radius:16px;padding:14px 16px}
+.paramcard .pt{font-size:13.5px;font-weight:650;margin-bottom:10px}
+.pgroup{margin-top:12px}
+.pgroup .pl{font-size:11px;color:var(--ink3);margin-bottom:7px}
+.pgroup .opts{display:flex;gap:7px;flex-wrap:wrap}
+.pgroup .opt{font-size:11.5px;padding:5px 13px;border-radius:8px;background:#f4f1ea;color:var(--ink2)}
+.pgroup .opt.on{background:#1a1a1a;color:#fff;font-weight:600}
+.capture{margin:14px 16px 0;height:46px;background:#1a1a1a;color:#fff;border-radius:14px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600}
+.capture svg{width:17px;height:17px}
+.capture.dis{background:#e9e6e0;color:#a3a099;cursor:default}
+.capture.dis svg{color:#a3a099}
+.phint{margin:8px 16px 0;text-align:center;font-size:10.5px;color:var(--ink3)}
+/* ── 摄像头预览态（还原原功能：调出摄像头 → 开始拍照 → 5 秒倒计时自动拍摄） ── */
+.cam{position:absolute;inset:0;background:#000;z-index:60;display:none;flex-direction:column;color:#fff}
+.cam.on{display:flex}
+.cam .vf{flex:1;position:relative;display:flex;align-items:center;justify-content:center;background:radial-gradient(120% 90% at 50% 30%,#33333a 0%,#17171a 68%)}
+.cam .face{width:186px;height:238px;border:1.5px dashed rgba(255,255,255,.55);border-radius:50% 50% 46% 46%/60% 60% 40% 40%;position:relative}
+.cam .face::after{content:'';position:absolute;inset:14px;border-radius:inherit;border:1px solid rgba(255,255,255,.14)}
+.cam .ctop{position:absolute;top:14px;left:16px;right:16px;display:flex;align-items:center;justify-content:space-between}
+.cam .ctag{font-size:10.5px;color:rgba(255,255,255,.72);background:rgba(255,255,255,.12);border-radius:999px;padding:3px 10px}
+.cam .cx{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff}
+.cam .cd{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.28)}
+.cam .cd.on{display:flex}
+.cam .cdn{font-size:72px;font-weight:200;line-height:1;letter-spacing:2px}
+.cam .cdt{font-size:11.5px;color:rgba(255,255,255,.85);margin-top:10px}
+.cam .cbar{background:#000;padding:16px 20px 26px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.cam .shutter{width:62px;height:62px;border-radius:50%;border:3px solid #fff;background:#fff;position:relative;cursor:pointer}
+.cam .shutter::after{content:'';position:absolute;inset:5px;border-radius:50%;background:#e8e6e1}
+.cam .shutter.dis{opacity:.45;pointer-events:none}
+.cam .shutter.dis::after{background:#b9b6ae}
+.cam .clab{font-size:11.5px;color:rgba(255,255,255,.9);font-weight:600}
+.cam .cacts{display:flex;gap:10px;width:100%}
+.cam .cbtn{flex:1;height:36px;border-radius:10px;background:rgba(255,255,255,.13);color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px}
+.cam .cbtn svg{width:14px;height:14px}
+.cam .ctip{font-size:10px;color:rgba(255,255,255,.55);text-align:center}
+.cam .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.cam .flash.go{animation:shutter .45s ease-out}
+@keyframes shutter{0%{opacity:.95}100%{opacity:0}}
+.cam .done{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(10,10,12,.92)}
+.cam .done.on{display:flex}
+.cam .ring{width:46px;height:46px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.cam .done .dt{font-size:12.5px;color:rgba(255,255,255,.92)}
+.cam .done .ds{font-size:10.5px;color:rgba(255,255,255,.55)}
+.tips{margin:12px 16px 0;background:#fbf9f4;border-radius:12px;padding:11px 14px;font-size:11px;color:var(--ink2);display:flex;gap:7px;align-items:flex-start;line-height:1.6}
+.tips svg{width:13px;height:13px;color:#b08640;flex:0 0 13px;margin-top:2px}
+/* 推荐镜框 */
+.rec-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.fcard{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 2px rgba(26,26,26,.03),0 6px 18px rgba(26,26,26,.05)}
+.fcard .fw{position:relative;aspect-ratio:1/1;background:#f3f1ec}
+.fcard .fw img{width:100%;height:100%;object-fit:contain;padding:12px}
+.fcard .badge{position:absolute;left:8px;top:8px;background:#1a1a1a;color:#fff;font-size:9.5px;border-radius:5px;padding:2.5px 7px;display:flex;align-items:center;gap:3px;font-weight:600}
+.fcard .badge svg{width:9px;height:9px}
+.fcard .fi{padding:9px 11px 11px}
+.fcard .fn{font-size:12px;font-weight:600}
+.fcard .fs{font-size:10px;color:var(--ink3);margin-top:1px}
+.fcard .fb{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+.fcard .score{font-size:10px;color:var(--accent);font-weight:600}
+.fcard .fp{font-size:13px;font-weight:700}
+.fcard .tbtn{margin:9px 11px 11px;height:30px;border-radius:9px;background:#f4f1ea;color:var(--ink);font-size:11.5px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px}
+.fcard .tbtn svg{width:13px;height:13px}
+/* ===== 购物车 ===== */
+.citem{display:flex;gap:10px;padding:14px;align-items:center}
+.ckbox{width:21px;height:21px;border-radius:50%;border:1.5px solid #cfc9bd;flex:0 0 21px;display:flex;align-items:center;justify-content:center}
+.ckbox.on{background:#1a1a1a;border-color:#1a1a1a}
+.ckbox svg{width:11px;height:11px;color:#fff;display:none}
+.ckbox.on svg{display:block}
+.citem .ci{width:76px;height:76px;border-radius:12px;background:#f3f1ec;flex:0 0 76px}
+.citem .ci img{width:100%;height:100%;object-fit:contain;padding:8px}
+.citem .cf{flex:1;min-width:0}
+.citem .cn{font-size:13px;font-weight:600;line-height:1.35}
+.citem .cm{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ink3);margin-top:4px}
+.citem .cm i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.citem .cb{display:flex;align-items:center;justify-content:space-between;margin-top:9px}
+.citem .cp{font-size:15px;font-weight:700}
+.qty{display:flex;align-items:center;gap:0;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.qty button{width:26px;height:24px;background:#fff;border:none;font-size:14px;color:var(--ink2);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.qty .n{min-width:26px;text-align:center;font-size:12px;font-weight:600}
+.del{width:30px;flex:0 0 30px;display:flex;justify-content:center;color:var(--ink3)}
+.del svg{width:16px;height:16px}
+.reco{padding:0 16px;margin-top:16px}
+.reco .rt{font-size:14px;font-weight:650;margin-bottom:10px}
+.reco .row{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
+.reco .row::-webkit-scrollbar{display:none}
+.reco .ri{flex:0 0 108px;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 2px rgba(26,26,26,.03),0 6px 18px rgba(26,26,26,.05)}
+.reco .ri .im{aspect-ratio:1/1;background:#f3f1ec}
+.reco .ri img{width:100%;height:100%;object-fit:contain;padding:10px}
+.reco .rn{font-size:11px;font-weight:550;padding:8px 9px 2px;line-height:1.3}
+.reco .rp{font-size:13px;font-weight:700;padding:0 9px 10px}
+.cartbar{margin-top:14px;background:#fff;border-radius:14px;padding:11px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 1px 2px rgba(26,26,26,.03),0 6px 18px rgba(26,26,26,.05)}
+.cartbar .sa{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2)}
+.cartbar .tot{margin-left:auto;font-size:12px;color:var(--ink2)}
+.cartbar .tot b{font-size:17px;color:var(--ink)}
+.cartbar .ck{background:var(--accent);color:#fff;font-size:13px;font-weight:650;border-radius:10px;padding:8px 16px}
+/* 空状态 */
+.empty{padding:70px 30px;text-align:center}
+.empty svg{width:44px;height:44px;color:#c9c2b4}
+.empty .t1{font-size:14px;font-weight:600;margin-top:14px}
+.empty .t2{font-size:11.5px;color:var(--ink3);margin-top:4px}
+.empty .btn{margin-top:18px;display:inline-block;background:#1a1a1a;color:#fff;font-size:12.5px;font-weight:600;border-radius:999px;padding:8px 22px}
+/* ===== 我的 ===== */
+.uhead{padding:26px 16px 18px;background:#f6f5f2;display:flex;align-items:center;gap:13px}
+.uhead .av{width:58px;height:58px;border-radius:50%;background:#e7e1d5;display:flex;align-items:center;justify-content:center;flex:0 0 58px;border:2px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.uhead .av svg{width:24px;height:24px;color:#a89e8a}
+.uhead .nm{font-size:17px;font-weight:650}
+.uhead .mt{display:inline-flex;align-items:center;gap:4px;margin-top:5px;background:#1a1a1a;color:#e8d9b8;font-size:10px;font-weight:600;border-radius:6px;padding:3px 9px;letter-spacing:.5px}
+.uhead .mt svg{width:11px;height:11px}
+.uhead .qr{margin-left:auto;width:38px;height:38px;border-radius:11px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,.08);flex:0 0 38px}
+.wallet{margin:0 16px;background:#fff;border-radius:16px;display:flex;padding:15px 0;box-shadow:0 1px 2px rgba(26,26,26,.03),0 8px 24px rgba(26,26,26,.05)}
+.wallet .wi{flex:1;text-align:center}
+.wallet .wn{font-size:17px;font-weight:700}
+.wallet .wn.c{color:var(--accent)}
+.wallet .wl{font-size:10.5px;color:var(--ink3);margin-top:2px;display:flex;align-items:center;justify-content:center;gap:2px}
+.wallet .wd{width:1px;background:var(--line)}
+.mqr{margin:12px 16px 0;background:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 1px 2px rgba(26,26,26,.03),0 8px 24px rgba(26,26,26,.05)}
+.mqr .mh{display:flex;align-items:center;justify-content:space-between}
+.mqr .mt{font-size:13.5px;font-weight:650}
+.mqr .ms{font-size:11px;color:var(--ink3)}
+.mqr .mb{margin-top:12px;background:#f8f6f1;border-radius:12px;padding:14px;display:flex;gap:14px;align-items:center}
+.mqr .code{width:64px;height:64px;background:#fff;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:0 0 64px}
+.mqr .code svg{width:38px;height:38px;color:#1a1a1a}
+.mqr .ml{font-size:11px;color:var(--ink2);line-height:1.9}
+.mqr .ml b{color:var(--ink);font-weight:600}
+.stats{margin:12px 16px 0;background:#fff;border-radius:16px;display:flex;padding:14px 0;box-shadow:0 1px 2px rgba(26,26,26,.03),0 8px 24px rgba(26,26,26,.05)}
+.stats .si{flex:1;text-align:center}
+.stats .sn{font-size:16px;font-weight:700}
+.stats .sl{font-size:10.5px;color:var(--ink3);margin-top:2px}
+.otabs{display:grid;grid-template-columns:repeat(6,1fr);padding:6px 4px 10px}
+.otab{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:10px;color:var(--ink2);position:relative;padding-top:4px}
+.otab svg{width:21px;height:21px;color:#3d3a33}
+.otab .bdg{position:absolute;top:0;right:calc(50% - 20px);background:var(--accent);color:#fff;font-size:8.5px;font-weight:700;border-radius:999px;min-width:15px;height:15px;line-height:15px;text-align:center;padding:0 3px}
+.sgrid{display:grid;grid-template-columns:repeat(4,1fr);padding:6px 4px 10px;gap:4px}
+.sitem{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:10.5px;color:var(--ink2);padding:8px 0}
+.sitem svg{width:21px;height:21px;color:#3d3a33}
+.mlist{padding:4px 0 8px}
+.mitem{display:flex;align-items:center;gap:11px;padding:12px 16px;font-size:13.5px}
+.mitem svg{width:18px;height:18px;color:#3d3a33;flex:0 0 18px}
+.mitem .ar{margin-left:auto;color:var(--ink3);display:flex}
+.mitem .ar svg{width:14px;height:14px}
+.logout{margin:16px 16px 0;height:44px;background:#fff;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:13.5px;color:var(--accent);font-weight:600;box-shadow:0 1px 2px rgba(26,26,26,.03)}
+/* ===== 右侧说明 ===== */
+.notes{flex:1;min-width:340px;max-width:460px}
+.notes h2{font-size:16px;font-weight:650;margin-bottom:12px}
+.ncard{background:#fff;border:1px solid #e2e6ec;border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.ncard h3{font-size:13.5px;font-weight:650;margin-bottom:8px;display:flex;align-items:center;gap:7px}
+.ncard h3 .no{background:#1a1a1a;color:#fff;font-size:10px;border-radius:5px;padding:1px 7px;font-weight:600}
+.ncard ul{list-style:none}
+.ncard li{font-size:12.5px;color:#3d434d;padding-left:16px;position:relative;margin-top:5px;line-height:1.65}
+.ncard li::before{content:"";position:absolute;left:2px;top:9px;width:5px;height:5px;border-radius:50%;background:#b3322a}
+.ncard li b{color:#111}
+.tagline{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 18px}
+.tg{font-size:11.5px;background:#fff;border:1px solid #d4d9e0;border-radius:999px;padding:4px 12px;color:#374151}
+</style>
+<style>
+header,.notes{display:none!important}
+body{background:#e9e7e2;margin:0}
+.wrap{display:block!important;padding:0!important;margin:0!important;max-width:none!important}
+.phone{position:sticky!important;top:16px!important;margin:0 auto!important}
+</style></head>
+<body>
+<div class="wrap">
+<header>
+  <h1>LensCabin 小程序 · tabBar 五页重设计静态预览</h1>
+  <p>方向：现有基调（米底 #f6f5f2 + 白卡 + 深墨 + 哑光红 #b3322a）上精致化。<b>铁律：功能设计零改动</b>——信息架构、入口数量与位置、交互流程、数据绑定全部保持现状，只动视觉层（图标/间距/字级/色彩/圆角/阴影）。确认后才会合并进小程序源码。</p>
+  <div class="tagline">
+    <span class="tg">功能设计零改动（结构/入口/交互/数据绑定全保留）</span>
+    <span class="tg">25 处 emoji → 统一线性 SVG 图标</span>
+    <span class="tg">内联样式 hack 清零</span>
+    <span class="tg">间距/字级/圆角全站统一</span>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="on" data-pg="index">首页</button>
+  <button data-pg="products">商品</button>
+  <button data-pg="tryon" class="on">AI 试戴</button>
+  <button data-pg="cart">购物车</button>
+  <button data-pg="user">我的</button>
+</div>
+
+<div class="cols">
+  <!-- ================= 手机框 ================= -->
+  <div class="phone">
+    <div class="notch"></div>
+    <div class="screen" id="screen">
+      <div class="statusbar"><span>9:41</span><span>LensCabin</span><span style="display:flex;gap:4px;align-items:center">▮▮▮ ⌁</span></div>
+
+      <!-- ========== 首页 ========== -->
+      <div class="pg" id="pg-index">
+        <div class="notice"><text>🎉 新用户首单 8 折，限时至 10 月 31 日</text></div>
+        <div class="zhiyu">
+          <div>
+            <div class="z-badge">ZHIYU · 知遇会员</div>
+            <div class="z-t">邀请好友 · 共享 AI 试戴权益</div>
+            <div class="z-s">专属邀请码 · 入会奖励自动到账</div>
+          </div>
+          <div class="z-go">立即查看 ›</div>
+        </div>
+        <div class="searchbar"><div class="searchbox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          搜索镜框名称、材质...
+        </div></div>
+        <div class="hero">
+          <img src="https://lenscabin.com/uploads/banners/banner1.jpg" alt="hero">
+          <div class="mask"></div>
+          <div class="cap"><div class="t1">OCEAN &amp; FRAMES</div><div class="t2">大海与眼镜</div><div class="t3">夏日海边，时尚随行</div></div>
+          <div class="cta">开始选镜</div>
+          <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="stats">
+          <div class="si"><div class="sn">12,000+</div><div class="sl">已服务顾客</div></div>
+          <div class="si"><div class="sn">98%</div><div class="sl">满意度</div></div>
+          <div class="si"><div class="sn">48h</div><div class="sl">极速发货</div></div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div><div class="sec-title">按风格选购</div><div class="sec-sub">从经典到前卫，找到你的风格</div></div></div>
+          <div class="cats">
+            <div class="cat"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%2742%27%20y%3D%2778%27%20width%3D%2752%27%20height%3D%2742%27%20rx%3D%278%27/%3E%3Crect%20x%3D%27106%27%20y%3D%2778%27%20width%3D%2752%27%20height%3D%2742%27%20rx%3D%278%27/%3E%3Cpath%20d%3D%27M94%2092q6%20-6%2012%200%27/%3E%3Cpath%20d%3D%27M42%2088L24%2080M158%2088l18%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="m"></div><div class="c">CLASSIC</div><div class="n">经典复古</div></div>
+            <div class="cat"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2770%27%20cy%3D%2798%27%20r%3D%2727%27/%3E%3Ccircle%20cx%3D%27130%27%20cy%3D%2798%27%20r%3D%2727%27/%3E%3Cpath%20d%3D%27M97%2096q6%20-6%2012%200%27/%3E%3Cpath%20d%3D%27M43%2090L26%2082M157%2090l17%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="m"></div><div class="c">FASHION</div><div class="n">时尚潮流</div></div>
+            <div class="cat"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%2740%27%20y%3D%2776%27%20width%3D%2756%27%20height%3D%2744%27%20rx%3D%276%27/%3E%3Crect%20x%3D%27104%27%20y%3D%2776%27%20width%3D%2756%27%20height%3D%2744%27%20rx%3D%276%27/%3E%3Cpath%20d%3D%27M96%2090q4%20-6%208%200%27/%3E%3Cpath%20d%3D%27M40%2086L22%2078M160%2086l18%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="m"></div><div class="c">BUSINESS</div><div class="n">商务精英</div></div>
+            <div class="cat"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M38%2084q62%20-22%20124%200q10%2026%20-10%2040q-52%2016%20-104%200q-20%20-14%20-10%20-40z%27/%3E%3Cpath%20d%3D%27M100%2066v18%27/%3E%3Cpath%20d%3D%27M46%2078q54%20-16%20108%200%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="m"></div><div class="c">SPORT</div><div class="n">运动户外</div></div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div><div class="sec-title">精品</div><div class="sec-sub">本月最受欢迎的设计师镜框</div></div><div class="more">查看全部 ›</div></div>
+          <div class="pgrid">
+            <div class="pcard">
+              <div class="imgwrap"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%2742%27%20y%3D%2778%27%20width%3D%2752%27%20height%3D%2742%27%20rx%3D%278%27/%3E%3Crect%20x%3D%27106%27%20y%3D%2778%27%20width%3D%2752%27%20height%3D%2742%27%20rx%3D%278%27/%3E%3Cpath%20d%3D%27M94%2092q6%20-6%2012%200%27/%3E%3Cpath%20d%3D%27M42%2088L24%2080M158%2088l18%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="tag">HOT</div></div>
+              <div class="info">
+                <div class="brand">LENSCABIN</div>
+                <div class="name">轻量钛合金方框镜架 · 哑光黑</div>
+                <div class="meta"><span>钛合金 · 方形</span><div class="colors"><i style="background:#2b2b2b"></i><i style="background:#8f8f8f"></i><i style="background:#b08d6a"></i></div></div>
+                <div class="prow"><div><span class="price"><small>¥</small>1,280</span><span class="orig">¥1,580</span></div></div>
+                <div class="acts3">
+                  <div class="a3-tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10.3 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>AI 试戴</div><div class="a3-row"><div class="a3-cart">加入购物车</div><div class="a3-buy">立即购买</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="pcard">
+              <div class="imgwrap"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2770%27%20cy%3D%2798%27%20r%3D%2727%27/%3E%3Ccircle%20cx%3D%27130%27%20cy%3D%2798%27%20r%3D%2727%27/%3E%3Cpath%20d%3D%27M97%2096q6%20-6%2012%200%27/%3E%3Cpath%20d%3D%27M43%2090L26%2082M157%2090l17%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="tag">HOT</div></div>
+              <div class="info">
+                <div class="brand">LENSCABIN</div>
+                <div class="name">复古圆框金属镜架 · 玫瑰金</div>
+                <div class="meta"><span>合金 · 圆形</span><div class="colors"><i style="background:#c8a08a"></i><i style="background:#d4af37"></i><i style="background:#2b2b2b"></i></div></div>
+                <div class="prow"><div><span class="price"><small>¥</small>890</span></div></div>
+                <div class="acts3">
+                  <div class="a3-tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10.3 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>AI 试戴</div><div class="a3-row"><div class="a3-cart">加入购物车</div><div class="a3-buy">立即购买</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div><div class="sec-title">新品</div><div class="sec-sub">最新上架的设计师镜框</div></div><div class="more">查看全部 ›</div></div>
+          <div class="pgrid">
+            <div class="pcard">
+              <div class="imgwrap"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%2740%27%20y%3D%2776%27%20width%3D%2756%27%20height%3D%2744%27%20rx%3D%276%27/%3E%3Crect%20x%3D%27104%27%20y%3D%2776%27%20width%3D%2756%27%20height%3D%2744%27%20rx%3D%276%27/%3E%3Cpath%20d%3D%27M96%2090q4%20-6%208%200%27/%3E%3Cpath%20d%3D%27M40%2086L22%2078M160%2086l18%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="tag">NEW</div></div>
+              <div class="info">
+                <div class="brand">LENSCABIN</div>
+                <div class="name">商务方框板材镜架 · 深玳瑁</div>
+                <div class="meta"><span>板材 · 方形</span><div class="colors"><i style="background:#6b4a2a"></i><i style="background:#2b2b2b"></i></div></div>
+                <div class="prow"><div><span class="price"><small>¥</small>1,020</span></div></div>
+                <div class="acts3">
+                  <div class="a3-tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10.3 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>AI 试戴</div><div class="a3-row"><div class="a3-cart">加入购物车</div><div class="a3-buy">立即购买</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="pcard">
+              <div class="imgwrap"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M38%2084q62%20-22%20124%200q10%2026%20-10%2040q-52%2016%20-104%200q-20%20-14%20-10%20-40z%27/%3E%3Cpath%20d%3D%27M100%2066v18%27/%3E%3Cpath%20d%3D%27M46%2078q54%20-16%20108%200%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="tag">NEW</div></div>
+              <div class="info">
+                <div class="brand">LENSCABIN</div>
+                <div class="name">运动防风镜架 · 炫酷黑</div>
+                <div class="meta"><span>TR90 · 运动</span><div class="colors"><i style="background:#2b2b2b"></i><i style="background:#3a6ea5"></i></div></div>
+                <div class="prow"><div><span class="price"><small>¥</small>760</span><span class="orig">¥960</span></div></div>
+                <div class="acts3">
+                  <div class="a3-tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10.3 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>AI 试戴</div><div class="a3-row"><div class="a3-cart">加入购物车</div><div class="a3-buy">立即购买</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div><div class="sec-title">热销</div><div class="sec-sub">销量最高的热门镜框</div></div><div class="more">查看全部 ›</div></div>
+          <div class="pgrid">
+            <div class="pcard">
+              <div class="imgwrap"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M44%2092q10%20-26%2044%20-18q34%20-8%2044%2018q-6%2030%20-44%2030q-38%200%20-44%20-30z%27/%3E%3Cpath%20d%3D%27M96%2084q4%20-5%208%200%27/%3E%3Cpath%20d%3D%27M46%2084L28%2076M154%2084l18%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="tag">HOT</div></div>
+              <div class="info">
+                <div class="brand">LENSCABIN</div>
+                <div class="name">玳瑁纹猫眼镜架 · 时尚棕</div>
+                <div class="meta"><span>板材 · 猫眼</span><div class="colors"><i style="background:#9c6b30"></i><i style="background:#2b2b2b"></i></div></div>
+                <div class="prow"><div><span class="price"><small>¥</small>680</span><span class="orig">¥820</span></div></div>
+                <div class="acts3">
+                  <div class="a3-tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10.3 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>AI 试戴</div><div class="a3-row"><div class="a3-cart">加入购物车</div><div class="a3-buy">立即购买</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="pcard">
+              <div class="imgwrap"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2770%27%20cy%3D%2798%27%20r%3D%2726%27/%3E%3Ccircle%20cx%3D%27130%27%20cy%3D%2798%27%20r%3D%2726%27/%3E%3Cpath%20d%3D%27M97%2096q6%20-6%2012%200%27/%3E%3Cpath%20d%3D%27M44%2090L28%2084M156%2090l16%20-6%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="tag">HOT</div></div>
+              <div class="info">
+                <div class="brand">LENSCABIN</div>
+                <div class="name">细边金属圆框 · 极简银</div>
+                <div class="meta"><span>钛合金 · 圆形</span><div class="colors"><i style="background:#c0c0c0"></i><i style="background:#2b2b2b"></i></div></div>
+                <div class="prow"><div><span class="price"><small>¥</small>1,150</span></div></div>
+                <div class="acts3">
+                  <div class="a3-tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10.3 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>AI 试戴</div><div class="a3-row"><div class="a3-cart">加入购物车</div><div class="a3-buy">立即购买</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sec"><div class="tryonban">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg></div>
+          <div><div class="t1">不用到店，也能试戴</div><div class="t2">上传一张自拍，AI 即时匹配镜框效果</div></div>
+          <div class="go">立即体验</div>
+        </div></div>
+        <div class="sec">
+          <div class="sec-head"><div><div class="sec-title">为什么选择 LensCabin</div><div class="sec-sub">我们让配镜变得更简单、更安心</div></div></div>
+          <div class="feats">
+            <div class="feat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 8.7l5.9-.9L12 2.5z"/></svg><div class="t">正品保障</div><div class="d">官方授权，一物一证</div></div>
+            <div class="feat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg><div class="t">极速发货</div><div class="d">48 小时内出库</div></div>
+            <div class="feat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/></svg><div class="t">无忧退换</div><div class="d">30 天无理由退换</div></div>
+            <div class="feat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H8l-4 4V4z"/><path d="M8 9h8M8 12h5"/></svg><div class="t">专属服务</div><div class="d">配镜顾问一对一</div></div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sec-head"><div><div class="sec-title">顾客说</div><div class="sec-sub">来自真实顾客的真实评价</div></div></div>
+          <div class="reviews">
+            <div class="review"><div class="stars"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 8.7l5.9-.9L12 2.5z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 8.7l5.9-.9L12 2.5z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 8.7l5.9-.9L12 2.5z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 8.7l5.9-.9L12 2.5z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 8.7l5.9-.9L12 2.5z"/></svg></div><div class="txt">AI 试戴太方便了，不用跑门店就选到了合适的镜框，质感也很好。</div><div class="who"><div class="av">王</div><div><div class="nm">王女士</div><div class="pd">轻量钛合金方框</div></div></div></div>
+            <div class="review"><div class="stars"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 8.7l5.9-.9L12 2.5z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 8.7l5.9-.9L12 2.5z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 8.7l5.9-.9L12 2.5z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 8.7l5.9-.9L12 2.5z"/></svg><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 8.7l5.9-.9L12 2.5z"/></svg></div><div class="txt">验光服务很专业，镜片加工速度也快，三天就收到了。</div><div class="who"><div class="av">李</div><div><div class="nm">李先生</div><div class="pd">防蓝光镜片套餐</div></div></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== 商品页 ========== -->
+      <div class="pg" id="pg-products">
+        <div class="navbar">商品</div>
+        <div class="searchbar"><div class="searchbox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          搜索镜框名称、材质...
+        </div></div>
+        <div class="catchips">
+          <div class="chip on">全部</div><div class="chip">经典复古</div><div class="chip">时尚潮流</div><div class="chip">商务精英</div><div class="chip">运动户外</div><div class="chip">太阳镜</div>
+        </div>
+        <div class="seg"><div class="s on">全部</div><div class="s">精品</div><div class="s">新品</div><div class="s">热销</div></div>
+        <div class="resultrow"><span>共 128 款镜框</span><span style="display:flex;align-items:center;gap:3px">综合排序 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></span></div>
+        <div class="sec" style="margin-top:0"><div class="pgrid">
+          <div class="pcard">
+            <div class="imgwrap"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%2742%27%20y%3D%2778%27%20width%3D%2752%27%20height%3D%2742%27%20rx%3D%278%27/%3E%3Crect%20x%3D%27106%27%20y%3D%2778%27%20width%3D%2752%27%20height%3D%2742%27%20rx%3D%278%27/%3E%3Cpath%20d%3D%27M94%2092q6%20-6%2012%200%27/%3E%3Cpath%20d%3D%27M42%2088L24%2080M158%2088l18%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="tag">HOT</div></div>
+            <div class="info"><div class="brand">LENSCABIN</div><div class="name">轻量钛合金方框镜架 · 哑光黑</div><div class="meta">钛合金 · 方形</div>
+              <div class="prow"><div><span class="price"><small>¥</small>1,280</span><span class="orig">¥1,580</span></div></div>
+              <div class="acts3">
+                <div class="a3-tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10.3 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>AI 试戴</div><div class="a3-row"><div class="a3-cart">加入购物车</div><div class="a3-buy">立即购买</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="pcard">
+            <div class="imgwrap"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2770%27%20cy%3D%2798%27%20r%3D%2727%27/%3E%3Ccircle%20cx%3D%27130%27%20cy%3D%2798%27%20r%3D%2727%27/%3E%3Cpath%20d%3D%27M97%2096q6%20-6%2012%200%27/%3E%3Cpath%20d%3D%27M43%2090L26%2082M157%2090l17%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="tag">NEW</div></div>
+            <div class="info"><div class="brand">LENSCABIN</div><div class="name">复古圆框金属镜架 · 玫瑰金</div><div class="meta">合金 · 圆形</div>
+              <div class="prow"><div><span class="price"><small>¥</small>890</span></div></div>
+              <div class="acts3">
+                <div class="a3-tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10.3 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>AI 试戴</div><div class="a3-row"><div class="a3-cart">加入购物车</div><div class="a3-buy">立即购买</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="pcard">
+            <div class="imgwrap"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%2740%27%20y%3D%2776%27%20width%3D%2756%27%20height%3D%2744%27%20rx%3D%276%27/%3E%3Crect%20x%3D%27104%27%20y%3D%2776%27%20width%3D%2756%27%20height%3D%2744%27%20rx%3D%276%27/%3E%3Cpath%20d%3D%27M96%2090q4%20-6%208%200%27/%3E%3Cpath%20d%3D%27M40%2086L22%2078M160%2086l18%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""></div>
+            <div class="info"><div class="brand">LENSCABIN</div><div class="name">商务方框板材镜架 · 深玳瑁</div><div class="meta">板材 · 方形</div>
+              <div class="prow"><div><span class="price"><small>¥</small>1,020</span></div></div>
+              <div class="acts3">
+                <div class="a3-tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10.3 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>AI 试戴</div><div class="a3-row"><div class="a3-cart">加入购物车</div><div class="a3-buy">立即购买</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="pcard">
+            <div class="imgwrap"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M38%2084q62%20-22%20124%200q10%2026%20-10%2040q-52%2016%20-104%200q-20%20-14%20-10%20-40z%27/%3E%3Cpath%20d%3D%27M100%2066v18%27/%3E%3Cpath%20d%3D%27M46%2078q54%20-16%20108%200%27/%3E%3C/g%3E%3C/svg%3E" alt=""><div class="tag">HOT</div></div>
+            <div class="info"><div class="brand">LENSCABIN</div><div class="name">运动防风泳镜款 · 炫酷黑</div><div class="meta">TR90 · 运动</div>
+              <div class="prow"><div><span class="price"><small>¥</small>760</span><span class="orig">¥960</span></div></div>
+              <div class="acts3">
+                <div class="a3-tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M10.3 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>AI 试戴</div><div class="a3-row"><div class="a3-cart">加入购物车</div><div class="a3-buy">立即购买</div></div>
+              </div>
+            </div>
+          </div>
+        </div></div>
+      </div>
+
+      <!-- ========== AI 试戴页 ========== -->
+      <div class="pg on" id="pg-tryon">
+        <div class="thead">
+          <div class="t1">找到属于你的<em>那一副</em></div>
+          <div class="t2">上传一张正面照片，AI 识别你的脸型，从设计师眼镜库智能匹配最适合的眼镜类型</div>
+        </div>
+        <div class="steps">
+          <span class="lb on">上传照片</span><div class="bar on"></div>
+          <span class="lb">AI 识别脸型</span><div class="bar"></div>
+          <span class="lb">推荐试戴</span>
+        </div>
+        <div class="paramcard">
+          <div class="pt">选择试戴参数</div>
+          <div class="pgroup"><div class="pl">性别</div><div class="opts"><div class="opt">男</div><div class="opt">女</div></div></div>
+          <div class="pgroup"><div class="pl">年龄段</div><div class="opts"><div class="opt">18-25</div><div class="opt on">26-35</div><div class="opt">36-45</div><div class="opt">45+</div></div></div>
+          <div class="pgroup"><div class="pl">眼镜类型</div><div class="opts"><div class="opt on">光学镜架</div><div class="opt">太阳镜</div><div class="opt">防蓝光</div></div></div>
+        </div>
+        <div class="capture dis">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.4-2h5l1.4 2h1.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-8z"/><circle cx="12" cy="12.5" r="3.4"/></svg>
+          拍照试戴
+        </div>
+        <div class="phint">请先选择性别与试戴参数</div>
+        <div class="tips">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2h5.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/><path d="M9.5 19h5M10.5 21h3"/></svg>
+          <span>正面免冠、摘掉眼镜，面部占画面 60% 以上，光线均匀效果更佳</span>
+        </div>
+        <!-- 摄像头预览态（原功能：startTryonWithParams → showCamera → startCountdown 5秒 → takePhoto） -->
+        <div class="cam" id="cam">
+          <div class="vf">
+            <div class="ctop"><span class="ctag">前置摄像头 · 实时预览</span><div class="cx" id="camClose">✕</div></div>
+            <div class="face"></div>
+            <div class="cd" id="cdBox">
+              <div class="cdn" id="cdNum">5</div>
+              <div class="cdt">保持微笑，即将拍照...</div>
+            </div>
+            <div class="flash" id="flash"></div>
+            <div class="done" id="camDone">
+              <div class="ring"></div>
+              <div class="dt">拍照完成，AI 正在分析脸型...</div>
+              <div class="ds">识别后将自动进入推荐试戴</div>
+            </div>
+          </div>
+          <div class="cbar">
+            <div class="shutter" id="shutter"></div>
+            <div class="clab" id="shutterLab">开始拍照</div>
+            <div class="cacts">
+              <div class="cbtn" id="camAlbum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.8" cy="10" r="1.6"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></svg>相册</div>
+              <div class="cbtn" id="camRetake"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.4-2h5l1.4 2h1.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-8z"/><circle cx="12" cy="12.5" r="3.4"/></svg>重新拍照</div>
+            </div>
+            <div class="ctip">点击「开始拍照」倒计时 5 秒自动拍摄，或从相册选择照片</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========== 购物车 ========== -->
+      <div class="pg" id="pg-cart">
+        <div class="navbar">购物车</div>
+        <div class="sec" style="margin-top:8px">
+          <div class="card">
+            <div class="citem">
+              <div class="ckbox on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg></div>
+              <div class="ci"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%2742%27%20y%3D%2778%27%20width%3D%2752%27%20height%3D%2742%27%20rx%3D%278%27/%3E%3Crect%20x%3D%27106%27%20y%3D%2778%27%20width%3D%2752%27%20height%3D%2742%27%20rx%3D%278%27/%3E%3Cpath%20d%3D%27M94%2092q6%20-6%2012%200%27/%3E%3Cpath%20d%3D%27M42%2088L24%2080M158%2088l18%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""></div>
+              <div class="cf"><div class="cn">轻量钛合金方框镜架 · 哑光黑</div>
+                <div class="cm"><i style="background:#2b2b2b"></i>颜色已选 · 哑光黑</div>
+                <div class="cb"><span class="cp">¥1,280</span>
+                  <div class="qty"><button>−</button><span class="n">1</span><button>+</button></div></div></div>
+              <div class="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 12.1A1.9 1.9 0 0 0 9.2 21h5.6a1.9 1.9 0 0 0 1.9-1.9L17.5 7"/><path d="M10 11v6M14 11v6"/></svg></div>
+            </div>
+            <div class="citem" style="border-top:1px solid var(--line)">
+              <div class="ckbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg></div>
+              <div class="ci"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Ccircle%20cx%3D%2770%27%20cy%3D%2798%27%20r%3D%2727%27/%3E%3Ccircle%20cx%3D%27130%27%20cy%3D%2798%27%20r%3D%2727%27/%3E%3Cpath%20d%3D%27M97%2096q6%20-6%2012%200%27/%3E%3Cpath%20d%3D%27M43%2090L26%2082M157%2090l17%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""></div>
+              <div class="cf"><div class="cn">复古圆框金属镜架 · 玫瑰金</div>
+                <div class="cm"><i style="background:#c8a08a"></i>颜色已选 · 玫瑰金</div>
+                <div class="cb"><span class="cp">¥890</span>
+                  <div class="qty"><button>−</button><span class="n">2</span><button>+</button></div></div></div>
+              <div class="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V5.2A1.2 1.2 0 0 1 10.7 4h2.6a1.2 1.2 0 0 1 1.2 1.2V7M6.5 7l.8 12.1A1.9 1.9 0 0 0 9.2 21h5.6a1.9 1.9 0 0 0 1.9-1.9L17.5 7"/><path d="M10 11v6M14 11v6"/></svg></div>
+            </div>
+          </div>
+        </div>
+        <div class="reco">
+          <div class="rt">为你推荐</div>
+          <div class="row">
+            <div class="ri"><div class="im"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Crect%20x%3D%2740%27%20y%3D%2776%27%20width%3D%2756%27%20height%3D%2744%27%20rx%3D%276%27/%3E%3Crect%20x%3D%27104%27%20y%3D%2776%27%20width%3D%2756%27%20height%3D%2744%27%20rx%3D%276%27/%3E%3Cpath%20d%3D%27M96%2090q4%20-6%208%200%27/%3E%3Cpath%20d%3D%27M40%2086L22%2078M160%2086l18%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""></div><div class="rn">商务方框板材镜架</div><div class="rp">¥1,020</div></div>
+            <div class="ri"><div class="im"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M38%2084q62%20-22%20124%200q10%2026%20-10%2040q-52%2016%20-104%200q-20%20-14%20-10%20-40z%27/%3E%3Cpath%20d%3D%27M100%2066v18%27/%3E%3Cpath%20d%3D%27M46%2078q54%20-16%20108%200%27/%3E%3C/g%3E%3C/svg%3E" alt=""></div><div class="rn">运动防风镜架</div><div class="rp">¥760</div></div>
+            <div class="ri"><div class="im"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%23efece5%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%23a8a093%27%20stroke-width%3D%275%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M44%2092q10%20-26%2044%20-18q34%20-8%2044%2018q-6%2030%20-44%2030q-38%200%20-44%20-30z%27/%3E%3Cpath%20d%3D%27M96%2084q4%20-5%208%200%27/%3E%3Cpath%20d%3D%27M46%2084L28%2076M154%2084l18%20-8%27/%3E%3C/g%3E%3C/svg%3E" alt=""></div><div class="rn">玳瑁纹猫眼镜架</div><div class="rp">¥680</div></div>
+          </div>
+        </div>
+        <div class="sec" style="margin-top:14px"><div class="cartbar">
+          <div class="sa"><div class="ckbox on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg></div>全选</div>
+          <div class="tot">合计：<b>¥1,280</b></div>
+          <div class="ck">去结算(1)</div>
+        </div></div>
+      </div>
+
+      <!-- ========== 我的 ========== -->
+      <div class="pg" id="pg-user">
+        <div class="uhead">
+          <div class="av"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.8"/><path d="M4.5 20.2c1-3.8 4-5.8 7.5-5.8s6.5 2 7.5 5.8"/></svg></div>
+          <div>
+            <div class="nm">LensCabin会员8297</div>
+            <div class="mt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4.5 3L12 4l4.5 6L21 7l-1.8 10H4.8L3 7z"/></svg><span id="lvlTxt">黄金会员</span></div>
+          </div>
+          <div class="qr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2"/><path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM14 21h2.5M18 14h2.5"/></svg></div>
+        </div>
+        <div class="wallet">
+          <div class="wi"><div class="wn c">¥0.00</div><div class="wl">现金余额 ›</div></div>
+          <div class="wd"></div>
+          <div class="wi"><div class="wn">¥0.00</div><div class="wl">奖励金 ›</div></div>
+          <div class="wd"></div>
+          <div class="wi"><div class="wn">0</div><div class="wl">积分 ›</div></div>
+        </div>
+        <div class="mqr">
+          <div class="mh"><span class="mt">我的会员码</span><span class="ms">出示给店员 ›</span></div>
+          <div class="mb">
+            <div class="code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2"/><path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM14 21h2.5M18 14h2.5"/></svg></div>
+            <div class="ml"><div>会员姓名 <b>LensCabin会员8297</b></div><div>手机号 <b>138****8297</b></div><div>积分 <b>0 分</b></div></div>
+          </div>
+        </div>
+        <div class="stats">
+          <div class="si"><div class="sn">3</div><div class="sl">全部订单</div></div>
+          <div class="si"><div class="sn">12</div><div class="sl">试戴次数</div></div>
+          <div class="si"><div class="sn">2</div><div class="sl">优惠券</div></div>
+          <div class="si"><div class="sn">0</div><div class="sl">积分</div></div>
+        </div>
+        <div class="sec"><div class="card">
+          <div style="padding:14px 16px 4px;display:flex;align-items:center;justify-content:space-between">
+            <span style="font-size:14px;font-weight:650">我的订单</span>
+            <span class="more">全部订单 ›</span>
+          </div>
+          <div class="otabs">
+            <div class="otab"><span class="bdg">1</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="14.5" rx="2.2"/><path d="M2.5 10.5h19M6.5 15.5h4"/></svg>待付款</div>
+            <div class="otab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5l9-4 9 4v9.5l-9 4-9-4V7.5z"/><path d="M3 7.5l9 4 9-4M12 11.5v9.5"/></svg>待发货</div>
+            <div class="otab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.6"/><path d="M12 3v3.2M12 17.8V21M3 12h3.2M17.8 12H21M5.6 5.6l2.3 2.3M16.1 16.1l2.3 2.3M18.4 5.6l-2.3 2.3M7.9 16.1l-2.3 2.3"/></svg>加工进度</div>
+            <div class="otab"><span class="bdg">1</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5h10v9h-10z"/><path d="M12.5 9.5h4l3 2.6v3.4h-7"/><circle cx="6.5" cy="17.8" r="1.8"/><circle cx="16.8" cy="17.8" r="1.8"/></svg>待收货</div>
+            <div class="otab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M8.4 12.3l2.6 2.6 4.8-5.2"/></svg>已完成</div>
+            <div class="otab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14.5L4.8 10a2.4 2.4 0 0 1 3.4-3.4l1.3 1.3 1.3-1.3A2.4 2.4 0 1 1 14.2 10L10 14.5a2 2 0 0 1-1 0z"/><path d="M14 16.5l5 4.5"/></svg>退款/售后</div>
+          </div>
+        </div></div>
+        <div class="sec"><div class="card">
+          <div style="padding:14px 16px 4px;font-size:14px;font-weight:650">我的服务</div>
+          <div class="sgrid">
+            <div class="sitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.7 4.6L18 9.3l-4.3 1.7L12 15.6l-1.7-4.6L6 9.3l4.3-1.7L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg>试戴记录</div>
+            <div class="sitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.5-9.3-9A5.4 5.4 0 0 1 12 6.5 5.4 5.4 0 0 1 21.3 11C19 15.5 12 20 12 20z"/></svg>我的收藏</div>
+            <div class="sitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-10.4a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10.4" r="2.3"/></svg>地址管理</div>
+            <div class="sitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H19a2 2 0 0 1 2 2v1.2a2.3 2.3 0 0 0 0 4.6V15a2 2 0 0 1-2 2H5.5A2.5 2.5 0 0 1 3 14.5v-6z"/><path d="M13.5 9v6" stroke-dasharray="2.5 2.5"/></svg>优惠券</div>
+            <div class="sitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M14.8 9.6c-.5-.8-1.5-1.3-2.8-1.3-1.6 0-2.7.8-2.7 2 0 1.1.9 1.7 2.5 2.1 1.8.4 2.6 1 2.6 2.2 0 1.3-1.2 2.1-2.9 2.1-1.5 0-2.5-.6-3-1.5M12 6v12"/></svg>积分商城</div>
+            <div class="sitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4.5 3L12 4l4.5 6L21 7l-1.8 10H4.8L3 7z"/></svg>会员中心</div>
+            <div class="sitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M9.6 9.5a2.6 2.6 0 0 1 5 .9c0 1.7-2.4 2.1-2.4 3.6M12 17h.01"/></svg>帮助中心</div>
+            <div class="sitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.2"/><path d="M8 9h8M8 12.5h8M8 16h5"/></svg>意见反馈</div>
+          </div>
+        </div></div>
+        <div class="sec"><div class="card mlist">
+          <div class="mitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 11v5M12 8h.01"/></svg>关于我们<span class="ar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></span></div>
+          <div class="mitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11.5H8.5L4 20V5z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg>联系客服<span class="ar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></span></div>
+          <div class="mitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.6"/><path d="M12 3v3.2M12 17.8V21M3 12h3.2M17.8 12H21M5.6 5.6l2.3 2.3M16.1 16.1l2.3 2.3M18.4 5.6l-2.3 2.3M7.9 16.1l-2.3 2.3"/></svg>设置<span class="ar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></span></div>
+        </div></div>
+        <div class="logout">退出登录</div>
+      </div>
+
+      <!-- tabbar（移出滚动容器，固定在手机框底部） -->
+      <div class="tabbar" id="tabbar">
+        <div class="t" data-pg="index"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5L12 3.5l8.5 7"/><path d="M5.5 9.8V20h13V9.8"/><path d="M9.8 20v-5.6h4.4V20"/></svg>首页</div>
+        <div class="t" data-pg="products"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7.4" height="7.4" rx="1.4"/><rect x="13.1" y="3.5" width="7.4" height="7.4" rx="1.4"/><rect x="3.5" y="13.1" width="7.4" height="7.4" rx="1.4"/><rect x="13.1" y="13.1" width="7.4" height="7.4" rx="1.4"/></svg>商品</div>
+        <div class="t on" data-pg="tryon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/></svg>AI试戴</div>
+        <div class="t" data-pg="cart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9.2" cy="20" r="1.4"/><circle cx="17.6" cy="20" r="1.4"/><path d="M2.5 3.5h2.2l2.4 12.2h11.6l2.3-8.5H6"/></svg>购物车</div>
+        <div class="t" data-pg="user"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.8"/><path d="M4.5 20.2c1-3.8 4-5.8 7.5-5.8s6.5 2 7.5 5.8"/></svg>我的</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 改动说明 ================= -->
+  <div class="notes">
+    <h2>改动说明（确认后才会动源码）</h2>
+
+    <div class="ncard">
+      <h3><span class="no">铁律</span>功能设计零改动</h3>
+      <ul>
+        <li>信息架构、入口数量与位置、交互流程、数据绑定、函数名全部保持现状；本方案只做视觉层重设计。</li>
+        <li>原本想靠「删结构」解决的视觉问题，一律改用设计手段：按钮拥挤 → 统一尺寸层级与间距；卡片重复感 → 统一卡片规范 + 分区留白节奏。</li>
+      </ul>
+    </div>
+
+    <div class="ncard">
+      <h3><span class="no">全局</span>五页共用的基础升级</h3>
+      <ul>
+        <li><b>25 处 emoji → 统一线性 SVG 图标</b>（24px 网格、1.8px 描边、currentColor 继承色）。emoji 在 Android/iOS/微信版本间渲染不一致，是「廉价感」主因；合并时转为 base64 data-URI，不新增文件、不增包体。</li>
+        <li><b>设计令牌收紧</b>：底色 #f8f7f5→#f6f5f2（更暖）、主红 #c0392b→#b3322a（哑光降饱和）、新增 --ink2/--ink3 暖灰文字阶；圆角统一 10/14/16 三档；阴影统一「1px 贴地 + 8px 扩散」双层。</li>
+        <li><b>间距节奏</b>：页面左右 16px、区间 18px、卡内 14/16px，全部 2 的倍数网格。</li>
+        <li><b>内联样式清零</b>：wxml 里 <code>style="display:flex;gap:6px;background:#1a1a1a"</code> 等 hack 全部提取为 wxss 类；混用的 px 统一 rpx。</li>
+        <li><b>「播放三角形」不再用 view 拼</b>：三页重复三份的 hack 换成 SVG 图标。</li>
+      </ul>
+    </div>
+
+    <div class="ncard">
+      <h3><span class="no">首页</span>结构不动，视觉精致化</h3>
+      <ul>
+        <li><b>精品/新品/热销三个商品区原样保留</b>（不合并、不加 chip），每个区的 section 标题、副标题、「查看全部」入口、商品网格全部保持现状。三区的重复感用统一卡片规范 + 区间留白节奏来解决，而不是动结构。</li>
+        <li><b>商品卡三按钮原样保留</b>（AI 试戴 + 加入购物车 + 立即购买，位置与跳转都不变）。两排结构就是小程序现有设计（index.wxml：AI 试戴整行 + 加购/购买并排），此前误判为 bug 改成一排三钮，用户反馈「不行」已改回。<b>「解决拥挤」靠舒适化尺寸而不是动结构</b>：按钮高 29px（现设计约 28px）、字 11px、圆角 8px、排间距与钮间距均 6px，视觉分层不变（试戴深色实心 / 加购白底描边 / 购买红色实心）。原设计第二排在 ~65px 宽的小钮里塞 28rpx 图标 + 24rpx 五个字，实际渲染必然溢出——这才是原本「拥挤」的根源；因此<b>首页与商品页（都是两列小卡）第二排只放文字</b>（加入购物车 / 立即购买，11px 恰好舒展），第一排整行宽继续带 13px 线性图标。配套减负：颜色色块并入「材质 · 框型」行、网格 gap 10→8、卡内 padding 微收，把宽度让给按钮区。<b>已用无头 Chromium 2x 截图逐页验证</b>：三钮两排渲染正常、文字不换行不裁切；期间还发现并修复了一个隐藏 bug——CSS 里误写小程序标签选择器 <code>.acts3>view</code>，而预览 HTML 用的是 <code>&lt;div&gt;</code>，导致按钮高度/圆角/flex/svg 尺寸规则全部失效（此前几版按钮一直是「裸奔」渲染，这是用户反馈「按钮不行」的直接原因）。</li></li>
+        <li><b>首页 stats-bar（12,000+ 已服务顾客 / 98% 满意度 / 48h 极速发货）按 PC 站同款保留</b>：用户明确这组数字后面需要，与 PC 站 hero-stats、小程序现有 index.wxml 完全一致地硬编码展示，不做接口驱动、不做隐藏。视觉复用统计卡令牌（白卡 + 三栏等宽）。此前一度按「数据真实性」思路改为接口驱动，用户否决，已恢复保留。</li>
+        <li>知遇 banner 去掉两团 glow 光斑，改纯深色卡 + 细徽标；AI 推广条、服务特点、顾客说全部换线性图标；公告条改深色细条。标题里的 🔥✨👍 装饰 emoji 直接去掉，文字保留。</li>
+      </ul>
+    </div>
+
+    <div class="ncard">
+      <h3><span class="no">商品</span>筛选条视觉收敛，结构不动</h3>
+      <ul>
+        <li>搜索栏、分类 chip 横滑、segmented（全部/精品/新品/热销）、「共 128 款」结果行——层级与内容全部保留，只统一间距与视觉重量（原来四层各自为政，现在是一套节奏）。</li>
+        <li>tab 上的 🔥✨👍 与空状态 🔍 全部换线性图标；商品卡与首页同一套规范（三按钮视觉分层）。</li>
+      </ul>
+    </div>
+
+    <div class="ncard">
+      <h3><span class="no">试戴</span>步骤器与参数卡</h3>
+      <ul>
+        <li>罗马数字 I./II./III. 步骤器（网页版遗留）→ 同功能的三段细进度条；参数卡不再 overlap 压在上传区上（hack 布局）。<b>按 10-21 晚间指示：「上传一张正面照片」上传区整块取消</b>——用户直接点「拍照试戴」唤起相机，页面顺序为：标题 → 步骤条 → 参数卡 → 拍照钮 → 提示 → tips。删除后首屏 644px 内完整装下「拍照试戴」按钮与下方介绍，无需滚动即见全貌（已正常视口截图验证）。<b>流程步骤、参数项、按钮行为其余全部不变</b>。</li>
+        <li>拍照按钮、试戴这款按钮的 view 拼三角形换 SVG；性别选项<b>无默认选中</b>（与原代码一致：性别必须用户自己选择，选完参数才能试戴）。</li>
+        <li><b>按 10-21 指示调整</b>：双环 loading 动画与 PC 端完全一致（你之前明确要求）；<b>「充值/剩余次数」整条取消</b>（C 端试戴不做充值，连次数信息条也去掉，页面只留上传 → 参数 → 拍照主流程）；<b>「试戴舞台」整块取消</b>（用户明确不要，页面到拍照提示为止）；拍照钮默认禁用态（灰底），三组参数全部选完才亮起——原代码 <code>startTryonWithParams</code> 本就有「请选择性别」toast 拦截，预览把这层门控前置到视觉：没选参数时按钮是灰的、下方有「请先选择性别与试戴参数」提示。预览文件里可以直接点参数体验联动效果。</li>
+      </ul>
+    </div>
+
+    <div class="ncard">
+      <h3><span class="no">购物车</span>图标与控件精致化</h3>
+      <ul>
+        <li>🗑 删除、✓ 勾选、🛒 空车全部换线性图标；数量步进器改描边步进器；空状态按钮改深色胶囊。</li>
+        <li>结构、数据绑定、交互函数（toggleSelect/decr/incr/removeItem/checkout）零改动。</li>
+      </ul>
+    </div>
+
+    <div class="ncard">
+      <h3><span class="no">我的</span>图标统一，字段不动</h3>
+      <ul>
+        <li><b>14 处 emoji 全换线性图标</b>（订单 6 态 + 服务 7 项 + 菜单 3 项 + 头像兜底）。</li>
+        <li><b>「黄金会员」写死改读 memberLevel 接口</b>（数据真实性修复，非功能变化）；接口没值时不显示占位。</li>
+        <li><b>统计卡恢复四项</b>（订单/试戴/优惠券/积分，与现设计一致，不动字段）；积分同时在钱包与统计卡出现是现设计，保持。</li>
+        <li><b>保留不动</b>：会员码纯白二维码图形入口（10-20 四轮迭代你已认可的形态）、钱包三资产布局。</li>
+      </ul>
+    </div>
+
+    <div class="ncard">
+      <h3>确认后我会怎么落地</h3>
+      <ul>
+        <li>按页合并（一次一页，每页合并后你在开发者工具编译验证），不动任何 <code>bindtap/catchtap</code> 函数名与 data 字段。</li>
+        <li>每页合并完 git 提交（限定 <code>lenscabin-miniapp/</code> 路径），不编译不部署，上传提审由你决定。</li>
+        <li>抖音端 douyin-miniapp 本次不动，需要时同套规范同步。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+var btns=document.querySelectorAll('.tabs button'),pgs=document.querySelectorAll('.pg'),tbs=document.querySelectorAll('#tabbar .t'),screen=document.getElementById('screen');
+function show(p){
+  [].forEach.call(btns,function(b){b.classList.toggle('on',b.dataset.pg===p)});
+  [].forEach.call(pgs,function(g){g.classList.toggle('on',g.id==='pg-'+p)});
+  [].forEach.call(tbs,function(t){t.classList.toggle('on',t.dataset.pg===p)});
+  screen.scrollTop=0;
+}
+[].forEach.call(btns,function(b){b.onclick=function(){show(b.dataset.pg)}});
+[].forEach.call(tbs,function(t){t.onclick=function(){show(t.dataset.pg)}});
+/* 试戴参数门控：三组参数都有选中，拍照钮才激活（原代码 startTryonWithParams 本就有「请选择性别」toast 拦截，这里把门控前置到视觉层，预览里可直接点参数体验） */
+var tg=document.querySelectorAll('#pg-tryon .pgroup'),cap=document.querySelector('#pg-tryon .capture'),hint=document.querySelector('#pg-tryon .phint');
+function gate(){
+  var ok=true;
+  [].forEach.call(tg,function(g){if(!g.querySelector('.opt.on'))ok=false});
+  cap.classList.toggle('dis',!ok);
+  hint.style.display=ok?'none':'block';
+}
+[].forEach.call(tg,function(g){
+  [].forEach.call(g.querySelectorAll('.opt'),function(o){o.onclick=function(){
+    [].forEach.call(g.querySelectorAll('.opt'),function(x){x.classList.remove('on')});
+    o.classList.add('on');gate();
+  }});
+});
+gate();
+/* ── 摄像头预览态：还原原功能 startTryonWithParams→showCamera→startCountdown(5s)→takePhoto ── */
+var cam=document.getElementById('cam'),cdBox=document.getElementById('cdBox'),cdNum=document.getElementById('cdNum'),
+    flash=document.getElementById('flash'),camDone=document.getElementById('camDone'),
+    shutter=document.getElementById('shutter'),shutterLab=document.getElementById('shutterLab'),
+    capBtn=document.querySelector('#pg-tryon .capture'),hint=document.querySelector('#pg-tryon .phint'),
+    steps=document.querySelectorAll('#pg-tryon .steps .lb'),bars=document.querySelectorAll('#pg-tryon .steps .bar'),
+    cdTimer=null;
+function openCam(){
+  cam.classList.add('on');
+  cdBox.classList.remove('on');camDone.classList.remove('on');flash.classList.remove('go');
+  shutter.classList.remove('dis');shutterLab.textContent='开始拍照';
+}
+function closeCam(){cam.classList.remove('on');if(cdTimer){clearInterval(cdTimer);cdTimer=null;}}
+document.getElementById('camClose').onclick=closeCam;
+document.getElementById('camAlbum').onclick=function(){shootDone();};
+document.getElementById('camRetake').onclick=function(){openCam();};
+shutter.onclick=function(){
+  if(shutter.classList.contains('dis'))return;
+  shutter.classList.add('dis');shutterLab.textContent='倒计时中...';
+  var n=5;cdNum.textContent=n;cdBox.classList.add('on');
+  cdTimer=setInterval(function(){
+    n--;
+    if(n<=0){
+      clearInterval(cdTimer);cdTimer=null;
+      cdBox.classList.remove('on');
+      flash.classList.add('go');           // 快门白闪 = takePhoto 完成
+      setTimeout(shootDone,450);
+    }else{cdNum.textContent=n;}
+  },1000);
+};
+function shootDone(){
+  if(cdTimer){clearInterval(cdTimer);cdTimer=null;}
+  camDone.classList.add('on');
+  setTimeout(function(){
+    closeCam();camDone.classList.remove('on');
+    /* 主界面步进到「AI 识别脸型」（processPhoto → currentStep=2 → analyzeFace） */
+    bars[0].classList.add('on');steps[1].classList.add('on');
+    capBtn.classList.remove('dis');capBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.4-2h5l1.4 2h1.5A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-8z"/><circle cx="12" cy="12.5" r="3.4"/></svg>重新拍照';
+    hint.style.display='none';
+  },1800);
+}
+/* 拍照试戴钮：参数选完才可点（gate 通过），点击打开摄像头预览 */
+capBtn.onclick=function(){if(!capBtn.classList.contains('dis'))openCam();};
+openCam();camDone.classList.add('on');
+</script>
+</body>
+</html>

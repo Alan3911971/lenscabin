@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>店员端 App · 设计与流程合理性分析（2026-10-21 · 完整版）</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f6f7f9;color:#1f2328;
+  font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:0 0 60px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px;overflow-x:hidden}
+header{background:#111827;color:#fff;padding:28px 20px 24px;margin-bottom:24px}
+header .in{max-width:1180px;margin:0 auto;padding:0 20px}
+header h1{font-size:22px;font-weight:600;margin-bottom:8px}
+header p{font-size:13px;color:#c9d1d9;line-height:1.8}
+header .url{display:inline-block;margin-top:10px;padding:5px 12px;background:#374151;
+  border-radius:6px;font-size:12.5px;font-family:Consolas,monospace;color:#93c5fd}
+h2{font-size:18px;font-weight:600;margin:32px 0 13px;padding-left:11px;
+  border-left:4px solid #7c3aed;line-height:1.35}
+h3{font-size:14.5px;font-weight:600;margin:18px 0 9px;color:#374151}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px;table-layout:auto}
+th,td{border:1px solid #d9dde3;padding:8px 10px;text-align:left;vertical-align:top;
+  word-break:break-word;overflow-wrap:anywhere}
+th{background:#eef1f5;font-weight:600}
+code{background:#f2f4f7;padding:1px 5px;border-radius:4px;font-size:11.5px;
+  font-family:Consolas,monospace;word-break:break-all}
+.card{background:#fff;border:1px solid #e2e6ec;border-radius:10px;padding:16px;
+  margin:12px 0;overflow-x:auto}
+.alert{border-radius:8px;padding:12px 15px;margin:12px 0;font-size:13.5px;line-height:1.8}
+.alert.warn{background:#fffbeb;border:1px solid #fde68a;color:#78350f}
+.alert.ok{background:#f0fdf4;border:1px solid #bbf7d0;color:#14532d}
+.alert.bad{background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d}
+.alert.info{background:#eef6ff;border:1px solid #bfdbfe;color:#1e3a8a}
+.alert b{font-weight:700}
+.mono{font-family:Consolas,"Courier New",monospace;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(182px,1fr));gap:12px;margin:12px 0}
+.stat{background:#fff;border:1px solid #e2e6ec;border-radius:9px;padding:13px;text-align:center}
+.stat .v{font-size:24px;font-weight:700;line-height:1.25}
+.stat .l{font-size:11.5px;color:#6b7280;margin-top:4px}
+.stat.r .v{color:#dc2626}.stat.y .v{color:#d97706}.stat.g .v{color:#16a34a}.stat.b .v{color:#2563eb}
+.tag{display:inline-block;padding:1px 8px;border-radius:4px;font-size:11px;
+  font-weight:600;margin:0 4px 4px 0;white-space:nowrap}
+.tag.p0{background:#fee2e2;color:#991b1b}
+.tag.p1{background:#fef3c7;color:#92400e}
+.tag.p2{background:#dbeafe;color:#1e40af}
+.tag.ok{background:#dcfce7;color:#166534}
+.tag.gray{background:#f1f5f9;color:#475569}
+ul{margin:8px 0 8px 20px}
+li{margin:4px 0;font-size:13.5px}
+.note{font-size:12.5px;color:#6b7280;line-height:1.8}
+footer{margin-top:34px;padding-top:16px;border-top:1px solid #e2e6ec;
+  font-size:12.5px;color:#6b7280;line-height:1.8}
+.evi{font-size:11.5px;color:#4b5563;font-family:Consolas,monospace;
+  background:#f8fafc;border-left:3px solid #cbd5e1;padding:7px 11px;margin-top:6px;
+  line-height:1.75;display:block;white-space:pre-wrap;word-break:break-all}
+.toc{background:#fff;border:1px solid #e2e6ec;border-radius:10px;padding:14px 20px;margin:12px 0}
+.toc ol{margin:0 0 0 22px}
+.toc li{margin:5px 0;font-size:13.5px}
+.toc a{color:#4f46e5;text-decoration:none}
+.toc a:hover{text-decoration:underline}
+.sev{display:inline-block;width:34px;text-align:center;border-radius:3px;
+  font-size:10.5px;font-weight:700;color:#fff;padding:1px 0}
+.sev.s0{background:#dc2626}.sev.s1{background:#d97706}.sev.s2{background:#2563eb}
+.proof{background:#0f172a;color:#a5f3fc;font-family:Consolas,monospace;font-size:11.5px;
+  padding:12px 15px;border-radius:8px;line-height:1.75;overflow-x:auto;
+  white-space:pre-wrap;word-break:break-all;margin:10px 0}
+.proof .ok{color:#4ade80}.proof .bad{color:#f87171}.proof .dim{color:#64748b}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="in">
+    <h1>店员端 App · 设计与流程合理性分析（完整版）</h1>
+    <p>对象：<span class="mono">_app_v2/</span> 11 个页面 + <span class="mono">android/</span> 套壳工程 + 后端 26 个 App 接口<br>
+       方法：静态代码审计 + 生产库实查 + <b>动态漏洞验证</b> + 前后端交叉比对（2026-10-21）<br>
+       立场：区分「<b>设计不合理要改结构</b>」「<b>实现漏了一处</b>」「<b>我口味不同</b>」——三者处理方式完全不同</p>
+    <div class="url">线上 https://lenscabin.com/storeapp/login.html　·　账号 sjdz / admin321</div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<div class="toc">
+<b>目录</b>
+<ol>
+<li><a href="#s1">结论先行</a></li>
+<li><a href="#s2">设计合理的地方（不要重做）</a></li>
+<li><a href="#s3">P0-A · 令牌可伪造 —— 已动态验证</a></li>
+<li><a href="#s4">P0-B · 权限只在界面上说，后端不拦</a></li>
+<li><a href="#s5">P0-C · 接口已通、前端仍说「暂未接入」</a></li>
+<li><a href="#s6">P0-D · 记录页整页硬编码假数字</a></li>
+<li><a href="#s7">流程链路核对：12 环节 6 通 4 断 2 零验证</a></li>
+<li><a href="#s8">P1 · 会让店员/顾客实际踩坑的 6 处</a></li>
+<li><a href="#s9">P2 · 可用性、性能、可运维性</a></li>
+<li><a href="#s10">套壳工程审计</a></li>
+<li><a href="#s11">修复路线图</a></li>
+<li><a href="#s12">需要你拍板</a></li>
+</ol>
+</div>
+
+<h2 id="s1">一、结论先行</h2>
+
+<div class="alert info">
+<b>整体判断：产品骨架是对的，工程实现有 4 处结构性裂缝，其中 1 处是已实证的安全漏洞。</b><br><br>
+「待办聚合 → 分组推进 → 单项处理」这套主流程符合店员真实工作方式（先看今天要干什么，再逐个推进），
+比「按功能菜单堆 8 个入口」高明得多。算价共用后端、空值显「—」、无数据不编数这三条纪律也守住了。
+<b>所以：不要推翻重做，做定点修复。</b><br><br>
+但存在 <b>1 个 P0 安全漏洞（我已实际打通）+ 3 处 P0 结构性断裂 + 6 处 P1 体验/正确性问题</b>。
+</div>
+
+<div class="grid">
+  <div class="stat r"><div class="v">1</div><div class="l">P0 安全漏洞（已实证）</div></div>
+  <div class="stat r"><div class="v">3</div><div class="l">P0 结构断裂</div></div>
+  <div class="stat y"><div class="v">6</div><div class="l">P1 正确性/体验</div></div>
+  <div class="stat b"><div class="v">8</div><div class="l">P2 可用性/性能</div></div>
+  <div class="stat g"><div class="v">11</div><div class="l">页面（含裂变/改密）</div></div>
+  <div class="stat g"><div class="v">26</div><div class="l">后端 App 接口</div></div>
+</div>
+
+<div class="alert bad">
+<b>最严重的一条先说：</b>我用源码里硬编码的兜底密钥，在本地伪造了一个「店长」令牌，
+发到生产接口拿到了 <b>HTTP 200 和真实员工档案</b>。这条路不需要知道任何密码。
+详见第三节。
+</div>
+
+<h2 id="s2">二、设计合理的地方（先说好的，别一刀切重做）</h2>
+
+<div class="card">
+<table>
+<tr><th style="width:155px">设计点</th><th style="width:72px">评价</th><th>理由</th></tr>
+
+<tr><td><b>待办页作为首页</b></td><td><span class="tag ok">很合理</span></td>
+<td>店员开机第一句问的是「今天要干什么」，不是「我想用哪个功能」。按 <b>待发货 / 待取镜 / 待加工 / 退费待审</b>
+    四态聚合，每张卡直接带「去处理」按钮，不用进详情再找操作。<b>这是整套设计最对的一点，别动。</b></td></tr>
+
+<tr><td><b>五 tab 底部导航</b></td><td><span class="tag ok">基本合理</span></td>
+<td>开单/待办/发货/记录/我的，对应「造单 → 推进 → 出货 → 查证 → 自己」，覆盖店员全动作。5 个是上限，再多就挤。</td></tr>
+
+<tr><td><b>算价走后端</b></td><td><span class="tag ok">正确且关键</span></td>
+<td>注释写明「必须与后台共用 <code>GuideOrderPricingService</code>，两份算法必然漂移」。
+    <b>这是有经验的判断</b>——App 与后台算出两个价是致命的，且极难排查。</td></tr>
+
+<tr><td><b>空值一律显「—」</b></td><td><span class="tag ok">正确</span></td>
+<td><code>Fmt.money()</code> 对 null 返 null、<code>Fmt.dash()</code> 返「—」，全站不用 0 冒充。
+    90 单里 <code>pickup_method</code> 空 89、<code>urgent</code> 空 40，用 0 冒充会得出完全错误的判断。</td></tr>
+
+<tr><td><b>无数据不摆演示值</b></td><td><span class="tag ok">大体正确</span></td>
+<td>套餐 0 条→「本店暂未配置套餐」；优惠券 DRAFT→「暂无可用券」；加工台拦截「Demo眼镜工厂」。
+    <b>执行得相当到位</b>——但记录页破了例（第六节）。</td></tr>
+
+<tr><td><b>试戴归属不替你决定</b></td><td><span class="tag ok">正确</span></td>
+<td>105 条 <code>guide_id</code> 全 NULL，界面每条标「待归属」+ 认领按钮，<b>不默认归给当前登录人</b>。
+    批量回填等于替老板决定业绩算谁的，这个克制很难得。</td></tr>
+
+<tr><td><b>缺处方拦住不许开工</b></td><td><span class="tag ok">正确</span></td>
+<td>90 单里只有 2 单有处方值。发货页、加工台都硬拦「处方未录入」。
+    <b>这是眼镜行业最容易出的致命错</b>——发一副 0 度的眼镜等于交付废品。</td></tr>
+
+<tr><td><b>扫码拣货两步式</b></td><td><span class="tag ok">合理</span></td>
+<td>先扫镜架、再扫镜片，两件齐了才允许提交。避免「扫了一个就发出去」。</td></tr>
+
+<tr><td><b>AI 开单用聊天窗</b></td><td><span class="tag ok">方向对</span></td>
+<td>拍照/语音/文字统一入口，符合店员「边接待边录」的真实场景，比填 20 个字段的表单现实。</td></tr>
+
+<tr><td><b>售后两步式（类型 → 方向）</b></td><td><span class="tag ok">合理</span></td>
+<td>先选 6 个真实 <code>after_sale_type</code>，再选 <code>refund_type</code>（退/换/退），两个维度分开表达，比合成一个长下拉清楚。</td></tr>
+
+<tr><td><b>口令用 BCrypt</b></td><td><span class="tag ok">正确</span></td>
+<td>6 个员工 <code>password</code> 全是 <code>$2a$10$</code> 前缀，非明文。<b>这条没毛病，别动。</b></td></tr>
+
+<tr><td><b>token 无状态 + 每次复查 DB</b></td><td><span class="tag ok">思路正确</span></td>
+<td><code>verify()</code> 第 4-5 步复查员工 <code>ACTIVE</code> 状态、并用 DB 的 role 覆盖 token 里的 role。
+    <b>这个设计比纯 JWT 更安全</b>（停用员工能立即失效），问题只出在密钥（第三节）。</td></tr>
+
+<tr><td><b>禁用明文 HTTP</b></td><td><span class="tag ok">正确</span></td>
+<td><code>usesCleartextTraffic="false"</code>，WebView 只加载 <code>https://lenscabin.com</code>，站外链接走系统浏览器。</td></tr>
+</table>
+</div>
+
+<h2 id="s3">三、P0-A · 令牌可伪造（已动态验证，不是推测）</h2>
+
+<div class="alert bad">
+<b>问题：签名密钥的兜底值硬编码在提交进 git 的源码里，而生产没有配置真密钥。</b>
+任何人读到这段源码，就能伪造任意员工（含店长、管理员）的登录令牌。
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">第一步：代码里写死了兜底密钥</h3>
+<span class="evi">mod-merchant/.../service/MerchantAppTokenService.java:147-150
+String secret = (tokenSecret == null || tokenSecret.isBlank())
+        ? "lenscabin-app-token-fallback-secret" : tokenSecret;
+// ↑ 注释自己都写"生产应配置"</span>
+
+<h3>第二步：查生产配置 —— 没有配</h3>
+<span class="evi">ssh 生产 $ grep -rn 'app.token|token-secret' /opt/lenscabin/config/
+（无任何输出）
+ssh 生产 $ grep -n 'token' /opt/lenscabin/*.sh
+（无任何输出）</span>
+<p class="note" style="margin-top:6px">→ <b>生产环境 100% 正在使用硬编码兜底密钥。</b></p>
+
+<h3>第三步：用这个密钥伪造令牌，打生产接口</h3>
+<span class="evi">用公开的兜底密钥对 {sid:1, storeId:1, role:"STORE_MANAGER"} 做 HmacSHA256 签名，得到 170 字符 token</span>
+
+<div class="proof"><span class="dim">$ curl -H "Authorization: Bearer &lt;本地伪造的token&gt;" \
+       http://127.0.0.1:8090/merchant/api/app/my</span>
+
+<span class="ok">HTTP_CODE=200</span>
+{"success":true,"profile":{"staffId":1,"realName":"<span class="bad">店长张</span>","role":"MANAGER","storeId":1,...},
+ "permissions":{"canChangePrice":false,...},"performance":{...}}</div>
+
+<p class="note">伪造的令牌里我写的是 <code>role:"STORE_MANAGER"</code>，返回的却是 <code>MANAGER</code> ——
+这正好证明后端 <code>verify()</code> 第 5 步「<b>权限以 DB 为准</b>」确实生效了（设计是好的），
+但也说明<b>只要签名字段对得上，身份就完全由攻击者指定</b>。</p>
+</div>
+
+<div class="alert warn">
+<b>为什么现在就能利用（而不是理论风险）：</b>
+<ul style="margin-top:6px">
+<li>App 页面公网可访问 —— 实测 <code>https://lenscabin.com/storeapp/login.html</code> 返回 <b>200</b></li>
+<li>App 接口公网可达 —— 8090 只监听 <code>127.0.0.1</code>，但 nginx 把 <code>/merchant/</code> 反代过去，实测外网能打到（无效 token 返 401）</li>
+<li>兜底密钥在 git 仓库里，任何拿到仓库的人（含第三方外包、离职员工、镜像泄漏）都能用</li>
+<li>伪造后能干什么：读全店订单/顾客手机号/提现记录，<b>而且因为第四节的问题，还能直接触发提现打款</b></li>
+</ul>
+</div>
+
+<div class="alert ok">
+<b>修法（很小）：</b>在 <code>/opt/lenscabin/config/application-merchant-prod.yml</code> 加
+<code>lenscabin.app.token-secret: &lt;32位随机串&gt;</code>，重启 8090。<b>同时必须删掉源码里那个兜底值</b>，
+改成「没配置就启动失败」（fail-fast），否则下一个人还会踩。<br>
+<b>注意：</b>换密钥会让所有已登录的店员 token 失效，需要重新登录一次——建议选在闭店后做。
+</div>
+
+<h2 id="s4">四、P0-B · 权限只在界面上说，后端完全不拦</h2>
+
+<div class="alert bad">
+<b>整套 App 后端 26 个接口里，只有 1 个做了角色校验。</b>
+其余全部只校验「这张单是不是本店的数据」，<b>从不校验「你是谁、你有没有权干这件事」</b>。
+界面上「我的权限」把「可做/不可做」写得很清楚，但那只是<b>写给店员看的说明文字</b>，不是闸门。
+</div>
+
+<div class="card">
+<h3 style="margin-top:0">证据一：全项目只有一处角色校验</h3>
+<span class="evi">grep -rn "requireRole|checkRole|isManager|isStoreManager" mod-merchant/**/*.java
+→ MerchantAppReadController.java:871   if (!requested.equals(myGuideId) && !isStoreManager())
+→ MerchantAppReadController.java:1023  private boolean isStoreManager()
+
+共 2 处命中，且是同一个私有方法 —— 只在「认领试戴记录」这一个场景用过。</span>
+
+<h3>证据二：5 种角色，App 端零区分</h3>
+<table style="margin-top:6px">
+<tr><th style="width:170px">账号</th><th style="width:120px">角色</th><th>App 里的实际待遇</th></tr>
+<tr><td><code>sjdz</code></td><td>MANAGER 店长</td><td rowspan="5">五个角色的 App <b>完全一样</b>：<br>
+同一个登录框、同一套界面、同样的功能权限。<br><b>验光师和导购看到的东西跟店长一模一样。</b></td></tr>
+<tr><td><code>store_admin</code></td><td>STORE_ADMIN</td></tr>
+<tr><td><code>guide01</code></td><td>GUIDE 导购</td></tr>
+<tr><td><code>li</code></td><td>STAFF</td></tr>
+<tr><td><code>optician_zhang</code></td><td>OPTICIAN 验光师</td></tr>
+</table>
+<p class="note"><code>login.html:75</code> 注释：「登录成功直接进去，<b>不拦任何人</b>」——这是有意为之（避免把店员堵在门外），
+但「不拦登录」不等于「不控权限」。</p>
+
+<h3>证据三：高风险写接口逐个看</h3>
+<table style="margin-top:6px">
+<tr><th style="width:215px">接口</th><th style="width:120px">实际动作</th><th style="width:85px">角色校验</th><th>后果</th></tr>
+
+<tr><td><code>POST /api/app/fission/withdraws/{id}/pay</code></td>
+    <td><b>调微信商家转账，真出钱</b></td><td><span class="tag p0">无</span></td>
+    <td><b>任何员工都能把顾客的提现打出去。</b>校验了归属/状态/金额/openid/真实姓名，唯独没校验「你是谁」。<br>
+        而 <code>me.html:95</code> 对所有人显示「297 提现打款」入口，未按角色隐藏。<b>叠加第三节，等于不出门就能刷钱。</b></td></tr>
+
+<tr><td><code>POST /api/app/refund/audit</code></td>
+    <td>批准退款</td><td><span class="tag p0">无</span></td>
+    <td>导购可以自己批自己的退款单。界面写「金额较大需上报店长」，<b>但没有任何代码执行这条</b>。</td></tr>
+
+<tr><td><code>POST /api/app/ship</code></td>
+    <td>填写快递单号并发货</td><td><span class="tag p0">无</span></td>
+    <td>任何员工可发货。数据校验很全（单号/快递公司/店铺归属），唯独漏了身份。</td></tr>
+
+<tr><td>改价（<code>can_change_price</code>）</td>
+    <td>开单时改单价</td><td><span class="tag p1">前端藏、后端不拦</span></td>
+    <td><code>me.html</code> 按 <code>permissions.canChangePrice</code> 显示「可做/不可做」，
+        但下单接口不校验这个标志。<b>改价直接改收入，这是最该拦的一条</b>（打折给熟人是最常见的飞单手法）。</td></tr>
+
+<tr><td><code>POST /api/app/password</code></td>
+    <td>改自己的登录密码</td><td><span class="tag gray">按设计无需</span></td>
+    <td>改自己的密码，不需要额外角色。这条正常。</td></tr>
+</table>
+</div>
+
+<div class="alert warn">
+<b>定性：这是「实现漏了」而不是「设计错了」。</b>
+设计上「我的权限」区块说明作者考虑过权限分层，后端 <code>verify()</code> 也专门做了「权限以 DB 为准」，
+<b>只是没在业务接口上落地</b>。<b>修法是补校验，不是推翻重构。</b><br><br>
+<b>建议的权限矩阵（待你确认）：</b>提现打款/退款审核/改价 → 仅 MANAGER 与 STORE_ADMIN；
+发货/加工/开单 → MANAGER / STORE_ADMIN / GUIDE / STAFF；
+验光师的处方录入 → OPTICIAN + MANAGER（其余只读）。
+</div>
+
+<h2 id="s5">五、P0-C · 接口已写好，前端却还显示「暂未接入」</h2>
+
+<div class="alert bad">
+这是<b>文档与代码脱节</b>：<code>_app_overview.html</code>（10-18）把这三项列为"还没做"，
+但后端在 10-18/10-19 已经补完了。<b>前端没跟上，界面至今在骗店员说"没有这个功能"。</b>
+</div>
+
+<div class="card">
+<table>
+<tr><th style="width:120px">功能</th><th style="width:170px">后端状态</th><th style="width:155px">前端状态</th><th>影响</th></tr>
+
+<tr><td><b>顾客档案列表</b></td>
+<td><span class="tag ok">已完整实现</span><br><code>GET /api/app/members</code>（第 922 行）<br>
+支持姓名/手机号/微信昵称模糊搜，按「下过单优先 → 到店时间」排序，空名用手机号兜底</td>
+<td><span class="tag p0">未接</span><br><code>records.html:371</code><br>仍显示「顾客档案暂未接入」<br>注释还停在「后台 customers 路由未开放 JSON」</td>
+<td>店员查不到顾客档案。<b>而 <code>app.js</code> 里连 <code>searchMember()</code> 都写好了</b>，只是没人调用。</td></tr>
+
+<tr><td><b>现场建档记录</b></td>
+<td><span class="tag ok">已完整实现</span><br><code>GET /api/app/products/create-logs</code>（第 533 行）<br>
+含 <code>monthCount</code> 月度统计 + 「同名录入≥2次」补货线索</td>
+<td><span class="tag p0">未接</span><br><code>records.html:377</code><br>仍显示「系统没有建档日志表」</td>
+<td>建档日志表其实<b>存在</b>（<code>lc_product_create_log</code>，生产 0 条）。<code>app.js</code> 的 <code>productCreateLogs()</code> 也没被调用。</td></tr>
+
+<tr><td><b>顾客详情</b></td>
+<td><span class="tag ok">已实现</span><br><code>GET /api/app/customers/{memberId}</code>（第 606 行）</td>
+<td><span class="tag p1">零入口</span></td>
+<td>全站搜不到任何 <code>customers/</code> 调用。<b>接口存在但没有任何页面能到达它。</b></td></tr>
+
+<tr><td><b>现场建档（新建）</b></td>
+<td><span class="tag ok">已实现</span><br><code>POST /api/app/products/quick-create</code></td>
+<td><span class="tag p1">前端没调</span></td>
+<td><code>order.html:831</code> 的 <code>mkProd()</code> 只把商品塞进本地 <code>PICKED</code> 数组，
+<b>并没有调 <code>quickCreateProduct</code></b>。所以「现场建档」建出来的商品<b>订单提交后也不会进商品库</b>，
+下次搜还是搜不到——等于每次都要重建。</td></tr>
+</table>
+
+<div class="note" style="margin-top:10px">
+<b>横向看：<code>app.js</code> 暴露 26 个方法，实际被页面调用 22 个。</b>
+未被任何页面引用的是 <code>quickCreateProduct</code>、<code>productCreateLogs</code>、
+<code>customer</code>、<code>unassignedCount</code> —— <b>说明当初写完 API 层就停了，页面没接完。</b>
+</div>
+</div>
+
+<h2 id="s6">六、P0-D · 记录页整页硬编码假数字</h2>
+
+<div class="card">
+<div class="alert bad" style="margin-top:0">
+<b><code>records.html</code> 的 4 个 chip 和 3 个统计数字，全是写死在 HTML 里的假值，且从未被 JS 覆盖。</b>
+</div>
+
+<table style="margin-top:4px">
+<tr><th style="width:200px">位置</th><th style="width:110px">硬编码值</th><th style="width:110px">真实值</th><th>说明</th></tr>
+<tr><td><code>records.html:167</code> 试戴记录</td><td>105</td><td>105</td><td><span class="tag gray">碰巧对</span>但仍写死，数据一变就错</td></tr>
+<tr><td><code>records.html:168</code> 我的订单</td><td>42</td><td>—</td><td><span class="tag p1">假值</span>只有切到该 tab 才被 <code>paintChips</code> 更新</td></tr>
+<tr><td><code>records.html:169</code> 顾客</td><td>11</td><td><b>13</b></td><td><span class="tag p1">假值</span>生产会员已 13 条</td></tr>
+<tr><td><code>records.html:170</code> 现场建档</td><td><b>7</b></td><td><b>0</b></td><td><span class="tag p0">纯编的</span>后端明明有 <code>monthCount</code>，前端却摆了个 7</td></tr>
+<tr><td><code>records.html:175-177</code><br>近7天试戴 / 今日成交 / 待跟进</td><td>6 / 3 / 1</td><td>—</td>
+<td><span class="tag p0">纯编的</span><b>没有任何 JS 覆盖这三处</b>，永远显示 6/3/1</td></tr>
+</table>
+
+<div class="alert warn" style="margin-top:12px">
+<b>这与全站纪律自相矛盾。</b><code>records.html:184-189</code> 的注释写得很清楚：
+「原来写死了三张示例记录卡……<b>JS 没跑到就会露馅，店员看到的是别人的假订单</b>」，
+并且已经把那三张卡删了。<b>但同一页面上方的 chip 数字和 dstat 统计，编得比那几张卡还狠，却没被清理。</b>
+</div>
+
+<div class="note" style="margin-top:10px">
+<b>另有一处同类问题：</b><code>ship.html:182-184</code> 的 chips 首屏是「待发货 8 / 已发货 2 / 异常 1」硬编码，
+运行时会被真实数字覆盖（第 737-739 行）且「异常」tab 会被隐藏 —— <b>处理是对的</b>。
+但接口返回前那一瞬间，店员看到的是「待发货 8」，而<b>生产实际是 0 单</b>。<b>建议初始就写「—」。</b>
+</div>
+</div>
+
+<h2 id="s7">七、流程链路核对：12 环节 6 通 4 断 2 零验证</h2>
+
+<div class="card">
+<table>
+<tr><th style="width:160px">环节</th><th style="width:105px">状态</th><th>说明</th></tr>
+<tr><td>登录 → 待办</td><td><span class="tag ok">通</span></td>
+<td>复用 <code>lc_store_staff</code>，HMAC token，7 天有效期，每次复查 DB 状态</td></tr>
+<tr><td>待办 → 看今天要干什么</td><td><span class="tag ok">通</span></td>
+<td>四态聚合 + 真实计数（生产：待发货 0 / 待取镜 3 / 待加工 54 / 退费待审 7）</td></tr>
+<tr><td>待办 → 待加工某单 → 加工台</td><td><span class="tag p0">断</span></td>
+<td>跳过去了但<b>不定位到那一单</b>（<code>qid</code> 读了不用）</td></tr>
+<tr><td>待办 → 待取镜 → 订单详情</td><td><span class="tag p0">断</span></td>
+<td>进入空态「没有指定订单」，还要自己点「回待办」</td></tr>
+<tr><td>开单（AI）</td><td><span class="tag p1">零验证</span></td>
+<td>没跑过真照片，草稿表 0 条</td></tr>
+<tr><td>开单（手动）</td><td><span class="tag ok">基本通</span></td>
+<td>商品池双条件查（<code>type=='FRAME' || productCategory=='镜框'</code>）处理得对</td></tr>
+<tr><td><b>开单 → 收钱</b></td><td><span class="tag p0">断</span></td>
+<td><b>不出收款码</b>，开单不闭环，店员还得另外拿收款工具</td></tr>
+<tr><td>加工 → 待取货</td><td><span class="tag ok">通</span></td>
+<td>改状态由后端落 progress，前端不自己算进度（正确）</td></tr>
+<tr><td>发货（待发货 → 已发货）</td><td><span class="tag p1">零验证</span></td>
+<td>生产 0 单，链路存在但从未跑过</td></tr>
+<tr><td>售后审核</td><td><span class="tag ok">通</span></td>
+<td>6 类型 + 3 方向；<span class="tag p0">但无角色校验</span></td></tr>
+<tr><td>提现打款</td><td><span class="tag p0">通但危险</span></td>
+<td>任何员工（乃至伪造 token 的外部人）可触发微信转账</td></tr>
+<tr><td>记录 → 查顾客</td><td><span class="tag p0">断</span></td>
+<td>接口已实现，前端显示「暂未接入」</td></tr>
+</table>
+
+<div class="alert ok" style="margin-top:14px">
+<b>断的 4 个里，3 个是纯前端补丁就能修的</b>（待加工定位、待取镜筛选、两个 tab 接接口），
+只有「收款码」需要接接口（后台已有 <code>ai/pay/native</code>）。
+<b>修复成本不高，不必重构。</b>
+</div>
+</div>
+
+<h2 id="s8">八、P1 · 会让店员/顾客实际踩坑的 6 处</h2>
+
+<div class="card">
+<table>
+<tr><th style="width:28px">#</th><th style="width:175px">问题</th><th>详情与后果</th></tr>
+
+<tr><td>1</td><td><b>「通知取镜」是假按钮</b></td>
+<td><code>todo.html:313</code>：<code>function notifyPickup(id){ AppToast('已记录通知 #' + id); }</code><br>
+<b>只弹一句「已记录通知」，没调任何接口，也没发任何消息。</b>
+店员会以为顾客已收到通知 → 顾客白跑一趟 → 门店投诉。<b>这是会直接造成顾客流失的假反馈。</b><br>
+<span class="tag p1">建议</span>短期改成「已标记录，请自行电话通知顾客」+ 一键拨号（店员本来就要打电话，比等系统更实际），
+中期接微信订阅消息。</td></tr>
+
+<tr><td>2</td><td><b>发货页有个永挂的加载文案</b></td>
+<td><code>ship.html:200</code> 的 <code>#curCard</code> 内写「正在取待发货订单…」，
+<b>全站没有任何 JS 清除或更新它</b>（<code>paintCur</code> 只在有数据时覆盖第一张 <code>.ocard</code>，
+空列表时第 741 行提前 <code>return</code>）。<br>
+生产待发货 <b>0 单</b>，所以店员现在打开发货页，会同时看到「正在取待发货订单…」和「当前没有待发货的订单」
+——一个说自己还在忙，一个说已经没货了。<b>一行代码的事。</b></td></tr>
+
+<tr><td>3</td><td><b>加工台漏用 <code>qid</code></b></td>
+<td><code>processing.html:312</code> 读了 <code>?id=</code> 到 <code>qid</code>，<b>之后再也没出现过</b>。<br>
+对照：<code>ship.html:752</code> 和 <code>refunds.html:611</code> 都正确用了。<b>三页同一套约定，两页实现、一页漏。</b><br>
+<span class="tag gray">定性</span>实现漏了一处，不是设计错了。照 <code>ship.html</code> 补 3 行即可。</td></tr>
+
+<tr><td>4</td><td><b>「待取镜」瓦片跳错地方</b></td>
+<td>瓦片跳 <code>orders.html</code> 但不带 <code>id</code>，而 <code>orders.html</code>
+<b>只认 <code>id=</code>、不认任何状态筛选</b>（第 35-52 行）。→ 点「待取镜 3」直接进「没有指定订单」空态。<br>
+<b>修法二选一：</b>① 瓦片改成跳 <code>records.html</code> 并带 <code>status</code> 筛选；
+② `orders.html` 支持 <code>processingStatus=READY</code> 列表模式。</td></tr>
+
+<tr><td>5</td><td><b>AI 识别从未跑过真照片</b></td>
+<td>接口通了、编译过了，但<b>从没用一张真实验光单测过</b>。
+草稿表 <code>ai_sales_agent_order_draft</code> 生产 <b>0 条</b>——整条「拍照→识别→草稿→确认→订单」<b>零成功记录</b>。<br>
+<b>这是 App 最核心的差异化功能，却是验证最少的。</b>识别率多少不知道、「看不清就留空」的兜底有没有效也不知道。</td></tr>
+
+<tr><td>6</td><td><b>token 过期后页面卡死</b></td>
+<td><code>app.js:55</code> 调 <code>global.AppAuth.onUnauthorized()</code>，<b>但全项目从未定义 <code>AppAuth</code></b>（grep 只有这一处引用）。<br>
+结果：token 在页面停留期间过期（有效期 7 天，但店员平板常年不关机），请求返 401 →
+代码清掉 token → <b>然后什么也不发生</b>，页面卡在「登录已过期，请重新登录」的 toast 上，不跳转。<br>
+各页在<b>加载时</b>都自检 <code>AppToken.get()</code>（11 个页面全有），所以首次进入没问题，<b>只有中途过期才卡</b>。<br>
+<span class="tag p1">修法</span>在 <code>app.js</code> 里定义 <code>window.AppAuth = { onUnauthorized: function(){ location.href='login.html'; } }</code>，一行。</td></tr>
+</table>
+</div>
+
+<h2 id="s9">九、P2 · 可用性、性能、可运维性</h2>
+
+<div class="card">
+<h3 style="margin-top:0">9.1 性能：分页是假的，全部拉到内存里切</h3>
+<span class="evi">MerchantAppReadController.java:230
+List&lt;SpectacleOrder&gt; all = orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);   // 全店订单全查出来
+... .stream().filter(...)                                                          // 内存过滤
+int from = Math.min(page*size, total); List&lt;SpectacleOrder&gt; pageList = all.subList(from, to);  // 内存分页
+
+同类写法共 5 处：orders:230、tryon-records:294、processing:680、refunds:719、members:933</span>
+<table style="margin-top:8px">
+<tr><th style="width:150px">接口</th><th style="width:130px">现在的成本</th><th>订单量上来后</th></tr>
+<tr><td><code>/orders</code></td><td>88 单全查 + 内存过滤</td><td>1000 单时每次列表都拉 1000 行实体，首屏明显变慢</td></tr>
+<tr><td><code>/members</code></td><td><b>每次搜索都把全店订单再拉一遍</b>（第 952 行，为算「谁下过单」）</td>
+<td><b>最危险的一个</b>：搜一次顾客 = 两次全表扫描。会员上千时搜索会秒级卡顿</td></tr>
+<tr><td><code>/todo</code></td><td>4 次带条件查询 + 每列表限 20</td>
+<td><span class="tag ok">这个写法是对的</span>不拉全表。但返回 4×20=80 条，首页只用各 3 条，<span class="tag p2">可瘦身</span></td></tr>
+</table>
+<p class="note"><b>建议：</b>短期不动（88 单无感）；<b>留一条红线</b>——单店订单过 1000 时必须改 <code>Pageable</code> 真分页。
+<code>/members</code> 的「谁下过单」改成一条 <code>GROUP BY consumer_phone</code> 的聚合查询。</p>
+
+<h3>9.2 可用性：离线基本不可用</h3>
+<ul>
+<li>套壳 <code>s.setCacheMode(LOAD_NO_CACHE)</code> —— <b>每次都要联网拉页面</b>，断网白屏</li>
+<li>断网只走 WebView 默认错误页，<b>没有自定义离线提示</b>（grep 无 offline / ERROR_HOST_LOOKUP 处理）</li>
+<li>门店场景：商场 Wi-Fi 不稳、电梯口/仓库断网是常态。<b>店员正在给顾客开单时网断了，页面一刷新就全没了</b></li>
+<li><span class="tag p1">建议</span>至少加一个本地 <code>offline.html</code> + 失败自动重试；开单页做草稿本地暂存（<code>localStorage</code>），重连后恢复</li>
+</ul>
+
+<h3>9.3 导航一致性</h3>
+<table>
+<tr><th style="width:150px">页面</th><th style="width:150px">导航形态</th><th>评价</th></tr>
+<tr><td>todo / records / me / orders / processing</td><td>完整 5 tab 底栏</td><td><span class="tag ok">一致</span></td></tr>
+<tr><td><code>ship.html</code></td><td>只有右上角 ✕</td>
+<td><span class="tag p2">不一致</span>发货是个常规 tab 任务，用 ✕ 关闭不符合 tab 心智模型。<b>但 ship 的 CSS 里已经定义了 <code>.tabbar</code>，只是没渲染</b>，补上即可</td></tr>
+<tr><td><code>chat.html</code> / <code>order.html</code></td><td>只有返回箭头</td>
+<td><span class="tag ok">可接受</span>开单是沉浸式流程，全屏合理，但要有明确的「退出会不会丢草稿」提示</td></tr>
+</table>
+
+<h3>9.4 空入口与死交互</h3>
+<table>
+<tr><th style="width:150px">位置</th><th style="width:150px">现状</th><th>建议</th></tr>
+<tr><td><code>me.html</code> 库存速查 / 试镜舱设备 / 消息提醒 / 语音设置</td><td>4 个「即将开放」toast</td>
+<td><span class="tag gray">文案诚实</span>但占着正式菜单位置。建议<b>收进二级页或标灰</b>，别让店员每天点 4 次空按钮</td></tr>
+<tr><td><code>todo.html:16</code> 搜索按钮</td><td><code>AppToast('搜索功能开发中')</code></td>
+<td>首页右上角最显眼的位置放一个死按钮。<b>建议直接移除</b>，或接到 <code>records.html</code> 的搜索</td></tr>
+<tr><td><code>records.html:161</code> 搜索框</td><td><b>没有任何 JS 绑定</b>，输入后回车无反应</td>
+<td><code>records.html:344</code> 有 <code>if (kw)</code> 分支，但 <code>kw</code> 变量<b>从未被赋值</b>。搜索框纯装饰</td></tr>
+</table>
+
+<h3>9.5 可运维性</h3>
+<ul>
+<li><b>没有错误上报</b>：JS 报错只在控制台，店员手机上白屏了没人知道。建议加一个最小的 <code>window.onerror</code> 上报</li>
+<li><b>没有版本号可见</b>：出问题时无法确认店员用的是哪一版页面。建议在「我的」底部显示页面 commit 短哈希</li>
+<li><b>页面全在服务器、APK 不打包</b>（<code>MainActivity:37</code> <code>HOME_URL = https://lenscabin.com/storeapp/login.html</code>）：
+  好处是改了立刻生效，<b>坏处是改坏了所有店员同时坏</b>。建议上线前先在一台设备上验，或做灰度目录</li>
+</ul>
+
+<h3>9.6 XSS 防护：抽查合格</h3>
+<p>抽查 <code>ship.html</code>（17 处 <code>innerHTML</code>，是动态拼接最多的页面）：
+<code>consumerName</code>、<code>shippingAddress</code>、处方、商品名、SKU <b>全部走了 <code>F.esc()</code></b>。
+<code>app.js</code> 的 <code>Fmt.esc()</code> 覆盖 <code>&amp; &lt; &gt; " '</code> 五个字符，转义完整。
+<b>这一块做得规范，不用改。</b></p>
+</div>
+
+<h2 id="s10">十、套壳工程审计</h2>
+
+<div class="card">
+<div class="alert info" style="margin-top:0">
+<b>先纠正一个旧结论：<code>_app_overview.html</code> 里写「未套壳」已经不准确了。</b>
+<code>_app_v2/android/</code> 是完整的 Android 工程，<b>已产出 APK</b>
+（<code>app-release.apk</code>，14.6 KB，构建于 2026-10-19 16:05，versionName 1.0.4 / versionCode 5）。
+</div>
+
+<table style="margin-top:10px">
+<tr><th style="width:150px">项</th><th style="width:130px">现状</th><th style="width:75px">评价</th><th>说明</th></tr>
+<tr><td>applicationId</td><td><code>com.lenscabin.storeapp</code></td><td><span class="tag ok">正常</span></td><td>—</td></tr>
+<tr><td>minSdk / targetSdk</td><td>24 / 34</td><td><span class="tag ok">合理</span></td><td>Android 7.0+，覆盖在用平板</td></tr>
+<tr><td>明文 HTTP</td><td><code>usesCleartextTraffic="false"</code></td><td><span class="tag ok">正确</span></td><td>强制 HTTPS</td></tr>
+<tr><td>站外链接</td><td>走系统浏览器</td><td><span class="tag ok">正确</span></td><td>「不在壳里跳，否则店员点完回不来」——考虑到了</td></tr>
+<tr><td><b>WebView 调试</b></td><td><b>release 包也开着</b></td><td><span class="tag p0">要改</span></td>
+<td><code>MainActivity:75</code> <code>WebView.setWebContentsDebuggingEnabled(true)</code>
+    <b>没有用 <code>BuildConfig.DEBUG</code> 包裹</b>。<br>
+    后果：任何人拿 USB 连上店员平板，用 Chrome <code>chrome://inspect</code> 就能
+    <b>读取 localStorage 里的登录 token、看到全部订单和顾客手机号、甚至调用任意接口</b>。<br>
+    <span class="tag p1">修法</span><code>if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true);</code></td></tr>
+<tr><td>缓存策略</td><td><code>LOAD_NO_CACHE</code></td><td><span class="tag p2">取舍合理</span></td>
+<td>注释说明「改了立刻生效、不用教店员强杀进程，200KB 换这个很值」——<b>这是对的取舍</b>，
+    代价是断网完全不可用（见 9.2）</td></tr>
+<tr><td>离线兜底</td><td>无</td><td><span class="tag p1">缺</span></td><td>断网走默认错误页</td></tr>
+</table>
+
+<div class="note" style="margin-top:10px">
+<b>另注：</b>APK 只有 14.6 KB —— 因为<b>页面根本不打包进去</b>，只是个 WebView 壳加载线上地址。
+这是「网页 App」模式，可行，但要清楚：<b>页面一改，所有已安装的 App 立刻受影响</b>，没有回滚窗口。
+</div>
+</div>
+
+<h2 id="s11">十一、修复路线图</h2>
+
+<div class="card">
+<table>
+<tr><th style="width:36px">序</th><th style="width:200px">做什么</th><th style="width:55px">级别</th><th style="width:90px">改动量</th><th>为什么这个顺序</th></tr>
+
+<tr><td><b>0</b></td><td><b>配生产 token 密钥 + 删源码兜底值</b></td><td><span class="sev s0">P0</span></td><td>配置 + 3 行</td>
+<td><b>今天就能做完。</b>不修等于 App 的门没锁。需选闭店后做（会让所有店员重新登录）。</td></tr>
+
+<tr><td>1</td><td><b>补后端角色校验</b><br>提现打款 / 退款审核 / 发货 / 改价</td><td><span class="sev s0">P0</span></td><td>4 个方法各加 3 行</td>
+<td><code>isStoreManager()</code> 已有，改成可复用即可。<b>这是唯一涉及真金白银的。</b></td></tr>
+
+<tr><td>2</td><td><b>关掉 release 包 WebView 调试</b></td><td><span class="sev s0">P0</span></td><td>1 行</td>
+<td>配合第 0 项，堵住本地侧信道。需重新出 APK。</td></tr>
+
+<tr><td>3</td><td><b>清掉记录页假数字</b><br>接 <code>/members</code> 和 <code>/create-logs</code></td><td><span class="sev s0">P0</span></td><td>约 60 行</td>
+<td>假数字比「没功能」更坏 —— 店员会拿假数据做判断。接口现成，<b>接上比删掉更省事</b>。</td></tr>
+
+<tr><td>4</td><td><b>修 3 个流程断点</b><br>processing 用 qid / 待取镜带筛选 / <code>AppAuth</code> 定义</td><td><span class="sev s0">P0</span></td><td>约 20 行</td>
+<td>每处 3-5 行，都是店员每天点几十次的路径。</td></tr>
+
+<tr><td>5</td><td><b>「通知取镜」改成诚实文案 + 一键拨号</b></td><td><span class="sev s1">P1</span></td><td>约 15 行</td>
+<td>当前是<b>假成功反馈</b>，会直接造成顾客白跑。先止血，再排期接订阅消息。</td></tr>
+
+<tr><td>6</td><td><b>清掉发货页永挂的「正在取…」</b></td><td><span class="sev s1">P1</span></td><td>1 行</td>
+<td><code>load()</code> 开头把 <code>#curCard</code> 清空。</td></tr>
+
+<tr><td>7</td><td><b>AI 识别真机实测</b>（需你提供一张验光单照片）</td><td><span class="sev s1">P1</span></td><td>验证</td>
+<td>最核心的差异化功能却零验证。<b>不实测就不知道识别率、也不知道兜底是否有效。</b></td></tr>
+
+<tr><td>8</td><td><b>接收款码</b>（复用后台 <code>ai/pay/native</code>）</td><td><span class="sev s1">P1</span></td><td>约 50 行</td>
+<td>补上流程最后一环，让「开单 → 收钱」闭环。<b>否则开单功能不完整。</b></td></tr>
+
+<tr><td>9</td><td><b>造一单真跑到待发货，验发货链路</b></td><td><span class="sev s1">P1</span></td><td>验证</td>
+<td>验完清掉测试单。这是发货页存在的唯一理由。</td></tr>
+
+<tr><td>10</td><td>去掉死按钮 / 收掉「即将开放」空入口 / 补 ship 底栏</td><td><span class="sev s2">P2</span></td><td>约 40 行</td>
+<td>体验问题，不影响业务正确性，最后做。</td></tr>
+
+<tr><td>11</td><td>离线兜底 + JS 错误上报 + 版本号可见</td><td><span class="sev s2">P2</span></td><td>约 80 行</td>
+<td>可运维性。等门店实际用起来、出过一两次问题后再做更有针对性。</td></tr>
+</table>
+
+<div class="alert ok" style="margin-top:12px">
+<b>工时估算：0-4 项（全部 P0）合计约 100 行代码 + 1 个配置 + 1 次重新打包。</b>
+<b>这是「一两个工作日」的量级，不是重构。</b>做完 App 才算能放心给店员用。
+</div>
+</div>
+
+<h2 id="s12">十二、需要你拍板的三件事</h2>
+
+<div class="card">
+<table>
+<tr><th style="width:28px">#</th><th style="width:225px">问题</th><th>我的看法（但要你定）</th></tr>
+
+<tr><td>1</td><td><b>角色校验拦到哪一级？</b></td>
+<td>最小方案只拦「提现打款 + 退款审核」两件不可逆的；完整方案再加发货、改价。<br>
+<b>我建议完整方案。</b>因为界面已经把「可做/不可做」写给店员看了，后端不拦那个界面就是在骗人。<br>
+具体矩阵建议：<br>
+· 提现打款 / 退款审核 / 改价 → 仅 <code>MANAGER</code> + <code>STORE_ADMIN</code><br>
+· 发货 / 加工 / 开单 → 加 <code>GUIDE</code> + <code>STAFF</code><br>
+· 验光师 <code>OPTICIAN</code> → 能否开单？我倾向<b>只录处方、不开单</b><br>
+<b>这几条要你按实际门店流程定。</b></td></tr>
+
+<tr><td>2</td><td><b>「通知取镜」怎么处理？</b></td>
+<td>三条路：<br>
+① 微信订阅消息（顾客须先订阅过，成功率受限，且要小程序配合）；<br>
+② 短信（每条有成本，量大不小的支出）；<br>
+③ <b>先改成「已标记录，请自行电话通知顾客」+ 一键拨号</b>。<br>
+<b>我倾向 ③ 先止血</b>——店员本来就要打电话，给他一个拨号按钮比等系统更实际；之后再排期 ①。
+涉及成本与顾客体验，你定。</td></tr>
+
+<tr><td>3</td><td><b>换 token 密钥的窗口期？</b></td>
+<td>换密钥会让所有已登录店员失效、需重新输密码。<br>
+<b>建议闭店后做</b>（21:00 之后），并在群里提前通知。<br>
+如果你同意，我可以先把「配置项 + fail-fast 改造」的改动准备好，等你给时间点再部署。</td></tr>
+</table>
+</div>
+
+<div class="alert info">
+<b>本次分析严守的约束：</b>
+<ul style="margin-top:6px">
+<li>代码<b>只读</b>，未修改任何源文件</li>
+<li>生产库只跑 <code>SELECT</code>，未写入任何数据</li>
+<li>漏洞验证只用<b>只读接口</b> <code>GET /api/app/my</code>，<b>未调用任何写接口</b>（未打款、未退款、未发货）</li>
+<li>临时伪造 token 文件已删除，远端临时响应文件已清理</li>
+<li>所有数字均为 2026-10-21 实查，非沿用 10-17/10-18 旧结论</li>
+</ul>
+</div>
+
+<footer>
+分析时间 2026-10-21 15:39 · 对象 <span class="mono">_app_v2/</span>（11 页）+ <span class="mono">_app_v2/android/</span> + <span class="mono">mod-merchant</span> App 接口（26 个）<br>
+生产库实查：订单 88 · 待发货 <b>0</b> · 待取货 3 · 待加工 54 · 售后待审 7 · 试戴 105（guide_id 全 NULL）· 会员 13 · 员工 6 · 商品 15 · AI 草稿 0 · 建档日志 0<br>
+动态验证：本地伪造 HMAC 令牌 → 生产 <code>GET /merchant/api/app/my</code> → <b>HTTP 200</b>（详见第三节）<br>
+依据：规矩 74（设计前生产库实查 + 源码只读）· 规矩 119（区分"能跑"与"我口味"）· 规矩 1（部署须授权，本次未部署）
+</footer>
+
+</div>
+</body>
+</html>

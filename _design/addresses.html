@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>收货地址 - LensCabin</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&family=Noto+Sans+SC:wght@300..700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f8f7f5;--surface:#fff;--text:#1a1a1a;--text-sec:#6b6b6b;--text-ter:#9a9a9a;--accent:#1a1a1a;--border:#e5e5e5;--radius:12px;--radius-sm:8px;--font:Inter,Noto Sans SC,sans-serif}
+body{font:400 14px/1.6 var(--font);background:var(--bg);color:var(--text)}
+a{color:inherit;text-decoration:none}
+button{cursor:pointer;border:none;background:none;font-family:inherit}
+input,textarea,select{font-family:inherit;font-size:14px}
+.container{max-width:720px;margin:0 auto;padding:0 20px}
+
+.nav{position:sticky;top:0;z-index:100;background:rgba(248,247,245,.92);backdrop-filter:blur(16px);border-bottom:1px solid var(--border)}
+.nav-inner{height:64px;display:flex;align-items:center;justify-content:space-between}
+.nav-logo{font-weight:700;font-size:18px;display:flex;align-items:center;gap:8px}
+.nav-logo svg{width:24px;height:24px}
+.nav-back{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-sec)}
+.hamburger{display:none;flex-direction:column;gap:5px;padding:8px;background:none;border:none;cursor:pointer}
+.hamburger span{display:block;width:22px;height:2px;background:var(--text);border-radius:2px}
+.mobile-overlay{display:none;position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.4)}
+.mobile-overlay.open{display:block}
+.mobile-drawer{display:none;position:fixed;top:0;right:0;width:280px;height:100%;background:var(--surface);z-index:201;padding:24px;flex-direction:column}
+.mobile-drawer.open{display:flex}
+.mobile-drawer-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:32px}
+.mobile-drawer .nav-links{flex-direction:column;gap:20px}
+.mobile-drawer .nav-links a{font-size:17px}
+
+.page-head{padding:28px 0 20px;display:flex;justify-content:space-between;align-items:center}
+.page-head h1{font-size:22px;font-weight:700}
+.add-btn{padding:8px 20px;background:var(--accent);color:#fff;border-radius:11px;font-size:13px;font-weight:650}
+.add-btn:hover{background:#333}
+
+.addr-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:12px;position:relative}
+.addr-card.default{border-color:var(--accent);border-width:2px}
+.addr-card .badge{display:inline-block;font-size:10px;font-weight:600;padding:2px 8px;background:var(--accent);color:#fff;border-radius:4px;margin-left:8px}
+.addr-card .receiver{font-size:15px;font-weight:600;margin-bottom:4px}
+.addr-card .receiver span{font-weight:400;font-size:14px;color:var(--text-sec);margin-left:12px}
+.addr-card .detail{font-size:13px;color:var(--text-sec);line-height:1.6;margin-bottom:8px}
+.addr-card .actions{display:flex;gap:12px}
+.addr-card .actions button{font-size:12px;color:var(--text-sec);padding:4px 12px;border:1px solid var(--border);border-radius:7px;transition:all .15s;font-weight:650;}
+.addr-card .actions button:hover{border-color:var(--accent);color:var(--accent)}
+.addr-card .actions .del:hover{color:#e74c3c;border-color:#e74c3c}
+
+.form-overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:200;display:none;align-items:center;justify-content:center;padding:20px}
+.form-overlay.show{display:flex}
+.form-card{background:var(--surface);border-radius:var(--radius);padding:28px;max-width:520px;width:100%;max-height:90vh;overflow-y:auto}
+.form-card h3{font-size:16px;font-weight:600;margin-bottom:20px}
+.form-row{margin-bottom:14px}
+.form-row label{display:block;font-size:12px;color:var(--text-sec);margin-bottom:4px;font-weight:500}
+.form-row input,.form-row textarea{width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);outline:none;transition:border .2s}
+.form-row input:focus,.form-row textarea:focus{border-color:var(--accent)}
+.form-row textarea{resize:vertical;min-height:60px}
+.form-row-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-actions{display:flex;gap:12px;margin-top:20px}
+.form-actions .primary{flex:1;padding:12px;background:var(--accent);color:#fff;border-radius:8px;font-size:14px;font-weight:600}
+.form-actions .primary:hover{background:#333}
+.form-actions .secondary{flex:1;padding:12px;border:1.5px solid var(--border);border-radius:8px;font-size:14px}
+.form-actions .secondary:hover{border-color:var(--accent)}
+.checkbox-row{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px}
+.checkbox-row input[type=checkbox]{width:16px;height:16px}
+
+.empty-state{text-align:center;padding:80px 20px;color:var(--text-sec)}
+.empty-state .icon{font-size:48px;margin-bottom:12px;opacity:.5}
+.empty-state p{font-size:14px;margin-bottom:20px}
+
+.footer{background:var(--text);color:rgba(255,255,255,.7);padding:20px 0;margin-top:32px}
+.footer-bottom{text-align:center;font-size:12px;color:rgba(255,255,255,.4)}
+@media(max-width:768px){.hamburger{display:flex}.nav-back span{display:none}.form-row-grid{grid-template-columns:1fr}.container{padding:0 12px}.addr-card{padding:16px}.form-card{padding:20px;max-width:100%;border-radius:12px 12px 0 0}.form-overlay{align-items:flex-end}.form-overlay.show.form-overlay{padding:0}}
+</style>  <link rel="stylesheet" href="/css/mobile.css">
+</head>
+<body>
+<nav class="nav"><div class="container nav-inner">
+  <a href="/member.html" class="nav-back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>返回</a>
+  <a href="/" class="nav-logo"><svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="14" r="12" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="13" r="3.5" fill="currentColor"/><circle cx="18" cy="13" r="3.5" fill="currentColor"/><path d="M7 19s2.5 3 7 3 7-3 7-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>LensCabin</a>
+  <div></div>
+<button class="hamburger" id="menuBtn" aria-label="菜单"><span></span><span></span><span></span></button>
+</div></nav>
+<div class="mobile-overlay" id="overlay"></div>
+<div class="mobile-drawer" id="drawer"><div class="mobile-drawer-header"><span style="font-weight:700;font-size:18px">LensCabin</span><button id="closeBtn" style="font-size:24px;color:var(--text);padding:4px;background:none;border:none;cursor:pointer">✕</button></div><div class="nav-links"><a href="/">首页</a><a href="/products.html">全部商品</a><a href="/tryon.html?v=20260907">AI 试戴</a><a href="/member.html">会员中心</a><a href="/discover.html">发现</a></div></div>
+
+
+<div class="container">
+  <div class="page-head">
+    <h1>收货地址</h1>
+    <button class="add-btn" onclick="showForm()">+ 新增地址</button>
+  </div>
+  <div id="addrList">
+    <div class="empty-state"><div class="icon">📍</div><p>暂无收货地址，添加一个吧</p></div>
+  </div>
+</div>
+
+<div class="form-overlay" id="formOverlay">
+  <div class="form-card">
+    <h3 id="formTitle">新增地址</h3>
+    <div class="form-row-grid">
+      <div class="form-row"><label>收货人 *</label><input id="fReceiver" placeholder="姓名"></div>
+      <div class="form-row"><label>手机号 *</label><input id="fPhone" placeholder="手机号" type="tel"></div>
+    </div>
+    <div class="form-row"><label>收货地址 *</label><input id="fAddr" placeholder="省市区 + 街道"></div>
+    <div class="form-row"><label>详细地址</label><textarea id="fDetail" placeholder="楼号、门牌号等"></textarea></div>
+    <div class="checkbox-row"><input type="checkbox" id="fDefault"><label for="fDefault">设为默认地址</label></div>
+    <div class="form-actions">
+      <button class="primary" id="saveBtn" onclick="saveAddress()">保存</button>
+      <button class="secondary" onclick="hideForm()">取消</button>
+    </div>
+  </div>
+</div>
+
+<footer class="footer"><div class="container"><div class="footer-bottom">© 2026 LensCabin. All rights reserved.</div></div></footer>
+
+<script src="/js/cart-sync.js"></script>
+<script>
+var editingId = null;
+
+function getPhone() {
+  try {
+    var u = JSON.parse(localStorage.getItem("lenscabin_user") || "null");
+    return u ? (u.mobile || "") : "";
+  } catch(e) { return ""; }
+}
+
+async function loadAddresses() {
+  var p = getPhone();
+  if (!p) { document.getElementById("addrList").innerHTML = "<div class=\"empty-state\"><div class=\"icon\">🔒</div><p>请先登录</p><button class=\"add-btn\" onclick=\"location.href=\'/login.html\'\">去登录</button></div>"; return; }
+  try {
+    var r = await fetch("/api/v1/public/addresses?phone=" + encodeURIComponent(p));
+    var d = await r.json();
+    var items = d.data || [];
+    var html = "";
+    if (!items.length) {
+      html = "<div class=\"empty-state\"><div class=\"icon\">📍</div><p>暂无收货地址</p></div>";
+    } else {
+      items.forEach(function(a) {
+        html += "<div class=\"addr-card" + (a.is_default ? " default" : "") + "\"><div class=\"receiver\">" + a.receiver + "<span>" + a.phone + "</span>" + (a.is_default ? "<span class=\"badge\">默认</span>" : "") + "</div><div class=\"detail\">" + a.addr + (a.detail ? " " + a.detail : "") + "</div><div class=\"actions\"><button onclick=\"editAddr(" + a.id + ")\">编辑</button><button onclick=\"setDefault(" + a.id + ")\">" + (a.is_default ? "取消默认" : "设为默认") + "</button><button class=\"del\" onclick=\"deleteAddr(" + a.id + ")\">删除</button></div></div>";
+      });
+    }
+    document.getElementById("addrList").innerHTML = html;
+  } catch(e) {
+    document.getElementById("addrList").innerHTML = "<div class=\"empty-state\"><p>加载失败</p></div>";
+  }
+}
+
+function showForm(data) {
+  editingId = data ? data.id : null;
+  document.getElementById("formTitle").textContent = editingId ? "编辑地址" : "新增地址";
+  document.getElementById("fReceiver").value = data ? (data.receiver || "") : "";
+  document.getElementById("fPhone").value = data ? (data.phone || "") : "";
+  document.getElementById("fAddr").value = data ? (data.addr || "") : "";
+  document.getElementById("fDetail").value = data ? (data.detail || "") : "";
+  document.getElementById("fDefault").checked = data ? !!data.is_default : false;
+  document.getElementById("formOverlay").classList.add("show");
+}
+
+function hideForm() {
+  document.getElementById("formOverlay").classList.remove("show");
+}
+
+async function saveAddress() {
+  var p = getPhone();
+  if (!p) { alert("请先登录"); return; }
+  var receiver = document.getElementById("fReceiver").value.trim();
+  var phone = document.getElementById("fPhone").value.trim();
+  var addr = document.getElementById("fAddr").value.trim();
+  var detail = document.getElementById("fDetail").value.trim();
+  var is_default = document.getElementById("fDefault").checked;
+  if (!receiver || !phone || !addr) { alert("请填写完整信息"); return; }
+  
+  var url = "/api/v1/public/addresses";
+  var method = "POST";
+  var body = { phone: p, address: { receiver: receiver, phone: phone, addr: addr, detail: detail, is_default: is_default } };
+  
+  if (editingId) {
+    url += "/" + editingId;
+    method = "PUT";
+  }
+  
+  try {
+    var r = await fetch(url, { method: method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    var d = await r.json();
+    if (d.code === 0) {
+      hideForm();
+      
+var m=document.getElementById("menuBtn"),cb=document.getElementById("closeBtn"),d=document.getElementById("drawer"),o=document.getElementById("overlay");
+function openMenu(){d.classList.add("open");o.classList.add("open");document.body.style.overflow="hidden"}
+function closeMenu(){d.classList.remove("open");o.classList.remove("open");document.body.style.overflow=""}
+m&&m.addEventListener("click",openMenu);cb&&cb.addEventListener("click",closeMenu);o&&o.addEventListener("click",closeMenu);
+loadAddresses();
+    } else {
+      alert("保存失败: " + (d.message || ""));
+    }
+  } catch(e) {
+    alert("网络错误");
+  }
+}
+
+async function deleteAddr(id) {
+  if (!confirm("确定删除此地址？")) return;
+  var p = getPhone();
+  if (!p) return;
+  try {
+    var r = await fetch("/api/v1/public/addresses/" + id + "?phone=" + encodeURIComponent(p), { method: "DELETE" });
+    var d = await r.json();
+    if (d.code === 0) 
+var m=document.getElementById("menuBtn"),cb=document.getElementById("closeBtn"),d=document.getElementById("drawer"),o=document.getElementById("overlay");
+function openMenu(){d.classList.add("open");o.classList.add("open");document.body.style.overflow="hidden"}
+function closeMenu(){d.classList.remove("open");o.classList.remove("open");document.body.style.overflow=""}
+m&&m.addEventListener("click",openMenu);cb&&cb.addEventListener("click",closeMenu);o&&o.addEventListener("click",closeMenu);
+loadAddresses();
+  } catch(e) {}
+}
+
+async function setDefault(id) {
+  var p = getPhone();
+  if (!p) return;
+  try {
+    var r = await fetch("/api/v1/public/addresses/" + id, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: p, address: { is_default: true } }) });
+    var d = await r.json();
+    if (d.code === 0) 
+var m=document.getElementById("menuBtn"),cb=document.getElementById("closeBtn"),d=document.getElementById("drawer"),o=document.getElementById("overlay");
+function openMenu(){d.classList.add("open");o.classList.add("open");document.body.style.overflow="hidden"}
+function closeMenu(){d.classList.remove("open");o.classList.remove("open");document.body.style.overflow=""}
+m&&m.addEventListener("click",openMenu);cb&&cb.addEventListener("click",closeMenu);o&&o.addEventListener("click",closeMenu);
+loadAddresses();
+  } catch(e) {}
+}
+
+async function editAddr(id) {
+  var p = getPhone();
+  if (!p) return;
+  try {
+    var r = await fetch("/api/v1/public/addresses?phone=" + encodeURIComponent(p));
+    var d = await r.json();
+    var items = d.data || [];
+    var item = items.find(function(a) { return a.id === id; });
+    if (item) showForm(item);
+  } catch(e) {}
+}
+
+
+var m=document.getElementById("menuBtn"),cb=document.getElementById("closeBtn"),d=document.getElementById("drawer"),o=document.getElementById("overlay");
+function openMenu(){d.classList.add("open");o.classList.add("open");document.body.style.overflow="hidden"}
+function closeMenu(){d.classList.remove("open");o.classList.remove("open");document.body.style.overflow=""}
+m&&m.addEventListener("click",openMenu);cb&&cb.addEventListener("click",closeMenu);o&&o.addEventListener("click",closeMenu);
+loadAddresses();
+</script>
+<script src="/js/lenscabin-common.js"></script>
+</body>
+</html>

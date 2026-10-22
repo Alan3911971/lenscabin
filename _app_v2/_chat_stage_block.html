@@ -1,0 +1,119 @@
+      <div class="scroll stage no-draft" id="stage1">
+
+        <!-- ===== 智能体舞台头：AI 角色 + 当前状态 ===== -->
+        <div class="stage-head">
+          <div class="ai-orb" aria-hidden="true"><span>AI</span></div>
+          <div class="stage-id">
+            <div class="st-title">开单智能体</div>
+            <div class="st-sub" data-f="welcome">发验光单照片，或者直接说要配什么。</div>
+          </div>
+          <span class="st-state" id="stState">待命</span>
+        </div>
+
+        <!-- ===== 智能体四步流程 ===== -->
+        <div class="stage-steps">
+          <div class="stp" data-s="1"><b>1</b><span>识别单据</span></div>
+          <div class="stp" data-s="2"><b>2</b><span>提取处方</span></div>
+          <div class="stp" data-s="3"><b>3</b><span>匹配商品</span></div>
+          <div class="stp" data-s="4"><b>4</b><span>生成开单</span></div>
+        </div>
+
+        <!-- ===== 无草稿引导 ===== -->
+        <div class="stage-empty" id="stageEmpty">
+          <div class="se-orb">📄</div>
+          <b>还没有开单草稿</b>
+          <span>拍一张验光单照片，或直接说要配的镜架镜片，我生成一张信息卡。</span>
+        </div>
+
+        <!-- ===== 舞台结果：草稿信息卡（data-f 钩子全部保留） ===== -->
+        <div class="stage-result">
+          <div class="card">
+            <div class="card-h">📋 开单信息（请确认）<span class="no" data-f="draftNo">草稿 #—</span></div>
+
+            <div class="sec">
+              <div class="sec-t"><span class="ic">👤</span>客户</div>
+              <div class="kv"><span class="k">姓名</span><span class="v" data-f="name">—</span></div>
+              <div class="kv"><span class="k">手机</span><span class="v miss" data-f="phone">未提供</span></div>
+            </div>
+
+            <div class="sec">
+              <div class="sec-t"><span class="ic">👓</span>验光处方</div>
+              <div class="rx">
+                <div class="rx-box">
+                  <div class="t">右眼 OD</div>
+                  <div class="d" data-f="od">—</div>
+                  <div class="u">球镜 / 柱镜 / 轴位</div>
+                </div>
+                <div class="rx-box">
+                  <div class="t">左眼 OS</div>
+                  <div class="d" data-f="os">—</div>
+                  <div class="u">球镜 / 柱镜 / 轴位</div>
+                </div>
+              </div>
+              <div class="kv" style="margin-top:7px;"><span class="k">瞳距 PD</span><span class="v" data-f="pd">—</span></div>
+              <div class="kv"><span class="k">近用 ADD</span><span class="v miss" data-f="add">未提供</span></div>
+              <div class="rx-note">看不清的项就留空标「未提供」，绝不用相邻数字推算。</div>
+            </div>
+
+            <div class="sec">
+              <div class="sec-t"><span class="ic">🕶</span>商品</div>
+              <div class="kv"><span class="k">镜架</span><span class="v miss" data-f="frame">未指定</span></div>
+              <div class="kv"><span class="k">镜片</span><span class="v miss" data-f="lens">未指定</span></div>
+              <div class="kv"><span class="k">加工费</span><span class="v" data-f="procFee">—</span></div>
+            </div>
+
+            <div class="sec">
+              <div class="kv"><span class="k">实收金额</span><span class="v miss" data-f="payAmt">未确认</span></div>
+            </div>
+
+            <div class="warn">
+              <b>还缺 4 项才能开单</b>
+              手机号 · 近用 ADD · 镜架 · 镜片 · 实收金额
+            </div>
+
+            <div class="foot">
+              <div class="fb" onclick="askFix()">改一下</div>
+              <div class="fq off" onclick="confirmDraft(this)">确认开单</div>
+            </div>
+          </div>
+          <div class="txt" data-f="tail">度数我按单子原文填的，没猜。缺的补上就能开。</div>
+        </div>
+
+        <div class="bubble-time" data-f="time">今天 14:02</div>
+      </div>
+
+      <div class="input-bar">
+        <div class="plus-panel">
+          <span class="pp-close" onclick="togglePlus(this.parentNode.querySelector('.plus-btn'))">✕</span>
+          <div class="pp-grid">
+            <div class="pp-item" onclick="pickCamera(event)">
+              <div class="pp-icon">📷</div><div class="pp-label">相机</div>
+            </div>
+            <div class="pp-item" onclick="pickAlbum(event)">
+              <div class="pp-icon">🖼️</div><div class="pp-label">相册</div>
+            </div>
+          </div>
+        </div>
+        <div class="input-row">
+          <div class="mode-btn" title="点此切换语音/键盘" onclick="toggleVoice(this)">⌨️</div>
+          <div class="cmd-box"><textarea id="ta1" class="ta" rows="1"
+             placeholder="说点什么…" oninput="syncRight(this)"></textarea>
+            <div class="hold-layer" onmousedown="holdStart(this,event)"
+                 ontouchstart="holdStart(this,event)"
+                 onmousemove="holdMove(event)"
+                 ontouchmove="holdMove(event)"
+                 onmouseup="holdEnd()" ontouchend="holdEnd()"
+                 onclick="event.stopPropagation()">
+              <div class="side-hint left">⌨️ 键盘</div>
+              <div class="side-hint right">✕ 取消</div>
+              <div class="hold"><span class="mic">🎤</span><span class="tip">按住 说话</span></div>
+            </div>
+          </div>
+          <div class="plus-btn" id="right1" onclick="onRight(this)">＋</div>
+          <div class="send-btn" id="send1" onclick="onSend(this)">➤</div>
+          <div class="hold-hint" id="hh1">松开发送，上滑取消</div>
+        </div>
+        <div class="hint" data-f="hint">点输入框直接打字，或拍照识别验光单</div>
+      </div>
+    </div>
+</div>

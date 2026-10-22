@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三端数据同步实测报告 · LensCabin</title>
+<style>
+:root{
+  --bg:#ffffff;--panel:#f7f8fa;--panel2:#fbfbfd;--line:#e3e6ec;--ink:#1b1f27;--ink2:#4a5262;
+  --ink3:#8b93a3;--ok:#12805c;--okbg:#e8f7f1;--bad:#c0392b;--badbg:#fdecea;
+  --warn:#a8620a;--warnbg:#fdf3e3;--acc:#2456d6;--accbg:#eef2ff;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:44px 28px 80px}
+header{border-bottom:2px solid var(--ink);padding-bottom:18px;margin-bottom:30px}
+h1{font-size:26px;margin:0 0 8px;letter-spacing:-.4px}
+.sub{color:var(--ink3);font-size:13px}
+.sub code{background:var(--panel);padding:1px 6px;border-radius:4px;font-size:12px}
+h2{font-size:18px;margin:44px 0 14px;padding-left:11px;border-left:4px solid var(--ink);line-height:1.3}
+h3{font-size:15px;margin:26px 0 10px;color:var(--ink2)}
+p{margin:10px 0}
+.verdict{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0 8px}
+.vc{border:1px solid var(--line);border-radius:10px;padding:15px 16px;background:var(--panel2)}
+.vc .n{font-size:24px;font-weight:700;letter-spacing:-.5px}
+.vc .l{font-size:12px;color:var(--ink3);margin-top:2px}
+.vc.g .n{color:var(--ok)} .vc.r .n{color:var(--bad)} .vc.y .n{color:var(--warn)}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--panel);font-weight:600;color:var(--ink2);font-size:12px}
+td code,li code,p code{background:var(--panel);padding:1px 5px;border-radius:4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;color:#2b3446}
+.tag{display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:600;line-height:1.6;white-space:nowrap}
+.t-ok{background:var(--okbg);color:var(--ok)}
+.t-bad{background:var(--badbg);color:var(--bad)}
+.t-warn{background:var(--warnbg);color:var(--warn)}
+.t-acc{background:var(--accbg);color:var(--acc)}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:13px 15px;overflow-x:auto;font-size:12.5px;line-height:1.65;margin:12px 0}
+pre code{background:none;padding:0;font-size:12.5px}
+.callout{border-left:4px solid var(--acc);background:var(--accbg);padding:13px 16px;border-radius:0 8px 8px 0;margin:16px 0}
+.callout.bad{border-color:var(--bad);background:var(--badbg)}
+.callout.ok{border-color:var(--ok);background:var(--okbg)}
+.callout.warn{border-color:var(--warn);background:var(--warnbg)}
+.callout b{display:block;margin-bottom:4px;font-size:13px}
+ul,ol{margin:10px 0;padding-left:22px}
+li{margin:5px 0}
+.chain{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0}
+.node{border:1px solid var(--line);background:var(--panel2);border-radius:8px;padding:7px 12px;font-size:12.5px;font-weight:600}
+.node.core{border-color:var(--acc);background:var(--accbg);color:var(--acc)}
+.arw{color:var(--ink3);font-size:15px}
+.foot{margin-top:56px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink3);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>三端数据同步实测报告</h1>
+  <div class="sub">
+    生产环境 <code>lenscabin.com</code> · 门店 1 · 2026-10-21 16:00～16:20<br>
+    验证对象：店员端 App ／ 门店后台 ／ PC 网站 ／ 微信小程序 —— 在真实数据下，一端操作，其余端能否立刻看到同一份结果
+  </div>
+</header>
+
+<div class="verdict">
+  <div class="vc g"><div class="n">主链路通</div><div class="l">订单读写共用一张表，实测双向同步</div></div>
+  <div class="vc r"><div class="n">2 个 P0</div><div class="l">假成功写接口 · 7 单后台永久不可见</div></div>
+  <div class="vc y"><div class="n">1 处谎报</div><div class="l">前端说「暂未接入」，接口其实有数据</div></div>
+</div>
+
+<h2>一、先回答问题：同步了吗？</h2>
+
+<p><b>订单相关的核心数据，是同步的。</b> App、门店后台、小程序三个入口最终都落到同一张表
+<code>lc_spectacle_order</code>，没有各存一份。</p>
+
+<div class="chain">
+  <span class="node">店员端 App<br><code>/merchant/api/app/*</code></span><span class="arw">→</span>
+  <span class="node core">lc_spectacle_order</span><span class="arw">←</span>
+  <span class="node">门店后台<br><code>/merchant/*</code></span>
+</div>
+<div class="chain">
+  <span class="node">微信小程序<br><code>/api/v1/*</code></span><span class="arw">→</span>
+  <span class="node core">lc_spectacle_order</span>
+</div>
+
+<p>但<b>「同步」不等于「每条链路都能用」</b>。下面用实测把通的和不通的分开列清楚。</p>
+
+<h2>二、实测过的（有 DB 快照 / HTTP 回读）</h2>
+
+<table>
+  <thead><tr><th style="width:32%">验证内容</th><th style="width:42%">实测动作</th><th style="width:26%">结果</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>后台改加工状态 → App 能否看到</td>
+      <td>后台 POST <code>/merchant/processing/update-status</code> 把 order 30 从 <code>PENDING/20</code> 推到 <code>PROCESSING/50</code></td>
+      <td><span class="tag t-ok">同步</span><br>App <code>/processing</code> 立刻返回 <code>PROCESSING / 50</code></td>
+    </tr>
+    <tr>
+      <td>同上 → 小程序能否看到</td>
+      <td>同一次变更后查 <code>/api/v1/orders/detail?orderId=30</code></td>
+      <td><span class="tag t-ok">同步</span><br>返回 <code>processingStatus=PROCESSING, progress=50</code></td>
+    </tr>
+    <tr>
+      <td>App 写入 → 后台能否看到</td>
+      <td>App <code>POST /merchant/api/app/processing/assign</code> 写加工人</td>
+      <td><span class="tag t-ok">同步</span><br>后台详情页 <code>/merchant/orders/30</code> 读到该加工人</td>
+    </tr>
+    <tr>
+      <td>订单总数口径</td>
+      <td>后台 <code>/merchant/orders</code> 与 App <code>/orders</code> 对比</td>
+      <td><span class="tag t-ok">一致</span><br>两边都是 88 单</td>
+    </tr>
+    <tr>
+      <td>小程序订单在后台是否都能查到</td>
+      <td>取某手机号全部 36 单，逐个回查 App</td>
+      <td><span class="tag t-ok">一致</span><br><b>0 单查不到</b></td>
+    </tr>
+    <tr>
+      <td>会员名单</td>
+      <td>后台 <code>/merchant/stores/1/customers</code> vs App <code>/members</code></td>
+      <td><span class="tag t-ok">一致</span><br>都是 13 条，姓名/手机号/最后到店全对得上</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="callout ok">
+  <b>这条结论很重要</b>
+  之前担心的「三端各存一份、互相看不见」<b>不成立</b>。订单主链路是单一数据源，改一处三处变。
+  真正的问题不在「数据不同步」，而在下面两条「看起来同步、实际没同步」。
+</div>
+
+<h2>三、【P0】App 点「推进加工」= 假成功，数据库一个字没改</h2>
+
+<p><code>_app_v2/processing.html:527</code> 推进状态时这样调：</p>
+<pre><code>AppApi.assignProcessor({ orderId: id, processingStatus: to })</code></pre>
+
+<p>后端 <code>MerchantAppWriteController.assignProcessor()</code>（第 530 行）<b>根本没读 <code>processingStatus</code></b>，
+只处理 <code>processorName / processorStaffId / processWage</code> 三个字段。</p>
+
+<p><b>实测过程与结果：</b></p>
+<pre><code>=== 操作前 ===
+30  PENDING_PROCESS  proc=PENDING  prog=20  updated=2026-09-12 15:51:51
+
+=== 传 processingStatus=PROCESSING ===
+{"success":true,"orderId":30,"message":"已分配"}     ← HTTP 200 + 成功文案
+
+=== 操作后 ===
+30  PENDING_PROCESS  proc=PENDING  prog=20  updated=2026-10-21 16:01:53</code></pre>
+
+<div class="callout bad">
+  <b>危害</b>
+  店员在 App 上点「开始加工 / 质检完成 / 待取货」，界面提示成功；但后台订单列表、小程序订单详情、
+  顾客看到的进度<b>全都没变</b>。更糟的是 <code>updated_at</code> 被刷新了 —— 事后排查会以为「刚刚更新过」，
+  把问题指向别处。
+</div>
+
+<p><b>对照组（证明后台路径是对的）：</b>后台同一个功能 <code>/merchant/processing/update-status</code> 实现完整 ——
+写 <code>processingStatus</code> + 按 <code>PROCESSING_STATUS_PROGRESS</code> 映射进度 + <code>READY</code> 时联动订单状态。
+所以修法很直接：App 侧改成走后台那套逻辑，或给 <code>assign</code> 补上 <code>processingStatus</code> 分支。</p>
+
+<div class="callout warn">
+  <b>根因模式（值得全局排查）</b>
+  前端按「一个接口名对应一个动作」传参，后端按「一个接口只做一件事」实现，
+  多出来的参数被 <b>静默忽略</b>，还照样返回 <code>success:true</code>。
+  凡是写接口，都应校验「该改的字段真的改了」，而不是 <code>save()</code> 完就报成功。
+</div>
+
+<h2>四、【P0】双表结构：7 单在后台永久不可见，其中 1 单已付款</h2>
+
+<p>系统里有两张订单表：<code>lc_order</code>（PC 前台 / 小程序商城单）与 <code>lc_spectacle_order</code>（门店单）。
+下单时两个入口都是「先写 <code>lc_order</code>，再 try-catch 写 <code>lc_spectacle_order</code>」，
+<b>同步失败只打日志、不阻断下单</b>：</p>
+
+<pre><code>// ApiOrderController.java:330-332
+} catch (Exception soe) {
+    log.warn("[ApiOrder] 同步后台订单失败: {}", soe.getMessage());   // 吞掉，订单照下
+}
+// SiteOrderController.java 同款写法，System.out.println 后继续</code></pre>
+
+<p><b>生产对账（按 <code>order_no</code> 关联）：</b></p>
+
+<table>
+  <thead><tr><th>指标</th><th style="width:16%">数量</th><th>含义</th></tr></thead>
+  <tbody>
+    <tr><td><code>lc_order</code> 总数</td><td>83</td><td>商城/PC 前台单</td></tr>
+    <tr><td><code>lc_spectacle_order</code> 总数</td><td>88</td><td>门店单（后台与 App 都读这张）</td></tr>
+    <tr><td>两表都有</td><td>76</td><td>正常同步的</td></tr>
+    <tr><td><b>只在 <code>lc_order</code></b></td><td><span class="tag t-bad">7</span></td><td><b>后台 / App / 加工队列全都看不到</b></td></tr>
+    <tr><td><b>只在 <code>lc_spectacle_order</code></b></td><td><span class="tag t-warn">12</span></td><td>小程序按用户查不到（多为门店导购单，可接受）</td></tr>
+  </tbody>
+</table>
+
+<p>那 7 单明细（<code>in_backend</code> 已逐条查证为 0）：</p>
+
+<table>
+  <thead><tr><th>order_no</th><th>lc_order 状态</th><th>金额</th><th>下单时间</th></tr></thead>
+  <tbody>
+    <tr><td><code>GO202610210957474796</code></td><td>PENDING</td><td>300.00</td><td>2026-10-21 09:57</td></tr>
+    <tr><td><code>API1789818044086</code></td><td>PENDING</td><td>368.00</td><td>2026-09-19 19:40</td></tr>
+    <tr><td><code>LC17898169407851001</code></td><td>PENDING</td><td>299.00</td><td>2026-09-19 19:22</td></tr>
+    <tr><td><code>API1789724535638</code></td><td>PENDING</td><td>0.01</td><td>2026-09-18 17:42</td></tr>
+    <tr><td><code>LC17895206203981002</code></td><td>PENDING</td><td>0.01</td><td>2026-09-16 09:03</td></tr>
+    <tr><td><code>LC17895202054141001</code></td><td>PENDING</td><td>0.01</td><td>2026-09-16 08:56</td></tr>
+    <tr style="background:#fdecea"><td><code>LC17894691739101001</code></td><td><b>PAID</b></td><td>0.01</td><td>2026-09-15 18:46</td></tr>
+  </tbody>
+</table>
+
+<div class="callout bad">
+  <b>最后一条是资损级</b>
+  <code>LC17894691739101001</code> 状态 <code>PAID</code> —— <b>顾客已经付过钱</b>，
+  但门店后台订单列表、App 待办、加工队列里<b>全都没有这一单</b>。
+  <code>mod-merchant</code> 全模块<b>没有任何一行代码读 <code>lc_order</code></b>，所以它永远进不了后台视野。
+</div>
+
+<p><b>另外两个相关的 id 口径问题：</b></p>
+<ul>
+  <li>小程序订单列表 <code>ApiOrderController:412</code> 用 <code>findByMemberIdOrderByCreatedAtDesc(userId)</code>，
+  把 <code>lc_user.id</code> 当 <code>member_id</code> 用 —— 而 <code>lc_store_member.id</code> 是另一套主键，
+  两套 id 只是碰巧在 alan（都是 32）这一条对上。</li>
+  <li><code>lc_user.total_orders</code> 全是 0（alan 实际 28 + 6 单）、<code>points</code> 全 0 ——
+  订单和积分从不回写用户汇总表。</li>
+</ul>
+
+<h2>五、前端谎报：说「暂未接入」，接口其实有完整数据</h2>
+
+<p><code>_app_v2/records.html:368-373</code>：</p>
+<pre><code>if (tab === 'members') {
+  emptyBox('顾客档案暂未接入', '后台顾客页是页面式路由，接口补齐后可查');
+}</code></pre>
+
+<p>但 <code>GET /merchant/api/app/members</code> 实测：</p>
+<pre><code>success=true  total=13
+{"id":8,"userId":32,"name":"alan","phone":"13851918986","channel":"MANUAL",
+ "lastVisitAt":"2026-10-21T15:24:08","lastOrderAt":"2026-10-15T21:29:13",
+ "bonusBalance":0,"totalBalance":0,"points":0}</code></pre>
+
+<p>与后台顾客页 <code>/merchant/stores/1/customers</code> 的 13 条完全一致（姓名、手机号、最后到店时间）。
+<b>接口早就有了，只是前端没接。</b></p>
+
+<p>同页的「现场建档暂未接入」则是<b>真的</b> —— <code>lc_product_create_log</code> 只记录商品新建，不记录建档动作。</p>
+
+<h2>六、脏数据与口径（界面需兜底，不建议改库）</h2>
+
+<table>
+  <thead><tr><th>现象</th><th style="width:22%">规模</th><th>处理口径</th></tr></thead>
+  <tbody>
+    <tr><td><code>lc_store_member.wechat_nickname</code></td><td>13 条全 NULL</td><td>昵称三级兜底：姓名 → 微信昵称 → 尾号</td></tr>
+    <tr><td>会员姓名为 NULL</td><td>2 条</td><td>接口返回「未命名顾客」，与后台一致</td></tr>
+    <tr><td>会员手机号为空串</td><td>1 条</td><td>显示「—」，不要显示 0</td></tr>
+    <tr><td><code>lc_user.mini_openid</code> / <code>union_id</code></td><td>全表 0 值</td><td>小程序 openid 从未入库 → 推送类功能缺主键</td></tr>
+    <tr><td><code>processing_status='已发货'</code>（中文）</td><td>2 条</td><td>后端枚举不认，界面需按未知值兜底</td></tr>
+  </tbody>
+</table>
+
+<p>小程序 openid 的根因在 <code>WechatMiniProgramService:257 / 385</code>：新建用户时把小程序 openid 写进了
+公众号的 <code>openid</code> 列，<code>mini_openid</code> 从未被写入。</p>
+
+<h2>七、结论与建议顺序</h2>
+
+<p><b>一句话：订单主数据是同步的，但有两处「看起来同步、实际没同步」，必须修。</b></p>
+
+<ol>
+  <li><b>修 App 推进加工（P0，前端 1 行 + 后端 1 个分支）</b><br>
+      让 <code>assignProcessor</code> 认 <code>processingStatus</code>，走与后台一致的进度映射与联动。
+      修完在 App 点推进，回后台和小程序各看一次。<br>
+      <span class="tag t-acc">影响面：所有用 App 做加工的店员，每天都在踩</span></li>
+
+  <li><b>处理 7 单双表缺口（P0）</b><br>
+      先把 <code>LC17894691739101001</code>（已付款）补进 <code>lc_spectacle_order</code>，让门店能履约；
+      其余 6 单按同样方式补，或确认属废弃测试单。长期要改成「要么单表，要么双写失败即回滚下单」。<br>
+      <span class="tag t-acc">需要你确认：这 7 单是否真实交易、要不要补录</span></li>
+
+  <li><b>接上 App 顾客页（P1，纯前端）</b><br>
+      接口已通，把 <code>records.html</code> 的「暂未接入」换成 <code>AppApi.members()</code> 渲染即可。</li>
+
+  <li><b>补 <code>lc_user.total_orders</code> / <code>points</code> 回写（P2）</b><br>
+      现在全 0，任何按会员消费统计的报表都不可信。</li>
+
+  <li><b>小程序 openid 写错列（P2）</b><br>
+      影响订阅消息推送。修之前先确认存量 <code>openid</code> 列里混了多少小程序 openid
+      （<code>ou2pr3</code> 前缀是公众号，其余前缀要区分）。</li>
+</ol>
+
+<div class="callout">
+  <b>测试数据已还原</b>
+  本次只对 order 30 做了写操作，操作前后都留了 DB 快照。还原语句与还原后逐列核对结果已记入
+  <code>踩坑日志.md</code>（提交 <code>96e1c43</code>）：<br>
+  <code>UPDATE lc_spectacle_order SET processing_status='PENDING', processing_progress=20,
+  processing_node=NULL, processor_name=NULL, updated_at='2026-09-12 15:51:51.633386' WHERE id=30;</code>
+</div>
+
+<div class="foot">
+  实测环境：生产 <code>lenscabin.com</code>（8081 site-api / 8090 merchant）· 门店 1 · 账号 sjdz(MANAGER)<br>
+  方法：生产库只读快照 + 真实 HTTP 调用（后台 session / App HMAC token / 小程序公开接口）+ 一次可回滚写入<br>
+  凭证与结论已同步至 <code>踩坑日志.md</code> · 提交 <code>96e1c43</code>
+</div>
+
+</div>
+</body>
+</html>

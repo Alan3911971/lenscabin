@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>购物车 — LensCabin 眼镜商城</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz@14..32&family=Noto+Sans+SC:wght@300..700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#f8f7f5;--surface:#fff;--text:#1a1a1a;--text-sec:#6b6b6b;--text-ter:#9a9a9a;--accent:#1a1a1a;--border:#e5e5e5;--radius:12px;--font:Inter,Noto Sans SC,sans-serif;--nav-h:72px}
+body{font:400 14px/1.6 var(--font);background:var(--bg);color:var(--text)}
+.nav{position:fixed;top:0;left:0;right:0;height:var(--nav-h);background:rgba(255,255,255,.85);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);z-index:100;display:flex;align-items:center;padding:0 32px}
+.nav-inner{max-width:1100px;width:100%;margin:0 auto;display:flex;align-items:center;justify-content:space-between}
+.nav-logo{display:flex;align-items:center;gap:8px;font-weight:600;font-size:16px;text-decoration:none;color:var(--text)}
+.nav-links{display:flex;gap:24px;align-items:center}
+.nav-links a{text-decoration:none;color:var(--text-sec);font-size:13px;font-weight:500}
+.nav-links a:hover{color:var(--text)}
+.nav-cta{background:var(--accent);color:#fff;border:none;padding:8px 20px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none}
+.page-wrap{padding-top:var(--nav-h);max-width:1100px;margin:0 auto;padding:calc(var(--nav-h)+24px) 24px 48px}
+.page-header{margin-bottom:28px}
+.page-header h1{font-size:26px;font-weight:700}
+.page-header .sub{color:var(--text-sec);font-size:14px;margin-top:4px}
+
+.cart-empty{text-align:center;padding:80px 20px}
+.cart-empty svg{width:64px;height:64px;color:var(--text-ter);margin-bottom:16px}
+.cart-empty h3{font-size:18px;font-weight:600;margin-bottom:8px}
+.cart-empty p{color:var(--text-ter);margin-bottom:24px}
+
+.cart-layout{display:grid;grid-template-columns:1fr 360px;gap:24px;align-items:start}
+.cart-items{display:flex;flex-direction:column;gap:12px}
+.cart-item{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);padding:16px 20px;display:flex;gap:16px;align-items:center}
+.cart-item .thumb{width:80px;height:80px;background:var(--bg);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:36px;flex-shrink:0}
+.cart-item .info{flex:1;min-width:0}
+.cart-item .info h4{font-size:14px;font-weight:600;margin-bottom:2px}
+.cart-item .info .variant{font-size:12px;color:var(--text-ter)}
+.cart-item .info .price{font-size:16px;font-weight:700;margin-top:4px}
+.cart-item .qty{display:flex;align-items:center;gap:8px}
+.cart-item .qty button{width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.cart-item .qty button:hover{background:var(--bg)}
+.cart-item .qty span{font-size:14px;font-weight:600;min-width:24px;text-align:center}
+.cart-item .remove{color:var(--text-ter);cursor:pointer;padding:4px;font-size:16px;transition:color .15s}
+.cart-item .remove:hover{color:#ef4444}
+
+.cart-sidebar{position:sticky;top:calc(var(--nav-h)+24px)}
+.cart-summary{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);padding:24px}
+.cart-summary h3{font-size:14px;font-weight:600;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.summary-row{display:flex;justify-content:space-between;font-size:13px;padding:6px 0}
+.summary-row.total{font-size:16px;font-weight:700;border-top:1px solid var(--border);padding-top:12px;margin-top:8px}
+.summary-row.total .val{font-size:20px;color:var(--accent)}
+.coupon-input{display:flex;gap:8px;margin:12px 0 16px}
+.coupon-input input{flex:1;padding:8px 12px;border:1px solid var(--border);border-radius:6px;font-size:12px;outline:none}
+.coupon-input input:focus{border-color:var(--accent)}
+.coupon-input button{padding:8px 14px;border:1px solid var(--border);border-radius:6px;background:var(--surface);cursor:pointer;font-size:12px;white-space:nowrap}
+.coupon-input button:hover{border-color:var(--accent)}
+.checkout-btn{width:100%;padding:12px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;margin-top:12px}
+.checkout-btn:hover{background:#333}
+.checkout-btn:disabled{opacity:.4;cursor:not-allowed}
+
+@media(max-width:768px){
+  .cart-layout{grid-template-columns:1fr}
+  .nav{padding:0 16px}.nav-links a:not(.nav-cta){display:none}
+  .cart-item{flex-wrap:wrap}
+}
+</style>
+  <link rel="stylesheet" href="/css/mobile.css">
+</head>
+<body>
+<nav class="nav">
+  <div class="nav-inner">
+    <a href="/" class="nav-logo"><svg viewBox="0 0 28 28" fill="none" width="28"><circle cx="14" cy="14" r="12" stroke="#1a1a1a" stroke-width="1.5"/><circle cx="10" cy="13" r="3.5" fill="#1a1a1a"/><circle cx="18" cy="13" r="3.5" fill="#1a1a1a"/><path d="M7 19s2.5 3 7 3 7-3 7-3" stroke="#1a1a1a" stroke-width="1.5"/></svg><span>LensCabin</span></a>
+    <div class="nav-links"><a href="/">首页</a><a href="shop.html">全部商品</a><a href="tryon.html?v=20260907">AI 试戴</a><a href="cart.html" style="font-weight:600;color:var(--text)">🛒 购物车 <span id="navCartCount" style="font-weight:400">(0)</span></a></div>
+  </div>
+</nav>
+<main class="page-wrap">
+  <div class="page-header"><h1>🛒 购物车</h1><p class="sub" id="cartSub">Loading...</p></div>
+  <div class="cart-layout" id="cartLayout">
+    <div class="cart-items" id="cartItems"></div>
+    <div class="cart-sidebar" id="cartSidebar"></div>
+  </div>
+</main>
+
+<script>const API = "/api/v1/public";
+var CART_KEY = "lenscabin_cart";
+var PRODUCTS = [];
+var emojis = {"圆形":"○","方形":"▢","猫眼":"◑","飞行员":"✈","眉线框":"◈"};
+
+function loadProducts(){
+  fetch(API+"/products").then(function(r){return r.json()}).then(function(d){
+    PRODUCTS=d.data||[];
+    render();
+  });
+}
+
+function getCart(){return JSON.parse(localStorage.getItem(CART_KEY)||"[]");}
+function saveCart(c){localStorage.setItem(CART_KEY,JSON.stringify(c));render();}
+
+function fp(c){return "¥"+(c%1?Number(c).toFixed(2):c);}
+
+function render(){
+  var cart=getCart();
+  var itemsEl=document.getElementById("cartItems");
+  var sidebarEl=document.getElementById("cartSidebar");
+  var subEl=document.getElementById("cartSub");
+  if(!itemsEl||!sidebarEl) return;
+  if(cart.length===0){
+    itemsEl.innerHTML='<div style="text-align:center;padding:60px 20px;color:#999"><div style="font-size:48px;margin-bottom:16px">🛒</div><div>购物车是空的</div><div style="font-size:13px;margin-top:8px">去看看有什么好眼镜吧</div><a href="/products.html" style="display:inline-block;margin-top:20px;padding:10px 24px;background:#1a1a1a;color:#fff;border-radius:8px;text-decoration:none;font-size:14px">去选购</a></div>';
+    sidebarEl.innerHTML="";
+    if(subEl) subEl.textContent="共0件商品";
+    return;
+  }
+  var html="",total=0;
+  cart.forEach(function(item){
+    var p=PRODUCTS.find(function(x){return x.id===item.id})||{name:item.name||"加载中...",price:item.price||0,shape:"",material:"",image:""};
+    if(p && typeof p.price === 'number' && p.price >= 1) p.price = p.price / 100;
+    var em=emojis[p.shape]||"👓";
+    var st=item.qty||1,lt=p.price*st;
+    total+=lt;
+    var img = p.image ? '<img src="'+p.image+'" style="width:60px;height:60px;object-fit:cover;border-radius:8px">' : '<span style="font-size:32px">'+em+'</span>';
+    html+='<div class="cart-item"><div class="cart-item-img">'+img+'</div><div class="cart-item-info"><div class="cart-item-name">'+p.name+'</div><div class="cart-item-meta">'+(p.shape||"")+' '+(p.material||"")+'</div><div class="cart-item-price">'+fp(p.price)+'</div></div><div class="cart-item-qty"><div class="qty"><button onclick="updateQty('+item.id+',-1)">−</button><span>'+st+'</span><button onclick="updateQty('+item.id+',1)">+</button></div></div><div class="cart-item-subtotal">'+fp(lt)+'</div><div class="cart-item-remove"><span class="remove" onclick="removeItem('+item.id+')">✕</span></div></div>';
+  });
+  itemsEl.innerHTML=html;
+  sidebarEl.innerHTML='<div class="cart-summary"><h3>订单摘要</h3><div class="summary-row"><span>商品数量</span><span class="val">'+cart.length+'件</span></div><div class="summary-row"><span>商品金额</span><span class="val">'+fp(total)+'</span></div><div class="summary-row"><span>运费</span><span class="val">免运费</span></div><div class="summary-row total"><span>合计</span><span class="val">'+fp(total)+'</span></div><button class="checkout-btn" onclick="checkout()">去结算</button></div>';
+  if(subEl) subEl.textContent="共"+cart.length+"件商品";
+  window._cartTotal=total;
+}
+
+function updateQty(id,delta){
+  var cart=getCart();
+  cart.forEach(function(i){if(i.id===id){i.qty=Math.max(1,(i.qty||1)+delta);}});
+  saveCart(cart);
+}
+function removeItem(id){
+  var cart=getCart().filter(function(i){return i.id!==id});
+  saveCart(cart);
+}
+function checkout(){
+  var cart=getCart();
+  if(cart.length===0){alert("购物车是空的");return;}
+  localStorage.setItem("lc_checkout",JSON.stringify(cart));
+  localStorage.setItem("lc_checkout_total",window._cartTotal||0);
+  window.location.href="checkout.html";
+}
+
+function toggleNav(){document.getElementById("mobileNav").classList.toggle("open");}
+
+loadProducts();</script>
+<div style="text-align:center;padding:20px;color:#999;font-size:12px">苏ICP备19041536号-12</div><script src="/js/lenscabin-common.js?v=20260911"></script>
+<script src="/js/customer-service.js"></script></body>
+</html>
