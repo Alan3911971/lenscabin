@@ -486,6 +486,7 @@ body.page-chat .scroll.stage{gap:12px!important;padding:12px!important;padding-b
 </div>
 
 <script src="app.js?v=20261022a"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script>
 
 function togglePlus(btn){
@@ -910,7 +911,7 @@ function pickAlbum(){ console.log('调相册'); }
     showToastIn(sc, '直接说「手机号是138…」或「镜架要XX」，我改完再出一张卡');
   }
 
-  /* ---- 确认开单：走真实接口，失败不跳 ---- */
+  /* ---- 确认开单：走真实接口，成功直接弹付款码 ---- */
   function confirmDraft(el) {
     if (el.classList.contains('off')) {
       var sc0 = document.querySelector('.screen');
@@ -923,9 +924,21 @@ function pickAlbum(){ console.log('调相册'); }
       if (r && r.success) {
         el.classList.remove('off');
         el.textContent = '已确认';
-        showToastIn(document.querySelector('.screen'),
-          '已生成待支付订单 ' + (r.orderNo || '') + '，去「待办」收款');
-        setTimeout(function(){ AppGo('todo.html'); }, 1600);
+        if (r.alreadyPaid) {
+          showToastIn(document.querySelector('.screen'), '该订单已收款，无需重复收款');
+          return;
+        }
+        if (r.codeUrl) {
+          showPayQr(r);
+        } else if (r.payFailed) {
+          showToastIn(document.querySelector('.screen'),
+            (r.message || '订单已生成，但付款码生成失败') + '——点击「确认开单」重试补码');
+          el.textContent = '确认开单';
+        } else {
+          showToastIn(document.querySelector('.screen'),
+            '已生成待支付订单 ' + (r.orderNo || '') + '，去「待办」收款');
+          setTimeout(function(){ AppGo('todo.html'); }, 1600);
+        }
       } else {
         el.classList.add('off');
         el.textContent = '确认开单';
@@ -933,6 +946,44 @@ function pickAlbum(){ console.log('调相册'); }
       }
     });
   }
+
+  /* ---- 付款码弹层：确认开单后直接出码 ---- */
+  function showPayQr(r) {
+    var old = document.getElementById('payQrMask');
+    if (old) old.parentNode.removeChild(old);
+    var mask = document.createElement('div');
+    mask.id = 'payQrMask';
+    mask.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;'
+      + 'display:flex;align-items:center;justify-content:center;';
+    var card = document.createElement('div');
+    card.style.cssText = 'background:#fff;border-radius:14px;padding:22px 20px;width:270px;'
+      + 'text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.25);';
+    card.innerHTML =
+      '<div style="font-size:16px;font-weight:600;color:#111;">请顾客扫码支付</div>'
+      + '<div style="margin:6px 0 12px;font-size:13px;color:#6b7280;">订单号：' + (r.orderNo || r.outTradeNo || '-') + '</div>'
+      + '<div id="payQrBox" style="display:flex;justify-content:center;min-height:180px;"></div>'
+      + '<div id="payQrLink" style="display:none;color:#2563eb;font-size:12px;word-break:break-all;margin-top:8px;"></div>'
+      + '<div style="color:#9ca3af;font-size:12px;margin-top:10px;">支付成功后自动确认收款</div>'
+      + '<div onclick="closePayQr()" style="margin-top:12px;padding:9px 0;background:#f3f4f6;border-radius:8px;'
+      + 'font-size:14px;color:#374151;cursor:pointer;">先收着，稍后扫</div>';
+    mask.appendChild(card);
+    document.body.appendChild(mask);
+    var box = document.getElementById('payQrBox');
+    if (typeof QRCode === 'function') {
+      new QRCode(box, { text: r.codeUrl, width: 180, height: 180 });
+    } else {
+      box.style.display = 'none';
+      var link = document.getElementById('payQrLink');
+      link.style.display = 'block';
+      link.textContent = '付款链接：' + r.codeUrl;
+    }
+  }
+  function closePayQr() {
+    var mask = document.getElementById('payQrMask');
+    if (mask) mask.parentNode.removeChild(mask);
+  }
+  window.showPayQr = showPayQr;
+  window.closePayQr = closePayQr;
 
   /* ---- 相机 / 相册：接真实 file input，识别走接口 ---- */
   function bindFile(kind) {

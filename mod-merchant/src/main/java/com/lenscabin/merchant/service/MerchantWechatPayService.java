@@ -46,6 +46,15 @@ public class MerchantWechatPayService {
     private final SitePayConfigRepository payConfigRepo;
     private final PaymentRecordRepository payRecordRepo;
     private final SpectacleOrderRepository orderRepo;
+    /**
+     * AI 开单草稿仓库（2026-10-22 闭环新增）：支付成功后把来源草稿推到 PAID。
+     * <p>此前草稿永远停在 CONFIRMED —— 回调只更新 SpectacleOrder，
+     * {@code findByFormalOrderId} 这个当初就备好的查询从未被调用。</p>
+     * 用 @Autowired(required=false) 而非构造注入：mod-ai-agent 模块可选依赖，
+     * 保持原构造签名不变，别处 new 本服务（如测试）不缺参数。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.lenscabin.ai.repository.AiSalesAgentOrderDraftRepository aiDraftRepo;
 
     public MerchantWechatPayService(SitePayConfigRepository payConfigRepo,
                                     PaymentRecordRepository payRecordRepo,
@@ -62,11 +71,34 @@ public class MerchantWechatPayService {
      * @param notifyDomain 回调域名（如 sj.lenscabin.com）
      */
     public PaymentRecord createNativePayment(Long siteId, Long orderId, String notifyDomain) throws Exception {
+        return createNativePayment(siteId, orderId, notifyDomain, null);
+    }
+
+    /**
+     * 创建微信 Native 支付订单（2026-10-22 闭环新增重载：可指定收款金额）。
+     *
+     * <p><b>为什么要指定金额</b>：AI 开单的订单 {@code totalAmount = 商品原价合计（含加工费）}、
+     * {@code actualPayAmount = 导购告知的实收}，两者可以不等（打折时 total &gt; actual）。
+     * 本方法原来固定按 {@code totalAmount} 向微信下单 —— 顾客扫码会按<b>原价</b>付款，
+     * 实收 918 的单会被扫走 1200。付款金额必须以顾客实付为准，所以这里允许覆盖。</p>
+     *
+     * @param overrideAmount 实际收款金额（元）；null 时维持旧行为 = order.totalAmount
+     */
+    public PaymentRecord createNativePayment(Long siteId, Long orderId, String notifyDomain,
+                                             java.math.BigDecimal overrideAmount) throws Exception {
         SitePayConfig cfg = payConfigRepo.findBySiteId(siteId)
                 .orElseThrow(() -> new RuntimeException("门店未配置微信支付参数 siteId=" + siteId));
 
         SpectacleOrder order = orderRepo.findById(orderId)
                 .orElseThrow(() -> new RuntimeException("订单不存在 id=" + orderId));
+
+        // 收款金额：优先用调用方指定的实收；没有则维持旧行为。
+        // ≤0 一律拒绝 —— 微信会拒绝 0 分金额，但更早拦可以给调用方一句人话。
+        java.math.BigDecimal payAmount = (overrideAmount != null && overrideAmount.compareTo(java.math.BigDecimal.ZERO) > 0)
+                ? overrideAmount : order.getTotalAmount();
+        if (payAmount == null || payAmount.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+            throw new RuntimeException("收款金额无效（" + payAmount + "），请核对订单金额");
+        }
 
         String outTradeNo = "M" + orderId + "_" + System.currentTimeMillis() % 100000;
 
@@ -77,7 +109,7 @@ public class MerchantWechatPayService {
         body.put("out_trade_no", outTradeNo);
         body.put("notify_url", "https://" + notifyDomain + "/merchant/api/pay/wechat/notify");
         ObjectNode amount = body.putObject("amount");
-        amount.put("total", order.getTotalAmount().multiply(BigDecimal.valueOf(100)).intValue());
+        amount.put("total", payAmount.multiply(BigDecimal.valueOf(100)).intValue());
         amount.put("currency", "CNY");
 
         String bodyStr = mapper.writeValueAsString(body);
@@ -96,7 +128,7 @@ public class MerchantWechatPayService {
             record.setOrderId(orderId);
             record.setOutTradeNo(outTradeNo);
             record.setPlatform("WECHAT");
-            record.setAmount(order.getTotalAmount());
+            record.setAmount(payAmount);
             record.setDescription("LensCabin配镜订单#" + order.getOrderNo());
             record.setStatus("CREATED");
             record.setCodeUrl(codeUrl);
@@ -160,6 +192,28 @@ public class MerchantWechatPayService {
                     order.setActualPayAmount(record.getAmount());
                     orderRepo.save(order);
                     log.info("微信支付回调: 订单{}已支付 transactionId={}", order.getOrderNo(), transactionId);
+
+                    // ---- 回写 AI 开单草稿（2026-10-22 闭环）----
+                    // 此前草稿永远停在 CONFIRMED：回调只更订单，findByFormalOrderId 无人调用。
+                    // 幂等：已是 PAID（微信可能重发通知）直接跳过；找不到草稿（手动开的单）不影响。
+                    // 回写失败只记日志 —— 钱已收，状态回写不该让微信回调报失败（否则微信会重试轰炸）。
+                    if (aiDraftRepo != null) {
+                        try {
+                            aiDraftRepo.findByFormalOrderId(order.getId()).ifPresent(draft -> {
+                                if (!"PAID".equals(draft.getDraftStatus())) {
+                                    draft.setDraftStatus("PAID");
+                                    draft.setPayQrCode(record.getCodeUrl());
+                                    draft.setUpdatedAt(LocalDateTime.now());
+                                    aiDraftRepo.save(draft);
+                                    log.info("微信支付回调: AI草稿#{} 已推至 PAID (formalOrderId={})",
+                                            draft.getId(), order.getId());
+                                }
+                            });
+                        } catch (Exception de) {
+                            log.warn("微信支付回调: AI草稿状态回写失败（不影响支付结果） orderId={} err={}",
+                                    order.getId(), de.getMessage());
+                        }
+                    }
                 });
             }
         }
