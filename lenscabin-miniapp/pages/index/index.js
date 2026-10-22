@@ -1,5 +1,6 @@
 // pages/index/index.js
 var app = getApp();
+var shareCover = require('../../utils/share-cover.js');
 
 Page({
   data: {
@@ -458,10 +459,13 @@ Page({
   },
 
   // 分享
+  // 2026-10-22：原先没设 imageUrl，微信自动截取首屏 → 公告栏+知遇广告+搜索栏已占 215pt，
+  // 560rpx 的轮播只露出 30% 就被 5:4 裁掉，转发卡片「只显示一半」。
+  // 现改为读后台「页面装修 → 小程序分享封面」（后台没配则回退默认网络图）。
   onShareAppMessage() {
-    return {
+    return shareCover.applyShare({
       title: 'LensCabin 试镜舱 - 精选眼镜商城',
       path: '/pages/index/index'
-    };
+    }, shareCover.FALLBACK);
   }
 });

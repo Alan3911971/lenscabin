@@ -11,8 +11,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.95',
-  desc: 'G3 登录态安全修复：登录 token 改由后端签发并校验 HMAC 签名（site_{userId}_{ts}_{sig}），前端不再自拼 site_{userId}_{时间戳} 假 token；覆盖微信静默登录/验证码登录/扫码试戴/我的页/自助机 5 处入口（配套 site-api 已上线，旧 token 兼容期内仍可用）',
+  version: '1.0.96',
+  desc: '分享卡片封面改造：新增 utils/share-cover.js 统一读取「门店后台→店铺装修→页面装修」下发的小程序分享封面；首页/知遇会员邀请/AI试戴推广/裂变活动四个分享入口接入，修复首页转发卡片被 5:4 裁切导致「只显示一半」的问题。封面仅接受 https 网络图（规矩95），后台未配置时回退 banner4_share.jpg。',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');

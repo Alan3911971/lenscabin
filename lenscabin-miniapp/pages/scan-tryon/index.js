@@ -1,4 +1,5 @@
 var app = getApp();
+var shareCover = require('../../utils/share-cover.js');
 
 Page({
   data: {
@@ -301,10 +302,11 @@ Page({
     wx.reLaunch({ url: url });
   },
 
+  // 分享封面 2026-10-22：读后台「页面装修 → 小程序分享封面」，与首页/知遇会员/裂变活动共用一张
   onShareAppMessage: function() {
-    return {
+    return shareCover.applyShare({
       title: 'LensCabin AI 试戴，快来试试吧',
       path: '/pages/index/index'
-    };
+    }, shareCover.FALLBACK);
   }
 });

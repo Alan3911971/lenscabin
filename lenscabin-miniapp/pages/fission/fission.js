@@ -1,8 +1,11 @@
 // pages/fission/fission.js — 297知遇会员（裂变）
 var app = getApp();
+var shareCover = require('../../utils/share-cover.js');
 
-// 知遇会员分享卡片封面：首页轮播「专业验光」（带验光仪器）网络图
-// 微信分享 imageUrl 用网络图最稳；base64 / 本地临时文件路径在真机转发都可能发送失败（红色感叹号）
+// 分享卡片封面（2026-10-22 起由「门店后台 → 店铺装修 → 页面装修」统一下发，
+// 与 首页 / 知遇会员邀请 / AI试戴推广 共用同一张，后台改完重新打开小程序即生效）
+// ★ 规矩 95：imageUrl 用网络图最稳；base64 / 本地临时文件路径在真机转发都可能发送失败（红色感叹号）
+// 'network' = 用网络图（后台配置优先，未配置用下面常量兜底）；'none' = 回退微信默认页面截图
 var SHARE_COVER_MODE = 'network';
 var SHARE_COVER_URL = 'https://lenscabin.com/uploads/banners/banner4_share.jpg';
 
@@ -466,9 +469,9 @@ Page({
       title: 'LensCabin ' + (this.data.planPrice || '297') + '知遇会员 - 2人回本·7人成团·9人解锁分红',
       path: '/pages/fission/fission'
     };
-    // 封面（2026-10-19）：'network' = 用网络图；'none' = 回退微信默认页面截图（最保守，必能发成功）
+    // 封面：后台「页面装修 → 小程序分享封面」优先；未配置回退 SHARE_COVER_URL；开关置 none 则回退自动截图
     if (SHARE_COVER_MODE === 'network') {
-      share.imageUrl = SHARE_COVER_URL;
+      share = shareCover.applyShare(share, SHARE_COVER_URL);
     }
     return share;
   }
