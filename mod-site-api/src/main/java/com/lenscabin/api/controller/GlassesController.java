@@ -126,11 +126,13 @@ public class GlassesController {
         m.put("categoryId", p.getCategoryId());
         String material = p.getMaterial() != null ? p.getMaterial() : "";
         String shape = "";
-        // 2026-10-22：颜色加 DB 字段兜底。原逻辑 color 只从 specJson 取，但约 2/3 商品
-        // 的 specJson 没填 color（DB frame_color 却有值：黑/银/粉白/金），导致 PC 站商品卡
-        // 颜色空白、而小程序有颜色。改为 DB frame_color 兜底 + specJson 优先覆盖，
-        // 与上方 material 的处理方式对齐。
-        String color = p.getFrameColor() != null ? p.getFrameColor() : "";
+        // 2026-10-22：★注意本接口数据源是 lc_merchant_product（MerchantProduct），该表
+        // 【没有 frame_color 列】，颜色只能来自 spec_json。当前 15 个门店商品里 11 个
+        // spec_json 为空、仅 4 个填了 color —— 颜色缺失是数据未录入，不是代码漏取，
+        // 因此这里【不能】写 p.getFrameColor()（MerchantProduct 无此方法，会编译失败）。
+        // （lc_product 平台表才有 frame_color，但那是另一套数据：同 id 商品材质值都不同，
+        //   如 id=1 平台"板材" vs 门店"钛金属"，严禁混用。）
+        String color = "";
         String gender = "";
         String ageGroup = "";
         String prescription = "";

@@ -204,7 +204,9 @@ public class StoreProductController {
         m.put("status", p.getStatus());
         m.put("description", p.getDescription());
         m.put("source", "SELF");
-        m.put("frameMaterial", "");
+        // 2026-10-22：材质用 DB material 列兜底（门店商品多数 spec_json 为空但 material 列有值）。
+        // 颜色无 frame_color 列可兜底，只能来自 spec_json，保持空默认值。
+        m.put("frameMaterial", p.getMaterial() != null ? p.getMaterial() : "");
         m.put("frameColor", "");
         m.put("frameShape", "");
         m.put("frameSize", "");
@@ -214,7 +216,11 @@ public class StoreProductController {
             try {
                 Map<String, Object> spec = JSON.readValue(p.getSpecJson(), Map.class);
                 m.put("source", spec.getOrDefault("source", "SELF"));
-                m.put("frameMaterial", spec.getOrDefault("material", ""));
+                // 仅当 spec_json 里 material 非空才覆盖，否则保留上面 DB material 列的兜底值
+                Object specMaterial = spec.get("material");
+                if (specMaterial != null && !String.valueOf(specMaterial).isEmpty()) {
+                    m.put("frameMaterial", String.valueOf(specMaterial));
+                }
                 m.put("frameColor", spec.getOrDefault("color", ""));
                 m.put("frameShape", spec.getOrDefault("shape", ""));
                 m.put("frameSize", spec.getOrDefault("size", ""));
