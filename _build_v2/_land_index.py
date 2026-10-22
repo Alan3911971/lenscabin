@@ -418,10 +418,13 @@ def main():
 .bnr .bdots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.45);display:block;cursor:pointer;transition:.3s}
 .bnr .bdots i.on{background:#fff;width:20px;border-radius:4px}
 /* 商品卡：设计稿 pcard 结构 + 生产事件按钮共用 */
-.pcard .pimg{display:block;position:relative;aspect-ratio:1;background:#fff;overflow:hidden}
+.pcard .pimg{display:block;position:relative;aspect-ratio:7/4;background:#fff;overflow:hidden}
 /* ★ 电商白底产品图必须 contain：cover 会把镜框裁掉一半（镜腿超出画幅）
-   ★ background 必须覆盖：设计稿有全局 img{background:#f0ede8}，会在 padding 区露米灰边 */
-.pcard .pimg img{width:100%;height:100%;object-fit:contain;background:#fff;padding:14px;box-sizing:border-box;transition:transform .5s}
+   ★ background 必须覆盖：设计稿有全局 img{background:#f0ede8}，会在 padding 区露米灰边
+   ★ 2026-10-22：比例从 1:1 改回设计稿原值 7/4。当初改 1:1 是为 contain 留高度，
+     但 1:1 比 7/4 高 75%，用户反馈"商品图窗口偏高"。contain 不裁镜腿，7/4 已验证
+     镜腿完整+视觉协调，回归设计稿。padding 14→10 配合扁窗口减少纵向挤压。 */
+.pcard .pimg img{width:100%;height:100%;object-fit:contain;background:#fff;padding:10px;box-sizing:border-box;transition:transform .5s}
 .pcard:hover .pimg img{transform:scale(1.04)}
 .pcard .pinfo{padding:16px 18px 18px}
 .pcard .pbrand{font-size:10.5px;letter-spacing:1.6px;color:var(--ink3);text-transform:uppercase;margin-bottom:6px}
