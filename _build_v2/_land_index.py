@@ -418,13 +418,17 @@ def main():
 .bnr .bdots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.45);display:block;cursor:pointer;transition:.3s}
 .bnr .bdots i.on{background:#fff;width:20px;border-radius:4px}
 /* 商品卡：设计稿 pcard 结构 + 生产事件按钮共用 */
-.pcard .pimg{display:block;position:relative;aspect-ratio:7/4;background:#fff;overflow:hidden}
+.pcard .pimg{display:block;position:relative;aspect-ratio:3/2;background:#fff;overflow:hidden}
 /* ★ 电商白底产品图必须 contain：cover 会把镜框裁掉一半（镜腿超出画幅）
    ★ background 必须覆盖：设计稿有全局 img{background:#f0ede8}，会在 padding 区露米灰边
-   ★ 2026-10-22：比例从 1:1 改回设计稿原值 7/4。当初改 1:1 是为 contain 留高度，
-     但 1:1 比 7/4 高 75%，用户反馈"商品图窗口偏高"。contain 不裁镜腿，7/4 已验证
-     镜腿完整+视觉协调，回归设计稿。padding 14→10 配合扁窗口减少纵向挤压。 */
-.pcard .pimg img{width:100%;height:100%;object-fit:contain;background:#fff;padding:10px;box-sizing:border-box;transition:transform .5s}
+   ★ 2026-10-22：比例与留白三段演进。①设计稿原值 7/4+cover（cover 裁镜腿）；
+     ②方案C落地改 1:1+contain（不裁但窗口偏高，用户反馈"商品图窗口偏高"）；
+     ③7/4+contain（不裁但偏扁太满，用户给参考图要 3:2+松弛留白）；
+     ④最终 3/2+padding32+contain：贴合用户参考图（3:2 窗口、图居中留白约60%、
+     镜腿完整不裁）。padding 32px 是关键——撑出参考图的松弛呼吸感，首页商品卡
+     经 Playwright 注入多比例对比+JS 实测确认（pimg 330×220 ratio1.5、img padding32、
+     object-fit contain 全部生效）。勿改回 1:1 或 7/4，勿减 padding。 */
+.pcard .pimg img{width:100%;height:100%;object-fit:contain;background:#fff;padding:32px;box-sizing:border-box;transition:transform .5s}
 .pcard:hover .pimg img{transform:scale(1.04)}
 .pcard .pinfo{padding:16px 18px 18px}
 .pcard .pbrand{font-size:10.5px;letter-spacing:1.6px;color:var(--ink3);text-transform:uppercase;margin-bottom:6px}
