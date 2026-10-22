@@ -55,8 +55,12 @@ async def main():
         pg = await ctx.new_page()
         errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
-        await pg.goto('https://lenscabin.com/tryon.html', wait_until='load', timeout=60000)
-        await pg.wait_for_timeout(3500)
+        try:
+            await pg.goto('https://lenscabin.com/tryon.html',
+                          wait_until='domcontentloaded', timeout=45000)
+        except Exception as e:
+            print('!! goto:', str(e).splitlines()[0])
+        await pg.wait_for_timeout(4000)
         res = await pg.evaluate(JS, SEL)
         json.dump(res, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         print('%-22s %-28s %5s %5s %8s %5s' % ('SEL', 'CLS/ID', 'H', 'W', 'RADIUS', 'FW'))
