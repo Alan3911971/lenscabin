@@ -254,11 +254,17 @@ header p{font-size:13px;color:#5c6370;max-width:860px}
 .tsgv i.on{background:#fff;color:var(--ink);font-weight:650;box-shadow:0 1px 2px rgba(0,0,0,.06)}
 .tsgp{position:relative;margin-top:11px;border-radius:12px;overflow:hidden;height:230px;background:#111}
 .tsgp img{width:100%;height:100%;object-fit:cover;filter:blur(1.5px) brightness(.7)}
-.tsgover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:0 24px;text-align:center}
+.tsgp.full img{object-fit:contain;filter:none;background:#efeae1}
+.tsgover{display:none;position:absolute;inset:0;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:0 24px;text-align:center;background:rgba(17,17,17,.55)}
+.tsgover.on{display:flex}
+.tsgres{display:none;position:absolute;inset:0;background:#efeae1}
+.tsgres.on{display:block}
+.tsgres svg{display:block;width:100%;height:100%}
+.tsgrend{position:absolute;right:10px;bottom:10px;font-size:9px;color:#6d675c;background:rgba(255,255,255,.8);border-radius:6px;padding:3px 8px}
+.tsgc{display:none}
 .tsgover .ring2{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;animation:spin 1s linear infinite}
 .tsgt{font-size:12.5px;font-weight:650;margin-top:12px}
 .tsgs{font-size:10px;color:rgba(255,255,255,.7);margin-top:5px;line-height:1.5}
-.tsgs2{display:none}
 .tsgtip{font-size:9px;color:rgba(255,255,255,.45);margin-top:9px;line-height:1.5}
 .tsgx{position:absolute;top:10px;right:10px;font-size:9.5px;color:#fff;background:rgba(0,0,0,.45);border-radius:999px;padding:3px 9px}
 .tsgc{position:absolute;left:10px;bottom:10px;font-size:9px;color:#fff;background:rgba(0,0,0,.45);border-radius:6px;padding:3px 8px}
@@ -773,6 +779,7 @@ header p{font-size:13px;color:#5c6370;max-width:860px}
 .authp .authnote{margin-top:13px;font-size:9.5px;color:var(--ink3);line-height:1.6;text-align:center}
 /* 试戴结果态：拍照完成后才出现（预览里可手动展开） */
 .after:not(.on){display:none!important}
+.ttry:not(.on){display:none!important}
 .pvctl{margin:12px 16px 0;height:30px;border:1px dashed #cfc9bf;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:10px;color:#9a938a}
 
 /* ===== 帮助中心 ===== */
@@ -1395,7 +1402,7 @@ header p{font-size:13px;color:#5c6370;max-width:860px}
           <div class="tipsh">💡 拍照小贴士</div>
           <span>正面免冠、摘掉眼镜，面部占画面 60% 以上，光线均匀效果更佳</span>
         </div>
-        <div class="pvctl" id="pvRes">预览控制：直接展开拍照后的结果态（非设计稿内容）</div>
+        <div class="pvctl" id="pvRes">预览控制：直接展开拍照后的结果态（分析 → 点镜框试戴 → 出图评分；非设计稿内容）</div>
         <!-- 摄像头预览态（原功能：startTryonWithParams → showCamera → startCountdown 5秒 → takePhoto） -->
         <div class="cam" id="cam">
           <div class="vf">
@@ -1423,12 +1430,12 @@ header p{font-size:13px;color:#5c6370;max-width:860px}
         </div>
 
         <!-- 识别后的结果态（原功能：photoUrl 后进入脸型分析 + 试戴舞台 + 推荐镜框） -->
-        <div class="tscore after">
-          <div class="tsh"><span>综合匹配指数</span><div class="tcir"><b>92</b><i>分</i></div></div>
-          <div class="tlvl">非常适合</div>
-          <div class="tbar"><span>脸型匹配</span><div class="tb"><i style="width:94%"></i></div><em>94%</em></div>
-          <div class="tbar"><span>风格协调</span><div class="tb"><i style="width:90%"></i></div><em>90%</em></div>
-          <div class="tbar"><span>佩戴舒适</span><div class="tb"><i style="width:91%"></i></div><em>91%</em></div>
+        <div class="tscore ttry" id="tscoreBox">
+          <div class="tsh"><span>综合匹配指数</span><div class="tcir"><b id="tscoreNum">92</b><i>分</i></div></div>
+          <div class="tlvl" id="tscoreLvl">非常适合</div>
+          <div class="tbar"><span>脸型匹配</span><div class="tb"><i id="tb1" style="width:94%"></i></div><em id="tv1">94%</em></div>
+          <div class="tbar"><span>风格协调</span><div class="tb"><i id="tb2" style="width:90%"></i></div><em id="tv2">90%</em></div>
+          <div class="tbar"><span>佩戴舒适</span><div class="tb"><i id="tb3" style="width:91%"></i></div><em id="tv3">91%</em></div>
         </div>
         <div class="tface after">
           <div class="tfl"><div class="tft">方形镜框</div><div class="tfd">适合鹅蛋脸型</div></div>
@@ -1438,28 +1445,29 @@ header p{font-size:13px;color:#5c6370;max-width:860px}
           </div>
         </div>
         <div class="tstage after">
-          <div class="tsgh"><span>🎭 试戴舞台</span><div class="tsgb">✨ AI 生成内容</div><div class="tsgv"><i class="on">脸部</i><i>适屏</i></div></div>
-          <div class="tsgp">
-            <img src="./_miniapp_assets/login_bg.jpg" alt="">
-            <div class="tsgover">
+          <div class="tsgh"><span>试戴舞台</span><div class="tsgb">✨ AI 生成内容</div><div class="tsgv"><i class="on" data-vm="face">脸部</i><i data-vm="full">适屏</i></div></div>
+          <div class="tsgp face" id="tsgStage">
+            <img src="./_miniapp_assets/login_bg.jpg" alt="" id="tsgImg">
+            <!-- 试戴效果图（预览示意：真机由后端返回 base64） -->
+            <div class="tsgres" id="tsgRes"><svg viewBox="0 0 300 230" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="tbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9e2d5"/><stop offset="1" stop-color="#cfc5b4"/></linearGradient></defs><rect width="300" height="230" fill="url(#tbg)"/><g fill="none" stroke="#8b8478" stroke-width="1.6" stroke-linecap="round"><path d="M150 42c34 0 58 24 58 60v96H92v-96c0-36 24-60 58-60z"/></g><g fill="none" stroke="#1a1a1a" stroke-width="3" stroke-linecap="round"><rect x="112" y="104" width="34" height="24" rx="8"/><rect x="154" y="104" width="34" height="24" rx="8"/><path d="M112 112l-24-4M188 112l24-4M146 112h8"/></g><g stroke="#8b8478" stroke-width="1.4" stroke-linecap="round" opacity=".75"><path d="M124 128v10M170 128v10M148 140v16M138 156h20"/></g></svg><div class="tsgrend">AI 生成 · 预览示意</div></div>
+            <div class="tsgover" id="tsgOv">
               <div class="ring2"></div>
-              <div class="tsgt">AI 正在试戴</div>
-              <div class="tsgs">正在将眼镜佩戴到您的照片上，约需 5~20 秒...</div>
-              <div class="tsgs2">正在将眼镜佩戴到您的照片上，约需要 5-15 秒</div>
-              <div class="tsgtip">AI 正在生成试戴效果，约需 20~60 秒，请勿关闭或切走页面...</div>
+              <div class="tsgt" id="tsgOvT">AI 正在分析</div>
+              <div class="tsgs" id="tsgOvS">正在分析您的脸型，为你推荐合适的眼镜...</div>
+              <div class="tsgtip" id="tsgOvTip">首次识别约需 10~20 秒，请保持页面打开</div>
             </div>
             <div class="tsgx">✕ 关闭</div>
-            <div class="tsgc">当前试戴商品</div>
+            <div class="tsgc" id="tsgCur"></div>
           </div>
-          <div class="tsgf">右侧选择眼镜试戴 →</div>
+          <div class="tsgf">点击下方镜框即可试戴</div>
         </div>
         <div class="trec after">
           <div class="trh"><div><div class="trt">✨ 为你甄选</div><div class="trs">根据你的脸型智能匹配，点击即可试戴</div></div><div class="trc">12 款眼镜</div></div>
           <div class="trg">
-            <div class="tri on"><div class="trim"><img src="./_miniapp_assets/titan_biz.jpg" alt=""><div class="trib">✓ 试戴中</div></div><div class="trin">商务钛金方形眼镜</div><div class="trb"><span>匹配 94%</span><em>¥458</em></div><div class="trbtn"><i></i>试戴这款</div></div>
-            <div class="tri"><div class="trim"><img src="./_miniapp_assets/half_mykita.jpg" alt=""><div class="trib">LC</div></div><div class="trin">半框钛架眼镜</div><div class="trb"><span>匹配 91%</span><em>¥418</em></div><div class="trbtn"><i></i>试戴这款</div></div>
-            <div class="tri"><div class="trim"><img src="./_miniapp_assets/frame_223.jpg" alt=""><div class="trib">LC</div></div><div class="trin">黑金经典方框</div><div class="trb"><span>匹配 88%</span><em>¥368</em></div><div class="trbtn"><i></i>试戴这款</div></div>
-            <div class="tri"><div class="trim"><img src="./_miniapp_assets/frame_225.jpg" alt=""><div class="trib">LC</div></div><div class="trin">轻钛无框眼镜</div><div class="trb"><span>匹配 86%</span><em>¥528</em></div><div class="trbtn"><i></i>试戴这款</div></div>
+            <div class="tri on" data-n="商务钛金方形眼镜" data-img="./_miniapp_assets/titan_biz.jpg" data-p="¥458" data-s="94"><div class="trim"><img src="./_miniapp_assets/titan_biz.jpg" alt=""><div class="trib">LC</div></div><div class="trin">商务钛金方形眼镜</div><div class="trb"><span>匹配 94%</span><em>¥458</em></div><div class="trbtn"><i></i>试戴这款</div></div>
+            <div class="tri" data-n="半框钛架眼镜" data-img="./_miniapp_assets/half_mykita.jpg" data-p="¥418" data-s="91"><div class="trim"><img src="./_miniapp_assets/half_mykita.jpg" alt=""><div class="trib">LC</div></div><div class="trin">半框钛架眼镜</div><div class="trb"><span>匹配 91%</span><em>¥418</em></div><div class="trbtn"><i></i>试戴这款</div></div>
+            <div class="tri" data-n="黑金经典方框" data-img="./_miniapp_assets/frame_223.jpg" data-p="¥368" data-s="88"><div class="trim"><img src="./_miniapp_assets/frame_223.jpg" alt=""><div class="trib">LC</div></div><div class="trin">黑金经典方框</div><div class="trb"><span>匹配 88%</span><em>¥368</em></div><div class="trbtn"><i></i>试戴这款</div></div>
+            <div class="tri" data-n="轻钛无框眼镜" data-img="./_miniapp_assets/frame_225.jpg" data-p="¥528" data-s="86"><div class="trim"><img src="./_miniapp_assets/frame_225.jpg" alt=""><div class="trib">LC</div></div><div class="trin">轻钛无框眼镜</div><div class="trb"><span>匹配 86%</span><em>¥528</em></div><div class="trbtn"><i></i>试戴这款</div></div>
           </div>
         </div>
       </div>
@@ -2194,7 +2202,8 @@ header p{font-size:13px;color:#5c6370;max-width:860px}
       <ul>
         <li><b>① 试戴充值删除</b>：整页从方案里移除（顶部页签、手机页、配套 CSS 全部删掉）。源码侧对应 <code>pages/recharge/</code> 整个目录删除，AI 试戴页顶部那条「🎫 剩余试戴次数 · 充值」信息条一并去掉（与 10-21 已确认的「C 端试戴不做充值、连次数信息条也去掉」一致）。<b>试戴次数改为后台配额控制，不在 C 端展示、不提供充值入口。</b></li>
         <li><b>② 微信授权改成登录后的独立页</b>：原来扫码试戴里那层授权弹窗（auth-mask + authStep 1/2）整块取消，改成独立二级页「微信授权」——深色导航 + 返回箭头。<b>按你的补充：头像与昵称是自动识别的，不用用户点选</b>，所以页上不再有「点击选择头像」的空框，改成<b>一进来就展示已自动带出的微信头像 + 微信昵称</b>，只在头像右侧留一个次要的「更换」文字链（真要换才点，对应微信的头像选择能力，不再是强制步骤），昵称输入框默认已填好、可改。整页唯一的主操作就是底部绿色「授权手机号登录」。<b>流程照原源码：点「开始 AI 试戴」→ 未登录则进微信授权页（已登录直接进试戴页）→ 授权完成 → 试戴页。</b>不再插「登录页」这一跳（原 <code>scan-tryon/index.js</code> 的 <code>startTryon</code> 本来就是已登录直接 <code>goToTryon</code>、未登录才授权）。<b>授权页内部仍是原来的两步</b>（第一步头像昵称 → 第二步手机号，含「下一步 / 返回上一步」），只把弹窗换成整页、样式重做：第一步的头像与昵称<b>自动带出</b>（右侧留次要「更换」链），不再有「请先选择头像」的强制拦截。</li>
-        <li><b>③ 补齐「开始 AI 试戴」之后的整条链路（流程照原，只重做样式）</b>：按原 <code>scan-tryon/index.js</code> 的 <code>startTryon → goToTryon(?autoStart=1)</code> 还原——进入试戴页后<b>自动唤起相机</b>（不用再手点一次拍照，原 <code>tryon.js</code> 里 <code>autoStart=1</code> 就是这个行为），5 秒倒计时 → 拍照 → AI 识别，识别完成后才展开结果区：综合匹配指数 / 脸型分析与明星同款 / 试戴舞台 / 为你甄选镜框列表（对应原 <code>tryon.wxml</code> 里 <code>photoUrl</code> 之后才渲染的那一整段）。<b>顺序、触发条件、字段一律不动，只换版式。</b><b>顺手修掉一个真 bug</b>：预览脚本里步骤条选择器写的是 <code>.steps .lb/.bar</code>，而版式里实际类名是 <code>.stp .step/.sbar2</code>，取到的是空集合，<code>bars[0].classList</code> 直接抛 TypeError，导致「拍照完成后」的收尾逻辑整段中断——这就是之前点了没反应的原因，现已改对并给 <code>.sbar2.on</code> 补了高亮样式。</li>
+        <li><b>③ 补齐「开始 AI 试戴」之后的整条链路（流程照原，只重做样式）</b>：按原 <code>scan-tryon/index.js</code> 的 <code>startTryon → goToTryon(?autoStart=1)</code> 还原——进入试戴页后<b>自动唤起相机</b>（不用再手点一次拍照，原 <code>tryon.js</code> 里 <code>autoStart=1</code> 就是这个行为），5 秒倒计时 → 拍照 → AI 识别。<br>
+<b>识别之后的完整流程（10-23 按源码补齐）</b>：<code>processPhoto</code> → 舞台出现并显示原图，先出「<b>AI 正在分析</b>」遮罩（analyzing）→ 分析结束遮罩消失、显示<b>脸型分析卡</b>（推荐框型 / 脸型建议 / 明星同款）与<b>为你甄选</b>列表 → <b>点击任一镜框</b>（原 <code>tryonFrame</code>）→ 卡片打上「✓ 试戴中」角标、舞台角标显示「当前试戴：商品名 价格」，同时覆盖「<b>AI 正在试戴</b>」遮罩（submitting，5~20 秒 / 20~60 秒两行文案）→ 试戴成功 → <b>效果图替换原图</b>、<b>综合匹配指数卡出现</b>（含脸型匹配 / 风格协调 / 佩戴舒适四条，数值按所选镜框的匹配度生成）、<b>三步指示全亮</b>。再点另一款会重新走一遍「试戴中 → 出图 → 评分更新」，「脸部 / 适屏」两个视图切换按钮也接到了。</li><b>顺手修掉一个真 bug</b>：预览脚本里步骤条选择器写的是 <code>.steps .lb/.bar</code>，而版式里实际类名是 <code>.stp .step/.sbar2</code>，取到的是空集合，<code>bars[0].classList</code> 直接抛 TypeError，导致「拍照完成后」的收尾逻辑整段中断——这就是之前点了没反应的原因，现已改对并给 <code>.sbar2.on</code> 补了高亮样式。</li>
         <li><b>预览用法</b>：① 点顶部「扫码试戴」→ 先选性别 → 点「开始 AI 试戴」→ 微信授权页（第一步确认头像昵称 → 第二步授权手机号）→ 试戴页自动开相机；② 在「AI 试戴」页选满三组参数 → 点「拍照试戴」→ 倒计时 → 看结果态；③ 不想走流程时，页面里那条虚线「预览控制」可直接展开结果态看版式（预览专用，不是设计稿内容）。</li>
       </ul>
     </div>
@@ -2326,13 +2335,73 @@ var cam=document.getElementById('cam'),cdBox=document.getElementById('cdBox'),cd
     flash=document.getElementById('flash'),camDone=document.getElementById('camDone'),cdHint=document.getElementById('cdHint'),
     capBtn=document.querySelector('#pg-tryon .capture'),hint=document.querySelector('#pg-tryon .phint'),
     steps=document.querySelectorAll('#pg-tryon .stp .step'),bars=document.querySelectorAll('#pg-tryon .stp .sbar2'),
-    cdTimer=null;
+    cdTimer=null,
+    /* 试戴舞台 + 评分 + 推荐列表 */
+    tsgStage=document.getElementById('tsgStage'),tsgRes=document.getElementById('tsgRes'),tsgCur=document.getElementById('tsgCur'),
+    tsgOv=document.getElementById('tsgOv'),tsgOvT=document.getElementById('tsgOvT'),tsgOvS=document.getElementById('tsgOvS'),
+    tsgOvTip=document.getElementById('tsgOvTip'),
+    tscoreBox=document.getElementById('tscoreBox'),tscoreNum=document.getElementById('tscoreNum'),tscoreLvl=document.getElementById('tscoreLvl'),
+    tb1=document.getElementById('tb1'),tv1=document.getElementById('tv1'),tb2=document.getElementById('tb2'),tv2=document.getElementById('tv2'),
+    tb3=document.getElementById('tb3'),tv3=document.getElementById('tv3'),
+    tris=document.querySelectorAll('#pg-tryon .tri');
 /* 拍照完成后的结果态（脸型分析 / 试戴舞台 / 推荐镜框）——原 tryon.wxml 里 photoUrl 之后才渲染 */
 function revealResult(){
   [].forEach.call(document.querySelectorAll('#pg-tryon .after'),function(e){e.classList.add('on')});
   if(bars[1])bars[1].classList.add('on');
   if(steps[2])steps[2].classList.add('on');
+  /* 拍照后先回到「AI 正在分析」（原 processPhoto → analyzeFace 期间的 analyzing 遮罩），
+     分析结果出来后遮罩消失；综合匹配指数要等真正试戴成功才出现（原 wxml：wx:if="{{tryonScore}}"） */
+  tsgStage.classList.remove('full');tsgStage.classList.add('face');
+  tsgRes.classList.remove('on');tsgCur.style.display='none';tscoreBox.classList.remove('on');
+  showStageOverlay('AI 正在分析','正在分析您的脸型，为你推荐合适的眼镜...','首次识别约需 10~20 秒，请保持页面打开');
+  clearTimeout(anTimer);anTimer=setTimeout(function(){hideStageOverlay();},1800);
 }
+/* 舞台遮罩：analyzing（分析中）/ submitting（试戴中）两态，对应原 wxml 的两个 overlay */
+var anTimer=null,tryTimer=null;
+function showStageOverlay(t,s,tip){
+  tsgOvT.textContent=t;tsgOvS.textContent=s;tsgOvTip.textContent=tip;tsgOv.classList.add('on');
+}
+function hideStageOverlay(){tsgOv.classList.remove('on');}
+/* 点「为你甄选」里的镜框 → 选中 + 提交试戴（原 tryonFrame → submitTryon） */
+function pickFrame(el){
+  [].forEach.call(tris,function(t){
+    t.classList.remove('on');
+    var b=t.querySelector('.trib');if(b)b.textContent='LC';
+  });
+  el.classList.add('on');
+  var b=el.querySelector('.trib');if(b)b.textContent='✓ 试戴中';
+  tsgCur.textContent='当前试戴：'+el.getAttribute('data-n')+' '+el.getAttribute('data-p');
+  tsgCur.style.display='block';
+  tsgRes.classList.remove('on');
+  showStageOverlay('AI 正在试戴','正在将眼镜佩戴到您的照片上，约需 5~20 秒...','AI 正在生成试戴效果，约需 20~60 秒，请勿关闭或切走页面...');
+  clearTimeout(tryTimer);
+  tryTimer=setTimeout(function(){
+    hideStageOverlay();
+    tsgRes.classList.add('on');                       // resultImage 到位
+    var s=+el.getAttribute('data-s');
+    var base=Math.min(99,Math.max(60,s-2));
+    tscoreNum.textContent=base;
+    tscoreLvl.textContent=base>=90?'非常适合':base>=75?'适合':base>=60?'一般':'不太适合';
+    setBar(tb1,tv1,Math.min(99,s+2));setBar(tb2,tv2,Math.min(99,s));setBar(tb3,tv3,Math.min(99,s-3));
+    tscoreBox.classList.add('on');
+    steps.forEach(function(st){st.classList.add('on')});
+    bars.forEach(function(b){b.classList.add('on')});
+  },2600);
+}
+function setBar(bar,txt,v){bar.style.width=v+'%';txt.textContent=v+'%';}
+/* 推荐镜框点击 → 试戴（吸收原 tryonFrame + submitTryon 两步） */
+[].forEach.call(tris,function(t){t.style.cursor='pointer';t.onclick=function(){pickFrame(t);};});
+/* 脸部 / 适屏 视图切换（原 setViewMode） */
+[].forEach.call(document.querySelectorAll('#pg-tryon .tsgv i'),function(v){
+  v.style.cursor='pointer';
+  v.onclick=function(){
+    [].forEach.call(document.querySelectorAll('#pg-tryon .tsgv i'),function(x){x.classList.remove('on')});
+    v.classList.add('on');
+    var m=v.getAttribute('data-vm');
+    if(m==='full'){tsgStage.classList.add('full');tsgStage.classList.remove('face');}
+    else{tsgStage.classList.add('face');tsgStage.classList.remove('full');}
+  };
+});
 /* 倒计时 → 自动拍摄（原 startCountdown + takePhoto，去掉手动触发这一步） */
 function startCountdown(){
   if(cdTimer)clearInterval(cdTimer);
@@ -2429,7 +2498,7 @@ document.getElementById('authBack').onclick=function(){authStep(1);};
 document.getElementById('authPhone').onclick=function(){show('tryon');setTimeout(openCam,300);};
 
 /* 预览控制：不想走完拍照流程时，可直接展开结果态看版式 */
-document.getElementById('pvRes').onclick=function(){revealResult();};
+document.getElementById('pvRes').onclick=function(){show('tryon');revealResult();};
 
 /* ===== 二级页导航：返回栏回到来源页，关键入口打通 ===== */
 var BACK={detail:'products',order:'cart','order-detail':'orders',orders:'user',address:'user',favorite:'user',
