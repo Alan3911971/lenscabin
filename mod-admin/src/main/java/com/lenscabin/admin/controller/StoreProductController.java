@@ -11,6 +11,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -65,6 +66,22 @@ public class StoreProductController {
                 .collect(Collectors.toList());
 
         model.addAttribute("frames", frames);
+        // 2026-10-23：模板原 ${f.aiTryon} —— MerchantProduct 实体没有 aiTryon 字段（AI试戴标记存在
+        // spec_json.ai_tryon 里），EL1008E。且该错误发生在响应已提交之后，HTTP 码仍是 200 会伪装成
+        // 「没坏」（页面其实在 AI试戴徽章处被截断）。预算 id → 是否支持AI试戴 的 Map。
+        Map<Long, Boolean> frameAiTryonMap = new LinkedHashMap<>();
+        for (MerchantProduct p : frames) {
+            boolean aiTryon = false;
+            if (p.getSpecJson() != null && !p.getSpecJson().isBlank()) {
+                try {
+                    Map<String, Object> spec = JSON.readValue(p.getSpecJson(), Map.class);
+                    aiTryon = Boolean.TRUE.equals(spec.getOrDefault("ai_tryon", false));
+                } catch (Exception ignored) {
+                }
+            }
+            frameAiTryonMap.put(p.getId(), aiTryon);
+        }
+        model.addAttribute("frameAiTryonMap", frameAiTryonMap);
         model.addAttribute("brand", brand);
         model.addAttribute("frameMaterial", frameMaterial);
         model.addAttribute("frameShape", frameShape);

@@ -82,6 +82,19 @@ public class SaasAdminController {
         model.addAttribute("factories", factoryRepo.findAll());
         model.addAttribute("tryonQuotas", wTryonRepo.findAll());
         model.addAttribute("modelQuotas", wModelRepo.findAll());
+        // 2026-10-23：模板原写法 ${tryonQuotas.?[factoryId == f.id].iterator()} —— SpEL 选择体 .?[...]
+        // 内引用外层 th:each 变量 f 必抛 EL1008E（tryonQuotas/factories 都非空才炸，属潜伏雷）。
+        // 改为控制器预算 factoryId → 额度 的 Map，模板 Map[key] + 空判断取值。
+        Map<Long, WholesaleQuotaTryon> tryonQuotaMap = new LinkedHashMap<>();
+        for (WholesaleQuotaTryon t : wTryonRepo.findAll()) {
+            if (t.getFactoryId() != null) tryonQuotaMap.put(t.getFactoryId(), t);
+        }
+        Map<Long, WholesaleQuotaModel> modelQuotaMap = new LinkedHashMap<>();
+        for (WholesaleQuotaModel m : wModelRepo.findAll()) {
+            if (m.getFactoryId() != null) modelQuotaMap.put(m.getFactoryId(), m);
+        }
+        model.addAttribute("tryonQuotaMap", tryonQuotaMap);
+        model.addAttribute("modelQuotaMap", modelQuotaMap);
         model.addAttribute("pageTitle", "SaaS平台");
         return "admin/saas-dashboard";
     }

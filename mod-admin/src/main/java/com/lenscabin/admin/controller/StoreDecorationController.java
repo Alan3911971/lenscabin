@@ -36,6 +36,14 @@ public class StoreDecorationController {
         List<StoreDecoration> decorations = decorationRepo.findAll();
         model.addAttribute("stores", stores);
         model.addAttribute("decorations", decorations);
+        // 2026-10-23：模板原写法 ${decorations.?[storeId == s.id].iterator()} —— SpEL 选择体 .?[...]
+        // 内引用外层 th:each 变量 s 必抛 EL1008E（decorations/stores 都非空才炸，属潜伏雷）。
+        // 改为控制器预算 storeId → 装修记录 的 Map，模板 Map[key] + 安全导航取值。
+        Map<Long, StoreDecoration> decorationMap = new LinkedHashMap<>();
+        for (StoreDecoration d : decorations) {
+            if (d.getStoreId() != null) decorationMap.put(d.getStoreId(), d);
+        }
+        model.addAttribute("decorationMap", decorationMap);
         model.addAttribute("pageTitle", "店铺装修");
         return "admin/store/decoration-home";
     }

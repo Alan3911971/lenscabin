@@ -232,7 +232,17 @@ public class SaasQuotaController {
     public String modelList(Model model) {
         List<WholesaleQuotaModel> quotas = wModelRepo.findAll();
         model.addAttribute("quotas", quotas);
-        model.addAttribute("factories", factoryRepository.findAll());
+        List<Factory> factories = factoryRepository.findAll();
+        model.addAttribute("factories", factories);
+        // 2026-10-23：模板原写法 ${factories.?[id == q.factoryId].iterator().next().factoryName} 有两处必炸：
+        // ① SpEL 选择体 .?[...] 内引用外层 th:each 变量 q 会抛 EL1008E（选择体里只认 #this）；
+        // ② 空集合/无匹配时 .iterator().next() 抛 NoSuchElementException。
+        // 改为控制器预算 id → 商家名 的 Map，模板用 Map[key] + Elvis 兜底。
+        Map<Long, String> factoryNames = new LinkedHashMap<>();
+        for (Factory f : factories) {
+            if (f != null && f.getId() != null) factoryNames.put(f.getId(), f.getFactoryName());
+        }
+        model.addAttribute("factoryNames", factoryNames);
         model.addAttribute("pageTitle", "模型API额度管理");
         model.addAttribute("quotaType", "MODEL");
         return "admin/quota-model";

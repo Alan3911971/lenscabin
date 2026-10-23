@@ -514,8 +514,14 @@ public class MerchantGuideOrderController {
 
     @GetMapping("/search-member")
     @ResponseBody
-    public Map<String, Object> searchMember(@RequestParam String phone) {
+    public Map<String, Object> searchMember(@RequestParam(required = false) String phone) {
         Map<String, Object> result = new HashMap<>();
+        // 缺 phone 参数时返回可渲染的 JSON，不再抛 MissingServletRequestParameterException 500
+        if (phone == null || phone.trim().isEmpty()) {
+            result.put("success", false);
+            result.put("message", "请输入手机号");
+            return result;
+        }
         try {
             Long storeId = MerchantSessionUtils.currentStoreId();
             List<StoreMember> members = memberRepo.findByStoreId(storeId);

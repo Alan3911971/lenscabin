@@ -5,7 +5,9 @@ import com.lenscabin.common.repository.*;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 门店额度管理 Controller（改造自原余额管理）
@@ -39,6 +41,20 @@ public class AdminBalanceController {
         List<StoreQuotaModel> modelQuotas = modelRepo.findAll();
         model.addAttribute("tryonQuotas", tryonQuotas);
         model.addAttribute("modelQuotas", modelQuotas);
+        // 2026-10-23：模板原写法 ${tryonQuotas.?[storeId == s.id].iterator().next().balance} 有两处必炸：
+        // ① SpEL 选择体 .?[...] 内引用外层 th:each 变量 s 会抛 EL1008E（选择体里只认 #this）；
+        // ② 空集合上 .iterator().next() 抛 NoSuchElementException。
+        // 改为控制器预算 storeId → 额度对象 的 Map，模板用 Map[key] + 安全导航取值。
+        Map<Long, StoreQuotaTryon> tryonQuotaMap = new LinkedHashMap<>();
+        for (StoreQuotaTryon t : tryonQuotas) {
+            if (t.getStoreId() != null) tryonQuotaMap.put(t.getStoreId(), t);
+        }
+        Map<Long, StoreQuotaModel> modelQuotaMap = new LinkedHashMap<>();
+        for (StoreQuotaModel m : modelQuotas) {
+            if (m.getStoreId() != null) modelQuotaMap.put(m.getStoreId(), m);
+        }
+        model.addAttribute("tryonQuotaMap", tryonQuotaMap);
+        model.addAttribute("modelQuotaMap", modelQuotaMap);
         model.addAttribute("pageTitle", "门店额度管理");
         return "admin/store-quota";
     }

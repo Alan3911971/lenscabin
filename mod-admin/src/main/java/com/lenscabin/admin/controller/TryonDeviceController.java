@@ -107,6 +107,12 @@ public class TryonDeviceController {
             framePopularity.merge(fn, 1L, Long::sum);
         }
         model.addAttribute("framePopularity", framePopularity);
+        // 最热镜框 = 计数最高的镜框名（模板原写法 #maps.keySet 不存在 + 排序取首键逻辑也不对，改为控制器直算）
+        String hottestFrame = framePopularity.entrySet().stream()
+                .max(java.util.Map.Entry.comparingByValue())
+                .map(java.util.Map.Entry::getKey)
+                .orElse("-");
+        model.addAttribute("hottestFrame", hottestFrame);
         model.addAttribute("pageTitle", "试戴数据看板");
         return "admin/store/tryon-dashboard";
     }

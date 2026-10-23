@@ -138,6 +138,27 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
             }
         }
 
+        // ===== SaaS 账单/发票管理 =====
+        // 2026-10-23 补：AdminBillingController 自 2026-09-08 进仓后一直没配分支，
+        // 整区块 /admin/billing/** 对所有角色默认拒绝 403（含 SaaS 管理员）。
+        else if (uri.equals("/admin/billing")
+                || uri.startsWith("/admin/billing/")) {
+            if (!SAAS_ADMIN_ROLES.contains(role)) {
+                send403(response, "此功能仅限 SAAS 管理员访问");
+                return false;
+            }
+        }
+
+        // ===== 内容分发（门店内容多平台发布） =====
+        // 2026-10-23 补：AdminPublishController 同上，/admin/publish/** 全员 403。
+        else if (uri.equals("/admin/publish")
+                || uri.startsWith("/admin/publish/")) {
+            if (!STORE_STAFF_ROLES.contains(role)) {
+                send403(response, "此功能仅限门店工作人员");
+                return false;
+            }
+        }
+
         // ===== 门店业务 =====
         else if (uri.startsWith("/admin/store")) {
             if (!STORE_STAFF_ROLES.contains(role)) {
