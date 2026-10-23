@@ -94,3 +94,6 @@
   会员数据 = `lc_store_member`（门店后台会员数据），经 `store_id + user_id` 关联（注册 upsert，channel=ONLINE），`findByUserId` 已有。
   **既有 bug**：member.html 读 `user.nickname||user.mobile` 但接口只返 username/phone → 用户名显示兜底"会员"、手机号"未绑定手机"，积分/优惠券/订单数全 0；PC 端缺昵称三级（name→nickname→尾号兜底）。
   教训：**grep 结果不许 `| head` 截断就下结论**（2026-10-20 因此误报"PC 无会员中心页"被用户当场纠正）。
+
+## 7. 交付方式偏好（2026-10-22 用户明确要求）
+- **不要弹屏/不要自动打开预览面板**：交付结果只在文字里说明文件路径与结论，不调用会弹出预览/面板的展示动作（用户原话「不要弹屏出来」）。需要看图/看文件时由用户自己打开。
