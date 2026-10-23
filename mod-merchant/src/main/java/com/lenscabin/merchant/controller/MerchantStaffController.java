@@ -50,7 +50,16 @@ public class MerchantStaffController {
         java.util.List<StoreStaff> staffList;
         if ("FACTORY_ADMIN".equals(userRole)) {
             staffList = repo.findAll().stream()
-                .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
+                // createdAt 可能为 NULL（历史导入的员工），直接 compareTo 会 NPE 让整页 500，
+                // 这里把 NULL 统一排到末尾，按创建时间倒序
+                .sorted((a, b) -> {
+                    java.time.LocalDateTime x = a.getCreatedAt();
+                    java.time.LocalDateTime y = b.getCreatedAt();
+                    if (x == null && y == null) return 0;
+                    if (x == null) return 1;
+                    if (y == null) return -1;
+                    return y.compareTo(x);
+                })
                 .collect(java.util.stream.Collectors.toList());
         } else {
             staffList = repo.findByStoreIdOrderByCreatedAtDesc(currentStoreId);
