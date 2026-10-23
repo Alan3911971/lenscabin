@@ -1,4 +1,4 @@
-// 服务器 preview：验证 1.0.85 代码微信端编译
+// 服务器 preview：生成真机预览二维码（1.0.98 全站视觉重设计）
 const ci = require('/opt/lenscabin/miniapp-ci/node_modules/miniprogram-ci');
 
 const project = new ci.Project({
@@ -11,9 +11,12 @@ const project = new ci.Project({
 
 ci.preview({
   project,
-  desc: 'CI诊断-服务器预览编译验证 1.0.85',
-  version: '1.0.85',
-  setting: { es6: true, minify: true, es7: true, minifyWXSS: true },
+  desc: '1.0.98 全站视觉重设计预览',
+  version: '1.0.98',
+  setting: { es6: true, minify: false, es7: true },
+  qrcodeFormat: 'image',
+  qrcodeOutputDest: '/tmp/qrcode-1098.jpg',
+  pagePath: 'pages/index/index',
   robot: 1
 }).then(res => {
   console.log('SERVER_PREVIEW_OK');
