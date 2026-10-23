@@ -5,30 +5,26 @@ raw = json.load(open(p, encoding="utf-8"))
 d = raw["tasks"] if isinstance(raw, dict) and "tasks" in raw else raw
 
 tid = "LC-UI-L2-1023"
-NOTE = "19:01 开始编译 mod-merchant+mod-admin（L2 第三批：48 表单页 + SaaS 142 页补 layout-v2.css）"
+notes = [
+    "已部署 2026-10-23 19:26（备份 20261023-192646），19:48 补一次 admin（修 product-form 空表达式）",
+    "类清单 merchant 232/232、admin 187/187 零丢失；提交 1a071ff，GitHub+NAS 双推",
+    "验收（规矩156三段）：109 商户路由+73 SaaS 路由逐页 200 且 100% 含 layout-v2.css；"
+    "两个 CSS 均 200/19355B 与 jar 一致；浏览器 computedStyle：SaaS .pv2-form=1240px、.pv2-formfoot=flex、昼夜配色正确、console 0 错",
+    "自引入缺陷已修：product-form 的 pv2-title th:text=\"\"（空表达式整页 500）",
+    "既有 500 未修（待用户决定）：admin/store-quota、quota-model、store/tryon-dashboard、"
+    "store/frames/form|list（SpEL）；admin/store/content-form、store/promotion-form（th:action 缺 }）；"
+    "merchant/quota/store-pricing|store-purchases（引用不存在的 layout :: layout 片段）；"
+    "admin/product-form 约 30 处空 th:*（半成品页）",
+]
 
-found = False
 for t in d:
     if t.get("id") == tid:
-        t["status"] = "running"
-        t.setdefault("notes", []).append(NOTE)
-        found = True
+        t["status"] = "done"
+        t["notes"] = notes
         break
-
-if not found:
-    d.append({
-        "id": tid,
-        "title": "后台 314 页 L2 版式重排（列表/表单/看板三级落地）",
-        "status": "running",
-        "owner": "WorkBuddy",
-        "notes": [
-            "L1: layout-v2.css :has() 重解释 Bootstrap 网格（283 页零 DOM 风险）",
-            "L2 第一批 orders.html 手工样板 + AI 22 页 token 化 1139 处",
-            "L2 第二批 123 页（KPI→pv2-stats / form 卡→筛选面板 / table 卡→列表面板）提交 2097fe5",
-            "L2 第三批 48 表单页（pv2-form 1240 / pv2-formfoot 吸附）+ 修 SaaS 142 页漏引 layout-v2.css 提交 ad68c69",
-            NOTE,
-        ],
-    })
+else:
+    d.append({"id": tid, "title": "后台 314 页 L2 版式重排", "status": "done",
+              "owner": "WorkBuddy", "notes": notes})
 
 json.dump(raw, open(p, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-print("saved, tasks =", len(d), "| updated" if found else "| appended")
+print("board updated")
