@@ -429,9 +429,11 @@ Page({
       countdown: 0,
       isCounting: false
     });
+    // 打开相机后自动倒计时拍摄（2026-10-23：取消「开始拍照」按钮）
+    this.startCountdown();
   },
 
-  // ─── 开始倒计时5秒自动拍照 ───
+  // ─── 进相机后自动倒计时5秒拍摄（可被 includeAutoStart 直接调用） ───
   startCountdown: function() {
     if (this.data.isCounting) return;
     console.log('开始5秒倒计时拍照');
@@ -442,6 +444,7 @@ Page({
       var currentCount = that.data.countdown - 1;
       if (currentCount <= 0) {
         clearInterval(timer);
+        that._cdTimer = null;
         that.setData({ countdown: 0, isCounting: false });
         // 倒计时结束，自动拍照
         that.takePhoto();
@@ -449,6 +452,21 @@ Page({
         that.setData({ countdown: currentCount });
       }
     }, 1000);
+    this._cdTimer = timer;
+  },
+
+  // 摄像头异常兜底：原先 binderror 指向的 onCameraError 从未定义，相机打不开时用户只看到黑屏
+  onCameraError: function(e) {
+    console.error('[tryon] 摄像头打开失败: ' + JSON.stringify((e && e.detail) || {}));
+    this.stopCountdown();
+    wx.showToast({ title: '无法打开摄像头，请检查权限后重试', icon: 'none', duration: 3000 });
+    this.setData({ showCamera: false });
+  },
+
+  // 清掉倒计时定时器并复位状态
+  stopCountdown: function() {
+    if (this._cdTimer) { clearInterval(this._cdTimer); this._cdTimer = null; }
+    this.setData({ countdown: 0, isCounting: false });
   },
 
   // ─── 摄像头拍照 ───
@@ -521,11 +539,8 @@ Page({
   // ─── 关闭摄像头预览 ───
   closeCamera: function() {
     console.log('关闭摄像头预览');
-    this.setData({ 
-      showCamera: false,
-      countdown: 0,
-      isCounting: false
-    });
+    this.stopCountdown();
+    this.setData({ showCamera: false });
   },
 
   // ─── 点击镜框直接试戴（网页版风格） ───

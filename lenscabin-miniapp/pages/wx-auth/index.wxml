@@ -1,0 +1,75 @@
+<!--pages/wx-auth/index.wxml-->
+<!-- 微信授权（独立二级页）：原 pages/scan-tryon 弹窗版，2026-10-23 整页化，流程/字段不变 -->
+<view class="wrap">
+
+  <!-- 深色头部 -->
+  <view class="ah">
+    <view class="ai2">
+      <text class="ai2-a"></text>
+      <text class="ai2-b"></text>
+    </view>
+    <view class="at1">微信授权</view>
+    <view class="at2">头像与昵称已自动识别，授权手机号即可开始试戴</view>
+  </view>
+
+  <!-- 两段步骤 -->
+  <view class="steps">
+    <view class="stp {{authStep === 1 ? 'on' : ''}}"><text class="sn">1</text><text class="sl">头像昵称</text></view>
+    <view class="sl2 {{authStep === 2 ? 'on' : ''}}"></view>
+    <view class="stp {{authStep === 2 ? 'on' : ''}}"><text class="sn">2</text><text class="sl">手机号</text></view>
+  </view>
+
+  <!-- 第一步：头像 + 昵称 -->
+  <block wx:if="{{authStep === 1}}">
+    <view class="card">
+      <!-- 头像：本地/微信已带出直接展示，右侧「更换」可重新选择 -->
+      <view class="aubox">
+        <image wx:if="{{authAvatar}}" src="{{authAvatar}}" class="auimg" mode="aspectFill"></image>
+        <view wx:else class="auimg ph"><text class="ph-t">{{authNickname ? authNickname.charAt(0) : '微'}}</text></view>
+        <view class="aumeta">
+          <view class="aunm">{{authNickname || '微信用户'}}</view>
+          <view class="ausub">{{hasProfile ? '微信头像 · 自动识别' : '可稍后在「我的」里完善'}}</view>
+        </view>
+        <button wx:if="{{avatarReady}}" class="auchg" open-type="chooseAvatar" bindchooseavatar="onAuthChooseAvatar">更换</button>
+        <view wx:else class="auchg" bindtap="hintAvatarUnavailable">更换</view>
+      </view>
+
+      <view class="auline"></view>
+
+      <view class="nirow">
+        <text class="nil">昵称</text>
+        <input type="nickname" class="nick" placeholder="点击填写昵称（可用微信昵称）"
+               value="{{authNickname}}" bindinput="onAuthNickname" bindblur="onAuthNicknameBlur" />
+      </view>
+
+      <view class="next" bindtap="goAuthStep2"><text class="next-t">下一步</text></view>
+      <view class="note">头像与昵称取自微信，之后可在「我的」里修改</view>
+    </view>
+  </block>
+
+  <!-- 第二步：手机号 -->
+  <block wx:if="{{authStep === 2}}">
+    <view class="card">
+      <view class="ct">授权手机号</view>
+      <view class="cd">请授权手机号完成登录</view>
+
+      <view class="s2user">
+        <image wx:if="{{authAvatar}}" src="{{authAvatar}}" class="s2av" mode="aspectFill"></image>
+        <view wx:else class="s2av ph"><text class="ph-t">{{authNickname ? authNickname.charAt(0) : '微'}}</text></view>
+        <text class="s2nm">{{authNickname}}</text>
+      </view>
+
+      <button class="phone" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber"
+              loading="{{authBusy}}" disabled="{{authBusy}}">
+        <text class="phone-ic"></text>
+        <text class="phone-t">授权手机号登录</text>
+      </button>
+
+      <view class="back" bindtap="backAuthStep1"><text class="back-t">返回上一步</text></view>
+      <view class="note">手机号仅用于账号识别与订单联系</view>
+    </view>
+  </block>
+
+  <!-- 返回区：页面栈只有 1 层时回首页 -->
+  <view class="bk" bindtap="goBack"><text class="bk-t">返回</text></view>
+</view>
