@@ -33,6 +33,18 @@ public class StoreProductController {
         this.productRepo = productRepo;
     }
 
+    /**
+     * 2026-10-23：SAAS_ADMIN 登录时按跨工厂角色构建会话（AdminHomeController: SessionUser.of(..., "SAAS_ADMIN", null, null)），
+     * factoryId 恒为 null；FACTORY_ADMIN 才有工厂 ID。frameList 一直按「null → 默认工厂 1」展示列表，
+     * 但 edit/save/delete/batch 却严格匹配会话工厂 → saas_admin 能看列表却打不开编辑、保存被判越权，
+     * save 创建分支更会把 null 工厂 ID 写进新商品（列表按工厂 1 查不到 = 隐身商品）。
+     * 统一口径：本控制器内所有工厂判定都走这个默认值，与列表一致；调用方恒为非空，equals 也不会 NPE。
+     */
+    private Long currentFactoryIdOrDefault() {
+        Long factoryId = SessionUtils.currentFactoryId();
+        return factoryId != null ? factoryId : 1L;
+    }
+
     // ==================== 商品管理(统一商品库 lc_merchant_product) ====================
 
     @GetMapping("/frames")
@@ -43,8 +55,7 @@ public class StoreProductController {
                             @RequestParam(required = false) BigDecimal minPrice,
                             @RequestParam(required = false) BigDecimal maxPrice,
                             Model model) {
-        Long factoryId = SessionUtils.currentFactoryId();
-        if (factoryId == null) factoryId = 1L;
+        Long factoryId = currentFactoryIdOrDefault();
 
         List<MerchantProduct> frames = productRepo.findByFactoryIdAndStatus(factoryId, "ACTIVE");
         // 只保留镜框类商品
@@ -102,7 +113,9 @@ public class StoreProductController {
     @GetMapping("/frames/edit/{id}")
     public String frameEditForm(@PathVariable Long id, Model model) {
         MerchantProduct p = productRepo.findById(id).orElse(null);
-        if (p == null || !p.getFactoryId().equals(SessionUtils.currentFactoryId())) {
+        // 2026-10-23：与 frameList 同一默认值（SAAS_ADMIN 会话无工厂 ID）；equals 放非空侧，历史 null 工厂商品不再 NPE
+        Long factoryId = currentFactoryIdOrDefault();
+        if (p == null || !factoryId.equals(p.getFactoryId())) {
             return "redirect:/admin/store/frames";
         }
         model.addAttribute("frame", toFrameMap(p));
@@ -132,15 +145,16 @@ public class StoreProductController {
                             @RequestParam(required = false, defaultValue = "false") Boolean isRecommend,
                             RedirectAttributes ra) {
         MerchantProduct p = (id != null && id > 0) ? productRepo.findById(id).orElse(null) : null;
+        Long factoryId = currentFactoryIdOrDefault();
         if (p == null) {
             p = new MerchantProduct();
-            p.setFactoryId(SessionUtils.currentFactoryId());
+            p.setFactoryId(factoryId);
             p.setType("FRAME");
             p.setProductCategory("镜框");
             p.setSpecJson("{}");
         }
-        // 防越权: 编辑时校验归属当前商家
-        if (p.getId() != null && !p.getFactoryId().equals(SessionUtils.currentFactoryId())) {
+        // 防越权: 编辑时校验归属当前商家（equals 放非空侧）
+        if (p.getId() != null && !factoryId.equals(p.getFactoryId())) {
             ra.addFlashAttribute("error", "无权操作其他商家的商品");
             return "redirect:/admin/store/frames";
         }
@@ -181,7 +195,8 @@ public class StoreProductController {
     @PostMapping("/frames/delete/{id}")
     public String frameDelete(@PathVariable Long id, RedirectAttributes ra) {
         MerchantProduct p = productRepo.findById(id).orElse(null);
-        if (p != null && p.getFactoryId().equals(SessionUtils.currentFactoryId())) {
+        Long factoryId = currentFactoryIdOrDefault();
+        if (p != null && factoryId.equals(p.getFactoryId())) {
             productRepo.deleteById(id);
             ra.addFlashAttribute("success", "商品已删除");
         } else {
@@ -194,11 +209,11 @@ public class StoreProductController {
     public String frameBatchStatus(@RequestParam List<Long> ids,
                                    @RequestParam String status,
                                    RedirectAttributes ra) {
-        Long factoryId = SessionUtils.currentFactoryId();
+        Long factoryId = currentFactoryIdOrDefault();
         int count = 0;
         for (Long id : ids) {
             MerchantProduct p = productRepo.findById(id).orElse(null);
-            if (p != null && p.getFactoryId().equals(factoryId)) {
+            if (p != null && factoryId.equals(p.getFactoryId())) {
                 p.setStatus(status);
                 productRepo.save(p);
                 count++;
