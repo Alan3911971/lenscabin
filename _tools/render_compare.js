@@ -64,6 +64,20 @@ const MOCK = {
     isLogin: true, showMemberCode: false, memberCode: 'LC0001',
     orderCounts: { unpaid: 1, unshipped: 2, unshipped_received: 0, completed: 5, refund: 0 },
     menus: [{ icon: '📍', title: '收货地址' }, { icon: '💬', title: '联系客服' }]
+  },
+  'pages/tryon/tryon': {
+    photoUrl: null, photoBase64: null, analyzing: false, faceResult: null,
+    frames: [], recommendationCount: 0, selectedFrame: null, submitted: {},
+    submitting: false, resultImage: null, quota: null,
+    showAILoading: false, directTryon: false, productId: null, productInfo: null,
+    viewMode: 'face', selectedFrameProduct: null, currentStep: 1,
+    tryonParams: { gender: '', age: 'adult', glassesType: 'myopia' },
+    paramsConfirmed: false,
+    genderOptions: [{ value: 'male', label: '男' }, { value: 'female', label: '女' }],
+    ageOptions: [{ value: 'children', label: '儿童' }, { value: 'adult', label: '成人' }, { value: 'elder', label: '老人' }],
+    typeOptions: [{ value: 'myopia', label: '近视镜' }, { value: 'sunglasses', label: '太阳镜' }, { value: 'swimming', label: '泳镜' }, { value: 'children', label: '儿童镜' }],
+    showCamera: false, countdown: 0, isCounting: false,
+    tryonScore: null, faceMatchScore: 0, styleMatchScore: 0, comfortScore: 0
   }
 };
 
