@@ -18,7 +18,31 @@ TAGS = ("form", "table", "tr", "td", "th", "input", "select", "option", "button"
 PAIRS = ("div", "table", "form", "select", "textarea", "tr", "ul")
 
 
+_HEAD_CACHE = {}
+
+
+def load_heads(paths):
+    """一次 git cat-file --batch 取回所有 HEAD 版本，避免逐文件起进程（160 文件会超时）"""
+    req = "".join(f"HEAD:{p}\n" for p in paths).encode()
+    res = subprocess.run(["git", "cat-file", "--batch"], input=req, capture_output=True).stdout
+    i = 0
+    for p in paths:
+        nl = res.find(b"\n", i)
+        if nl < 0:
+            break
+        head = res[i:nl].decode("utf-8", "ignore")
+        i = nl + 1
+        if head.endswith("missing") or " " not in head:
+            _HEAD_CACHE[p] = None
+            continue
+        size = int(head.rsplit(" ", 1)[1])
+        _HEAD_CACHE[p] = res[i:i + size].decode("utf-8-sig", "ignore")
+        i += size + 1
+
+
 def head_text(path):
+    if path in _HEAD_CACHE:
+        return _HEAD_CACHE[path]
     try:
         return subprocess.run(["git", "show", f"HEAD:{path}"], capture_output=True,
                               check=True).stdout.decode("utf-8-sig")
@@ -48,6 +72,7 @@ def balance(s):
 
 
 def main(files):
+    load_heads(files)
     bad = 0
     for path in files:
         old = head_text(path)
