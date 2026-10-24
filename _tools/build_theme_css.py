@@ -42,6 +42,10 @@ TOKENS_LIGHT = """/* ===================== 昼间（默认）：白底 + 冷灰�
   --accent:      #b3322a;
   --accent-hi:   #92271f;
   --accent-dim:  rgba(179, 50, 42, 0.08);
+  /* accent-text：用于「彩字压淡色底」场景（标签/激活Tab/数值），
+     昼间深红 #92271f（淡底 7.4:1）／夜间亮红 #f07268（深底 6.2:1）。
+     直接拿 --accent 当文字色在夜间只有 3.7:1，别改回去。 */
+  --accent-text: #92271f;
   --accent-border: rgba(179, 50, 42, 0.30);
   --accent-hover:  rgba(179, 50, 42, 0.10);
   --success:     #0f8a5f;
@@ -64,6 +68,12 @@ TOKENS_LIGHT = """/* ===================== 昼间（默认）：白底 + 冷灰�
   --info-border: rgba(47, 111, 208, 0.28);
   --info-hover:  rgba(47, 111, 208, 0.16);
   --info-text:   #255089;
+  /* purple：大屏渠道/品类第四色（原大屏写死 #9b59b6，接入主题后按 AA 调过） */
+  --purple:      #7c5cbf;
+  --purple-dim:  rgba(124, 92, 191, 0.09);
+  --purple-border: rgba(124, 92, 191, 0.28);
+  --purple-hover:  rgba(124, 92, 191, 0.16);
+  --purple-text: #5b448f;
 
   /* 尺寸与阴影（浅色靠 1px 边框 + 极轻投影，不用重阴影） */
   --radius:      10px;
@@ -138,6 +148,7 @@ html[data-theme="dark"] {
   --accent:      #e8503f;
   --accent-hi:   #ff6a57;
   --accent-dim:  rgba(232, 80, 63, 0.14);
+  --accent-text: #f07268;
   --accent-border: rgba(232, 80, 63, 0.30);
   --accent-hover:  rgba(232, 80, 63, 0.14);
   --success:     #34d399;
@@ -160,6 +171,12 @@ html[data-theme="dark"] {
   --info-border: rgba(91, 158, 255, 0.28);
   --info-hover:  rgba(91, 158, 255, 0.20);
   --info-text:   #bfdbfe;
+  /* purple：大屏渠道/品类第四色（浅紫 #a78bfa 在深底 6.6:1） */
+  --purple:      #a78bfa;
+  --purple-dim:  rgba(167, 139, 250, 0.13);
+  --purple-border: rgba(167, 139, 250, 0.28);
+  --purple-hover:  rgba(167, 139, 250, 0.22);
+  --purple-text: #d3c2f7;
 
   --shadow:      0 1px 2px rgba(0, 0, 0, 0.40);
   --shadow-lg:   0 18px 48px rgba(0, 0, 0, 0.55);
