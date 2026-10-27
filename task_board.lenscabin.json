@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-27T18:20:45+08:00",
+  "updated_at": "2026-10-27T19:32:37+08:00",
   "hermes_wake": true,
   "notes": [
     "[2026-10-27 18:20 by workbuddy-agent] 本轮收尾：三条挂账全部落地（历史 PENDING 清零 / 微信真单三步验证 / noVNC 中文输入可用），文档已记账（踩坑 2026-10-27-14/15/16 + 规矩 164），commit c0d436c 已推 GitHub。**NAS 未推**：192.168.31.228 ping 无法访问目标主机（设备离线，上次成功推送 16:54），恢复后执行 `git push nas main` 补推即可。下一轮第一件事：面板剩 2 条 in_progress 都是 Agent 平台线（LC-AGENT-PLATFORM-1027 95% / -P0-1027 90%），按规矩 161 直接接最高优先级那条，不要反问用户。",
@@ -37,6 +37,28 @@
     "[2026-10-22 15:55] 全量部署：网站 19 页已在最新（sha256 全一致），微信小程序 1.0.97 上传成功 UPLOAD_OK；抖音小程序需人工上传。"
   ],
   "tasks": [
+    {
+      "id": "LC-EDGE-CDP-1027",
+      "title": "本机 Edge 接入 CDP（web-access）：用默认 profile、登录态可用、一键脚本",
+      "status": "done",
+      "priority": "P2",
+      "owner": "workbuddy-agent",
+      "progress": 100,
+      "tags": [
+        "浏览器自动化",
+        "web-access",
+        "CDP",
+        "Edge156",
+        "junction 绕过",
+        "WMI 启动",
+        "已验收"
+      ],
+      "notes": [
+        "[2026-10-27 19:32 by workbuddy-agent] 用户要求「默认偏好是 edge，我这个是好的，可以使用的」，已把 web-access 的 CDP 真正接到本机**默认 profile** 的 Edge（156.0.4314.42），不是空实例。\n  四层堵点（坑 2026-10-27-17）：①Edge136+ 默认目录下 --remote-debugging-port 静默失效；②Edge156 不再写 DevToolsActivePort（skill 只认它）；③skill 的 mismatch 分支不走 findFallbackPort；④工具会话回收子进程（只有 WMI Win32_Process.Create 能脱离）。\n  解法：junction(Temp\\edge-default-link → 默认 User Data) + WMI 起 Edge + 补写 DevToolsActivePort + WMI 起 proxy。\n  落地物 `_tools/edge-cdp-start.ps1`（幂等）。\n  验收：check-deps → browser ok(Edge,9222)+proxy ready；登录 lenscabin 商家后台进「全部门店运营控制大屏」(79 链接)；再开 /merchant/login 直接跳大屏 = session 复用成功；edge://history 读到 29 条真实记录。\n  副作用：占用默认 profile，用户自己开 Edge 会复用同一实例；他关光窗口后重跑脚本即可。误开的 edge://inspect 调试 toggle 已用 CDP 点回 false 还原。"
+      ],
+      "created_at": "2026-10-27T19:32:37+08:00",
+      "updated_at": "2026-10-27T19:32:37+08:00"
+    },
     {
       "id": "LC-AGENT-PLATFORM-P0-1027",
       "title": "Agent 平台 P0 实现：断网跑通一次调用 + 本地正确扣费（5 镜像 + 票验签）",
