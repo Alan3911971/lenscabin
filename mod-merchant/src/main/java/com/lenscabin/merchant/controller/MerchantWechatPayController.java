@@ -1,6 +1,8 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.common.entity.StoreQuotaPricing;
 import com.lenscabin.common.entity.StoreQuotaPurchase;
+import com.lenscabin.common.repository.StoreQuotaPricingRepository;
 import com.lenscabin.common.repository.StoreQuotaPurchaseRepository;
 import com.lenscabin.saas.service.WechatPayService;
 import org.slf4j.Logger;
@@ -30,6 +32,9 @@ public class MerchantWechatPayController {
     @Autowired
     private StoreQuotaPurchaseRepository storeQuotaPurchaseRepository;
 
+    @Autowired
+    private StoreQuotaPricingRepository storeQuotaPricingRepository;
+
     /**
      * 创建Native支付订单（扫码支付）
      *
@@ -42,22 +47,46 @@ public class MerchantWechatPayController {
     @ResponseBody
     public Map<String, Object> createNativeOrder(
             @RequestParam Long storeId,
-            @RequestParam Double amount,
-            @RequestParam Integer quantity) {
+            @RequestParam Integer quantity,
+            @RequestParam(required = false) String quotaType,
+            @RequestParam(required = false) Double amount) {
         Map<String, Object> result = new HashMap<>();
         try {
-            logger.info("收到创建Native支付订单请求，门店ID：{}，金额：{}元，数量：{}", storeId, amount, quantity);
+            logger.info("收到创建Native支付订单请求，门店ID：{}，数量：{}，类型：{}，前端传入金额：{}（不采信）",
+                    storeId, quantity, quotaType, amount);
+
+            if (quantity == null || quantity <= 0) {
+                result.put("success", false);
+                result.put("message", "购买数量必须大于 0");
+                return result;
+            }
+
+            // P0-2：金额一律由服务端按后台定价计算，忽略前端传入的 amount。
+            // 原实现直接采信前端金额，构造 amount=0.01&quantity=99999 即可一分钱白拿。
+            String type = (quotaType == null || quotaType.trim().isEmpty()) ? "TRYON" : quotaType.trim().toUpperCase();
+            Long factoryId = 1L;
+            StoreQuotaPricing pricing = storeQuotaPricingRepository
+                    .findByFactoryIdAndQuotaType(factoryId, type).orElse(null);
+            if (pricing == null || pricing.getUnitPrice() == null) {
+                logger.error("未配置额度价格 factoryId={} quotaType={}", factoryId, type);
+                result.put("success", false);
+                result.put("message", "该额度类型尚未配置价格，无法下单");
+                return result;
+            }
+            BigDecimal totalAmount = pricing.getUnitPrice().multiply(BigDecimal.valueOf(quantity));
+            int amountFen = totalAmount.multiply(BigDecimal.valueOf(100)).intValue();
+            if (amountFen <= 0) {
+                result.put("success", false);
+                result.put("message", "应付金额不足 1 分，无法发起支付");
+                return result;
+            }
 
             // 生成订单号
             String orderNo = "LC" + System.currentTimeMillis() + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-            logger.info("生成订单号：{}", orderNo);
-
-            // 计算金额（分）
-            int amountFen = (int) (amount * 100);
-            logger.info("计算金额（分）：{}", amountFen);
+            logger.info("生成订单号：{}，服务端计算金额：{}元（{}分）", orderNo, totalAmount, amountFen);
 
             // 商品描述
-            String description = "AI试戴额充值" + quantity + "次";
+            String description = ("TRYON".equals(type) ? "AI试戴额度" + quantity + "次" : "模型Token " + quantity);
             logger.info("商品描述：{}", description);
 
             // 回调地址
@@ -81,11 +110,17 @@ public class MerchantWechatPayController {
             logger.info("开始保存购买记录");
             StoreQuotaPurchase purchase = new StoreQuotaPurchase();
             purchase.setStoreId(storeId);
-            purchase.setFactoryId(1L); // 默认为第一个商家
-            purchase.setQuotaType("TRYON");
-            purchase.setTryonAmount(quantity);
-            purchase.setUnitPrice(BigDecimal.valueOf(amount / quantity));
-            purchase.setTotalAmount(BigDecimal.valueOf(amount));
+            purchase.setFactoryId(factoryId);
+            purchase.setQuotaType(type);
+            if ("TRYON".equals(type)) {
+                purchase.setTryonAmount(quantity);
+                purchase.setModelAmount(0L);
+            } else {
+                purchase.setModelAmount(quantity.longValue());
+                purchase.setTryonAmount(0);
+            }
+            purchase.setUnitPrice(pricing.getUnitPrice());
+            purchase.setTotalAmount(totalAmount);
             purchase.setPaymentStatus("PENDING");
             purchase.setPaymentMethod("WECHAT");
             purchase.setRemark("微信支付订单号：" + orderNo);
@@ -95,7 +130,7 @@ public class MerchantWechatPayController {
             result.put("success", true);
             result.put("orderNo", orderNo);
             result.put("codeUrl", codeUrl);
-            result.put("amount", amount);
+            result.put("amount", totalAmount);
             result.put("quantity", quantity);
 
             logger.info("Native支付订单创建成功，订单号：{}，code_url：{}", orderNo, codeUrl);
@@ -125,11 +160,9 @@ public class MerchantWechatPayController {
         try {
             logger.info("查询支付订单状态，订单号：{}", orderNo);
 
-            // 根据备注中的订单号查询购买记录（remark = "微信支付订单号：LC..."，按尾匹配，忽略前缀）
-            StoreQuotaPurchase purchase = storeQuotaPurchaseRepository.findAll().stream()
-                    .filter(p -> p.getRemark() != null && p.getRemark().endsWith(orderNo))
-                    .findFirst()
-                    .orElse(null);
+            // 按备注后缀直查，替代原先 findAll() 全表扫描
+            StoreQuotaPurchase purchase = storeQuotaPurchaseRepository
+                    .findByRemarkEndingWithOrderByIdDesc(orderNo).stream().findFirst().orElse(null);
 
             if (purchase == null) {
                 result.put("success", false);

@@ -46,8 +46,11 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
             "SAAS_ADMIN", "ADMIN", "FACTORY_ADMIN"
     ));
 
+    // 2026-10-27 修：库里 lc_store_staff.role 的实际取值是 MANAGER / STORE_ADMIN / GUIDE / STAFF / OPTICIAN，
+    // 而白名单写的是 STORE_MANAGER / STORE_STAFF（不存在这两个值），导致**所有门店账号**访问 /admin/store/**
+    // 一律 403（连 /admin/store/report 都进不去），门店无法自助充值。这里补齐真实取值。
     private static final Set<String> STORE_MANAGER_ROLES = new HashSet<>(Arrays.asList(
-            "SAAS_ADMIN", "ADMIN", "FACTORY_ADMIN", "STORE_MANAGER"
+            "SAAS_ADMIN", "ADMIN", "FACTORY_ADMIN", "STORE_MANAGER", "MANAGER", "STORE_ADMIN"
     ));
 
     private final UserRepository userRepository;
@@ -57,7 +60,8 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
     }
 
     private static final Set<String> STORE_STAFF_ROLES = new HashSet<>(Arrays.asList(
-            "SAAS_ADMIN", "ADMIN", "FACTORY_ADMIN", "STORE_MANAGER", "STORE_STAFF", "GUIDE"
+            "SAAS_ADMIN", "ADMIN", "FACTORY_ADMIN", "STORE_MANAGER", "STORE_STAFF", "GUIDE",
+            "MANAGER", "STORE_ADMIN"   // 库里真实取值；STAFF/OPTICIAN 维持原有拒绝，不动其权限
     ));
 
     @Override

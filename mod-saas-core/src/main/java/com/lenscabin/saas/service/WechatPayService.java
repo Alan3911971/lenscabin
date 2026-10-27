@@ -56,7 +56,11 @@ public class WechatPayService {
             logger.info("创建Native支付订单，订单号：{}，金额：{}分，商户号：{}", orderNo, amount, config.getMchId());
 
             // 使用微信支付V2 API（统一下单接口）
-            String appid = "wx05a588674344ed25"; // 默认使用门店配置的公众号AppID
+            // ⚠ appid 不能盲目改为读配置：lc_wechat_pay_config.app_id（wx9f54c7127b829f57）
+            //   与这里硬编码的 wx05a588674344ed25 不一致，而只有后者在 2026-09-15 实际下单成功过。
+            //   V2 统一下单要求 appid 与 mch_id 已绑定，换错会直接报 APPID_MCHID_NOT_MATCH。
+            //   切换前必须在微信商户平台确认绑定关系，故此处暂保持已验证值。
+            String appid = "wx05a588674344ed25";
             String mchId = config.getMchId();
             String apiKey = config.getApiV2Key();
             String notifyUrlFinal = notifyUrl != null ? notifyUrl : "https://saas.lenscabin.com/api/wechat-pay/callback";
@@ -143,7 +147,39 @@ public class WechatPayService {
         return sb.toString();
     }
 
-    private String generateSign(SortedMap<String, String> params, String apiKey) {
+    /**
+     * 校验微信支付结果通知（V2）的签名
+     *
+     * V2 回调签名规则：除 sign 外全部非空字段按字段名字典序拼接 key=value&...，末尾追 &key=apiV2Key，MD5 后转大写。
+     * 与统一下单的签名算法完全一致，故直接复用 generateSign。
+     *
+     * @param params 已解析的回调参数（含 sign）
+     * @return true = 签名有效；false = 无效（调用方必须拒绝，不得入账）
+     */
+    public boolean verifyNotifySign(Map<String, String> params) {
+        if (params == null) {
+            return false;
+        }
+        String sign = params.get("sign");
+        if (sign == null || sign.trim().isEmpty()) {
+            logger.error("[微信回调] 验签失败：缺少 sign 字段");
+            return false;
+        }
+        WechatPayConfig config = getActiveConfig();
+        if (config == null || config.getApiV2Key() == null || config.getApiV2Key().trim().isEmpty()) {
+            logger.error("[微信回调] 验签失败：未找到启用的支付配置或 apiV2Key 为空");
+            return false;
+        }
+        SortedMap<String, String> sorted = new TreeMap<>(params);
+        String expected = generateSign(sorted, config.getApiV2Key().trim());
+        boolean ok = expected.equalsIgnoreCase(sign.trim());
+        if (!ok) {
+            logger.error("[微信回调] 验签不通过：expected={}, actual={}", expected, sign);
+        }
+        return ok;
+    }
+
+    public String generateSign(SortedMap<String, String> params, String apiKey) {
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<String, String> entry : params.entrySet()) {
             if (entry.getValue() != null && !entry.getValue().isEmpty() && !"sign".equals(entry.getKey())) {
@@ -168,7 +204,7 @@ public class WechatPayService {
         }
     }
 
-    private String toXml(Map<String, String> params) {
+    public String toXml(Map<String, String> params) {
         StringBuilder sb = new StringBuilder("<xml>");
         for (Map.Entry<String, String> entry : params.entrySet()) {
             sb.append("<").append(entry.getKey()).append(">")
@@ -179,10 +215,15 @@ public class WechatPayService {
         return sb.toString();
     }
 
-    private Map<String, String> parseXml(String xml) {
+    public Map<String, String> parseXml(String xml) {
         Map<String, String> result = new HashMap<>();
         try {
             javax.xml.parsers.DocumentBuilderFactory factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+            // XXE 防护：支付回调是外部可控输入，禁止 DOCTYPE 与外部实体
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            factory.setExpandEntityReferences(false);
             javax.xml.parsers.DocumentBuilder builder = factory.newDocumentBuilder();
             org.w3c.dom.Document doc = builder.parse(new java.io.ByteArrayInputStream(xml.getBytes("UTF-8")));
             org.w3c.dom.NodeList nodes = doc.getDocumentElement().getChildNodes();

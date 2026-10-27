@@ -2,12 +2,16 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{admin/layout :: head(~{::title})}">
     <title>购买额度</title>
-    <style>
-        .package-btn { transition: all 0.2s; }
-        .package-btn.active { background: #2563eb !important; color: #fff !important; border-color: #2563eb !important; }
-    </style>
+    <!-- 注意：本页 head 是 th:replace 替换（只传 title），放在 head 里的 style/script 会被整块丢弃。
+         qrcodejs 因此改放到 body 末尾（见文件底部），并本地化到 /admin/js/ 不再依赖 CDN。 -->
 </head>
 <body>
+<!-- 样式放 body 内：head 被 th:replace 整块替换，放 head 里会丢失 -->
+<style>
+    .package-btn { transition: all 0.2s; }
+    .package-btn.active { background: #2563eb !important; color: #fff !important; border-color: #2563eb !important; }
+    #qrcodeBox img, #qrcodeBox canvas { margin: 0 auto; display: block; }
+</style>
 <div class="admin-wrapper">
     <div th:replace="~{admin/layout :: sidebar}"></div>
     <div class="admin-main">
@@ -26,6 +30,31 @@
             <div class="alert alert-info">
                 <i class="fas fa-info-circle me-2"></i>
                 选择充值套餐或自定义次数，通过微信支付完成付款后，额度自动到账，可立即使用。
+            </div>
+
+            <!-- 支付码：下单成功后就地展示，不跳页 -->
+            <div th:if="${codeUrl}" class="card border-0 shadow-sm mb-4" id="payCard">
+                <div class="card-header bg-transparent">
+                    <h6 class="mb-0"><i class="fab fa-weixin me-2 text-success"></i>扫码支付</h6>
+                </div>
+                <div class="card-body">
+                    <div class="row align-items-center g-4">
+                        <div class="col-md-auto text-center">
+                            <div id="qrcodeBox" style="width:200px;height:200px;"></div>
+                            <small class="text-muted d-block mt-2">请用微信扫一扫</small>
+                        </div>
+                        <div class="col-md">
+                            <div class="fs-3 fw-bold text-danger mb-3" th:text="|¥${payAmount}|">¥0.00</div>
+                            <div class="mb-1">商品：<span th:text="${payDescription}">-</span></div>
+                            <div class="mb-1">订单号：<code th:text="${payOrderNo}">-</code></div>
+                            <div class="mb-3 text-muted small">
+                                <i class="fas fa-sync-alt me-1"></i>支付完成后额度自动到账，本页可保持打开
+                            </div>
+                            <div id="payStatus" class="alert alert-warning py-2 mb-0">等待支付…</div>
+                            <a th:href="@{/admin/store/quota/purchase}" class="btn btn-outline-secondary btn-sm mt-3">放弃并重新下单</a>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- 当前余额 -->
@@ -64,6 +93,7 @@
                         <i class="fas fa-exclamation-triangle me-2"></i>商家尚未设定额度价格，请联系商家设置后再购买
                     </div>
                     <form th:unless="${#lists.isEmpty(pricings)}" method="post" action="/admin/store/quota/purchase/create">
+                        <input type="hidden" name="paymentMethod" value="WECHAT">
                         <div class="row mb-3">
                             <div class="col-md-4">
                                 <label class="form-label fw-bold">额度类型</label>
@@ -184,6 +214,42 @@
     </div>
 </div>
 <div th:replace="~{admin/layout :: scripts}"></div>
+<script th:if="${codeUrl}" src="/admin/js/qrcode.min.js"></script>
+<script th:if="${codeUrl}" th:inline="javascript">
+(function () {
+    var payUrl = /*[[${codeUrl}]]*/ '';
+    var orderNo = /*[[${payOrderNo}]]*/ '';
+    var box = document.getElementById('qrcodeBox');
+    if (payUrl && box && typeof QRCode !== 'undefined') {
+        new QRCode(box, {
+            text: payUrl,
+            width: 200,
+            height: 200,
+            correctLevel: QRCode.CorrectLevel.M
+        });
+    } else if (box) {
+        box.innerHTML = '<div class="text-danger small p-3">二维码组件加载失败，请刷新页面或联系管理员</div>';
+    }
+    if (!orderNo) { return; }
+    var timer = setInterval(function () {
+        fetch('/admin/store/quota/purchase/status?orderNo=' + encodeURIComponent(orderNo), { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d || !d.found) { return; }
+                if (d.paymentStatus === 'PAID') {
+                    clearInterval(timer);
+                    var s = document.getElementById('payStatus');
+                    if (s) {
+                        s.className = 'alert alert-success py-2 mb-0';
+                        s.textContent = '支付成功，额度已到账！';
+                    }
+                    setTimeout(function () { location.reload(); }, 1500);
+                }
+            })
+            .catch(function () { /* 网络抖动忽略，下次轮询继续 */ });
+    }, 3000);
+})();
+</script>
 <script>
 function getCurrentPrice() {
     var sel = document.getElementById('quotaType');

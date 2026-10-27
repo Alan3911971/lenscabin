@@ -3,13 +3,19 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.saas.service.WechatPayService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * 门店后台 — 额度管理
@@ -19,22 +25,30 @@ import java.util.List;
 @RequestMapping("/admin/store/quota")
 public class StoreQuotaController {
 
+    private static final Logger logger = LoggerFactory.getLogger(StoreQuotaController.class);
+
+    /** 微信支付结果通知地址（与 WechatPayCallbackController 对应） */
+    private static final String NOTIFY_URL = "https://saas.lenscabin.com/api/wechat-pay/callback";
+
     private final StoreQuotaTryonRepository sTryonRepo;
     private final StoreQuotaModelRepository sModelRepo;
     private final StoreQuotaPricingRepository pricingRepo;
     private final StoreQuotaPurchaseRepository storePurchaseRepo;
     private final QuotaConsumptionRepository consumptionRepo;
+    private final WechatPayService wechatPayService;
 
     public StoreQuotaController(StoreQuotaTryonRepository sTryonRepo,
                                 StoreQuotaModelRepository sModelRepo,
                                 StoreQuotaPricingRepository pricingRepo,
                                 StoreQuotaPurchaseRepository storePurchaseRepo,
-                                QuotaConsumptionRepository consumptionRepo) {
+                                QuotaConsumptionRepository consumptionRepo,
+                                WechatPayService wechatPayService) {
         this.sTryonRepo = sTryonRepo;
         this.sModelRepo = sModelRepo;
         this.pricingRepo = pricingRepo;
         this.storePurchaseRepo = storePurchaseRepo;
         this.consumptionRepo = consumptionRepo;
+        this.wechatPayService = wechatPayService;
     }
 
     // ═══════════════════════════════════════════════
@@ -65,6 +79,12 @@ public class StoreQuotaController {
 
     @GetMapping("/purchase")
     public String purchasePage(Model model) {
+        fillPurchaseModel(model);
+        return "admin/store/quota/purchase";
+    }
+
+    /** 购买页所需数据（下单成功后就地渲染二维码，也需要同一套数据） */
+    private void fillPurchaseModel(Model model) {
         Long storeId = SessionUtils.currentStoreId();
         Long factoryId = SessionUtils.currentFactoryId();
 
@@ -78,7 +98,6 @@ public class StoreQuotaController {
         model.addAttribute("quotaModel", qm);
         model.addAttribute("history", history);
         model.addAttribute("pageTitle", "购买额度");
-        return "admin/store/quota/purchase";
     }
 
     @PostMapping("/purchase/create")
@@ -86,6 +105,7 @@ public class StoreQuotaController {
                                  @RequestParam int amount,
                                  @RequestParam(required = false) String paymentMethod,
                                  @RequestParam(required = false) String remark,
+                                 Model model,
                                  RedirectAttributes ra) {
         Long storeId = SessionUtils.currentStoreId();
         Long factoryId = SessionUtils.currentFactoryId();
@@ -104,13 +124,24 @@ public class StoreQuotaController {
             return "redirect:/admin/store/quota/purchase";
         }
 
+        // 金额一律由服务端按定价计算，绝不采信前端传值
+        BigDecimal totalAmount = pricing.getUnitPrice().multiply(BigDecimal.valueOf(amount));
+        if (totalAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            ra.addFlashAttribute("error", "应付金额异常，请联系管理员检查定价");
+            return "redirect:/admin/store/quota/purchase";
+        }
+        int amountFen = totalAmount.multiply(BigDecimal.valueOf(100)).intValue();
+        if (amountFen <= 0) {
+            ra.addFlashAttribute("error", "应付金额不足 1 分，无法发起微信支付");
+            return "redirect:/admin/store/quota/purchase";
+        }
+
         StoreQuotaPurchase p = new StoreQuotaPurchase();
         p.setStoreId(storeId);
         p.setFactoryId(factoryId);
         p.setQuotaType(quotaType);
         p.setUnitPrice(pricing.getUnitPrice());
-        p.setPaymentMethod(paymentMethod);
-        p.setRemark(remark);
+        p.setPaymentMethod("WECHAT");
 
         if ("TRYON".equals(quotaType)) {
             p.setTryonAmount(amount);
@@ -119,11 +150,75 @@ public class StoreQuotaController {
             p.setModelAmount((long) amount);
             p.setTryonAmount(0);
         }
-        p.setTotalAmount(pricing.getUnitPrice().multiply(BigDecimal.valueOf(amount)));
+        p.setTotalAmount(totalAmount);
         p.setPaymentStatus("UNPAID");
+
+        // 订单号必须落进 remark，回调靠「后缀匹配」定位购买记录。
+        // ⚠ 用户备注必须拼在订单号前面：若拼在后面，remark 就不再以订单号结尾，EndingWith 永远查不到。
+        String orderNo = "LC" + System.currentTimeMillis()
+                + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
+        String userRemark = (remark != null && !remark.isBlank()) ? remark.trim() : "";
+        // remark 列长 200，留足订单号空间，超长截断避免插入失败
+        if (userRemark.length() > 140) {
+            userRemark = userRemark.substring(0, 140) + "…";
+        }
+        if (!userRemark.isEmpty()) {
+            userRemark = userRemark + "；";
+        }
+        p.setRemark(userRemark + "微信支付订单号：" + orderNo);
         storePurchaseRepo.save(p);
 
-        ra.addFlashAttribute("success", "购买申请已提交，等待商家确认到账");
-        return "redirect:/admin/store/quota/purchase";
+        String description = ("TRYON".equals(quotaType) ? "AI试戴额度" + amount + "次"
+                : "模型Token " + amount);
+        String codeUrl = null;
+        try {
+            codeUrl = wechatPayService.createNativePayOrder(orderNo, description, amountFen, NOTIFY_URL);
+        } catch (Exception e) {
+            logger.error("[门店充值] 发起微信支付异常 purchaseId={} orderNo={}", p.getId(), orderNo, e);
+        }
+
+        if (codeUrl == null || codeUrl.isEmpty()) {
+            p.setPaymentStatus("ORDER_FAILED");
+            storePurchaseRepo.save(p);
+            logger.error("[门店充值] 微信下单失败 purchaseId={} orderNo={} amountFen={}", p.getId(), orderNo, amountFen);
+            ra.addFlashAttribute("error", "微信下单失败，请稍后重试；若持续失败请联系管理员检查支付配置");
+            return "redirect:/admin/store/quota/purchase";
+        }
+
+        logger.info("[门店充值] 支付码已生成 purchaseId={} orderNo={} amountFen={}", p.getId(), orderNo, amountFen);
+
+        fillPurchaseModel(model);
+        model.addAttribute("codeUrl", codeUrl);
+        model.addAttribute("payOrderNo", orderNo);
+        model.addAttribute("payAmount", totalAmount);
+        model.addAttribute("payQuantity", amount);
+        model.addAttribute("payQuotaType", quotaType);
+        model.addAttribute("payDescription", description);
+        return "admin/store/quota/purchase";
+    }
+
+    /**
+     * 支付状态轮询：二维码展示后由页面每 3 秒调用一次，到账即刷新余额
+     */
+    @GetMapping("/purchase/status")
+    @ResponseBody
+    public Map<String, Object> purchaseStatus(@RequestParam String orderNo) {
+        Map<String, Object> r = new HashMap<>();
+        Long storeId = SessionUtils.currentStoreId();
+        List<StoreQuotaPurchase> list = storePurchaseRepo.findByRemarkEndingWithOrderByIdDesc(orderNo);
+        StoreQuotaPurchase found = null;
+        for (StoreQuotaPurchase x : list) {
+            if (storeId == null || storeId.equals(x.getStoreId())) {
+                found = x;
+                break;
+            }
+        }
+        if (found == null) {
+            r.put("found", false);
+            return r;
+        }
+        r.put("found", true);
+        r.put("paymentStatus", found.getPaymentStatus());
+        return r;
     }
 }
