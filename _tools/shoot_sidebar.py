@@ -84,6 +84,15 @@ SCENES = {
   if(target) target.focus();
 """,
     },
+    # 分组标题：验收「去掉 emoji 后每个标题只剩一个 FA 图标」（2026-10-27）
+    # 锚点用第一个分组标题，画框加高到能同时看到 3 个分组，才看得出去重效果
+    'admin_sections': {
+        'pick': "(rows0[j].textContent||'').indexOf('进销存管理')>=0",
+        'anchor': "text.indexOf('交易管理')>=0",
+        'crop_w': 230,
+        'frame_h': 520,
+        'pre': "",
+    },
     # 滚到底：看菜单末尾离侧栏底边还剩多少空白（两个后台应一致）
     'scroll_bottom': {
         'pick': "true",
@@ -147,7 +156,7 @@ window.addEventListener('load', function(){
           return /auto|scroll/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 2;
         });
         var anchor = null;
-        var rows = [].slice.call(frame.querySelectorAll('nav a.nav-link, nav button.menu-toggle'));
+        var rows = [].slice.call(frame.querySelectorAll('nav a.nav-link, nav button.menu-toggle, .sidebar-section-title'));
         for (var k=0;k<rows.length;k++){ var text = rows[k].textContent || ''; if (__ANCHOR__) { anchor = rows[k]; break; } }
         if (anchor && navs.length){
           var scroller = navs[0];
@@ -191,7 +200,7 @@ def build_probe(src_html, scene):
           .replace('__PICK__', s['pick'])
           .replace('__ANCHOR__', s['anchor'])
           .replace('__PRE__', s['pre'])
-          .replace('__FRAME_H__', str(FRAME_H)))
+          .replace('__FRAME_H__', str(s.get('frame_h') or FRAME_H)))
     html = io.open(src_html, encoding='utf-8').read()
     return html.replace('</body>', js + '</body>')
 
