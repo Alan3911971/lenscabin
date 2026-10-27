@@ -1,8 +1,9 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-27T12:20:00+08:00",
+  "updated_at": "2026-10-27T13:05:00+08:00",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-27 13:05 by workbuddy-agent] 证据图翻车返工（坑 #35）：上一版对照图右半空白/右上格被裁/上下不等宽，根因是用手写像素坐标裁剪。已落成可复用取景脚本 _tools/shoot_sidebar.py（JS 隔离区块 + 固定 230×300 画框 + 锚点居中 + 页面回报 rect 后裁剪），并对同条件重建的旧版预览（git show HEAD~1 导出）重拍：进销存行 70.4px→37.5px、徽章 transparent→rgba(15,138,95,.09)、收起态 60px 栏子菜单未藏→纯图标轨。连带记下 headless virtual-time 下 transition 不推进的度量陷阱。仍未编译未部署。",
     "[2026-10-27 12:20 by workbuddy-agent] 侧边栏第四轮：把「每行高度」拉成直方图，量化出 SaaS 侧栏 7 行 44px + 1 行 60px，顺藤摸出 4 个真缺陷并修掉——①徽章文案过长把「进销存管理」顶成两行（收敛为「库存」+ title 保留全称）；②该行误挂 sidebar-sub 多缩进 12px；③模板用 Bootstrap 的 bg-success 但 admin 布局没引 bootstrap → 7 个徽章全是哑弹（改 badge badge-success，昼夜对比 5.83:1 / 10.1:1）；④徽章 23.5px 顶高 7 行（锁 17px + 右对齐）。另发现「收起」按钮基本是坏的（子菜单不藏/品牌名被裁/按钮点不回来，根因类名 3<4 输给展开态），已连 CSS+JS 一起修好。坑 #34。仍**未编译未部署**，等明确授权。",
     "[2026-10-27 13:10 by workbuddy-agent] 侧边栏第三轮：改用「3倍渲染截图 + 像素采样 + getComputedStyle」三路交叉复检，挖出并修掉 3 个影响生产的真缺陷——①theme.css `.menu-sub a{background:transparent!important}` 把二级菜单激活底色与文字色一并压掉（用户看不出当前页）；②激活指示条 inset 阴影被 7px 圆角削成「(」形，改伪元素直条；③商家侧栏 active 用严格相等，详情页不高亮，改最长前缀。教训见坑 #33（transition 会让 computed style 读到过渡起始值，害得误判「CSS 没生效」）。仍**未编译未部署**，等用户明确授权（规矩 163：确认≠「继续」）。",
     "[2026-10-27 11:49 by workbuddy-agent(architect)] P0 开工包已交付并实跑验证（20/20 断言通过、公网引用 0、CDN 引用 0）：docs/agent-platform/ 四份文档 + _agent_platform_p0/ 可交付骨架。新增待办 LC-AGENT-PLATFORM-P0-1027（P0 实现，待用户确认规范后开工）。下一轮第一件事：请用户过目并确认规范与骨架。",
@@ -81,6 +82,7 @@
       "owner": "workbuddy-agent",
       "progress": 95,
       "notes": [
+        "[2026-10-27 13:05 by workbuddy-agent] 交付图重做：改用 shoot_sidebar.py 精确取景，四张原料 + 一张对照图（_lb_fix_round4.png）。进度仍 95%，卡在等用户「部署」授权。",
         "[2026-10-27 12:20 by workbuddy-agent] 第四轮量化复检：行高直方图 100% 落在 37/38px（admin 67 行、merchant 81 行，超 40px 的 0 行）；徽章改项目自有 badge-success 类并锁 17px 右对齐；收起态重做（分组只留图标、子菜单必藏、按钮 hover 浮现、折叠轨点分组先展开）。验证：CSS 配平 380/380、264/264，内联 JS node --check 通过，昼夜实拍 3 倍图逐格核对。进度 95%：**只剩编译部署 + 生产演示，等用户明确说「部署」**。",
         "[2026-10-27 13:10 by workbuddy-agent] 第三轮渲染级复检：修 3 条真缺陷（二级激活底色被 !important 压掉 / 激活条「(」形 / active JS 详情页不高亮）+ 预览页 demo-active 注入缺 !important 导致演示态失真。验收：昼夜×两后台 4 张 3 倍图逐格核对，激活态实测 bg=rgb(238,241,246)、color=accent、w=600、shadow=none、::before 3px×26.9px；4 个 CSS 配平全通过。记账：坑 #33 + 共享记忆 + 知识图谱。进度 92%：**余部署与生产演示，等用户明确授权**。",
         "[2026-10-27 12:12 by workbuddy-agent] 用户第二次否定两项已闭环：①「不专业/先了解系统」→ 分层归位（度量回结构层，撤回 theme.css 的 63 条 !important，+185/-212），补修 6 类真实缺陷（折叠失效/点击区18px/品牌按钮溢出活埋/SaaS无active高亮/span内图标间距归零/menu-sub竖线）；②「侧边栏内容不对」→ 预览页改由 _tools/gen_sidebar_preview.py 从 layout.html 生源码生成，菜单内容与生产 jar 比对 63=63、68=68 零缺失零多余，33 处缺 fas 前缀图标+1 处 fa-weixin 须 fab 已修，woff2 base64 内嵌解决 file:// 方块。验证：像素栅格 0 异常（http+file 双协议）、对比度 44/44、模板 JS 通过、CSS 配平。记账：坑 #30/#31 + 索引 217 条 + 共享记忆 + 知识图谱。**待用户看预览确认 → 授权部署 → 部署后生产演示（规矩163）**。",
