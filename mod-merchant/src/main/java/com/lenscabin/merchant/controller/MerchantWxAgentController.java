@@ -8,6 +8,7 @@ import com.lenscabin.common.repository.WxAgentAccountRepository;
 import com.lenscabin.common.repository.WxContactRepository;
 import com.lenscabin.common.repository.WxSendLogRepository;
 import com.lenscabin.common.repository.WxSendTaskRepository;
+import com.lenscabin.saas.service.ModelRouterService;
 import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +39,8 @@ public class MerchantWxAgentController {
     private final WxSendLogRepository logRepo;
     private final WxContactRepository contactRepo;
     private final JdbcTemplate jdbc;
+    /** 统一大模型通道（走 SaaS 后台 lc_saas_config 的 ai.omniroute.*，含余额闸门 + 原子扣费 + 流水） */
+    private final ModelRouterService modelRouter;
 
     /** 二维码图片落盘目录（nginx /uploads/ 静态服务） */
     private static final String QR_DIR = "/www/wwwroot/lenscabin.com/uploads/qr";
@@ -46,12 +49,14 @@ public class MerchantWxAgentController {
                                      WxSendTaskRepository taskRepo,
                                      WxSendLogRepository logRepo,
                                      WxContactRepository contactRepo,
-                                     JdbcTemplate jdbc) {
+                                     JdbcTemplate jdbc,
+                                     ModelRouterService modelRouter) {
         this.accountRepo = accountRepo;
         this.taskRepo = taskRepo;
         this.logRepo = logRepo;
         this.contactRepo = contactRepo;
         this.jdbc = jdbc;
+        this.modelRouter = modelRouter;
     }
 
     private Long storeId(HttpSession session) {
@@ -740,7 +745,12 @@ public class MerchantWxAgentController {
         }
     }
 
-    /** Agent 生成群发话术（按商品 + 小程序链接，调 MiniMax） */
+    /**
+     * Agent 生成群发话术（按商品 + 小程序链接）
+     * ★ 大模型调用统一走 ModelRouterService（SaaS 后台 lc_saas_config 的 ai.omniroute.* 通道）：
+     *   余额闸门 → 预扣 → 实扣多退少补 → 写 lc_quota_consumption 流水（agentType=WECHAT_MARKETING）。
+     *   此前为临时实现：直连 api.minimax.cn + 读 /opt/wx-agent/config.json，已废弃（绕开 token 闸门、不记账）。
+     */
     @PostMapping(value = {"/api/wx/gen-copy"})
     @ResponseBody
     public Map<String, Object> genCopy(@RequestBody Map<String, Object> body, HttpSession session) {
@@ -759,20 +769,10 @@ public class MerchantWxAgentController {
             String name = String.valueOf(rows.get(0).get("name"));
             String price = String.valueOf(rows.get(0).get("price"));
 
-            // 读 Agent MiniMax 配置（/opt/wx-agent/config.json）
-            String key = "", url = "https://api.minimax.cn/v1/chat/completions?GroupId=2032327411575562332", model = "MiniMax-M2.7";
-            try {
-                com.fasterxml.jackson.databind.ObjectMapper om = new com.fasterxml.jackson.databind.ObjectMapper();
-                Map<?, ?> cfg = om.readValue(new File("/opt/wx-agent/config.json"), Map.class);
-                if (cfg.get("llm_key") != null) key = String.valueOf(cfg.get("llm_key"));
-                if (cfg.get("llm_url") != null) url = String.valueOf(cfg.get("llm_url"));
-                if (cfg.get("llm_model") != null) model = String.valueOf(cfg.get("llm_model"));
-            } catch (Exception ex) {
-                log.warn("read wx-agent config failed, use default: {}", ex.getMessage());
-            }
-            if (key.isEmpty()) {
-                return Map.of("success", false, "message", "Agent 大模型未配置");
-            }
+            // ★ 大模型调用统一走 SaaS 后台通道（lc_saas_config 的 ai.omniroute.*）
+            //   历史临时实现：直连 api.minimax.cn + 读 /opt/wx-agent/config.json，已废弃 ——
+            //   那条路绕过门店 token 闸门，调用不记账、余额不足也不会拦。
+            //   ModelRouterService.chatCompletion 内部完成：余额校验 → 预扣 → 实扣多退少补 → 写 lc_quota_consumption 流水
 
             String sys = "你是 LensCabin 眼镜店资深营销文案助手，为店主生成微信群发营销话术。"
                     + "要求：1) 一条完整的群发文案，以店主本人自然口语，亲切、像真人发消息，不暴露是AI/群发；"
@@ -782,36 +782,16 @@ public class MerchantWxAgentController {
             String user = "商品：【" + name + "】商城标准售价 " + price + " 元。\n小程序入口：" + (link.isEmpty() ? "微信搜索「LensCabin」小程序，或扫店内试镜舱二维码进入" : link)
                     + (extra.isEmpty() ? "" : "\n店主特殊要求：" + extra)
                     + "\n请生成这条群发话术。";
-            List<Map<String, Object>> msgs = new ArrayList<>();
-            msgs.add(Map.of("role", "system", "content", sys));
-            msgs.add(Map.of("role", "user", "content", user));
-            Map<String, Object> reqBody = new HashMap<>();
-            reqBody.put("model", model);
-            reqBody.put("messages", msgs);
-            reqBody.put("max_tokens", 300);
-            reqBody.put("temperature", 0.8);
-
-            java.net.http.HttpClient hc = java.net.http.HttpClient.newBuilder()
-                    .connectTimeout(java.time.Duration.ofSeconds(10)).build();
-            java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
-                    .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + key)
-                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(
-                            new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(reqBody),
-                            java.nio.charset.StandardCharsets.UTF_8))
-                    .timeout(java.time.Duration.ofSeconds(60))
-                    .build();
-            java.net.http.HttpResponse<String> resp = hc.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
-            String rspText = resp.body();
-            if (resp.statusCode() != 200) {
-                return Map.of("success", false, "message", "话术生成失败(" + resp.statusCode() + "): " + rspText.substring(0, Math.min(rspText.length(), 150)));
+            try {
+                // 统一通道：余额闸门 + 预扣 + 实扣多退少补 + 写 lc_quota_consumption 流水（agentType=WECHAT_MARKETING）
+                String copy = this.modelRouter.chatCompletion(storeId, "WECHAT_MARKETING", sys, user, null, 512);
+                if (copy == null || copy.trim().isEmpty()) {
+                    return Map.of("success", false, "message", "话术生成失败：模型返回为空");
+                }
+                return Map.of("success", true, "copy", copy.trim());
+            } catch (ModelRouterService.QuotaInsufficientException qe) {
+                return Map.of("success", false, "message", "门店 token 余额不足，请先充值：" + qe.getMessage());
             }
-            com.fasterxml.jackson.databind.JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(rspText);
-            String copy = node.path("choices").get(0).path("message").path("content").asText("").trim();
-            if (copy.isEmpty()) {
-                return Map.of("success", false, "message", "话术生成失败：模型返回为空");
-            }
-            return Map.of("success", true, "copy", copy);
         } catch (Exception e) {
             log.error("gen wx copy failed", e);
             return Map.of("success", false, "message", "话术生成失败: " + e.getMessage());
