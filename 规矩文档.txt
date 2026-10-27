@@ -1449,3 +1449,13 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
 
 169. **多行 SSH 命令会被工具权限拦截，改成单行 `&&` 链或脚本中转（2026-10-27，坑 2026-10-27-21）**：`$SSH "第一行\n第二行\nsystemctl restart a b c"` 这种多行形式会被判「Could not identify command root」直接拒绝。
   优先拆成单条 SSH 调用、逻辑用 `&&` 串成一行；实在放不下才走 `cat > /tmp/x.sh` → `ssh ... "cat > /tmp/x.sh" < local.sh` → `ssh ... "bash /tmp/x.sh"`（**传之前先 `sed -i 's/\r$//'` 转 LF**，这是老规矩 3，别忘）。
+
+---
+# 新增规矩（2026-10-27 · 让用户真的看得见）
+
+170. **present_files 传本地图片 = 用户看不到；需要「给用户看的界面」必须起本地 HTTP 服务传 URL（2026-10-27 用户「什么都没有让我怎么付」后立规）**：给用户 1 分钱支付二维码时用 present_files 传 `_payqr_1fen.png`，工具返回 `previewed: []`——**卡片没真实渲染，用户面前一片空白**，当场回「什么都没有让我怎么付」。
+  ① **判定方法**：present_files 返回体里的 `previewed` 若为 `[]`（或没列出该文件），说明**没有真实呈现**，必须换招，不许当成交付完成。
+  ② **正确做法**：本机起一个最小 HTTP 服务（`python -m http.server` 或自写 `http.server` handler），把 HTML **或 localhost URL** 交给 present_files。HTML 会在内置预览面板真实打开，localhost URL 会走内置浏览器，两者用户都能看见。
+  ③ **凡是需要「用户看 + 用户操作」的场景一律走这条路**：支付扫码、签署确认、待审批清单、可视化进度、需要点击交互的任何验证。**只给静态图 = 没给。**
+  ④ **二维码类页面三要素**：二维码必须**本地生成**（qrcode 库 → SVG/PNG，禁止引 CDN，旧规矩已在 purchase.html 踩过一次）；页面要有**轮询**（JS 每 3 秒拉服务端 `/status`，服务端通过 SSH 查库）；要有**成功态**（付完自动变绿并列出入账凭证）。参考实现：`_tools/wechat_pay_verify_server.py`。
+  ⑤ 这与用户「不要弹屏」偏好不冲突——那条说的是**别没事打扰**，本条说的是**在用户明确要看时必须真的给到**；用户说「你打开」即为授权，直接起服务打开即可，不必再问一遍。
