@@ -146,6 +146,12 @@ public class DouyinMiniProgramService {
             }
             if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
                 member.setName(profile.getNickname());
+                // MEMBER-NICK-001：昵称另存独立槽位（与微信端一致；抖音 openid 带 dy_ 前缀
+                // 共用 wechatOpenid/wechatNickname 列属既有设计，见 login 上方注释）
+                member.setWechatNickname(profile.getNickname());
+            }
+            if (profile.getAvatar() != null && !profile.getAvatar().isBlank()) {
+                member.setWechatAvatar(profile.getAvatar());
             }
             if (profile.getPhone() != null && !profile.getPhone().isEmpty()) {
                 member.setPhone(profile.getPhone());
@@ -276,6 +282,8 @@ public class DouyinMiniProgramService {
             member.setPhone(phone);
             if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
                 member.setName(profile.getNickname());
+                // MEMBER-NICK-001：昵称落独立槽位
+                member.setWechatNickname(profile.getNickname());
             }
             member.setLastVisitAt(LocalDateTime.now());
             member.setUpdatedAt(LocalDateTime.now());

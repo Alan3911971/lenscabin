@@ -88,6 +88,52 @@ public class WechatMiniProgramService {
                 user.setNickname(nickName);
             }
             customerRepo.save(user);
+            syncMemberProfileFields(user);
+        }
+    }
+
+    /**
+     * MEMBER-NICK-001：把 lc_user 的昵称/头像同步到会员表 lc_store_member 的独立槽位。
+     *
+     * <p>背景：会员表的 wechat_nickname / wechat_avatar 两列从上线起<b>从未被写入过</b>，
+     * 因为微信昵称一直被塞进 name（顾客姓名）字段，导致「商家录入的真名」和「用户自称的昵称」
+     * 混在同一列，前台的三级昵称（name → nickname → 尾号）第二级形同虚设。</p>
+     *
+     * <p>本方法只写 wechat_nickname / wechat_avatar，<b>不碰 name</b> —— 纯增量，
+     * 商家后台的展示逻辑不变。微信与抖音共用（openid 混装的历史包袱见 wechatOpenid 列注释）。</p>
+     *
+     * <p>一个用户可能在多个门店都有会员身份，故按 userId 反查全部同步。</p>
+     */
+    public void syncMemberProfileFields(User profile) {
+        if (profile == null || profile.getId() == null) {
+            return;
+        }
+        String nick = profile.getNickname();
+        String avatar = profile.getAvatar();
+        boolean hasNick = nick != null && !nick.isBlank();
+        boolean hasAvatar = avatar != null && !avatar.isBlank();
+        if (!hasNick && !hasAvatar) {
+            return;
+        }
+        try {
+            for (StoreMember m : storeMemberRepo.findByUserId(profile.getId())) {
+                boolean dirty = false;
+                if (hasNick && !nick.equals(m.getWechatNickname())) {
+                    m.setWechatNickname(nick);
+                    dirty = true;
+                }
+                if (hasAvatar && !avatar.equals(m.getWechatAvatar())) {
+                    m.setWechatAvatar(avatar);
+                    dirty = true;
+                }
+                if (dirty) {
+                    m.setUpdatedAt(LocalDateTime.now());
+                    storeMemberRepo.save(m);
+                }
+            }
+        } catch (Exception e) {
+            // 同步失败不影响主流程（与 /auth/me 的会员关联查询同一容错口径）
+            log.warn("[WechatMini] 会员昵称/头像同步失败 userId={}: {}", profile.getId(), e.getMessage());
         }
     }
 
@@ -149,6 +195,7 @@ public class WechatMiniProgramService {
             String avatarUrl = publicBaseUrl + "/avatars/" + month + "/" + filename;
             profile.setAvatar(avatarUrl);
             customerRepo.save(profile);
+            syncMemberProfileFields(profile);
 
             log.info("[WechatMini] 头像上传成功 userId={} url={}", profile.getId(), avatarUrl);
 
@@ -178,6 +225,8 @@ public class WechatMiniProgramService {
         if (nickname != null && !nickname.isBlank()) {
             profile.setNickname(nickname.trim());
             customerRepo.save(profile);
+            // 同步会员表：否则 PC 会员中心/商家端仍读旧值（改昵称「不生效」的真因）
+            syncMemberProfileFields(profile);
         }
         result.put("success", true);
         result.put("user", buildUserInfo(profile));
@@ -297,6 +346,13 @@ public class WechatMiniProgramService {
                 if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
                     member.setName(profile.getNickname());
                 }
+            }
+            // MEMBER-NICK-001：昵称/头像同时落独立槽位（name 的兜底逻辑保持不变）
+            if (profile.getNickname() != null && !profile.getNickname().isBlank()) {
+                member.setWechatNickname(profile.getNickname());
+            }
+            if (profile.getAvatar() != null && !profile.getAvatar().isBlank()) {
+                member.setWechatAvatar(profile.getAvatar());
             }
             if (profile.getPhone() != null && !profile.getPhone().isEmpty()) {
                 member.setPhone(profile.getPhone());
@@ -437,6 +493,10 @@ public class WechatMiniProgramService {
                     member.setPhone(phone);
                     if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
                         member.setName(profile.getNickname());
+                    }
+                    // MEMBER-NICK-001：昵称落独立槽位
+                    if (profile.getNickname() != null && !profile.getNickname().isBlank()) {
+                        member.setWechatNickname(profile.getNickname());
                     }
                     member.setLastVisitAt(LocalDateTime.now());
                     member.setUpdatedAt(LocalDateTime.now());
