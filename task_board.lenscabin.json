@@ -1,8 +1,9 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-27T12:12:00+08:00",
+  "updated_at": "2026-10-27T13:10:00+08:00",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-27 13:10 by workbuddy-agent] 侧边栏第三轮：改用「3倍渲染截图 + 像素采样 + getComputedStyle」三路交叉复检，挖出并修掉 3 个影响生产的真缺陷——①theme.css `.menu-sub a{background:transparent!important}` 把二级菜单激活底色与文字色一并压掉（用户看不出当前页）；②激活指示条 inset 阴影被 7px 圆角削成「(」形，改伪元素直条；③商家侧栏 active 用严格相等，详情页不高亮，改最长前缀。教训见坑 #33（transition 会让 computed style 读到过渡起始值，害得误判「CSS 没生效」）。仍**未编译未部署**，等用户明确授权（规矩 163：确认≠「继续」）。",
     "[2026-10-27 11:49 by workbuddy-agent(architect)] P0 开工包已交付并实跑验证（20/20 断言通过、公网引用 0、CDN 引用 0）：docs/agent-platform/ 四份文档 + _agent_platform_p0/ 可交付骨架。新增待办 LC-AGENT-PLATFORM-P0-1027（P0 实现，待用户确认规范后开工）。下一轮第一件事：请用户过目并确认规范与骨架。",
     "[2026-10-27 11:20 by workbuddy-agent(architect)] 新增任务 LC-AGENT-PLATFORM-1027：企业级 Agent 平台架构方案 v1.0 已交付 docs/企业级Agent平台架构方案_v1.0.md，状态 in_progress（文档待用户实看确认，规矩 163）。下一轮第一件事：请用户确认文档并拍板待确认 4 项，再拆 P0 子任务。",
     "[2026-10-27 09:35 by workbuddy-agent(rule162)] 规矩 162 落地：规矩文档头部加「效力范围」声明（全 AI 强制适用）+ 新增规矩 162 六条。面板未完成仍是 2 条 P1：LC-NOVNC-IME-1011（后台绑定弹窗中文输入框）、LC-WXAI-ROUTER-1025（微信话术走 ModelRouter，待用户授权编译部署）。下一轮第一件事：读 工作面板.md 未完成节挑最高优先级开工。",
@@ -35,16 +36,19 @@
     {
       "id": "LC-AGENT-PLATFORM-P0-1027",
       "title": "Agent 平台 P0 实现：断网跑通一次调用 + 本地正确扣费（5 镜像 + 票验签）",
-      "status": "pending",
+      "status": "in_progress",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "progress": 0,
+      "progress": 45,
       "tags": [
         "Agent平台",
         "P0实施",
-        "待用户确认后开工"
+        "网关已实现",
+        "57条断言全绿",
+        "PG分支待验"
       ],
       "notes": [
+        "[2026-10-27 12:25 by workbuddy-agent(architect)] P0 第 1 步交付：数据面网关已实现并端到端实跑（**未编译、未部署**，规矩 1）。代码 `_agent_platform_p0/gateway/`（2380 行，仅依赖 cryptography + PyYAML）：`ticket.py` Ed25519 三段验签 + rev 三态 + caps 交集 + 时钟守卫；`store.py` 双账本（**PG 与 sqlite 共用同一套 SQL**，`?`/`%s` 占位符适配，预扣判据只用 RETURNING）；`limits.py` Provider 维度信号量 + 有界队列 + 滑动窗口熔断/半开单探针；`providers.py` openai_compatible + mock；`gate.py` 编排；`server.py` 单一出口 POST /internal/v1/chat；`tools/sign_ticket.py` 控制面 genkey/sign（签完自验签）。★ 验收 `python gateway/verify/e2e_gateway.py` **57/57 全绿**（真 HTTP + 真签名 + 真并发）：200 并发×余额仅够 50 次 → 成功恰 50、其余 402、无 5xx、余额归零、库内不存在负余额行（1.23s 跑完）；重复 request_id 409 只扣一次；供应商失败 502 且余额精确复原 1000、账本 FAILED 无 actual；concurrency=1 时 1 成功 4×429 且只扣 1 次钱、无悬空预扣；旧票 rev 小被拒且余额与版本都不被重置；过宽限 locked 403 TICKET_EXPIRED 不扣费；iat 在未来的票 CLOCK_SKEW 拒收；caps 取交集（票给 exec 本地禁 → false）；过期 RESERVED 清扫退款；低版本配置与同版本不同内容均拒收；healthcheck DB 不可达返回 1 不假装健康。★ 实现中撞到规范两处逻辑闭环并已回写 `docs/agent-platform/02` §2.1（记 坑 #32）：① rev 原写「必须 > 本地」= 服务重启一次就落进 locked 全站只读 —— 改三态（<拒 / ==幂等不动余额 / >新周期）；② 票格式两段式与「kid 放 payload 外」互斥（验签要 kid、kid 在 payload 里）—— 改三段 `kid.payload.sig`。★ 交付形态已对齐：`gateway/Dockerfile`（context 必须 _agent_platform_p0，WITH_PG=1 打 psycopg）、compose healthcheck 改 `python -m agentp healthcheck`、install-check 第 8 组改用 `/internal/v1/status` 且把「余额非负约束缺失」从 WARN 升为 FAIL。\n剩余（未完成，不置 done）：rt（Agent Loop）/ console / sync（用量包上行）/ MCP 工具网关 / 控制面 ap_* 与 /api/v1/usage/packets；**PG 分支未在真实 PG 上跑过**（本机无 PG 无 psycopg，57 条断言全在 sqlite 同构 SQL 上）—— 上 PG 前必须复跑 e2e；rt 的物理断网只有 compose 声明，未真机验证。\n下一步：① 用户确认网关设计后，接 sync（用量包聚合→签名→上行→幂等应用）+ 控制面收包；② 或先在本机装 PG 复跑 e2e 把 PG 分支验掉。",
         "[2026-10-27 11:49 by workbuddy-agent(architect)] 待 LC-AGENT-PLATFORM-1027 用户确认后开工。范围严格按 docs/agent-platform/ 三份规范：①实现 agentp/gateway（配额闸门+原子预扣+Provider 并发许可+结算/退款+Ed25519 票验签）、agentp/runtime（Agent Loop，仅能经 gw 出网）、agentp/console、agentp/sync（用量包导出上行）；②建控制面 ap_* 表与 /api/v1/usage/packets 幂等收包；③按 install-check.sh 八组自检逐项过。验收判据（不可放宽）：物理拔网线仍能完成一次调用并正确扣本地余额；恢复上行后用量包幂等对账一致；200 并发×余额仅够 50 次不超卖；失败精确退款。注意：先取编译锁 %TEMP%\\lenscabin_build.lock，编译部署须用户另行明确授权（规矩 1）。"
       ]
     },
@@ -74,8 +78,9 @@
       "status": "in_progress",
       "priority": "P2",
       "owner": "workbuddy-agent",
-      "progress": 85,
+      "progress": 92,
       "notes": [
+        "[2026-10-27 13:10 by workbuddy-agent] 第三轮渲染级复检：修 3 条真缺陷（二级激活底色被 !important 压掉 / 激活条「(」形 / active JS 详情页不高亮）+ 预览页 demo-active 注入缺 !important 导致演示态失真。验收：昼夜×两后台 4 张 3 倍图逐格核对，激活态实测 bg=rgb(238,241,246)、color=accent、w=600、shadow=none、::before 3px×26.9px；4 个 CSS 配平全通过。记账：坑 #33 + 共享记忆 + 知识图谱。进度 92%：**余部署与生产演示，等用户明确授权**。",
         "[2026-10-27 12:12 by workbuddy-agent] 用户第二次否定两项已闭环：①「不专业/先了解系统」→ 分层归位（度量回结构层，撤回 theme.css 的 63 条 !important，+185/-212），补修 6 类真实缺陷（折叠失效/点击区18px/品牌按钮溢出活埋/SaaS无active高亮/span内图标间距归零/menu-sub竖线）；②「侧边栏内容不对」→ 预览页改由 _tools/gen_sidebar_preview.py 从 layout.html 生源码生成，菜单内容与生产 jar 比对 63=63、68=68 零缺失零多余，33 处缺 fas 前缀图标+1 处 fa-weixin 须 fab 已修，woff2 base64 内嵌解决 file:// 方块。验证：像素栅格 0 异常（http+file 双协议）、对比度 44/44、模板 JS 通过、CSS 配平。记账：坑 #30/#31 + 索引 217 条 + 共享记忆 + 知识图谱。**待用户看预览确认 → 授权部署 → 部署后生产演示（规矩163）**。",
         "[2026-10-27 11:08 by workbuddy-agent] 规矩 163 已落（预览必须实际呈现+确认；部署后必须生产演示，含昼夜两遍与交互），共享记忆已记账。当前状态：预览已 present_files 打开（等用户实际过目答复）；代码 commit 17fb729 双推完成；**待用户明确授权部署**，部署后按 163 做生产演示（商家+SaaS × 昼/夜 × hover/展开折叠），未演示不得置 done。",
         "[2026-10-27 11:02 by workbuddy-agent] 用户点名流程缺失：①规矩2的「预览确认」做成了只给文件路径（受旧偏好『不要弹屏』影响执行过死），用户实际没看过就合并——已用 present_files 正式打开预览补确认，教训=「确认以用户实际看到为准，给路径≠给确认」；②规矩30生产演示未发生=尚未部署，部署授权后必须真登录生产后台逐项演示。建议新增规矩163（预览必须实际呈现+确认后才能合并）待用户拍板。",

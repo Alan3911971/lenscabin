@@ -233,9 +233,12 @@ PAGE = """<!DOCTYPE html>
     });
   }
   btn.onclick=function(){ on=!on; btn.textContent='激活态示例：'+(on?'开':'关'); btn.classList.toggle('on',on); mark(); };
-  // 让 demo-active 复用真实激活样式
+  // 让 demo-active 复用真实激活样式（必须带 !important：主题层对 .menu-sub a
+  // 的 color/background 都用了 !important，不加则演示态被压成透明、只剩一条竖条）
   var s=document.createElement('style');
-  s.textContent='.admin-sidebar .nav-link.demo-active{color:var(--sidebar-text-active);background:var(--sidebar-active);box-shadow:inset 3px 0 0 var(--accent);}';
+  s.textContent='.admin-sidebar .nav-link.demo-active{position:relative;color:var(--sidebar-text-active)!important;background:var(--sidebar-active)!important;}'
+    +'.admin-sidebar .nav-link.demo-active::before{content:"";position:absolute;left:0;top:5px;bottom:5px;width:3px;background:var(--accent);border-radius:2px;}'
+    +'.admin-sidebar .nav-link.demo-active span{color:var(--sidebar-text-active)!important;}';
   document.head.appendChild(s);
   mark();
 })();

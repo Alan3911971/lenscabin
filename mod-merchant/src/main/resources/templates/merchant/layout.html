@@ -275,16 +275,21 @@
             if (sbToggle) sbToggle.querySelector("i").className = "fas fa-chevron-right";
         }
         // 自动展开当前页面所在分组并高亮当前链接
+        // 用「最长前缀」判定：详情页（/merchant/orders/123）也要高亮「订单管理」；
+        // 只用 p===path 时详情页会一个都不亮，只用 indexOf(p)===0 时 /goods 会误吃 /goods2
         var path = location.pathname;
         document.querySelectorAll(".menu-group").forEach(function(group) {
-            var matched = false, active = null;
+            var matched = false, active = null, best = -1;
             group.querySelectorAll("a.nav-link").forEach(function(a) {
                 var href = a.getAttribute("href");
                 if (!href || href === "#" || href.indexOf("#") === 0) { return; }
                 try {
                     var p = new URL(href, location.origin).pathname;
-                    if (p && path.indexOf(p) === 0) { matched = true; }
-                    if (p && p === path) { active = a; }
+                    if (!p) { return; }
+                    if (path === p || path.indexOf(p.replace(/\/$/, "") + "/") === 0) {
+                        matched = true;
+                        if (p.length > best) { best = p.length; active = a; }   // 最长前缀胜出
+                    }
                 } catch (e) {}
             });
             if (matched) { group.classList.add("open"); }
