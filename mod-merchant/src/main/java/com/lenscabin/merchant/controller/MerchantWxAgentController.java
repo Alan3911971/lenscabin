@@ -755,6 +755,7 @@ public class MerchantWxAgentController {
     @ResponseBody
     public Map<String, Object> genCopy(@RequestBody Map<String, Object> body, HttpSession session) {
         try {
+            Long storeId = this.storeId(session);
             if (body.get("productId") == null) {
                 return Map.of("success", false, "message", "请选择商品");
             }
