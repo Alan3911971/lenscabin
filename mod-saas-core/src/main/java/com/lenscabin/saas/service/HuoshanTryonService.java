@@ -283,8 +283,9 @@ public class HuoshanTryonService {
      */
     public boolean checkStoreQuota(Long storeId) {
         if (storeId == null) return true; // 无门店ID时不限制（兼容旧逻辑）
+        // balance 列可为 NULL（DDL 未加 NOT NULL），直接 getBalance() > 0 会拆箱 NPE 变成 500
         return storeQuotaRepo.findByStoreId(storeId)
-                .map(q -> q.getBalance() > 0)
+                .map(q -> q.getBalance() != null && q.getBalance() > 0)
                 .orElse(false);
     }
 
@@ -293,9 +294,9 @@ public class HuoshanTryonService {
      */
     public int getStoreTryonBalance(Long storeId) {
         if (storeId == null) return -1; // -1 表示不限制
-        return storeQuotaRepo.findByStoreId(storeId)
-                .map(StoreQuotaTryon::getBalance)
-                .orElse(0);
+        // balance 列可为 NULL，直接 unbox 成 int 会 NPE
+        Long bal = storeQuotaRepo.readBalance(storeId);
+        return bal == null ? 0 : bal.intValue();
     }
 
     /**
@@ -303,11 +304,19 @@ public class HuoshanTryonService {
      */
     private void deductStoreQuota(Long storeId) {
         if (storeId == null) return;
-        storeQuotaRepo.findByStoreId(storeId).ifPresent(q -> {
-            q.setBalance(Math.max(0, q.getBalance() - 1));
-            q.setTotalConsumed(q.getTotalConsumed() + 1);
-            storeQuotaRepo.save(q);
-        });
+
+        // ⚠ 原实现是 setBalance(Math.max(0, getBalance() - 1))：
+        //   ① 非原子读-改-写，并发下丢更新；② Math.max 把「余额不足」静默抹成 0 还继续放行.
+        //   这里是业务的核心计费点，必须改为「扣不到 = 拒绝」。
+        Long b = storeQuotaRepo.readBalance(storeId);
+        int cur = b == null ? 0 : b.intValue();
+        int deducted = storeQuotaRepo.deductBalanceAtomic(storeId, 1);
+        if (deducted == 0) {
+            log.error("[AI试戴] 试戴成功但扣费未生效（余额不足或无额度行）storeId={} balance={}，" +
+                    "本次不记消耗流水，请检查该门店额度是否存在透支", storeId, cur);
+            return;
+        }
+
         // 记录消耗流水
         QuotaConsumption qc = new QuotaConsumption();
         qc.setStoreId(storeId);

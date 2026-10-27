@@ -79,6 +79,26 @@ public class ModelRouterService {
     }
 
     /**
+     * 确保门店有模型额度行。原子扣款靠 UPDATE 生效，行不存在时会直接返回 0 行被误判成「余额不足」，
+     * 所以先保证行存在。并发下唯一约束冲突说明已被别的线程建好，忽略即可。
+     */
+    private void ensureStoreQuotaRow(Long storeId) {
+        if (storeId == null || quotaRepo.findByStoreId(storeId).isPresent()) {
+            return;
+        }
+        try {
+            StoreQuotaModel n = new StoreQuotaModel();
+            n.setStoreId(storeId);
+            n.setTotalRecharged(0L);
+            n.setTotalConsumed(0L);
+            n.setBalance(0L);
+            quotaRepo.saveAndFlush(n);
+        } catch (Exception e) {
+            log.warn("[ModelRouter] 并发创建模型额度行冲突（可忽略）storeId={}", storeId);
+        }
+    }
+
+    /**
      * 对话补全（带配额扣费，支持多模态图片）
      */
     @Transactional
@@ -91,24 +111,12 @@ public class ModelRouterService {
 
         log.info("多模态调用: storeId={}, agentType={}, imageCount={}", storeId, agentType, imageUrls.size());
 
-        StoreQuotaModel quota = quotaRepo.findByStoreId(storeId).orElse(null);
-        if (quota == null) {
-            quota = new StoreQuotaModel();
-            quota.setStoreId(storeId);
-            quota.setTotalRecharged(0L);
-            quota.setTotalConsumed(0L);
-            quota.setBalance(0L);
-            quota = quotaRepo.save(quota);
-        }
-
-        if (quota.getBalance() == null || quota.getBalance() < maxTokens) {
+        ensureStoreQuotaRow(storeId);
+        if (quotaRepo.deductBalanceAtomic(storeId, (long) maxTokens) == 0) {
+            Long cur = quotaRepo.readBalance(storeId);
             throw new QuotaInsufficientException("模型额度不足，当前剩余: "
-                    + (quota.getBalance() != null ? quota.getBalance() : 0) + " token，需要: " + maxTokens);
+                    + (cur != null ? cur : 0) + " token，需要: " + maxTokens);
         }
-
-        quota.setBalance(quota.getBalance() - maxTokens);
-        quota.setTotalConsumed(quota.getTotalConsumed() != null ? quota.getTotalConsumed() + maxTokens : maxTokens);
-        quotaRepo.save(quota);
 
         long actualTokens = 0;
         boolean success = false;
@@ -127,13 +135,13 @@ public class ModelRouterService {
 
         long diff = maxTokens - actualTokens;
         if (diff > 0 && success) {
-            quota.setBalance(quota.getBalance() + diff);
-            quota.setTotalConsumed(quota.getTotalConsumed() - diff);
-            quotaRepo.save(quota);
+            if (quotaRepo.refundBalanceAtomic(storeId, diff) == 0) {
+                log.error("[ModelRouter] 多模态退还预扣额度失败 storeId={} diff={}", storeId, diff);
+            }
         } else if (!success) {
-            quota.setBalance(quota.getBalance() + maxTokens);
-            quota.setTotalConsumed(quota.getTotalConsumed() - maxTokens);
-            quotaRepo.save(quota);
+            if (quotaRepo.refundBalanceAtomic(storeId, (long) maxTokens) == 0) {
+                log.error("[ModelRouter] 多模态调用失败后退还额度异常 storeId={} maxTokens={}", storeId, maxTokens);
+            }
         }
 
         if (success && actualTokens > 0) {
@@ -179,27 +187,14 @@ public class ModelRouterService {
     @Transactional
     public String chatCompletion(Long storeId, String agentType, String systemPrompt,
                                   String userInput, List<ChatMessage> history, int maxTokens) {
-        // 1. 预扣配额
-        StoreQuotaModel quota = quotaRepo.findByStoreId(storeId).orElse(null);
-        if (quota == null) {
-            // 自动创建配额记录
-            quota = new StoreQuotaModel();
-            quota.setStoreId(storeId);
-            quota.setTotalRecharged(0L);
-            quota.setTotalConsumed(0L);
-            quota.setBalance(0L);
-            quota = quotaRepo.save(quota);
-        }
-
-        if (quota.getBalance() == null || quota.getBalance() < maxTokens) {
+        // 1. 预扣配额（原子 UPDATE，禁止「读-改-写」）
+        ensureStoreQuotaRow(storeId);
+        if (quotaRepo.deductBalanceAtomic(storeId, (long) maxTokens) == 0) {
+            // 影响 0 行 = 余额不足（或并发下被别的调用抢先扣完）——必须拒绝，不许放行
+            Long cur = quotaRepo.readBalance(storeId);
             throw new QuotaInsufficientException("模型额度不足，当前剩余: "
-                    + (quota.getBalance() != null ? quota.getBalance() : 0) + " token，需要: " + maxTokens);
+                    + (cur != null ? cur : 0) + " token，需要: " + maxTokens);
         }
-
-        // 预扣
-        quota.setBalance(quota.getBalance() - maxTokens);
-        quota.setTotalConsumed(quota.getTotalConsumed() != null ? quota.getTotalConsumed() + maxTokens : maxTokens);
-        quotaRepo.save(quota);
 
         long actualTokens = 0;
         boolean success = false;
@@ -216,18 +211,22 @@ public class ModelRouterService {
             errorMsg = e.getMessage();
         }
 
-        // 3. 实扣调整（多退少补）
+        // 3. 实扣调整（多退少补）——原子退还，不能拿内存里的旧实体做加减再 save
         long diff = maxTokens - actualTokens;
         if (diff > 0 && success) {
-            // 多扣了，退还
-            quota.setBalance(quota.getBalance() + diff);
-            quota.setTotalConsumed(quota.getTotalConsumed() - diff);
-            quotaRepo.save(quota);
+            // 多扣了，退还差额
+            int refunded = quotaRepo.refundBalanceAtomic(storeId, diff);
+            if (refunded == 0) {
+                log.error("[ModelRouter] 退还预扣额度失败 storeId={} diff={} agentType={}",
+                        storeId, diff, agentType);
+            }
         } else if (!success) {
-            // 失败，全额退还
-            quota.setBalance(quota.getBalance() + maxTokens);
-            quota.setTotalConsumed(quota.getTotalConsumed() - maxTokens);
-            quotaRepo.save(quota);
+            // 调用失败，全额退还
+            int refunded = quotaRepo.refundBalanceAtomic(storeId, (long) maxTokens);
+            if (refunded == 0) {
+                log.error("[ModelRouter] 调用失败后退还额度异常 storeId={} maxTokens={} agentType={}",
+                        storeId, maxTokens, agentType);
+            }
         }
 
         // 4. 记录消耗流水

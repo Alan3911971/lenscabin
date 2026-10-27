@@ -244,12 +244,12 @@ public class TryonDeviceApiController {
 
         // 前置余额检查（门店余额）——P0-2 修复：只检查不扣费，扣费统一由 HuoshanTryonService 成功后执行一次
         // （原实现这里先扣 1 次 DEVICE，火山服务成功后内部再扣 1 次 STORE_TRYON → 双扣；失败也不返还）
-        StoreQuotaTryon quota = tryonQuotaRepo.findByStoreId(device.getStoreId()).orElse(null);
-
-        if (quota == null || quota.getBalance() < 1) {
-
-            return ResponseEntity.ok(Map.of("success", false, "message", "门店余额不足，请联系商家充值", "quotaRemaining", quota != null ? quota.getBalance() : 0));
-
+        // balance 列可为 NULL，quota.getBalance() < 1 会拆箱 NPE，必须先判空
+        Long tryonBalance = tryonQuotaRepo.readBalance(device.getStoreId());
+        int remaining = tryonBalance == null ? 0 : tryonBalance.intValue();
+        if (remaining < 1) {
+            return ResponseEntity.ok(Map.of("success", false, "message", "门店余额不足，请联系商家充值",
+                    "quotaRemaining", remaining));
         }
 
         // 调用火山 SeedEdit 3.0（异步：提交→轮询）
@@ -306,7 +306,9 @@ public class TryonDeviceApiController {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true); r.put("recordId", record.getId());
         r.put("resultImage", fullUrl(result.getResultImage()));
-        r.put("quotaRemaining", quota != null ? quota.getBalance() : -1);
+        // 扣费已由 HuoshanTryonService 内部原子扣过，这里重读才是扣后的真实余量
+        Long after = tryonQuotaRepo.readBalance(device.getStoreId());
+        r.put("quotaRemaining", after != null ? after.intValue() : 0);
         r.put("frameName", frameName);
         return ResponseEntity.ok(r);
     }

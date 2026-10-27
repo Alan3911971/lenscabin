@@ -36,19 +36,63 @@ public class StoreQuotaController {
     private final StoreQuotaPurchaseRepository storePurchaseRepo;
     private final QuotaConsumptionRepository consumptionRepo;
     private final WechatPayService wechatPayService;
+    private final QuotaTopupRepository topupRepo;
 
     public StoreQuotaController(StoreQuotaTryonRepository sTryonRepo,
                                 StoreQuotaModelRepository sModelRepo,
                                 StoreQuotaPricingRepository pricingRepo,
                                 StoreQuotaPurchaseRepository storePurchaseRepo,
                                 QuotaConsumptionRepository consumptionRepo,
-                                WechatPayService wechatPayService) {
+                                WechatPayService wechatPayService,
+                                QuotaTopupRepository topupRepo) {
         this.sTryonRepo = sTryonRepo;
         this.sModelRepo = sModelRepo;
         this.pricingRepo = pricingRepo;
         this.storePurchaseRepo = storePurchaseRepo;
         this.consumptionRepo = consumptionRepo;
         this.wechatPayService = wechatPayService;
+        this.topupRepo = topupRepo;
+    }
+
+    /**
+     * 门店端「我的充值台账」：让门店自己也能看到每一笔额度是哪来的。
+     * 页面顶部给出账单自证：充值合计 - 消耗合计 = 当前余额，对不上就飘红。
+     */
+    @GetMapping("/ledger")
+    public String ledger(Model model) {
+        Long storeId = SessionUtils.currentStoreId();
+        if (storeId == null) {
+            model.addAttribute("error", "未找到门店信息");
+            model.addAttribute("pageTitle", "充值台账");
+            return "admin/store/quota/ledger";
+        }
+
+        List<QuotaTopup> topups = topupRepo.findByStoreIdOrderByIdDesc(storeId);
+        model.addAttribute("topups", topups);
+
+        long modelTopup = value(topupRepo.sumEffectiveByStore(storeId, "MODEL"));
+        long modelPay = value(consumptionRepo.sumModelTokensByStore(storeId));
+        long modelBalance = value(sModelRepo.readBalance(storeId));
+        model.addAttribute("modelTopup", modelTopup);
+        model.addAttribute("modelPay", modelPay);
+        model.addAttribute("modelBalance", modelBalance);
+        model.addAttribute("modelCheck", (modelTopup - modelPay) == modelBalance ? "OK" : "MISMATCH");
+
+        long tryonTopup = value(topupRepo.sumEffectiveByStore(storeId, "TRYON"));
+        long tryonPay = value(consumptionRepo.sumTryonCountByStore(storeId));
+        long tryonBalance = value(sTryonRepo.readBalance(storeId));
+        model.addAttribute("tryonTopup", tryonTopup);
+        model.addAttribute("tryonPay", tryonPay);
+        model.addAttribute("tryonBalance", tryonBalance);
+        model.addAttribute("tryonCheck", (tryonTopup - tryonPay) == tryonBalance ? "OK" : "MISMATCH");
+
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("pageTitle", "充值台账");
+        return "admin/store/quota/ledger";
+    }
+
+    private static long value(Long v) {
+        return v == null ? 0L : v;
     }
 
     // ═══════════════════════════════════════════════

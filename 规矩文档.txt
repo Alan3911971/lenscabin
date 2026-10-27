@@ -1465,3 +1465,32 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
   ③ **凡是需要「用户看 + 用户操作」的场景一律走这条路**：支付扫码、签署确认、待审批清单、可视化进度、需要点击交互的任何验证。**只给静态图 = 没给。**
   ④ **二维码类页面三要素**：二维码必须**本地生成**（qrcode 库 → SVG/PNG，禁止引 CDN，旧规矩已在 purchase.html 踩过一次）；页面要有**轮询**（JS 每 3 秒拉服务端 `/status`，服务端通过 SSH 查库）；要有**成功态**（付完自动变绿并列出入账凭证）。参考实现：`_tools/wechat_pay_verify_server.py`。
   ⑤ 这与用户「不要弹屏」偏好不冲突——那条说的是**别没事打扰**，本条说的是**在用户明确要看时必须真的给到**；用户说「你打开」即为授权，直接起服务打开即可，不必再问一遍。
+
+---
+# 新增规矩（2026-10-27 · 资金链路最后一块：扣费原子化 + 防守型加固）
+
+171. **任何扣/加额度必须原子 UPDATE，凡 UPDATE 影响 0 行 == 拒绝（2026-10-27 全量排查后钉死）**：`balance`/`total_consumed` 一律 `UPDATE ... WHERE store_id=? AND COALESCE(balance,0) >= ?`，**禁止「find 实体 → 内存里加减 → save」**——并发下后写的覆盖先写，等于白嫖。（详见坑 2026-10-27-24 表）
+   - **★ 引用坑号前的注意**：引用这份日志里的坑号**必须带体系标识**（日期系 `坑 2026-10-27-24`，流水系 `坑 #52`），两套编号数字重叠，简写会指错。
+   - 反例（真实存在过，已修）：`HuoshanTryonService` 以前写 `Math.max(0, getBalance() - 1)`——**余额 0 也照样放行、save、并计一次消耗**，这是把「欠费」粉饰成 OK，最恶劣。扣不到必须**拒绝并 `log.error`**，且**不许补记消耗流水**（还没扣到钱，记了就是凭空造账）。
+   - `ModelRouterService` 的预扣/退还同样：`deductBalanceAtomic` 影响 0 行 → 抛 `QuotaInsufficientException`；失败或多扣用 `refundBalanceAtomic` 原子退。
+   - **已经对的别手贱改**：GEO 巡检扣费在 Python `geo_probe.py`（`WHERE balance>=%s`）；`TryonDeviceApiController` **只检查不扣费**（上一轮修双扣的成果，扣费统一在 `HuoshanTryonService` 成功后一次）；`QuotaLedgerService` 本来就是原子自增 + 同事务写台账。
+
+172. **金额/计数字段一律按「可为 NULL」写判空防守（2026-10-27 立）**：`lc_store_quota_model` / `lc_store_quota_tryon` 的 `balance`、`total_consumed`、`total_recharged` **DDL 全是 `IS_NULLABLE=YES`**，写 `q.getBalance() > 0` 这种**拆箱比较 = 一旦为 NULL 就 500**。
+   - **动手前先查**：`SELECT COLUMN_NAME,IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='lenscabin_com' AND TABLE_NAME=... AND COLUMN_NAME IN ('balance',...)`，别照实体类猜。
+   - **`readBalance()` 返回 `Long`（不是 Integer）**，往 `int` 赋必须 `.intValue()`，方法签名返回 int 时更别直接 `return longVar`（编译损失性转换直接失败）。
+
+173. **别把远程 mvn 当语法检查器：改完 Java 先用本机 javac / 通读同方法再上传（2026-10-27 连挂两次后立）**：一次远程编译约 1m45s，我因为两处低级错误（`Long→int` 精度、**删了变量却漏改同方法第 309 行的引用**）连挂两轮。
+   - **① 删变量前 grep 该方法体内所有引用**（本次 `quota` 在第 309 行还有一处，隔了 60 行没看见）。
+   - **② 多模块串联编译，被依赖模块的错误会屏蔽下游错误**——第一轮只报 1 个错，不代表改完就完；**报错后应全局 grep 同类写法**再传。
+   - **③ 本机 JDK 只能用 `D:/devtools/jdk`**（PATH 里的 `C:/tools/jdk-17.0.12+7` 缺 `lib/modules`，还会以退出码 0 伪装通过）。
+
+174. **「新增/修改页面上线后」必须带会话 curl，并且要设计一个对照 404（2026-10-27 补强旧规矩）**：光看 302/200 不可信——被登录过滤器拦的**不存在路由也会是 302**。
+   - SaaS 后台（8089）带会话登录模板：
+     ```
+     curl -c J -H "Host: saas.lenscabin.com" http://127.0.0.1:8089/admin/login
+     curl -b J -c J -H "Host: saas.lenscabin.com" -X POST .../admin/login -d "username=sjdz" -d "password=admin321"
+     curl -b J -H "Host: saas.lenscabin.com" .../你的新路由      # 期望 200
+     curl -b J -H "Host: saas.lenscabin.com" .../你的新路由xxx404 # 期望 404 ← 对照组，证明上一个 200 是真渲染
+     ```
+   - **Host 头必须带 `saas.lenscabin.com`**：`AdminHomeController.login()` 按 `host.startsWith("saas.")` 分支，用 `127.0.0.1:8089` 会走去查 Site 的分支，**返回 200 的登录页伪装成通过**（坑 #40）。
+   - **别拿错密码反复试**——失败会进 `LoginFailCheckService` 锁定。
