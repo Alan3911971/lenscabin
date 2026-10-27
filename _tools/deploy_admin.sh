@@ -1,7 +1,11 @@
 #!/bin/bash
 # 部署 SaaS 后台（8089）
-# 与 deploy_merchant.sh 的差别：这里显式接收新 jar 路径，先备份旧 jar 再替换。
-# （deploy_merchant.sh 是"先替换 jar 再跑脚本"，那份备份拷到的是新文件，别学它）
+# 显式接收新 jar 路径，先备份旧 jar 再替换，备份顺序不依赖调用方。
+# deploy_merchant.sh 没有参数，cp 的是 /opt/lenscabin/mod-merchant.jar 的当前内容，
+# 所以它"先替换再跑"还是"先跑再替换"会得到完全不同的备份。本脚本按参数取新件，
+# 先 cp 旧件到 backup/ 再替换，无论调用顺序如何，那份 bak 都是可回滚的旧版本。
+# 2026-10-27 复核：生产 backup/ 下当日 4 份 merchant 备份 md5 各不相同、均不等于当前
+# mod-merchant.jar，说明历史备份是有效的；但那条链路依赖调用顺序，别照抄。
 set -e
 NEWJAR="${1:-/tmp/mod-admin-new.jar}"
 cd /opt/lenscabin
