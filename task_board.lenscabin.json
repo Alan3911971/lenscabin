@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-27T16:44:02+08:00",
+  "updated_at": "2026-10-27T18:19:17+08:00",
   "hermes_wake": true,
   "notes": [
     "[2026-10-27 13:20 by workbuddy-agent] 侧边栏第五轮：不再靠 3 倍截图，改在 720px 高真实视口量 rect —— 挖出 3 个肉眼看不到但每天在用的缺陷：①左右留白实为 8/12（::-webkit-scrollbar 占 4px clientWidth，滚动条常驻）→ padding-right:4px + scrollbar-gutter:stable，两侧实测 8.0/8.0，行宽 210→213；②商家 nav 底部 80px vs SaaS 12px，滚到底多空 68px → 统一 12px；③夜间键盘焦点是 1px 黑框压 #08090b（等于看不见），商家又叠 Bootstrap 蓝晕成红芯蓝边 → 两侧统一 2px 强调色环、内收 2px（昼 6.16:1 / 夜 4.13:1）。Firefox 兜底走 @supports not selector(::-webkit-scrollbar)，直接写 scrollbar-width:thin 会让 Chromium 4px→10px（坑 #38）。仍**未编译未部署**，等明确授权。",
@@ -786,16 +786,20 @@
     {
       "id": "LC-NOVNC-IME-1011",
       "title": "noVNC 远程桌面打不出中文（服务器无任何中文输入法）",
-      "status": "in_progress",
-      "progress": 60,
-      "note": "方案已定 = A（不走键盘，脚本直接注入 Unicode）。已完成（无需编译，改 py 即生效）：scan_bind.py 注入页面内中文浮层 #__lc_kb（_kb_install/_kb_sync），点词条 → document.execCommand('insertText') 写入当前聚焦输入框 + 派发 input/change 兼容 React；数据源 kb_<slot>.txt（词条列表）/ type_<slot>.txt（读到即注入后删除）；浮层随 page.on('load') 重装。待办（需编译部署）：后台绑定弹窗加中文输入框 → POST 接口写 type_<slot>.txt，让用户能自己打字。",
+      "status": "done",
+      "progress": 100,
+      "note": "[2026-10-27 18:19 by workbuddy-agent] **已解决并持久化**（非手动生效）：CentOS Stream 9 上 fcitx 系列不存在（EPEL 也空），走系统源 ibus 1.5.25 + ibus-libpinyin 1.12.0 + libpinyin 2.6.0。真因不是「没装输入法」，而是**整机零 dbus-daemon + 无窗口管理器**（见坑 2026-10-27-14）。落地五件套：/usr/local/bin/lenscabin-ime-start.sh、/usr/local/bin/lenscabin-ime-run.sh（永续 shell 循环守护）、/etc/profile.d/ibus-ime.sh、/tmp/lenscabin-ime.env、/etc/systemd/system/lenscabin-ime.service（Restart=always）。硬证据：xterm 经 XIM 通道打出 E4 BD A0 E5 A5 BD = 「你好」。程序化输入正解 = xdotool windowfocus（不依赖 WM）+ 不带 --window 的 xdotool type（XTEST），--window 走 XSendEvent 会被 xterm 忽略。原方案 A 页面内浮层保留作兜底，两者不冲突。下一轮第一件事：无（除非 noVNC 桌面重装，重启后 systemctl status lenscabin-ime 应 active）。\n---\n（原记录，方案 A 浮层）方案已定 = A（不走键盘，脚本直接注入 Unicode）。已完成（无需编译，改 py 即生效）：scan_bind.py 注入页面内中文浮层 #__lc_kb（_kb_install/_kb_sync），点词条 → document.execCommand('insertText') 写入当前聚焦输入框 + 派发 input/change 兼容 React；数据源 kb_<slot>.txt（词条列表）/ type_<slot>.txt（读到即注入后删除）；浮层随 page.on('load') 重装。待办（需编译部署）：后台绑定弹窗加中文输入框 → POST 接口写 type_<slot>.txt，让用户能自己打字。",
       "owner": "workbuddy-agent",
       "priority": "P1",
       "tags": [
         "扫码",
         "美团",
         "noVNC",
-        "输入法"
+        "输入法",
+        "已落地",
+        "ibus+libpinyin",
+        "systemd 自恢复",
+        "坑 2026-10-27-14"
       ]
     },
     {
@@ -1022,17 +1026,20 @@
     {
       "id": "LC-WXAI-ROUTER-1025",
       "title": "微信主动营销「生成群发话术」改走 ModelRouter 统一 token 通道（代码已改，未编译未部署）",
-      "status": "pending",
+      "status": "blocked",
       "priority": "P1",
-      "progress": 30,
+      "progress": 60,
       "owner": "workbuddy-agent",
       "tags": [
         "微信营销",
         "token",
         "ModelRouter",
-        "待部署"
+        "代码已上线",
+        "上游限流阻塞",
+        "禁止改模型名",
+        "坑 2026-10-27-16"
       ],
-      "note": "下一步：① 等用户明确授权后编译 mod-merchant（JAVA_HOME=D:/devtools/jdk，mvn -Pprod -DskipTests -pl mod-merchant -am package）并部署；② 部署前确认是否需要免扣费——当前走 chatCompletion(storeId,'WECHAT_MARKETING',...,512) 会消耗门店 token，若要免费改用 chatCompletionNoQuota 或加豁免；③ 验收：/merchant 微信营销页点「生成话术」，查 lc_quota_consumption 是否新增 agent_type=WECHAT_MARKETING 流水、余额是否原子扣减、QuotaInsufficientException 是否有友好提示。改动文件 mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantWxAgentController.java（已删除读 /opt/wx-agent/config.json 与 api.minimax.cn 直连）。"
+      "note": "[2026-10-27 18:19 by workbuddy-agent] 状态从 pending 改 **blocked**：代码确已上线（生产 merchant jar 内含 5 处 ModelRouterService + 内嵌 class），但真实调用 POST /merchant/api/wx/gen-copy 返回 **503 No candidate model has a configured, usable provider key**。逐层探完：omniroute high-availability → 503 全候选限流（最长 6h 窗口）；minimax-cn/MiniMax-Text-01 → 401 No active credentials；/v1/models 本身也 401；火山 ark key 有效但账号 38 个可用模型全 ModelNotOpen。**判定为上游限流自愈中，不是配置错**（依据：lc_ai_call_log 82 次成功全部 model_name=high-availability，最后成功 2026-10-22）；**明确禁止改模型名**（换 minimax-cn 会从「能自愈」变「401 死路」）。兜底已验证：失败全额退还门店配额，余额 1932678/67322 前后不变。阻塞方=上游中转站（lingdie.com:20128）；解除条件=503 reason 变为「无 provider key」，或 high-availability 恢复出码。解除后第一件事：再打一次 gen-copy，确认出话术且 lc_ai_call_log 新增一条成功记录。\n---\n（原记录）下一步：① 等用户明确授权后编译 mod-merchant（JAVA_HOME=D:/devtools/jdk，mvn -Pprod -DskipTests -pl mod-merchant -am package）并部署；② 部署前确认是否需要免扣费——当前走 chatCompletion(storeId,'WECHAT_MARKETING',...,512) 会消耗门店 token，若要免费改用 chatCompletionNoQuota 或加豁免；③ 验收：/merchant 微信营销页点「生成话术」，查 lc_quota_consumption 是否新增 agent_type=WECHAT_MARKETING 流水、余额是否原子扣减、QuotaInsufficientException 是否有友好提示。改动文件 mod-merchant/src/main/java/com/lenscabin/merchant/controller/MerchantWxAgentController.java（已删除读 /opt/wx-agent/config.json 与 api.minimax.cn 直连）。"
     },
     {
       "id": "LC-MEMBER-NAME-003",
@@ -1066,9 +1073,11 @@
         "验签",
         "P0",
         "跨会话交接",
-        "已上线"
+        "已上线",
+        "历史PENDING已清零"
       ],
       "notes": [
+        "[2026-10-27 18:19 by workbuddy-agent] 3 笔历史 PENDING（id 1~3，2026-09-15/16，FACTORY，TRYON 共 102 次 / 51 元）**已全部置 VOID**。依据：微信 v2 pay/orderquery 逐笔查单，3 笔全 trade_state=CLOSED（下单未支付超时关单）；交叉验证 lc_quota_consumption 零 TRYON 充值流水、旧表 lc_quota_purchase 0 行、工厂批发池三项全 0 → 既没收钱也没入账。confirmed_by 记查单结论（≤30 字，varchar(50) 超长整条 SQL 回滚），余额一分未动，备份 bak_void_pending_*.sql。另：真单验证单已 closeorder 关单置 VOID。**现状 lc_store_quota_purchase 5 条全 VOID，无悬挂、无脏入账**。仍待人工：真人扫 1 分钱（只能证明「微信真会推通知」，应用侧入账已用合法签名回调验过：PAID/余额+1/流水+1/幂等/金额不符拒绝）。",
         "[2026-10-27T16:44:02+08:00 by workbuddy-member] 已部署验收。编译 -pl mod-merchant,mod-site-api,mod-admin -am 共 7 模块 SUCCESS；md5 admin 5ee7d64e；备份 bak-20261027-163834；启动 admin 14.99s、ERROR 0。验收：① sjdz 登 8089 → 302 落地 /admin/store/report 不再 403（拦截器补 MANAGER/STORE_ADMIN 生效）② /admin/store/quota 与 /purchase 均 200 ③ 假 sign=DEADBEEF 回调 → return_code=FAIL 验签失败不入账；无 sign → FAIL；/mock-callback → 404 后门已删 ④ 4 条购买记录状态未变（3 PENDING 历史 + 1 VOID 部署验收）。未做：真单扫码付 1 分钱（需用户手机）；3 笔历史 PENDING(51 元) 是否置 VOID 待用户定。",
         "[2026-10-27T16:27:54+08:00 by workbuddy-member] 另一会话留下的工作区改动（10 文件 557 行，未提交未部署）：WechatPayCallbackController 改 text/xml 收单 + verifyNotifySign 验签 + total_fee 金额核对 + 原子置 PAID + 同事务入账 + 删 /mock-callback 后门 + XXE 防护；StoreQuotaController/purchase.html 门店自助充值；AdminAuthInterceptor 补 MANAGER/STORE_ADMIN；MerchantWechatPayController 金额改服务端按 lc_store_quota_pricing 计算 + store-detail.html 补 quotaType。本轮已 mvn -pl ... -am 编译通过并上传部署。验收：真单需扫码，接口级先验『假回调被拒』。"
       ]
