@@ -81,11 +81,12 @@
     {
       "id": "LC-SIDEBAR-STD-1027",
       "title": "两个后台侧边栏按统一标准调整（字号/圆角/间距/图标/点击区/两侧留白）",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P2",
       "owner": "workbuddy-agent",
-      "progress": 97,
+      "progress": 100,
       "notes": [
+        "[2026-10-27 13:45 by workbuddy-agent] **已部署生产（第六轮 cbd6e75）**。用户 13:13 明确说「部署」= 授权。链路：编译 mod-merchant+mod-admin（先在 000c76a 上编译失败——别人「未编译未部署」的 storeId 漏定义，已补 64a60a1）→ 部署前 jar 三段比对（admin 507/507、merchant 559/559 零丢失零新增；jar 内两 css sha256 与源文件 MATCH）→ ssh cat 上传（97MB×2）→ md5 双向核对 → 备份旧 jar → systemctl stop/start。结果 merchant/admin 均 UP_AFTER=16s、active。\n**上线后又抓 4 个问题**：①SaaS 验证脚本全假失败=登录按 Host 头分支、127.0.0.1 直连失败仍返 200 登录页（坑 #40，curl 必带 Host、Playwright 用 --host-resolver-rules，**登录成功判据=302**）；②**78 个模板漏引 `layout :: scripts`**（商家 17 含登录落地页 board/fullscreen、SaaS 61），这些页侧栏折叠/分组/高亮全废，属既有架构缺陷（坑 #41）**未修，待用户定**；③**收起态文字被挤成竖排单字**（旧版只 hide .nav-link-top/.menu-toggle 的 span，普通 a.nav-link 从无规则，因收起长期失效而未暴露）→ 补 3 条后二次部署（坑 #42）；④routes.json 里 store/stores 是无效路由（404，模板 2026-10-23 已删死链）。\n**生产实测**：商家 109 路由 91 有侧栏/0 非 200；SaaS 73 路由 69 有侧栏/0 非 200；收起 width=60 纯图标无文字；行高 37.5 全落、超 40px 0 行；图标 16px/图文 10px/字号 13px/圆角 7px；焦点环红 2px 夜可见。\n**遗留待用户定**：①78 个模板补 `layout :: scripts` 要不要修（建议修）；②SaaS 侧栏 23 处 emoji 是否统一去掉。",
         "[2026-10-27 13:20 by workbuddy-agent] 第五轮验收：两侧留白 8.0/8.0（原 8/12）；滚到底最后一项距底 12.3/12.4（原商家 80.3）；focus 实测 outline=2px solid rgb(179,50,42)、offset -2px、radius 7px，商家 shadow=none（蓝晕已清）；行高 admin 67 行 / merchant 81 行仍全落 37-38px；CSS 配平 267/267、384/384。进度 97%：只剩编译部署 + 生产演示，等用户明确说「部署」。",
         "[2026-10-27 13:05 by workbuddy-agent] 交付图重做：改用 shoot_sidebar.py 精确取景，四张原料 + 一张对照图（_lb_fix_round4.png）。进度仍 95%，卡在等用户「部署」授权。",
         "[2026-10-27 12:20 by workbuddy-agent] 第四轮量化复检：行高直方图 100% 落在 37/38px（admin 67 行、merchant 81 行，超 40px 的 0 行）；徽章改项目自有 badge-success 类并锁 17px 右对齐；收起态重做（分组只留图标、子菜单必藏、按钮 hover 浮现、折叠轨点分组先展开）。验证：CSS 配平 380/380、264/264，内联 JS node --check 通过，昼夜实拍 3 倍图逐格核对。进度 95%：**只剩编译部署 + 生产演示，等用户明确说「部署」**。",
