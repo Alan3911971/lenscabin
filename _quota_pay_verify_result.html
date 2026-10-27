@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>门店微信充值 · 真实来账验证报告</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f4f6f9;color:#1f2937;
+       font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;padding:28px 20px}
+  .wrap{max-width:760px;margin:0 auto}
+  .card{background:#fff;border-radius:14px;box-shadow:0 4px 20px rgba(0,0,0,.07);
+        padding:26px 32px;margin-bottom:18px}
+  h1{font-size:20px;margin:0 0 4px;font-weight:600}
+  .sub{color:#6b7280;font-size:13px}
+  h2{font-size:15px;margin:0 0 14px;font-weight:600;color:#111827;
+     border-left:3px solid #10b981;padding-left:10px}
+  .banner{display:flex;align-items:center;gap:14px;background:#ecfdf5;border:1px solid #10b981;
+          border-radius:12px;padding:16px 20px;margin-bottom:18px}
+  .banner .ico{width:34px;height:34px;border-radius:50%;background:#10b981;color:#fff;
+               display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0}
+  .banner b{display:block;font-size:16px;color:#065f46}
+  .banner span{font-size:12.5px;color:#047857}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  td{padding:8px 10px;border-bottom:1px solid #f1f3f5;vertical-align:top}
+  td:first-child{color:#6b7280;width:180px;white-space:nowrap}
+  td:last-child{font-weight:500}
+  .ok{color:#059669;font-weight:600}
+  .num{font-family:ui-monospace,Consolas,monospace}
+  pre{background:#0f172a;color:#cbd5e1;padding:16px 18px;border-radius:10px;overflow-x:auto;
+      font-size:12px;line-height:1.75;margin:0;font-family:ui-monospace,Consolas,monospace}
+  pre .ts{color:#94a3b8}
+  pre .hi{color:#fbbf24}
+  pre .gr{color:#34d399}
+  .note{font-size:12.5px;color:#6b7280;line-height:1.7;margin-top:14px;
+        padding-top:14px;border-top:1px dashed #e5e7eb}
+  .flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;
+        color:#374151;margin:6px 0 16px}
+  .flow i{font-style:normal;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;
+          padding:4px 9px}
+  .flow s{text-decoration:none;color:#94a3b8}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="card">
+    <h1>门店微信充值 · 真实来账验证</h1>
+    <div class="sub">LensCabin 额度双账本 QUOTA-LEDGER-001 · 2026-10-27 21:35</div>
+  </div>
+
+  <div class="banner">
+    <div class="ico">✓</div>
+    <div>
+      <b>支付成功，额度已入账</b>
+      <span>这是门店充值链路第一次有真实资金流过的完整闭环 —— 此前所有验证都只是「用真实密钥构造一个合法回调」。</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>本次交易</h2>
+    <table>
+      <tr><td>订单号</td><td class="num">LC1793107657119500A8521</td></tr>
+      <tr><td>购买记录</td><td>#6（门店 1 / 工厂 1，状态 <span class="ok">PAID</span>）</td></tr>
+      <tr><td>购买内容</td><td>模型 Token × 100</td></tr>
+      <tr><td>单价</td><td>¥0.0001 / token（服务端按 <span class="num">lc_store_quota_pricing</span> #2 计算，未采信前端传值）</td></tr>
+      <tr><td>实付</td><td>¥0.01（微信 <span class="num">total_fee=1</span> 分）</td></tr>
+      <tr><td>微信支付单号</td><td class="num">4500000527202610277709200832</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>链路执行过程</h2>
+    <div class="flow">
+      <i>扫码支付</i><s>→</s><i>微信回调 text/xml</i><s>→</s><i>MD5 验签</i><s>→</s>
+      <i>核对 total_fee</i><s>→</s><i>幂等抢占 PAID</i><s>→</s><i>同事务加余额 + 写台账</i>
+    </div>
+    <pre><span class="ts">21:35:32.932</span>  [微信回调] 收到通知，<span class="hi">bodyLength=772</span>   <span class="gr">← 微信真实通知</span>
+<span class="ts">21:35:33.007</span>  [微信回调] 验签通过 outTradeNo=LC1793107657119500A8521
+                            transactionId=4500000527... resultCode=SUCCESS totalFee=1
+<span class="ts">21:35:33.164</span>  [额度入账] 成功 storeId=1 MODEL amount=100 channel=WECHAT_PAY
+                            paymentRef=LC1793107657119500A8521 topupId=5 balanceAfter=1932778
+<span class="ts">21:35:33.165</span>  [微信回调] 入账成功 topupId=5 applied=true</pre>
+    <div class="note">
+      <b>bodyLength=772 是关键判据。</b>此前自造的测评回调只有 85 字节；微信真实发来的 V2 通知会带
+      <span class="num">openid / bank_type / cash_fee / is_subscribe</span> 等一堆字段，约 772 字节。看这个数就知道是不是真来账。
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>入账凭证（lc_quota_topup #5）</h2>
+    <table>
+      <tr><td>台账 ID</td><td>#5</td></tr>
+      <tr><td>channel</td><td><span class="ok">WECHAT_PAY</span></td></tr>
+      <tr><td>payment_ref</td><td class="num">LC1793107657119500A8521</td></tr>
+      <tr><td>入账数量</td><td>100 token（MODEL）</td></tr>
+      <tr><td>实付金额</td><td>¥0.01</td></tr>
+      <tr><td>状态 / 操作人</td><td>EFFECTIVE / 微信支付</td></tr>
+      <tr><td>入账后余额快照</td><td class="num">1,932,778</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>账本恒等式校验（balance = ∑充值 − ∑消耗）</h2>
+    <table>
+      <tr><td>MODEL</td><td><span class="num">2,006,896 − 74,118 = 1,932,778</span>　账面余额 1,932,778　<span class="ok">✅ OK</span></td></tr>
+      <tr><td>TRYON</td><td><span class="num">700 − 71 = 629</span>　账面余额 629　<span class="ok">✅ OK</span></td></tr>
+    </table>
+    <div class="note">
+      付款前 MODEL 台账合计是 2,006,796，付款后正好 +100 → 2,006,896，余额与之一分不差，零漂移。
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

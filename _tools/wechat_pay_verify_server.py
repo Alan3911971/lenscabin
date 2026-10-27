@@ -48,8 +48,11 @@ _remote_ready = threading.Event()
 def push_remote_script():
     """把远端查询脚本推上去，之后每次轮询只需一次 ssh 往返"""
     sql = REMOTE_SQL.replace("__PID__", str(PURCHASE_ID)).replace("__ORDER__", ORDER_NO)
+    # ⚠ 本机是 Windows，源码行尾是 CRLF；推到 Linux 会变成 "\r: command not found"（老规矩 3）
+    sql = sql.replace("\r\n", "\n").replace("\r", "")
+    # ⚠ 必须用二进制写 stdin：text=True 在 Windows 上会把 \n 反向翻译成 \r\n，上面的清理白做
     p = subprocess.run(["ssh"] + SSH_OPTS + [HOST, "cat > /tmp/_paycheck.sh"],
-                       input=sql, capture_output=True, text=True, encoding="utf-8")
+                       input=sql.encode("utf-8"), capture_output=True)
     if p.returncode != 0:
         print("[push] FAILED:", p.stderr[-300:], flush=True)
     else:
