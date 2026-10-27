@@ -43,31 +43,48 @@ input, select, textarea { font-family:inherit; }
   border-bottom:1px solid rgba(255,255,255,.08); letter-spacing:-0.3px;
 }
 .admin-sidebar .brand i { font-size:20px; color:#60a5fa; }
-.admin-sidebar nav { flex:1; min-height:0; overflow-y:auto; padding:12px 0; }
+.admin-sidebar nav { flex:1; min-height:0; overflow-y:auto; padding:12px 8px; }
 .admin-sidebar nav::-webkit-scrollbar { width:4px; }
 .admin-sidebar nav::-webkit-scrollbar-thumb { background:rgba(255,255,255,.1); border-radius:4px; }
 
-.admin-sidebar .nav-section {
+/* 分区标题（模板实际使用 .sidebar-section-title；.nav-section 为历史类名，保留兼容）
+   组间 6px > 组内 0px；与行内文字起点对齐 */
+.admin-sidebar .nav-section,
+.admin-sidebar .sidebar-section-title {
   padding:10px 12px 4px; font-size:11px; font-weight:600;
   text-transform:uppercase; letter-spacing:1.2px;
   color:var(--sidebar-text); opacity:1;
+  margin-top:6px;
 }
+.admin-sidebar nav > .nav-section:first-child,
+.admin-sidebar nav > .sidebar-section-title:first-child { margin-top:0; }
 .admin-sidebar .nav-link {
   display:flex; align-items:center; gap:10px;
-  padding:9px 20px; color:var(--sidebar-text);
-  font-size:13px; font-weight:500;
-  transition:all .15s; border-left:3px solid transparent;
-  border-radius:0 8px 8px 0; margin:1px 12px 1px 0;
+  padding:10px 12px; color:var(--sidebar-text);
+  font-size:13px; font-weight:500; line-height:1.35;
+  transition:all .15s;
+  border-radius:7px; margin:0;
 }
 .admin-sidebar .nav-link:hover {
   color:var(--sidebar-text-active); background:var(--sidebar-hover);
 }
+/* 激活指示条用行内嵌阴影，适配圆角行 */
 .admin-sidebar .nav-link.active {
   color:var(--sidebar-text-active); background:var(--sidebar-active);
-  border-left-color:#60a5fa;
+  box-shadow:inset 3px 0 0 var(--accent);
 }
-.admin-sidebar .nav-link i { width:18px; text-align:center; font-size:14px; }
-.admin-sidebar hr { border:none; border-top:1px solid rgba(255,255,255,.06); margin:8px 16px; }
+/* 图标略小于文字、同层等宽 16px，图文间距由 gap 统一为 10px */
+.admin-sidebar .nav-link i { width:16px; text-align:center; font-size:12px; flex-shrink:0; }
+/* 带长徽章的行（如「进销存管理 + 库存/入库/出库/盘点」）：按整体换行，
+   避免菜单文字被从中间折断成「进销存 / 管理」两行 */
+.admin-sidebar .nav-link { flex-wrap:wrap; }
+.admin-sidebar .nav-link .badge { white-space:nowrap; }
+/* 抵消 Bootstrap .me-2 的 8px 外边距（部分页面单独引入了 bootstrap.min.css） */
+.admin-sidebar nav .me-2 { margin-right:0 !important; }
+/* 二级行：保留一档缩进（左 24px），右内距与一级一致，行内圆角相同 */
+.admin-sidebar .sidebar-sub { padding-left:24px; font-size:12.5px; }
+.admin-sidebar .sidebar-sub i { font-size:11px; }
+.admin-sidebar hr { border:none; border-top:1px solid rgba(255,255,255,.06); margin:6px 8px; }
 .admin-sidebar .text-danger { color:#f87171 !important; }
 
 .admin-main { flex:1; display:flex; flex-direction:column; min-width:0; overflow:hidden; }
@@ -270,6 +287,10 @@ input, select, textarea { font-family:inherit; }
   --accent:      #b3322a;
   --accent-hi:   #92271f;
   --accent-dim:  rgba(179, 50, 42, 0.08);
+  /* accent-text：用于「彩字压淡色底」场景（标签/激活Tab/数值），
+     昼间深红 #92271f（淡底 7.4:1）／夜间亮红 #f07268（深底 6.2:1）。
+     直接拿 --accent 当文字色在夜间只有 3.7:1，别改回去。 */
+  --accent-text: #92271f;
   --accent-border: rgba(179, 50, 42, 0.30);
   --accent-hover:  rgba(179, 50, 42, 0.10);
   --success:     #0f8a5f;
@@ -292,6 +313,12 @@ input, select, textarea { font-family:inherit; }
   --info-border: rgba(47, 111, 208, 0.28);
   --info-hover:  rgba(47, 111, 208, 0.16);
   --info-text:   #255089;
+  /* purple：大屏渠道/品类第四色（原大屏写死 #9b59b6，接入主题后按 AA 调过） */
+  --purple:      #7c5cbf;
+  --purple-dim:  rgba(124, 92, 191, 0.09);
+  --purple-border: rgba(124, 92, 191, 0.28);
+  --purple-hover:  rgba(124, 92, 191, 0.16);
+  --purple-text: #5b448f;
 
   /* 尺寸与阴影（浅色靠 1px 边框 + 极轻投影，不用重阴影） */
   --radius:      10px;
@@ -369,6 +396,7 @@ html[data-theme="dark"] {
   --accent:      #cf3d2c;
   --accent-hi:   #bf3524;
   --accent-dim:  rgba(207, 61, 44, 0.14);
+  --accent-text: #f07268;
   --accent-border: rgba(207, 61, 44, 0.30);
   --accent-hover:  rgba(207, 61, 44, 0.14);
   --success:     #34d399;
@@ -391,6 +419,12 @@ html[data-theme="dark"] {
   --info-border: rgba(91, 158, 255, 0.28);
   --info-hover:  rgba(91, 158, 255, 0.20);
   --info-text:   #bfdbfe;
+  /* purple：大屏渠道/品类第四色（浅紫 #a78bfa 在深底 6.6:1） */
+  --purple:      #a78bfa;
+  --purple-dim:  rgba(167, 139, 250, 0.13);
+  --purple-border: rgba(167, 139, 250, 0.28);
+  --purple-hover:  rgba(167, 139, 250, 0.22);
+  --purple-text: #d3c2f7;
 
   --shadow:      0 1px 2px rgba(0, 0, 0, 0.40);
   --shadow-lg:   0 18px 48px rgba(0, 0, 0, 0.55);
@@ -477,7 +511,7 @@ html, body {
 .admin-sidebar .nav-link.active {
   background: var(--sidebar-active) !important;
   color: var(--sidebar-text-active) !important;
-  border-left: 3px solid var(--accent) !important;
+  box-shadow: inset 3px 0 0 var(--accent);
   font-weight: 600;
 }
 .admin-sidebar .nav-link i { color: inherit !important; }
@@ -551,7 +585,11 @@ html, body {
 .table tbody td strong, .table tbody td b { color: var(--text) !important; }
 .table tbody tr:hover { background: var(--surface-2) !important; }
 .table tbody tr:hover td { color: var(--text) !important; }
-.table a { color: var(--accent-hi) !important; }
+.table a { color: var(--accent-text) !important; }
+/* 表格里当按钮用的链接别被红字规则染色（2026-10-24 与商户端同修） */
+.table a.btn-outline-secondary, .table a.btn-secondary, .table a.btn-light, .table a.btn-default { color: var(--text) !important; }
+.table a.btn-outline-danger { color: var(--danger-text) !important; }
+.table a.btn-outline-success { color: var(--success-text) !important; }
 
 /* ==================== 徽章 ==================== */
 .badge {
@@ -561,11 +599,11 @@ html, body {
   padding: 3px 8px !important;
   border: 1px solid transparent;
 }
-.badge-primary   { background: var(--accent-dim) !important;  color: var(--accent-hi) !important; border-color: var(--accent-border); }
-.badge-success   { background: var(--success-dim) !important; color: var(--success) !important;   border-color: var(--success-border); }
-.badge-warning   { background: var(--warning-dim) !important; color: var(--warning) !important;   border-color: var(--warning-border); }
-.badge-danger    { background: var(--danger-dim) !important;  color: var(--danger) !important;    border-color: var(--danger-border); }
-.badge-info      { background: var(--info-dim) !important;    color: var(--info) !important;      border-color: var(--info-border); }
+.badge-primary   { background: var(--accent-dim) !important;  color: var(--accent-text) !important; border-color: var(--accent-border); }
+.badge-success   { background: var(--success-dim) !important; color: var(--success-text) !important;   border-color: var(--success-border); }
+.badge-warning   { background: var(--warning-dim) !important; color: var(--warning-text) !important;   border-color: var(--warning-border); }
+.badge-danger    { background: var(--danger-dim) !important;  color: var(--danger-text) !important;    border-color: var(--danger-border); }
+.badge-info      { background: var(--info-dim) !important;    color: var(--info-text) !important;      border-color: var(--info-border); }
 .badge-secondary { background: var(--surface-3) !important;   color: var(--text-2) !important;    border-color: var(--line); }
 
 /* ==================== 按钮 ==================== */
@@ -589,21 +627,21 @@ html, body {
 .btn-success {
   background: var(--success-dim) !important;
   border-color: var(--success-border) !important;
-  color: var(--success) !important;
+  color: var(--success-text) !important;
 }
 .btn-success:hover { background: var(--success-hover) !important; border-color: var(--success) !important; }
 
 .btn-outline-primary {
   background: transparent !important;
   border-color: var(--accent-border) !important;
-  color: var(--accent-hi) !important;
+  color: var(--accent-text) !important;
 }
 .btn-outline-primary:hover { background: var(--accent-dim) !important; border-color: var(--accent) !important; }
 
 .btn-outline-success {
   background: transparent !important;
   border-color: var(--success-border) !important;
-  color: var(--success) !important;
+  color: var(--success-text) !important;
 }
 .btn-outline-success:hover { background: var(--success-dim) !important; border-color: var(--success) !important; }
 
@@ -620,26 +658,10 @@ html, body {
 .btn-danger {
   background: var(--danger-dim) !important;
   border-color: var(--danger-border) !important;
-  color: var(--danger) !important;
+  color: var(--danger-text) !important;
 }
 .btn-danger:hover { background: var(--danger-hover) !important; border-color: var(--danger) !important; }
-/* 深色模式语义按钮：暗底 + 彩字 + 细边（2026-10-24 补 warning/info，对齐既有 danger 模式） */
-.btn-warning {
-  background: var(--warning-dim) !important;
-  border-color: var(--warning-border) !important;
-  color: var(--warning) !important;
-}
-.btn-warning:hover { background: var(--warning-hover) !important; border-color: var(--warning) !important; }
-.btn-info {
-  background: var(--info-dim) !important;
-  border-color: var(--info-border) !important;
-  color: var(--info) !important;
-}
-.btn-info:hover { background: var(--info-hover) !important; border-color: var(--info) !important; }
-/* 深色 .btn-accent（对齐深色 .btn-primary 的 !important 保护，防昼间实心漏出） */
-.btn-accent { background: var(--accent) !important; border-color: var(--accent) !important; color: var(--on-accent) !important; }
-.btn-accent:hover { background: var(--accent-hi) !important; border-color: var(--accent-hi) !important; }
-.btn-link { color: var(--accent-hi) !important; }
+.btn-link { color: var(--accent-text) !important; }
 
 /* ==================== 表单 ==================== */
 .form-control, .form-select {
@@ -650,6 +672,13 @@ html, body {
   font-size: 13px !important;
 }
 .form-control::placeholder { color: var(--text-3) !important; }
+/* 未挂 .form-control 的裸控件默认底色（夜间白底 + 浅字 = 整格看不见），不加 !important 让页面样式可覆盖 */
+input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]),
+select, textarea {
+  background-color: var(--input-bg);
+  color: var(--text);
+  border-color: var(--line);
+}
 .form-control:focus, .form-select:focus {
   background: var(--input-bg) !important;
   border-color: var(--accent) !important;

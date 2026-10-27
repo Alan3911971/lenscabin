@@ -1,8 +1,10 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-27T11:08:00+08:00",
+  "updated_at": "2026-10-27T12:12:00+08:00",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-27 11:49 by workbuddy-agent(architect)] P0 开工包已交付并实跑验证（20/20 断言通过、公网引用 0、CDN 引用 0）：docs/agent-platform/ 四份文档 + _agent_platform_p0/ 可交付骨架。新增待办 LC-AGENT-PLATFORM-P0-1027（P0 实现，待用户确认规范后开工）。下一轮第一件事：请用户过目并确认规范与骨架。",
+    "[2026-10-27 11:20 by workbuddy-agent(architect)] 新增任务 LC-AGENT-PLATFORM-1027：企业级 Agent 平台架构方案 v1.0 已交付 docs/企业级Agent平台架构方案_v1.0.md，状态 in_progress（文档待用户实看确认，规矩 163）。下一轮第一件事：请用户确认文档并拍板待确认 4 项，再拆 P0 子任务。",
     "[2026-10-27 09:35 by workbuddy-agent(rule162)] 规矩 162 落地：规矩文档头部加「效力范围」声明（全 AI 强制适用）+ 新增规矩 162 六条。面板未完成仍是 2 条 P1：LC-NOVNC-IME-1011（后台绑定弹窗中文输入框）、LC-WXAI-ROUTER-1025（微信话术走 ModelRouter，待用户授权编译部署）。下一轮第一件事：读 工作面板.md 未完成节挑最高优先级开工。",
     "[2026-10-24 02:00 by workbuddy-agent(uxfix)] UI/性能四问题修复轮完成并部署：①评论管理慢=comments.html 引 3 个公网 CDN（用户网络 cloudflare 15s 超时失败），已本地化，服务端本就 0.3s；②按钮看不清=admin.css 从未定义 btn-warning/info/danger(昼)/accent（18+处使用退化成浏览器默认灰），已补昼间实心+深色暗底彩字两套，另修评论页 KPI 卡紫渐变上浅金按钮；③商品编辑等子页=product-form/frames-form/lenses-form 表单分区（纯插入字段零动）+保存按钮统一 btn-accent+10 个 admin 模板 CDN 本地化；④AI数字员工中心=mavis-office 弃 9 彩虹色重构为 accent 系三组布局（9 链接零差异）。部署 merchant md5 9e57de4e（bak-20261024-012841）+ admin md5 efc79d19（bak-20261024-013318），双模块零丢失。验收：4 类页面全 200 且新样式命中，sweep 与基线零差异（SaaS 非200=0），双服务 0 新异常。坑 26 已记。未修待裁决：商户约 20 个模板仍引 CDN（echarts/qrcodejs 无本地副本）。编译锁待释放。",
     "[2026-10-24 00:50 by workbuddy-agent(500fix)] store/production 占位页轮完成（用户「继续推进没有完成的」）：该路由 2026-09-08 起必 404（菜单有链、无控制器无模板），按商户 BUG-004 占位页模式补 StoreProductionPageController + 模板。坑 25：admin 模块视图名必须带 admin/ 前缀（prefix=classpath:/templates/），商户模块反而不带（prefix=.../merchant/），跨模块抄写法导致首部署 500 一轮（v6 e49b3589 废弃）。v7 md5 dbabc630、188/187 类（新增控制器）、00:29 重启（备份 bak-20261024-002933，NRestarts=0）。验收：production→200 完整渲染；SaaS 全量 sweep 非200=0（71 全要素，全站非 200 首次归零）；商户与基线零差异；重启后 SaaS 0 新异常；商户 00:13 六条静态资源 404 为瞬时抖动（现已全 200）不修只记。至此生产已知非 200 全部清零。任务板 64 任务仅剩 LC-NOVNC-IME-1011（noVNC 输入法，非本工作流）。编译锁待释放。",
@@ -31,13 +33,50 @@
   ],
   "tasks": [
     {
+      "id": "LC-AGENT-PLATFORM-P0-1027",
+      "title": "Agent 平台 P0 实现：断网跑通一次调用 + 本地正确扣费（5 镜像 + 票验签）",
+      "status": "pending",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "progress": 0,
+      "tags": [
+        "Agent平台",
+        "P0实施",
+        "待用户确认后开工"
+      ],
+      "notes": [
+        "[2026-10-27 11:49 by workbuddy-agent(architect)] 待 LC-AGENT-PLATFORM-1027 用户确认后开工。范围严格按 docs/agent-platform/ 三份规范：①实现 agentp/gateway（配额闸门+原子预扣+Provider 并发许可+结算/退款+Ed25519 票验签）、agentp/runtime（Agent Loop，仅能经 gw 出网）、agentp/console、agentp/sync（用量包导出上行）；②建控制面 ap_* 表与 /api/v1/usage/packets 幂等收包；③按 install-check.sh 八组自检逐项过。验收判据（不可放宽）：物理拔网线仍能完成一次调用并正确扣本地余额；恢复上行后用量包幂等对账一致；200 并发×余额仅够 50 次不超卖；失败精确退款。注意：先取编译锁 %TEMP%\\lenscabin_build.lock，编译部署须用户另行明确授权（规矩 1）。"
+      ]
+    },
+    {
+      "id": "LC-AGENT-PLATFORM-1027",
+      "title": "企业级 Agent 平台架构方案 v1.0（对外多租户 SaaS + 控制面/数据面公私分离）",
+      "status": "in_progress",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "progress": 95,
+      "tags": [
+        "Agent平台",
+        "架构设计",
+        "多租户",
+        "待用户确认",
+        "P0开工包",
+        "已实跑验证"
+      ],
+      "notes": [
+        "[2026-10-27 11:49 by workbuddy-agent(architect)] 按用户「按方案推进」交付 P0 开工包（未编译未部署，纯文档+骨架+验证）：docs/agent-platform/{README.md, 01-数据模型与接口契约.md, 02-配额票与双账本规范.md, 03-MCP工具网关与权限规范.md} + _agent_platform_p0/{docker-compose.yml, docker-compose.egress.yml, config/platform.yaml, init/001_schema.sql, install-check.sh, load-images.sh, verify/ledger_ref.py}。★ 实跑验证：verify/ledger_ref.py 20 项断言全绿（200 并发余额仅够 50 次→成功恰 50、余额 0 不穿负；request_id 幂等只扣一次；用量包投递 10 次只计 1 次；超额结算截断不穿负；失败精确退款；票三态降级）。★ 自检脚本第 4 组逻辑已实测：config/ 公网引用 0、CDN 引用 0。★ 四项未拍板已按保守默认假设推进并写进 docs/agent-platform/README.md 第 2 节（①等保三级+信创只留抽象层 ②3~5 家/峰值 50 并发/日 20 万次 ③不允许远程接入→诊断内建 ④按月结算+7 天宽限）。★ 关键设计取舍：数据面容器 rt 不接 data/ext 网，只能经 gw 出去（网络层杜绝绕开计费/审计，对应 gen-copy 直连事故）；配置单一真源 version 单调递增禁 merge；台账换 PostgreSQL 用 RETURNING 取代 ROW_COUNT，从根上消灭跨连接取 -1 误判。\n下一轮第一件事：等用户确认四份规范与骨架（规矩 163①），确认后按 01/02/03 规范实现 5 个镜像（gateway/runtime/console/sync + Ed25519 签发验签），先做「断网跑通一次调用并正确扣本地余额」这一条链路。",
+        "[2026-10-27 11:20 by workbuddy-agent(architect)] 已按规矩 8/23/162 实读六件套（共享记忆/规矩文档/踩坑日志/知识图谱/aoci.code.txt/工作面板.md）后产出架构方案：docs/企业级Agent平台架构方案_v1.0.md（8 章 + 3 张 Mermaid + 选型对比表）。核心拍板三条：①控制面↔数据面离线优先（签名配额票 + 本地用量包 + 幂等上行），②隔离粒度先只做独占实例、共享形态不开，③自研只保留「数据面单一交付包 / 离线配额双账本 / MCP 工具权限网关」三件，其余采购或托管。方案把既有资产定为可直接复用：ModelRouterService 抽出为独立模型网关、lc_store_quota_model+lc_quota_consumption 沿用原子扣款不变式、lc_agent_task 作任务台账原型（须拆定义/执行）、OmniRoute 保留为供应商、9 个行业 Agent 作首批模板。并把踩坑日志的硬教训固化为架构约束：禁止旁路计费单点（网络层强制出口）、配置单一真源禁双源覆盖、数据面零公网 CDN、Provider 维度并发许可+排队、采集不到即返回 null 禁估算补数。\n下一轮第一件事：待用户实际过目并确认文档（规矩 163①·给路径≠给确认），然后请用户拍板「待确认」4 项（目标客户合规底线/首批客户画像/是否允许远程接入客户内网排障/token 结算周期），拍板后据此把 P0 阶段任务拆成面板子条目。"
+      ]
+    },
+    {
       "id": "LC-SIDEBAR-STD-1027",
       "title": "两个后台侧边栏按统一标准调整（字号/圆角/间距/图标/点击区/两侧留白）",
       "status": "in_progress",
       "priority": "P2",
       "owner": "workbuddy-agent",
-      "progress": 90,
+      "progress": 85,
       "notes": [
+        "[2026-10-27 12:12 by workbuddy-agent] 用户第二次否定两项已闭环：①「不专业/先了解系统」→ 分层归位（度量回结构层，撤回 theme.css 的 63 条 !important，+185/-212），补修 6 类真实缺陷（折叠失效/点击区18px/品牌按钮溢出活埋/SaaS无active高亮/span内图标间距归零/menu-sub竖线）；②「侧边栏内容不对」→ 预览页改由 _tools/gen_sidebar_preview.py 从 layout.html 生源码生成，菜单内容与生产 jar 比对 63=63、68=68 零缺失零多余，33 处缺 fas 前缀图标+1 处 fa-weixin 须 fab 已修，woff2 base64 内嵌解决 file:// 方块。验证：像素栅格 0 异常（http+file 双协议）、对比度 44/44、模板 JS 通过、CSS 配平。记账：坑 #30/#31 + 索引 217 条 + 共享记忆 + 知识图谱。**待用户看预览确认 → 授权部署 → 部署后生产演示（规矩163）**。",
         "[2026-10-27 11:08 by workbuddy-agent] 规矩 163 已落（预览必须实际呈现+确认；部署后必须生产演示，含昼夜两遍与交互），共享记忆已记账。当前状态：预览已 present_files 打开（等用户实际过目答复）；代码 commit 17fb729 双推完成；**待用户明确授权部署**，部署后按 163 做生产演示（商家+SaaS × 昼/夜 × hover/展开折叠），未演示不得置 done。",
         "[2026-10-27 11:02 by workbuddy-agent] 用户点名流程缺失：①规矩2的「预览确认」做成了只给文件路径（受旧偏好『不要弹屏』影响执行过死），用户实际没看过就合并——已用 present_files 正式打开预览补确认，教训=「确认以用户实际看到为准，给路径≠给确认」；②规矩30生产演示未发生=尚未部署，部署授权后必须真登录生产后台逐项演示。建议新增规矩163（预览必须实际呈现+确认后才能合并）待用户拍板。",
         "[2026-10-27 10:42 by workbuddy-agent] 用户质疑后做四件套全读审计（子代理逐字全读）：对照出坑 #29——menu-sub-header 合并时写成 sidebar-text+opacity:.55（≈2.5:1 跌破 AA），偏离已确认预览的 text-3 实色。已修：merchant theme.css 改 var(--text-3)；admin nav-section/sidebar-section-title 补 opacity:1+组间 6px（admin.css 基础层同步）；contrast_audit.py 44/44。记账：踩坑日志坑 #29+速读索引、共享记忆修正行、知识图谱约束行。下一轮第一件事：等部署授权，部署后三段链验证样式加载（规矩 156）。",
