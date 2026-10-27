@@ -1,8 +1,9 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-27T19:32:37+08:00",
+  "updated_at": "2026-10-27T20:30:06+08:00",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-27 20:25 by workbuddy-agent(architect)] 额度双账本 P0 收口并上线（LC-QUOTA-LEDGER-001）：\nlc_quota_topup 建表 + QuotaLedgerService 唯一入账总闸 + 5 个绕过点全部收口/关闭（含公网无鉴权充值后门 /api/v1/device/recharge → 403）；\n历史无凭证的 100 万 token + 700 次试戴按「balance+total_consumed」倒推补记台账，两个维度账本校验 OK。\n新增规矩 166（加额度必须走总闸）/167（部署前类清单必须解 BOOT-INF/lib 再比）/168（本机无 JDK，编译走生产）/169（多行 SSH 命令会被拦截，改单行&&链）。",
     "[2026-10-27 18:20 by workbuddy-agent] 本轮收尾：三条挂账全部落地（历史 PENDING 清零 / 微信真单三步验证 / noVNC 中文输入可用），文档已记账（踩坑 2026-10-27-14/15/16 + 规矩 164），commit c0d436c 已推 GitHub。**NAS 未推**：192.168.31.228 ping 无法访问目标主机（设备离线，上次成功推送 16:54），恢复后执行 `git push nas main` 补推即可。下一轮第一件事：面板剩 2 条 in_progress 都是 Agent 平台线（LC-AGENT-PLATFORM-1027 95% / -P0-1027 90%），按规矩 161 直接接最高优先级那条，不要反问用户。",
     "[2026-10-27 13:20 by workbuddy-agent] 侧边栏第五轮：不再靠 3 倍截图，改在 720px 高真实视口量 rect —— 挖出 3 个肉眼看不到但每天在用的缺陷：①左右留白实为 8/12（::-webkit-scrollbar 占 4px clientWidth，滚动条常驻）→ padding-right:4px + scrollbar-gutter:stable，两侧实测 8.0/8.0，行宽 210→213；②商家 nav 底部 80px vs SaaS 12px，滚到底多空 68px → 统一 12px；③夜间键盘焦点是 1px 黑框压 #08090b（等于看不见），商家又叠 Bootstrap 蓝晕成红芯蓝边 → 两侧统一 2px 强调色环、内收 2px（昼 6.16:1 / 夜 4.13:1）。Firefox 兜底走 @supports not selector(::-webkit-scrollbar)，直接写 scrollbar-width:thin 会让 Chromium 4px→10px（坑 #38）。仍**未编译未部署**，等明确授权。",
     "[2026-10-27 13:05 by workbuddy-agent] 证据图翻车返工（坑 #35）：上一版对照图右半空白/右上格被裁/上下不等宽，根因是用手写像素坐标裁剪。已落成可复用取景脚本 _tools/shoot_sidebar.py（JS 隔离区块 + 固定 230×300 画框 + 锚点居中 + 页面回报 rect 后裁剪），并对同条件重建的旧版预览（git show HEAD~1 导出）重拍：进销存行 70.4px→37.5px、徽章 transparent→rgba(15,138,95,.09)、收起态 60px 栏子菜单未藏→纯图标轨。连带记下 headless virtual-time 下 transition 不推进的度量陷阱。仍未编译未部署。",
@@ -1103,6 +1104,28 @@
         "[2026-10-27 18:19 by workbuddy-agent] 3 笔历史 PENDING（id 1~3，2026-09-15/16，FACTORY，TRYON 共 102 次 / 51 元）**已全部置 VOID**。依据：微信 v2 pay/orderquery 逐笔查单，3 笔全 trade_state=CLOSED（下单未支付超时关单）；交叉验证 lc_quota_consumption 零 TRYON 充值流水、旧表 lc_quota_purchase 0 行、工厂批发池三项全 0 → 既没收钱也没入账。confirmed_by 记查单结论（≤30 字，varchar(50) 超长整条 SQL 回滚），余额一分未动，备份 bak_void_pending_*.sql。另：真单验证单已 closeorder 关单置 VOID。**现状 lc_store_quota_purchase 5 条全 VOID，无悬挂、无脏入账**。仍待人工：真人扫 1 分钱（只能证明「微信真会推通知」，应用侧入账已用合法签名回调验过：PAID/余额+1/流水+1/幂等/金额不符拒绝）。",
         "[2026-10-27T16:44:02+08:00 by workbuddy-member] 已部署验收。编译 -pl mod-merchant,mod-site-api,mod-admin -am 共 7 模块 SUCCESS；md5 admin 5ee7d64e；备份 bak-20261027-163834；启动 admin 14.99s、ERROR 0。验收：① sjdz 登 8089 → 302 落地 /admin/store/report 不再 403（拦截器补 MANAGER/STORE_ADMIN 生效）② /admin/store/quota 与 /purchase 均 200 ③ 假 sign=DEADBEEF 回调 → return_code=FAIL 验签失败不入账；无 sign → FAIL；/mock-callback → 404 后门已删 ④ 4 条购买记录状态未变（3 PENDING 历史 + 1 VOID 部署验收）。未做：真单扫码付 1 分钱（需用户手机）；3 笔历史 PENDING(51 元) 是否置 VOID 待用户定。",
         "[2026-10-27T16:27:54+08:00 by workbuddy-member] 另一会话留下的工作区改动（10 文件 557 行，未提交未部署）：WechatPayCallbackController 改 text/xml 收单 + verifyNotifySign 验签 + total_fee 金额核对 + 原子置 PAID + 同事务入账 + 删 /mock-callback 后门 + XXE 防护；StoreQuotaController/purchase.html 门店自助充值；AdminAuthInterceptor 补 MANAGER/STORE_ADMIN；MerchantWechatPayController 金额改服务端按 lc_store_quota_pricing 计算 + store-detail.html 补 quotaType。本轮已 mvn -pl ... -am 编译通过并上传部署。验收：真单需扫码，接口级先验『假回调被拒』。"
+      ]
+    },
+    {
+      "id": "LC-QUOTA-LEDGER-001",
+      "title": "额度双账本：lc_quota_topup 台账 + QuotaLedgerService 唯一入账总闸 + 工厂→门店转售关闭",
+      "status": "done",
+      "priority": "P0",
+      "owner": "workbuddy-agent(architect)",
+      "progress": 100,
+      "tags": [
+        "额度",
+        "双账本",
+        "资金安全",
+        "已部署",
+        "P0",
+        "QUOTA-LEDGER-001",
+        "待真单扫码验证"
+      ],
+      "created_at": "2026-10-27T20:30:06+08:00",
+      "updated_at": "2026-10-27T20:30:06+08:00",
+      "notes": [
+        "[2026-10-27 20:25 by workbuddy-agent(architect)] 用户「一起解决掉」——把 P0-2/P0-3 全部收口并上线。\n起因（生产实况 19:00 对账）：门店1 MODEL total_recharged=2,000,000 但只有 100 万有凭证；TRYON total_recharged=701 全无凭证；\n另有流水累计 74,118 vs total_consumed 67,322 的 6,796 历史漂移。\n\n【上线内容】\n1. 建表 lc_quota_topup（14 列 + uk_topup_payref 幂等唯一索引 + idx_store_type/created/factory），SQL 归档 docs/sql/20261027_quota_topup_ledger.sql。\n2. 新增 QuotaTopup 实体/仓储（mod-common）+ QuotaLedgerService.creditStore/creditFactory（mod-saas-core）作为唯一加钱总闸：\n   原子自增 + 写台账同一事务；payment_ref 幂等；readBalance 用原生 SQL（JPQL 批量更新绕过一级缓存）。\n3. Repository 补：StoreQuotaModelRepository 加 deductBalanceAtomic/refundBalanceAtomic/readBalance；\n   StoreQuotaTryonRepository、WholesaleQuotaModel/TryonRepository 加 addBalanceAtomic/readBalance。\n4. 历史补账（倒推法，以 balance 为真值）：MODEL = LEGACY_MIGRATED 1,000,000 + ADJUST_LEGACY 1,000,000 + ADJUST_DRIFT 6,796；\n   TRYON = ADJUST_LEGACY 700（=629+71）。旧 consumption id=11 的 RECHARGE 行已迁走并删除，避免收支混记。\n5. 改造/关闭 5 个绕过点：SaasQuotaController(STORE分支+creditQuota)、WechatPayCallbackController、AgentController(原子扣)、\n   MerchantFinanceController.storeRecharge + MerchantQuotaController.confirm/reject/pricing（工厂→门店转售整体关闭）、\n   TryonDeviceApiController.recharge（公网无鉴权后门，加开关 quota.device.recharge.enabled 默认 false + 单次≤1000）。\n6. 可见性：SaaS 后台 /admin/quota/consumption/{storeId} 加「充值台账」页签 + 账本校验横幅（不 OK 就飘红）；\n   merchant store-board.html 充值表单换成停用说明。\n\n【验收硬证据】\n- 编译：mvn -Pprod -DskipTests -pl mod-admin,mod-merchant,mod-site-api -am package → BUILD SUCCESS EXIT=0\n- 类清单：顶层 admin 188/188、merchant 232/232、site-api 144/144 丢失 0；解出 BOOT-INF/lib 复核 mod-common 含 QuotaTopup=2、mod-saas-core 含 QuotaLedgerService=2\n- 部署：bak-mod-admin-20261027-202222.jar、bak-mod-merchant/site-api-20261027-201035.jar；四服务 active，8081/8089/8090/8092 全监听\n- 后门：/api/v1/device/recharge 本机+公网均 403 {message:设备自充值接口已停用}\n- 账本：MODEL 2006796-74118=1932678 OK；TRYON 700-71=629 OK\n- 表结构：SHOW CREATE TABLE lc_quota_topup 未被 ddl-auto 改动（COMMENT/uk_topup_payref/idx_* 完好）\n- 路由：/admin/quota* 四条均 302（存在，登录拦截）；公网 saas.lenscabin.com/admin/login = 200\n\n【下一轮第一件事】\n① 请用户真扫 1 分钱（门店后台下 0.01 元单并付款），验证微信侧真实来账能生成 channel=WECHAT_PAY 的台账——这是唯一未闭环的一环；\n② 门店端还没有「我的充值台账」页面，目前只有 SaaS 后台能看，视需要补；\n③ GEO 巡检 / AI 网关扣费是否也统一到 deductBalanceAtomic 尚未全量排查（本轮只动了 AgentController）。"
       ]
     }
   ]

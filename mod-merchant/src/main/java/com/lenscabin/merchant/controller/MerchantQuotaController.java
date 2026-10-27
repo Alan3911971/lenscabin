@@ -132,23 +132,16 @@ public class MerchantQuotaController {
         return "quota/store-pricing";
     }
 
+    /**
+     * 【已停用】门店额度定价
+     * 2026-10-27 起工厂→门店额度转售整体取消，门店一律对 SaaS，定价不再有意义。保留页面只读查看历史定价。
+     */
     @PostMapping("/quota/store-pricing/save")
-    public String savePricing(@RequestParam String quotaType,
-                              @RequestParam BigDecimal unitPrice,
+    public String savePricing(@RequestParam(required = false) String quotaType,
+                              @RequestParam(required = false) BigDecimal unitPrice,
                               @RequestParam(required = false) String description,
                               RedirectAttributes ra) {
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        StoreQuotaPricing p = pricingRepo.findByFactoryIdAndQuotaType(factoryId, quotaType)
-                .orElseGet(() -> {
-                    StoreQuotaPricing n = new StoreQuotaPricing();
-                    n.setFactoryId(factoryId);
-                    n.setQuotaType(quotaType);
-                    return n;
-                });
-        p.setUnitPrice(unitPrice);
-        p.setDescription(description);
-        pricingRepo.save(p);
-        ra.addFlashAttribute("success", "定价已保存");
+        ra.addFlashAttribute("error", "门店额度定价已停用（工厂→门店转售链路已取消，门店统一对 SaaS 结算）");
         return "redirect:/merchant/quota/store-pricing";
     }
 
@@ -172,76 +165,26 @@ public class MerchantQuotaController {
         return "quota/store-purchases";
     }
 
+    /**
+     * 【已停用】商家确认门店购买请求
+     *
+     * 2026-10-27 起工厂→门店转售取消，不再允许商家给门店加额度。
+     * 原实现还会直接扣工厂池 + 加门店余额，双方都不是原子操作，是账实不符的来源。
+     * 历史记录保留只读，不再处理任何 UNPAID 单据。
+     */
     @PostMapping("/quota/store-purchases/{id}/confirm")
     public String confirmPurchase(@PathVariable Long id,
                                   @RequestParam(required = false) String confirmedBy,
                                   RedirectAttributes ra) {
-        StoreQuotaPurchase p = storePurchaseRepo.findById(id).orElse(null);
-        if (p == null || !"UNPAID".equals(p.getPaymentStatus())) {
-            ra.addFlashAttribute("error", "记录不存在或已处理");
-            return "redirect:/merchant/quota/store-purchases";
-        }
-
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        if (!factoryId.equals(p.getFactoryId())) {
-            ra.addFlashAttribute("error", "无权操作");
-            return "redirect:/merchant/quota/store-purchases";
-        }
-
-        // 检查商家余额是否充足
-        if ("TRYON".equals(p.getQuotaType())) {
-            WholesaleQuotaTryon wqt = wTryonRepo.findByFactoryId(factoryId).orElse(null);
-            if (wqt == null || wqt.getBalance() < p.getTryonAmount()) {
-                ra.addFlashAttribute("error", "商家试戴额度不足，请先向SaaS采购");
-                return "redirect:/merchant/quota/store-purchases";
-            }
-            // 扣商家余额
-            wqt.setBalance(wqt.getBalance() - p.getTryonAmount());
-            wqt.setTotalDistributed(wqt.getTotalDistributed() + p.getTryonAmount());
-            wTryonRepo.save(wqt);
-            // 加门店余额
-            StoreQuotaTryon s = sTryonRepo.findByStoreId(p.getStoreId()).orElseGet(() -> {
-                StoreQuotaTryon n = new StoreQuotaTryon(); n.setStoreId(p.getStoreId()); return n;
-            });
-            s.setBalance(s.getBalance() + p.getTryonAmount());
-            s.setTotalRecharged(s.getTotalRecharged() + p.getTryonAmount());
-            sTryonRepo.save(s);
-        } else {
-            WholesaleQuotaModel wqm = wModelRepo.findByFactoryId(factoryId).orElse(null);
-            if (wqm == null || wqm.getBalance() < p.getModelAmount()) {
-                ra.addFlashAttribute("error", "商家Token额度不足，请先向SaaS采购");
-                return "redirect:/merchant/quota/store-purchases";
-            }
-            wqm.setBalance(wqm.getBalance() - p.getModelAmount());
-            wqm.setTotalDistributed(wqm.getTotalDistributed() + p.getModelAmount());
-            wModelRepo.save(wqm);
-            StoreQuotaModel s = sModelRepo.findByStoreId(p.getStoreId()).orElseGet(() -> {
-                StoreQuotaModel n = new StoreQuotaModel(); n.setStoreId(p.getStoreId()); return n;
-            });
-            s.setBalance(s.getBalance() + p.getModelAmount());
-            s.setTotalRecharged(s.getTotalRecharged() + p.getModelAmount());
-            sModelRepo.save(s);
-        }
-
-        p.setPaymentStatus("PAID");
-        p.setConfirmedBy(confirmedBy != null ? confirmedBy : "商家确认");
-        p.setConfirmedAt(LocalDateTime.now());
-        storePurchaseRepo.save(p);
-
-        ra.addFlashAttribute("success", "已确认到账，门店余额已增加");
+        ra.addFlashAttribute("error", "工厂代门店充值已停用（2026-10-27 起工厂与门店各自对 SaaS 结算）。"
+                + "该购买记录不再处理，请引导门店在门店后台自助充值。");
         return "redirect:/merchant/quota/store-purchases";
     }
 
+    /** 【已停用】商家拒绝门店购买请求，同上，链路已整体取消 */
     @PostMapping("/quota/store-purchases/{id}/reject")
     public String rejectPurchase(@PathVariable Long id, RedirectAttributes ra) {
-        StoreQuotaPurchase p = storePurchaseRepo.findById(id).orElse(null);
-        if (p == null || !"UNPAID".equals(p.getPaymentStatus())) {
-            ra.addFlashAttribute("error", "记录不存在或已处理");
-            return "redirect:/merchant/quota/store-purchases";
-        }
-        p.setPaymentStatus("REJECTED");
-        storePurchaseRepo.save(p);
-        ra.addFlashAttribute("success", "已拒绝");
+        ra.addFlashAttribute("error", "工厂→门店额度转售链路已停用，无需处理该记录。");
         return "redirect:/merchant/quota/store-purchases";
     }
 }

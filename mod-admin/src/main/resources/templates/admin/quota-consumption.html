@@ -15,16 +15,68 @@
                 <a class="btn btn-sm btn-outline-secondary" th:href="@{/admin/quota}"><i class="fas fa-arrow-left me-1"></i>返回额度管理</a>
                 <span class="ms-3 text-muted">门店ID: <strong th:text="${storeId}">1</strong></span>
             </div>
+            <div class="alert mb-3"
+                 th:classappend="${modelCheck == 'OK' and tryonCheck == 'OK' ? 'alert-success' : 'alert-danger'}">
+                <i class="fas fa-balance-scale me-1"></i>
+                <strong>账本校验</strong>（balance = ∑充值台账 − ∑消耗流水）：
+                <span th:text="|模型Token：${modelTopupSum} − ${modelPaySum} = ${modelBalance}（${modelCheck}）|">-</span>
+                <span class="mx-2">|</span>
+                <span th:text="|AI试戴：${tryonTopupSum} − ${tryonPaySum} = ${tryonBalance}（${tryonCheck}）|">-</span>
+                <span th:if="${modelCheck != 'OK' or tryonCheck != 'OK'}" class="ms-2 text-danger fw-bold">
+                    ← 账实不符，说明仍有代码绕过了 QuotaLedgerService 直接改余额
+                </span>
+            </div>
             <ul class="nav nav-tabs mb-3" id="consumptionTab" role="tablist">
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link active" id="tryon-tab" data-bs-toggle="tab" data-bs-target="#tryon" type="button">AI试戴AI试戴消耗</button>
+                    <button class="nav-link active" id="topup-tab" data-bs-toggle="tab" data-bs-target="#topup" type="button">充值台账</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tryon-tab" data-bs-toggle="tab" data-bs-target="#tryon" type="button">AI试戴消耗</button>
                 </li>
                 <li class="nav-item" role="presentation">
                     <button class="nav-link" id="model-tab" data-bs-toggle="tab" data-bs-target="#model" type="button">模型API消耗</button>
                 </li>
             </ul>
             <div class="tab-content">
-                <div class="tab-pane fade show active" id="tryon">
+                <!-- ===== 充值台账：每笔「钱进来」的凭证，与消耗流水配对构成双账本 ===== -->
+                <div class="tab-pane fade show active" id="topup">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-body p-0">
+                            <table class="table admin-table mb-0">
+                                <thead><tr>
+                                    <th>ID</th><th>类型</th><th>数量</th><th>渠道</th>
+                                    <th>实付(元)</th><th>支付单号</th><th>入账后余额</th><th>操作人</th><th>说明</th><th>时间</th>
+                                </tr></thead>
+                                <tbody>
+                                <tr th:each="t : ${topupLogs}">
+                                    <td th:text="${t.id}">1</td>
+                                    <td>
+                                        <span class="badge" th:classappend="${t.quotaType == 'TRYON' ? 'bg-info' : 'bg-primary'}"
+                                              th:text="${t.quotaType}">MODEL</span>
+                                    </td>
+                                    <td class="fw-bold" th:text="${t.amount}">0</td>
+                                    <td>
+                                        <!-- 三元必须整条写在最外层 ${} 内，内嵌 ${} 会触发 EL1059E（坑 22 铁律） -->
+                                        <span class="badge"
+                                              th:classappend="${t.channel == 'WECHAT_PAY' ? 'bg-success' : (t.channel == 'SAAS_MANUAL' ? 'bg-warning text-dark' : 'bg-secondary')}"
+                                              th:text="${t.channel}">WECHAT_PAY</span>
+                                    </td>
+                                    <td class="small" th:text="${t.totalAmount} ?: '-'">-</td>
+                                    <td class="small text-muted" th:text="${t.paymentRef} ?: '-'">-</td>
+                                    <td class="small" th:text="${t.balanceAfter} ?: '-'">-</td>
+                                    <td class="small" th:text="${t.operator} ?: '-'">-</td>
+                                    <td class="small" th:text="${t.remark} ?: '-'">-</td>
+                                    <td class="small text-muted" th:text="${t.createdAt}">2026-07-20</td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(topupLogs)}">
+                                    <td colspan="10" class="text-center text-muted py-4">该门店尚无任何充值凭证（余额增长都必须有台账，为空说明余额为 0）</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="tab-pane fade" id="tryon">
                     <div class="card border-0 shadow-sm">
                         <div class="card-body p-0">
                             <table class="table admin-table mb-0">

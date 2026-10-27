@@ -27,6 +27,11 @@ public class TryonDeviceApiController {
     private final MerchantProductRepository productRepo;
     private final HuoshanTryonService huoshanTryon;
     private final StoreMemberRepository storeMemberRepo;
+    private final com.lenscabin.saas.service.QuotaLedgerService quotaLedger;
+    private final SaasConfigRepository configRepo;
+
+    /** 单次/单次上限，防止测试接口被用来无限刷额度 */
+    private static final int MAX_AMOUNT = 1000;
 
     @org.springframework.beans.factory.annotation.Value("${app.upload.dir:/data/lenscabin/uploads}")
     private String uploadDir;
@@ -41,7 +46,9 @@ public class TryonDeviceApiController {
                                      FrameRecommenderService frameRecommender,
                                      MerchantProductRepository productRepo,
                                      HuoshanTryonService huoshanTryon,
-                                     StoreMemberRepository storeMemberRepo) {
+                                     StoreMemberRepository storeMemberRepo,
+                                     com.lenscabin.saas.service.QuotaLedgerService quotaLedger,
+                                     SaasConfigRepository configRepo) {
         this.deviceRepo = deviceRepo;
         this.recordRepo = recordRepo;
         this.customerRepo = customerRepo;
@@ -53,6 +60,8 @@ public class TryonDeviceApiController {
         this.productRepo = productRepo;
         this.huoshanTryon = huoshanTryon;
         this.storeMemberRepo = storeMemberRepo;
+        this.quotaLedger = quotaLedger;
+        this.configRepo = configRepo;
     }
 
     @PostMapping("/activate")
@@ -365,32 +374,56 @@ public class TryonDeviceApiController {
     }
 
     /**
-     * 充值测试额度（仅供测试/演示环境使用）
+     * 充值测试额度（默认关闭，仅供联调环境使用）
      * POST /api/v1/device/recharge
      * { deviceSn, amount: 100 }
+     *
+     * 安全整改（2026-10-27）：原实现是公网无鉴权接口，任何人知道 deviceSn 就能给门店无限加额度，
+     * 这是「账上有钱、没有任何凭证」的最大来源之一。现在改为：
+     *   1. 由 lc_saas_config 的 quota.device.recharge.enabled 控制，默认关闭；
+     *   2. 单次上限 MAX_AMOUNT，超出拒绝；
+     *   3. 入账走 QuotaLedgerService，台账 lc_quota_topup 必留凭证。
      */
     @PostMapping("/recharge")
     public ResponseEntity<Map<String, Object>> recharge(@RequestBody Map<String, Object> body) {
         String deviceSn = (String) body.get("deviceSn");
         int amount = body.get("amount") instanceof Number ? ((Number) body.get("amount")).intValue() : 100;
         if (deviceSn == null) return ResponseEntity.badRequest().body(Map.of("success", false, "message", "missing deviceSn"));
+
+        boolean enabled = Boolean.parseBoolean(
+                configRepo.findByConfigKey("quota.device.recharge.enabled")
+                        .map(SaasConfig::getConfigValue).orElse("false"));
+        if (!enabled) {
+            return ResponseEntity.status(403).body(Map.of(
+                    "success", false,
+                    "message", "设备自充值接口已停用，请通过 SaaS 后台为门店充值"));
+        }
+        if (amount <= 0 || amount > MAX_AMOUNT) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false, "message", "amount 需在 1~" + MAX_AMOUNT + " 之间"));
+        }
+
         TryonDevice device = deviceRepo.findByDeviceSn(deviceSn).orElse(null);
         if (device == null) return ResponseEntity.status(404).body(Map.of("success", false, "message", "device not found"));
-        StoreQuotaTryon quota = tryonQuotaRepo.findByStoreId(device.getStoreId()).orElse(null);
-        if (quota == null) {
-            quota = new StoreQuotaTryon();
-            quota.setStoreId(device.getStoreId());
-            quota.setBalance(0);
-            quota.setTotalRecharged(0);
+
+        com.lenscabin.saas.service.QuotaLedgerService.CreditResult r;
+        try {
+            r = quotaLedger.creditStore(device.getStoreId(), "TRYON", amount, "PROMO", null,
+                    null, null, null, "设备调试接口",
+                    "设备 ${deviceSn} 自充值 ${amount} 次（测试额度，受 quota.device.recharge.enabled 控制）"
+                            .replace("${deviceSn}", deviceSn).replace("${amount}", String.valueOf(amount)));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", ex.getMessage()));
         }
-        quota.setBalance(quota.getBalance() + amount);
-        quota.setTotalRecharged(quota.getTotalRecharged() + amount);
-        tryonQuotaRepo.save(quota);
-        Map<String, Object> r = new LinkedHashMap<>();
-        r.put("success", true); r.put("storeId", device.getStoreId());
-        r.put("deviceSn", deviceSn); r.put("amount", amount);
-        r.put("balance", quota.getBalance());
-        return ResponseEntity.ok(r);
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("success", true);
+        res.put("storeId", device.getStoreId());
+        res.put("deviceSn", deviceSn);
+        res.put("amount", amount);
+        res.put("balance", r.getBalanceAfter());
+        res.put("topupId", r.getTopupId());
+        return ResponseEntity.ok(res);
     }
 
     /**

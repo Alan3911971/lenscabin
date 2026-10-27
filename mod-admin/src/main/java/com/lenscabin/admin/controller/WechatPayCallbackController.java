@@ -1,13 +1,12 @@
 package com.lenscabin.admin.controller;
 
-import com.lenscabin.common.entity.QuotaConsumption;
 import com.lenscabin.common.entity.StoreQuotaModel;
 import com.lenscabin.common.entity.StoreQuotaPurchase;
 import com.lenscabin.common.entity.StoreQuotaTryon;
-import com.lenscabin.common.repository.QuotaConsumptionRepository;
 import com.lenscabin.common.repository.StoreQuotaModelRepository;
 import com.lenscabin.common.repository.StoreQuotaPurchaseRepository;
 import com.lenscabin.common.repository.StoreQuotaTryonRepository;
+import com.lenscabin.saas.service.QuotaLedgerService;
 import com.lenscabin.saas.service.WechatPayService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,21 +45,21 @@ public class WechatPayCallbackController {
     private final StoreQuotaPurchaseRepository storePurchaseRepo;
     private final StoreQuotaTryonRepository sTryonRepo;
     private final StoreQuotaModelRepository sModelRepo;
-    private final QuotaConsumptionRepository consumptionRepo;
+    private final QuotaLedgerService quotaLedger;
 
     public WechatPayCallbackController(WechatPayService wechatPayService,
                                        PlatformTransactionManager txManager,
                                        StoreQuotaPurchaseRepository storePurchaseRepo,
                                        StoreQuotaTryonRepository sTryonRepo,
                                        StoreQuotaModelRepository sModelRepo,
-                                       QuotaConsumptionRepository consumptionRepo) {
+                                       QuotaLedgerService quotaLedger) {
         this.wechatPayService = wechatPayService;
         // TransactionTemplate 不是 Boot 自动配置的 Bean，必须由事务管理器构造
         this.txTemplate = new TransactionTemplate(txManager);
         this.storePurchaseRepo = storePurchaseRepo;
         this.sTryonRepo = sTryonRepo;
         this.sModelRepo = sModelRepo;
-        this.consumptionRepo = consumptionRepo;
+        this.quotaLedger = quotaLedger;
     }
 
     /**
@@ -187,72 +186,56 @@ public class WechatPayCallbackController {
                 return true;
             }
 
-            if (tryon) {
-                ensureTryonRow(purchase.getStoreId());
-                int n = sTryonRepo.addBalanceAtomic(purchase.getStoreId(), tryonAmount);
-                if (n == 0) {
-                    throw new IllegalStateException("试戴额度行更新失败 storeId=" + purchase.getStoreId());
-                }
-            } else {
-                ensureModelRow(purchase.getStoreId());
-                int n = sModelRepo.addBalanceAtomic(purchase.getStoreId(), modelAmount);
-                if (n == 0) {
-                    throw new IllegalStateException("模型额度行更新失败 storeId=" + purchase.getStoreId());
-                }
-            }
+            ensureQuotaRow(purchase.getStoreId(), tryon);
 
-            // 充值凭证：与余额增长同事务落库，保证「余额 = 充值 - 消耗」可对账
-            QuotaConsumption c = new QuotaConsumption();
-            c.setStoreId(purchase.getStoreId());
-            c.setFactoryId(purchase.getFactoryId());
-            c.setQuotaType(purchase.getQuotaType());
-            c.setAgentType("SYSTEM_RECHARGE");
-            c.setSource("RECHARGE");
-            c.setRefId(purchase.getId());
-            c.setTryonCount(0);
-            c.setModelTokens(tryon ? 0L : modelAmount);
-            c.setRemark("微信支付到账：" + outTradeNo + "（微信单号 " + txId + "），"
-                    + (tryon ? tryonAmount + " 次试戴" : modelAmount + " token"));
-            c.setCreatedAt(LocalDateTime.now());
-            consumptionRepo.save(c);
-
-            logger.info("[微信回调] 入账成功 storeId={} quotaType={} amount={} outTradeNo={}",
+            // 入账统一走总闸：原子加余额 + 写 lc_quota_topup 台账，同一事务
+            // paymentRef 用 out_trade_no，重复通知时由 payment_ref 幂等挡住双重入账
+            QuotaLedgerService.CreditResult r = quotaLedger.creditStore(
                     purchase.getStoreId(), purchase.getQuotaType(),
-                    tryon ? tryonAmount : modelAmount, outTradeNo);
+                    tryon ? tryonAmount : modelAmount,
+                    "WECHAT_PAY", outTradeNo,
+                    purchase.getUnitPrice(), purchase.getTotalAmount(),
+                    null, "微信支付",
+                    "微信支付到账，订单号 " + outTradeNo + "（微信单号 " + txId + "）");
+
+            logger.info("[微信回调] 入账成功 storeId={} quotaType={} amount={} outTradeNo={} topupId={} balanceAfter={} applied={}",
+                    purchase.getStoreId(), purchase.getQuotaType(),
+                    tryon ? tryonAmount : modelAmount, outTradeNo,
+                    r.getTopupId(), r.getBalanceAfter(), r.isApplied());
             return true;
         });
 
         return Boolean.TRUE.equals(done) ? xmlSuccess() : xmlFail("入账失败");
     }
 
-    private void ensureTryonRow(Long storeId) {
-        if (sTryonRepo.findByStoreId(storeId).isPresent()) {
-            return;
-        }
+    /**
+     * 兜底建行。正常路径 QuotaLedgerService.ensureStoreRow 已做，
+     * 这里保留是为了让历史上从未充值过的门店在首笔支付时也不会因缺少额度行而失败。
+     */
+    private void ensureQuotaRow(Long storeId, boolean tryon) {
         try {
-            StoreQuotaTryon n = new StoreQuotaTryon();
-            n.setStoreId(storeId);
-            n.setBalance(0);
-            n.setTotalRecharged(0);
-            sTryonRepo.saveAndFlush(n);
+            if (tryon) {
+                if (sTryonRepo.findByStoreId(storeId).isPresent()) {
+                    return;
+                }
+                StoreQuotaTryon n = new StoreQuotaTryon();
+                n.setStoreId(storeId);
+                n.setBalance(0);
+                n.setTotalRecharged(0);
+                sTryonRepo.saveAndFlush(n);
+            } else {
+                if (sModelRepo.findByStoreId(storeId).isPresent()) {
+                    return;
+                }
+                StoreQuotaModel n = new StoreQuotaModel();
+                n.setStoreId(storeId);
+                n.setBalance(0L);
+                n.setTotalRecharged(0L);
+                sModelRepo.saveAndFlush(n);
+            }
         } catch (Exception e) {
             // 并发下唯一约束冲突，说明行已被其它线程建好，忽略即可
-            logger.warn("[微信回调] 并发创建试戴额度行冲突 storeId={}", storeId);
-        }
-    }
-
-    private void ensureModelRow(Long storeId) {
-        if (sModelRepo.findByStoreId(storeId).isPresent()) {
-            return;
-        }
-        try {
-            StoreQuotaModel n = new StoreQuotaModel();
-            n.setStoreId(storeId);
-            n.setBalance(0L);
-            n.setTotalRecharged(0L);
-            sModelRepo.saveAndFlush(n);
-        } catch (Exception e) {
-            logger.warn("[微信回调] 并发创建模型额度行冲突 storeId={}", storeId);
+            logger.warn("[微信回调] 并发创建额度行冲突 storeId={} tryon={}", storeId, tryon);
         }
     }
 

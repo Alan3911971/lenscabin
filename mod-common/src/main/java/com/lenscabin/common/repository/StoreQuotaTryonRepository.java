@@ -20,4 +20,12 @@ public interface StoreQuotaTryonRepository extends JpaRepository<StoreQuotaTryon
     @Query("UPDATE StoreQuotaTryon t SET t.balance = COALESCE(t.balance, 0) + :amt, " +
            "t.totalRecharged = COALESCE(t.totalRecharged, 0) + :amt WHERE t.storeId = :storeId")
     int addBalanceAtomic(@Param("storeId") Long storeId, @Param("amt") Integer amt);
+
+    /**
+     * 原生 SQL 读余额：addBalanceAtomic 是 JPQL 批量更新，会绕过一级缓存，
+     * 此时用 findByStoreId() 可能拿到更新前的旧实体，必须走原生查询重新落库读取。
+     */
+    @Query(value = "SELECT COALESCE(balance, 0) FROM lc_store_quota_tryon WHERE store_id = :storeId",
+           nativeQuery = true)
+    Long readBalance(@Param("storeId") Long storeId);
 }

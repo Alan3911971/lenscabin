@@ -51,59 +51,20 @@ public class MerchantFinanceController {
         this.paymentRepo = paymentRepo;
     }
 
+    /**
+     * 【已停用】商家给门店充值
+     *
+     * 2026-10-27 起「工厂与门店各自对 SaaS 结算」，工厂→门店的额度转售链路整体关闭。
+     * 停用原因：该接口原先直接加减两个余额表且无台账凭证，是账实不符的来源之一。
+     * 门店需要额度请走：① 门店后台微信自助充值（留下支付凭证）；② SaaS 后台直充（留 SAAS_MANUAL 台账）。
+     */
     @PostMapping("/stores/recharge")
     public String storeRecharge(@RequestParam Long storeId,
-                                @RequestParam String quotaType,
-                                @RequestParam int amount,
+                                @RequestParam(required = false) String quotaType,
+                                @RequestParam(required = false, defaultValue = "0") Integer amount,
                                 RedirectAttributes ra) {
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        WholesaleQuotaTryon wqt = wTryonRepo.findByFactoryId(factoryId).orElse(null);
-        WholesaleQuotaModel wqm = wModelRepo.findByFactoryId(factoryId).orElse(null);
-
-        if ("TRYON".equals(quotaType)) {
-            if (wqt != null && wqt.getBalance() >= amount) {
-                wqt.setBalance(wqt.getBalance() - amount);
-                wqt.setTotalDistributed(wqt.getTotalDistributed() + amount);
-                wTryonRepo.save(wqt);
-
-                StoreQuotaTryon s = sTryonRepo.findByStoreId(storeId).orElseGet(() -> {
-                    StoreQuotaTryon n = new StoreQuotaTryon();
-                    n.setStoreId(storeId);
-                    return n;
-                });
-                s.setBalance(s.getBalance() + amount);
-                s.setTotalRecharged(s.getTotalRecharged() + amount);
-                sTryonRepo.save(s);
-                QuotaConsumption qc = new QuotaConsumption();
-                qc.setStoreId(storeId);
-                qc.setQuotaType("TRYON");
-                qc.setTryonCount(amount);
-                qc.setSource("MERCHANT_RECHARGE");
-                qc.setRemark("商家给门店充值 " + amount + " 次");
-                consumptionRepo.save(qc);
-                ra.addFlashAttribute("success", "充值成功: " + amount + "次");
-            } else {
-                ra.addFlashAttribute("error", "商家额度不足");
-            }
-        } else {
-            if (wqm != null && wqm.getBalance() >= amount) {
-                wqm.setBalance(wqm.getBalance() - amount);
-                wqm.setTotalDistributed(wqm.getTotalDistributed() + amount);
-                wModelRepo.save(wqm);
-
-                StoreQuotaModel s = sModelRepo.findByStoreId(storeId).orElseGet(() -> {
-                    StoreQuotaModel n = new StoreQuotaModel();
-                    n.setStoreId(storeId);
-                    return n;
-                });
-                s.setBalance(s.getBalance() + amount);
-                s.setTotalRecharged(s.getTotalRecharged() + amount);
-                sModelRepo.save(s);
-                ra.addFlashAttribute("success", "充值成功: " + amount + " token");
-            } else {
-                ra.addFlashAttribute("error", "商家额度不足");
-            }
-        }
+        ra.addFlashAttribute("error", "工厂代门店充值已停用（2026-10-27 起工厂与门店各自对 SaaS 结算）。"
+                + "请引导门店在门店后台自助充值，或联系 SaaS 平台开通额度。");
         return "redirect:/merchant/stores/" + storeId;
     }
 
