@@ -37,6 +37,23 @@ if [ "$PERM" != "640" ] || [ "$OWN" != "0:10001" ]; then
 fi
 stat -c 'pg_pass = uid:gid=%u:%g mode=%a' secrets/pg_pass
 
+# 上游模型凭据同理：gw 以 gid 10001 读 /run/secrets/providers/*.token。
+# 这里逐份检查而不是只看目录 —— 目录对了、里面文件还是 root:root 600 的话，
+# 表现为调用时才 401/读凭据失败，比起不来难查得多。
+if [ -d secrets/providers ]; then
+  chown 0:10001 secrets/providers
+  chmod 750 secrets/providers
+  found=0
+  for t in secrets/providers/*.token; do
+    [ -f "$t" ] || continue
+    found=1
+    chown 0:10001 "$t"
+    chmod 640 "$t"
+    stat -c "cred = uid:gid=%u:%g mode=%a  %n" "$t"
+  done
+  [ "$found" = "1" ] || warn "secrets/providers 下没有 *.token：启用真实模型时 provider 的 cred_file 会读不到"
+fi
+
 grep -q '^tenant: lenscabin$' config/platform.yaml \
   || die "config/platform.yaml 的 tenant 不是 lenscabin（票里的 tenant 必须完全一致）"
 

@@ -6,7 +6,7 @@
 #   3. 任何"两份配置互相覆盖"的逻辑都视为缺陷 —— 供应商二选一被覆盖反超的事故不能在 Agent 平台重演。
 #   4. 本文件不得出现公网 CDN / 外部字体 / 运行时下载地址。install-check.sh 会扫。
 
-version: 3
+version: 4
 tenant: acme
 
 gateway:
@@ -25,11 +25,23 @@ quota:
   # 超额结算截断策略：truncate = 按剩余额度截断并审计（绝不允许负余额）
   on_over_estimate: truncate
 
+egress:
+  # 出网开关。默认 false —— 不开放 Provider base_url 指向公网时直接拒绝启动。
+  # 打开这里等于该租户拿到公网出口许可，因此：
+  #   1. 必须同时把目标 host:port 逐条写进 allowlist（精确匹配，不接受通配）
+  #   2. allowlist 写在本文件里 -> 进 fingerprint -> 控制面能审计到改动
+  #   3. 容器侧还要有可出网的网桥（docker-compose.egress.yml 的 ext 网）
+  enabled: false
+  allowlist: []
+  # 例：火山方舟
+  #   - ark.cn-beijing.volces.com:443
+
 providers:
   - name: omniroute
     kind: openai_compatible
-    base_url: http://127.0.0.1:20128/v1     # 客户内网中转；不允许指向公网
+    base_url: http://127.0.0.1:20128/v1     # 客户内网中转；公网地址必须走上面的白名单
     model_default: high-availability
+    # cred_file: /run/secrets/providers/xxx.token   # 需要鉴权时填；文件由 secrets 挂载
     concurrency: 1                          # 实测 poolSize=1，并发即 504
     queue_max: 64
     queue_timeout_ms: 15000

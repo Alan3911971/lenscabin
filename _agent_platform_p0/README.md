@@ -230,13 +230,17 @@ AP_E2E_PG="postgresql://postgres@127.0.0.1:55432" python gateway/verify/e2e_gate
 
 | 缺口 | 说明 / 风险 |
 |---|---|
-| **真实模型未接入** | 本机没有内网模型中继（`127.0.0.1:20128` 无服务），而 config 层拒绝公网 `base_url`。当前 provider 是 `mock-local`：**账本/票/闸门是真的，模型返回是占位的**。接入需二选一：内网起中继（推荐）或显式启用 egress 覆盖层（等于放弃"零公网依赖"承诺） |
+| ~~**真实模型未接入**~~ **已解决（2026-10-28）** | 生产已接真模型：火山方舟 `doubao-seed-2-1-pro-260628`，实测 200 返回真内容，`est=68 → actual=661` 按上游 usage 结算，余额 199984→199323。
+  · 之前判"容器无出网能力"是**假阴性**（`sh` 不支持 `/dev/tcp`），容器内 python socket 实测公网可达；
+  · 之前判"火山 key 失效"也是误判 —— 是模型名过时（扫 `/v3/models`，138 个里 5 个可用）；
+  · 真 bug：`providers.py` 从未发 `Authorization` 头，mock 断言全绿也发现不了（已修，见坑 #56）；
+  · 出网改为**显式白名单**（`egress.enabled` + `allowlist`，进 fingerprint 可审计），未登记的公网地址仍拒绝启动 |
 | `rt`（Agent Loop） | 未实现。compose 里已把它隔离在 `edge` 网内（无 data/无 front），但容器本身还没有代码 |
 | `console`（内网控制台） | 未实现。运维当前只能用 `python -m agentp status` / `healthcheck` / 只读 HTTP 端点 |
-| `sync`（用量包上行） | 未实现。账本与 `dp_usage_outbox` 表已就位，但"聚合→签名→上行→幂等应用"整段缺失 |
+| ~~`sync`（用量包上行）~~ **已实现（2026-10-28，双后端 36/36）** | 终态行聚合→Ed25519 签包→严格按 `packet_no` 升序串行投递→控制面幂等应用。仍是 `export` 模式（控制面只到验证脚本里的参考实现），`online` 模式待真实控制面就位 |
 | MCP 工具网关 | 规范（03 文档）已定 Schema 校验 / 三层授权 / 人审 / 审计，代码未写。当前 `chat` 是唯一业务出口，工具调用一律 404 |
 | 控制面 `ap_*` 表 + `/api/v1/usage/packets` | DDL 已在 01 文档，控制面服务未建 |
-| 网络隔离的实际验证 | `rt` 还没有容器，**"rt 连不出去"未真机验证**；`gw` 因 `front` 网具备出网能力（见上），仅靠 config 层约束 |
+| 网络隔离的实际验证 | `rt` 还没有容器，**"rt 连不出去"未真机验证**；`gw` 经 `front` 网**确实能出公网**（python socket 实测），现在靠两层约束：config 层白名单（未登记即拒绝启动）+ compose 层（rt 不挂 data/front 网） |
 | 公网暴露 | 刻意不做：无 nginx vhost、无认证。要对外必须先加认证，`/internal/*` 无鉴权，直接暴露 = 谁都能扣你的额度 |
 | 数据备份 | 未配 `pg_dump` 定时任务。删 `agent-platform-dp_pgdata` 卷 = 丢账本 |
 | 并发模型 | `ThreadingHTTPServer` 每请求一线程，200 并发靠连接池+队列扛住了，但**这不是高并发形态**。P0 够用（单客户内网，几十 QPS），上量必须换 asyncio 或 uvicorn+gunicorn |

@@ -245,8 +245,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("healthcheck")
     sub.add_parser("load-ticket")
     sub.add_parser("sweep")
-    sub.add_parser("status")
-    ps = sub.add_parser("status")
+    ps = sub.add_parser("status", help="票/桶/供应商状态")
     ps.add_argument("--json", action="store_true", help="（保留）默认已是 JSON")
 
     pe = sub.add_parser("export", help="把未导出的终态账本行打成用量包")

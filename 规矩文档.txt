@@ -1510,3 +1510,48 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
    - **口令只能走 mount 进容器的 `/secrets/pg_pass`**，不许写进命令行（会留在 bash history / `docker inspect` 里）。
    - 改了共享代码（如 `store.py`）**必须同时回归既有套件**，不能只跑新脚本（本次：本机 66/66 + 生产 PG 67/67 零回归）。
    - Windows 侧注意：**Git Bash 的 `/tmp` 对 Windows python 不可见**，用 python `open('/tmp/x.tgz')` 会 `FileNotFoundError`；上传类操作走纯 bash 管道（`tar czf /tmp/x.tgz` 生成 + `ssh ... "tar xzf -" < /tmp/x.tgz`）。
+
+---
+# 新增规矩（2026-10-28 · 真实模型接入与出网治理）
+
+177. **数据面出网必须"逐条显式放行"，不许用环境变量或命令行临时开洞（2026-10-28 立）**：
+   `provider.base_url` 指向公网时，必须同时满足 ① `egress.enabled: true`
+   ② `host:port` **精确**出现在 `egress.allowlist`（不通配、端口必写）。缺任一条 → 拒绝启动。
+   - **为什么写在配置里而不写在命令行/compose 里**：allowlist 进 config fingerprint，
+     控制面能审计到"谁什么时候放开过公网出口"；散落在容器命令行里的例外无人可追责。
+   - 改白名单 = 改 `version` 递增，让这次放行留下版本号。
+   - **自检口径**（见坑 2026-10-28-05 / 坑 #58）：`install-check.sh` 的「零公网依赖」红线
+     只报**未授权**的公网引用，白名单内的另起一行 WARN 列出——例外要显眼，不能悄悄通过。
+   - 凭据只认 `cred_file`（secrets 挂载），**禁止明文进配置、进 git、进 docker inspect**。
+
+178. **判断"容器能不能出网"必须用被测语言的原生方式，别用 shell 内建（2026-10-28 立，见坑 2026-10-28-08 / 坑 #61）**：
+   用 `cat < /dev/null > /dev/tcp/host/port` 测连通性会**假阴性** —— busybox/Alpine 的 `sh`
+   根本不支持 `/dev/tcp`（那是 bash 的特性），全 FAIL 让人误以为网络不通。
+   - 正确做法：容器内用 `python -c "socket.create_connection((host,port),timeout=6)"`；
+   - **DNS 失败与路由失败要分开测**：同时试域名与直连 IP，才能区分是解析不了还是出不去；
+   - 传入脚本要用 `docker exec -i ... python -`（不带 `-i` 时容器读不到 stdin，静默无输出）。
+
+179. **"上游调不通"不许一句话下结论，先按错误码分类再定性（2026-10-28 立，见坑 2026-10-28-06 / 坑 #59）**：
+   火山方舟（ark）实测口径：`404 InvalidEndpointOrModel.NotFound` = 模型名过时或无权限；
+   `404 ModelNotOpen` = 未开通；`400 InvalidEndpoint.ClosedEndpoint` = 端点关停（要充值/重开）；
+   `401` = 凭据无效；`429 ModelAccountRpmRateLimitExceeded` = 限流。
+   - 判定前先 `GET /api/v3/models` 拿全量名单，再用小 `max_tokens` 逐个试调并按错误码归类；
+   - **禁止用一个模型的失败推断"整条路不通 / 密钥失效"**（本次据此差点永久搁置真实模型接入）；
+   - ★ 既有结论"火山必须用 ep-xxxx、裸模型名已停用"据此**修正为**：
+     是本 key 下那批模型未开通，不是协议要求；名单会变，改前重扫。
+
+180. **改了进镜像的代码：本地先跑一遍 CLI → build → up → 看 healthy（2026-10-28 立，见坑 2026-10-28-04 / 坑 #57）**：
+   `__main__.py` 里 `sub.add_parser("status")` 重复注册，在旧镜像里潜伏数天——
+   因为**容器跑的一直是旧镜像**，代码从没真正生效过。
+   - 顺序不可省：`python -m agentp --help`（构造期就炸的 bug 立刻现形）→ `docker build`
+     → `docker compose up -d` → `docker compose ps` 必须是 `healthy`（不能只看 build 退出码 0）
+     → 再看 `install-check.sh`。
+   - **改了进镜像的文件就必须重建镜像**，只改挂载目录里的副本不算数（`/app` 里的才是进程跑的）。
+
+181. **外部协议适配层不能只靠 mock 验证：必须有一个"会真校验鉴权"的假上游（2026-10-28 立，见坑 2026-10-28-03 / 坑 #56）**：
+   本项目 `providers.py` 从来没发过 `Authorization` 头，67 条断言全绿——
+   因为它们用的 `kind=mock` **根本不发网络请求**。mock 能验"账对不对"，验不了"请求对不对"。
+   - 做法：`verify/e2e_upstream.py` 的 `FakeUpstream` 故意比真上游还严，
+     没带/带错 Bearer 一律 401，并记录收到的头供断言；
+   - 必测四项：鉴权头真的发出去了 / 以上游 `usage` 结算（不是本地估算）/ 密钥不落库不回显 /
+     失败（5xx、凭据文件缺失）精确退款且账本 FAILED 无 `actual`。

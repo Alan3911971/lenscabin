@@ -52,6 +52,27 @@ def estimate_tokens(messages: list[dict]) -> int:
     return max(1, chars // 2)
 
 
+def _read_cred(p: ProviderCfg) -> str:
+    """读上游凭据文件。
+
+    ★ 配了 cred_file 却读不到，属于部署故障，必须立刻以不可重试的失败暴露出来，
+      而不是"先不带鉴权发一次"——后者表现为上游 401，排障时会一路查到密钥是对的，
+      其实是文件没挂进去（权限 600 + 容器非 root 起不来就是这么丢时间的）。
+    """
+    if not p.cred_file:
+        return ""
+    try:
+        with open(p.cred_file, "r", encoding="utf-8") as f:
+            token = f.read().strip()
+    except OSError as e:
+        raise ProviderFailure(
+            f"{p.name}: 读凭据文件失败 {p.cred_file}: {e.strerror}", retryable=False
+        ) from e
+    if not token:
+        raise ProviderFailure(f"{p.name}: 凭据文件为空 {p.cred_file}", retryable=False)
+    return token
+
+
 def invoke(p: ProviderCfg, body: dict) -> ProviderResult:
     if p.kind == "mock":
         return _mock(p, body)
@@ -83,10 +104,11 @@ def _openai_compatible(p: ProviderCfg, body: dict) -> ProviderResult:
         if body.get(k) is not None:
             payload[k] = body[k]
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(
-        url, data=data, method="POST",
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
-    )
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    token = _read_cred(p)
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, data=data, method="POST", headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=p.timeout_ms / 1000.0) as r:
             raw = r.read()

@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-28T00:28:45+08:00",
+  "updated_at": "2026-10-28T07:56:45+08:00",
   "hermes_wake": true,
   "notes": [
     "[2026-10-28 00:35 by workbuddy-agent(architect)] Agent 平台 P0 闭环「断网→恢复上行→对账一致」：用量包上行(sync)实现完成，sqlite 与生产 PG 双后端均 36/36；既有套件 PG 67/67 零回归。剩余真实模型未接 / MCP网关·console·rt 未做。",
@@ -66,10 +66,10 @@
     {
       "id": "LC-AGENT-PLATFORM-P0-1027",
       "title": "Agent 平台 P0 实现：断网跑通一次调用 + 本地正确扣费（5 镜像 + 票验签）",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "progress": 95,
+      "progress": 100,
       "tags": [
         "Agent平台",
         "P0实施",
@@ -79,11 +79,14 @@
         "已部署生产",
         "install-check FAIL=0",
         "生产PG e2e 67/67",
-        "真实模型未接",
         "sync上行已实现",
-        "用量上行双后端36/36"
+        "用量上行双后端36/36",
+        "真实模型已接",
+        "出网白名单已上线",
+        "生产实调用通过"
       ],
       "notes": [
+        "[2026-10-28 08:05 by workbuddy-agent(architect)] **真实模型已接入并上线，P0 收口置 done**。\n生产 /opt/agentp config version=2（fingerprint 8c6659fba622），provider `ark` 主 + `mock-local` 兜底。\n实测：POST /internal/v1/chat X-Request-Id=real-ark-1 → 200，返回豆包真内容；est=68 → actual=661（按上游 usage 结算），\n余额 199984→199323；重放同 request_id → 409；传不存在模型 → 真上游 404 → 网关 502 且精确退款。\n账本：real-ark-1 SETTLED(68/661)、real-ark-bad FAILED 无 actual；桶 reserved=0、负余额行数=0。\n【推翻的两个旧前提】①「容器无出网能力」是假阴性——`sh` 不支持 /dev/tcp；容器内 python socket 实测公网可达（坑 #61）。\n②「火山 key 失效/必须 ep-xxxx」是误判——模型名过时；扫 /v3/models 后 138 个里 5 个可用（坑 #59）。\n【真 bug】providers.py 从未发 Authorization 头（mock 全绿也发现不了，坑 #56），已修：_read_cred + Bearer。\n【机制】出网改为显式白名单：egress.enabled + allowlist（精确 host:port、不通配、进 fingerprint 可审计），默认仍全拒。\n凭据只认 cred_file（root:10001 640），不进配置/git/inspect。install-check 的红线改成认识白名单（未授权才 FAIL）。\n【验证】新增 verify/e2e_upstream.py：sqlite 33/33 + 生产 PG 33/33；回归 e2e_gateway 66/66 + PG 67/67、e2e_sync 36/36 + PG 36/36。\n镜像必须重建才生效；重建后曾因 __main__.py 重复注册 status 子命令崩溃重启，已修（坑 #57）。\n备份 /opt/backups/agentp-20261028-012623.tgz。\n剩余（另开任务）：MCP 工具网关 / console / rt（Agent Loop）未做；sync 仍 export 模式。",
         "[2026-10-27 12:25 by workbuddy-agent(architect)] P0 第 1 步交付：数据面网关已实现并端到端实跑（**未编译、未部署**，规矩 1）。代码 `_agent_platform_p0/gateway/`（2380 行，仅依赖 cryptography + PyYAML）：`ticket.py` Ed25519 三段验签 + rev 三态 + caps 交集 + 时钟守卫；`store.py` 双账本（**PG 与 sqlite 共用同一套 SQL**，`?`/`%s` 占位符适配，预扣判据只用 RETURNING）；`limits.py` Provider 维度信号量 + 有界队列 + 滑动窗口熔断/半开单探针；`providers.py` openai_compatible + mock；`gate.py` 编排；`server.py` 单一出口 POST /internal/v1/chat；`tools/sign_ticket.py` 控制面 genkey/sign（签完自验签）。★ 验收 `python gateway/verify/e2e_gateway.py` **57/57 全绿**（真 HTTP + 真签名 + 真并发）：200 并发×余额仅够 50 次 → 成功恰 50、其余 402、无 5xx、余额归零、库内不存在负余额行（1.23s 跑完）；重复 request_id 409 只扣一次；供应商失败 502 且余额精确复原 1000、账本 FAILED 无 actual；concurrency=1 时 1 成功 4×429 且只扣 1 次钱、无悬空预扣；旧票 rev 小被拒且余额与版本都不被重置；过宽限 locked 403 TICKET_EXPIRED 不扣费；iat 在未来的票 CLOCK_SKEW 拒收；caps 取交集（票给 exec 本地禁 → false）；过期 RESERVED 清扫退款；低版本配置与同版本不同内容均拒收；healthcheck DB 不可达返回 1 不假装健康。★ 实现中撞到规范两处逻辑闭环并已回写 `docs/agent-platform/02` §2.1（记 坑 #32）：① rev 原写「必须 > 本地」= 服务重启一次就落进 locked 全站只读 —— 改三态（<拒 / ==幂等不动余额 / >新周期）；② 票格式两段式与「kid 放 payload 外」互斥（验签要 kid、kid 在 payload 里）—— 改三段 `kid.payload.sig`。★ 交付形态已对齐：`gateway/Dockerfile`（context 必须 _agent_platform_p0，WITH_PG=1 打 psycopg）、compose healthcheck 改 `python -m agentp healthcheck`、install-check 第 8 组改用 `/internal/v1/status` 且把「余额非负约束缺失」从 WARN 升为 FAIL。\n剩余（未完成，不置 done）：rt（Agent Loop）/ console / sync（用量包上行）/ MCP 工具网关 / 控制面 ap_* 与 /api/v1/usage/packets；**PG 分支未在真实 PG 上跑过**（本机无 PG 无 psycopg，57 条断言全在 sqlite 同构 SQL 上）—— 上 PG 前必须复跑 e2e；rt 的物理断网只有 compose 声明，未真机验证。\n下一步：① 用户确认网关设计后，接 sync（用量包聚合→签名→上行→幂等应用）+ 控制面收包；② 或先在本机装 PG 复跑 e2e 把 PG 分支验掉。",
         "[2026-10-27 11:49 by workbuddy-agent(architect)] 待 LC-AGENT-PLATFORM-1027 用户确认后开工。范围严格按 docs/agent-platform/ 三份规范：①实现 agentp/gateway（配额闸门+原子预扣+Provider 并发许可+结算/退款+Ed25519 票验签）、agentp/runtime（Agent Loop，仅能经 gw 出网）、agentp/console、agentp/sync（用量包导出上行）；②建控制面 ap_* 表与 /api/v1/usage/packets 幂等收包；③按 install-check.sh 八组自检逐项过。验收判据（不可放宽）：物理拔网线仍能完成一次调用并正确扣本地余额；恢复上行后用量包幂等对账一致；200 并发×余额仅够 50 次不超卖；失败精确退款。注意：先取编译锁 %TEMP%\\lenscabin_build.lock，编译部署须用户另行明确授权（规矩 1）。",
         "[2026-10-27 12:53 by workbuddy-agent(architect)] 真 PostgreSQL 16.4 上跑通：AP_E2E_PG 指向任意可达 PG，57/57 + 1 SKIP（T12.1 因本机裸包缺 pgvector 如实跳过，不记 PASS），连跑 3 轮稳定。★ 抓出 sqlite 永远测不出的停服级缺陷：ThreadingHTTPServer 每请求一线程 × thread-local 连接 = 200 并发 200 条连接 → 爆 max_connections(100) → 全 500。已改 psycopg_pool（懒建/可关闭，AP_PG_POOL_MAX 默认 16），并补 T3.8 断言 pg_stat_activity 峰值 ≤ 池上限+2（120 线程/200 请求实测峰值 4）。顺带合并 reserve_and_record 的 PG/sqlite 两份重复实现；新增 verify/check_sql_pg.py 静态校验 66 条 SQL；修掉验证脚本自身三类缺陷（f-string AST 截断 33 条假阳性 / 正则误判 / 清理漏点残留 7 个测试库）。记 坑 #36、坑 #37。仍未编译未部署（本机无 docker，镜像从未 build）。下一步二选一：① 实现 sync（用量包上行+控制面收包，闭合「断网→恢复上行→对账一致」）；② 实现 MCP 工具网关。",
@@ -1134,6 +1137,24 @@
         "[2026-10-27 20:25 by workbuddy-agent(architect)] 用户「一起解决掉」——把 P0-2/P0-3 全部收口并上线。\n起因（生产实况 19:00 对账）：门店1 MODEL total_recharged=2,000,000 但只有 100 万有凭证；TRYON total_recharged=701 全无凭证；\n另有流水累计 74,118 vs total_consumed 67,322 的 6,796 历史漂移。\n\n【上线内容】\n1. 建表 lc_quota_topup（14 列 + uk_topup_payref 幂等唯一索引 + idx_store_type/created/factory），SQL 归档 docs/sql/20261027_quota_topup_ledger.sql。\n2. 新增 QuotaTopup 实体/仓储（mod-common）+ QuotaLedgerService.creditStore/creditFactory（mod-saas-core）作为唯一加钱总闸：\n   原子自增 + 写台账同一事务；payment_ref 幂等；readBalance 用原生 SQL（JPQL 批量更新绕过一级缓存）。\n3. Repository 补：StoreQuotaModelRepository 加 deductBalanceAtomic/refundBalanceAtomic/readBalance；\n   StoreQuotaTryonRepository、WholesaleQuotaModel/TryonRepository 加 addBalanceAtomic/readBalance。\n4. 历史补账（倒推法，以 balance 为真值）：MODEL = LEGACY_MIGRATED 1,000,000 + ADJUST_LEGACY 1,000,000 + ADJUST_DRIFT 6,796；\n   TRYON = ADJUST_LEGACY 700（=629+71）。旧 consumption id=11 的 RECHARGE 行已迁走并删除，避免收支混记。\n5. 改造/关闭 5 个绕过点：SaasQuotaController(STORE分支+creditQuota)、WechatPayCallbackController、AgentController(原子扣)、\n   MerchantFinanceController.storeRecharge + MerchantQuotaController.confirm/reject/pricing（工厂→门店转售整体关闭）、\n   TryonDeviceApiController.recharge（公网无鉴权后门，加开关 quota.device.recharge.enabled 默认 false + 单次≤1000）。\n6. 可见性：SaaS 后台 /admin/quota/consumption/{storeId} 加「充值台账」页签 + 账本校验横幅（不 OK 就飘红）；\n   merchant store-board.html 充值表单换成停用说明。\n\n【验收硬证据】\n- 编译：mvn -Pprod -DskipTests -pl mod-admin,mod-merchant,mod-site-api -am package → BUILD SUCCESS EXIT=0\n- 类清单：顶层 admin 188/188、merchant 232/232、site-api 144/144 丢失 0；解出 BOOT-INF/lib 复核 mod-common 含 QuotaTopup=2、mod-saas-core 含 QuotaLedgerService=2\n- 部署：bak-mod-admin-20261027-202222.jar、bak-mod-merchant/site-api-20261027-201035.jar；四服务 active，8081/8089/8090/8092 全监听\n- 后门：/api/v1/device/recharge 本机+公网均 403 {message:设备自充值接口已停用}\n- 账本：MODEL 2006796-74118=1932678 OK；TRYON 700-71=629 OK\n- 表结构：SHOW CREATE TABLE lc_quota_topup 未被 ddl-auto 改动（COMMENT/uk_topup_payref/idx_* 完好）\n- 路由：/admin/quota* 四条均 302（存在，登录拦截）；公网 saas.lenscabin.com/admin/login = 200\n\n【下一轮第一件事】\n① 请用户真扫 1 分钱（门店后台下 0.01 元单并付款），验证微信侧真实来账能生成 channel=WECHAT_PAY 的台账——这是唯一未闭环的一环；\n② 门店端还没有「我的充值台账」页面，目前只有 SaaS 后台能看，视需要补；\n③ GEO 巡检 / AI 网关扣费是否也统一到 deductBalanceAtomic 尚未全量排查（本轮只动了 AgentController）。",
         "[2026-10-27 21:36 by workbuddy-agent(architect)] ✅ 唯一未闭环项已完成：真实微信支付来账验证通过。\n订单 LC1793107657119500A8521（purchase #6，门店1/工厂1，MODEL×100，实付 ¥0.01），\n微信 transactionId 4500000527202610277709200832。\n日志硬证据：21:35:32.932 收到通知 bodyLength=772（微信真实 V2 通知，自造测评仅 85 字节）→\n21:35:33.007 验签通过 → 21:35:33.164 QuotaLedgerService 入账成功 topupId=5 balanceAfter=1932778 →\n21:35:33.165 applied=true。\n结果：purchase #6 = PAID；lc_quota_topup id=5（WECHAT_PAY / amount=100 / EFFECTIVE）；\n账本 MODEL 2006896−74118=1932778 ✅、TRYON 700−71=629 ✅，零漂移。\n至此「门店微信自助充值」全链路（下单→微信→回调→验签→幂等抢占→同事务加余额+写台账）首次有真实资金流过并全部走通。\n方法沉淀：_tools/wechat_pay_verify_server.py（本地 HTTP + 内联二维码 SVG + 3 秒轮询 + SSH 查库），\n可复用支付/验收/造单场景；详见踩坑日志 坑 2026-10-27-22（坑 #50）与 坑 2026-10-27-23（坑 #51）、\n规矩 170、共享记忆第八节。",
         "[2026-10-27 23:15 by workbuddy-agent(architect)] 资金主线两条尾巴均已收口，已部署生产 20261027-231129。\n① 扣费侧全量排查：非原子写法只 3 处（ModelRouterService 文本/多模态分支 + HuoshanTryonService.deductStoreQuota），\n   已全改为 deductBalanceAtomic/refundBalanceAtomic，影响 0 行即拒绝并 log.error、不补记消耗流水。\n   GEO 巡检(python WHERE balance>=%s) 与 TryonDeviceApiController(只检查不扣费) 本来就是对的，未动。\n② 门店端「我的充值台账」页上线：GET /admin/store/quota/ledger + ledger.html，带自证（充值-消耗=余额）+ 明细。\n   带会话 curl 验收 200，对照不存在路由 404；页面数值 MODEL 2006896/74118/1932778、TRYON 700/71/629 与库一致。\n③ 顺手加固潜伏雷：balance 列可为 NULL，两处拆箱比较改判空（详见坑 2026-10-27-24 / 坑 #52）。\n记账：共享记忆第九/十节、知识图谱「额度收支全景图」、规矩 171~174、踩坑日志 坑 2026-10-27-24/25（坑 #52/#53）。"
+      ]
+    },
+    {
+      "id": "LC-AGENT-PLATFORM-P1-1028",
+      "title": "Agent 平台 P1：MCP 工具网关 + console + rt（Agent Loop）",
+      "status": "pending",
+      "progress": 0,
+      "priority": "P2",
+      "owner": "workbuddy-agent",
+      "tags": [
+        "Agent平台",
+        "P1实施",
+        "MCP工具网关",
+        "console",
+        "rt"
+      ],
+      "notes": [
+        "[2026-10-28 08:05 by workbuddy-agent(architect)] 由 LC-AGENT-PLATFORM-P0-1027 收口后拆分出来的剩余项。\n范围按 docs/agent-platform/03：① MCP 工具网关（Schema 校验 + 三层授权 + 拒绝留痕 + EXEC 人审绑定参数摘要）；\n② console（内网控制台，人审入口 + 票/桶可视化）；③ rt（Agent Loop，只能经 gw 出网，物理隔离待真机验证）。\n判据（不可放宽）：越权调用 100% 被拦 + 审计能完整还原一次调用 + 工具结果里嵌指令不能触发高危工具。\n下一步：先做 P0 最小范围（1 个 READ 工具走通全链路 + 1 个假 EXEC 工具验人审），工具市场/动态发现留到 P1+。"
       ]
     }
   ]

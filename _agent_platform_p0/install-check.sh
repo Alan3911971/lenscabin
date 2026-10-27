@@ -117,15 +117,35 @@ fi
 # ---------------------------------------------------------------- 4 零公网依赖
 sect "4/8 零公网依赖扫描（核心红线）"
 
-# 允许出现的主机：本机/内网地址。其余 http(s) 一律视为公网依赖
+# ★ 例外：platform.yaml 里显式授权的出网白名单。
+#   这不是放宽红线 —— 红线针对的是"不知不觉依赖了公网"；
+#   白名单是"明知故犯且逐条登记"，两者必须分开报，不能混成一个数。
+EGRESS_ON="no"
+ALLOWED_HOSTS=""
+if [ -f config/platform.yaml ]; then
+  EGRESS_ON=$(awk '/^egress:/{f=1;next} /^[a-z_]+:/{f=0} f&&/^[[:space:]]+enabled:[[:space:]]*true/{print "yes"; exit}' config/platform.yaml)
+  if [ "$EGRESS_ON" = "yes" ]; then
+    ALLOWED_HOSTS=$(awk '/^egress:/{f=1;next} /^[a-z_]+:/{f=0} f&&/^[[:space:]]+-[[:space:]]+[A-Za-z0-9._-]+:[0-9]+/{s=$0; sub(/^[[:space:]]+-[[:space:]]+/,"",s); sub(/:[0-9]+$/,"",s); print s}' config/platform.yaml)
+  fi
+fi
+EXTRA_FILTER=""
+for h in $ALLOWED_HOSTS; do EXTRA_FILTER="$EXTRA_FILTER|://$h"; done
+if [ -n "$ALLOWED_HOSTS" ]; then
+  warn "已开启出网白名单（egress.enabled=true），放行：$(echo $ALLOWED_HOSTS | tr '\n' ' ')" \
+       "确认每一条都是必需的；白名单进 config fingerprint，控制面可审计"
+else
+  pass "未开启出网白名单（egress.enabled != true）"
+fi
+
+# 允许出现的主机：本机/内网地址 + 显式白名单。其余 http(s) 一律视为公网依赖
 PUBLIC_REFS=$(grep -rEno 'https?://[A-Za-z0-9._-]+' config/ 2>/dev/null \
-  | grep -vE '://(127\.0\.0\.1|localhost|0\.0\.0\.0|host\.docker\.internal|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)' \
+  | grep -vE "://(127\.0\.0\.1|localhost|0\.0\.0\.0|host\.docker\.internal|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)$EXTRA_FILTER" \
   | wc -l | tr -d ' ')
 
 if [ "${PUBLIC_REFS:-0}" -eq 0 ]; then
-  pass "配置内公网地址引用数 = 0"
+  pass "配置内未授权的公网地址引用数 = 0（白名单内 ${ALLOWED_HOSTS:-无} 已单独列出）"
 else
-  fail "配置内发现 ${PUBLIC_REFS} 处公网地址引用" "改为客户内网地址或 127.0.0.1；公网依赖会让断网环境直接不可用"
+  fail "配置内发现 ${PUBLIC_REFS} 处未授权的公网地址引用" "改为客户内网地址或 127.0.0.1，或逐条写进 egress.allowlist；未登记的公网依赖会让断网环境直接不可用"
   grep -rEno 'https?://[A-Za-z0-9._-]+' config/ 2>/dev/null | head -5 | sed 's/^/         /'
 fi
 

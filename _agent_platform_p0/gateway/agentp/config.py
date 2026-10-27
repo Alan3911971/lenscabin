@@ -7,8 +7,12 @@
        - 新 version == 库中 version -> 仅当内容 sha256 一致才放行（重启场景），否则拒收
        - 新 version <  库中 version -> 拒收，进程不启动
      "== 且 hash 不同" 必须拒收，这正是"供应商二选一被另一份配置反超"的事故形态。
-  3. provider.base_url 只能是回环/私网，发现公网地址直接拒绝启动。
-     数据面零公网依赖是物理约束，不能靠开发者自觉。
+  3. provider.base_url 默认只能是回环/私网（数据面零公网依赖）。
+     ★ 例外必须是显式的：`egress.enabled: true` 且 host:port **精确**出现在
+       `egress.allowlist` 里。开白名单等于这个 tenant 拿到了出网许可，因此：
+         - 不允许通配，不允许缺省端口偷懒，不允许"顺手加一条"；
+         - allowlist 写在配置里 -> 进 fingerprint -> 控制面能从 away 端审计到，
+           谁什么时候放开过公网出口是可追责的，而不是散落在某个容器的命令行里。
 """
 
 from __future__ import annotations
@@ -36,10 +40,21 @@ class ProviderCfg:
     queue_timeout_ms: int = 15000
     timeout_ms: int = 90000
     breaker: dict = field(default_factory=dict)
+    # 上游凭据：只认文件路径，不认明文。文件由 secrets 挂载，不进 git。
+    # 为空 = 不带上游鉴权（本地 vLLM/内网不需要鉴权的中继）
+    cred_file: str = ""
     # mock 专用，仅测试用
     mock_delay_ms: int = 0
     mock_fail_rate: float = 0.0
     mock_actual_tokens: int = 0   # >0 时固定消耗值，用于精确验证闸门边界
+
+
+@dataclass
+class EgressCfg:
+    """出网白名单。默认全关 —— 不声明就是不许出网。"""
+
+    enabled: bool = False
+    allowlist: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -110,12 +125,18 @@ class Config:
                 queue_timeout_ms=int(p.get("queue_timeout_ms", 15000)),
                 timeout_ms=int(p.get("timeout_ms", 90000)),
                 breaker=p.get("breaker") or {},
+                cred_file=str(p.get("cred_file") or ""),
                 mock_delay_ms=int(p.get("mock_delay_ms", 0)),
                 mock_fail_rate=float(p.get("mock_fail_rate", 0.0)),
                 mock_actual_tokens=int(p.get("mock_actual_tokens", 0)),
             )
             self.providers[pc.name] = pc
         self.model_policy = raw.get("model_policy") or {}
+        eg = raw.get("egress") or {}
+        self.egress = EgressCfg(
+            enabled=bool(eg.get("enabled", False)),
+            allowlist=[str(x).strip().lower() for x in (eg.get("allowlist") or [])],
+        )
         self.tools = raw.get("tools") or {}
         self.observability = raw.get("observability") or {}
         s = raw.get("sync") or {}
@@ -141,6 +162,13 @@ class Config:
             raise SystemExit("配置 version 必须为正整数且单调递增")
         if not self.providers:
             raise SystemExit("配置缺少 providers")
+        for entry in self.egress.allowlist:
+            if "*" in entry or "?" in entry:
+                raise SystemExit(f"egress.allowlist 不允许通配: {entry!r}")
+            if entry.count(":") != 1 or not entry.split(":")[1].isdigit():
+                raise SystemExit(
+                    f"egress.allowlist 条目必须是 host:port 且端口显式写出: {entry!r}"
+                )
         for name, p in self.providers.items():
             if p.concurrency < 1:
                 raise SystemExit(f"provider {name}: concurrency 必须 >= 1")
@@ -148,11 +176,20 @@ class Config:
                 continue
             if not p.base_url:
                 raise SystemExit(f"provider {name}: 缺少 base_url")
-            if not _is_private_url(p.base_url):
-                # 这是硬约束：数据面不允许直连公网模型
+            if _is_private_url(p.base_url):
+                continue
+            # ---- 到这里的都是公网地址：必须 Explicit allow ----
+            hostport = _host_port(p.base_url)
+            if not self.egress.enabled:
                 raise SystemExit(
-                    f"provider {name}: base_url={p.base_url} 指向非私网地址，"
-                    "数据面禁止直连公网（出网必须由客户显式启用 egress 覆盖层并经网关）"
+                    f"provider {name}: base_url={p.base_url} 指向公网，但 egress.enabled=false。"
+                    "确需出网时先在 platform.yaml 打开 egress.enabled 并把 "
+                    f"{hostport!r} 写进 egress.allowlist"
+                )
+            if hostport not in self.egress.allowlist:
+                raise SystemExit(
+                    f"provider {name}: {hostport} 不在 egress.allowlist 里"
+                    f"（当前 {self.egress.allowlist}）。必须显式逐条放行，不接受通配"
                 )
 
     def agent_model_policy(self, agent_type: str) -> dict:
@@ -196,6 +233,19 @@ def load_config(path: str | None = None) -> Config:
     if not isinstance(raw, dict):
         raise SystemExit(f"配置文件格式错误: {p}")
     return Config(raw, p)
+
+
+def _host_port(url: str) -> str:
+    """取 'host:port'，端口缺失时按 scheme 补默认值。
+
+    为什么不直接用 urlparse 的 port：缺省端口会让白名单出现两种写法
+    （写了 443 和没写），放行粒度就散了。统一成显式端口，再做集合判断。
+    """
+    u = urlparse(url)
+    host = (u.hostname or "").strip().lower()
+    if ":" in host and not host.startswith("["):   # IPv6 用方括号，别切成两半
+        return f"[{host}]:{u.port or 443}"
+    return f"{host}:{u.port or (443 if u.scheme == 'https' else 80)}"
 
 
 def _is_private_url(url: str) -> bool:

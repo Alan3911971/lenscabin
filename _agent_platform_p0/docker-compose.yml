@@ -54,6 +54,10 @@ services:
     volumes:
       - ./config:/etc/agentp:ro
       - ./secrets/pg_pass:/run/secrets/pg_pass:ro
+      # 上游模型凭据：只认文件、只挂只读。container 里 cred_file 填 /run/secrets/providers/xxx.token
+      # 注意：目录不存在时 compose 会建一个 root:root 755 的空目录，容器（UID 10001）
+      # 读不到其中的文件。deploy.sh 里有权限修正，不要手工 mkdir 了事。
+      - ./secrets/providers:/run/secrets/providers:ro
     # 容器内的 127.0.0.1 是容器自己，访问宿主机上的模型中继必须走这个别名。
     # 只在本机有中继时才有用；没有时解析到宿主网关，连不上就是 PROVIDER_ERROR。
     extra_hosts:
