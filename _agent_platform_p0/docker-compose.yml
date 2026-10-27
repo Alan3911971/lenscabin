@@ -1,0 +1,143 @@
+# 数据面交付包 · docker-compose（P0）
+#
+# 设计目标（必须守住）：
+#   1. 容器数 ≤ 5，客户现场一条命令起
+#   2. 零公网依赖：镜像全部来自离线 tar，pull_policy: never
+#   3. 只有 Gateway 能出网（且默认关闭），运行时容器物理上无法直连外部
+#
+# 起法：  docker compose up -d
+# 带云模型出网：  docker compose -f docker-compose.yml -f docker-compose.egress.yml up -d
+
+name: agent-platform-dp
+
+services:
+  pg:
+    image: pgvector/pgvector:pg16
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: agentp
+      POSTGRES_USER: agentp
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_pass
+      TZ: Asia/Shanghai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro
+      - ./secrets/pg_pass:/run/secrets/pg_pass:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentp -d agentp"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    # 不用 host 端口，避免与客户既有 5432 冲突
+    expose: ["5432"]
+
+  gw:
+    image: agentp/gateway:0.1.0
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      pg: { condition: service_healthy }
+    environment:
+      AP_CONFIG: /etc/agentp/platform.yaml
+      AP_TICKET_DIR: /etc/agentp/tickets
+      AP_PUBKEY_DIR: /etc/agentp/pubkeys
+      # 口令走文件而不是环境变量：环境变量会出现在 docker inspect 与
+      # /proc/1/environ 里，等于明文泄露
+      AP_PG_PASSWORD_FILE: /run/secrets/pg_pass
+      AP_PG_HOST: pg
+      AP_PG_PORT: "5432"
+      AP_PG_USER: agentp
+      AP_PG_DB: agentp
+      TZ: Asia/Shanghai
+    volumes:
+      - ./config:/etc/agentp:ro
+      - ./secrets/pg_pass:/run/secrets/pg_pass:ro
+    # 容器内的 127.0.0.1 是容器自己，访问宿主机上的模型中继必须走这个别名。
+    # 只在本机有中继时才有用；没有时解析到宿主网关，连不上就是 PROVIDER_ERROR。
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [data, edge, front]   # data=PG，edge=内部调用，front=仅用于发布端口
+    ports: ["127.0.0.1:18080:8080"] # 只绑本地，客户内网经他们自己的网关暴露
+    healthcheck:
+      # 语义：配置错/DB 不可达/无配额桶 -> 非 0（不切流量）；
+      #       票过期 -> 0 + 告警（只读降级是设计行为，不能因此重启循环）
+      test: ["CMD", "python", "-m", "agentp", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  rt:
+    image: agentp/runtime:0.1.0
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      gw: { condition: service_healthy }
+    environment:
+      AP_CONFIG: /etc/agentp/platform.yaml
+      AP_GATEWAY: http://gw:8080
+      TZ: Asia/Shanghai
+    volumes:
+      - ./config:/etc/agentp:ro
+    networks: [edge]
+    # ★ 关键：rt 没有 data 网、没有 egress 网。它只能通过 gw 出去，
+    #   从网络拓扑上杜绝"运行时直连外部"（对应 gen-copy 直连事故的同类风险）
+
+  console:
+    image: agentp/console:0.1.0
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      gw: { condition: service_started }
+    environment:
+      AP_GATEWAY: http://gw:8080
+      TZ: Asia/Shanghai
+    networks: [edge]
+    ports: ["127.0.0.1:18081:80"]
+
+  sync:
+    # 用量包上行（P0 未实现，见 README 缺口表）。这里先把接口与挂载定死，
+    # 避免实现时又改编排导致现场重装。
+    image: agentp/sync:0.1.0
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      pg: { condition: service_healthy }
+    environment:
+      AP_MODE: ${AP_SYNC_MODE:-export}   # export=只导出包，online=主动上行
+      AP_CONTROL_URL: ${AP_CONTROL_URL:-}
+      AP_PG_PASSWORD_FILE: /run/secrets/pg_pass
+      AP_PG_HOST: pg
+      AP_PG_PORT: "5432"
+      AP_PG_USER: agentp
+      AP_PG_DB: agentp
+      AP_PACKET_INTERVAL_S: "300"
+      TZ: Asia/Shanghai
+    volumes:
+      - ./outbox:/var/lib/agentp/outbox
+      - ./secrets/pg_pass:/run/secrets/pg_pass:ro
+    networks: [data]
+
+networks:
+  data:
+    internal: true      # ★ 无外网出口
+  edge:
+    internal: true
+  front:
+    # ★ 必须是非 internal 网络，否则端口发布不生效：
+    #   docker 对"只挂在 internal 网络上的容器"不会编程端口转发 —— 表现为
+    #   HostConfig.PortBindings 有值、NetworkSettings.Ports 为 null、宿主上没人监听、
+    #   宿主机 curl 直接 Connection refused。本机对照实验（普通 bridge 同配置 200）已证实。
+    #   这就是"零公网依赖"与"对外提供端口"的物理冲突点：
+    #   gw 要能被访问就必须有一条可路由的网，因此 gw 自身具备出网能力。
+    #   模型出口仍由 config 层锁死（provider.base_url 必须是回环/私网，发现公网拒绝启动），
+    #   真要出网只能显式启用 docker-compose.egress.yml，属于客户明确授权的动作。
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.31.240.0/24
+
+volumes:
+  pgdata: {}

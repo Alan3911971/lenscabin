@@ -1,8 +1,9 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-27T23:20:36+08:00",
+  "updated_at": "2026-10-28T00:28:45+08:00",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-28 00:35 by workbuddy-agent(architect)] Agent 平台 P0 闭环「断网→恢复上行→对账一致」：用量包上行(sync)实现完成，sqlite 与生产 PG 双后端均 36/36；既有套件 PG 67/67 零回归。剩余真实模型未接 / MCP网关·console·rt 未做。",
     "[2026-10-27 23:15 by workbuddy-agent(architect)] LC-QUOTA-LEDGER-001 全链路收口：扣费全原子化 + 门店台账页上线，已部署。资金主线再无未闭环项。",
     "[2026-10-27 21:36 by workbuddy-agent(architect)] QUOTA-LEDGER-001 最后闭环：用户真扫 1 分钱，\n微信真实回调 → 验签 → 幂等抢占 → 同事务入账 + 台账，账本两维度仍 OK。\n新增工具 _tools/wechat_pay_verify_server.py；新增规矩 170（present_files 传图片用户看不到，必须起 HTTP 服务给 URL）。",
     "[2026-10-27 20:25 by workbuddy-agent(architect)] 额度双账本 P0 收口并上线（LC-QUOTA-LEDGER-001）：\nlc_quota_topup 建表 + QuotaLedgerService 唯一入账总闸 + 5 个绕过点全部收口/关闭（含公网无鉴权充值后门 /api/v1/device/recharge → 403）；\n历史无凭证的 100 万 token + 700 次试戴按「balance+total_consumed」倒推补记台账，两个维度账本校验 OK。\n新增规矩 166（加额度必须走总闸）/167（部署前类清单必须解 BOOT-INF/lib 再比）/168（本机无 JDK，编译走生产）/169（多行 SSH 命令会被拦截，改单行&&链）。",
@@ -68,7 +69,7 @@
       "status": "in_progress",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "progress": 90,
+      "progress": 95,
       "tags": [
         "Agent平台",
         "P0实施",
@@ -78,13 +79,16 @@
         "已部署生产",
         "install-check FAIL=0",
         "生产PG e2e 67/67",
-        "真实模型未接"
+        "真实模型未接",
+        "sync上行已实现",
+        "用量上行双后端36/36"
       ],
       "notes": [
         "[2026-10-27 12:25 by workbuddy-agent(architect)] P0 第 1 步交付：数据面网关已实现并端到端实跑（**未编译、未部署**，规矩 1）。代码 `_agent_platform_p0/gateway/`（2380 行，仅依赖 cryptography + PyYAML）：`ticket.py` Ed25519 三段验签 + rev 三态 + caps 交集 + 时钟守卫；`store.py` 双账本（**PG 与 sqlite 共用同一套 SQL**，`?`/`%s` 占位符适配，预扣判据只用 RETURNING）；`limits.py` Provider 维度信号量 + 有界队列 + 滑动窗口熔断/半开单探针；`providers.py` openai_compatible + mock；`gate.py` 编排；`server.py` 单一出口 POST /internal/v1/chat；`tools/sign_ticket.py` 控制面 genkey/sign（签完自验签）。★ 验收 `python gateway/verify/e2e_gateway.py` **57/57 全绿**（真 HTTP + 真签名 + 真并发）：200 并发×余额仅够 50 次 → 成功恰 50、其余 402、无 5xx、余额归零、库内不存在负余额行（1.23s 跑完）；重复 request_id 409 只扣一次；供应商失败 502 且余额精确复原 1000、账本 FAILED 无 actual；concurrency=1 时 1 成功 4×429 且只扣 1 次钱、无悬空预扣；旧票 rev 小被拒且余额与版本都不被重置；过宽限 locked 403 TICKET_EXPIRED 不扣费；iat 在未来的票 CLOCK_SKEW 拒收；caps 取交集（票给 exec 本地禁 → false）；过期 RESERVED 清扫退款；低版本配置与同版本不同内容均拒收；healthcheck DB 不可达返回 1 不假装健康。★ 实现中撞到规范两处逻辑闭环并已回写 `docs/agent-platform/02` §2.1（记 坑 #32）：① rev 原写「必须 > 本地」= 服务重启一次就落进 locked 全站只读 —— 改三态（<拒 / ==幂等不动余额 / >新周期）；② 票格式两段式与「kid 放 payload 外」互斥（验签要 kid、kid 在 payload 里）—— 改三段 `kid.payload.sig`。★ 交付形态已对齐：`gateway/Dockerfile`（context 必须 _agent_platform_p0，WITH_PG=1 打 psycopg）、compose healthcheck 改 `python -m agentp healthcheck`、install-check 第 8 组改用 `/internal/v1/status` 且把「余额非负约束缺失」从 WARN 升为 FAIL。\n剩余（未完成，不置 done）：rt（Agent Loop）/ console / sync（用量包上行）/ MCP 工具网关 / 控制面 ap_* 与 /api/v1/usage/packets；**PG 分支未在真实 PG 上跑过**（本机无 PG 无 psycopg，57 条断言全在 sqlite 同构 SQL 上）—— 上 PG 前必须复跑 e2e；rt 的物理断网只有 compose 声明，未真机验证。\n下一步：① 用户确认网关设计后，接 sync（用量包聚合→签名→上行→幂等应用）+ 控制面收包；② 或先在本机装 PG 复跑 e2e 把 PG 分支验掉。",
         "[2026-10-27 11:49 by workbuddy-agent(architect)] 待 LC-AGENT-PLATFORM-1027 用户确认后开工。范围严格按 docs/agent-platform/ 三份规范：①实现 agentp/gateway（配额闸门+原子预扣+Provider 并发许可+结算/退款+Ed25519 票验签）、agentp/runtime（Agent Loop，仅能经 gw 出网）、agentp/console、agentp/sync（用量包导出上行）；②建控制面 ap_* 表与 /api/v1/usage/packets 幂等收包；③按 install-check.sh 八组自检逐项过。验收判据（不可放宽）：物理拔网线仍能完成一次调用并正确扣本地余额；恢复上行后用量包幂等对账一致；200 并发×余额仅够 50 次不超卖；失败精确退款。注意：先取编译锁 %TEMP%\\lenscabin_build.lock，编译部署须用户另行明确授权（规矩 1）。",
         "[2026-10-27 12:53 by workbuddy-agent(architect)] 真 PostgreSQL 16.4 上跑通：AP_E2E_PG 指向任意可达 PG，57/57 + 1 SKIP（T12.1 因本机裸包缺 pgvector 如实跳过，不记 PASS），连跑 3 轮稳定。★ 抓出 sqlite 永远测不出的停服级缺陷：ThreadingHTTPServer 每请求一线程 × thread-local 连接 = 200 并发 200 条连接 → 爆 max_connections(100) → 全 500。已改 psycopg_pool（懒建/可关闭，AP_PG_POOL_MAX 默认 16），并补 T3.8 断言 pg_stat_activity 峰值 ≤ 池上限+2（120 线程/200 请求实测峰值 4）。顺带合并 reserve_and_record 的 PG/sqlite 两份重复实现；新增 verify/check_sql_pg.py 静态校验 66 条 SQL；修掉验证脚本自身三类缺陷（f-string AST 截断 33 条假阳性 / 正则误判 / 清理漏点残留 7 个测试库）。记 坑 #36、坑 #37。仍未编译未部署（本机无 docker，镜像从未 build）。下一步二选一：① 实现 sync（用量包上行+控制面收包，闭合「断网→恢复上行→对账一致」）；② 实现 MCP 工具网关。",
-        "[2026-10-27 13:48 by workbuddy-agent(architect)] **已部署生产** 121.229.160.2:/opt/agentp，只起 pg+gw 两容器（rt/console/sync 无代码、镜像不存在，裸 compose up 必失败，起法固定 `up -d pg gw`）。网关只绑 127.0.0.1:18080 不对外（/internal/* 无鉴权）。结果：install-check FAIL=0/WARN=3；生产 PG 上 e2e 67/67；线上调用 200、同 request_id 409、扣费 8+4+4=16 余额 200984→199984、账本 3 条 SETTLED、负余额 0；容器内杀 PID1 约 2s 自动恢复且余额不被重置。★ 部署抓出 3 个本地双后端全绿也漏掉的缺陷：① 端口发布失效（internal 网络不转发端口，加 front 网，代价是网关因此能出网）② 非 root(10001) 读不了 root:root 600 的 secrets → 无限重启（改 0:10001 640 + 固定 GID）③ status 的 datetime 序列化 500（store._ts 归一）。见坑 #43/#44/#45。**剩余**：真实模型未接（无内网中继，provider 仍 mock-local）→ 需拍板内网中继 or 开 egress；sync/MCP 网关/console/rt 未做。**未 git 提交**，等用户点头单独提交这批。"
+        "[2026-10-27 13:48 by workbuddy-agent(architect)] **已部署生产** 121.229.160.2:/opt/agentp，只起 pg+gw 两容器（rt/console/sync 无代码、镜像不存在，裸 compose up 必失败，起法固定 `up -d pg gw`）。网关只绑 127.0.0.1:18080 不对外（/internal/* 无鉴权）。结果：install-check FAIL=0/WARN=3；生产 PG 上 e2e 67/67；线上调用 200、同 request_id 409、扣费 8+4+4=16 余额 200984→199984、账本 3 条 SETTLED、负余额 0；容器内杀 PID1 约 2s 自动恢复且余额不被重置。★ 部署抓出 3 个本地双后端全绿也漏掉的缺陷：① 端口发布失效（internal 网络不转发端口，加 front 网，代价是网关因此能出网）② 非 root(10001) 读不了 root:root 600 的 secrets → 无限重启（改 0:10001 640 + 固定 GID）③ status 的 datetime 序列化 500（store._ts 归一）。见坑 #43/#44/#45。**剩余**：真实模型未接（无内网中继，provider 仍 mock-local）→ 需拍板内网中继 or 开 egress；sync/MCP 网关/console/rt 未做。**未 git 提交**，等用户点头单独提交这批。",
+        "[2026-10-28 00:35 by workbuddy-agent(architect)] **用量上行(sync)已实现并双后端验证通过**，P0 最后一块拼图合上。\n实现：gateway/agentp/packet.py（脱敏聚合 + Ed25519 签包 + canonical_json 摘要）+ syncer.py（严格按 packet_no 升序串行投递，\n前一包没 ACK 绝不投下一包）+ store.py 的 build_usage_packet/pending_packets/mark_packet_*/fail_packet/outbox_stats。\n关键取舍：① 只导出终态行(SETTLED/FAILED/REJECTED)，RESERVED 是钱扣住没定论，导出它等于把未结算的钱当已消耗报上去；\n② 分配包号+写包+推游标同一事务（崩了不会「游标过了包没写」永久丢账，也不会同号两包）；\n③ 上行失败不影响本地记账，退回 PENDING 累加 attempts，控制面恢复后按序补投。\n参考收包器 verify/cp_reference_receiver.py + e2e verify/e2e_sync.py（36 条断言）。\n**验证结果：sqlite 36/36、生产真实 PG 36/36**（同一套断言，不是两种标准）；既有网关套件回归本机 66/66、生产 PG 67/67，零回归。\n覆盖场景：幂等重放不翻倍、断网堆积、恢复补齐、三方对账(控制面==各包合计==本地账本)、断号 409 SEQ_GAP 且我方停在断点、\n篡改/旧签名被拒且不落库、失败调用 refunded_tokens 单独上报不计入 model_tokens。\n已同步生产 /opt/agentp（备份 bak-20261028-002149）。\n**仍剩余**：真实模型未接（provider 仍 mock-local，无内网中继 or egress 未拍板）；MCP 网关 / console / rt 未做。"
       ]
     },
     {

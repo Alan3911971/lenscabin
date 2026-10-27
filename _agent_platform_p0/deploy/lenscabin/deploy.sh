@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# LensCabin 自用数据面 · 服务端部署脚本（在 121.229.160.2 上执行）
+#
+#   bash /opt/agentp/deploy/lenscabin/deploy.sh
+#
+# 只起 pg + gw 两个容器：rt / console / sync 的镜像还没有代码，
+# 写进编排只是把接口与挂载定死，硬起会因为找不到镜像而失败。
+set -euo pipefail
+
+ROOT="${AP_ROOT:-/opt/agentp}"
+cd "$ROOT"
+
+log()  { printf '\n\033[1m== %s ==\033[0m\n' "$*"; }
+warn() { printf '\033[33m[WARN]\033[0m %s\n' "$*"; }
+die()  { printf '\033[31m[FAIL]\033[0m %s\n' "$*" >&2; exit 1; }
+
+log "0. 前置检查"
+command -v docker >/dev/null || die "docker 不存在"
+docker compose version >/dev/null 2>&1 || die "docker compose 插件缺失"
+[ -f config/platform.yaml ]      || die "缺 config/platform.yaml"
+[ -f init/001_schema.sql ]       || die "缺 init/001_schema.sql"
+[ -f gateway/Dockerfile ]        || die "缺 gateway/Dockerfile"
+[ -f secrets/pg_pass ]           || die "缺 secrets/pg_pass（现场生成，不随包分发）"
+[ -s secrets/pg_pass ]           || die "secrets/pg_pass 是空文件"
+[ -f config/pubkeys/k2026a.pem ] || warn "没找到公钥 k2026a.pem，票会全部验签失败"
+[ -f config/tickets/T-202610-0001.ticket ] || warn "没找到配额票，服务会以只读启动"
+
+# ★ 口令文件权限：容器里的 gw 以 UID/GID 10001 非 root 运行，
+#   纯 root:root 600 会让它 PermissionError 无限重启（真实部署才暴露的问题）。
+#   故做成 root 拥有 + gid 10001 可读；root 拥有保证应用用户不能改它。
+PERM=$(stat -c '%a' secrets/pg_pass)
+OWN=$(stat -c '%u:%g' secrets/pg_pass)   # 用数字 gid：宿主上通常没有 gid 10001 的组名，%G 会显示 UNKNOWN
+if [ "$PERM" != "640" ] || [ "$OWN" != "0:10001" ]; then
+  warn "secrets/pg_pass 当前 uid:gid=$OWN mode=$PERM，修正为 0:10001 640（gw 容器以 gid 10001 读取）"
+  chown 0:10001 secrets/pg_pass
+  chmod 640 secrets/pg_pass
+fi
+stat -c 'pg_pass = uid:gid=%u:%g mode=%a' secrets/pg_pass
+
+grep -q '^tenant: lenscabin$' config/platform.yaml \
+  || die "config/platform.yaml 的 tenant 不是 lenscabin（票里的 tenant 必须完全一致）"
+
+# 私钥绝不能出现在数据面
+if find . -name '*.key.pem' | grep -q .; then
+  find . -name '*.key.pem'
+  die "数据面目录里出现控制面私钥，拒绝部署（私钥只属于控制面）"
+fi
+
+log "1. 构建网关镜像（WITH_PG=1：镜像自带 psycopg 与连接池）"
+docker build \
+  --build-arg WITH_PG=1 \
+  --build-arg PIP_INDEX_URL="${AP_PIP_INDEX_URL:-https://pypi.org/simple}" \
+  --build-arg PIP_TRUSTED_HOST="${AP_PIP_TRUSTED_HOST:-}" \
+  -f gateway/Dockerfile \
+  -t agentp/gateway:0.1.0 \
+  . 2>&1 | tail -25
+
+docker image inspect agentp/gateway:0.1.0 >/dev/null || die "镜像构建后仍不存在"
+
+# ★ 用镜像里的同一身份实际读一次口令，别只信 stat。
+#   "宿主上 640 root:10001" 和 "容器里 uid 10001 真能读" 是两件事：
+#   镜像里的 agentp 组 gid 若不是 10001，宿主的 chown 就白做。
+docker run --rm -v "$ROOT/secrets/pg_pass:/run/secrets/pg_pass:ro" \
+  --entrypoint sh agentp/gateway:0.1.0 \
+  -c 'id; test -r /run/secrets/pg_pass && echo "pg_pass 可读，$(wc -c < /run/secrets/pg_pass) 字节"' \
+  || die "容器内读不到 secrets/pg_pass（镜像内 agentp 的 gid 与宿主 chown 的 gid 不一致）"
+
+log "2. 起 pg 与 gw"
+docker compose up -d pg gw 2>&1 | tail -20
+
+log "3. 等待 pg 健康"
+for i in $(seq 1 60); do
+  CID=$(docker compose ps -q pg 2>/dev/null | head -1)
+  S=""
+  [ -n "$CID" ] && S=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$CID" 2>/dev/null || true)
+  if [ "$S" = "healthy" ]; then
+    echo "pg healthy（耗时 $((i*2))s，容器 $CID）"
+    break
+  fi
+  if [ "$i" = "60" ]; then
+    docker compose logs pg --tail=40
+    die "pg 120s 未就绪（最后状态=${S:-未创建}）"
+  fi
+  sleep 2
+done
+
+log "4. 等待 gw 起服务并加载票"
+GW_OK=0
+for i in $(seq 1 40); do
+  CID=$(docker compose ps -q gw 2>/dev/null | head -1)
+  if [ -n "$CID" ]; then
+    ST=$(docker inspect --format '{{.State.Status}}/{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$CID" 2>/dev/null || true)
+    RS=$(docker inspect --format '{{.RestartCount}}' "$CID" 2>/dev/null || echo 0)
+    case "$ST" in
+      running/healthy) echo "gw healthy（耗时 $((i*2))s，重启次数=$RS）"; GW_OK=1; break ;;
+      restarting/*|exited/*)
+        # 一看到崩溃就立刻打日志，别等 80 秒
+        echo "gw 状态异常 $ST（重启次数=$RS），打印日志："
+        docker compose logs gw --tail=30 || true
+        die "gw 启动失败（状态 $ST）"
+        ;;
+    esac
+  fi
+  sleep 2
+done
+[ "$GW_OK" = "1" ] || { docker compose logs gw --tail=40 || true; die "gw 80s 内未 healthy"; }
+docker compose ps
+
+log "5. 容器内自检"
+for i in $(seq 1 30); do
+  if docker compose exec -T gw python -m agentp healthcheck 2>&1; then
+    break
+  fi
+  [ "$i" = "30" ] && die "gw healthcheck 连续失败"
+  sleep 2
+done
+
+log "6. 宿主机回环探活"
+curl -sS --max-time 5 http://127.0.0.1:18080/healthz || die "/healthz 无响应"
+echo
+curl -sS --max-time 5 http://127.0.0.1:18080/internal/v1/quota || die "/internal/v1/quota 无响应"
+echo
+
+log "7. 数据库侧核对"
+docker compose exec -T pg psql -U agentp -d agentp -c \
+  "SELECT tenant_code, ticket_no, ticket_rev, balance, reserved, total_consumed, period_end FROM dp_quota_bucket;"
+docker compose exec -T pg psql -U agentp -d agentp -c \
+  "SELECT conname FROM pg_constraint WHERE conname LIKE 'dp_quota_bucket%check';"
+docker compose exec -T pg psql -U agentp -d agentp -c \
+  "SELECT extname FROM pg_extension WHERE extname IN ('vector','pgcrypto');"
+
+log "部署完成"
+echo "网关仅监听 127.0.0.1:18080（按设计由客户自己的反向代理暴露，不直接对外）"

@@ -1494,3 +1494,19 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
      ```
    - **Host 头必须带 `saas.lenscabin.com`**：`AdminHomeController.login()` 按 `host.startsWith("saas.")` 分支，用 `127.0.0.1:8089` 会走去查 Site 的分支，**返回 200 的登录页伪装成通过**（坑 #40）。
    - **别拿错密码反复试**——失败会进 `LoginFailCheckService` 锁定。
+
+---
+# 新增规矩（2026-10-28 · 验证自身的可信度）
+
+175. **断言红了，先分清是「被测代码错」还是「我自己的用例构造错了」（2026-10-28 立，见坑 2026-10-28-01 / 坑 #54）**：写 sync e2e 时两条断言 FAIL，第一反应差点去改本来正确的控制面逻辑。规矩：**看返回的错误码是不是你要验的那条分支**——
+   - 期望 409 `SEQ_GAP`，实际返回 **401 `PACKET_BAD_SIGNATURE`** → 包连验签都没过，**没走到**连续性检查，是我的用例没签名；
+   - 期望 409 `PACKET_SHA_MISMATCH`（同号冲突），实际返回 401 → 篡改内容却沿用旧签名，同样是验签先拦下。
+   ① **给安全/校验类链路写测试前，先把被检对象的「校验收顺序」写出来**（本项目收包器：sha 重算 → 验签 → 查重 → 序号连续 → 落库），要测靠后的分支必须让前面的关卡**全部满足**（真摘要 + 真私钥重签）。
+   ② 手工捏报文时自问：**这个报文在现实中存在吗？** 没签名的包现实里就是攻击流量，被 401 是正确行为，不是 bug。
+   ③ **验证工具比被测代码有 bug 更危险**——它会让人以为已经验过了。
+
+176. **凡是写存储/账本类功能，必须在 sqlite 与真实 PG 上跑同一份脚本、同一套断言（2026-10-28 立）**：本项目 `_agent_platform_p0/verify/e2e_sync.py` 与 `gateway/verify/e2e_gateway.py` 都支持 `AP_E2E_PG`，sqlite 全绿**不算绿**——PG 才是生产后端，两边 SQL 行为（`$1` vs `?`、`jsonb` cast、`ON CONFLICT`、`ADD COLUMN IF NOT EXISTS`）并不等价。
+   - 生产 PG 必须**以容器方式跑**（照 `deploy/lenscabin/verify-sync-on-pg.sh`）：`-v /opt/agentp:/opt/agentp:ro -v /opt/agentp/secrets:/secrets:ro --tmpfs /tmp --entrypoint sh agentp/gateway:0.1.0 /run.sh`。
+   - **口令只能走 mount 进容器的 `/secrets/pg_pass`**，不许写进命令行（会留在 bash history / `docker inspect` 里）。
+   - 改了共享代码（如 `store.py`）**必须同时回归既有套件**，不能只跑新脚本（本次：本机 66/66 + 生产 PG 67/67 零回归）。
+   - Windows 侧注意：**Git Bash 的 `/tmp` 对 Windows python 不可见**，用 python `open('/tmp/x.tgz')` 会 `FileNotFoundError`；上传类操作走纯 bash 管道（`tar czf /tmp/x.tgz` 生成 + `ssh ... "tar xzf -" < /tmp/x.tgz`）。
