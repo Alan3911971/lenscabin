@@ -72,6 +72,28 @@ SCENES = {
         'crop_w': 230,
         'pre': "",
     },
+    # 键盘焦点环：真实调 el.focus()（不是伪造类名），:focus-visible 会真实匹配
+    'focus': {
+        'pick': "true",
+        'anchor': "false",
+        'crop_w': 230,
+        'pre': """
+  var lk=frame.querySelectorAll('nav a.nav-link');
+  var target=null;
+  for(var i=0;i<lk.length;i++){ if(!lk[i].closest('.menu-sub') && !lk[i].classList.contains('active')){target=lk[i];break;} }
+  if(target) target.focus();
+""",
+    },
+    # 滚到底：看菜单末尾离侧栏底边还剩多少空白（两个后台应一致）
+    'scroll_bottom': {
+        'pick': "true",
+        'anchor': "false",
+        'crop_w': 230,
+        'pre': """
+  var sc=frame.querySelector('.admin-sidebar nav');
+  if(sc) sc.scrollTop = sc.scrollHeight;
+""",
+    },
 }
 
 PROBE = r"""

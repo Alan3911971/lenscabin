@@ -1,8 +1,9 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-27T13:05:00+08:00",
+  "updated_at": "2026-10-27T13:20:00+08:00",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-27 13:20 by workbuddy-agent] 侧边栏第五轮：不再靠 3 倍截图，改在 720px 高真实视口量 rect —— 挖出 3 个肉眼看不到但每天在用的缺陷：①左右留白实为 8/12（::-webkit-scrollbar 占 4px clientWidth，滚动条常驻）→ padding-right:4px + scrollbar-gutter:stable，两侧实测 8.0/8.0，行宽 210→213；②商家 nav 底部 80px vs SaaS 12px，滚到底多空 68px → 统一 12px；③夜间键盘焦点是 1px 黑框压 #08090b（等于看不见），商家又叠 Bootstrap 蓝晕成红芯蓝边 → 两侧统一 2px 强调色环、内收 2px（昼 6.16:1 / 夜 4.13:1）。Firefox 兜底走 @supports not selector(::-webkit-scrollbar)，直接写 scrollbar-width:thin 会让 Chromium 4px→10px（坑 #38）。仍**未编译未部署**，等明确授权。",
     "[2026-10-27 13:05 by workbuddy-agent] 证据图翻车返工（坑 #35）：上一版对照图右半空白/右上格被裁/上下不等宽，根因是用手写像素坐标裁剪。已落成可复用取景脚本 _tools/shoot_sidebar.py（JS 隔离区块 + 固定 230×300 画框 + 锚点居中 + 页面回报 rect 后裁剪），并对同条件重建的旧版预览（git show HEAD~1 导出）重拍：进销存行 70.4px→37.5px、徽章 transparent→rgba(15,138,95,.09)、收起态 60px 栏子菜单未藏→纯图标轨。连带记下 headless virtual-time 下 transition 不推进的度量陷阱。仍未编译未部署。",
     "[2026-10-27 12:20 by workbuddy-agent] 侧边栏第四轮：把「每行高度」拉成直方图，量化出 SaaS 侧栏 7 行 44px + 1 行 60px，顺藤摸出 4 个真缺陷并修掉——①徽章文案过长把「进销存管理」顶成两行（收敛为「库存」+ title 保留全称）；②该行误挂 sidebar-sub 多缩进 12px；③模板用 Bootstrap 的 bg-success 但 admin 布局没引 bootstrap → 7 个徽章全是哑弹（改 badge badge-success，昼夜对比 5.83:1 / 10.1:1）；④徽章 23.5px 顶高 7 行（锁 17px + 右对齐）。另发现「收起」按钮基本是坏的（子菜单不藏/品牌名被裁/按钮点不回来，根因类名 3<4 输给展开态），已连 CSS+JS 一起修好。坑 #34。仍**未编译未部署**，等明确授权。",
     "[2026-10-27 13:10 by workbuddy-agent] 侧边栏第三轮：改用「3倍渲染截图 + 像素采样 + getComputedStyle」三路交叉复检，挖出并修掉 3 个影响生产的真缺陷——①theme.css `.menu-sub a{background:transparent!important}` 把二级菜单激活底色与文字色一并压掉（用户看不出当前页）；②激活指示条 inset 阴影被 7px 圆角削成「(」形，改伪元素直条；③商家侧栏 active 用严格相等，详情页不高亮，改最长前缀。教训见坑 #33（transition 会让 computed style 读到过渡起始值，害得误判「CSS 没生效」）。仍**未编译未部署**，等用户明确授权（规矩 163：确认≠「继续」）。",
@@ -41,17 +42,20 @@
       "status": "in_progress",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "progress": 45,
+      "progress": 70,
       "tags": [
         "Agent平台",
         "P0实施",
         "网关已实现",
         "57条断言全绿",
-        "PG分支待验"
+        "PG实跑57/57",
+        "连接池已修",
+        "连接峰值断言"
       ],
       "notes": [
         "[2026-10-27 12:25 by workbuddy-agent(architect)] P0 第 1 步交付：数据面网关已实现并端到端实跑（**未编译、未部署**，规矩 1）。代码 `_agent_platform_p0/gateway/`（2380 行，仅依赖 cryptography + PyYAML）：`ticket.py` Ed25519 三段验签 + rev 三态 + caps 交集 + 时钟守卫；`store.py` 双账本（**PG 与 sqlite 共用同一套 SQL**，`?`/`%s` 占位符适配，预扣判据只用 RETURNING）；`limits.py` Provider 维度信号量 + 有界队列 + 滑动窗口熔断/半开单探针；`providers.py` openai_compatible + mock；`gate.py` 编排；`server.py` 单一出口 POST /internal/v1/chat；`tools/sign_ticket.py` 控制面 genkey/sign（签完自验签）。★ 验收 `python gateway/verify/e2e_gateway.py` **57/57 全绿**（真 HTTP + 真签名 + 真并发）：200 并发×余额仅够 50 次 → 成功恰 50、其余 402、无 5xx、余额归零、库内不存在负余额行（1.23s 跑完）；重复 request_id 409 只扣一次；供应商失败 502 且余额精确复原 1000、账本 FAILED 无 actual；concurrency=1 时 1 成功 4×429 且只扣 1 次钱、无悬空预扣；旧票 rev 小被拒且余额与版本都不被重置；过宽限 locked 403 TICKET_EXPIRED 不扣费；iat 在未来的票 CLOCK_SKEW 拒收；caps 取交集（票给 exec 本地禁 → false）；过期 RESERVED 清扫退款；低版本配置与同版本不同内容均拒收；healthcheck DB 不可达返回 1 不假装健康。★ 实现中撞到规范两处逻辑闭环并已回写 `docs/agent-platform/02` §2.1（记 坑 #32）：① rev 原写「必须 > 本地」= 服务重启一次就落进 locked 全站只读 —— 改三态（<拒 / ==幂等不动余额 / >新周期）；② 票格式两段式与「kid 放 payload 外」互斥（验签要 kid、kid 在 payload 里）—— 改三段 `kid.payload.sig`。★ 交付形态已对齐：`gateway/Dockerfile`（context 必须 _agent_platform_p0，WITH_PG=1 打 psycopg）、compose healthcheck 改 `python -m agentp healthcheck`、install-check 第 8 组改用 `/internal/v1/status` 且把「余额非负约束缺失」从 WARN 升为 FAIL。\n剩余（未完成，不置 done）：rt（Agent Loop）/ console / sync（用量包上行）/ MCP 工具网关 / 控制面 ap_* 与 /api/v1/usage/packets；**PG 分支未在真实 PG 上跑过**（本机无 PG 无 psycopg，57 条断言全在 sqlite 同构 SQL 上）—— 上 PG 前必须复跑 e2e；rt 的物理断网只有 compose 声明，未真机验证。\n下一步：① 用户确认网关设计后，接 sync（用量包聚合→签名→上行→幂等应用）+ 控制面收包；② 或先在本机装 PG 复跑 e2e 把 PG 分支验掉。",
-        "[2026-10-27 11:49 by workbuddy-agent(architect)] 待 LC-AGENT-PLATFORM-1027 用户确认后开工。范围严格按 docs/agent-platform/ 三份规范：①实现 agentp/gateway（配额闸门+原子预扣+Provider 并发许可+结算/退款+Ed25519 票验签）、agentp/runtime（Agent Loop，仅能经 gw 出网）、agentp/console、agentp/sync（用量包导出上行）；②建控制面 ap_* 表与 /api/v1/usage/packets 幂等收包；③按 install-check.sh 八组自检逐项过。验收判据（不可放宽）：物理拔网线仍能完成一次调用并正确扣本地余额；恢复上行后用量包幂等对账一致；200 并发×余额仅够 50 次不超卖；失败精确退款。注意：先取编译锁 %TEMP%\\lenscabin_build.lock，编译部署须用户另行明确授权（规矩 1）。"
+        "[2026-10-27 11:49 by workbuddy-agent(architect)] 待 LC-AGENT-PLATFORM-1027 用户确认后开工。范围严格按 docs/agent-platform/ 三份规范：①实现 agentp/gateway（配额闸门+原子预扣+Provider 并发许可+结算/退款+Ed25519 票验签）、agentp/runtime（Agent Loop，仅能经 gw 出网）、agentp/console、agentp/sync（用量包导出上行）；②建控制面 ap_* 表与 /api/v1/usage/packets 幂等收包；③按 install-check.sh 八组自检逐项过。验收判据（不可放宽）：物理拔网线仍能完成一次调用并正确扣本地余额；恢复上行后用量包幂等对账一致；200 并发×余额仅够 50 次不超卖；失败精确退款。注意：先取编译锁 %TEMP%\\lenscabin_build.lock，编译部署须用户另行明确授权（规矩 1）。",
+        "[2026-10-27 12:53 by workbuddy-agent(architect)] 真 PostgreSQL 16.4 上跑通：AP_E2E_PG 指向任意可达 PG，57/57 + 1 SKIP（T12.1 因本机裸包缺 pgvector 如实跳过，不记 PASS），连跑 3 轮稳定。★ 抓出 sqlite 永远测不出的停服级缺陷：ThreadingHTTPServer 每请求一线程 × thread-local 连接 = 200 并发 200 条连接 → 爆 max_connections(100) → 全 500。已改 psycopg_pool（懒建/可关闭，AP_PG_POOL_MAX 默认 16），并补 T3.8 断言 pg_stat_activity 峰值 ≤ 池上限+2（120 线程/200 请求实测峰值 4）。顺带合并 reserve_and_record 的 PG/sqlite 两份重复实现；新增 verify/check_sql_pg.py 静态校验 66 条 SQL；修掉验证脚本自身三类缺陷（f-string AST 截断 33 条假阳性 / 正则误判 / 清理漏点残留 7 个测试库）。记 坑 #36、坑 #37。仍未编译未部署（本机无 docker，镜像从未 build）。下一步二选一：① 实现 sync（用量包上行+控制面收包，闭合「断网→恢复上行→对账一致」）；② 实现 MCP 工具网关。"
       ]
     },
     {
@@ -80,8 +84,9 @@
       "status": "in_progress",
       "priority": "P2",
       "owner": "workbuddy-agent",
-      "progress": 95,
+      "progress": 97,
       "notes": [
+        "[2026-10-27 13:20 by workbuddy-agent] 第五轮验收：两侧留白 8.0/8.0（原 8/12）；滚到底最后一项距底 12.3/12.4（原商家 80.3）；focus 实测 outline=2px solid rgb(179,50,42)、offset -2px、radius 7px，商家 shadow=none（蓝晕已清）；行高 admin 67 行 / merchant 81 行仍全落 37-38px；CSS 配平 267/267、384/384。进度 97%：只剩编译部署 + 生产演示，等用户明确说「部署」。",
         "[2026-10-27 13:05 by workbuddy-agent] 交付图重做：改用 shoot_sidebar.py 精确取景，四张原料 + 一张对照图（_lb_fix_round4.png）。进度仍 95%，卡在等用户「部署」授权。",
         "[2026-10-27 12:20 by workbuddy-agent] 第四轮量化复检：行高直方图 100% 落在 37/38px（admin 67 行、merchant 81 行，超 40px 的 0 行）；徽章改项目自有 badge-success 类并锁 17px 右对齐；收起态重做（分组只留图标、子菜单必藏、按钮 hover 浮现、折叠轨点分组先展开）。验证：CSS 配平 380/380、264/264，内联 JS node --check 通过，昼夜实拍 3 倍图逐格核对。进度 95%：**只剩编译部署 + 生产演示，等用户明确说「部署」**。",
         "[2026-10-27 13:10 by workbuddy-agent] 第三轮渲染级复检：修 3 条真缺陷（二级激活底色被 !important 压掉 / 激活条「(」形 / active JS 详情页不高亮）+ 预览页 demo-active 注入缺 !important 导致演示态失真。验收：昼夜×两后台 4 张 3 倍图逐格核对，激活态实测 bg=rgb(238,241,246)、color=accent、w=600、shadow=none、::before 3px×26.9px；4 个 CSS 配平全通过。记账：坑 #33 + 共享记忆 + 知识图谱。进度 92%：**余部署与生产演示，等用户明确授权**。",
