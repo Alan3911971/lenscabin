@@ -1,9 +1,9 @@
-package com.lenscabin.merchant.util;
+package com.lenscabin.common.util;
 
 import com.lenscabin.common.entity.StoreMember;
 
 /**
- * 会员显示名（MEMBER-NAME-002，2026-10-27）
+ * 会员显示名（MEMBER-NAME-003，2026-10-27 从 mod-merchant 上提到 mod-common）
  *
  * 背景：lc_store_member.name 的语义是「商家录入的顾客姓名」，lc_store_member.wechat_nickname
  * 是「用户自称的微信/抖音昵称」。旧版登录逻辑在 name 为空时把微信昵称灌进 name，导致同一列
@@ -14,6 +14,9 @@ import com.lenscabin.common.entity.StoreMember;
  *   商家真名 → 微信/抖音昵称 → 手机尾号 → 未命名顾客
  *
  * 历史兜底串（LensCabin会员XXXX）视同空值——它不是人名，不该当真名显示。
+ *
+ * 为什么放在 mod-common：商家端（mod-merchant）、顾客端（mod-site-api）、SaaS 后台（mod-admin）
+ * 三处都要读同一个会员表，降级口径必须只有一份实现，否则三端显示会各说各话。
  */
 public final class MemberNames {
 
@@ -81,6 +84,18 @@ public final class MemberNames {
             }
         }
         return UNNAMED;
+    }
+
+    /**
+     * 只取「真名」档：占位串/空值一律返回空串。
+     * 给 /auth/me 这类「服务端不替前端做降级」的接口用 —— 前端有自己的 name→nickname→尾号 三级，
+     * 服务端若把尾号塞进 name，会抢在 nickname 前面显示，反而丢掉真昵称。
+     */
+    public static String realNameOrEmpty(StoreMember m) {
+        if (m == null || isPlaceholder(m.getName())) {
+            return "";
+        }
+        return m.getName().trim();
     }
 
     /** 手机尾号（不足 4 位返回 null） */

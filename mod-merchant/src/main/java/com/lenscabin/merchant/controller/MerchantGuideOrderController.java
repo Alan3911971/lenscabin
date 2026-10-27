@@ -1,6 +1,6 @@
 package com.lenscabin.merchant.controller;
 
-import com.lenscabin.merchant.util.MemberNames;
+import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.entity.GuideProfile;
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.entity.SpectacleOrder;

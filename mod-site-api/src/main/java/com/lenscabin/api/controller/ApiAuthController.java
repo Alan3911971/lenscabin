@@ -4,6 +4,7 @@ import com.lenscabin.common.audit.AuditLogger;
 import com.lenscabin.common.audit.LoginFailCheckService;
 import com.lenscabin.common.entity.User;
 import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import com.lenscabin.api.service.SiteTokenService;
@@ -293,7 +294,9 @@ public class ApiAuthController {
             List<StoreMember> members = storeMemberRepo.findByUserId(userId);
             if (!members.isEmpty()) {
                 StoreMember sm = members.get(0);
-                r.put("name", sm.getName() != null ? sm.getName() : "");
+                // MEMBER-NAME-003：name 只吐真名，占位串（LensCabin会员XXXX/未命名顾客）视为空，
+                // 让前端三级降级正常落到 nickname，而不是把兜底串当人名显示
+                r.put("name", MemberNames.realNameOrEmpty(sm));
                 r.put("nickname", sm.getWechatNickname() != null ? sm.getWechatNickname() : "");
                 r.put("memberId", sm.getId());
                 r.put("storeId", sm.getStoreId());

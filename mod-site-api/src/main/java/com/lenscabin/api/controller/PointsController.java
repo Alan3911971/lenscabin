@@ -2,6 +2,7 @@ package com.lenscabin.api.controller;
 
 import com.lenscabin.common.entity.PointsLog;
 import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.PointsLogRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import org.springframework.data.domain.Page;
@@ -49,7 +50,7 @@ public class PointsController {
         r.put("success", true);
         r.put("balance", m.getPoints() != null ? m.getPoints() : 0);
         r.put("memberId", m.getId());
-        r.put("memberName", m.getName());
+        r.put("memberName", MemberNames.of(m));
         return ResponseEntity.ok(r);
     }
 

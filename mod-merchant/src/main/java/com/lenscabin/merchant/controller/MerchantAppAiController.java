@@ -18,6 +18,7 @@ import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.common.entity.PrescriptionPackage;
 import com.lenscabin.common.repository.PrescriptionPackageRepository;
 import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import com.lenscabin.common.entity.MemberWallet;
 import com.lenscabin.common.repository.MemberWalletRepository;
@@ -969,7 +970,7 @@ public class MerchantAppAiController {
                 if (m != null) {
                     member = new LinkedHashMap<>();
                     member.put("id", m.getId());
-                    member.put("name", str(m.getName()));
+                    member.put("name", MemberNames.of(m));   // MEMBER-NAME-003：四级降级，避免显示 LensCabin会员XXXX
                     member.put("phone", custPhone);
                     member.put("level", str(m.getMemberLevel()));
                     member.put("points", m.getPoints());

@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import org.springframework.data.jpa.domain.Specification;
@@ -192,7 +193,8 @@ public class StoreMemberApiController {
     private Map<String, Object> toMap(StoreMember m) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("id", m.getId());
-        row.put("name", m.getName());
+        row.put("name", MemberNames.of(m));            // MEMBER-NAME-003：四级降级
+        row.put("nameSource", MemberNames.source(m));  // REAL / WECHAT / PHONE / NONE
         row.put("phone", m.getPhone());
         row.put("gender", m.getGender());
         row.put("memberLevel", normalizeLevel(m.getMemberLevel()));

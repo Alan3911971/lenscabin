@@ -12,7 +12,7 @@ import com.lenscabin.common.entity.StoreRefund;
 import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.audit.LoginFailCheckService;
-import com.lenscabin.merchant.util.MemberNames;
+import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.GuideProfileRepository;
 import com.lenscabin.common.repository.OrderItemRepository;
 import com.lenscabin.common.repository.OrderRepository;
@@ -953,8 +953,9 @@ public class MerchantAppReadController {
                     continue;
                 }
                 // 姓名 / 手机号 / 微信昵称 任一命中即可 —— 店员用哪个键找都说得通
+                // MEMBER-NAME-003：姓名改用降级后的显示名匹配，name 为空时也能按昵称/尾号搜到
                 boolean hit = (m.getPhone() != null && m.getPhone().contains(kw))
-                        || (m.getName() != null && m.getName().contains(kw))
+                        || MemberNames.of(m).contains(kw)
                         || (m.getWechatNickname() != null && m.getWechatNickname().contains(kw));
                 if (hit) matched.add(m);
             }

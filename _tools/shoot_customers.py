@@ -58,16 +58,21 @@ READ_ROWS = r"""
 """
 
 with sync_playwright() as p:
-    br = p.chromium.launch(executable_path=CHROME, args=["--no-zygote", "--no-sandbox"])
+    br = p.chromium.launch(executable_path=CHROME, args=["--no-zygote", "--no-sandbox", "--host-resolver-rules=MAP lenscabin.com 127.0.0.1"])
     ctx = br.new_context(viewport={"width": 1440, "height": 1800}, device_scale_factor=2,
-                         locale="zh-CN")
+                         locale="zh-CN", ignore_https_errors=True)
     pg = ctx.new_page()
 
     pg.goto(BASE + "/merchant/login", wait_until="domcontentloaded", timeout=45000)
     pg.fill("input[name=username]", USER)
     pg.fill("input[name=password]", PWD)
     pg.click("button[type=submit], button.btn-primary")
-    pg.wait_for_load_state("domcontentloaded", timeout=45000)
+    # 登录会 302 到 lenscabin.com/merchant/stores/1/fullscreen（外网域名），
+    # 跟跳可能超时；落不落地都不影响下一步直接 goto 顾客列表，故超时不算失败
+    try:
+        pg.wait_for_load_state("domcontentloaded", timeout=15000)
+    except Exception:
+        pass
     login_url = pg.url
 
     # 登录落地页可能是工作台，直接跳顾客列表

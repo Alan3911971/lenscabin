@@ -2,6 +2,7 @@ package com.lenscabin.api.controller;
 
 import com.lenscabin.api.service.WechatApiClient;
 import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -109,7 +110,7 @@ public class ApiMemberController {
             r.put("page", "pages/member/member");
             r.put("phone", phone.trim());
             r.put("maskPhone", maskPhone(phone.trim()));
-            r.put("memberName", member.getName());
+            r.put("memberName", MemberNames.of(member));
             r.put("points", member.getPoints() != null ? member.getPoints() : 0);
             return ResponseEntity.ok(r);
         } catch (Exception e) {

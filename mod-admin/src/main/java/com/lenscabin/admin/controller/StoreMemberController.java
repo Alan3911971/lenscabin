@@ -4,6 +4,7 @@ import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.StoreFollowup;
 import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreFollowupRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
@@ -58,7 +59,10 @@ public class StoreMemberController {
             ps.add(cb.equal(root.get("storeId"), storeId));
             if (keyword != null && !keyword.trim().isEmpty()) {
                 String like = "%" + keyword.trim() + "%";
-                ps.add(cb.or(cb.like(root.get("name"), like), cb.like(root.get("phone"), like)));
+                // MEMBER-NAME-003：name 只存真名，按昵称搜索也得命中，否则清完历史脏数据就搜不到人
+                ps.add(cb.or(cb.like(root.get("name"), like),
+                        cb.like(root.get("phone"), like),
+                        cb.like(root.get("wechatNickname"), like)));
             }
             if (level != null && !level.isEmpty()) {
                 ps.add(cb.equal(root.get("memberLevel"), level));
@@ -120,6 +124,8 @@ public class StoreMemberController {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         model.addAttribute("member", member);
+        model.addAttribute("memberDisplayName", MemberNames.of(member));
+        model.addAttribute("memberNameSource", MemberNames.source(member));
         model.addAttribute("orders", orders);
         model.addAttribute("followups", followups);
         model.addAttribute("totalSpend", total);
@@ -229,5 +235,10 @@ public class StoreMemberController {
         public BigDecimal getTotalSpend() { return totalSpend; }
         public int getOrderCount() { return orderCount; }
         public SpectacleOrder getLastOrder() { return lastOrder; }
+
+        /** MEMBER-NAME-003：四级降级显示名（真名→昵称→尾号→未命名顾客），name 为空时不再显示空白 */
+        public String getDisplayName() { return MemberNames.of(member); }
+        /** REAL / WECHAT / PHONE / NONE，模板据此区分真名与昵称 */
+        public String getNameSource() { return MemberNames.source(member); }
     }
 }

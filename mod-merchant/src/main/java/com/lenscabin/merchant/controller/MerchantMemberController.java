@@ -3,7 +3,7 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
-import com.lenscabin.merchant.util.MemberNames;
+import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.audit.AuditLogger;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;

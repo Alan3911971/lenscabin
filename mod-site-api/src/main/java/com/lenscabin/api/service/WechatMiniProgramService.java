@@ -3,6 +3,7 @@ package com.lenscabin.api.service;
 import com.lenscabin.common.entity.User;
 import com.lenscabin.common.entity.StoreWechatConfig;
 import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.StoreWechatConfigRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
@@ -361,8 +362,8 @@ public class WechatMiniProgramService {
             // 构建用户信息返回给前端
             Map<String, Object> userInfo = new HashMap<>();
             userInfo.put("id", profile.getId());
-            userInfo.put("name", member.getName() != null ? member.getName() : "");
-            userInfo.put("nickname", profile.getNickname() != null ? profile.getNickname() : "LensCabin会员");
+            userInfo.put("name", MemberNames.of(member));
+            userInfo.put("nickname", displayNickname(profile));
             userInfo.put("avatar", profile.getAvatar() != null ? profile.getAvatar() : "");
             userInfo.put("phone", profile.getPhone() != null ? profile.getPhone() : "");
             userInfo.put("gender", profile.getGender() != null ? profile.getGender() : 0);
@@ -596,6 +597,22 @@ public class WechatMiniProgramService {
             log.warn("[WechatMini] 解析 templateMsgConfig 失败 storeId={}: {}", storeId, e.getMessage());
         }
         return null;
+    }
+
+    /**
+     * 小程序「我的」页显示的昵称（MEMBER-NAME-003）
+     *
+     * 旧写法在昵称为空时兜底成「LensCabin会员」，于是小程序上会看到「LensCabin会员」这种人不像人、
+     * 串不像串的东西。这里改成：真昵称 → 尾号XXXX → 「会员」，并且把历史上的
+     * 「LensCabin会员」占位串一律当空值（同 MemberNames.isPlaceholder 口径）。
+     */
+    private String displayNickname(User profile) {
+        String nick = profile.getNickname();
+        if (!MemberNames.isPlaceholder(nick)) {
+            return nick.trim();
+        }
+        String tail = MemberNames.phoneTail(profile.getPhone());
+        return tail != null ? "尾号" + tail : "会员";
     }
 
     private boolean checkSubscribeResponse(String resp, String openid, String templateId) {
