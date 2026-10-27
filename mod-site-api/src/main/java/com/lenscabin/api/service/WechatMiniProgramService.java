@@ -341,13 +341,10 @@ public class WechatMiniProgramService {
                 member.setStatus("ACTIVE");
                 member.setCreatedAt(LocalDateTime.now());
             }
-            // 同步会员名称和手机号（仅当会员名空缺时才用微信昵称兜底，避免覆盖后台录入的顾客姓名）
-            if (member.getName() == null || member.getName().trim().isEmpty()) {
-                if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
-                    member.setName(profile.getNickname());
-                }
-            }
-            // MEMBER-NICK-001：昵称/头像同时落独立槽位（name 的兜底逻辑保持不变）
+            // MEMBER-NAME-002（2026-10-27，B 档）：昵称不再写进 name。
+            // name 的语义是「商家录入的顾客姓名」，昵称是「用户自称」，两者不是一回事；
+            // 旧版在 name 为空时拿昵称兜底，导致同一列混装真名/昵称/LensCabin会员8297 三类内容。
+            // 显示端统一走 MemberNames 四级降级（真名 → 昵称 → 手机尾号 → 未命名顾客）。
             if (profile.getNickname() != null && !profile.getNickname().isBlank()) {
                 member.setWechatNickname(profile.getNickname());
             }
@@ -491,10 +488,8 @@ public class WechatMiniProgramService {
                         member.setCreatedAt(LocalDateTime.now());
                     }
                     member.setPhone(phone);
-                    if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
-                        member.setName(profile.getNickname());
-                    }
-                    // MEMBER-NICK-001：昵称落独立槽位
+                    // MEMBER-NAME-002：绑手机不再用昵称覆盖 name（旧版这里是无条件覆盖，
+                    // 会冲掉商家在后台录入的真名；昵称只进独立槽位）
                     if (profile.getNickname() != null && !profile.getNickname().isBlank()) {
                         member.setWechatNickname(profile.getNickname());
                     }

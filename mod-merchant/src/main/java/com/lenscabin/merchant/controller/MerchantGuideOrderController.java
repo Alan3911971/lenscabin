@@ -1,5 +1,6 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.merchant.util.MemberNames;
 import com.lenscabin.common.entity.GuideProfile;
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.entity.SpectacleOrder;
@@ -148,7 +149,7 @@ public class MerchantGuideOrderController {
             for (StoreMember m : members) {
                 Map<String, Object> map = new HashMap<>();
                 map.put("id", m.getId());
-                map.put("name", m.getName());
+                map.put("name", MemberNames.of(m));   // MEMBER-NAME-002
                 map.put("phone", m.getPhone());
                 membersJson.add(map);
             }
@@ -244,7 +245,7 @@ public class MerchantGuideOrderController {
                         mem = memberRepo.findByUserId(tr.getCustomerId()).stream().findFirst().orElse(null);
                     }
                     if (mem != null) {
-                        pf.put("customerName", mem.getName());
+                        pf.put("customerName", MemberNames.of(mem));   // MEMBER-NAME-002
                         pf.put("customerPhone", mem.getPhone());
                     }
                 }
@@ -479,7 +480,7 @@ public class MerchantGuideOrderController {
                     mem = memberRepo.findByUserId(tr.getCustomerId()).stream().findFirst().orElse(null);
                 }
                 if (mem != null) {
-                    customerName = mem.getName();
+                    customerName = MemberNames.of(mem);   // MEMBER-NAME-002
                     customerPhone = mem.getPhone();
                 }
             }
@@ -536,7 +537,7 @@ public class MerchantGuideOrderController {
                 result.put("success", true);
                 Map<String, Object> memberData = new HashMap<>();
                 memberData.put("id", found.getId());
-                memberData.put("name", found.getName());
+                memberData.put("name", MemberNames.of(found));   // MEMBER-NAME-002
                 memberData.put("phone", found.getPhone());
                 memberData.put("shippingAddress", found.getShippingAddress());
                 memberData.put("gender", found.getGender());

@@ -4,6 +4,7 @@ import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.OrderSyncService;
+import com.lenscabin.merchant.util.MemberNames;
 import com.lenscabin.common.audit.AuditLogger;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -80,7 +81,7 @@ public class MerchantMemberOrderController {
         order.setOrderNo(generateOrderNo());
         order.setStoreId(id);
         order.setMemberId(member.getId());
-        order.setConsumerName(member.getName());
+        order.setConsumerName(MemberNames.of(member));   // MEMBER-NAME-002：订单快照用显示名，避免空名
         order.setConsumerPhone(member.getPhone());
         order.setFrameId(frameId);
         order.setFrameName(frameName);
@@ -157,7 +158,7 @@ public class MerchantMemberOrderController {
         order.setOrderNo(generateOrderNo());
         order.setStoreId(id);
         order.setMemberId(member.getId());
-        order.setConsumerName(member.getName());
+        order.setConsumerName(MemberNames.of(member));   // MEMBER-NAME-002：订单快照用显示名，避免空名
         order.setConsumerPhone(member.getPhone());
         order.setOrderSource("GUIDE");
         order.setStatus("PENDING_PROCESS");
@@ -221,7 +222,7 @@ public class MerchantMemberOrderController {
         result.put("orderNo", order.getOrderNo());
         result.put("pickupCode", order.getPickupCode());
         result.put("totalAmount", total);
-        result.put("memberName", member.getName());
+        result.put("memberName", MemberNames.of(member));
         return result;
     }
 

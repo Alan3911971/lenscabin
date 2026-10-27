@@ -3,6 +3,7 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.util.MemberNames;
 import com.lenscabin.common.audit.AuditLogger;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -91,7 +92,9 @@ public class MerchantMemberController {
         for (StoreMember m : members) {
             Map<String, Object> row = new HashMap<>();
             row.put("memberId", m.getId());
-            row.put("name", m.getName() != null ? m.getName() : "-");
+            // MEMBER-NAME-002：真名 → 微信昵称 → 尾号 → 未命名顾客（name 只存商家录入的真名）
+            row.put("name", MemberNames.of(m));
+            row.put("nameSource", MemberNames.source(m));
             row.put("phone", m.getPhone() != null ? m.getPhone() : "-");
             row.put("channel", m.getChannel() != null ? m.getChannel() : "MANUAL");
             row.put("channelName", channelName(m.getChannel()));
@@ -193,7 +196,7 @@ public class MerchantMemberController {
             if (tryonSource != null && !tryonSource.isEmpty() && !tryonSource.equals(memberTryonSource)) {
                 continue;
             }
-            writer.write(String.valueOf(m.getName() != null ? m.getName() : "") + ",");
+            writer.write(String.valueOf(MemberNames.of(m)) + ",");
             writer.write(String.valueOf(m.getPhone() != null ? m.getPhone() : "") + ",");
             writer.write(channelName(m.getChannel()) + ",");
             writer.write(tryonSourceName(memberTryonSource) + ",");
@@ -244,12 +247,14 @@ public class MerchantMemberController {
 
         model.addAttribute("store", store);
         model.addAttribute("member", member);
+        model.addAttribute("memberDisplayName", MemberNames.of(member));
+        model.addAttribute("memberNameSource", MemberNames.source(member));
         model.addAttribute("records", records);
         model.addAttribute("orders", orders);
         model.addAttribute("addresses", addresses);
         model.addAttribute("coupons", coupons);
         model.addAttribute("pointsLogs", pointsLogs);
-        model.addAttribute("pageTitle", "会员档案 - " + (member.getName() != null ? member.getName() : "会员" + memberId));
+        model.addAttribute("pageTitle", "会员档案 - " + MemberNames.of(member));
         return "customer-profile";
     }
 

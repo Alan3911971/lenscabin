@@ -12,6 +12,7 @@ import com.lenscabin.common.entity.StoreRefund;
 import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.audit.LoginFailCheckService;
+import com.lenscabin.merchant.util.MemberNames;
 import com.lenscabin.common.repository.GuideProfileRepository;
 import com.lenscabin.common.repository.OrderItemRepository;
 import com.lenscabin.common.repository.OrderRepository;
@@ -329,7 +330,7 @@ public class MerchantAppReadController {
             if (t.getCustomerId() != null) {
                 StoreMember mem = memberRepo.findById(t.getCustomerId()).orElse(null);
                 if (mem != null) {
-                    m.put("customerName", mem.getName());
+                    m.put("customerName", MemberNames.of(mem));   // MEMBER-NAME-002
                     m.put("customerPhone", mem.getPhone());
                 }
             }
@@ -635,7 +636,9 @@ public class MerchantAppReadController {
 
         Map<String, Object> info = new LinkedHashMap<>();
         info.put("id", m.getId());
-        info.put("name", m.getName());           // 可能为 null（库里 4/11 是 NULL 或 wx_ 开头）
+        info.put("name", MemberNames.of(m));      // MEMBER-NAME-002：四级降级后的显示名
+        info.put("rawName", m.getName());         // 商家录入的原始姓名（可能为空）
+        info.put("nameSource", MemberNames.source(m));
         info.put("phone", m.getPhone());
         info.put("memberLevel", m.getMemberLevel());
         info.put("points", m.getPoints());
@@ -985,11 +988,9 @@ public class MerchantAppReadController {
                 o.put("id", m.getId());
                 o.put("userId", m.getUserId());
                 // 空名兜底：给「手机号」或「未命名顾客」，不把 null 抛给前端
-                String disp = m.getName() == null || m.getName().trim().isEmpty()
-                        ? (m.getPhone() == null || m.getPhone().trim().isEmpty()
-                           ? "未命名顾客" : m.getPhone())
-                        : m.getName();
+                String disp = MemberNames.of(m);   // MEMBER-NAME-002：真名 → 昵称 → 尾号 → 未命名顾客
                 o.put("name", disp);
+                o.put("nameSource", MemberNames.source(m));
                 o.put("rawName", m.getName());          // 原始值，前端要区分就自己判断
                 o.put("phone", m.getPhone());
                 o.put("channel", m.getChannel());

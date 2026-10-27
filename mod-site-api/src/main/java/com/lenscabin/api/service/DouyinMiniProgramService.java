@@ -144,10 +144,9 @@ public class DouyinMiniProgramService {
                 member.setStatus("ACTIVE");
                 member.setCreatedAt(LocalDateTime.now());
             }
+            // MEMBER-NAME-002（B 档）：昵称只进独立槽位，不写 name（name 只存商家录入的真名）
+            // 抖音 openid 带 dy_ 前缀、共用 wechatOpenid/wechatNickname 列属既有设计，见 login 上方注释
             if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
-                member.setName(profile.getNickname());
-                // MEMBER-NICK-001：昵称另存独立槽位（与微信端一致；抖音 openid 带 dy_ 前缀
-                // 共用 wechatOpenid/wechatNickname 列属既有设计，见 login 上方注释）
                 member.setWechatNickname(profile.getNickname());
             }
             if (profile.getAvatar() != null && !profile.getAvatar().isBlank()) {
@@ -280,9 +279,8 @@ public class DouyinMiniProgramService {
                 member.setCreatedAt(LocalDateTime.now());
             }
             member.setPhone(phone);
+            // MEMBER-NAME-002：绑手机不再无条件用昵称覆盖 name（会冲掉商家录入的真名）
             if (profile.getNickname() != null && !profile.getNickname().isEmpty()) {
-                member.setName(profile.getNickname());
-                // MEMBER-NICK-001：昵称落独立槽位
                 member.setWechatNickname(profile.getNickname());
             }
             member.setLastVisitAt(LocalDateTime.now());
