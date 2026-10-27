@@ -135,6 +135,38 @@
             <a class="nav-link text-danger" th:href="@{/admin/logout}"><i class="fas fa-sign-out-alt me-2"></i>退出</a>
         </nav>
     </div>
+    <!-- ===== 当前页高亮 =====
+         原先只写在 layout :: scripts 里，但 SaaS 有 61 个模板漏引 scripts，
+         这些页面侧栏点哪项都不会高亮。挪到 sidebar 片段本身，跟侧栏一起走。
+         window.__lcSidebarHighlight 保证幂等，同时引 sidebar 和 scripts 的页面不会重复跑。 -->
+    <script th:inline="none">
+    (function () {
+        function highlight() {
+            if (window.__lcSidebarHighlight) { return; }
+            if (!document.querySelector('.admin-sidebar')) { return; }
+            window.__lcSidebarHighlight = true;
+            // 先剥掉 ;jsessionid=xxx：首次访问无 cookie 时 Tomcat 会做 URL 重写把 sessionId
+            // 塞进 pathname，直接和 href 比永远不匹配，表现为「登录落地首屏侧栏不高亮」。
+            function stripSid(u) { return (u || '').replace(/;jsessionid=[^\/?#]*/gi, ''); }
+            var path = stripSid(location.pathname).replace(/\/+$/, '') || '/';
+            var best = null, bestLen = -1;
+            document.querySelectorAll('.admin-sidebar nav a.nav-link').forEach(function (a) {
+                var href;
+                try { href = stripSid(new URL(a.getAttribute('href'), location.origin).pathname).replace(/\/+$/, ''); } catch (e) { return; }
+                if (!href || href === '/' || href === '/admin') { return; }
+                if (path === href || path.indexOf(href + '/') === 0) {
+                    if (href.length > bestLen) { bestLen = href.length; best = a; }
+                }
+            });
+            if (best) { best.classList.add('active'); }
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', highlight);
+        } else {
+            highlight();
+        }
+    })();
+    </script>
 </div>
 
 <div th:fragment="header(pageTitle)">
@@ -201,22 +233,9 @@
         }
         pollNotify();setInterval(pollNotify,30000);
     })();
-    /* 当前页高亮：按 pathname 最长前缀匹配（此前 SaaS 侧栏无任何 active 逻辑，
-       theme.css 里的 .nav-link.active 样式在生产中从不命中）。取最长匹配，
+    /* 当前页高亮已挪进 layout :: sidebar 片段本身（SaaS 有 61 个模板漏引 scripts，
+       原先这些页面侧栏点哪项都不会高亮）。逻辑不变：按 pathname 最长前缀匹配，
        避免 /admin/store/orders 把 /admin/store/orders/xxx 之外的同前缀页也点亮。 */
-    (function(){
-        var path = (location.pathname || '/').replace(/\/+$/,'') || '/';
-        var best = null, bestLen = -1;
-        document.querySelectorAll('.admin-sidebar nav a.nav-link').forEach(function(a){
-            var href;
-            try { href = new URL(a.getAttribute('href'), location.origin).pathname.replace(/\/+$/,''); } catch(e) { return; }
-            if (!href || href === '/' || href === '/admin') return;
-            if (path === href || path.indexOf(href + '/') === 0) {
-                if (href.length > bestLen) { bestLen = href.length; best = a; }
-            }
-        });
-        if (best) best.classList.add('active');
-    })();
     </script>
 </div>
 </body>

@@ -192,6 +192,96 @@
             <a class="nav-link text-danger" th:href="@{/merchant/logout}"><i class="fas fa-sign-out-alt me-2"></i><span>退出</span></a>
         </nav>
     </div>
+    <!-- ===== 侧栏脚本：折叠 / 分组展开 / 当前项高亮 =====
+         原先只写在 layout :: scripts 里，但全站有 78 个模板漏引 scripts（商家 17 个，
+         含登录后落地页 merchant-board-fullscreen.html），这些页面侧栏点了没反应。
+         挪到 sidebar 片段本身，跟侧栏一起走，一处改完全部页面生效。
+         window.__lcSidebarInit 保证幂等：既引 sidebar 又引 scripts 的老页面不会重复绑定
+         （重复绑定会让折叠按钮连点两次互相抵消）。 -->
+    <script th:inline="none">
+    (function () {
+        function initSidebar() {
+            if (window.__lcSidebarInit) { return; }
+            var sb = document.getElementById("adminSidebar");
+            if (!sb) { return; }
+            window.__lcSidebarInit = true;
+
+            var sbToggle = document.getElementById("sidebarToggle");
+
+            // 分组展开 / 收起
+            document.querySelectorAll(".menu-group .menu-toggle").forEach(function (btn) {
+                if (btn.id === "sidebarToggle") { return; }
+                btn.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    // 折叠轨上点分组图标：先展开侧栏再打开该分组，否则点了没有任何反应
+                    if (sb.classList.contains("collapsed")) {
+                        sb.classList.remove("collapsed");
+                        localStorage.setItem("sidebarCollapsed", "0");
+                        if (sbToggle) {
+                            var ci = sbToggle.querySelector("i");
+                            if (ci) { ci.className = "fas fa-chevron-left"; }
+                        }
+                        this.parentElement.classList.add("open");
+                        return;
+                    }
+                    this.parentElement.classList.toggle("open");
+                });
+            });
+
+            // 侧边栏整体折叠
+            if (sbToggle) {
+                sbToggle.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    sb.classList.toggle("collapsed");
+                    var collapsed = sb.classList.contains("collapsed");
+                    localStorage.setItem("sidebarCollapsed", collapsed ? "1" : "0");
+                    var ti = this.querySelector("i");
+                    if (ti) { ti.className = collapsed ? "fas fa-chevron-right" : "fas fa-chevron-left"; }
+                });
+            }
+
+            // 恢复上次折叠状态
+            if (localStorage.getItem("sidebarCollapsed") === "1") {
+                sb.classList.add("collapsed");
+                if (sbToggle) {
+                    var ri = sbToggle.querySelector("i");
+                    if (ri) { ri.className = "fas fa-chevron-right"; }
+                }
+            }
+
+            // 自动展开当前页面所在分组并高亮当前链接
+            // 用「最长前缀」判定：详情页（/merchant/orders/123）也要高亮「订单管理」；
+            // 只用 p===path 时详情页一个都不亮，只用 indexOf(p)===0 时 /goods 会误吃 /goods2
+            // 先剥掉 ;jsessionid=xxx：首次访问无 cookie 时 Tomcat 会做 URL 重写把 sessionId
+            // 塞进 pathname，直接和 href 比永远不匹配，表现为「登录落地首屏侧栏不高亮」。
+            function stripSid(u) { return (u || "").replace(/;jsessionid=[^\/?#]*/gi, ""); }
+            var path = stripSid(location.pathname);
+            document.querySelectorAll(".menu-group").forEach(function (group) {
+                var matched = false, active = null, best = -1;
+                group.querySelectorAll("a.nav-link").forEach(function (a) {
+                    var href = a.getAttribute("href");
+                    if (!href || href === "#" || href.indexOf("#") === 0) { return; }
+                    try {
+                        var p = stripSid(new URL(href, location.origin).pathname);
+                        if (!p) { return; }
+                        if (path === p || path.indexOf(p.replace(/\/$/, "") + "/") === 0) {
+                            matched = true;
+                            if (p.length > best) { best = p.length; active = a; }   // 最长前缀胜出
+                        }
+                    } catch (err) {}
+                });
+                if (matched) { group.classList.add("open"); }
+                if (active) { active.classList.add("active"); }
+            });
+        }
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", initSidebar);
+        } else {
+            initSidebar();
+        }
+    })();
+    </script>
 </div>
 <!-- ===== Header fragment (强化版) ===== -->
 <div th:fragment="header(pageTitle)">
@@ -249,60 +339,8 @@
                 if (modal) { modal.classList.remove("show"); modal.style.display = "none"; }
             });
         });
-        // 侧边栏一级/二级折叠
-        document.querySelectorAll(".menu-toggle").forEach(function(btn) {
-            if (btn.id === "sidebarToggle") return;
-            btn.addEventListener("click", function(e) {
-                e.stopPropagation();
-                // 折叠轨上点分组图标：先展开侧栏再打开该分组，否则点了没有任何反应
-                if (sb && sb.classList.contains("collapsed")) {
-                    sb.classList.remove("collapsed");
-                    localStorage.setItem("sidebarCollapsed", "0");
-                    if (sbToggle) sbToggle.querySelector("i").className = "fas fa-chevron-left";
-                    this.parentElement.classList.add("open");
-                    return;
-                }
-                this.parentElement.classList.toggle("open");
-            });
-        });
-        // 侧边栏全折叠按钮
-        var sb = document.getElementById("adminSidebar");
-        var sbToggle = document.getElementById("sidebarToggle");
-        if (sbToggle) {
-            sbToggle.addEventListener("click", function(e) {
-                e.stopPropagation();
-                sb.classList.toggle("collapsed");
-                var collapsed = sb.classList.contains("collapsed");
-                localStorage.setItem("sidebarCollapsed", collapsed ? "1" : "0");
-                this.querySelector("i").className = collapsed ? "fas fa-chevron-right" : "fas fa-chevron-left";
-            });
-        }
-        // 恢复折叠状态
-        if (sb && localStorage.getItem("sidebarCollapsed") === "1") {
-            sb.classList.add("collapsed");
-            if (sbToggle) sbToggle.querySelector("i").className = "fas fa-chevron-right";
-        }
-        // 自动展开当前页面所在分组并高亮当前链接
-        // 用「最长前缀」判定：详情页（/merchant/orders/123）也要高亮「订单管理」；
-        // 只用 p===path 时详情页会一个都不亮，只用 indexOf(p)===0 时 /goods 会误吃 /goods2
-        var path = location.pathname;
-        document.querySelectorAll(".menu-group").forEach(function(group) {
-            var matched = false, active = null, best = -1;
-            group.querySelectorAll("a.nav-link").forEach(function(a) {
-                var href = a.getAttribute("href");
-                if (!href || href === "#" || href.indexOf("#") === 0) { return; }
-                try {
-                    var p = new URL(href, location.origin).pathname;
-                    if (!p) { return; }
-                    if (path === p || path.indexOf(p.replace(/\/$/, "") + "/") === 0) {
-                        matched = true;
-                        if (p.length > best) { best = p.length; active = a; }   // 最长前缀胜出
-                    }
-                } catch (e) {}
-            });
-            if (matched) { group.classList.add("open"); }
-            if (active) { active.classList.add("active"); }
-        });
+        // 侧边栏折叠 / 分组展开 / 当前项高亮已挪进 layout :: sidebar 片段本身
+        // （原先只在这里，而 78 个模板漏引 scripts，导致这些页侧栏交互全废）。
         // 全局快捷键: / 聚焦搜索, Esc 关闭 modal/drawer
         document.addEventListener("keydown", function(e) {
             if (e.key === "/" && document.activeElement && document.activeElement.tagName !== "INPUT" && document.activeElement.tagName !== "TEXTAREA") {

@@ -152,8 +152,31 @@ def main():
         # ---------------- 商家后台 ----------------
         url = login_merchant(page)
         result["merchant"]["landing"] = url
-        # 落地页 board/fullscreen 未 include layout :: scripts，侧栏交互 JS 不存在（既有缺陷）；
-        # 这里切到引了 scripts 的 brands 页验证真实交互
+        page.wait_for_timeout(800)
+        # ---- 修复验证：落地页 board/fullscreen 现在应已随 sidebar 片段带上脚本 ----
+        result["merchant"]["landingProbe"] = page.evaluate("""() => ({
+            hasSidebar: !!document.getElementById('adminSidebar'),
+            hasToggle: !!document.getElementById('sidebarToggle'),
+            inited: !!window.__lcSidebarInit,
+            hasGroupJS: (() => {
+                const g = document.querySelector('.menu-group .menu-toggle');
+                if (!g) return 'no-group';
+                // 监听器无痕迹可查，改点一下看有没有反应
+                return 'present';
+            })()
+        })""")
+        if page.evaluate("() => !!document.getElementById('sidebarToggle')"):
+            page.locator("#sidebarToggle").click()
+            page.wait_for_timeout(800)
+            result["merchant"]["landingCollapsed"] = page.evaluate("""() => {
+                const sb = document.getElementById('adminSidebar');
+                return {cls: sb.className, width: getComputedStyle(sb).width,
+                        visibleSubs: [...document.querySelectorAll('.menu-sub')]
+                            .filter(x => getComputedStyle(x).display !== 'none').length};
+            }""")
+            page.locator("#sidebarToggle").click()   # 复原
+            page.wait_for_timeout(600)
+        # 视觉基准仍用 brands 页（避免数据大屏布局干扰截图取景）
         page.goto(M + "/merchant/brands", wait_until="networkidle")
         result["merchant"]["page"] = page.url
         page.wait_for_timeout(600)
@@ -243,7 +266,16 @@ def main():
                  if m.type == "error" else None)
         url2 = login_admin(page2)
         result["admin"]["landing"] = url2
-        page2.wait_for_timeout(600)
+        page2.wait_for_timeout(700)
+        # ---- 修复验证：SaaS 侧栏高亮是否已随 sidebar 片段执行 ----
+        result["admin"]["highlightProbe"] = page2.evaluate("""() => {
+            const act = document.querySelector('.admin-sidebar nav a.nav-link.active');
+            return {inited: !!window.__lcSidebarHighlight,
+                    hasActive: !!act,
+                    activeText: act ? (act.textContent||'').trim().slice(0,14) : null,
+                    activeHref: act ? act.getAttribute('href') : null,
+                    path: location.pathname};
+        }""")
         page2.evaluate("document.documentElement.setAttribute('data-theme','light')")
         page2.wait_for_timeout(350)
         result["admin"]["light"] = page2.evaluate(MEASURE)
