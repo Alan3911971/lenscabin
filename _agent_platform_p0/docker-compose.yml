@@ -131,27 +131,52 @@ services:
       start_period: 10s
 
   sync:
-    # 用量包上行（P0 未实现，见 README 缺口表）。这里先把接口与挂载定死，
-    # 避免实现时又改编排导致现场重装。
-    image: agentp/sync:0.1.0
+    # 用量包上行（数据面 → 控制面）。代码与 gw 同一份镜像，靠 command 区分子命令。
+    #
+    # ★ 三个曾经骗过人的点（都真实踩过，别按直觉改回去）：
+    #   1. **不能用 AP_MODE / AP_CONTROL_URL 环境变量控制行为**：config.py 刻意只读
+    #      platform.yaml（单一真源铁律），env 设了也不生效 —— 属于"配了没人读"的
+    #      死配置，比没有更危险（同 on_over_estimate 的教训）。模式只改 config。
+    #   2. **必须挂 ./config 且给 AP_CONFIG**：否则容器里没有 /etc/agentp/platform.yaml，
+    #      bootstrap 直接抛错退出。配置没有默认值可猜，这不是"可选挂载"。
+    #   3. **包签名私钥与票公钥方向相反**（两把钥匙，绝不能共用）：
+    #        票  = 控制面私钥签 → 数据面用 config/pubkeys/*.pem 验
+    #        包  = 数据面私钥签 → 控制面用 /opt/lenscabin/agentp/pubkeys/*.pem 验
+    #      若让 sync 拿票那把私钥来签包，持有者就能自签配额票 —— 等于自己印钱。
+    image: agentp/gateway:0.1.0
     pull_policy: never
     restart: unless-stopped
     depends_on:
       pg: { condition: service_healthy }
+    # 常驻轮询：import 先 export 出包（可由宿主 cron 或 gw 定时触发），再按序投递。
+    command: ["sync", "--forever", "--interval", "60"]
     environment:
-      AP_MODE: ${AP_SYNC_MODE:-export}   # export=只导出包，online=主动上行
-      AP_CONTROL_URL: ${AP_CONTROL_URL:-}
+      AP_CONFIG: /etc/agentp/platform.yaml
       AP_PG_PASSWORD_FILE: /run/secrets/pg_pass
       AP_PG_HOST: pg
       AP_PG_PORT: "5432"
       AP_PG_USER: agentp
       AP_PG_DB: agentp
-      AP_PACKET_INTERVAL_S: "300"
       TZ: Asia/Shanghai
     volumes:
+      - ./config:/etc/agentp:ro
       - ./outbox:/var/lib/agentp/outbox
       - ./secrets/pg_pass:/run/secrets/pg_pass:ro
+      # 包签名私钥：只读、只挂到 sync（gw/rt/console 都拿不到）。
+      # sync.mode=export 时用不到它；配了 signing_key 但文件缺失 → 直接启动失败，
+      # 比"以为签了其实没签"安全。
+      - ./secrets/pkt-2026a.key.pem:/run/secrets/pkt-2026a.key.pem:ro
     networks: [data]
+    # ★ 默认只挂 data（internal，无外网）。真正上行必须叠加
+    #   docker-compose.egress.yml —— 那是"客户明确同意出网"的物理开关，
+    #   不写进默认编排，避免"只是重启一下"就把数据面接到了公网。
+    healthcheck:
+      # 只验证"进程活着且能读到 PG"；投递卡住要看 outbox 积压，不是健康检查能表达的
+      test: ["CMD", "python", "-m", "agentp", "outbox"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
 networks:
   data:

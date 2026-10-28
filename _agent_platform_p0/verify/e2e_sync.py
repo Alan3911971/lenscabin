@@ -40,7 +40,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey 
 from agentp.config import Config  # noqa: E402
 from agentp.errors import ApiError  # noqa: E402
 from agentp.gate import GateService, TicketManager  # noqa: E402
-from agentp.packet import PacketSigner, payload_sha256  # noqa: E402
+from agentp.packet import PacketSigner, packet_to_wire, payload_sha256  # noqa: E402
 from agentp.store import Store  # noqa: E402
 from agentp.syncer import Syncer  # noqa: E402
 from agentp.ticket import ClockGuard, PublicKeyRing, issue_ticket  # noqa: E402
@@ -474,6 +474,55 @@ def main() -> int:
             check("T10.7 失败调用不增加控制面的 token 累计",
                   stub.totals(TENANT)["model_tokens"] == cp_tot["model_tokens"],
                   f"{stub.totals(TENANT)}")
+
+        # ---------------- T11 投递时签名（补签历史包 / kid 透传）
+        # 这三条对应两个真实会踩的坑：①导出时没配 signing_key 的包以 signature=NULL
+        # 落库，若只在导出时签，这批包永远 401 且 attempts 涨满后队头永久卡死；
+        # ②wire 里 kid 恒为 None，一旦控制面加第二把公钥（轮换/多实例），
+        # 所有在飞的包立刻变 KID_REQUIRED 被拒 —— 等于"加钥匙"变成全量断服。
+        print("\n── T11 投递时签名与 kid 透传")
+        wire_kid = packet_to_wire({"tenant_code": TENANT, "packet_no": 1,
+                                   "from_seq": 1, "to_seq": 1}, "sig", "pkt-2026a")
+        check("T11.1 wire 带 kid（多公钥共存的前提）", wire_kid.get("kid") == "pkt-2026a",
+              f"kid={wire_kid.get('kid')!r}")
+        check("T11.2 不传 kid 时保持兼容（None 走单公钥路径）",
+              packet_to_wire({"tenant_code": TENANT, "packet_no": 1,
+                              "from_seq": 1, "to_seq": 1}, "sig").get("kid") is None)
+
+        # 让队头确定：先把遗留的待投包标成已 ACK，避免"测的是别的包"
+        env.exec("UPDATE dp_usage_outbox SET status='ACKED' WHERE status <> 'ACKED'")
+        # T10 把 mock 失败率调成 100% 了，这里要先复原（配置改了不 rebuild 就是假阳性）
+        env.raw["providers"][0]["mock_fail_rate"] = 0.0
+        env.rebuild()
+        one_call(env, 99)
+        pk_unsigned = env.store().build_usage_packet(TENANT, signer=None)
+        row_u = outbox_row(env, pk_unsigned["packet_no"]) if pk_unsigned else {}
+        check("T11.3 不传 signer 导出的包确实没有签名（可复现的隐患）",
+              row_u.get("signature") is None, f"signature={row_u.get('signature')!r}")
+
+        no_key = Syncer(env.store(), TENANT, cp.url, timeout=5.0)  # 无 signer
+        out_nokey = no_key.sync_once()
+        attempts_after = env.query(
+            f"SELECT attempts FROM dp_usage_outbox WHERE packet_no={env.store().q}",
+            (pk_unsigned["packet_no"],))[0][0] if pk_unsigned else None
+        check("T11.4 无密钥时本地拒绝投递（不发出去白挨 401）",
+              out_nokey.failed and "签名" in out_nokey.failed[0][1],
+              f"{out_nokey.as_dict()}")
+        check("T11.5 拒绝投递不累加 attempts（否则涨满后队头永久卡死）",
+              attempts_after == 0, f"attempts={attempts_after}")
+
+        with_key = Syncer(env.store(), TENANT, cp.url, timeout=5.0, signer=env.signer)
+        out_signed = with_key.sync_once()
+        check("T11.6 带 signer 时投递时补签成功（历史未签名包能救回来）",
+              out_signed.applied == [pk_unsigned["packet_no"]], f"{out_signed.as_dict()}")
+        row_fixed = outbox_row(env, pk_unsigned["packet_no"])
+        expected_sig = env.signer.sign(row_fixed["payload"])
+        check("T11.7 库里的签名被回填成实际发出的那一份（审计口径一致）",
+              row_fixed.get("signature") == expected_sig,
+              f"回填={str(row_fixed.get('signature'))[:16]}… 期望={expected_sig[:16]}…")
+        check("T11.8 补签不改包体（摘要不变，控制面不会当成改包）",
+              payload_sha256(row_fixed["payload"]) == payload_sha256(
+                  pk_unsigned["payload"]))
 
     finally:
         try:

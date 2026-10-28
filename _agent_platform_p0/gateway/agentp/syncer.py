@@ -60,7 +60,7 @@ class SyncOutcome:
 class Syncer:
     def __init__(self, store, tenant: str, control_url: str, *,
                  timeout: float = 10.0, max_attempts: int = 8,
-                 backoff_base: float = 1.5, sleep=time.sleep):
+                 backoff_base: float = 1.5, sleep=time.sleep, signer=None):
         self.store = store
         self.tenant = tenant
         self.control_url = control_url.rstrip("/")
@@ -68,11 +68,30 @@ class Syncer:
         self.max_attempts = max_attempts
         self.backoff_base = backoff_base
         self._sleep = sleep
+        # ★ 签名在**投递时**做，而不是只在导出时做。
+        #   理由（都是真实会踩的路径，不是洁癖）：
+        #   1. 导出时没配 signing_key 的包会以 signature=NULL 落库。若只在导出时签，
+        #      这批包永远补不上签名 → 一律 401 → attempts 涨到上限后**队头永久卡死**
+        #      （同步是严格升序，一个卡住后面全停），只能手工进库救。
+        #   2. 密钥轮换时，历史包只能用新钥重签才发得出去；导出时签死的包没救。
+        #   签名对象是 canonical payload，Ed25519 是确定性签名，重签不会改变语义。
+        self.signer = signer
+
+    def _signature_for(self, pkt: dict) -> str | None:
+        """取本次投递要用的签名：有密钥就现签（并能补签历史包），否则复用库里那份。"""
+        if self.signer is not None:
+            return self.signer.sign(pkt["payload"])
+        return pkt.get("signature")
 
     # ---------------------------------------------------------- 单次投递
-    def push_packet(self, pkt: dict) -> tuple[int, dict]:
+    def push_packet(self, pkt: dict, signature: str | None = None) -> tuple[int, dict]:
         """POST 一个包，返回 (http_code, body)。网络异常原文上抛。"""
-        body = json.dumps(packet_to_wire(pkt["payload"], pkt["signature"]),
+        if signature is None:
+            signature = pkt.get("signature")
+        # kid 由签名密钥决定（文件名推导），控制面据此选公钥；没有密钥时只能留空，
+        # 走控制面的"单公钥兼容"路径（多公钥环境下会被拒，故正常部署都带 kid）。
+        kid = getattr(self.signer, "kid", None) if self.signer is not None else None
+        body = json.dumps(packet_to_wire(pkt["payload"], signature, kid),
                           ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(
             f"{self.control_url}/api/v1/usage/packets",
@@ -104,9 +123,22 @@ class Syncer:
                 outcome.failed.append((no, f"已达最大重试次数 {self.max_attempts}，需人工介入"))
                 break
 
+            sig = self._signature_for(pkt)
+            if not sig:
+                # ★ 本地就拦住，绝不发出去：控制面强制验签，发出去必然 401，
+                #   而 401 会累加 attempts → 涨满后队头永久卡死。
+                #   这不是「可重试」错误，配置修好后重跑即可，所以不碰 attempts。
+                outcome.failed.append(
+                    (no, "本地无签名密钥（sync.signing_key 未配）：拒绝投递，否则必然 401"))
+                break
+            if sig != pkt.get("signature"):
+                # 现签的签名落到库里：审计口径要与实际发出的一致，
+                # 否则事后对账会看到「库里签名 ≠ 控制面收到的签名」而误判被改包。
+                self.store.set_packet_signature(pkt["id"], sig)
+
             self.store.mark_packet_sent(pkt["id"])
             try:
-                code, body = self.push_packet(pkt)
+                code, body = self.push_packet(pkt, sig)
             except Exception as e:  # noqa: BLE001 —— 网络类错误统一降级
                 self.store.fail_packet(pkt["id"], f"网络不可达: {type(e).__name__}: {e}")
                 outcome.failed.append((no, f"网络不可达: {type(e).__name__}: {e}"))

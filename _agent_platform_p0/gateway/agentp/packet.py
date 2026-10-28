@@ -153,8 +153,15 @@ def load_verifier(directory: str) -> dict:
     return out
 
 
-def packet_to_wire(payload: dict, signature: str) -> dict:
-    """上线的完整报体：控制面存的就是这两个字段 + 自己算出的 sha256。"""
+def packet_to_wire(payload: dict, signature: str, kid: str | None = None) -> dict:
+    """上线的完整报体：控制面存的就是这两个字段 + 自己算出的 sha256。
+
+    ★ kid 必须带（旧版恒为 None 是安全隐患）：
+      控制面对 kid=None 的包走"单公钥兼容"路径，**一旦目录里出现第二把公钥**
+      （轮换、多实例共用控制面），所有 kid=None 的包立刻变成 KID_REQUIRED 而被拒。
+      也就是说，恒发 None 等于把"加第二把钥匙"变成一次全量断服操作。
+      带上 kid 后，新增密钥只是"多信任一把"，不影响在飞的包。
+    """
     return {
         "tenant_code": payload["tenant_code"],
         "packet_no": payload["packet_no"],
@@ -163,7 +170,7 @@ def packet_to_wire(payload: dict, signature: str) -> dict:
         "payload": payload,
         "payload_sha256": payload_sha256(payload),
         "signature": signature,
-        "kid": None,
+        "kid": kid,
     }
 
 

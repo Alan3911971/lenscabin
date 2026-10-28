@@ -157,7 +157,7 @@ def cmd_status(args) -> int:
     return 0
 
 
-def _load_signer(config):
+def _load_signer(config, label: str = "export"):
     """加载数据面签名密钥。
 
     没配就不签名并 WARN —— **但不允许从环境变量兜底**：
@@ -168,11 +168,19 @@ def _load_signer(config):
 
     pem_path = config.sync.signing_key
     if not pem_path:
-        print("[export] WARN sync.signing_key 未配置，本包不签名；"
+        print(f"[{label}] WARN sync.signing_key 未配置，本包不签名；"
               "控制面若强制验签会拒收。", file=sys.stderr)
         return None
+    # ★ kid 从文件名推导，不用 tenant：
+    #   控制面按 kid 选公钥（kid = 公钥文件名去扩展名）。若把 tenant 当 kid，
+    #   线上永远对不上 → 全程靠"单公钥兼容"勉强能过，一旦加第二把钥匙就全挂。
+    #   `pkt-2026a.key.pem` → `pkt-2026a`。
+    stem = os.path.basename(pem_path)
+    for suffix in (".pem", ".key"):
+        if stem.endswith(suffix):
+            stem = stem[: -len(suffix)]
     with open(pem_path, "rb") as f:
-        return PacketSigner.from_pem(f.read(), str(config.tenant))
+        return PacketSigner.from_pem(f.read(), stem)
 
 
 def cmd_export(args) -> int:
@@ -210,10 +218,30 @@ def cmd_sync(args) -> int:
         print(f"[sync] 跳过：sync.mode={config.sync.mode}，本机只导出不出网。"
               f"包已留在出箱表，客户侧确认允许出网后把 mode 改成 online。")
         return 0
+
+    # ★ 明文只允许打本机（联调用）。用量包虽已签名（改不了内容），
+    #   但走明文等于把"哪个租户、发了多少量、什么节奏"摊给链路上任何人。
+    from urllib.parse import urlparse
+
+    host = (urlparse(url).hostname or "").lower()
+    if urlparse(url).scheme != "https" and host not in ("127.0.0.1", "localhost", "::1"):
+        print(f"[sync] FAIL control_url={url} 不是 https（仅回环允许明文）。"
+              f"签了名的包走明文仍会泄露租户/用量元数据。", file=sys.stderr)
+        return 2
+
+    # ★ 强制要求签名密钥：控制面一律验签，未签名包必然 401；
+    #   而 401 会累加 attempts，涨满上限后队头卡死（升序投递，后面全停）。
+    #   所以宁可在这里拒绝启动，也不要把一批注定 401 的包发出去。
+    signer = _load_signer(config, label="sync")
+    if signer is None:
+        print("[sync] FAIL sync.mode=online 但 sync.signing_key 未配置：拒绝启动。"
+              "控制面强制验签，无签名包一律 401 并累加 attempts。", file=sys.stderr)
+        return 2
+
     from .syncer import Syncer
 
     timeout = args.timeout if args.timeout is not None else config.sync.request_timeout_s
-    sy = Syncer(store, config.tenant, url, timeout=timeout)
+    sy = Syncer(store, config.tenant, url, timeout=timeout, signer=signer)
     if args.forever:
         def _on(rounds, out):
             print(f"[sync] round={rounds} {json.dumps(out.as_dict(), ensure_ascii=False)}",

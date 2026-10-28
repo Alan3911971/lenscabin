@@ -720,6 +720,17 @@ class Store:
                         "signature": r[3], "attempts": int(r[4] or 0)})
         return out
 
+    def set_packet_signature(self, pid: int, signature: str) -> None:
+        """把本次实际发出的签名回写。用于「导出时没配密钥、投递时补签」的路径：
+        库里存的签名必须等于真正发出去的那一份，否则排障时会误判成被改包。"""
+        q = self.q
+        conn = self._conn()
+        conn.execute(
+            f"UPDATE dp_usage_outbox SET signature = {q} WHERE id = {q}",
+            (signature, pid),
+        )
+        conn.commit()
+
     def mark_packet_sent(self, pid: int) -> None:
         """发出去但还没回执。区分 SENT 是为了排障：卡在 SENT = 请求发出但收包方没处理完
         （或网络单向丢包），卡在 PENDING = 压根没发出去。"""

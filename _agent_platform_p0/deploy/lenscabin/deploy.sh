@@ -4,7 +4,9 @@
 #   bash /opt/agentp/deploy/lenscabin/deploy.sh
 #
 # 起的容器：pg / gw / console / rt（四个都有真实镜像）。
-# sync 的镜像还没有代码，写进编排只是把接口与挂载定死，不放进默认清单。
+# sync 的**代码已就绪**（syncer.py + `agentp sync`），镜像与 gw 同一份，
+# 但不放进默认清单：它要出网，启动时机属于「客户明确同意上行」的动作，
+# 由 sync_cutover.sh 单独启（见 docs/agent-platform/05-sync上线切换手册.md）。
 set -euo pipefail
 
 ROOT="${AP_ROOT:-/opt/agentp}"
@@ -53,6 +55,21 @@ if [ "$PERM" != "640" ] || [ "$OWN" != "0:10001" ]; then
 fi
 stat -c 'pg_pass = uid:gid=%u:%g mode=%a' secrets/pg_pass
 
+# ★ 包签名私钥（数据面签、控制面验）。同样要 640 root:10001，否则 sync 容器
+#   （UID 10001）读不到 → 启动即失败。这跟"票公钥"是两把不同方向的钥匙，
+#   放在 config/pubkeys/（公钥，644 即可）与 secrets/（私钥，640）两处，别混。
+if [ -f secrets/pkt-2026a.key.pem ]; then
+  chown 0:10001 secrets/pkt-2026a.key.pem
+  chmod 640 secrets/pkt-2026a.key.pem
+  stat -c 'packet key = uid:gid=%u:%g mode=%a  %n' secrets/pkt-2026a.key.pem
+  # 指纹自证：控制面 pubkeys 目录里应有同一把钥匙的公钥（kid 由文件名决定）
+  echo -n "packet key 对应公钥指纹(SPKI sha256) = "
+  openssl pkey -in secrets/pkt-2026a.key.pem -pubout -outform DER 2>/dev/null | sha256sum | awk '{print $1}'
+else
+  warn "没有 secrets/pkt-2026a.key.pem：sync 只能以 export 模式跑（不签不传）。
+     要做上行先执行 tools/gen_packet_key.py 生成，再把公钥交到控制面。"
+fi
+
 # 上游模型凭据同理：gw 以 gid 10001 读 /run/secrets/providers/*.token。
 # 这里逐份检查而不是只看目录 —— 目录对了、里面文件还是 root:root 600 的话，
 # 表现为调用时才 401/读凭据失败，比起不来难查得多。
@@ -87,10 +104,18 @@ fi
 grep -q '^tenant: lenscabin$' config/platform.yaml \
   || die "config/platform.yaml 的 tenant 不是 lenscabin（票里的 tenant 必须完全一致）"
 
-# 私钥绝不能出现在数据面
-if find . -name '*.key.pem' | grep -q .; then
-  find . -name '*.key.pem'
-  die "数据面目录里出现控制面私钥，拒绝部署（私钥只属于控制面）"
+# ★ 私钥检查（2026-10-28 改成分方向白名单，原先一刀切已经挡不住真需求）：
+#   数据面**允许且必须**有一把私钥 = 包签名私钥（secrets/pkt-*.key.pem），
+#   因为用量包是"数据面签、控制面验"。真正绝不能出现的是**票签名私钥**
+#   （控制面用它签配额票，落到数据面等于让对方自印额度）。
+#   所以按文件名区分方向，而不是看见 .key.pem 就拒 —— 一刀切的结果是
+#   有人为了跑起来把包私钥改名藏起来，防线还在但再也拦不住票私钥。
+BAD_KEYS=$(find . -name '*.key.pem' ! -path './secrets/pkt-*' | sort)
+if [ -n "$BAD_KEYS" ]; then
+  echo "$BAD_KEYS"
+  die "数据面目录里出现非包签名用途的私钥（见上），拒绝部署。
+     允许的唯一私钥：secrets/pkt-*.key.pem（包签名，数据面→控制面方向）。
+     票签名私钥属于控制面，落到数据面等于让对方能自签配额。"
 fi
 
 log "1. 构建网关镜像（WITH_PG=1：镜像自带 psycopg 与连接池）"
