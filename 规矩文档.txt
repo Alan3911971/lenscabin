@@ -1843,3 +1843,24 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
    - **改顺序 = 改 API**：必须同步 ① `docs/agent-platform/` 收包语义文档 ② 数据面对
      409/401/429 的重试与告警映射 ③ e2e 用例顺序，缺一不可；这条链上任何 5xx 都是缺陷
      （数据面把 5xx 当可重试错误会无限重投，同规矩 198）。
+
+205. **常驻进程的只读轮询也必须收尾事务；"幂等 DDL"要先查再改，ALTER 必须带 lock_timeout（2026-10-28 立，见坑 2026-10-28-30 / 坑 #83）**：
+   切 online 后 sync 全表锁瘫 15 分钟，根因是两个"看起来都没错"的写法叠加：
+   - `autocommit=False` 的连接上跑 SELECT 不 commit → 连接停在 **idle in transaction**，
+     持着表级 ACCESS SHARE 锁。常驻线程每 60s 轮询一次，第一次之后这把锁就永远在那；
+   - `ADD COLUMN IF NOT EXISTS` 幂等的是**结果**不是**锁**：PG 即使发现列已存在，
+     也要先拿 ACCESS EXCLUSIVE 锁（排队在前、发现 no-op 在后）——
+     长事务 + 排队 ALTER，healthcheck 每 60s 再补一个，队列只涨不消，整表瘫痪。
+   - 修复定式：① 只读方法（哪怕只是 SELECT）尾部 `commit()`；
+     ② 迁移类 ALTER 先查 `information_schema.columns`，缺哪列才改哪列；
+     ③ ALTER 前 `SET LOCAL lock_timeout = '3s'`，拿不到锁就报错退出，不许无限等；
+   - 判据：常驻进程上线后必查 `pg_stat_activity` 里 `idle in transaction` 与
+     `wait_event_type='Lock'` 必须为 0，有任何一个都按缺陷处理。
+
+206. **"base 拼到哪、version 何时加"这类拼接/递增语义是契约：必须单一来源，且切换脚本改内容必须同步升 version（2026-10-28 立，见坑 2026-10-28-29/31 / 坑 #82/#84）**：
+   - URL 拼接：`control_url` 到 `/api` 为止（API 根），路径段 `/v1/usage/packets` 由**一个函数**拼，
+     禁止 syncer、预检脚本、参考收包器各写各的 f-string —— 本轮三处三种语义，本地全绿真机 404；
+   - 配置全文指纹登记（dp_config）的防线要求：**任何内容变更必须伴随 version+1**。
+     切换脚本用 sed 改了配置却不升 version，防线会把自己人拦死（同 version 两份内容 = 事故形态）；
+     `sync_cutover.sh` 的 `bump_version()` 就是为此补的，on/off 都要升；
+   - 判据：新增"X + 固定后缀"式拼接时，先问"base 的语义在哪份文档写死了？谁还按旧语义在拼？"

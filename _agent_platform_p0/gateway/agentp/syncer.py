@@ -94,7 +94,7 @@ class Syncer:
         body = json.dumps(packet_to_wire(pkt["payload"], signature, kid),
                           ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(
-            f"{self.control_url}/api/v1/usage/packets",
+            f"{self.control_url}/v1/usage/packets",
             data=body,
             headers={"Content-Type": "application/json",
                      "X-Tenant": self.tenant,

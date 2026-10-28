@@ -628,7 +628,19 @@ class Store:
         }
         if self.is_pg:
             conn = self._conn()
+            # ★ 先查再补，不要无条件 ALTER：PG 的 ADD COLUMN IF NOT EXISTS 即使
+            #   全部命中也是 no-op，但**拿锁在前** —— 任何 idle in transaction 的
+            #   长事务（哪怕只是一条没提交的 SELECT）都会让 ALTER 排进锁队列，
+            #   进而挡住后续对该表的全部查询（2026-10-28 生产踩过 15 分钟全表瘫痪）。
+            have = {
+                r[0] for r in conn.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'dp_usage_outbox'").fetchall()
+            }
             for col, decl in want.items():
+                if col in have:
+                    continue
+                conn.execute("SET LOCAL lock_timeout = '3s'")
                 conn.execute(f"ALTER TABLE dp_usage_outbox ADD COLUMN IF NOT EXISTS {col} {decl}")
             conn.commit()
             return
@@ -718,6 +730,9 @@ class Store:
             payload = r[2] if isinstance(r[2], dict) else json.loads(r[2])
             out.append({"id": int(r[0]), "packet_no": int(r[1]), "payload": payload,
                         "signature": r[3], "attempts": int(r[4] or 0)})
+        # ★ SELECT 也必须收尾：autocommit=False 下不 commit，连接就停在
+        #   idle in transaction，持着表锁把后续 ALTER/查询全堵死（2026-10-28 真机踩过）
+        self._conn().commit()
         return out
 
     def set_packet_signature(self, pid: int, signature: str) -> None:
@@ -782,6 +797,8 @@ class Store:
         ).fetchone()
         stats["_cursor"] = {"last_seq": int(seq[0]) if seq else 0,
                             "last_packet_no": int(seq[1]) if seq else 0}
+        # 只读路径同样要 commit 收尾（同 pending_packets 的教训）
+        self._conn().commit()
         return stats
 
 

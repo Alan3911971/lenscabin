@@ -36,12 +36,19 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "gateway"))
+# 容器内跑（python /w/xxx.py）时 sys.path[0] 是脚本目录 /w，cwd（/app/gateway）不进
+# sys.path —— 不补就 ModuleNotFoundError: agentp（2026-10-28 真机踩过）
+for _cand in (os.getcwd(), "/app/gateway"):
+    if _cand and os.path.isdir(os.path.join(_cand, "agentp")):
+        sys.path.insert(0, _cand)
+        break
 
 from agentp.packet import PacketSigner, build_payload, packet_to_wire  # noqa: E402
 from agentp.ticket import b64u_encode, canonical_json  # noqa: E402
@@ -105,7 +112,10 @@ def _msg(body: dict) -> str:
         v = body.get(k)
         if v:
             return str(v)
-    return "def kid_from_path(path: str) -> str:
+    return "(no detail)"
+
+
+def kid_from_path(path: str) -> str:
     """与控制面一致：kid = 公钥文件名去扩展名；私钥文件名再剥一层 .key。"""
     stem = os.path.basename(path)
     for suffix in (".pem", ".key"):
@@ -202,22 +212,23 @@ def main(argv: list[str] | None = None) -> int:
             "查：① 客户/本机出网白名单是否含该域名 ② DNS ③ nginx location /agentp/ 是否已配")
         return 1
 
-    msg = str(body.get("message") or body.get("error") or "")
+    msg = _msg(body)  # message/error/reason/code 四处都看（控制面用 reason 字段）
+    blob = f"{body.get('code', '')} {msg}"  # 机器码在 code、人话在 reason，拼一起判
     if code == 401:
-        if "UNKNOWN_KID" in msg:
+        if "UNKNOWN_KID" in blob:
             rec("P1 公钥已部署（kid 可识别）", False,
                 f"控制面不认识 kid={kid}：把公钥放到 "
                 f"/opt/lenscabin/agentp/pubkeys/{kid}.pem 并重启 admin（验签器在构造期加载目录）")
-        elif "KID_REQUIRED" in msg:
+        elif "KID_REQUIRED" in blob:
             rec("P1 kid 透传正确", False,
                 "控制面已有多把公钥但包里没带 kid —— 数据面代码过旧（需更新到带 kid 的版本）")
-        elif "NO_TRUSTED_KEYS" in msg:
+        elif "NO_TRUSTED_KEYS" in blob:
             rec("P1 公钥目录可用", False,
                 "控制面可信公钥为 0：检查 agentp.pubkeys.dir 与目录内容（fail closed 生效中）")
         else:
             rec("P1 路由/TLS/租户/摘要口径全通，且验签在生效", True,
                 f"401 {msg or '(无 message)'} —— 垃圾签名被拒，符合预期")
-    elif code == 409 and "PACKET_SHA_MISMATCH" in msg:
+    elif code == 409 and "PACKET_SHA_MISMATCH" in blob:
         rec("P1 跨语言 canonical 一致", False,
             "两边 sha256(canonical) 不一致：Java PacketCanonicalJson 与 Python canonical_json "
             "出现分歧。这是最贵的错（真包会被当改包拒收），先用 "
@@ -247,20 +258,19 @@ def main(argv: list[str] | None = None) -> int:
         rec("P2 控制面可达", False, f"连不上：{e}")
         return _summary(results)
 
-    msg = str(body.get("message") or body.get("error") or "")
-    if code == 409 and "SEQ_GAP" in msg:
+    msg = _msg(body)  # message/error/reason/code 四处都看（控制面用 reason 字段）
+    blob = f"{body.get('code', '')} {msg}"
+    if code == 409 and "SEQ_GAP" in blob:
         rec("P2 私钥被控制面接受（签名通过验签）", True,
             f"409 SEQ_GAP：{msg} —— 断号检查在验签之后，所以这条报错本身就是"
             "「签名已通过」的证据")
         # 从 "断号：expected=N, got=M" 里抠 expected
         expected = None
-        for part in msg.replace("，", ",").split(","):
-            part = part.strip()
-            if part.startswith("expected="):
-                try:
-                    expected = int(part.split("=", 1)[1])
-                except ValueError:
-                    expected = None
+        # 别用 split+startswith：reason 前面常黏着中文冒号（"断号：expected=1"），
+        # startswith 会失配 —— 直接正则抠数字（2026-10-28 真机踩过）
+        m = re.search(r"expected=(\d+)", msg)
+        if m:
+            expected = int(m.group(1))
         if expected is None:
             rec("P3 远端号段可解析", False, f"报错里没找到 expected=N：{msg!r}")
         else:

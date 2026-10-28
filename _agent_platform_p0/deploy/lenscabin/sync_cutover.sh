@@ -22,6 +22,15 @@ CONTROL_URL="${AP_CONTROL_URL:-https://lenscabin.com/agentp/api}"
 TENANT="${AP_TENANT:-lenscabin}"
 KEY_IN_CONTAINER="/run/secrets/pkt-2026a.key.pem"
 
+bump_version() {
+  # version 单调递增是 bootstrap 防线的前提（同 version 必须同内容）。
+  local f="$1"
+  local cur; cur=$(grep -m1 -E '^version: [0-9]+' "$f" | awk '{print $2}')
+  [ -n "$cur" ] || die "config 里找不到 version 行"
+  sed -i "s/^version: [0-9]*\$/version: $((cur + 1))/" "$f"
+  echo "config version: $cur → $((cur + 1))"
+}
+
 log()  { printf '\n\033[1m== %s ==\033[0m\n' "$*"; }
 warn() { printf '\033[33m[WARN]\033[0m %s\n' "$*"; }
 die()  { printf '\033[31m[FAIL]\033[0m %s\n' "$*" >&2; exit 1; }
@@ -86,6 +95,10 @@ cmd_on() {
     die "config 里 '^  mode: export\$' 出现 $cnt 次（期望 1）。不敢 sed，请手工确认后改。"
   fi
   sed -i 's/^  mode: export$/  mode: online/' "$CONFIG"
+  # ★ 翻 mode = 配置内容变更，必须同步升 version：bootstrap 会把 config 全文指纹
+  #   登记进 dp_config，"同 version 两份内容"会被防线当事故拒收（2026-10-28 踩过：
+  #   预检容器登记了 export 版指纹，sed 翻 online 后 sync 起不来，只能人工升 version）。
+  bump_version "$CONFIG"
   grep -n -A2 '^sync:' "$CONFIG" | head -5
 
   log "4. 起 sync（含 egress 叠加层 —— 这一步才真正允许出网）"
@@ -115,7 +128,8 @@ cmd_off() {
   local n; n=$(sync_mode)
   if [ "$n" != "0" ]; then
     sed -i 's/^  mode: online$/  mode: export/' "$CONFIG"
-    echo "已改回 export"
+    bump_version "$CONFIG"
+    echo "已改回 export（version 同步 +1，回滚也是配置变更）"
   else
     echo "本来就是 export"
   fi

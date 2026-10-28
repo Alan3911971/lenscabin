@@ -2,7 +2,7 @@
 
 它存在的唯一目的：在还没有 Java 控制面之前，让「出箱→上行→幂等→断号→对账」
 这条链路能被**真的跑一遍**，而不是在文档里假装成立。
-生产真身是 mod-admin 的 `/api/v1/usage/packets` + `ap_usage_packet` 表。
+生产真身是 mod-admin 的 `POST {control_url}/v1/usage/packets`（control_url 到 /agentp/api 为止） + `ap_usage_packet` 表。
 
 严格实现 docs/agent-platform/01 第 5.3 的三条语义：
   201 APPLIED        首次且 packet_no 连续
@@ -173,7 +173,7 @@ class _Handler(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):  # noqa: N802
-        if self.path.rstrip("/") != "/api/v1/usage/packets":
+        if self.path.rstrip("/") != "/v1/usage/packets":
             self._out(404, {"code": "NOT_FOUND", "path": self.path})
             return
         n = int(self.headers.get("Content-Length") or 0)
