@@ -23,6 +23,7 @@ sect() { printf '\n==== %s ====\n' "$1"; }
 REQUIRED_IMAGES=(
   "pgvector/pgvector:pg16"
   "agentp/gateway:0.1.0"
+  "agentp/console:0.1.0"
 )
 
 # 编排里已定义服务、但代码尚未实现，因此镜像还不存在。
@@ -30,13 +31,12 @@ REQUIRED_IMAGES=(
 # 正解：WARN 并把边界说清楚。
 PENDING_IMAGES=(
   "agentp/runtime:0.1.0"
-  "agentp/console:0.1.0"
   "agentp/sync:0.1.0"
 )
 
-# 只拉起镜像确实存在的服务。裸 `docker compose up` 会去创建 rt/console/sync，
+# 只拉起镜像确实存在的服务。裸 `docker compose up` 会去创建 rt/sync，
 # 因镜像不存在而整条命令失败——那是必然失败，不是环境问题。
-COMPOSE_SERVICES="${AP_COMPOSE_SERVICES:-pg gw}"
+COMPOSE_SERVICES="${AP_COMPOSE_SERVICES:-pg gw console}"
 
 # ---------------------------------------------------------------- 1 运行时
 sect "1/8 容器运行时"

@@ -99,6 +99,9 @@ class Handler(BaseHTTPRequestHandler):
             for kv in qs.split("&"):
                 if kv.startswith("status="):
                     status = kv.split("=", 1)[1]
+            # ★ 列表前先结算超时：审批超时的语义是"拒绝"，而不是"继续挂着等".
+            #   不结算的话控制台会一直显示 PENDING，而实际这张工单早已失效。
+            gw.store.expire_approvals(tenant, _now_iso())
             self._json(200, {"approvals": gw.store.list_approvals(tenant, status)})
             return
         if path == "/internal/v1/tool/scope":
@@ -208,3 +211,9 @@ def _split_listen(listen: str) -> tuple[str, int]:
         return "0.0.0.0", int(listen[1:])
     host, _, port = listen.rpartition(":")
     return host or "0.0.0.0", int(port)
+
+
+def _now_iso() -> str:
+    import datetime as _dt
+
+    return _dt.datetime.now(tz=_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

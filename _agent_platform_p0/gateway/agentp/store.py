@@ -748,9 +748,24 @@ class Store:
 
     # ------------------------------------------------------ 工具注册与审计
     def register_tool(self, tenant: str, spec: dict) -> int:
-        """落一条工具注册。调用方必须先跑 toolspec.validate_registration。"""
+        """落一条工具注册。调用方必须先跑 toolspec.validate_registration。
+
+        ★ 重复注册（同租户 + 同名 + 同版本）返回 False 而不是抛裸 IntegrityError。
+          原因：唯一约束冲突在 PG 上是 IntegrityError，在 sqlite 上也是，
+          但如果不在这里拦住，上层会看到 500 而不是 409 —— 排查时完全看不出
+          是"这个工具已经注册过了"。
+          语义上：**要改工具就升版本号**（1.0.0 -> 1.0.1），不就地覆盖 ——
+          已有的运行快照引用的是具体版本，覆盖会让历史调用的语义漂移。
+        """
         q = self.q
         conn = self._conn()
+        version = str(spec.get("version") or "1.0.0")
+        exists = conn.execute(
+            f"SELECT 1 FROM dp_tool_registry WHERE tenant_code = {q} AND name = {q} "
+            f"AND version = {q} LIMIT 1",
+            (tenant, spec["name"], version)).fetchone()
+        if exists:
+            return 0
         cur = conn.execute(
             f"""INSERT INTO dp_tool_registry
                   (tenant_code, name, version, description, input_schema, output_schema,
@@ -758,7 +773,7 @@ class Store:
                 VALUES ({q}, {q}, {q}, {q}, {self._json_expr()}, {self._json_expr()},
                         {q}, {q}, {q}, {q})
                 RETURNING id""",
-            (tenant, spec["name"], str(spec.get("version") or "1.0.0"),
+            (tenant, spec["name"], version,
              spec.get("description") or "", json.dumps(spec["input_schema"]),
              json.dumps(spec.get("output_schema")) if spec.get("output_schema") else None,
              spec["risk_level"], spec.get("cred_ref"), True, iso()),

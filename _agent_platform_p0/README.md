@@ -53,7 +53,8 @@ bash install-check.sh    # 3. 自检（FAIL 不准继续），把输出整段贴
 > `install-check.sh` 会用容器里的同一身份**真读一次**，不只信 `stat`。
 
 客户只允许访问 `127.0.0.1:18080`（网关）。**端口故意只绑本地**，由客户自己的反向代理暴露，避免与客户既有服务抢端口，也避免把管理面直接摊在内网。
-（`127.0.0.1:18081` 是 console，本 P0 未实现，端口不会监听。）
+（`127.0.0.1:18081` 是 console，**只绑回环**，由客户自己的反向代理决定是否暴露 ——
+控制台等于「能批准执行高危动作」，绝不能直接摊在内网。）
 
 ## 构建网关镜像（在有网的一方构建，客户侧只 load）
 
@@ -200,7 +201,7 @@ AP_E2E_PG="postgresql://postgres@127.0.0.1:55432" python gateway/verify/e2e_gate
 
 | 项 | 结果 |
 |---|---|
-| `install-check.sh` | **FAIL=0 / WARN=3**（WARN = rt/console/sync 镜像未提供，P0 未实现） |
+| `install-check.sh` | **FAIL=0 / WARN=3**（WARN = rt/sync 镜像未提供，P0 未实现） |
 | 生产 PG 上 e2e | **67/67**，无残留 `ap_*` 测试库 |
 | 线上真实调用 | 200；重复 `X-Request-Id` → 409；扣费 8+4+4=16，余额 200000→199984，账本 3 条 SETTLED，负余额行 0 |
 | 崩溃自愈 | 容器内杀 PID 1 → ~2s 自动恢复 healthy，**余额仍 199984 未被重置** |
@@ -236,7 +237,7 @@ AP_E2E_PG="postgresql://postgres@127.0.0.1:55432" python gateway/verify/e2e_gate
   · 真 bug：`providers.py` 从未发 `Authorization` 头，mock 断言全绿也发现不了（已修，见坑 #56）；
   · 出网改为**显式白名单**（`egress.enabled` + `allowlist`，进 fingerprint 可审计），未登记的公网地址仍拒绝启动 |
 | `rt`（Agent Loop） | 未实现。compose 里已把它隔离在 `edge` 网内（无 data/无 front），但容器本身还没有代码 |
-| `console`（内网控制台） | 未实现。运维当前只能用 `python -m agentp status` / `healthcheck` / 只读 HTTP 端点 |
+| ~~`console`（内网控制台）~~ **已实现（2026-10-28，双后端 24/24）** | `console/console/app.py`：标准库 http.server、**零第三方依赖**、CSS 全内联（零 CDN/零外部字体）。5 个页面：概览 / 人审工单 / 调用审计 / 工具注册 / 配额与票。三条硬约束：① 端口只绑 `127.0.0.1:18081` ② **不直连数据库**，一切经 gw ③ 人审必带操作人。生产已上线（容器 healthy，5 页全 200） |
 | ~~`sync`（用量包上行）~~ **已实现（2026-10-28，双后端 36/36）** | 终态行聚合→Ed25519 签包→严格按 `packet_no` 升序串行投递→控制面幂等应用。仍是 `export` 模式（控制面只到验证脚本里的参考实现），`online` 模式待真实控制面就位 |
 | ~~MCP 工具网关~~ **已实现（2026-10-28，双后端 60/60）** | `gateway/agentp/toolspec.py` + `tools.py`：注册校验（Draft 2020-12，用官方 jsonschema）/ 三层授权取交集 / EXEC 人审绑 `args_digest`+工具名 / 审计必留痕含 DENY / 链式调用防护。新增表 `dp_tool_approval`、`dp_tool_run_scope`。生产 `tools.enabled=[]` —— 代码上线但默认不开任何工具；**第三方 API 适配器仍是桩**（真适配器属 P1） |
 | 控制面 `ap_*` 表 + `/api/v1/usage/packets` | DDL 已在 01 文档，控制面服务未建 |

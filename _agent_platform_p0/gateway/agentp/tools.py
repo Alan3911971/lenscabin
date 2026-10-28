@@ -76,6 +76,12 @@ class ToolGateway:
             raise ApiError("TOOL_REGISTRY_REJECTED", "工具注册被拒",
                            {"reasons": reasons}) from e
         tid = self.store.register_tool(tenant, spec)
+        if not tid:
+            # 同名同版本已注册 —— 要改就升版本号（语义稳定，历史快照不漂移）
+            raise ApiError("TOOL_ALREADY_REGISTERED",
+                           f"工具已注册: {spec['name']}@{spec.get('version') or '1.0.0'}"
+                           f"（要修改请提升 version）",
+                           {"name": spec["name"], "version": spec.get("version") or "1.0.0"})
         self.store.audit(tenant, "TOOL_REGISTERED",
                          json.dumps({"name": spec["name"], "version": spec.get("version"),
                                      "risk_level": spec["risk_level"]}, ensure_ascii=False))

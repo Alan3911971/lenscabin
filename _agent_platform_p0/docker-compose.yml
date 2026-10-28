@@ -97,9 +97,31 @@ services:
       gw: { condition: service_started }
     environment:
       AP_GATEWAY: http://gw:8080
+      # 操作人标识：人审记录里的 decided_by 就是它 —— 追责依据。
+      # 生产上应改成每个操作人各自的账号标识，不要用默认值。
+      AP_OPERATOR: ${AP_OPERATOR:-console}
       TZ: Asia/Shanghai
-    networks: [edge]
+    # ★ 必须挂 front（非 internal）网络，端口发布才生效：
+    #   只挂 internal 网的容器，docker 不编程端口转发 ——
+    #   表现为 HostConfig.PortBindings 有值、NetworkSettings.Ports 为 null、
+    #   宿主 curl 直接 Connection refused，而容器内进程明明在正常监听。
+    #   （本项目已在 gw 上踩过一次，这次 console 又踩了一次）
+    # 代价要说清楚：front 是普通 bridge，console 因此具备出网能力。
+    #   缓解：① 宿主端口只绑 127.0.0.1，对外不暴露；② console 代码没有任何
+    #   指向外部的调用路径，只与 gw 通信；③ 它不是 rt —— rt 绝不能有 front。
+    networks: [edge, front]
+    # ★ 端口只绑回环：控制台是人审入口，等于"能批准执行高危动作"，
+    #   绝不能直接摊在内网。暴露与否由客户自己的反向代理决定。
     ports: ["127.0.0.1:18081:80"]
+    healthcheck:
+      # ★ 必须有：没有 healthcheck 时，"Up" 只说明进程没退出，
+      #   进程活着但端口没发布/页面 500 都不会被发现（这次就差点漏掉）。
+      test: ["CMD", "python", "-c",
+             "import urllib.request;urllib.request.urlopen('http://127.0.0.1:80/healthz',timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   sync:
     # 用量包上行（P0 未实现，见 README 缺口表）。这里先把接口与挂载定死，

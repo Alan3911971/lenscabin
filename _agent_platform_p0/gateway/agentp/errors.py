@@ -32,6 +32,8 @@ CODES: dict[str, tuple[int, bool]] = {
     "TOOL_NEED_HUMAN":          (403, False),
     # 注册期：不满足注册规则一律拒收，不落库（没有 Schema 就没有参数级鉴权）
     "TOOL_REGISTRY_REJECTED":   (400, False),
+    # 同一 (租户, 工具名, 版本) 重复注册 —— 要改就升版本号，别就地覆盖
+    "TOOL_ALREADY_REGISTERED":  (409, False),
     # 第 3 层是快照：运行中途不允许扩大，重复绑定即拒
     "TOOL_RUN_FROZEN":          (409, False),
     # 链式调用防护：工具结果是不可信输入，同一轮内不得再触发下一次调用
