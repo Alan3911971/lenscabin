@@ -180,12 +180,13 @@ class Store:
         if not self.is_pg:
             self._conn().executescript(translate_ddl_to_sqlite(pg_ddl))
             return
-        with self.tx() as c:
-            exists = c.execute(
-                "SELECT to_regclass('public.dp_quota_bucket') IS NOT NULL"
-            ).fetchone()[0]
-        if exists:
-            return
+        # ★ 这里**不能早退**。
+        #   曾经的写法是"库里已有 dp_quota_bucket 就直接 return"，结果上线新表时
+        #   老库永远补不上 —— 生产实撞：dp_tool_approval / dp_tool_run_scope 没建出来，
+        #   /internal/v1/tool/approvals 直接 500（坑 2026-10-28-11 / 坑 #64）。
+        #   而验证脚本每次都建新库，永远走的是"全新库"分支，所以一次都没发现。
+        #   DDL 全部是 CREATE TABLE/INDEX IF NOT EXISTS（有脚本校验，见 install-check），
+        #   对已存在的对象是 no-op，所以在老库上重跑是安全的 —— 这才是演进路径。
         self.missing_extensions = []
         for stmt in _split_sql(pg_ddl):
             if stmt.strip().upper().startswith("CREATE EXTENSION"):

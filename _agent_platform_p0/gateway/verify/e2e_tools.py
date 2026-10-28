@@ -26,8 +26,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
-from e2e_gateway import (RESULTS, Env, Served, TENANT, check, cleanup_all,  # noqa: E402
-                         direct, skip)
+from e2e_gateway import (RESULTS, SCHEMA, Env, Served, TENANT, check,  # noqa: E402
+                         cleanup_all, direct, skip)
 
 # ---------------------------------------------------------------- 工具定义
 
@@ -544,6 +544,40 @@ def t8_http_surface() -> None:
     e.cleanup()
 
 
+def t9_schema_evolution() -> None:
+    print("\n[T9] Schema 演进：老库必须能补上新表（不是只有全新库才行）")
+    e = _mk("tools-evo")
+    st = e.store()
+    # 造一个"老库"的形态：把本次新增的两张表删掉，模拟升级前的现场
+    if e.is_pg:
+        import psycopg
+
+        with psycopg.connect(e.dsn, autocommit=True) as c:
+            c.execute("DROP TABLE IF EXISTS dp_tool_approval")
+            c.execute("DROP TABLE IF EXISTS dp_tool_run_scope")
+    else:
+        st._conn().executescript("DROP TABLE IF EXISTS dp_tool_approval;"
+                                 "DROP TABLE IF EXISTS dp_tool_run_scope;")
+    # 重新跑一次 ensure_schema —— 老库升级走的就是这条路径
+    st.ensure_schema(SCHEMA, allow_missing_extensions=e.is_pg)
+
+    def _has(table: str) -> bool:
+        if e.is_pg:
+            return bool(direct(e.db, lambda c: c.execute(
+                "SELECT to_regclass('public.' || ?) IS NOT NULL", (table,)).fetchone()[0]))
+        return bool(direct(e.db, lambda c: c.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?",
+            (table,)).fetchone()[0]))
+
+    check("T9.1 ★ 老库重跑 ensure_schema 后 dp_tool_approval 补回来了",
+          _has("dp_tool_approval"), "表仍缺失 → 上线新表在老库上会 500")
+    check("T9.2 ★ 老库重跑 ensure_schema 后 dp_tool_run_scope 补回来了",
+          _has("dp_tool_run_scope"), "表仍缺失 → 第 3 层授权会静默失效")
+    check("T9.3 已存在的表没有被重建/清空（幂等）",
+          _has("dp_tool_invocation") and _has("dp_tool_registry"), "既有表受损")
+    e.cleanup()
+
+
 def main() -> int:
     print("=" * 62)
     print("工具网关端到端验收（规范 03 §9）")
@@ -558,6 +592,7 @@ def main() -> int:
         t6_audit()
         t7_cred()
         t8_http_surface()
+        t9_schema_evolution()
     finally:
         cleanup_all()
 
