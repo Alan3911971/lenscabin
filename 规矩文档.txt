@@ -1864,3 +1864,13 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
      切换脚本用 sed 改了配置却不升 version，防线会把自己人拦死（同 version 两份内容 = 事故形态）；
      `sync_cutover.sh` 的 `bump_version()` 就是为此补的，on/off 都要升；
    - 判据：新增"X + 固定后缀"式拼接时，先问"base 的语义在哪份文档写死了？谁还按旧语义在拼？"
+
+207. **共享工作区下提交必须显式圈定范围：commit 前核对暂存区，禁止把别人 stage 的内容裹挟进自己的提交（2026-10-28 立，见坑 2026-10-28-33 / 坑 #86）**：
+   多会话共享同一工作区时，暂存区是公共的——`git add 我的文件 && git commit` 会把
+   **别人 stage 到一半的东西一起收编并推走**。本轮把 codex-d1 暂存的重构半成品
+   （编译不过的中间态）推到了 GitHub/NAS。
+   - 铁律：`git commit` 前必跑 `git diff --cached --stat`，出现不是自己 add 的文件立即停手；
+   - 只提交自己的改动用 pathspec：`git commit -m "..." -- 路径A 路径B`；
+   - 已经推走别人的中间态时：不许替对方修完、不许 revert（会与对方进行中的工作冲突），
+     如实警示、等对方后续提交自愈，期间该 HEAD 视为"不可编译快照"；
+   - 判据：任何一次 push 前，问自己"这个 commit 里每个文件我都认识吗？"
