@@ -2001,3 +2001,14 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
        三者都有答案才敢用。缺上限 = 内存泄漏（PAID_ORDERS 只增不删，随订单量无限增长）。
     ③ **淘汰策略取决于"未命中时有没有兜底"**：有第三方/数据库回查兜底 → 可激进淘汰甚至 clear；
        缓存即唯一数据源 → 只能 LRU，禁止整体清空。**先确认兜底，再选策略**。
+219. **清理项目根目录的临时文件前，必须先确认它是否被 git 跟踪（2026-10-28 立）**：
+    本仓库根目录堆积了几百个 `_` 开头的临时文件（`_cls_*.txt`、`_build_v2/`、`_tools/_cls_*.txt` 等），
+    **其中一部分早已被 git 跟踪**。直接 `rm` 会在下次提交时产生「删除已入库文件」的记录，
+    把无关变更混进业务提交。清理前先判定：
+    ```bash
+    git ls-files --error-unmatch <file> >/dev/null 2>&1 && echo 已跟踪(不要删) || echo 未跟踪(可删)
+    ```
+    若已被跟踪且确需清理，应**单独提交一次删除**，不与业务改动混合。
+    另：本次踩到的实例是——为做 jar 类清单比对而生成的 `_cls_new_merchant.txt` / `_cls_old.txt`，
+    恰好覆盖了同名的已入库历史文件，删掉后被 `git status` 显示为 ` D`，
+    最终用 `git checkout -- <file>` 恢复后才避免污染提交。
