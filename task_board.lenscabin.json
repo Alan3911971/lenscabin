@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-28T08:01:19+08:00",
+  "updated_at": "2026-10-28T08:28:53+08:00",
   "hermes_wake": true,
   "notes": [
     "[2026-10-28 08:10 by workbuddy-agent] 9beaad2 已推 GitHub；**NAS 远端不可达**（fatal: Could not read from remote repository），待网络恢复后补推 `git push nas HEAD`。",
@@ -42,6 +42,27 @@
     "[2026-10-22 15:55] 全量部署：网站 19 页已在最新（sha256 全一致），微信小程序 1.0.97 上传成功 UPLOAD_OK；抖音小程序需人工上传。"
   ],
   "tasks": [
+    {
+      "id": "LC-SAAS-ADMIN-TEST-1028",
+      "title": "SaaS 后台（8089）渲染级补测完成 · 5 个 P1 待授权修复",
+      "status": "blocked",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "progress": 85,
+      "tags": [
+        "后台测试",
+        "mod-admin",
+        "P1缺陷",
+        "Thymeleaf内联",
+        "待授权部署",
+        "生产过载事故"
+      ],
+      "notes": [
+        "[2026-10-28 08:28 by workbuddy-agent] 用真正的 SAAS_ADMIN 账号（saas_admin/admin123）补测 SaaS 后台，**142 条路由全部遍历完成**，补上了上一轮 21 个 403 页面的渲染级覆盖。\n  入口事实：8089 真入口是 saas.lenscabin.com（lenscabin.com/admin/** 是 404）。\n  **查出 5 个 P1（全部带根因+证据），修复集中在 4 个模板 + 1 处 Controller，不动业务逻辑**：\n    1. /admin/store/quota 500 —— dashboard() 提前 return 未塞 tryon → 模板 EL1007E\n    2. /admin/purchase-records?type=store 500 —— StoreQuotaPurchase 无 orderNo/quantity/amount → EL1008E（该 Tab 从未打开过）\n    3. /admin/dashboard JS 全崩 —— script 缺 th:inline=javascript，<th:block> 漏进浏览器 → Unexpected token '<'\n    4. /admin/quota/report 同症状（<span th:each> 漏出）\n    5. /admin/store/quota/purchase —— select#quotaType 条件不渲染，getElementById 未判空\n  非缺陷：/orders/export 403（权限）、/store/stores + /quota/consumption 404（废弃路由条目）、5 个空页是 JSON 接口。\n  **⚠️ 期间生产过载事故（07:55-08:15，已自愈）**：headful Chromium 遍历把 load 推到 272、全站失联 ~20 分钟；\n  长期压力源是 /opt/wx-agent/qq_agent.py ×4（跑 16 天，各吃 20~28% CPU）+ php-fpm 163 + Swap 打满。\n  已立规矩 166/167/168：生产机禁止全量渲染遍历，优先走本机 Edge CDP；Thymeleaf script 三铁律；≥3 轮干净复测定性。\n  **修复待授权**（编译部署 mod-admin 约 5 分钟）。报告：_tools/后台SaaS平台测试报告_20261027.md"
+      ],
+      "created_at": "2026-10-28T08:28:53+08:00",
+      "updated_at": "2026-10-28T08:28:53+08:00"
+    },
     {
       "id": "LC-EDGE-CDP-1027",
       "title": "本机 Edge 接入 CDP（web-access）：用默认 profile、登录态可用、一键脚本",

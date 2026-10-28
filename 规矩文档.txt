@@ -1555,3 +1555,25 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
      没带/带错 Bearer 一律 401，并记录收到的头供断言；
    - 必测四项：鉴权头真的发出去了 / 以上游 `usage` 结算（不是本地估算）/ 密钥不落库不回显 /
      失败（5xx、凭据文件缺失）精确退款且账本 FAILED 无 `actual`。
+
+
+---
+# 新增规矩（2026-10-27 · 生产机不是测试环境；Thymeleaf script 三大铁律）
+
+166. **生产机上跑渲染级页面遍历是高危操作，必须先摸底并优先走本地通道（2026-10-27 事故后立规，坑 2026-10-27-19）**：本轮在生产机用 headful Chromium 遍历 142 个后台页面，把生产压到 load 272、全站失联约 20 分钟（SSH 卡在 `channel 0: new session`、https 无响应、ping 全丢）。血淋淋的后果，必须按以下执行：
+  ① **禁止直接在生产机跑全量渲染级遍历**。要跑必须：先 `uptime` + `free` 摸底，**load > 20 或 swap 用了大半就不要跑**；再严格限制页数与并发。
+  ② **优先用本机 Edge CDP 通道**（`_tools/edge-cdp-start.ps1` 起通道 + `_tools/diag_cdp.mjs` 取证），把 CPU 消耗留在本机；只有在必须抓服务端堆栈/日志时才上生产机。
+  ③ **任何面向生产的高频请求行为（压测、遍历、批量调用）都要当作可能引发事故的动作对待**，先在面板/报告里写明并发量与预期资源消耗。
+  ④ **机器「假死」的判别口径**（避免误判宕机、避免无谓重启）：TCP 能连通、`compat_banner: match`、**尤其出现 `Authenticated to <ip> using publickey`** ⇒ 机器活着；卡在这之后 ⇒ 资源耗尽。等自愈优于重启。
+  ⑤ 已知长期压力源要先计入基线再排查新故障：`/opt/wx-agent/qq_agent.py` × 4 实例长期各占 20~28% CPU、php-fpm 常达 163 进程、Swap 日常接近打满。
+
+167. **Thymeleaf + 内联 JS 的三条铁律（2026-10-27 五个 P1 全部命中，坑 2026-10-27-18）**：这四类错误编译器不管、IDE 不报，只有真点开页面才知道，所以必须在写的时候就防住：
+  ① **`<script>` 里出现任何 Thymeleaf 表达式/标签时，script 必须加 `th:inline="javascript"`**，且一律用注释式内联 `/*[[${x}]]*/ 0`。**不加 `th:inline` ⇒ Thymeleaf 不处理 script 内容 ⇒ `<th:block>` / `<span th:each>` 原样漏进浏览器 ⇒ `Unexpected token '<'`**，整块 JS 全废，而页面看起来只是「少了个图表」，极易漏检。
+  ② **`<script>` 里所有 `getElementById` / `querySelector` 的结果必须判空**。元素若是条件渲染的（例如依赖列表非空才输出的 select），条件不满足时 JS 照样执行，直接 `Cannot read properties of null`。
+  ③ **Controller 里每一条「提前 return」都要过一遍 checklist：本视图模板用到的每个非空变量都塞进 model 了吗？** 异常分支平时没人点，最容易漏塞，一漏就是 EL1007E 500（连友好提示都看不到）。本仓库的正解是照抄 `fillPurchaseModel()` 那种「三元 + new 空对象」写法。
+  ④ **改模板里引用的实体属性名后，必须核对实体真实字段**（`StoreQuotaPurchase` 就没有 orderNo/quantity/amount）。这类 EL1008E 页面往往**从来没被打开过**，长期潜伏。
+
+168. **前端 BUG 定位不看源码看渲染结果；「偶发 vs 固有」必须 ≥3 轮干净复测（2026-10-27）**：
+  ① **定位 JS 语法错禁止用「二分 + `new Function` 截断」** —— 截断必然制造括号不配对，会给出 `Unexpected token ')'` 这种**假阳性行号**（本轮据此浪费了一轮）。正解：CDP `Runtime.enable` + 监听 `Runtime.exceptionThrown`，从 `exceptionDetails` 取 `scriptId` + `lineNumber` + `columnNumber`，再 `Debugger.getScriptSource` 拿源码上下文。
+  ② **证据来源必须是渲染后的 HTML**（`curl` 带登录 cookie 直接看），不是本地模板源码 —— 本轮 `<th:block>` 漏到浏览器这一铁证，只有看渲染输出才能看到。
+  ③ **任何报错在定性为「缺陷」前必须做 ≥3 轮干净复测**（禁用缓存 `Network.setCacheDisabled`）。本轮第一次以为 3 个 JS 错误是服务器过载的假阳性，3/3 稳定复现才敢定性 —— 反过来也成立：**不复测就可能把真缺陷当成噪声放过**。
