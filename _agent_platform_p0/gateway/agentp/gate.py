@@ -249,11 +249,15 @@ class GateService:
             gate.release()
 
         gate.breaker.record(True)
-        settled = self.store.settle(tenant, request_id, result.actual_tokens)
+        # ★ 计费口径来自配置（charge_actual=按上游真实 usage 全额计费 / truncate=让利封顶）
+        settled = self.store.settle(tenant, request_id, result.actual_tokens,
+                                    on_over_estimate=self.config.quota.on_over_estimate)
         if settled.get("truncated"):
+            # 记三件事：上游报了多少、按什么口径、实际收了多少
             self.store.audit(tenant, "OVER_ESTIMATE_TRUNCATED",
                              json.dumps({"request_id": request_id,
-                                         "actual": result.actual_tokens,
+                                         "upstream_actual": result.actual_tokens,
+                                         "on_over_estimate": settled.get("on_over_estimate"),
                                          "charged": settled["actual_tokens"]},
                                         ensure_ascii=False))
         return {
@@ -263,6 +267,9 @@ class GateService:
             "usage": {
                 "est": est,
                 "actual": settled["actual_tokens"],
+                # 上游报的实际用量（可能与实收不同：让利口径或余额不足封顶时）
+                "upstream_actual": settled.get("upstream_actual"),
+                "on_over_estimate": settled.get("on_over_estimate"),
                 "truncated": bool(settled.get("truncated")),
                 "balance_after": settled["balance_after"],
             },

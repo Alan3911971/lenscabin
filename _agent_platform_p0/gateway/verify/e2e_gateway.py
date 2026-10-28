@@ -122,7 +122,7 @@ class Env:
             "gateway": {"listen": "127.0.0.1:0", "request_timeout_ms": 30000,
                         "max_est_tokens_per_request": 8192, "reserved_sweep_after_s": 60},
             "quota": {"on_expired": "read_only", "clock_skew_tolerance_s": 300,
-                      "on_over_estimate": "truncate"},
+                      "on_over_estimate": "charge_actual"},
             "providers": providers or [self.mock_provider()],
             "model_policy": {"default": {"primary": "mock-a"},
                              "agents": {"CONTENT_CREATE": {"primary": "mock-a", "max_tokens": 512}}},
@@ -334,6 +334,73 @@ def case_basic():
             "SELECT state, est_tokens, actual_tokens FROM dp_quota_ledger "
             "WHERE request_id='req-1'").fetchone())
         check("T1.8 账本 SETTLED 且金额正确", row == ("SETTLED", 2, 2), row)
+    finally:
+        s.close()
+        e.cleanup()
+
+
+def case_billing_policy():
+    """计费口径：charge_actual（按上游真实 usage 全额）vs truncate（让利封顶）。
+
+    ★ 这个用例存在的理由：`on_over_estimate` 曾经是**死配置** ——
+      配着 "truncate" 却没有任何代码读取，运维以为"超出估算不收"，实际收全额。
+      现在它真的生效，所以两种口径都要有断言钉死。
+    """
+    print("\n[T1b] 计费口径：charge_actual / truncate 各自的行为")
+    # --- charge_actual：实收 = 上游 usage ---
+    e = Env("bill_actual")
+    e.put_ticket(e.ticket(ceiling=1000))
+    e.raw["quota"]["on_over_estimate"] = "charge_actual"
+    e.raw["providers"] = [e.mock_provider(mock_actual_tokens=500)]
+    e.write_cfg()
+    s = Served(e.gate())
+    try:
+        st, body = s.chat("bill-actual-1", max_tokens=32, text="hi")
+        u = body.get("usage", {})
+        check("T1b.1 charge_actual：实收 = 上游 usage（500）",
+              st == 200 and u.get("actual") == 500, u)
+        check("T1b.2 charge_actual：upstream_actual 也报 500",
+              u.get("upstream_actual") == 500, u)
+        check("T1b.3 charge_actual：口径回显在响应里",
+              u.get("on_over_estimate") == "charge_actual", u)
+        snap = e.store().bucket(TENANT)
+        check("T1b.4 桶实扣 500（不是估算）", snap["total_consumed"] == 500, snap)
+        row = direct(e.db, lambda c: c.execute(
+            "SELECT actual_tokens FROM dp_quota_ledger WHERE request_id='bill-actual-1'"
+        ).fetchone())
+        check("T1b.5 ★ 账本记的是实收（500）→ 账实相符", row[0] == 500, row)
+    finally:
+        s.close()
+        e.cleanup()
+
+    # --- truncate：实收 = 估算额（超出的我方承担）---
+    e = Env("bill_trunc")
+    e.put_ticket(e.ticket(ceiling=1000))
+    e.raw["quota"]["on_over_estimate"] = "truncate"
+    e.raw["providers"] = [e.mock_provider(mock_actual_tokens=500)]
+    e.write_cfg()
+    s = Served(e.gate())
+    try:
+        st, body = s.chat("bill-trunc-1", max_tokens=32, text="hi")
+        u = body.get("usage", {})
+        est = u.get("est")
+        check("T1b.6 truncate：实收 = 估算额（不收超出部分）",
+              st == 200 and u.get("actual") == est, u)
+        check("T1b.7 truncate：上游报了多少仍如实可见",
+              u.get("upstream_actual") == 500, u)
+        check("T1b.8 truncate：标了 truncated", u.get("truncated") is True, u)
+        snap = e.store().bucket(TENANT)
+        check("T1b.9 桶实扣 = 估算额（超出部分我方承担）",
+              snap["total_consumed"] == est, snap)
+        row = direct(e.db, lambda c: c.execute(
+            "SELECT actual_tokens FROM dp_quota_ledger WHERE request_id='bill-trunc-1'"
+        ).fetchone())
+        check("T1b.10 ★ 账本记实收 → 账实相符", row[0] == est, row)
+        total = direct(e.db, lambda c: c.execute(
+            "SELECT COALESCE(SUM(actual_tokens),0) FROM dp_quota_ledger "
+            "WHERE state='SETTLED'").fetchone())[0]
+        check("T1b.11 ★ 不变量：sum(账本实收) == 桶 total_consumed",
+              int(total) == int(snap["total_consumed"]), (total, snap["total_consumed"]))
     finally:
         s.close()
         e.cleanup()
@@ -740,7 +807,8 @@ def main() -> int:
     print(f"schema = {SCHEMA}")
     print(f"后端   = {'PostgreSQL ' + pg if pg else 'sqlite（本机默认）'}")
     print("=" * 72)
-    for fn in (case_basic, case_idempotent, case_no_oversell, case_provider_failure,
+    for fn in (case_basic, case_billing_policy, case_idempotent, case_no_oversell,
+               case_provider_failure,
                case_provider_busy, case_ticket_rollback, case_ticket_expiry,
                case_clock_skew, case_caps_intersection, case_sweep,
                case_config_version, case_healthcheck_cli, case_admin_endpoints):

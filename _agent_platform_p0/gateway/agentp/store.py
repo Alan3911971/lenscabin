@@ -420,19 +420,65 @@ class Store:
                 "actual_tokens": None if row[1] is None else int(row[1]),
                 "state": row[2]}
 
-    def settle(self, tenant: str, request_id: str, actual: int) -> dict:
+    def settle(self, tenant: str, request_id: str, actual: int,
+               on_over_estimate: str = "charge_actual") -> dict:
         """结算：多退少补 + 幂等。
 
         - 只有 RESERVED 能迁 SETTLED，0 行 = 已结算过 -> 返回旧结果（不重复扣/退）
         - actual 超过"预扣前余额"时按可用额度截断（绝不允许负余额）
+
+        ★ 计费口径 `on_over_estimate`（2026-10-28 用户拍板：按上游真实 usage 全额计费）：
+          - `charge_actual`（默认/生产口径）：实收 = 上游 usage 报的实际用量，
+            只受"可用余额"封顶。客户付的就是上游真实成本。
+          - `truncate`（让利策略，opt-in）：实收 = min(上游实际用量, 本次估算额)，
+            **超出估算的部分我方承担**。这不是技术修正，是定价让利。
+
+        ★ 账本记的是**实收金额**（actual_eff），不是上游报的那个数 ——
+          这样 `sum(账本 actual_tokens) == 桶 total_consumed` 恒成立（账实相符）。
+          上游原始用量另记在返回值的 `upstream_actual` 与审计事件里。
+          （以前账本记上游值、实扣记截断值，余额不足时两者会对不上。）
         """
         q = self.q
         with self.tx() as c:
+            # ★ 先取 est 与可用额度，算出**实收**，再一次写账本 ——
+            #   账本记实收（不是上游报的值），保证账实相符。
+            est_row = c.execute(
+                f"""SELECT est_tokens FROM dp_quota_ledger
+                     WHERE tenant_code = {q} AND request_id = {q}""",
+                (tenant, request_id),
+            ).fetchone()
+            if est_row is None:
+                raise ApiError("BAD_REQUEST", f"账本无 request_id={request_id}")
+            est = int(est_row[0])
+
+            lock = " FOR UPDATE" if self.is_pg else ""
+            b = c.execute(
+                f"SELECT balance, reserved FROM dp_quota_bucket "
+                f"WHERE tenant_code = {q} AND bucket_id = 0{lock}",
+                (tenant,),
+            ).fetchone()
+            if not b:
+                raise ApiError("TENANT_NOT_PROVISIONED", "配额桶不存在，实例未正确初始化")
+            balance, reserved = int(b[0]), int(b[1])
+
+            # 预扣前可用 = 当前余额 + 本次归还的预扣额
+            capacity = balance + est
+            upstream_actual = int(actual)
+            if on_over_estimate == "truncate":
+                # 让利策略：超出估算的部分我方承担
+                charge = min(upstream_actual, est)
+            else:
+                # 默认：按上游真实用量全额计费
+                charge = upstream_actual
+            # 任何口径下都受"可用余额"封顶（绝不允许负余额）
+            actual_eff = min(charge, capacity)
+            truncated = actual_eff < upstream_actual
+
             claim = c.execute(
                 f"""UPDATE dp_quota_ledger
                        SET actual_tokens = {q}, state = 'SETTLED', settled_at = {q}
                      WHERE tenant_code = {q} AND request_id = {q} AND state = 'RESERVED'""",
-                (actual, iso(), tenant, request_id),
+                (actual_eff, iso(), tenant, request_id),
             )
             if _affected(claim) == 0:
                 row = c.execute(
@@ -448,34 +494,9 @@ class Store:
                 ).fetchone()
                 return {"duplicate": True, "state": row[2],
                         "actual_tokens": None if row[1] is None else int(row[1]),
+                        "upstream_actual": None if row[1] is None else int(row[1]),
+                        "on_over_estimate": on_over_estimate,
                         "truncated": False, "balance_after": int(b[0]) if b else 0}
-
-            est = c.execute(
-                f"""SELECT est_tokens FROM dp_quota_ledger
-                     WHERE tenant_code = {q} AND request_id = {q}""",
-                (tenant, request_id),
-            ).fetchone()[0]
-            est = int(est)
-
-            lock = " FOR UPDATE" if self.is_pg else ""
-            b = c.execute(
-                f"SELECT balance, reserved FROM dp_quota_bucket "
-                f"WHERE tenant_code = {q} AND bucket_id = 0{lock}",
-                (tenant,),
-            ).fetchone()
-            if not b:
-                raise ApiError("TENANT_NOT_PROVISIONED", "配额桶不存在，实例未正确初始化")
-            balance, reserved = int(b[0]), int(b[1])
-
-            # 预扣前可用 = 当前余额 + 本次归还的预扣额
-            capacity = balance + est
-            # ★ 实际口径：**按上游真实用量计费**，只用"可用余额"封顶。
-            #   注意 `quota.on_over_estimate` **没有在这里生效**（死配置，见 config.py 注释）——
-            #   配成 "truncate" 并不代表超出估算的部分不收。要改计费口径必须改这里，
-            #   且那属于计费政策变更，要先拍板。
-            #   推理模型的表现：max_tokens=32 的请求，上游 usage 可能报 2000+（含隐藏推理 token）。
-            actual_eff = min(int(actual), capacity)
-            truncated = actual_eff < int(actual)
 
             upd = c.execute(
                 f"""UPDATE dp_quota_bucket
@@ -492,6 +513,8 @@ class Store:
                 # reserved 被改小 = 状态已损坏，宁可报错也不写出对不上的账
                 raise ApiError("BAD_REQUEST", "reserved 不足，账本状态异常，已回滚")
             return {"duplicate": False, "state": "SETTLED", "actual_tokens": actual_eff,
+                    "upstream_actual": upstream_actual,
+                    "on_over_estimate": on_over_estimate,
                     "truncated": truncated, "balance_after": int(upd[0][0]),
                     "total_consumed": int(upd[0][1])}
 

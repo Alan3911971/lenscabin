@@ -3,8 +3,8 @@
 #
 #   bash /opt/agentp/deploy/lenscabin/deploy.sh
 #
-# 只起 pg + gw 两个容器：rt / console / sync 的镜像还没有代码，
-# 写进编排只是把接口与挂载定死，硬起会因为找不到镜像而失败。
+# 起的容器：pg / gw / console / rt（四个都有真实镜像）。
+# sync 的镜像还没有代码，写进编排只是把接口与挂载定死，不放进默认清单。
 set -euo pipefail
 
 ROOT="${AP_ROOT:-/opt/agentp}"
@@ -16,6 +16,22 @@ die()  { printf '\033[31m[FAIL]\033[0m %s\n' "$*" >&2; exit 1; }
 
 log "0. 前置检查"
 command -v docker >/dev/null || die "docker 不存在"
+
+# ★★ 自动防线（坑 #62、#74 —— 同一个错连犯两次）：仓库里有两份同名配置，
+#   config/platform.yaml（客户模板，tenant=acme）与 deploy/lenscabin/prod/platform.vN.yaml
+#   （生产实例，tenant=lenscabin）。部署包若混入模板并解开，会把生产配置盖掉，
+#   且模板 version 恰好也可能相同 → 网关拒收（同版本内容不同）或 tenant 错乱。
+#   所以这里核对租户：不对就拒绝部署并给出恢复路径，而不是让网关以错误配置启动。
+EXPECTED_TENANT="${AP_TENANT:-lenscabin}"
+TENANT_IN_CFG=$(grep -m1 -E '^tenant:' config/platform.yaml 2>/dev/null | awk '{print $2}')
+if [ "${TENANT_IN_CFG:-}" != "$EXPECTED_TENANT" ]; then
+  die "config/platform.yaml 的 tenant 是 '${TENANT_IN_CFG:-<无>}'，不是本实例的 '$EXPECTED_TENANT'。
+     大概率是部署包里混入了客户模板（config/platform.yaml 是模板，tenant=acme）。
+     恢复：ls -t /opt/backups/agentp-*.tgz | head -1 取最新备份，
+           tar xzf <备份> -C /tmp -p && cp /tmp/config/platform.yaml /opt/agentp/config/platform.yaml
+     正确做法：部署包不要打 config/（模板）；实例配置单独 cp platform.vN.yaml。"
+fi
+echo "config tenant = $TENANT_IN_CFG ✓（与实例预期一致）"
 docker compose version >/dev/null 2>&1 || die "docker compose 插件缺失"
 [ -f config/platform.yaml ]      || die "缺 config/platform.yaml"
 [ -f init/001_schema.sql ]       || die "缺 init/001_schema.sql"

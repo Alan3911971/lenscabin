@@ -126,7 +126,11 @@ def _build_cfg(tmpdir: str, *, egress: dict | None, base_url: str) -> str:
         "tenant": TENANT,
         "gateway": {"listen": "127.0.0.1:0", "max_est_tokens_per_request": 8192},
         "quota": {"on_expired": "read_only", "clock_skew_tolerance_s": 300,
-                  "on_over_estimate": "truncate"},
+                  # ★ 这组断言验的正是"按上游 usage 结算"（U2.13/U2.15/U2.16），
+                  #   所以夹具必须用 charge_actual 口径。
+                  #   以前配 truncate 却能通过，只因为 truncate 是没人读的死配置 ——
+                  #   口径一旦真的生效，"碰巧通过"的断言立刻变红，这正是它该暴露的。
+                  "on_over_estimate": "charge_actual"},
         "providers": [{"name": "real-a", "kind": "openai_compatible",
                        "base_url": base_url, "model_default": "unit-test-model",
                        "concurrency": 2, "queue_max": 8, "timeout_ms": 15000}],

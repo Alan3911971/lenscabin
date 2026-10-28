@@ -128,7 +128,7 @@ class Env:
             "gateway": {"listen": "127.0.0.1:0", "request_timeout_ms": 30000,
                         "max_est_tokens_per_request": 8192, "reserved_sweep_after_s": 60},
             "quota": {"on_expired": "read_only", "clock_skew_tolerance_s": 300,
-                      "on_over_estimate": "truncate"},
+                      "on_over_estimate": "charge_actual"},
             "providers": [{"name": "mock-a", "kind": "mock", "model_default": "mock-1",
                            "concurrency": 32, "queue_max": 128, "queue_timeout_ms": 5000,
                            "mock_delay_ms": 0, "mock_actual_tokens": 3,

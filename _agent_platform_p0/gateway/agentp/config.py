@@ -69,14 +69,22 @@ class GatewayCfg:
 class QuotaCfg:
     on_expired: str = "read_only"
     clock_skew_tolerance_s: int = 300
-    # ★★ 这个字段目前**没有被任何代码读取**（死配置）。
-    #   实际结算口径见 store.settle()：`actual_eff = min(上游实际用量, 余额 + 预扣额)`
-    #   —— 也就是**按上游真实用量向客户计费**，只受"可用余额"封顶，不按估算封顶。
-    #   配成 "truncate" 会让人以为"超出估算的部分不收"，实际收全额 —— 这是会算错账的误导。
-    #   推理模型尤其明显：max_tokens=32 的请求，上游 usage 报 2130（含隐藏推理 token）。
-    #   是否给推理 token 做封顶（我方承担）是**计费政策**，要产品/客户拍板，
-    #   不该由一个没人读的字段假装在管 —— 见任务板 LC-BILLING-CAP-1028。
-    on_over_estimate: str = "truncate"
+    # ★ 计费口径（2026-10-28 用户拍板：**按上游真实 usage 全额计费**）。
+    #
+    #   charge_actual（**默认，且是当前生产口径**）：
+    #     实收 = 上游 usage 报的实际用量，只受"可用余额"封顶。
+    #     客户付的就是上游真实成本，我方不吃亏。推理模型尤其明显：
+    #     max_tokens=32 的请求，上游 usage 可能报 2130（含隐藏推理 token）。
+    #
+    #   truncate（**让利策略，opt-in**）：
+    #     实收 = min(上游实际用量, 本次估算额) —— 超出估算的部分**我方承担**。
+    #     这不是技术修正，是定价让利；只在明确要补贴推理成本时才开。
+    #
+    #   ★ 以前这个字段写着 "truncate" 却**没有任何代码读取**（死配置）——
+    #     运维看配置以为"超出估算不收"，实际收全额，是会算错账的误导。
+    #     现在它**真的生效**，且取值在启动时校验（未知值直接拒绝启动），
+    #     杜绝"配了不生效"再次发生（规矩 193）。
+    on_over_estimate: str = "charge_actual"
 
 
 @dataclass
@@ -118,7 +126,7 @@ class Config:
         self.quota = QuotaCfg(
             on_expired=str(q.get("on_expired", "read_only")),
             clock_skew_tolerance_s=int(q.get("clock_skew_tolerance_s", 300)),
-            on_over_estimate=str(q.get("on_over_estimate", "truncate")),
+            on_over_estimate=str(q.get("on_over_estimate", "charge_actual")),
         )
         self.providers: dict[str, ProviderCfg] = {}
         for p in raw.get("providers") or []:
@@ -169,6 +177,13 @@ class Config:
             raise SystemExit("配置 version 必须为正整数且单调递增")
         if not self.providers:
             raise SystemExit("配置缺少 providers")
+        # ★ 计费口径必须取受控值：拼错一个词就默默按默认走，
+        #   那正是"死配置"最隐蔽的形态 —— 看上去配了，其实没生效。
+        if self.quota.on_over_estimate not in ("charge_actual", "truncate"):
+            raise SystemExit(
+                f"quota.on_over_estimate 取值不受控: {self.quota.on_over_estimate!r}；"
+                "只允许 charge_actual（按上游真实 usage 全额计费，默认）"
+                "或 truncate（超出估算部分我方承担，让利策略）")
         for entry in self.egress.allowlist:
             if "*" in entry or "?" in entry:
                 raise SystemExit(f"egress.allowlist 不允许通配: {entry!r}")

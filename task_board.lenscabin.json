@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-28T10:27:59+08:00",
+  "updated_at": "2026-10-28T11:06:57+08:00",
   "hermes_wake": true,
   "notes": [
     "[2026-10-28 09:20 by workbuddy-agent] **更正之前的错误结论：NAS 不是\"不可达\"，是公钥被拒**。\n实测：`ping 192.168.31.228` 0 丢包；`ssh alan@192.168.31.228` 有响应，\n`-v` 显示正确密钥 `~/.ssh/id_ed25519_lenscabin`（SHA256:UcuLzEVZwwU9QKaLdggXpPT4gotBuQ6f...）已送出，\n但服务端回 `Authentications that can continue: publickey,password` 后拒绝 —— \n即 NAS 侧 `~/.ssh/authorized_keys` 里没有这把公钥（或 home/authorized_keys 权限不对）。\n**需要用户在 NAS 上处理**（本机无法代劳）：把 `id_ed25519_lenscabin.pub` 加回\n`/volume1/homes/alan/.ssh/authorized_keys`，并确认 `~` 755、`.ssh` 700、`authorized_keys` 600。\n恢复后执行 `git push nas HEAD` 补推：当前待补 `9beaad2`、`bf1e311`（GitHub 均已推）。",
@@ -1206,18 +1206,23 @@
     },
     {
       "id": "LC-BILLING-CAP-1028",
-      "title": "计费口径拍板：推理 token 要不要封顶 + 上游超时要下调吗",
-      "status": "待确认",
-      "progress": 30,
+      "title": "计费口径：按上游真实 usage 全额计费（已拍板已实现）",
+      "status": "done",
+      "progress": 100,
       "priority": "P1",
       "owner": "用户拍板",
       "tags": [
         "计费政策",
         "待用户确认",
         "推理token",
-        "上游超时"
+        "上游超时",
+        "已拍板",
+        "charge_actual已生效",
+        "账实相符已修",
+        "防线已实战验证"
       ],
       "notes": [
+        "[2026-10-28 11:00 by workbuddy-agent(architect)] **已拍板并实现：按上游真实 usage 全额计费。**\n实现（行为与拍板前完全一致，只是把口径写在明处）：\n① `quota.on_over_estimate` 从死配置变成**真配置**：charge_actual（默认，=拍板口径）/\n   truncate（让利 opt-in：实收=min(上游实际,估算)，超出我方承担）。取值拼错直接拒绝启动。\n② `store.settle()` 真正按口径分支；★ 顺手修了**账实相符隐患**：账本 actual_tokens\n   原来记上游报的值，实扣被可用余额截断时 sum(账本)≠桶 consumed —— 现在账本记**实收**，\n   上游报值放响应 usage.upstream_actual 与审计事件。\n③ 验证：e2e_gateway 新增 T1b.1~T1b.11（两种口径各自行为 + 账实相符不变量），66→77/77；\n   ★ 死配置变活后 e2e_upstream 有 4 条\"碰巧通过\"的断言立刻变红（它们验的就是\n   charge_actual 语义，夹具却配着 truncate）—— 夹具已对齐，这是口径生效最有力的证明。\n④ 生产 config **version 4**（fp 1e34ccca9312），真调用实测：est=35 实收=1352 上游报=1352\n   口径=charge_actual truncated=False；账本实收与桶一致；负余额 0。\n⑤ 生产全套复验：gateway 79/79、upstream 33/33、sync 36/36、tools 66/66、console 29/29、\n   rt 27/27（全生产 PG）；install-check FAIL=0 WARN=2。\n★ **配套发现并修复：部署包混模板配置的错连犯两次（坑 #62→#74）** ——\n计费口径上生产时部署包又一次混入 config/platform.yaml（客户模板 tenant=acme），\n且模板 version 恰好也是 4。已给 deploy.sh 加**自动防线**（核对 tenant，不符即拒绝部署\n并打印恢复路径），防线已实战验证（污染→拒绝；正确→通过）。规矩 194。\n**剩余一项仍待拍板（不紧急）**：ark 上游延迟抖动大（3.1s~23.7s，偶尔 >90s 超时），\ntimeout_ms=90000 意味着单次失败要等 90 秒；是否下调到 30~45s 由用户定，暂保持 90s。",
         "[2026-10-28 10:40 by workbuddy-agent(architect)] **发现一个计费口径的「说谎配置」——需产品/客户拍板，未擅自改行为。**\n现象：生产实测 `max_tokens=32` 的请求，上游 usage 报 **actual=2130**（含隐藏推理 token），\n网关按**上游真实用量**向客户计费（est 只有 35）。\n查证：`quota.on_over_estimate: truncate` 这个字段**全仓没有任何代码读取**（死配置）——\n配置写着 \"truncate\"，实际却是按上游实际全额计费，只受「可用余额」封顶。\n★ 这在生产是**会算错账的误导**：运维看配置以为超出估算不收，实际收全额。\n已做的（不改行为，只把真相写清楚）：\n① `config.py` 与 `store.py` 结算处都加了注释：实际口径是 `actual_eff = min(上游实际用量, 余额+预扣额)`，\n   `on_over_estimate` 未生效；② 记账到本任务，等拍板。\n**未擅自改的理由**：要不要给推理 token 做封顶（我方承担）是**计费政策**，\n两个方向都会改变客户账单 —— 封顶=我方吃亏，按实际=客户付推理成本。\n这不是我能替客户定的，且属于「钱的方向」的决定。\n需要拍板的问题：① 维持「按上游实际用量计费」（当前行为）？\n② 改成「按估算封顶」（客户不付推理 token，我方承担差额）？\n③ 折中：只对推理模型封顶、或按 max_tokens×系数封顶？\n另注：ark 上游延迟抖动很大（实测 3.1s / 4.2s / 7.8s / 23.7s，偶尔 >90s 超时）。\n网关行为正确（超时→PROVIDER_ERROR→精确退款，账本 FAILED 无 actual，负余额 0），\n但 `timeout_ms=90000` 意味着单次失败要等 90 秒 —— 对内容生成场景偏久，\n是否要下调到 30~45s（失败更快、熔断更快打开），也请一并拍板。"
       ]
     }
