@@ -16,6 +16,7 @@ import argparse
 import glob
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -81,6 +82,31 @@ def main() -> int:
     ap.add_argument("--m2", default=r"J:\devtools\m2-repo")
     ap.add_argument("--javac", default=r"J:\devtools\jdk\bin")
     args = ap.parse_args()
+
+    # ---- 源码级守卫：验签入参必须是摘要，不能是 canonical 明文 --------------
+    # 为什么单体自检抓不到：VerifyDrv 直接调 verifier.verify(digest)，天然是对的；
+    # 而 Service 里那行接线写错（传 canonical）时，单测照样全绿、真机恒 401。
+    # 2026-10-28 真实发生过一次（生产 e2e 12 项里 6 项 401），所以固化成守卫。
+    svc_src = (ADMIN_JAVA / "service/agentp" / "AgentPacketService.java").read_text(encoding="utf-8")
+    if "verifier.verify(kid, digest" not in svc_src:
+        print("[FAIL] AgentPacketService 没把 digest 传给 verifier.verify（真机必 401）")
+        return 1
+    if "verifier.verify(kid, canonical" in svc_src:
+        print("[FAIL] AgentPacketService 把 canonical 明文当签名对象（签名对象错位）")
+        return 1
+    print("[PASS] 源码守卫：验签入参 = sha256(canonical) 摘要")
+
+    # ---- 源码级守卫：锁必须在显式 JDBC 事务里 ------------------------------
+    # admin 的 @Transactional 走 JpaTransactionManager，不会把 JDBC 连接绑进事务，
+    # SELECT ... FOR UPDATE 语句结束即释放（"加了锁其实没锁"）。
+    # 生产 e2e T13（5 并发同号）因此出过 3 个 500，故固化为守卫。
+    if "new DataSourceTransactionManager" not in svc_src:
+        print("[FAIL] AgentPacketService 未用 DataSourceTransactionManager 显式开事务（行锁会失效）")
+        return 1
+    if re.search(r"(?m)^\s*@Transactional\b", svc_src):
+        print("[FAIL] AgentPacketService 仍用 @Transactional（对 JdbcTemplate 不绑定连接）")
+        return 1
+    print("[PASS] 源码守卫：行锁跑在 DataSourceTransactionManager 事务里")
 
     jars = []
     missing = []

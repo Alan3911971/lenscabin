@@ -1,4 +1,4 @@
-"""控制面收包端（mod-admin /agentp/api/v1/usage/packets）真身验证。
+r"""控制面收包端（mod-admin /agentp/api/v1/usage/packets）真身验证。
 
 被测对象是 **Java 控制面**，不再是 cp_reference_receiver.py（那是纯验证替身）。
 本脚本用数据面同源密钥（PacketSigner）构造真实签名的用量包打 HTTP 接口，
@@ -31,6 +31,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "gateway"))
@@ -182,15 +183,27 @@ def main() -> int:
     c.check("T11 未知 kid 401", code == 401 and body.get("code") == "PACKET_BAD_SIGNATURE",
             f"{code} {body}")
 
+    # ---- T13 并发同号包 → 恰好一个 201、其余 200，绝不 5xx -------------------
+    # 这一条专门验「租户行锁是否真的在事务里生效」：JdbcTemplate 与 JPA 混用时，
+    # 若 SELECT ... FOR UPDATE 没跑在同一个事务/连接上，锁立刻释放等于没锁，
+    # 5 个并发会一起通过幂等查重，然后第 2~5 个 INSERT 撞 UNIQUE 抛 DuplicateKey → 500。
+    # 所以判据不是"有没有报错"，而是"一个 201 + 其余 200 ALREADY_APPLIED + 零 5xx"。
+    wire13 = signed_wire(signer, make_payload(args.tenant, s + 3), args.kid)
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        results = list(ex.map(lambda _: post(args.base_url, wire13), range(5)))
+    codes = [r[0] for r in results]
+    c.check("T13 并发同号：恰好一个 201、其余 200、无 5xx",
+            codes.count(201) == 1 and set(codes) <= {200, 201}, f"codes={codes}")
+
     # ---- T12 rollup 对账（可选）--------------------------------------------
     if args.mysql_cmd:
         sql = ("SELECT period, model_tokens, call_count, last_packet_no FROM ap_usage_rollup "
                f"WHERE tenant_code='{args.tenant}' ORDER BY period")
         out = subprocess.run(args.mysql_cmd.format(sql), shell=True,
                              capture_output=True, text=True, timeout=60)
-        expected_tokens = 100 * (s + s + 1 + s + 2)  # T1+T5+T6 三包成功落账
+        expected_tokens = 100 * (s + (s + 1) + (s + 2) + (s + 3))  # T1+T5+T6+T13 四包成功落账
         ok = str(expected_tokens) in out.stdout
-        c.check("T12 rollup 汇总含本轮成功包的 model_tokens", ok,
+        c.check("T12 rollup 汇总含本轮成功包的 model_tokens（并发包不得重复计入）", ok,
                 f"stdout={out.stdout!r} stderr={out.stderr!r}")
     else:
         print("[SKIP] T12 rollup 对账（未给 --mysql-cmd）")

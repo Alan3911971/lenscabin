@@ -1715,3 +1715,21 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
      不许用 `longValue()`/`intValue()` 兜；
    - 关键标识（包号、操作人、金额、门店 id）缺值就是错，不许有"默认值"；
    - 判据：这条路径上有没有"畸形输入会被当成合法值继续走"的可能？有就必须拒。
+
+197. **跨层传参与"同一数据的多种形态"必须用源码级守卫锁死（2026-10-28 立，见坑 2026-10-28-25 / 坑 #78）**：
+   验签/摘要场景里同一份数据有多个形态（canonical 明文 / sha256 摘要 / b64url 签名串），
+   最危险的错不是算法写错，而是**调用点传错形态**——算法没错、单体自检全绿、端到端恒失败。
+   - 函数入参名必须体现形态（`digest` 不叫 `data`），javadoc 写明"签名对象 = sha256(canonical)"；
+   - 关键调用点加**源码级守卫**（在离线自检脚本里断言必须出现/禁止出现的代码片段），
+     例：`check_java_packet_side.py` 断言 `verifier.verify(kid, digest` 且禁止 `verifier.verify(kid, canonical`；
+   - 单体自检通过不构成"接线正确"的证据，跨层调用必须以端到端用例为准。
+
+198. **混合 JPA 与 JdbcTemplate 时，`@Transactional` 不等于"语句在同一事务里"；并发正确性必须有并发用例（2026-10-28 立，见坑 2026-10-28-26 / 坑 #79）**：
+   `JpaTransactionManager` 不把 JDBC 连接绑进事务，`JdbcTemplate` 会逐条自动提交，
+   `SELECT ... FOR UPDATE` 的锁随即释放 = **看着加了锁其实没锁**。
+   - 需要行锁/多语句原子性时，用 `TransactionTemplate(new DataSourceTransactionManager(dataSource))`
+     显式开 JDBC 事务，并在此事务内完成整段（锁 → 查重 → 写）；
+   - 唯一键冲突的兜底语义要对数据面友好：**返回幂等成功（200），绝不放 5xx**
+     （数据面会把 5xx 当可重试错误反复重投）；
+   - 任何声称"并发安全"的代码，验收脚本里**必须有一条并发用例**（N 个并发同请求 →
+     断言恰好一个成功、其余幂等、零 5xx）。串行用例跑一万遍也发现不了锁失效。

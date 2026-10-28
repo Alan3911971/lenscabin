@@ -1,9 +1,12 @@
 package com.lenscabin.admin.service.agentp;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import javax.sql.DataSource;
 import java.security.MessageDigest;
 import java.math.BigInteger;
 import java.time.LocalDateTime;
@@ -33,6 +36,12 @@ import java.util.Map;
  * 不能只依赖 UNIQUE 约束 —— 两个并发包分别是 N 和 N+1 时，约束只能防"同号重复"，
  * 防不了"乱序双写都通过断号检查"。租户行锁便宜（收包低频），换确定性正确。
  *
+ * ★ 为什么用 TransactionTemplate(DataSourceTransactionManager) 而不是 @Transactional：
+ *   admin 模块的事务管理器是 JpaTransactionManager，它**不会把 JDBC 连接绑进事务**，
+ *   JdbcTemplate 因此每条语句自动提交 → SELECT ... FOR UPDATE 拿到的锁随即释放 = 没锁。
+ *   2026-10-28 生产 e2e T13（5 个并发同号包）实测出现 3 个 500：并发都通过了幂等查重，
+ *   然后在 INSERT 上撞 UNIQUE。这是"看着加了锁其实没锁"的典型形态 —— 只有并发用例能暴露。
+ *
  * 用 JdbcTemplate + 显式 SQL，不建 JPA 实体：控制面表结构由 db/agent_platform_control_plane.sql
  * 手工演进，绝不能被 ddl-auto=update 反向改表（mod-merchant GEO 模块同款教训）。
  */
@@ -44,10 +53,14 @@ public class AgentPacketService {
 
     private final JdbcTemplate jdbc;
     private final Ed25519PacketVerifier verifier;
+    /** 显式 JDBC 事务：只服务于"锁租户行 + 查重 + 断号 + 落账 + rollup"这一段。 */
+    private final TransactionTemplate tx;
 
-    public AgentPacketService(JdbcTemplate jdbc, Ed25519PacketVerifier verifier) {
+    public AgentPacketService(JdbcTemplate jdbc, Ed25519PacketVerifier verifier,
+                              DataSource dataSource) {
         this.jdbc = jdbc;
         this.verifier = verifier;
+        this.tx = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
     }
 
     /** 业务拒绝：带 HTTP 状态与错误码，Controller 原样透出给数据面。 */
@@ -69,7 +82,6 @@ public class AgentPacketService {
      * @param rawBytes 原始请求体（做大小上限判定；重算摘要用解析后的 payload）
      * @return 2xx 响应体（packet_no + status）
      */
-    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> apply(Map<String, Object> wire, byte[] rawBytes) {
         String tenant = str(wire.get("tenant_code"));
         Object noRaw = wire.get("packet_no");
@@ -104,7 +116,8 @@ public class AgentPacketService {
 
         // ---- 2. 摘要重算比对（防改包；摘要算法 = sha256(canonical_json(payload))）----
         byte[] canonical = PacketCanonicalJson.canonical(payloadRaw);
-        String realSha = hex(sha256(canonical));
+        byte[] digest = sha256(canonical);
+        String realSha = hex(digest);
         if (claimedSha != null && !claimedSha.equalsIgnoreCase(realSha)) {
             throw new PacketReject(409, "PACKET_SHA_MISMATCH",
                     "包体已被改动：重算摘要与携带摘要不一致");
@@ -118,16 +131,30 @@ public class AgentPacketService {
                     "租户未在控制面登记：" + tenant);
         }
 
-        // ---- 4. Ed25519 验签（签名对象 = 同一个摘要，与数据面一致）----
+        // ---- 4. Ed25519 验签（签名对象 = 摘要本身，与数据面 signing_digest 一致）----
         if (signature == null || signature.isBlank()) {
             throw new PacketReject(401, "PACKET_BAD_SIGNATURE", "包未签名");
         }
-        Ed25519PacketVerifier.Failure failure = verifier.verify(kid, canonical, signature);
+        // ★ 传 digest 而不是 canonical：verifier.verify 的第二个参数就是签名对象
+        // （= 数据面 signing_digest = sha256(canonical_json(payload))）。
+        // 传 canonical 明文会让 Ed25519 校验一个"从未被签过的消息"，恒 401。
+        // 这个错离线单体自检抓不到（它直接调 verify 并传 digest），只有真机 e2e 会暴露。
+        Ed25519PacketVerifier.Failure failure = verifier.verify(kid, digest, signature);
         if (failure != null) {
             throw new PacketReject(401, "PACKET_BAD_SIGNATURE", "验签失败：" + failure);
         }
 
         // ---- 5~7. 幂等 / 断号 / 落账（同租户串行化：先锁租户行）----
+        // 这一段必须在**同一个 JDBC 事务**里跑完：锁租户行 → 查重 → 断号 → INSERT → rollup。
+        // 否则 FOR UPDATE 的锁在语句结束即释放（= 没锁），并发同号会撞 UNIQUE 抛 500。
+        return tx.execute(status -> applyLocked(tenant, tenantId, packetNo, realSha,
+                signature, kid, payloadRaw));
+    }
+
+    /** 事务内的收包主体：持租户行锁期间完成查重 / 断号 / 落账 / 月度汇总。 */
+    private Map<String, Object> applyLocked(String tenant, Long tenantId, long packetNo,
+                                            String realSha, String signature, String kid,
+                                            Object payloadRaw) {
         // 锁 ap_tenant 行：同租户的并发收包在此排队，MAX(packet_no) 检查因此无竞态。
         jdbc.queryForMap("SELECT id FROM ap_tenant WHERE id = ? FOR UPDATE", tenantId);
 
@@ -158,11 +185,18 @@ public class AgentPacketService {
         long toSeq = longOr(payload.get("to_seq"), 0);
 
         LocalDateTime now = LocalDateTime.now();
-        jdbc.update("INSERT INTO ap_usage_packet (tenant_code, packet_no, from_seq, to_seq, "
-                        + "payload, payload_sha256, signature, kid, status, received_at, applied_at) "
-                        + "VALUES (?,?,?,?,?,?,?,?, 'APPLIED', ?, ?)",
-                tenant, packetNo, fromSeq, toSeq,
-                compactJson(payload), realSha, signature, kid, now, now);
+        try {
+            jdbc.update("INSERT INTO ap_usage_packet (tenant_code, packet_no, from_seq, to_seq, "
+                            + "payload, payload_sha256, signature, kid, status, received_at, applied_at) "
+                            + "VALUES (?,?,?,?,?,?,?,?, 'APPLIED', ?, ?)",
+                    tenant, packetNo, fromSeq, toSeq,
+                    compactJson(payload), realSha, signature, kid, now, now);
+        } catch (DuplicateKeyException e) {
+            // 行锁之外的兜底（多实例部署 / 锁失效时的唯一防线）：
+            // 撞 UNIQUE 说明同号已被写入，按幂等语义回 200，绝不把 500 丢给数据面
+            // （500 会被数据面按可重试错误反复重投，形成噪声）。
+            return Map.of("packet_no", packetNo, "status", "ALREADY_APPLIED");
+        }
 
         rollup(tenant, payload, packetNo);
 
