@@ -1950,3 +1950,24 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
    - 判据：写任何 `cp -f` / `>` 到固定路径的语句时，先问「这个文件现在是什么？
      它是不是某次事故的救命稻草？」；
    - 教训：「保护原件」不只适用于操作别人的备份，**轮到自己的脚本往目标路径写时同样适用**。
+212. **备份脚本四铁律（2026-10-28 立，血泪：备份假装成功 6 天，删库后只能恢复到 6 天前）**：任何定时备份/导出脚本必须满足：
+    ① **`set -o pipefail`** —— 否则 `cmd | gzip` 后取 `$?` 拿到的是 gzip 的退出码，前面的失败被完全吞掉；
+    ② **产物非空校验**（大小阈值 + 内容断言 + 记录数），「备份成功」必须由**校验通过后**打印，不能由「命令跑完了」打印；
+    ③ **凭据一律外置**（`.my.cnf` 600 / `EnvironmentFile`），**禁止硬编码**——硬编码的密码终将与轮换后的真实值失联（本次正是这个原因导致 mysqldump 连续 6 天 1045）；
+    ④ **定期恢复演练**：没演练过的备份不算备份。清理逻辑必须保证「至少留 1 份有效备份」。
+    另：脚本开了 pipefail 时**禁用 `zcat | grep -q`** 做存在性判断（grep -q 提前退出会让 zcat 收 SIGPIPE，退出码非 0，pipefail 反把成功判成失败），必须改用 `grep -c`。
+213. **生产配置不得引用 web 可写目录（2026-10-28 立，血泪：tryon 配置被改成 `INIT=RUNSCRIPT FROM '.../attachment/h2evil.sql'`）**：
+    `uploads/`、`attachment/`、`data/` 等 web 可写目录属于「任何人可写」区，服务配置属于「可信」区，
+    **两者之间必须有硬边界**——任何配置里出现指向 web 目录的文件引用（初始化脚本、模板、插件、证书）一律视为后门级风险。
+    同理，H2 `INIT=`/`RUNSCRIPT`、JNDI lookup、SpEL 表达式等**可执行任意代码的参数**出现在配置里，要像看到后门一样立即处理。
+214. **入侵排查必须覆盖五处，只查 crontab 和 authorized_keys 就是没查（2026-10-28 立）**：
+    ① `/run/systemd/transient/` —— **transient unit 由 systemd API 创建，磁盘上没有 unit 文件**，`systemctl list-unit-files` 查不到（本次后门 `rootfm.service` 就藏这里）；
+    ② **应用配置文件本身的 mtime** —— 按异常时间窗反查（`stat` 或 `find -newermt`），本次靠这一眼锁定 `application-tryon.yml` 被篡改；
+    ③ web 目录下的 webshell（按 mtime 扫描 + 特征码双重过滤）；
+    ④ `authorized_keys`（注意 mtime）；⑤ 定时任务（含 `/etc/cron.d`、`/var/spool/cron`）。
+    辅助判断：`ps` 里形如 `[kworker/0:2]` 的进程，用 `ls -l /proc/<pid>/exe` 验证——真内核线程 exe 为空，恶意进程指向 `/memfd:xxx (deleted)`。
+215. **恶意进程处置顺序：断网 → 取证 → 杀进程 → 清持久化（2026-10-28 立）**：
+    ① 先 `ss -tnp` 找 C2 连接并 `iptables -I OUTPUT ... -j DROP` 断网（防止收到指令二次破坏，如再删一次库）；
+    ② 再取证（`cp` 恶意二进制、记录 cmdline/fd/exe/网络连接），**杀进程后内存中的证据就没了**；
+    ③ 杀进程按**子→父**顺序；④ 最后清持久化（transient unit / cron / ssh key）。
+    顺序反了会让对方收到下线信号或丢失证据。另：杀完必须复查 `ss`/`ps`/文件，确认无复活。
