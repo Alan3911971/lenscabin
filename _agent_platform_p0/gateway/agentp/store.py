@@ -745,6 +745,243 @@ class Store:
         return stats
 
 
+    # ------------------------------------------------------ 工具注册与审计
+    def register_tool(self, tenant: str, spec: dict) -> int:
+        """落一条工具注册。调用方必须先跑 toolspec.validate_registration。"""
+        q = self.q
+        conn = self._conn()
+        cur = conn.execute(
+            f"""INSERT INTO dp_tool_registry
+                  (tenant_code, name, version, description, input_schema, output_schema,
+                   risk_level, cred_ref, enabled, created_at)
+                VALUES ({q}, {q}, {q}, {q}, {self._json_expr()}, {self._json_expr()},
+                        {q}, {q}, {q}, {q})
+                RETURNING id""",
+            (tenant, spec["name"], str(spec.get("version") or "1.0.0"),
+             spec.get("description") or "", json.dumps(spec["input_schema"]),
+             json.dumps(spec.get("output_schema")) if spec.get("output_schema") else None,
+             spec["risk_level"], spec.get("cred_ref"), True, iso()),
+        )
+        row = cur.fetchone()
+        conn.commit()
+        return int(row[0])
+
+    def get_tool(self, tenant: str, name: str, version: str | None = None) -> dict | None:
+        q = self.q
+        conn = self._conn()
+        if version:
+            rows = conn.execute(
+                f"""SELECT name, version, description, input_schema, output_schema,
+                           risk_level, cred_ref, enabled
+                      FROM dp_tool_registry
+                     WHERE tenant_code = {q} AND name = {q} AND version = {q}""",
+                (tenant, name, version)).fetchall()
+        else:
+            rows = conn.execute(
+                f"""SELECT name, version, description, input_schema, output_schema,
+                           risk_level, cred_ref, enabled
+                      FROM dp_tool_registry
+                     WHERE tenant_code = {q} AND name = {q}
+                     ORDER BY version DESC LIMIT 1""",
+                (tenant, name)).fetchall()
+        if not rows:
+            return None
+        r = rows[0]
+        return {"name": r[0], "version": r[1], "description": r[2],
+                "input_schema": r[3] if isinstance(r[3], dict) else json.loads(r[3]),
+                "output_schema": (r[4] if isinstance(r[4], dict) else json.loads(r[4]))
+                if r[4] else None,
+                "risk_level": r[5], "cred_ref": r[6], "enabled": bool(r[7])}
+
+    def list_tools(self, tenant: str) -> list[dict]:
+        q = self.q
+        rows = self._conn().execute(
+            f"SELECT name, version, risk_level, enabled FROM dp_tool_registry "
+            f"WHERE tenant_code = {q} ORDER BY name, version", (tenant,)).fetchall()
+        return [{"name": r[0], "version": r[1], "risk_level": r[2],
+                 "enabled": bool(r[3])} for r in rows]
+
+    # ------------------------------------------------------ Agent 定义
+    def get_agent_def(self, tenant: str, code: str, version: int | None = None) -> dict | None:
+        """取 Agent 定义（含 tool_allowlist）。version 为空取最新版。"""
+        q = self.q
+        conn = self._conn()
+        if version is None:
+            rows = conn.execute(
+                f"""SELECT code, version, display_name, tool_allowlist
+                      FROM dp_agent_def WHERE tenant_code = {q} AND code = {q}
+                     ORDER BY version DESC LIMIT 1""", (tenant, code)).fetchall()
+        else:
+            rows = conn.execute(
+                f"""SELECT code, version, display_name, tool_allowlist
+                      FROM dp_agent_def WHERE tenant_code = {q} AND code = {q}
+                       AND version = {q}""", (tenant, code, int(version))).fetchall()
+        if not rows:
+            return None
+        r = rows[0]
+        return {"code": r[0], "version": int(r[1]), "display_name": r[2],
+                "tool_allowlist": r[3] if isinstance(r[3], list) else json.loads(r[3])}
+
+    def upsert_agent_def(self, tenant: str, code: str, version: int, display_name: str,
+                         tool_allowlist: list[str]) -> None:
+        q = self.q
+        conn = self._conn()
+        conn.execute(
+            f"""INSERT INTO dp_agent_def (tenant_code, code, version, display_name,
+                                          model_policy, tool_allowlist, status, created_at)
+                VALUES ({q}, {q}, {q}, {q}, {self._json_expr()}, {self._json_expr()},
+                        'ACTIVE', {q})
+                ON CONFLICT (tenant_code, code, version) DO UPDATE
+                   SET tool_allowlist = EXCLUDED.tool_allowlist,
+                       display_name = EXCLUDED.display_name""",
+            (tenant, code, int(version), display_name, json.dumps({}),
+             json.dumps(tool_allowlist), iso()))
+        conn.commit()
+
+    # ------------------------------------------------------ 运行期工具快照（第 3 层）
+    def create_run_scope(self, run_id: str, tenant: str, tool_names: list[str]) -> bool:
+        """冻结本次运行允许的工具集合。
+
+        ★ 只能建一次：同一 run_id 再次调用返回 False（TOOL_RUN_FROZEN）。
+          提示注入最现实的目标就是"给自己加权限"，所以**没有**追加接口——
+          想换集合只能换新 run_id，而那要回到运行时重新起一轮。
+        """
+        q = self.q
+        # ★ 必须用 tx() 给的 conn：PG 下 tx() 走连接池，与 _conn() 的 thread-local
+        #   长连接不是同一条 —— 在外面先 SELECT 再在里面 INSERT 会查不到自己刚写的，
+        #   并发下直接漏判"已冻结"。
+        with self.tx() as conn:
+            exists = conn.execute(
+                f"SELECT 1 FROM dp_tool_run_scope WHERE run_id = {q} LIMIT 1",
+                (run_id,)).fetchone()
+            if exists:
+                return False
+            for name in sorted(set(tool_names)):
+                conn.execute(
+                    f"INSERT INTO dp_tool_run_scope (run_id, tenant_code, tool_name, created_at) "
+                    f"VALUES ({q}, {q}, {q}, {q})", (run_id, tenant, name, iso()))
+        return True
+
+    def run_has_scope(self, run_id: str, tool_name: str) -> bool:
+        q = self.q
+        row = self._conn().execute(
+            f"SELECT 1 FROM dp_tool_run_scope WHERE run_id = {q} AND tool_name = {q} LIMIT 1",
+            (run_id, tool_name)).fetchone()
+        return row is not None
+
+    def run_scope(self, run_id: str) -> list[str]:
+        q = self.q
+        rows = self._conn().execute(
+            f"SELECT tool_name FROM dp_tool_run_scope WHERE run_id = {q} ORDER BY tool_name",
+            (run_id,)).fetchall()
+        return [r[0] for r in rows]
+
+    # ------------------------------------------------------ 调用审计
+    def insert_invocation(self, tenant: str, run_id: str | None, tool_name: str,
+                          args_digest: str, decision: str, decided_by: str | None,
+                          result_digest: str | None, error_code: str | None,
+                          latency_ms: int) -> None:
+        """每次工具调用必落一行，**包括被拒的**。
+
+        规范 03 §4：拒绝不留痕，出事后就无法复盘"当时到底是没权限还是没调用"。
+        """
+        q = self.q
+        try:
+            conn = self._conn()
+            conn.execute(
+                f"""INSERT INTO dp_tool_invocation
+                      (tenant_code, run_id, tool_name, args_digest, decision, decided_by,
+                       result_digest, error_code, latency_ms, created_at)
+                    VALUES ({q}, {q}, {q}, {q}, {q}, {q}, {q}, {q}, {q}, {q})""",
+                (tenant, run_id, tool_name, args_digest, decision, decided_by,
+                 result_digest, error_code, int(latency_ms), iso()))
+            conn.commit()
+        except Exception:  # noqa: BLE001 —— 同 audit()：审计失败不能把调用连带搞成 500
+            pass
+
+    def list_invocations(self, tenant: str, limit: int = 50) -> list[dict]:
+        q = self.q
+        rows = self._conn().execute(
+            f"""SELECT run_id, tool_name, args_digest, decision, decided_by,
+                       result_digest, error_code, created_at
+                  FROM dp_tool_invocation WHERE tenant_code = {q}
+                 ORDER BY id DESC LIMIT {q}""", (tenant, limit)).fetchall()
+        return [{"run_id": r[0], "tool_name": r[1], "args_digest": r[2],
+                 "decision": r[3], "decided_by": r[4], "result_digest": r[5],
+                 "error_code": r[6], "created_at": _ts(r[7])} for r in rows]
+
+    # ------------------------------------------------------ 人审工单
+    def create_approval(self, ap: dict) -> None:
+        q = self.q
+        conn = self._conn()
+        conn.execute(
+            f"""INSERT INTO dp_tool_approval
+                  (id, tenant_code, run_id, tool_name, risk_level, args_digest,
+                   params_summary, status, expires_at, created_at)
+                VALUES ({q}, {q}, {q}, {q}, {q}, {q}, {q}, 'PENDING', {q}, {q})""",
+            (ap["id"], ap["tenant"], ap.get("run_id"), ap["tool_name"], ap["risk_level"],
+             ap["args_digest"], ap["params_summary"], ap["expires_at"], iso()))
+        conn.commit()
+
+    def get_approval(self, approval_id: str) -> dict | None:
+        q = self.q
+        rows = self._conn().execute(
+            f"""SELECT id, tenant_code, run_id, tool_name, risk_level, args_digest,
+                       params_summary, status, decided_by, expires_at, created_at
+                  FROM dp_tool_approval WHERE id = {q}""", (approval_id,)).fetchall()
+        if not rows:
+            return None
+        r = rows[0]
+        return {"id": r[0], "tenant": r[1], "run_id": r[2], "tool_name": r[3],
+                "risk_level": r[4], "args_digest": r[5], "params_summary": r[6],
+                "status": r[7], "decided_by": r[8],
+                "expires_at": _ts(r[9]), "created_at": _ts(r[10])}
+
+    def list_approvals(self, tenant: str, status: str | None = None,
+                       limit: int = 50) -> list[dict]:
+        q = self.q
+        if status:
+            rows = self._conn().execute(
+                f"""SELECT id, tool_name, risk_level, params_summary, status, decided_by,
+                           expires_at, created_at
+                      FROM dp_tool_approval WHERE tenant_code = {q} AND status = {q}
+                     ORDER BY created_at DESC LIMIT {q}""", (tenant, status, limit)).fetchall()
+        else:
+            rows = self._conn().execute(
+                f"""SELECT id, tool_name, risk_level, params_summary, status, decided_by,
+                           expires_at, created_at
+                      FROM dp_tool_approval WHERE tenant_code = {q}
+                     ORDER BY created_at DESC LIMIT {q}""", (tenant, limit)).fetchall()
+        return [{"id": r[0], "tool_name": r[1], "risk_level": r[2],
+                 "params_summary": r[3], "status": r[4], "decided_by": r[5],
+                 "expires_at": _ts(r[6]), "created_at": _ts(r[7])} for r in rows]
+
+    def expire_approvals(self, tenant: str, now_iso: str) -> int:
+        """超时**自动拒绝**（EXPIRED），不是自动通过。
+        审批沉默 ≠ 审批同意，这是人审机制唯一不能让步的方向。"""
+        q = self.q
+        conn = self._conn()
+        cur = conn.execute(
+            f"UPDATE dp_tool_approval SET status = 'EXPIRED' "
+            f"WHERE tenant_code = {q} AND status = 'PENDING' AND expires_at <= {q}",
+            (tenant, now_iso))
+        conn.commit()
+        return int(cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else 0)
+
+    def decide_approval(self, approval_id: str, status: str, user_id: str,
+                        now_iso: str) -> dict:
+        """人审落定。只对 PENDING 生效；已 EXPIRED/已决的工单不可被改写。"""
+        q = self.q
+        conn = self._conn()
+        cur = conn.execute(
+            f"UPDATE dp_tool_approval SET status = {q}, decided_by = {q}, decided_at = {q} "
+            f"WHERE id = {q} AND status = 'PENDING'",
+            (status, user_id, now_iso, approval_id))
+        conn.commit()
+        n = int(cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else 0)
+        return {"updated": n, "approval_id": approval_id, "status": status}
+
+
 # ---------------------------------------------------------------- helpers
 
 def _gate_rejection(conn, tenant: str, est: int) -> ApiError:

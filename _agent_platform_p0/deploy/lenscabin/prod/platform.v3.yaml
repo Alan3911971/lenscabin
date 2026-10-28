@@ -1,0 +1,111 @@
+# LensCabin 自用数据面 · 生产配置（第一台实例）· version 3
+#
+# 部署目标：121.229.160.2  /opt/agentp/config/platform.yaml
+# 与 config/platform.yaml（客户模板）的区别：
+#   - tenant 绑定 lenscabin（票里的 tenant 必须与此完全一致，否则整票拒收）
+#   - version: 2 —— 首次接入真实模型（火山方舟）并打开出网白名单
+#   - version: 3 —— 上线工具网关（规范 03：三层授权 + 人审 + 审计 + 链式防护）
+#
+# ★ 铁律不变：
+#   1. 本文件是唯一真源，网关启动只读这份，禁止再合并环境变量或票内配置覆盖
+#   2. version 单调递增，新配置必须严格大于库中 version
+#   3. provider.base_url 默认只能是回环/私网；指向公网必须同时满足：
+#        egress.enabled=true 且 host:port 精确出现在 egress.allowlist 里
+
+version: 3
+tenant: lenscabin
+
+gateway:
+  listen: ":8080"
+  request_timeout_ms: 120000
+  max_est_tokens_per_request: 8192
+  reserved_sweep_after_s: 600
+
+quota:
+  on_expired: read_only
+  clock_skew_tolerance_s: 300
+  on_over_estimate: truncate
+
+egress:
+  # ★ 开白名单 = 这台实例拿到公网出口许可。每一条都要能说出为什么：
+  #   ark.cn-beijing.volces.com:443 —— 真实文本模型唯一上游
+  #   （凭据在宿主机 secrets/providers/ark.token，不进本文件、不进 git）
+  enabled: true
+  allowlist:
+    - ark.cn-beijing.volces.com:443
+
+providers:
+  # ---- 真实模型：火山方舟 ----
+  # base_url 指向公网，靠上面的 egress.allowlist 放行；缺一条就拒绝启动。
+  # cred_file 只挂文件路径，密钥不进配置、不进 docker inspect。
+  - name: ark
+    kind: openai_compatible
+    base_url: https://ark.cn-beijing.volces.com/api/v3
+    cred_file: /run/secrets/providers/ark.token
+    # 2026-10-28 实测：doubao-pro-32k 系列已不可调用（404 InvalidEndpointOrModel），
+    # 但凭据本身有效；改用 GET /api/v3/models 里仍开放的 seed-2-1 系列。
+    # 名单会变，改动前重新扫一遍，别凭印象填。
+    model_default: doubao-seed-2-1-pro-260628
+    concurrency: 4
+    queue_max: 32
+    queue_timeout_ms: 15000
+    timeout_ms: 90000
+    breaker:
+      error_rate: 0.3
+      window_s: 60
+      open_s: 30
+
+  # ---- 兜底：完全不发网络请求，用于排障时区分"网关坏了"还是"上游坏了" ----
+  - name: mock-local
+    kind: mock
+    model_default: mock-echo
+    concurrency: 4
+    queue_max: 64
+    queue_timeout_ms: 15000
+    timeout_ms: 90000
+    mock_delay_ms: 30
+
+model_policy:
+  # 上游失败降级到 mock 只是让链路不至于停摆；
+  # 降级会如实写在账本 provider 字段里，事后能追出"这一次不是真模型答的"
+  default:
+    primary: ark
+    fallback: [mock-local]
+  agents:
+    CONTENT_CREATE:
+      primary: ark
+      fallback: [mock-local]
+      max_tokens: 512
+    GEO_PROBE:
+      primary: ark
+      fallback: [mock-local]
+      max_tokens: 256
+
+tools:
+  # enabled 为空 = 当前没有工具被允许（第 1 层 caps 会因"本地 enabled 为空"恒为 false）。
+  # 这是有意的保守默认：工具网关的代码与策略已上线，但**不先开任何工具**，
+  # 等真正接了带真实适配器的工具再逐条加进来（加一条 = 改一次 version，留下审计痕迹）。
+  enabled: []
+  exec_enabled: false          # EXEC/EGRESS 一律人审；P0 阶段干脆不开
+  egress_enabled: false
+  result_max_bytes: 8192
+  forbid_chained_write: true
+  vault_dir: /run/secrets/tools
+  approval_ttl_s: 900          # 到期按"拒绝"处理
+  rbac: {}                     # 留空 = 不启用角色校验
+
+memory:
+  enabled: false
+  backend: pgvector
+
+observability:
+  missing_metric: null
+  audit_retention_days: 180
+  log_level: info
+  redact: [phone, id_card, secret]
+
+sync:
+  mode: export
+  packet_max_rows: 500
+  packet_interval_s: 300
+  outbox_dir: /var/lib/agentp/outbox

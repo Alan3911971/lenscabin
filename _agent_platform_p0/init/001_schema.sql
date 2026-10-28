@@ -143,6 +143,42 @@ CREATE TABLE IF NOT EXISTS dp_tool_invocation (
 );
 CREATE INDEX IF NOT EXISTS ix_tool_inv_tenant_time ON dp_tool_invocation (tenant_code, created_at DESC);
 
+-- 本次运行的工具快照（第 3 层授权的载体）
+-- 为什么要单独一张表而不是往 dp_agent_run 加列：
+--   加列要 ALTER TABLE，而 ensure_schema 只跑 CREATE IF NOT EXISTS，
+--   老库不会被补上列，运行时会静默地"没有第 3 层"。新建表则一定会补上。
+-- 快照只能在 POST /internal/v1/tool/run 建一次，建完即冻结：
+--   提示注入最常见的目标就是"给自己加权限"，没有写入口才防得住。
+CREATE TABLE IF NOT EXISTS dp_tool_run_scope (
+  id          BIGSERIAL PRIMARY KEY,
+  run_id      TEXT NOT NULL,
+  tenant_code TEXT NOT NULL,
+  tool_name   TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT dp_tool_run_scope_uniq UNIQUE (run_id, tool_name)
+);
+CREATE INDEX IF NOT EXISTS ix_run_scope_run ON dp_tool_run_scope (run_id);
+
+-- 人审工单。★ 绑定的是 args_digest（参数摘要），不是工具名 ——
+-- 否则批准了"发一条给张三"，Agent 改成"发给全员"再重放，
+-- 同一张工单就干了另一件事（规范 03 §5 里最容易漏的一处）。
+CREATE TABLE IF NOT EXISTS dp_tool_approval (
+  id             TEXT PRIMARY KEY,
+  tenant_code    TEXT NOT NULL,
+  run_id         TEXT,
+  tool_name      TEXT NOT NULL,
+  risk_level     TEXT NOT NULL,
+  args_digest    TEXT NOT NULL,
+  params_summary TEXT NOT NULL,
+  status         TEXT NOT NULL DEFAULT 'PENDING'
+                 CHECK (status IN ('PENDING','APPROVED','REJECTED','EXPIRED')),
+  decided_by     TEXT,
+  decided_at     TIMESTAMPTZ,
+  expires_at     TIMESTAMPTZ NOT NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_approval_tenant_status ON dp_tool_approval (tenant_code, status);
+
 -- 配置单一真源（UNIQUE 主键 + 版本号单调递增）
 CREATE TABLE IF NOT EXISTS dp_config (
   key        TEXT PRIMARY KEY,

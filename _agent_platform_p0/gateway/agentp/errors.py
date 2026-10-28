@@ -30,6 +30,18 @@ CODES: dict[str, tuple[int, bool]] = {
     "TOOL_NOT_FOUND":           (404, False),
     "TOOL_SCHEMA_INVALID":      (400, False),
     "TOOL_NEED_HUMAN":          (403, False),
+    # 注册期：不满足注册规则一律拒收，不落库（没有 Schema 就没有参数级鉴权）
+    "TOOL_REGISTRY_REJECTED":   (400, False),
+    # 第 3 层是快照：运行中途不允许扩大，重复绑定即拒
+    "TOOL_RUN_FROZEN":          (409, False),
+    # 链式调用防护：工具结果是不可信输入，同一轮内不得再触发下一次调用
+    "TOOL_CHAIN_DENIED":        (403, False),
+    # 人审：绑定的是参数摘要而不是工具名
+    "TOOL_APPROVAL_NOT_FOUND":  (404, False),
+    "TOOL_APPROVAL_MISMATCH":   (409, False),
+    "TOOL_APPROVAL_EXPIRED":    (403, False),   # 超时默认拒绝，不是默认通过
+    "TOOL_APPROVAL_REJECTED":   (403, False),
+    "TOOL_CRED_DENIED":         (500, False),   # 凭据读不到：我方配置问题，不是调用方问题
 }
 
 

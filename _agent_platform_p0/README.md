@@ -238,7 +238,7 @@ AP_E2E_PG="postgresql://postgres@127.0.0.1:55432" python gateway/verify/e2e_gate
 | `rt`（Agent Loop） | 未实现。compose 里已把它隔离在 `edge` 网内（无 data/无 front），但容器本身还没有代码 |
 | `console`（内网控制台） | 未实现。运维当前只能用 `python -m agentp status` / `healthcheck` / 只读 HTTP 端点 |
 | ~~`sync`（用量包上行）~~ **已实现（2026-10-28，双后端 36/36）** | 终态行聚合→Ed25519 签包→严格按 `packet_no` 升序串行投递→控制面幂等应用。仍是 `export` 模式（控制面只到验证脚本里的参考实现），`online` 模式待真实控制面就位 |
-| MCP 工具网关 | 规范（03 文档）已定 Schema 校验 / 三层授权 / 人审 / 审计，代码未写。当前 `chat` 是唯一业务出口，工具调用一律 404 |
+| ~~MCP 工具网关~~ **已实现（2026-10-28，双后端 60/60）** | `gateway/agentp/toolspec.py` + `tools.py`：注册校验（Draft 2020-12，用官方 jsonschema）/ 三层授权取交集 / EXEC 人审绑 `args_digest`+工具名 / 审计必留痕含 DENY / 链式调用防护。新增表 `dp_tool_approval`、`dp_tool_run_scope`。生产 `tools.enabled=[]` —— 代码上线但默认不开任何工具；**第三方 API 适配器仍是桩**（真适配器属 P1） |
 | 控制面 `ap_*` 表 + `/api/v1/usage/packets` | DDL 已在 01 文档，控制面服务未建 |
 | 网络隔离的实际验证 | `rt` 还没有容器，**"rt 连不出去"未真机验证**；`gw` 经 `front` 网**确实能出公网**（python socket 实测），现在靠两层约束：config 层白名单（未登记即拒绝启动）+ compose 层（rt 不挂 data/front 网） |
 | 公网暴露 | 刻意不做：无 nginx vhost、无认证。要对外必须先加认证，`/internal/*` 无鉴权，直接暴露 = 谁都能扣你的额度 |

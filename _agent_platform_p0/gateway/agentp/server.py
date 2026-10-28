@@ -51,8 +51,14 @@ class Handler(BaseHTTPRequestHandler):
         return obj
 
     # ------------------------------------------------------------ 路由
+    def _toolgw(self):
+        return self.gate.toolgw
+
     def do_GET(self) -> None:  # noqa: N802
         try:
+            if self.path.startswith("/internal/v1/tool/"):
+                self._tool_get()
+                return
             if self.path == "/healthz":
                 st = self.gate.status()
                 ok = st["bucket"] is not None
@@ -73,8 +79,44 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             self._json(500, {"code": "INTERNAL", "message": type(e).__name__})
 
+    # ------------------------------------------------------------ 工具网关
+    def _tenant(self) -> str:
+        return (self.headers.get("X-Tenant") or "").strip() or self.gate.config.tenant
+
+    def _tool_get(self) -> None:
+        gw = self._toolgw()
+        tenant = self._tenant()
+        path = self.path.split("?", 1)[0]
+        qs = self.path.split("?", 1)[1] if "?" in self.path else ""
+        if path == "/internal/v1/tool/registry":
+            self._json(200, {"tools": gw.store.list_tools(tenant)})
+            return
+        if path == "/internal/v1/tool/invocations":
+            self._json(200, {"invocations": gw.store.list_invocations(tenant, 100)})
+            return
+        if path == "/internal/v1/tool/approvals":
+            status = None
+            for kv in qs.split("&"):
+                if kv.startswith("status="):
+                    status = kv.split("=", 1)[1]
+            self._json(200, {"approvals": gw.store.list_approvals(tenant, status)})
+            return
+        if path == "/internal/v1/tool/scope":
+            run_id = ""
+            for kv in qs.split("&"):
+                if kv.startswith("run_id="):
+                    run_id = kv.split("=", 1)[1]
+            if not run_id:
+                raise ApiError("BAD_REQUEST", "缺少 run_id")
+            self._json(200, {"run_id": run_id, "scope": gw.store.run_scope(run_id)})
+            return
+        self._json(404, {"code": "NOT_FOUND", "message": "未知路径"})
+
     def do_POST(self) -> None:  # noqa: N802
         try:
+            if self.path.startswith("/internal/v1/tool"):
+                self._tool_post()
+                return
             if self.path != "/internal/v1/chat":
                 self._json(404, {"code": "NOT_FOUND", "message": "未知路径"})
                 return
@@ -96,6 +138,49 @@ class Handler(BaseHTTPRequestHandler):
             # 不把堆栈暴露给调用方；错误类型进日志（生产由 observability 脱敏）
             print(f"[gw] 未预期异常: {type(e).__name__}: {e}", file=sys.stderr)
             self._json(500, {"code": "INTERNAL", "message": "内部错误"})
+
+
+    def _tool_post(self) -> None:
+        gw = self._toolgw()
+        tenant = self._tenant()
+        body = self._body()
+        path = self.path.split("?", 1)[0]
+
+        if path == "/internal/v1/tool/register":
+            self._json(200, gw.register(tenant, body))
+            return
+
+        if path == "/internal/v1/tool/run":
+            self._json(200, gw.bind_run(
+                tenant, str(body.get("run_id") or ""), body.get("agent_code"),
+                body.get("agent_version"), body.get("tool_allowlist")))
+            return
+
+        if path == "/internal/v1/tool/approve":
+            self._json(200, gw.decide(
+                tenant, str(body.get("approval_id") or ""), bool(body.get("approve")),
+                str(body.get("user_id") or self.headers.get("X-User-Id") or "")))
+            return
+
+        # POST /internal/v1/tools/{name}/invoke —— 契约见 01 文档 5.2
+        prefix = "/internal/v1/tools/"
+        if path.startswith(prefix) and path.endswith("/invoke"):
+            name = path[len(prefix):-len("/invoke")]
+            if not name:
+                raise ApiError("BAD_REQUEST", "缺少工具名")
+            out = gw.invoke(
+                tenant,
+                (self.headers.get("X-Agent-Run") or "").strip() or None,
+                (self.headers.get("X-Turn-Id") or "").strip(),
+                name,
+                body.get("args") or {},
+                approval_id=body.get("approval_id"),
+                role=(self.headers.get("X-Role") or "").strip() or None,
+            )
+            self._json(200, out)
+            return
+
+        self._json(404, {"code": "NOT_FOUND", "message": "未知路径"})
 
 
 def make_server(gate: GateService, listen: str) -> ThreadingHTTPServer:

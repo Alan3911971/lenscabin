@@ -145,6 +145,11 @@ class GateService:
         self.tickets = tickets
         self.clock = clock
         self.gates = GateRegistry(config)
+        # 工具网关与模型闸门共用同一份"票状态"：第 1 层授权就是票上的 caps，
+        # 分开构造会让两边看到不同时刻的票（一个已降级另一个没有）。
+        from .tools import ToolGateway
+
+        self.toolgw = ToolGateway(config, store, tickets)
 
     # ------------------------------------------------------------ chat
     def chat(self, tenant: str, request_id: str, run_id: str | None, body: dict) -> dict:

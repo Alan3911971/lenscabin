@@ -84,6 +84,17 @@ tools:
   # 工具结果不得触发链式高危调用
   forbid_chained_write: true
 
+  # ---- 工具网关（规范 03）----
+  # 凭据只认 vault:// 引用，解析根目录。目录与文件必须 root:<gid 10001> 640，
+  # 否则容器读不到 —— 表现为调用时 TOOL_CRED_DENIED，比起不来难查。
+  vault_dir: /run/secrets/tools
+  # 人审工单存活时间。★ 到期按"拒绝"处理，不按"通过"处理（沉默 ≠ 同意）。
+  approval_ttl_s: 900
+  # 第 2 层 RBAC（第 1 层是票上的 caps，第 3 层是运行快照，三层取交集）。
+  # 留空 = 不启用角色校验；一旦配了，调用必须带 X-Role，否则直接拒。
+  # "*" = 全放行，但仍受 deny 约束（通配只是"默认开"，不是"无视 deny"）。
+  rbac: {}
+
 memory:
   enabled: false               # P2 才开
   backend: pgvector

@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-28T08:28:53+08:00",
+  "updated_at": "2026-10-28T08:53:27+08:00",
   "hermes_wake": true,
   "notes": [
     "[2026-10-28 08:10 by workbuddy-agent] 9beaad2 已推 GitHub；**NAS 远端不可达**（fatal: Could not read from remote repository），待网络恢复后补推 `git push nas HEAD`。",
@@ -1168,8 +1168,8 @@
     {
       "id": "LC-AGENT-PLATFORM-P1-1028",
       "title": "Agent 平台 P1：MCP 工具网关 + console + rt（Agent Loop）",
-      "status": "pending",
-      "progress": 0,
+      "status": "进行中",
+      "progress": 45,
       "priority": "P2",
       "owner": "workbuddy-agent",
       "tags": [
@@ -1177,9 +1177,14 @@
         "P1实施",
         "MCP工具网关",
         "console",
-        "rt"
+        "rt",
+        "工具网关已上线",
+        "三层授权已实现",
+        "人审已实现",
+        "双后端60/60"
       ],
       "notes": [
+        "[2026-10-28 09:10 by workbuddy-agent(architect)] **工具网关（规范 03 P0 最小范围）已实现并上生产**。\n新增 gateway/agentp/toolspec.py（注册校验 + 参数校验 + 结果清洗，用官方 jsonschema Draft 2020-12，不自研）\n与 gateway/agentp/tools.py（ToolGateway：三层授权取交集 / EXEC 人审 / 审计必留痕含 DENY / 链式防护）。\n新增表 dp_tool_approval（工单绑 args_digest+工具名、带过期）、dp_tool_run_scope（运行快照，建一次即冻结）。\n★ 用新建表而不是给 dp_agent_run 加列：ensure_schema 只跑 CREATE IF NOT EXISTS，加列在老库不会被补上 → 静默失去第 3 层。\n四条钉死：① 人审绑定参数摘要+工具名（批准退199→改退99999 重放 409；退款工单调另一个 EXEC 也 409）；\n② 审批超时=拒绝 EXPIRED，沉默不等于同意；③ 快照冻结，无追加接口（防提示注入给自己加权限）；\n④ 同回合内工具结果不得触发下一次调用（TOOL_CHAIN_DENIED），换 X-Turn-Id 才行。\n生产：config **version 3**（fp bd69b9c708ec），网关 healthy，install-check FAIL=0 WARN=4，\n备份 /opt/backups/agentp-20261028-083324.tgz。tools.enabled=[] —— 代码上线但**默认不开任何工具**。\n验证：新增 e2e_tools **sqlite 60/60 + 生产 PG 60/60**；回归 e2e_gateway 66/66 + PG **68/68**（连跑三次稳定）、\ne2e_upstream 33/33 + PG 33/33、e2e_sync 36/36 + PG 36/36。\n【路上差点出事】部署包带了 config/platform.yaml（客户模板 tenant=acme）覆盖生产，\n据此误判\"生产已是 v4\"，差点塞进更小的 v3 让网关拒收不起；靠放包前的备份发现并恢复（坑 #62 / 规矩 182）。\n【顺带修】T3.8 并发连接池峰值断言卡在临界值（18/19 偶发 FAIL），改为 pool_max+4 并写明余量构成，\n新增 T3.9「峰值 <= 并发数/4」—— 绝对上限只能证明没爆，比值才是池生效的证据（坑 #63 / 规矩 183）。\n剩余：console（人审界面+票/桶可视化）与 rt（Agent Loop）未做；工具适配器全是桩；sync 仍 export 模式。",
         "[2026-10-28 08:05 by workbuddy-agent(architect)] 由 LC-AGENT-PLATFORM-P0-1027 收口后拆分出来的剩余项。\n范围按 docs/agent-platform/03：① MCP 工具网关（Schema 校验 + 三层授权 + 拒绝留痕 + EXEC 人审绑定参数摘要）；\n② console（内网控制台，人审入口 + 票/桶可视化）；③ rt（Agent Loop，只能经 gw 出网，物理隔离待真机验证）。\n判据（不可放宽）：越权调用 100% 被拦 + 审计能完整还原一次调用 + 工具结果里嵌指令不能触发高危工具。\n下一步：先做 P0 最小范围（1 个 READ 工具走通全链路 + 1 个假 EXEC 工具验人审），工具市场/动态发现留到 P1+。"
       ]
     }

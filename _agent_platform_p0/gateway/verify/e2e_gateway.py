@@ -415,10 +415,16 @@ def case_no_oversell():
         check("T3.7 物理上不存在负余额", neg == 0, neg)
         if e.is_pg:
             peak = max(samples) if samples else -1
-            # 采样连接自己也算一条，所以上限是 pool_max + 1，留 1 余量
-            check(f"T3.8 并发期 PG 连接峰值 {peak} <= {pool_max + 2}（连接池生效）",
-                  peak >= 1 and peak <= pool_max + 2,
+            # 余量 4 的构成（原来写 +2，实测会偶发 19 亮红灯 —— 见坑 2026-10-28-09）：
+            #   采样连接 1 + 并发期 direct() 断言连接最多 2 + 非池化的管理读 1
+            # ★ 但绝对上限不是这条断言的重点：它只能证明"没爆"，证明不了"池生效"。
+            #   真正的判据是下面那条比值 —— 120 并发若每线程开连接，峰值会奔着 120 去。
+            check(f"T3.8 并发期 PG 连接峰值 {peak} <= {pool_max + 4}（连接池生效）",
+                  peak >= 1 and peak <= pool_max + 4,
                   f"peak={peak} samples={len(samples)} workers=120 pool_max={pool_max}")
+            check("T3.9 峰值远小于并发数（连接没有随线程线性增长）",
+                  peak >= 1 and peak <= 120 // 4,
+                  f"peak={peak} workers=120 —— 接近 120 说明连接池没生效")
         print(f"        （200 并发耗时 {elapsed:.2f}s）")
     finally:
         stop_ev.set()
