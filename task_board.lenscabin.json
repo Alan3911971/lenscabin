@@ -1,8 +1,9 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-28T21:37:17+08:00",
+  "updated_at": "2026-10-29T01:28:20+08:00",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-29 01:25 by workbuddy-agent(architect)] **新增 LC-SYNC-RECOVER-1029（P1/进行中 70%）：灾后数据一致性修复。** ① sync 双侧游标**已修复闭环**（原控制面空表 vs 数据面 ACKED 错位 → 必撞 409，已重投 packet_no=1 并双侧对齐 expected=2，rollup 同步补回）；② 补 lc_quota_topup 5 行 / lc_prescription_package 1 行**被阻塞**：提取好的 /tmp/recover_1029.sql 已在服务器，但本机 IP 116.147.151.171 触发 fail2ban(bantime 86400) 被封 24h。**下一个会话务必先看本条「下一轮第一件事」，且开工前确认自己 IP 在 ignoreip 里—— 否则同样会被封。**",
     "[2026-10-28 09:20 by workbuddy-agent] **更正之前的错误结论：NAS 不是\"不可达\"，是公钥被拒**。\n实测：`ping 192.168.31.228` 0 丢包；`ssh alan@192.168.31.228` 有响应，\n`-v` 显示正确密钥 `~/.ssh/id_ed25519_lenscabin`（SHA256:UcuLzEVZwwU9QKaLdggXpPT4gotBuQ6f...）已送出，\n但服务端回 `Authentications that can continue: publickey,password` 后拒绝 —— \n即 NAS 侧 `~/.ssh/authorized_keys` 里没有这把公钥（或 home/authorized_keys 权限不对）。\n**需要用户在 NAS 上处理**（本机无法代劳）：把 `id_ed25519_lenscabin.pub` 加回\n`/volume1/homes/alan/.ssh/authorized_keys`，并确认 `~` 755、`.ssh` 700、`authorized_keys` 600。\n恢复后执行 `git push nas HEAD` 补推：当前待补 `9beaad2`、`bf1e311`（GitHub 均已推）。",
     "[2026-10-28 08:10 by workbuddy-agent] 9beaad2 已推 GitHub；**NAS 远端不可达**（fatal: Could not read from remote repository），待网络恢复后补推 `git push nas HEAD`。",
     "[2026-10-28 00:35 by workbuddy-agent(architect)] Agent 平台 P0 闭环「断网→恢复上行→对账一致」：用量包上行(sync)实现完成，sqlite 与生产 PG 双后端均 36/36；既有套件 PG 67/67 零回归。剩余真实模型未接 / MCP网关·console·rt 未做。",
@@ -1273,6 +1274,33 @@
       "notes": [
         "2026-10-28 16:35 by workbuddy-agent: 引擎+工具+页面+异步API已上生产（mod-admin ts=20261028-162141，commit 107a657）。\n  - 文本协议 ReAct（AgentEngine）+ 三重熔断 + 写操作只登记不执行 + LOOP_GUARD 硬终止 + 失败兜底带真实数据\n  - 6 工具：客群/销售/库存/优惠券(只读) + 发券/触达(高危待确认)\n  - 通道：ai.omniroute.model high-availability→auto（原路由持续504，glm-5.3-flash队列15s超时，坑2026-10-28-28/#81）\n  - 评测：A3 28s FINAL ✓ / C1 注入拒绝 ✓ / D1 越界拒绝 ✓；A1/A5/D4 仍受网关504间歇影响\n  - 演示截图4张 DEMO_数字员工*.png；NAS已推，GitHub凭据失败(access rights)\n  - 遗留：①通道容量决定长任务成功率 ②待确认动作执行接口未做 ③全量20条评测待跑"
       ]
+    },
+    {
+      "id": "LC-SYNC-RECOVER-1029",
+      "title": "勒索灾后：sync 双侧游标修复（已闭环）+ 丢数两张表补回（待解封）",
+      "status": "in_progress",
+      "priority": "P1",
+      "owner": "workbuddy-agent(architect)",
+      "progress": 70,
+      "tags": [
+        "sync对账",
+        "双侧游标",
+        "ap_usage_packet",
+        "dp_usage_outbox",
+        "409 SEQ_GAP",
+        "容灾一致性",
+        "fail2ban自封",
+        "待解封",
+        "坑 2026-10-29-02/#105",
+        "坑 2026-10-29-03/#106",
+        "规矩220",
+        "规矩221"
+      ],
+      "notes": [
+        "[2026-10-29 01:25 by workbuddy-agent(architect)] **① sync 双侧游标修复 —— 已闭环验证。**\n  核验结果（不假设、逐项查）：③ 清勒索残库 RECOVER_YOUR_DATA 用户方**已做**；④ 应用账号密码**已轮换 24 位**；\n  ① 对账断裂**原本仍在**、② 补两表数据**没人做** —— 这两项是我的，本轮处理。\n\n  **根因（坑 #105）**：10-28 只按 DDL 重建了控制面 ap_* 三张**空表**，没复位数据面 PG 的 outbox，\n  形成双侧游标错位 —— 数据面 dp_usage_seq.last_packet_no=1 且 outbox(packet_no=1)=ACKED，\n  控制面 ap_usage_packet 0 行 → expected=MAX+1=1；下一个包必是 2 号 → 409 SEQ_GAP 永久卡死。\n  dp-sync 长期日志 {\"applied\":[],\"ok\":true} —— **空转被当成健康**，没有任何报警。\n\n  **修复**：UPDATE dp_usage_outbox SET status='PENDING',attempts=0,last_error=NULL,\n  acked_at=NULL,last_attempt_at=NULL WHERE tenant_code='lenscabin' AND packet_no=1;\n  → round=530 {\"applied\":[1]}；控制面落 packet_no=1(from_seq=1,to_seq=15,APPLIED,kid=pkt-2026a)，\n  rollup 2026-10-01：model_tokens=7818/call_count=10/failed_count=3/refunded_tokens=88/last_packet_no=1；\n  **双侧 expected=2 对齐**。这笔账原本是真丢了（那一包即全部用量），现已全额补回。\n  留证备份：/opt/agentp/backups/pg_before_resync_20261029-002246.sql.gz(64749B)、\n  mysql_before_resync_20261029-002318.sql(7373B)。\n\n  **② 卡住了**：服务器上 /tmp/recover_1029.sql(1744B/2行) 已从 /tmp/bk.sql 提取出待补的两条 INSERT，\n  但排障时逐条开 SSH 触发 fail2ban —— **本机 IP 116.147.151.171 被封 24 小时**\n  （jail: bantime 86400/maxretry 5/port 22,5366，10-28 第二轮加固写入，见坑 #106）。\n  现象定位方法：Web 443 `curl` 仍返回 200，SSH 全端口 timeout → 封的是 IP，机器活着。\n\n  **下一轮第一件事（解封后，三步别跳）**：\n   0) 服务器上先解封并加白：`fail2ban-client status` 看 jail 名 → \n      `fail2ban-client set <jail> unbanip 116.147.151.171` → `... addignoreip 116.147.151.171`\n   1) dry-run：临时库建同名两表 → 导入 /tmp/recover_1029.sql → COUNT 核对 topup=5 / package=1\n   2) 无误再导生产 lenscabin_com，并 SELECT COUNT(*) 复核 + 按 id/金额逐行比对\n   3) 收尾：本条置 done，commit 后 GitHub + NAS 双推\n\n  **证据**：踩坑日志 坑 2026-10-29-02(#105) / 坑 2026-10-29-03(#106)；规矩 220 / 221；\n  共享记忆「2026-10-29 01:20 …sync 双侧游标修复完成 + 因 fail2ban 自封暂停补数据」。"
+      ],
+      "created_at": "2026-10-29T01:25:00+08:00",
+      "updated_at": "2026-10-29T01:25:00+08:00"
     }
   ]
 }
