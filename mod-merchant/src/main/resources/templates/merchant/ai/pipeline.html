@@ -171,6 +171,7 @@ body .modal-mask.show .modal { display: block !important; }
         <div id="tabbtn-automation" onclick="switchTab('automation')" style="padding:10px 22px;border-radius:10px 10px 0 0;cursor:pointer;font-size:14px;font-weight:600;color:var(--text-3);">⚙️ 自动化</div>
         <div id="tabbtn-distribute" onclick="switchTab('distribute')" style="padding:10px 22px;border-radius:10px 10px 0 0;cursor:pointer;font-size:14px;font-weight:600;color:var(--text-3);"><i class="fa-solid fa-paper-plane"></i> 分发</div>
         <div id="tabbtn-launch" onclick="switchTab('launch')" style="padding:10px 22px;border-radius:10px 10px 0 0;cursor:pointer;font-size:14px;font-weight:600;color:var(--text-3);">📢 投放</div>
+        <div id="tabbtn-marketing" onclick="switchTab('marketing')" style="padding:10px 22px;border-radius:10px 10px 0 0;cursor:pointer;font-size:14px;font-weight:600;color:var(--text-3);">🎯 营销推广</div>
     </div>
     <!-- Tab: 数字员工（整合 AI 工作台） -->
     ﻿<!-- TAB: 效果监测（嵌入创作页 /workbench-tab monitor） -->
@@ -355,6 +356,14 @@ body .modal-mask.show .modal { display: block !important; }
                         </div>
                         <div class="team-body"><div class="tm-empty">待绑定员工</div></div>
                         <div class="team-foot"><span class="tm-count">待绑定</span><span class="team-status" style="background:var(--surface-2);color:var(--text-3);">规划中</span></div>
+                    </div>
+                    <div class="team-card" onclick="showDetail('marketing')">
+                        <div class="team-head">
+                            <div class="team-icon" style="background:var(--danger-dim);color:var(--danger-text);">🎯</div>
+                            <div><div class="team-name">营销推广 Agent</div><div class="team-desc">圈人 · 选打法 · 出方案 · 待确认后真发</div></div>
+                        </div>
+                        <div class="team-body" id="mk-members"><div class="tm-empty">说一句「帮我推广」，它自己圈人、选打法、出方案</div></div>
+                        <div class="team-foot"><span class="tm-count" id="mk-foot-count">通道检测中…</span><span class="team-status" style="background:var(--success-dim);color:var(--success-text);">● 已上线</span></div>
                     </div>
                     <div class="team-card" onclick="showDetail('geo')">
                         <div class="team-head">
@@ -874,6 +883,53 @@ body .modal-mask.show .modal { display: block !important; }
         </div>
     </div>
 </div>
+<!-- Tab: 营销推广（营销 Agent 工作台，挂在数字员工中心内） -->
+<div id="tab-marketing" style="display:none;">
+
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin-bottom:14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <div style="font-size:14px;font-weight:700;color:var(--text);">通道实况<span style="font-size:12px;font-weight:400;color:var(--text-3);margin-left:8px;">能真发多少人，看这里</span></div>
+            <button onclick="loadMarketingChannels('mkChannels')" style="background:transparent;border:none;color:var(--accent);font-size:12px;cursor:pointer;padding:0;">刷新</button>
+        </div>
+        <div id="mkChannels" style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;">
+            <div style="color:var(--text-3);font-size:12px;">加载中…</div>
+        </div>
+    </div>
+
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin-bottom:14px;">
+        <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:4px;">告诉它你要什么</div>
+        <div style="font-size:12px;color:var(--text-3);margin-bottom:12px;">说人话就行。它会自己圈人、判断该用哪种打法，再出一份能直接执行的方案。</div>
+        <textarea id="mkGoal" rows="3" placeholder="例如：最近店里没什么人，帮我把配镜满一年的老客叫回来" style="width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 14px;color:var(--text);font-size:13px;line-height:1.7;resize:vertical;outline:none;"></textarea>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;" id="mkQuick">
+            <button onclick="mkQuick(this)" data-g="帮我把配镜满一年的老客叫回来，提醒他们复查度数" style="background:var(--bg);border:1px solid var(--border);border-radius:20px;padding:6px 14px;font-size:12px;color:var(--text-2);cursor:pointer;">配镜到期召回</button>
+            <button onclick="mkQuick(this)" data-g="很久没来的会员怎么唤醒" style="background:var(--bg);border:1px solid var(--border);border-radius:20px;padding:6px 14px;font-size:12px;color:var(--text-2);cursor:pointer;">沉睡唤醒</button>
+            <button onclick="mkQuick(this)" data-g="这个月想冲一下复购，帮我出一套方案" style="background:var(--bg);border:1px solid var(--border);border-radius:20px;padding:6px 14px;font-size:12px;color:var(--text-2);cursor:pointer;">冲复购</button>
+            <button onclick="mkQuick(this)" data-g="老客带新客怎么做，出一套能落地的方案" style="background:var(--bg);border:1px solid var(--border);border-radius:20px;padding:6px 14px;font-size:12px;color:var(--text-2);cursor:pointer;">老带新</button>
+            <button onclick="mkQuick(this)" data-g="微信好友池里那些人怎么维护，给个能执行的打法" style="background:var(--bg);border:1px solid var(--border);border-radius:20px;padding:6px 14px;font-size:12px;color:var(--text-2);cursor:pointer;">维护微信好友</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;margin-top:14px;">
+            <button id="mkRunBtn" onclick="mkRun()" style="background:var(--accent);color:#fff;border:none;border-radius:10px;padding:10px 22px;font-size:13px;font-weight:600;cursor:pointer;">让 Agent 干活</button>
+            <span id="mkRunHint" style="font-size:12px;color:var(--text-3);"></span>
+        </div>
+    </div>
+
+    <div id="mkStatus" style="display:none;background:var(--info-dim);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:13px;color:var(--info-text);">
+        <span id="mkStatusText">正在跑…</span>
+    </div>
+
+    <div id="mkResult" style="display:none;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin-bottom:14px;">
+        <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:12px;">Agent 给的方案</div>
+        <div id="mkAnswer" style="font-size:13px;color:var(--text-2);line-height:1.9;white-space:pre-wrap;"></div>
+        <div id="mkPendingWrap" style="margin-top:16px;"></div>
+        <div id="mkTraceWrap" style="margin-top:14px;"></div>
+    </div>
+
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 20px;">
+        <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:12px;">最近做过的营销</div>
+        <div id="mkHistory" style="font-size:12px;color:var(--text-3);">加载中…</div>
+    </div>
+</div>
+
 <div id="tab-platform" style="display:none;">
         <div style="margin-bottom:16px;">
             <h2 id="platTitle" style="font-size:16px;font-weight:600;color:var(--text);margin:0 0 12px 0;">已绑定平台（0）</h2>
@@ -1794,7 +1850,7 @@ function openModal(id) { document.getElementById(id).style.display = 'flex'; }
 function closeModal(id) { document.getElementById(id).style.display = 'none'; }
 function openPlatformModal() { document.getElementById('platformModal').style.display = 'flex'; }
 function switchTab(tab) {
-    ['workbench', 'monitor', 'platform', 'pipeline', 'drafts', 'member', 'automation', 'distribute', 'launch'].forEach(function(t) {
+    ['workbench', 'monitor', 'platform', 'pipeline', 'drafts', 'member', 'automation', 'distribute', 'launch', 'marketing'].forEach(function(t) {
         var el = document.getElementById('tab-' + t);
         var btn = document.getElementById('tabbtn-' + t);
         if (el) el.style.display = (t === tab) ? 'block' : 'none';
@@ -1819,7 +1875,241 @@ function switchTab(tab) {
     if (tab === 'monitor' && typeof loadMonitor === 'function') loadMonitor();
     if (tab === 'member' && typeof loadMember === 'function') loadMember();
     if (tab === 'launch' && typeof loadLaunch === 'function') loadLaunch();
+    if (tab === 'marketing' && typeof loadMarketingPage === 'function') loadMarketingPage();
 }
+/* ==================== 营销推广 Agent（挂在本页，非独立页） ==================== */
+function loadMarketingPage(){
+    loadMarketingChannels('mkChannels');
+    loadMarketingHistory();
+}
+
+function loadMarketingChannels(targetId){
+    var el = document.getElementById(targetId || 'mkChannels');
+    if(!el) return;
+    fetch('/merchant/api/ai/marketing/channels', {credentials:'same-origin'})
+      .then(function(r){ return r.json(); })
+      .then(function(res){
+          if(!res.success){ el.innerHTML = '<span style="color:var(--text-3);font-size:12px;">通道检测失败</span>'; return; }
+          var d = res.data;
+          var wxTip;
+          if(d.wechatMassReady){
+              wxTip = d.onlineAccounts + ' 个号在线';
+          } else if(d.topAccount && d.topAccountFriends > 0){
+              wxTip = '「' + d.topAccount + '」有' + d.topAccountFriends + '人，未上线需扫码';
+          } else {
+              wxTip = '无号在线，需扫码';
+          }
+          var cards = [
+              {k:'微信个人号', ok: d.wechatMassReady, n: d.friends, unit:'位好友', tip: wxTip},
+              {k:'公众号', ok: d.mpReady, n: d.mpReach, unit:'位关注会员', tip: (d.mpReady ? '已配置' : '未配置 appid')},
+              {k:'短信', ok: d.smsReady, n: d.smsReach, unit:'人有手机', tip: '服务商未开通'},
+              {k:'邮件', ok: d.emailReady, n: d.emailReach, unit:'人有邮箱', tip: '会员表无邮箱字段'}
+          ];
+          var html = '';
+          for(var i=0;i<cards.length;i++){
+              var c = cards[i];
+              var color = c.ok ? 'var(--success-text)' : 'var(--text-3)';
+              var dot = c.ok ? '●' : '○';
+              html += '<div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 14px;">'
+                   +  '<div style="font-size:12px;color:var(--text-3);margin-bottom:6px;">' + c.k + '</div>'
+                   +  '<div style="font-size:18px;font-weight:700;color:' + color + ';">' + dot + ' ' + c.n + '</div>'
+                   +  '<div style="font-size:11px;color:var(--text-3);margin-top:4px;">' + c.unit + ' · ' + c.tip + '</div>'
+                   +  '</div>';
+          }
+          el.innerHTML = html;
+          var foot = document.getElementById('mk-foot-count');
+          if(foot) foot.textContent = '微信 ' + d.friends + ' 人 · 公众号 ' + d.mpReach + ' 人可触达';
+      })
+      .catch(function(){
+          el.innerHTML = '<span style="color:var(--text-3);font-size:12px;">通道检测失败，检查登录状态</span>';
+      });
+}
+
+function mkQuick(btn){
+    var g = btn.getAttribute('data-g');
+    var ta = document.getElementById('mkGoal');
+    if(ta) ta.value = g;
+    mkRun();
+}
+
+function mkResetBtn(){
+    var btn = document.getElementById('mkRunBtn');
+    if(btn){ btn.disabled = false; btn.textContent = '让 Agent 干活'; }
+}
+
+function mkRun(){
+    var ta = document.getElementById('mkGoal');
+    var goal = ta ? ta.value.trim() : '';
+    if(goal.length < 4){ showToast('把要做的事说清楚一点'); return; }
+    var btn = document.getElementById('mkRunBtn');
+    btn.disabled = true;
+    btn.textContent = '跑着呢…';
+    document.getElementById('mkResult').style.display = 'none';
+    document.getElementById('mkStatus').style.display = 'block';
+    document.getElementById('mkStatusText').textContent = 'Agent 已接到任务，正在圈人、核算通道可达人数…（一般 30~60 秒）';
+
+    fetch('/merchant/api/ai/marketing/run', {
+        method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({goal: goal})
+    }).then(function(r){ return r.json(); })
+      .then(function(res){
+          if(!res.success){
+              document.getElementById('mkStatus').style.display = 'none';
+              mkResetBtn();
+              showToast(res.message || '提交失败');
+              return;
+          }
+          mkPoll(res.taskId, 0);
+      })
+      .catch(function(e){
+          document.getElementById('mkStatus').style.display = 'none';
+          mkResetBtn();
+          showToast('提交失败：' + e.message);
+      });
+}
+
+function mkPoll(taskId, n){
+    if(n > 120){   // 240 秒上限，与后端 5 轮 × 单轮硬超时 45s 对齐
+        document.getElementById('mkStatusText').textContent = '等太久了，可能模型通道拥堵。刷新页面看下面历史记录。';
+        mkResetBtn();
+        return;
+    }
+    setTimeout(function(){
+        fetch('/merchant/api/ai/marketing/task/' + taskId, {credentials:'same-origin'})
+          .then(function(r){ return r.json(); })
+          .then(function(res){
+              if(!res.success){
+                  document.getElementById('mkStatusText').textContent = res.message || '查询失败';
+                  mkResetBtn();
+                  return;
+              }
+              if(res.status === 'PROCESSING'){
+                  document.getElementById('mkStatusText').textContent = '正在跑…已用 ' + (n*2) + ' 秒';
+                  mkPoll(taskId, n+1);
+                  return;
+              }
+              document.getElementById('mkStatus').style.display = 'none';
+              mkResetBtn();
+              mkRender(res);
+              loadMarketingHistory();
+          })
+          .catch(function(){ mkPoll(taskId, n+1); });
+    }, 2000);
+}
+
+function mkRender(res){
+    document.getElementById('mkResult').style.display = 'block';
+    document.getElementById('mkAnswer').textContent = res.answer || '（Agent 没有给出方案）';
+
+    var pend = document.getElementById('mkPendingWrap');
+    pend.innerHTML = '';
+    if(res.pending && res.pending.length){
+        for(var i=0;i<res.pending.length;i++){
+            (function(p){
+                var card = document.createElement('div');
+                card.style.cssText = 'border:1px solid var(--warning);background:var(--warning-dim);border-radius:12px;padding:14px 16px;margin-bottom:10px;';
+                var head = document.createElement('div');
+                head.style.cssText = 'font-size:13px;font-weight:700;color:var(--warning-text);margin-bottom:8px;';
+                head.textContent = '待确认发送单';
+                var body = document.createElement('div');
+                body.style.cssText = 'font-size:12px;color:var(--text-2);line-height:1.85;white-space:pre-wrap;';
+                body.textContent = p.confirmText;
+                var bar = document.createElement('div');
+                bar.style.cssText = 'margin-top:12px;display:flex;gap:10px;align-items:center;';
+                var btn = document.createElement('button');
+                btn.textContent = '确认发送';
+                btn.style.cssText = 'background:var(--warning);color:#fff;border:none;border-radius:8px;padding:8px 18px;font-size:12px;font-weight:600;cursor:pointer;';
+                btn.onclick = function(){ mkConfirm(res.taskId, p.index, btn); };
+                var tip = document.createElement('span');
+                tip.style.cssText = 'font-size:11px;color:var(--text-3);';
+                tip.textContent = '点了才真发，不点就等于没发';
+                bar.appendChild(btn);
+                bar.appendChild(tip);
+                card.appendChild(head);
+                card.appendChild(body);
+                card.appendChild(bar);
+                pend.appendChild(card);
+            })(res.pending[i]);
+        }
+    }
+
+    var tw = document.getElementById('mkTraceWrap');
+    tw.innerHTML = '';
+    if(res.trace){
+        var det = document.createElement('details');
+        var sum = document.createElement('summary');
+        sum.style.cssText = 'font-size:12px;color:var(--text-3);cursor:pointer;';
+        var secs = res.elapsedMs ? Math.round(res.elapsedMs/1000) : 0;
+        sum.textContent = '看它怎么想的（执行轨迹 · ' + secs + ' 秒 · ' + (res.tokens||0) + ' token）';
+        var pre = document.createElement('div');
+        pre.style.cssText = 'font-size:11px;color:var(--text-3);line-height:1.9;white-space:pre-wrap;margin-top:8px;background:var(--bg);border-radius:8px;padding:10px 12px;';
+        pre.textContent = res.trace;
+        det.appendChild(sum);
+        det.appendChild(pre);
+        tw.appendChild(det);
+    }
+}
+
+function mkConfirm(taskId, index, btn){
+    if(!window.confirm('确认发送？发出后无法撤回。')) return;
+    btn.disabled = true;
+    btn.textContent = '发送中…';
+    fetch('/merchant/api/ai/marketing/confirm', {
+        method:'POST', credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({taskId: taskId, index: index})
+    }).then(function(r){ return r.json(); })
+      .then(function(res){
+          if(!res.success){
+              btn.disabled = false;
+              btn.textContent = '确认发送';
+              window.alert('没发出去：' + (res.message || '未知原因'));
+              return;
+          }
+          btn.textContent = '已发送';
+          btn.style.background = 'var(--success)';
+          var receipt = document.createElement('div');
+          receipt.style.cssText = 'margin-top:10px;padding:10px 12px;background:var(--surface);border-radius:8px;font-size:12px;color:var(--text-2);line-height:1.8;white-space:pre-wrap;';
+          receipt.textContent = '✓ ' + (res.message || '已下发')
+              + (res.wxTaskId ? ('\n微信群发任务 #' + res.wxTaskId) : '')
+              + (res.sent !== undefined ? ('\n成功 ' + res.sent + ' / 共 ' + res.total) : '');
+          btn.parentNode.parentNode.appendChild(receipt);
+      })
+      .catch(function(e){
+          btn.disabled = false;
+          btn.textContent = '确认发送';
+          window.alert('执行失败：' + e.message);
+      });
+}
+
+function loadMarketingHistory(){
+    var el = document.getElementById('mkHistory');
+    if(!el) return;
+    fetch('/merchant/api/ai/marketing/history', {credentials:'same-origin'})
+      .then(function(r){ return r.json(); })
+      .then(function(res){
+          if(!res.success || !res.list || !res.list.length){
+              el.innerHTML = '<span style="color:var(--text-3);">还没有做过营销任务</span>';
+              return;
+          }
+          var html = '';
+          for(var i=0;i<res.list.length;i++){
+              var it = res.list[i];
+              var ok = it.status === 'COMPLETED';
+              var color = ok ? 'var(--success-text)' : (it.status==='PROCESSING' ? 'var(--info-text)' : 'var(--danger-text)');
+              var label = ok ? '已完成' : (it.status==='PROCESSING' ? '进行中' : '失败');
+              html += '<div style="display:flex;gap:12px;padding:9px 0;border-bottom:1px solid var(--surface-2);align-items:center;">'
+                   +  '<span style="font-size:11px;color:' + color + ';flex-shrink:0;width:52px;">' + label + '</span>'
+                   +  '<span style="flex:1;color:var(--text-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (it.title||'') + '</span>'
+                   +  '<span style="color:var(--text-3);flex-shrink:0;">' + (it.completedAt||it.startedAt||'') + '</span>'
+                   +  '</div>';
+          }
+          el.innerHTML = html;
+      })
+      .catch(function(){ el.innerHTML = '<span style="color:var(--text-3);">历史加载失败</span>'; });
+}
+
 function loadLaunch() { /* TODO: fetch /merchant/api/ai/launch/plans */ }
 function openLaunchNew() { if (typeof showToast === 'function') showToast('new launch stub'); }
 function loadMember() { /* TODO: fetch /merchant/api/ai/members */ }
@@ -1835,7 +2125,7 @@ function loadAutomation() { /* TODO: fetch /merchant/api/ai/automation/tasks */ 
 function openAutoModal() { if (typeof showToast === 'function') showToast('new task'); }
 (function() {
     var t = new URLSearchParams(location.search).get('tab');
-    if (!t || ['workbench', 'monitor', 'platform', 'pipeline', 'drafts', 'member', 'automation', 'distribute', 'launch'].indexOf(t) < 0) t = 'workbench';
+    if (!t || ['workbench', 'monitor', 'platform', 'pipeline', 'drafts', 'member', 'automation', 'distribute', 'launch', 'marketing'].indexOf(t) < 0) t = 'workbench';
     switchTab(t);
 })();
 function openGroupAddModal() { document.getElementById('groupAddModal').style.display = 'flex'; }
@@ -2347,6 +2637,8 @@ var TEAMS = {
         workflow:['客户咨询/投诉/退款','AI 生成处理方案 → 店员确认','跟进解决 → 记录归档'], out:['处理方案','服务记录']},
     data: {icon:'📊', iconBg:'var(--success-dim)', iconFg:'var(--success)', title:'数据运营 Agent', sub:'经营数据分析与运营报表 · 一期规划中 · 待绑定员工', members:[],
         workflow:['开单/商品/库存/客服/财务数据汇总','经营数据分析 → 生成报表','反馈总指挥与店主决策'], out:['经营报表','决策建议']},
+    marketing: {icon:'🎯', iconBg:'var(--danger-dim)', iconFg:'var(--danger)', title:'营销推广 Agent', sub:'圈人 → 选打法 → 合规检查 → 待确认发送 · 已上线', members:[],
+        workflow:['说一句「帮我把老客叫回来」→ Agent 自己圈人','按需求周期选打法：配镜到期 / 沉睡唤醒 / 耗材复购 / 老带新','生成文案并跑广告法合规检查（治不好、降度数这类词直接打回）','生成待确认发送单，你点头才真发（微信个人号 / 公众号 / 短信）'], out:['营销方案','待确认发送单','发送回执']},
     geo: {icon:'🌐', iconBg:'var(--accent-dim)', iconFg:'var(--accent)', title:'GEO Agent', sub:'AI 搜索可见度优化 · 巡检 / 文章 / 报表 · 已上线', members:[],
         workflow:['录入品牌词 / 产品词 / 竞品名单','定期巡检豆包 / 元宝 / Kimi 等 AI 搜索口径','生成 GEO 文章并投放信源','产出提及率 / 推荐率监测报表'], out:['GEO 巡检报告','AI 提及率报表']},
 };
@@ -2374,6 +2666,32 @@ var PERSONS = {
         recents:[{t:'今天 10:20',name:'抖音已发布'},{t:'昨天 18:40',name:'微博已发布'}] }
 };
 function showDetail(key){
+    /* 营销推广 Agent：没有「员工成员」，展示能力与通道实况，直接进工作台 */
+    if(key === 'marketing'){
+        document.getElementById('mIcon').outerHTML = '<div class="team-icon" id="mIcon" style="background:var(--danger-dim);color:var(--danger);">🎯</div>';
+        document.getElementById('mTitle').textContent = TEAMS.marketing.title;
+        document.getElementById('mSub').textContent = TEAMS.marketing.sub;
+        var mkEnter = document.getElementById('mEnter');
+        mkEnter.style.display = '';
+        mkEnter.setAttribute('data-go', 'marketing');
+        mkEnter.innerHTML = '进入营销工作台 ›';
+        var mkT = TEAMS.marketing;
+        var mkHtml = '<div style="padding:4px 0 14px;">';
+        mkHtml += '<div style="font-size:12px;color:var(--text-3);margin-bottom:8px;font-weight:600;">它能替你做什么</div>';
+        for(var mkI=0; mkI<mkT.workflow.length; mkI++){
+            mkHtml += '<div style="display:flex;gap:9px;padding:7px 0;font-size:13px;color:var(--text-2);line-height:1.6;">'
+                + '<span style="color:var(--danger);font-weight:700;flex-shrink:0;">' + (mkI+1) + '</span>'
+                + '<span>' + mkT.workflow[mkI] + '</span></div>';
+        }
+        mkHtml += '<div style="margin-top:14px;padding:12px 14px;background:var(--bg);border:1px solid var(--border);border-radius:10px;font-size:12px;color:var(--text-3);line-height:1.9;">'
+            + '<b style="color:var(--text-2);display:block;margin-bottom:4px;">通道实况（能不能真发，看这里）</b>'
+            + '<span id="mkChannelsMini">加载中…</span></div>';
+        mkHtml += '</div>';
+        document.getElementById('mMembers').innerHTML = mkHtml;
+        document.getElementById('modalMask').classList.add('show');
+        if(typeof loadMarketingChannels === 'function') loadMarketingChannels('mkChannelsMini');
+        return;
+    }
     if(key === 'wechat' || key === 'qq'){
         var mi = document.getElementById('mIcon');
         var ih = '<img src="' + (key==='wechat'?WECHAT_LOGO:QQ_LOGO) + '" style="width:40px;height:40px;border-radius:10px;object-fit:contain;">';
@@ -2383,7 +2701,7 @@ function showDetail(key){
         var ge = document.getElementById('mEnter');
         if(ge) ge.style.display = 'none';
         showWxTeamDetail(key);
-        document.getElementById('modalMask').style.display = 'flex';
+        document.getElementById('modalMask').classList.add('show');
         return;
     }
     var t = TEAMS[key];
@@ -2396,6 +2714,7 @@ function showDetail(key){
     var go = document.getElementById('mEnter');
     var target = (key === 'wechat' || key === 'qq') ? 'platform'
         : (key === 'geo') ? 'geo'
+        : (key === 'marketing') ? 'marketing'
         : (key === 'order' || key === 'goods' || key === 'service' || key === 'data') ? ''
         : 'pipeline';
     if(target){
@@ -2441,12 +2760,12 @@ function showDetail(key){
         html += '</div>';
     }
     document.getElementById('mMembers').innerHTML = html;
-    document.getElementById('modalMask').style.display = 'flex';
+    document.getElementById('modalMask').classList.add('show');
 }
 function closeTeamModal(){
     var m = document.querySelector('#modalMask .modal');
     if(m) m.style.width = '';
-    document.getElementById('modalMask').style.display = 'none';
+    document.getElementById('modalMask').classList.remove('show');
 }
 function enterTeamWork(){
     var go = document.getElementById('mEnter');

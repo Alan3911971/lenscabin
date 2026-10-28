@@ -1,4 +1,4 @@
-package com.lenscabin.admin.service.agentcore;
+package com.lenscabin.saas.agentcore;
 
 import java.util.Map;
 
@@ -41,6 +41,18 @@ public interface AgentTool {
     /** 危险工具的人类可读确认文案；非危险工具返回 null 即可 */
     default String confirmText(Map<String, Object> args) {
         return null;
+    }
+
+    /**
+     * 带上下文的确认文案。
+     *
+     * 触达类工具必须知道「这条通道现在能发给多少人」才能写出让人敢点的确认单
+     * （好友池有多少人、有没有在线微信号、公众号配了没有），
+     * 所以给一个能拿到 storeId / JdbcTemplate 的重载。
+     * 默认实现回落到单参版本，老工具不用改。
+     */
+    default String confirmText(Map<String, Object> args, AgentToolContext ctx) {
+        return confirmText(args);
     }
 
     /** 不可重试的失败：权限不足、参数非法、外部通道不可用。引擎不回灌重试，直接终止该分支 */

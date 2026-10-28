@@ -1,12 +1,12 @@
-package com.lenscabin.admin.service.agentcore.tools;
+package com.lenscabin.saas.agentcore.tools;
 
-import com.lenscabin.admin.service.agentcore.AgentTool;
-import com.lenscabin.admin.service.agentcore.AgentToolContext;
+import com.lenscabin.saas.agentcore.AgentTool;
+import com.lenscabin.saas.agentcore.AgentToolContext;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
 
-import static com.lenscabin.admin.service.agentcore.tools.MemberQueryTool.nvl;
+import static com.lenscabin.saas.agentcore.tools.MemberQueryTool.nvl;
 
 /**
  * 客群触达（高危，只登记不执行）。

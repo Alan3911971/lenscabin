@@ -1,4 +1,4 @@
-package com.lenscabin.admin.service.agentcore;
+package com.lenscabin.saas.agentcore;
 
 /**
  * 三重熔断：轮数 / 墙钟超时 / token 预算。

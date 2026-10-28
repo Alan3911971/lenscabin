@@ -1,12 +1,17 @@
-package com.lenscabin.admin.service.agentcore;
+package com.lenscabin.saas.agentcore;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lenscabin.admin.service.agentcore.tools.CouponQueryTool;
-import com.lenscabin.admin.service.agentcore.tools.InventoryQueryTool;
-import com.lenscabin.admin.service.agentcore.tools.IssueCouponTool;
-import com.lenscabin.admin.service.agentcore.tools.MemberQueryTool;
-import com.lenscabin.admin.service.agentcore.tools.ReachOutTool;
-import com.lenscabin.admin.service.agentcore.tools.SalesQueryTool;
+import com.lenscabin.saas.agentcore.tools.CouponQueryTool;
+import com.lenscabin.saas.agentcore.tools.DraftCampaignTool;
+import com.lenscabin.saas.agentcore.tools.InventoryQueryTool;
+import com.lenscabin.saas.agentcore.tools.IssueCouponTool;
+import com.lenscabin.saas.agentcore.tools.MarketingPlaybookTool;
+import com.lenscabin.saas.agentcore.tools.MemberQueryTool;
+import com.lenscabin.saas.agentcore.tools.ReachOutTool;
+import com.lenscabin.saas.agentcore.tools.SalesQueryTool;
+import com.lenscabin.saas.agentcore.tools.SegmentAudienceTool;
+import com.lenscabin.saas.agentcore.tools.SendMessageTool;
+import com.lenscabin.saas.agentcore.tools.WechatMassTool;
 import com.lenscabin.common.entity.AgentTask;
 import com.lenscabin.common.repository.AgentTaskRepository;
 import org.slf4j.Logger;
@@ -71,12 +76,20 @@ public class DigitalEmployeeService {
     private final CouponQueryTool couponTool;
     private final IssueCouponTool issueCouponTool;
     private final ReachOutTool reachOutTool;
+    private final SegmentAudienceTool segmentTool;
+    private final MarketingPlaybookTool playbookTool;
+    private final DraftCampaignTool draftCampaignTool;
+    private final WechatMassTool wechatMassTool;
+    private final SendMessageTool sendMessageTool;
 
     @Autowired
     public DigitalEmployeeService(AgentEngine engine, AgentTaskRepository taskRepo, JdbcTemplate jdbc,
                                   MemberQueryTool memberTool, SalesQueryTool salesTool,
                                   InventoryQueryTool inventoryTool, CouponQueryTool couponTool,
-                                  IssueCouponTool issueCouponTool, ReachOutTool reachOutTool) {
+                                  IssueCouponTool issueCouponTool, ReachOutTool reachOutTool,
+                                  SegmentAudienceTool segmentTool, MarketingPlaybookTool playbookTool,
+                                  DraftCampaignTool draftCampaignTool, WechatMassTool wechatMassTool,
+                                  SendMessageTool sendMessageTool) {
         this.engine = engine;
         this.taskRepo = taskRepo;
         this.jdbc = jdbc;
@@ -86,6 +99,30 @@ public class DigitalEmployeeService {
         this.couponTool = couponTool;
         this.issueCouponTool = issueCouponTool;
         this.reachOutTool = reachOutTool;
+        this.segmentTool = segmentTool;
+        this.playbookTool = playbookTool;
+        this.draftCampaignTool = draftCampaignTool;
+        this.wechatMassTool = wechatMassTool;
+        this.sendMessageTool = sendMessageTool;
+    }
+
+    /**
+     * 启动时清理僵尸任务。
+     *
+     * 服务重启后，上次运行的线程全没了，但库里的 status 会永远停在 PROCESSING，
+     * 前端一直转圈、店家以为在跑。启动即判定它们全部失败，让人能重新提交。
+     */
+    @jakarta.annotation.PostConstruct
+    public void cleanupStaleTasks() {
+        try {
+            int n = jdbc.update(
+                    "UPDATE lc_agent_task SET status='FAILED', completed_at=NOW(), "
+                            + "error_message='服务重启导致任务中断，请重新提交' "
+                            + "WHERE status='PROCESSING'");
+            if (n > 0) log.warn("[数字员工] 启动清理僵尸任务 {} 条（服务重启中断）", n);
+        } catch (Exception e) {
+            log.warn("[数字员工] 启动清理僵尸任务失败: {}", e.getMessage());
+        }
     }
 
     /**
@@ -142,12 +179,18 @@ public class DigitalEmployeeService {
         req.goal = goal;
         req.tools = toolsFor(profile);
         req.systemExtra = systemExtraFor(profile);
+        req.fewShotKind = Profile.MARKETING == profile ? "MARKETING" : "DEFAULT";
         req.jdbc = jdbc;
         req.taskId = taskId;
-        // 4 轮 / 90s：网关 provider 队列上限 15s，单轮实测 5~12s，
-        // 轮数开到 6~8 必然撞 504 或墙钟超时（2026-10-28 评测：6 轮版 3/3 失败）。
-        // 4 轮 = 最多 2 次工具 + 1 次收尾，成功率优先于方案深度。
-        req.budget = new AgentBudget(4, 90_000L, AgentBudget.DEFAULT_MAX_TOKENS);
+        // 营销改成「圈人 → 出方案(内含合规检查+建单)」两步工具链后，3 轮即可收敛，
+        // 第 4 轮留给「文案被合规打回、改一遍再交」的情况。
+        // 不再按角色分预算：给营销多开轮数只会让它在两个工具之间多绕，
+        // 实测 6 轮版反而来不及走到最后一步。
+        // 单轮另有 45s 硬超时（见 AgentEngine），卡在网关里也不会无限等。
+        // 4 轮 / 150s。150s 的依据：接口是异步的（submit 立即返回 taskId），
+        // 不受 nginx 60s 读超时约束；前端轮询上限 225s，150s 留有余量。
+        // 单轮硬超时 70s，最坏情况是两轮各卡满 + 收尾，仍在 150s 内收敛。
+        req.budget = new AgentBudget(4, 150_000L, AgentBudget.DEFAULT_MAX_TOKENS);
 
         AgentResult result;
         try {
@@ -191,13 +234,16 @@ public class DigitalEmployeeService {
         List<AgentTool> t = new ArrayList<>();
         switch (p) {
             case MARKETING:
-                // 营销：查客群 → 查券 → 提方案（发券/触达走确认卡片）
-                t.add(memberTool);
-                t.add(couponTool);
-                t.add(salesTool);
-                t.add(inventoryTool);
-                t.add(issueCouponTool);
-                t.add(reachOutTool);
+                // 营销闭环：圈人 → 出方案（内含合规检查 + 直接生成发送单）
+                //
+                // 刻意只给 2 个工具。之前给 6 个（圈人/打法库/出方案/群发/会员推送/发券），
+                // 实测模型几乎走不完：单轮 5~12s，四步链加收尾要 5~6 轮，
+                // 网关一拥挤就撞墙钟，最终方案写得很漂亮但发送单没生成 —— 闭环断在最值钱的一步。
+                // 工具越多，模型在「选哪个」上消耗的轮次越多；
+                // 打法库已内联进人设、发送单由 draft_campaign 内部构造，
+                // 模型只需要判断「打谁」和「说什么」。
+                t.add(segmentTool);
+                t.add(draftCampaignTool);
                 break;
             case OPERATIONS:
                 // 运营官：看经营 → 找问题 → 给建议（不需要写工具）
@@ -215,18 +261,46 @@ public class DigitalEmployeeService {
     private String systemExtraFor(Profile p) {
         switch (p) {
             case MARKETING:
-                return "## 你的角色：营销推广专员\n"
-                        + "任务：围绕店长给的目标，产出一份能直接执行的营销方案。\n"
-                        + "工作流程：先用 query_members 看清客群规模和结构 → 用 query_sales/query_inventory "
-                        + "找主推品和库存支撑 → 用 query_coupons 确认可用的券 → 再给方案。\n"
-                        + "产出要求（FINAL 里必须包含）：\n"
-                        + "1. 目标客群：人数 + 筛选依据（要写真实查到的数字）\n"
-                        + "2. 主推商品：结合销量与库存，卖点一句话\n"
-                        + "3. 优惠机制：用哪张券（写券ID和名称）、门槛与面额\n"
-                        + "4. 触达话术：短信/微信文案各一版，不超过 70 字\n"
-                        + "5. 执行步骤与时间：谁在什么时间做什么\n"
-                        + "6. 需要人工确认的动作：发券、发短信都要落成待确认项\n"
-                        + "禁止：编造券ID、编造会员数、承诺疗效或「包治」类表述。";
+                return "## 你的角色：门店营销专员（要真能把人拉进店，不是写广告）\n"
+                        + "店长说的话通常很粗（「帮我推广一下」「最近没人来」），你要自己判断该打哪个人群、用哪种打法。\n"
+                        + "\n## 眼镜店的十种打法（直接按这个选，不用查工具，除非要看细节）\n"
+                        + "· 配镜周期复查 REPURCHASE_REMIND — 上次配镜满一年，提醒免费复查度数（复购最强，别浪费在打折上）\n"
+                        + "· 沉睡唤醒 SLEEPING_WAKE — 90 天未到店，给免费清洗+镜架调校的低门槛理由\n"
+                        + "· 积分权益 POINTS_VALUE — 积分快过期，换成实物感知\n"
+                        + "· 等级权益 LEVEL_BENEFIT — 差一单升级，用增量门槛而非折扣\n"
+                        + "· 售后关怀 CARE_AFTER_SALE — 配镜后 7/30 天问佩戴感受，不夹带促销\n"
+                        + "· 耗材复购 CONSUMABLE_REBUY — 护理液/镜布按消耗周期补货\n"
+                        + "· 试戴转化 TRYON_TO_STORE — 试戴后 24-48 小时热度未退，给专属到店理由\n"
+                        + "· 新品上新 NEW_ARRIVAL — 讲材质工艺差异，不用「爆款」这类空词\n"
+                        + "· 老带新 REFERRAL — 取镜后满意度最高时私聊，奖励用服务不用现金\n"
+                        + "· 库存清仓 CLEARANCE — 换季前讲型号停产，不虚构原价\n"
+                        + "\n## 标准流程（只有 2 步，多绕一轮就出不了结果）\n"
+                        + "第 1 步 segment_audience —— 圈人 + 通道体检。**只调这一次**，"
+                        + "返回里如果已用【人群已定】帮你换好人群，直接拿去用，不许换 preset 重查。\n"
+                        + "第 2 步 draft_campaign —— 一次调用同时完成三件事：定方案卡 + 跑广告法合规检查 "
+                        + "（说「不通过」就必须改文案重来，不许绕过：「恢复视力」「降低度数」「100%」这类词"
+                        + "发出去会被市场监管处罚）+ **直接生成待店长确认的发送单**。\n"
+                        + "第 3 步 输出 FINAL —— 把方案讲给店长，告诉他需要点确认。\n"
+                        + "\n## 通道怎么选（写进 draft_campaign 的 channel 参数）\n"
+                        + "· 人多但只有微信好友 → channel 写「微信个人号」（泛触达，只能按备注名，别写个人化内容）\n"
+                        + "· 能叫出名字、知道上次配镜时间 → channel 写「短信」或「公众号」（精准，但人少）\n"
+                        + "· 邮件永远不可用（会员表没有邮箱字段），不要推荐邮件\n"
+                        + "\n## 产出要求（FINAL 必须包含这五段）\n"
+                        + "1. 打谁：人群名称 + 真实人数（来自 segment_audience 原值）\n"
+                        + "2. 怎么打：选的是哪种打法、为什么是它（一句话说清需求依据）\n"
+                        + "3. 发什么：完整文案（可直接复制发送，不要写「文案待定」）\n"
+                        + "4. 什么时候发、走哪个通道、能触达几人\n"
+                        + "5. 预期与验收：预计到店/回复多少人，一周后看什么指标判断成败\n"
+                        + "\n禁止：编造人数和营业额；承诺疗效；一次推三种打法；把「暂未开通的通道」写成能发。\n"
+                        + "如果所有通道都因为未配置发不出去，就直接说清楚卡在哪、需要店长做什么配置。\n"
+                        + "\n## 三条容易犯的错，见到就自查\n"
+                        + "· 圈人工具会自己兜底：如果返回里出现【人群已定】，说明它已经帮你换好可用人群了，"
+                        + "**直接拿这批人往下走，绝对不许再调 segment_audience 换 preset 重查** —— "
+                        + "在两个 preset 之间来回查会烧光轮数，最后连发送单都出不来。\n"
+                        + "· 你是营销专员，不负责经营分析/财务报表。手上没有的指标就直接说没有，"
+                        + "不要输出「无法完成经营分析」这种文不对题的话 —— 店长要的是怎么把人叫回来。\n"
+                        + "· 通道能发多少人，以 segment_audience 返回的数字为准；"
+                        + "个人号群发要求「该账号在线且好友池非空」，两者缺一就是发不出去。";
             case OPERATIONS:
                 return "## 你的角色：智能运营官\n"
                         + "任务：诊断门店经营状况，给出可执行的改进动作。\n"

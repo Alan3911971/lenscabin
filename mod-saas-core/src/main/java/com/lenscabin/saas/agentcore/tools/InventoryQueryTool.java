@@ -1,14 +1,14 @@
-package com.lenscabin.admin.service.agentcore.tools;
+package com.lenscabin.saas.agentcore.tools;
 
-import com.lenscabin.admin.service.agentcore.AgentTool;
-import com.lenscabin.admin.service.agentcore.AgentToolContext;
+import com.lenscabin.saas.agentcore.AgentTool;
+import com.lenscabin.saas.agentcore.AgentToolContext;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
 
-import static com.lenscabin.admin.service.agentcore.tools.MemberQueryTool.intArg;
-import static com.lenscabin.admin.service.agentcore.tools.MemberQueryTool.nvl;
+import static com.lenscabin.saas.agentcore.tools.MemberQueryTool.intArg;
+import static com.lenscabin.saas.agentcore.tools.MemberQueryTool.nvl;
 
 /**
  * 库存查询（只读）。低于安全库存的商品清单 —— 补货和促销选品都靠它。

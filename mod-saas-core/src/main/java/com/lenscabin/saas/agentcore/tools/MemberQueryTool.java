@@ -1,7 +1,7 @@
-package com.lenscabin.admin.service.agentcore.tools;
+package com.lenscabin.saas.agentcore.tools;
 
-import com.lenscabin.admin.service.agentcore.AgentTool;
-import com.lenscabin.admin.service.agentcore.AgentToolContext;
+import com.lenscabin.saas.agentcore.AgentTool;
+import com.lenscabin.saas.agentcore.AgentToolContext;
 import org.springframework.stereotype.Component;
 
 import java.util.List;

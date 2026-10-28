@@ -1,4 +1,4 @@
-package com.lenscabin.admin.service.agentcore;
+package com.lenscabin.saas.agentcore;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,13 +44,31 @@ public class AgentEngine {
     /** 单轮输出上限。实测 64/800 的差异就是生死线，这里留足余量给工具结果+正文 */
     private static final int PER_TURN_MAX_TOKENS = 1800;
     /** 工具返回截断长度：不截断会把几万字符灌回上下文，几轮就爆 */
-    private static final int OBSERVATION_MAX_CHARS = 2500;
+    // 观察结果上限。圈人工具返回很啰嗦（好友样本+分组分布+通道体检），
+    // 全塞进 history 会让后续轮次的输入暴涨、模型处理变慢，进而更容易撞超时。
+    // 压到 2000 字：保留人群、人数、各通道可达数这些决策必需项即可。
+    // 不能再低：圈人结果的结尾是「【人群已定】请直接用这批人继续」，
+    // 一旦被截断，模型就不知道该拿哪批人往下走，会重新圈一次把轮数烧光。
+    private static final int OBSERVATION_MAX_CHARS = 2000;
     /** 同一个 (工具+参数) 最多允许调用次数，超过就强制收敛，防死循环 */
     private static final int SAME_CALL_LIMIT = 2;
     /** 连续格式错误容忍次数，超过就把原文当最终答案（宁可给半成品，不要空转） */
     private static final int FORMAT_ERROR_LIMIT = 2;
     /** 轮间最小间隔，避开网关排队限流 */
     private static final long TURN_INTERVAL_MS = 2500L;
+
+    /**
+     * 单轮模型调用的硬超时。
+     *
+     * AgentBudget 的墙钟只在「轮次边界」检查，一旦卡在某次 HTTP 调用里就永远不触发 ——
+     * 实测 OmniRoute 网关单轮可以挂到 180 秒（读超时 60s + 底层退避重试），
+     * 任务就永远停在 PROCESSING，同时占死线程池（只有 2 个线程），整个功能瘫痪。
+     * 所以必须在调用点上再套一层硬超时。
+     */
+    // 单轮硬超时。45s 太激进：网关排队时正常请求会被误杀（2026-10-28 晚间验证：
+    // 第 1 轮 17s 正常，第 2 轮排队超过 45s 直接判死，闭环断在最后一步）。
+    // 放到 70s，配合墙钟 150s：两轮都慢也能走完，第三轮起才让墙钟兜底。
+    private static final long PER_TURN_TIMEOUT_MS = 70_000L;
 
     // 中文冒号也要认：实测模型经常输出「FINAL：」而不是「FINAL:」
     private static final Pattern ACTION_PATTERN =
@@ -60,6 +78,14 @@ public class AgentEngine {
 
     private final ModelRouterService router;
     private final ObjectMapper json = new ObjectMapper();
+
+    /** 模型调用的隔离线程池：硬超时后主流程能继续，不至于把任务线程一起拖死 */
+    private final java.util.concurrent.ExecutorService modelCallPool =
+            java.util.concurrent.Executors.newFixedThreadPool(4, r -> {
+                Thread t = new Thread(r, "agent-model-call");
+                t.setDaemon(true);
+                return t;
+            });
 
     @Autowired
     public AgentEngine(ModelRouterService router) {
@@ -78,6 +104,11 @@ public class AgentEngine {
         public List<AgentTool> tools;
         /** 角色/system 补充（不同 agent 不同人设与产出格式要求） */
         public String systemExtra;
+        /**
+         * few-shot 示例类型。文本协议 ReAct 靠示例定型，示例跑偏整个 agent 就跑偏：
+         * 实测营销 agent 用「看经营数据」的示例，会把「帮我召回老客」答成「无法完成经营分析」。
+         */
+        public String fewShotKind = "DEFAULT";
         public JdbcTemplate jdbc;
         public Long taskId;
         public AgentBudget budget;
@@ -100,8 +131,11 @@ public class AgentEngine {
         }
 
         List<ModelRouterService.ChatMessage> history = new ArrayList<>();
-        String system = buildSystemPrompt(req.tools, req.systemExtra);
-        seedFewShot(history, req.tools);
+        // 工具调用次数必须跟着预算走：营销类 agent 要「圈人→选打法→出方案」三步，
+        // 写死 2 次会让它拿到一半信息就交卷（2026-10-28 整合时发现）。
+        int maxToolCalls = Math.max(2, budget.maxTurns() - 2);
+        String system = buildSystemPrompt(req.tools, req.systemExtra, maxToolCalls);
+        seedFewShot(history, req.tools, req.fewShotKind);
 
         int formatErrors = 0;
         Map<String, Integer> callCounter = new HashMap<>();
@@ -121,8 +155,7 @@ public class AgentEngine {
                             + "这一轮只允许输出「FINAL: 结论」，再调工具视为失败。\n" + userMsg;
                 }
 
-                String reply = router.chatCompletion(
-                        req.storeId, req.agentType, system, userMsg, history, PER_TURN_MAX_TOKENS);
+                String reply = callModel(req.storeId, req.agentType, system, userMsg, history);
                 // 模型常把整段话包在 ``` 里，先剥掉再解析，否则正则全部落空
                 String parsed = stripCodeFence(reply);
 
@@ -218,7 +251,7 @@ public class AgentEngine {
                 // 闸门 2：写操作只登记不执行
                 if (tool.dangerous()) {
                     step.blocked = true;
-                    String confirmText = safeConfirmText(tool, args);
+                    String confirmText = safeConfirmText(tool, args, ctx);
                     ctx.pending.add(new AgentToolContext.PendingAction(toolName, args, confirmText));
                     step.observation = "[闸门拦截] 已生成待确认卡片，等待人工确认后才会真正执行";
                     userMsg = "动作「" + toolName + "」属于不可逆操作，已生成待确认卡片（不会自动执行）。\n"
@@ -284,7 +317,34 @@ public class AgentEngine {
 
     // ────────────────────────── 协议与提示词 ──────────────────────────
 
-    private String buildSystemPrompt(List<AgentTool> tools, String systemExtra) {
+    /**
+     * 带硬超时的模型调用。
+     * 超时抛 RuntimeException，由 run() 的外层 catch 收敛成「拿到多少交多少」的兜底答案，
+     * 绝不把任务永远挂在 PROCESSING。
+     */
+    private String callModel(Long storeId, String agentType, String system, String userMsg,
+                             List<ModelRouterService.ChatMessage> history) {
+        java.util.concurrent.Future<String> future = modelCallPool.submit(
+                () -> router.chatCompletion(storeId, agentType, system, userMsg, history, PER_TURN_MAX_TOKENS));
+        try {
+            return future.get(PER_TURN_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException e) {
+            future.cancel(true);
+            throw new RuntimeException("单轮模型调用超过 " + (PER_TURN_TIMEOUT_MS / 1000)
+                    + " 秒无响应（网关拥堵），已中止本轮");
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("模型调用被中断");
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            // 额度不足这类异常必须原样冒泡，前端要能显示「余额不够」而不是「失败」
+            if (cause instanceof RuntimeException) throw (RuntimeException) cause;
+            throw new RuntimeException(cause.getMessage() == null ? "模型调用失败" : cause.getMessage());
+        }
+    }
+
+    private String buildSystemPrompt(List<AgentTool> tools, String systemExtra, int maxToolCalls) {
         StringBuilder sb = new StringBuilder();
         sb.append("你是一家眼镜门店的数字员工，帮门店店长完成具体工作任务。\n");
         if (systemExtra != null && !systemExtra.isEmpty()) {
@@ -295,8 +355,8 @@ public class AgentEngine {
         sb.append("   ACTION: {\"tool\":\"工具名\",\"args\":{...}}\n");
         sb.append("   FINAL: 你的最终答案（面向门店店长，中文，可直接照做）\n");
         sb.append("   写错格式 = 这一步作废，必须重来。\n");
-        sb.append("2. 一次只调一个工具，看到结果后再决定下一步。**最多调用 2 次工具**，"
-                + "第 3 步必须输出 FINAL —— 再多查一次就会超时，等于白干。\n");
+        sb.append("2. 一次只调一个工具，看到结果后再决定下一步。**最多调用 ").append(maxToolCalls)
+                .append(" 次工具**，之后必须输出 FINAL —— 再多查一次就会超时，等于白干。\n");
         sb.append("3. 工具返回的数据才可信，不许凭常识编造数字。查不到就说查不到。\n");
         sb.append("4. 同一件事最多试 2 次，失败就换思路或如实说明。\n");
         sb.append("5. 涉及发券、发短信、改价、发布等不可逆动作，你只能提出方案，不能执行。\n");
@@ -353,9 +413,10 @@ public class AgentEngine {
         }
     }
 
-    private String safeConfirmText(AgentTool t, Map<String, Object> args) {
+    private String safeConfirmText(AgentTool t, Map<String, Object> args, AgentToolContext ctx) {
         try {
-            return t.confirmText(args);
+            String s = t.confirmText(args, ctx);
+            return s == null ? t.name() + " " + toJson(args) : s;
         } catch (Exception e) {
             return t.name() + " " + toJson(args);
         }
@@ -389,7 +450,11 @@ public class AgentEngine {
      * 只在 system 里描述格式，实测有多轮完全不遵循（2026-10-28 A1/A3 评测证据）。
      * 用真实对话样例注入 history 开头，模型照抄的成功率明显更高。
      */
-    private void seedFewShot(List<ModelRouterService.ChatMessage> history, List<AgentTool> tools) {
+    private void seedFewShot(List<ModelRouterService.ChatMessage> history, List<AgentTool> tools, String kind) {
+        if ("MARKETING".equalsIgnoreCase(kind)) {
+            seedMarketingFewShot(history);
+            return;
+        }
         String firstTool = tools.isEmpty() ? "query_sales" : tools.get(0).name();
         history.add(ModelRouterService.ChatMessage.user("目标：看看本店最近经营得怎么样"));
         history.add(ModelRouterService.ChatMessage.assistant(
@@ -404,6 +469,45 @@ public class AgentEngine {
                         + "1. 经营快照：订单数 / 成交额 / 客单价，均来自上一步工具返回。\n"
                         + "2. 最该处理的问题：按影响排序，每条写清数据依据。\n"
                         + "3. 本周动作：写清负责人角色与验收标准。"));
+    }
+
+    /**
+     * 营销 agent 专用示例：圈人 → 出方案（内含合规检查与发送单）→ FINAL。
+     *
+     * 为什么必须单独写：实测用「看经营数据」的通用示例时，模型会把
+     * 「帮我把老客叫回来」答成「无法完成经营分析，缺订单/成交额」——
+     * 它是照着示例在演，不是在解题。
+     *
+     * 红线 1：示例里不许出现任何具体人数/金额/券面额。模型会把这些占位数字
+     * 当成真实经营数据照抄进结论（2026-10-28 A1 评测已翻车过一次）。
+     * 红线 2：示例必须是两步收敛。写四步的示例，模型就会执着地走四步，
+     * 然后在第 3 步把轮数烧光，最后一步的发送单出不来 —— 闭环就断了。
+     */
+    private void seedMarketingFewShot(List<ModelRouterService.ChatMessage> history) {
+        history.add(ModelRouterService.ChatMessage.user(
+                "目标：帮我把老客叫回来"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"segment_audience\",\"args\":{\"preset\":\"REPURCHASE\",\"days\":365}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「segment_audience」返回：\n（真实的圈人结果与各通道可达人数，全部以这里返回的数字为准）\n\n"
+                        + "继续：还需要别的工具就输出 ACTION，信息够了就输出 FINAL。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"draft_campaign\",\"args\":{\"playbook\":\"选中的打法key\","
+                        + "\"audience\":\"人群名加真实人数\",\"audienceSize\":\"工具返回的真实人数\","
+                        + "\"channel\":\"微信个人号 或 短信 或 公众号\","
+                        + "\"content\":\"按该打法要点写的、可直接发出去的一段话，含到店或回复的行动指令\","
+                        + "\"timing\":\"具体什么时候发\",\"expectation\":\"可验证的预期\"}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「draft_campaign」返回：\n（合规检查结果 + 已生成的待确认发送单原文）\n\n"
+                        + "继续：信息够了就输出 FINAL，不要再调工具。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "FINAL: 营销方案\n"
+                        + "1. 打谁：人群名称 + 工具返回的真实人数\n"
+                        + "2. 怎么打：选中的打法 + 一句需求依据\n"
+                        + "3. 发什么：完整可直接发送的文案\n"
+                        + "4. 什么时候发、走哪条通道、能触达几人\n"
+                        + "5. 预期与验收：预计到店或回复多少人，一周后看什么指标\n"
+                        + "6. 待确认动作：已生成的发送单，点了确认才会真发"));
     }
 
     /** 把中断前查到的事实拼出来，避免整轮白跑 */

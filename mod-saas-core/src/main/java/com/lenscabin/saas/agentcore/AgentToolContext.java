@@ -1,4 +1,4 @@
-package com.lenscabin.admin.service.agentcore;
+package com.lenscabin.saas.agentcore;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 

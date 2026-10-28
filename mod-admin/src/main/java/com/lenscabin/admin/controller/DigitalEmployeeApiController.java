@@ -1,9 +1,9 @@
 package com.lenscabin.admin.controller;
 
 import com.lenscabin.admin.config.SessionUtils;
-import com.lenscabin.admin.service.agentcore.AgentResult;
-import com.lenscabin.admin.service.agentcore.AgentToolContext;
-import com.lenscabin.admin.service.agentcore.DigitalEmployeeService;
+import com.lenscabin.saas.agentcore.AgentResult;
+import com.lenscabin.saas.agentcore.AgentToolContext;
+import com.lenscabin.saas.agentcore.DigitalEmployeeService;
 import com.lenscabin.common.entity.AgentTask;
 import com.lenscabin.common.repository.AgentTaskRepository;
 import org.slf4j.Logger;
