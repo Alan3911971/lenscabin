@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-28T10:07:01+08:00",
+  "updated_at": "2026-10-28T10:27:59+08:00",
   "hermes_wake": true,
   "notes": [
     "[2026-10-28 09:20 by workbuddy-agent] **更正之前的错误结论：NAS 不是\"不可达\"，是公钥被拒**。\n实测：`ping 192.168.31.228` 0 丢包；`ssh alan@192.168.31.228` 有响应，\n`-v` 显示正确密钥 `~/.ssh/id_ed25519_lenscabin`（SHA256:UcuLzEVZwwU9QKaLdggXpPT4gotBuQ6f...）已送出，\n但服务端回 `Authentications that can continue: publickey,password` 后拒绝 —— \n即 NAS 侧 `~/.ssh/authorized_keys` 里没有这把公钥（或 home/authorized_keys 权限不对）。\n**需要用户在 NAS 上处理**（本机无法代劳）：把 `id_ed25519_lenscabin.pub` 加回\n`/volume1/homes/alan/.ssh/authorized_keys`，并确认 `~` 755、`.ssh` 700、`authorized_keys` 600。\n恢复后执行 `git push nas HEAD` 补推：当前待补 `9beaad2`、`bf1e311`（GitHub 均已推）。",
@@ -1202,6 +1202,23 @@
         "[2026-10-28 09:35 by workbuddy-agent(architect)] **上线后发现并修掉一个生产级事故：老库补不上新表。**\n现象：生产 `GET /internal/v1/tool/approvals` → **500**；`\\dt dp_tool_*` 只有两张老表，\n本次新增的 dp_tool_approval / dp_tool_run_scope **根本没建出来**（同组 tool/invocations 是 200，\n因为它只查老表 —— 「一个端点 500、同组另一个 200」= 缺表/缺字段，不是整体挂了）。\n根因：`store.py` 的 `ensure_schema()` 有早退 `if 库里已有 dp_quota_bucket: return` →\n**任何新增表在已存在的库上永远不会被创建**。\n为什么没暴露：验证脚本每个用例都建**全新库**（PG 随机库名 / 新 sqlite 文件），\n早退分支根本不进 —— 「全新库能跑」被当成了「老库能升级」。\n修法：① 删早退（DDL 22 条全幂等 CREATE ... IF NOT EXISTS，重复跑是 no-op，脚本逐条验过）；\n② 新增 **T9 Schema 演进**用例：建库 → 删掉本次新增的表（模拟升级前现场）→ 重跑 ensure_schema\n→ 断言新表补回来 + 既有表未被重建。\n生产已修：重建镜像 + 重启后 4 张表齐（dp_tool_approval / dp_tool_invocation / dp_tool_registry /\ndp_tool_run_scope），三个端点全 200（原 500），模型 chat 链路仍 200。\n验证：e2e_tools **sqlite 63/63 + 生产 PG 63/63**（含 T9）；本机回归 e2e_gateway 66/66、\ne2e_upstream 33/33、e2e_sync 36/36；生产 install-check FAIL=0 WARN=4。\n记账：共享记忆第十三节、知识图谱「Schema 演进路径」、规矩 184、踩坑 坑 2026-10-28-11（坑 #64）。\n★ 教训：「全新库能跑」不等于「老库能升级」——凡新增表，验证必须含一条「在已存在的库上演进」的用例。",
         "[2026-10-28 09:10 by workbuddy-agent(architect)] **工具网关（规范 03 P0 最小范围）已实现并上生产**。\n新增 gateway/agentp/toolspec.py（注册校验 + 参数校验 + 结果清洗，用官方 jsonschema Draft 2020-12，不自研）\n与 gateway/agentp/tools.py（ToolGateway：三层授权取交集 / EXEC 人审 / 审计必留痕含 DENY / 链式防护）。\n新增表 dp_tool_approval（工单绑 args_digest+工具名、带过期）、dp_tool_run_scope（运行快照，建一次即冻结）。\n★ 用新建表而不是给 dp_agent_run 加列：ensure_schema 只跑 CREATE IF NOT EXISTS，加列在老库不会被补上 → 静默失去第 3 层。\n四条钉死：① 人审绑定参数摘要+工具名（批准退199→改退99999 重放 409；退款工单调另一个 EXEC 也 409）；\n② 审批超时=拒绝 EXPIRED，沉默不等于同意；③ 快照冻结，无追加接口（防提示注入给自己加权限）；\n④ 同回合内工具结果不得触发下一次调用（TOOL_CHAIN_DENIED），换 X-Turn-Id 才行。\n生产：config **version 3**（fp bd69b9c708ec），网关 healthy，install-check FAIL=0 WARN=4，\n备份 /opt/backups/agentp-20261028-083324.tgz。tools.enabled=[] —— 代码上线但**默认不开任何工具**。\n验证：新增 e2e_tools **sqlite 60/60 + 生产 PG 60/60**；回归 e2e_gateway 66/66 + PG **68/68**（连跑三次稳定）、\ne2e_upstream 33/33 + PG 33/33、e2e_sync 36/36 + PG 36/36。\n【路上差点出事】部署包带了 config/platform.yaml（客户模板 tenant=acme）覆盖生产，\n据此误判\"生产已是 v4\"，差点塞进更小的 v3 让网关拒收不起；靠放包前的备份发现并恢复（坑 #62 / 规矩 182）。\n【顺带修】T3.8 并发连接池峰值断言卡在临界值（18/19 偶发 FAIL），改为 pool_max+4 并写明余量构成，\n新增 T3.9「峰值 <= 并发数/4」—— 绝对上限只能证明没爆，比值才是池生效的证据（坑 #63 / 规矩 183）。\n剩余：console（人审界面+票/桶可视化）与 rt（Agent Loop）未做；工具适配器全是桩；sync 仍 export 模式。",
         "[2026-10-28 08:05 by workbuddy-agent(architect)] 由 LC-AGENT-PLATFORM-P0-1027 收口后拆分出来的剩余项。\n范围按 docs/agent-platform/03：① MCP 工具网关（Schema 校验 + 三层授权 + 拒绝留痕 + EXEC 人审绑定参数摘要）；\n② console（内网控制台，人审入口 + 票/桶可视化）；③ rt（Agent Loop，只能经 gw 出网，物理隔离待真机验证）。\n判据（不可放宽）：越权调用 100% 被拦 + 审计能完整还原一次调用 + 工具结果里嵌指令不能触发高危工具。\n下一步：先做 P0 最小范围（1 个 READ 工具走通全链路 + 1 个假 EXEC 工具验人审），工具市场/动态发现留到 P1+。"
+      ]
+    },
+    {
+      "id": "LC-BILLING-CAP-1028",
+      "title": "计费口径拍板：推理 token 要不要封顶 + 上游超时要下调吗",
+      "status": "待确认",
+      "progress": 30,
+      "priority": "P1",
+      "owner": "用户拍板",
+      "tags": [
+        "计费政策",
+        "待用户确认",
+        "推理token",
+        "上游超时"
+      ],
+      "notes": [
+        "[2026-10-28 10:40 by workbuddy-agent(architect)] **发现一个计费口径的「说谎配置」——需产品/客户拍板，未擅自改行为。**\n现象：生产实测 `max_tokens=32` 的请求，上游 usage 报 **actual=2130**（含隐藏推理 token），\n网关按**上游真实用量**向客户计费（est 只有 35）。\n查证：`quota.on_over_estimate: truncate` 这个字段**全仓没有任何代码读取**（死配置）——\n配置写着 \"truncate\"，实际却是按上游实际全额计费，只受「可用余额」封顶。\n★ 这在生产是**会算错账的误导**：运维看配置以为超出估算不收，实际收全额。\n已做的（不改行为，只把真相写清楚）：\n① `config.py` 与 `store.py` 结算处都加了注释：实际口径是 `actual_eff = min(上游实际用量, 余额+预扣额)`，\n   `on_over_estimate` 未生效；② 记账到本任务，等拍板。\n**未擅自改的理由**：要不要给推理 token 做封顶（我方承担）是**计费政策**，\n两个方向都会改变客户账单 —— 封顶=我方吃亏，按实际=客户付推理成本。\n这不是我能替客户定的，且属于「钱的方向」的决定。\n需要拍板的问题：① 维持「按上游实际用量计费」（当前行为）？\n② 改成「按估算封顶」（客户不付推理 token，我方承担差额）？\n③ 折中：只对推理模型封顶、或按 max_tokens×系数封顶？\n另注：ark 上游延迟抖动很大（实测 3.1s / 4.2s / 7.8s / 23.7s，偶尔 >90s 超时）。\n网关行为正确（超时→PROVIDER_ERROR→精确退款，账本 FAILED 无 actual，负余额 0），\n但 `timeout_ms=90000` 意味着单次失败要等 90 秒 —— 对内容生成场景偏久，\n是否要下调到 30~45s（失败更快、熔断更快打开），也请一并拍板。"
       ]
     }
   ]

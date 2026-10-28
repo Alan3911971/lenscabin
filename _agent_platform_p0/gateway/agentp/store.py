@@ -469,6 +469,11 @@ class Store:
 
             # 预扣前可用 = 当前余额 + 本次归还的预扣额
             capacity = balance + est
+            # ★ 实际口径：**按上游真实用量计费**，只用"可用余额"封顶。
+            #   注意 `quota.on_over_estimate` **没有在这里生效**（死配置，见 config.py 注释）——
+            #   配成 "truncate" 并不代表超出估算的部分不收。要改计费口径必须改这里，
+            #   且那属于计费政策变更，要先拍板。
+            #   推理模型的表现：max_tokens=32 的请求，上游 usage 可能报 2000+（含隐藏推理 token）。
             actual_eff = min(int(actual), capacity)
             truncated = actual_eff < int(actual)
 

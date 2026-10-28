@@ -69,6 +69,13 @@ class GatewayCfg:
 class QuotaCfg:
     on_expired: str = "read_only"
     clock_skew_tolerance_s: int = 300
+    # ★★ 这个字段目前**没有被任何代码读取**（死配置）。
+    #   实际结算口径见 store.settle()：`actual_eff = min(上游实际用量, 余额 + 预扣额)`
+    #   —— 也就是**按上游真实用量向客户计费**，只受"可用余额"封顶，不按估算封顶。
+    #   配成 "truncate" 会让人以为"超出估算的部分不收"，实际收全额 —— 这是会算错账的误导。
+    #   推理模型尤其明显：max_tokens=32 的请求，上游 usage 报 2130（含隐藏推理 token）。
+    #   是否给推理 token 做封顶（我方承担）是**计费政策**，要产品/客户拍板，
+    #   不该由一个没人读的字段假装在管 —— 见任务板 LC-BILLING-CAP-1028。
     on_over_estimate: str = "truncate"
 
 
