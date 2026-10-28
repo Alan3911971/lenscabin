@@ -132,6 +132,49 @@ public class MerchantPlatformAccountController {
      *  扫码脚本回调（bind-scan）只带平台与 accountKey，用户填的备注名由发起扫码时暂存于此，绑定时落库。 */
     private static final Map<String, String> PENDING_NAMES = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /* ===== 2026-10-28 补：扫码槽位的门店归属 =====
+     * 为什么需要这一层：
+     *   slot 的命名规则由 Python 扫码脚本固定为 platform__accountKey（脚本侧 slot 变量与此处 slotOf 同构），
+     *   脚本回调 notify_java 也只带 platform+accountKey，**不含门店**，所以 Java 侧原本无从判断一个槽位属于谁，
+     *   bind-scan 只能硬编码 storeId=1L。结果是任何登录账号都能启动/查看/篡改别人的扫码槽位：
+     *   A 门店发起扫码会 exec 清掉 B 门店的 state_/qr_/sms_ 标记文件，B 门店正在等的二维码直接失效。
+     * 为什么不改 slot 命名（比如加 storeId 前缀）：
+     *   那需要同步改服务端 /opt/lenscabin-ai-publisher/scan_bind.py 并重新部署脚本，
+     *   只改 Java 不改脚本会让状态文件全部错位（Java 读新名、脚本写旧名），扫码直接不可用。
+     *   这里用「登记归属」的方式，Java 与脚本的槽位名保持完全一致，零脚本改动。
+     */
+    /** slot -> 发起扫码的门店 ID */
+    private static final Map<String, Long> SLOT_OWNER = new java.util.concurrent.ConcurrentHashMap<>();
+    /** slot -> 本次扫码登记的毫秒时间戳（用于活跃窗口判定与自动释放） */
+    private static final Map<String, Long> SLOT_START_AT = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 槽位活跃窗口：超时自动释放，避免一次异常退出（脚本被 kill、服务器重启前）把槽位永久占死 */
+    private static final long SLOT_TTL_MS = 20 * 60 * 1000L;
+
+    /** 取槽位的归属门店；已过期则释放并返回 null */
+    private static Long ownerOf(String slot) {
+        Long at = SLOT_START_AT.get(slot);
+        if (at == null) return null;
+        if (System.currentTimeMillis() - at > SLOT_TTL_MS) {
+            SLOT_START_AT.remove(slot);
+            Long owner = SLOT_OWNER.remove(slot);
+            log.info("slot expired, released slot={} owner={}", slot, owner);
+            return null;
+        }
+        return SLOT_OWNER.get(slot);
+    }
+
+    /** 校验当前门店是否有权操作该槽位。返回 null 表示通过，否则返回可直接给前端的错误 Map */
+    private static Map<String, Object> denyIfNotOwner(String slot, Long storeId) {
+        Long owner = ownerOf(slot);
+        if (owner == null) {
+            // 槽位无归属：发生在服务重启后、或从未经过 scanStart 直接轮询。
+            // 放行读取但不允许写操作由调用方区分；这里只阻止「明确属于别家」的情况。
+            return null;
+        }
+        if (storeId != null && owner.equals(storeId)) return null;
+        return Map.of("success", false, "message", "该平台正在被其它门店扫码绑定，请稍后再试");
+    }
+
     public MerchantPlatformAccountController(PlatformAccountRepository accountRepo) {
         this.accountRepo = accountRepo;
     }
@@ -311,7 +354,12 @@ public class MerchantPlatformAccountController {
     /** 扫码绑定：启动服务端浏览器打开平台登录页，返回二维码图片URL供用户扫码 */
     @PostMapping("/api/platform-accounts/scan-start")
     @ResponseBody
-    public Map<String, Object> scanStart(@RequestBody Map<String, Object> body) {
+    public Map<String, Object> scanStart(@RequestBody Map<String, Object> body, HttpSession session) {
+        // 2026-10-28 补：原实现不读 session，任何已登录账号都能启动扫码，且槽位全局共享无归属
+        Long storeId = (Long) session.getAttribute("storeId");
+        if (storeId == null) {
+            return Map.of("success", false, "message", "登录已过期，请重新登录");
+        }
         String code = body.get("platform") == null ? "" : body.get("platform").toString();
         String name = PLATFORMS.get(code);
         if (name == null) {
@@ -324,6 +372,17 @@ public class MerchantPlatformAccountController {
         // 多账户：一个平台可并存多个登录态，用 slot 隔离（主号沿用平台名，不打断已有登录态）
         String accountKey = normKey(body.get("accountKey"));
         String slot = slotOf(name, accountKey);
+        /* 2026-10-28 补：槽位归属登记 + 跨门店互斥。
+           槽位标记文件（state_/qr_/sms_/phone_）在 /tmp/scan_bind 下是全局的，
+           下面启动前会 exec 清掉这一批文件——若别家门店正在扫同一个平台同一个账号，
+           本次清理会把对方的标记一并删掉，对方正在等的二维码直接失效、且无从察觉。
+           因此别家门店占用中时直接拒绝，而不是「抢过来」。 */
+        Long owner = ownerOf(slot);
+        if (owner != null && !owner.equals(storeId)) {
+            return Map.of("success", false, "message", "该平台正在被其它门店扫码绑定，请稍后再试");
+        }
+        SLOT_OWNER.put(slot, storeId);
+        SLOT_START_AT.put(slot, System.currentTimeMillis());
         String accountName = body.get("accountName") == null ? "" : body.get("accountName").toString().trim();
         if (!accountName.isEmpty()) PENDING_NAMES.put(slot, accountName);
         /* 2026-10-10 手机号登录模式：前端先收手机号再启动脚本。
@@ -398,11 +457,16 @@ public class MerchantPlatformAccountController {
     @GetMapping("/api/platform-accounts/scan-status")
     @ResponseBody
     public Map<String, Object> scanStatus(@RequestParam String platform,
-                                          @RequestParam(required = false) String accountKey) {
+                                          @RequestParam(required = false) String accountKey,
+                                          HttpSession session) {
         String name = PLATFORMS.get(platform);
         if (name == null) return Map.of("success", false, "message", "不支持的平台");
+        // 2026-10-28 补：状态里含 smsPhone（脱敏手机号）与绑定结果，只能让发起扫码的门店看到
+        Long storeId = (Long) session.getAttribute("storeId");
         String key = normKey(accountKey);
         String slot = slotOf(name, key);
+        Map<String, Object> denied = denyIfNotOwner(slot, storeId);
+        if (denied != null) return denied;
         // 脚本以 unknown platform 退出时会留 err_ 标记，如实告诉前端，别让它继续转圈等一张不存在的图
         String err = readMark("err_" + slot);
         if (err != null) {
@@ -466,9 +530,19 @@ public class MerchantPlatformAccountController {
         if (name == null) {
             return Map.of("success", false, "message", "不支持的平台: " + input);
         }
-        Long storeId = 1L; // 扫码服务本地回调，默认门店1
         // 多账户：回调携带 accountKey，按「平台 + 账号标识」写入，不会覆盖同平台的其它账号
         String accountKey = normKey(body.get("accountKey"));
+        /* 2026-10-28 补：原实现硬编码 storeId=1L。
+           脚本 notify_java(platform, accountKey) 回调不带门店信息，于是所有门店扫码绑定的平台账号
+           一律记到门店 1 名下——既串店，也等于任何门店都能把账号挂到别人家名下。
+           现在从 scanStart 登记的槽位归属回填真实门店；取不到（服务重启、脚本被直调）才回落旧行为，
+           并打 warn 便于事后追查这类「无主绑定」。 */
+        Long ownerStore = ownerOf(slotOf(name, accountKey));
+        Long storeId = ownerStore != null ? ownerStore : 1L;
+        if (ownerStore == null) {
+            log.warn("bind_scan 槽位无归属，回落门店1 slot={} platform={} key={}",
+                    slotOf(name, accountKey), code, accountKey);
+        }
         PlatformAccount a = findAccount(storeId, code, accountKey);
         if (a == null) {
             a = new PlatformAccount();
@@ -499,12 +573,20 @@ public class MerchantPlatformAccountController {
      *  2026-10-10 新增：以前这条链路根本不存在，脚本点完「接收短信验证码」后干等到超时。 */
     @PostMapping("/api/platform-accounts/sms-code")
     @ResponseBody
-    public Map<String, Object> submitSmsCode(@RequestBody Map<String, Object> body) {
+    public Map<String, Object> submitSmsCode(@RequestBody Map<String, Object> body, HttpSession session) {
         String input = body.get("platform") == null ? "" : body.get("platform").toString();
         String code = normCode(input);
         String name = PLATFORMS.get(code);
         if (name == null) return Map.of("success", false, "message", "不支持的平台: " + input);
         String accountKey = normKey(body.get("accountKey"));
+        /* 2026-10-28 补：这是写操作——验证码会直接灌进对方正在进行的登录流程，
+           填错一次就触发平台风控。因此要求槽位必须有明确归属且属于本门店，
+           不像读接口那样在无归属时放行。 */
+        Long storeId = (Long) session.getAttribute("storeId");
+        Long owner = ownerOf(slotOf(name, accountKey));
+        if (owner == null || storeId == null || !owner.equals(storeId)) {
+            return Map.of("success", false, "message", "没有正在进行的扫码会话，请重新发起扫码绑定");
+        }
         String sms = body.get("code") == null ? "" : body.get("code").toString().trim();
         // 只保留数字：4~8 位（各平台长度不一），长度不对直接拒收，别把脏数据写进脚本要读的文件
         String digits = sms.replaceAll("[^0-9]", "");
@@ -519,12 +601,18 @@ public class MerchantPlatformAccountController {
     /** 重新发送验证码：写 sms_retry_<slot>，脚本消费后重置状态再点一次「接收短信验证码」 */
     @PostMapping("/api/platform-accounts/sms-resend")
     @ResponseBody
-    public Map<String, Object> resendSmsCode(@RequestBody Map<String, Object> body) {
+    public Map<String, Object> resendSmsCode(@RequestBody Map<String, Object> body, HttpSession session) {
         String input = body.get("platform") == null ? "" : body.get("platform").toString();
         String code = normCode(input);
         String name = PLATFORMS.get(code);
         if (name == null) return Map.of("success", false, "message", "不支持的平台: " + input);
         String accountKey = normKey(body.get("accountKey"));
+        // 2026-10-28 补：同上，重发验证码同样是写操作，要求槽位归属明确
+        Long storeId = (Long) session.getAttribute("storeId");
+        Long owner = ownerOf(slotOf(name, accountKey));
+        if (owner == null || storeId == null || !owner.equals(storeId)) {
+            return Map.of("success", false, "message", "没有正在进行的扫码会话，请重新发起扫码绑定");
+        }
         writeMark("sms_retry_" + slotOf(name, accountKey), "1");
         log.info("sms_resend requested {} key={}", name, accountKey);
         return Map.of("success", true, "message", "已请求重新发送验证码");
