@@ -238,12 +238,12 @@ AP_E2E_PG="postgresql://postgres@127.0.0.1:55432" python gateway/verify/e2e_gate
   · 出网改为**显式白名单**（`egress.enabled` + `allowlist`，进 fingerprint 可审计），未登记的公网地址仍拒绝启动 |
 | ~~`rt`（Agent Loop）~~ **已实现（2026-10-28，双后端 27/27 + 真机隔离验证）** | `runtime/rtp/loop.py`：模型 → 工具 → 模型的主循环、EXEC 人审挂起与续跑、每回合换 turn_id。**真机验证 rt 出不去**：只挂 edge（internal）→ 公网域名解析失败、PG 到不了、只有 gw 可达。rt 拿不到凭据，也**批不了自己的工单**（console 的人审接口要令牌，rt 不挂） |
 | ~~`console`（内网控制台）~~ **已实现（2026-10-28，双后端 24/24）** | `console/console/app.py`：标准库 http.server、**零第三方依赖**、CSS 全内联（零 CDN/零外部字体）。5 个页面：概览 / 人审工单 / 调用审计 / 工具注册 / 配额与票。三条硬约束：① 端口只绑 `127.0.0.1:18081` ② **不直连数据库**，一切经 gw ③ 人审必带操作人。生产已上线（容器 healthy，5 页全 200） |
-| ~~`sync`（用量包上行）~~ **已实现（2026-10-28，双后端 36/36）** | 终态行聚合→Ed25519 签包→严格按 `packet_no` 升序串行投递→控制面幂等应用。仍是 `export` 模式（控制面只到验证脚本里的参考实现），`online` 模式待真实控制面就位 |
+| ~~`sync`（用量包上行）~~ **已实现（2026-10-28，双后端 36/36）** | 终态行聚合→Ed25519 签包→严格按 `packet_no` 升序串行投递→控制面幂等应用。`online` 模式代码已就绪（`agentp sync` 常驻投递），只是**生产仍配 `export`**——等控制面真身部署后再切，切之前出网白名单要含控制面域名 |
 | ~~MCP 工具网关~~ **已实现（2026-10-28，双后端 60/60）** | `gateway/agentp/toolspec.py` + `tools.py`：注册校验（Draft 2020-12，用官方 jsonschema）/ 三层授权取交集 / EXEC 人审绑 `args_digest`+工具名 / 审计必留痕含 DENY / 链式调用防护。新增表 `dp_tool_approval`、`dp_tool_run_scope`。生产 `tools.enabled=[]` —— 代码上线但默认不开任何工具；**第三方 API 适配器仍是桩**（真适配器属 P1） |
-| 控制面 `ap_*` 表 + `/api/v1/usage/packets` | DDL 已在 01 文档，控制面服务未建 |
+| ~~控制面 `ap_*` 表 + `/api/v1/usage/packets`~~ **代码已写，待编译部署（2026-10-28）** | `db/agent_platform_control_plane.sql`（ap_tenant / ap_usage_packet / ap_usage_rollup，MySQL 5.7 语法）+ mod-admin `service/agentp/`（`PacketCanonicalJson` 跨语言 canonical、`Ed25519PacketVerifier` fail-closed、`AgentPacketService` 201/200/409 三语义 + 租户行锁串行化）+ `AgentPacketController`（`/agentp/api/v1/usage/packets`，避开 nginx 已占用的 `/api/`）。**未编译未部署**（规矩 163①）；已过两道离线自检：`verify/check_canonical_crosslang.py`（4/4 字节级一致）、`verify/check_java_packet_side.py`（真 classpath 编译 + Python 签→Java 验 6/6）。部署后跑 `verify/e2e_control_plane_receiver.py` 出 12 项 HTTP 语义结论 |
 | 网络隔离的实际验证 | ✅ **已真机验证（2026-10-28）**：rt 容器内 `ark/minimax` 域名解析失败、`pg:5432` 解析失败、`127.0.0.1:5432` 连接被拒，**只有 `gw:8080` 可达**；`docker inspect` 显示 rt 只挂 edge 网、无 data/front、无 pg_pass 挂载、无 /run/secrets。gw 经 front 确实能出公网，靠 config 层白名单（未登记即拒绝启动） |
 | 公网暴露 | 刻意不做：无 nginx vhost、无认证。要对外必须先加认证，`/internal/*` 无鉴权，直接暴露 = 谁都能扣你的额度 |
 | 数据备份 | 未配 `pg_dump` 定时任务。删 `agent-platform-dp_pgdata` 卷 = 丢账本 |
 | 并发模型 | `ThreadingHTTPServer` 每请求一线程，200 并发靠连接池+队列扛住了，但**这不是高并发形态**。P0 够用（单客户内网，几十 QPS），上量必须换 asyncio 或 uvicorn+gunicorn |
 
-按方案的实施路径，剩余部分属于 P0 第 2~8 周。**判据不变：拔掉网线仍能完成一次调用并正确扣本地余额** —— 网关侧（票验签 + 预扣 + 结算 + 退款）在 sqlite 与生产 PG 上均已成立；"断网运行→恢复上行→对账一致"要靠 `sync`，尚未开工。
+按方案的实施路径，剩余部分属于 P0 第 2~8 周。**判据不变：拔掉网线仍能完成一次调用并正确扣本地余额** —— 网关侧（票验签 + 预扣 + 结算 + 退款）在 sqlite 与生产 PG 上均已成立；"断网运行→恢复上行→对账一致"的数据面（`sync`）已成立，**控制面收包端代码已就绪待部署**，两边接上才算整条链路闭环。
