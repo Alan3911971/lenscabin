@@ -1734,64 +1734,112 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
    - 任何声称"并发安全"的代码，验收脚本里**必须有一条并发用例**（N 个并发同请求 →
      断言恰好一个成功、其余幂等、零 5xx）。串行用例跑一万遍也发现不了锁失效。
 
+
 ---
 
-# 新增规矩（2026-10-28 · 控制面收包端上线 + sync 前置：怎么改、怎么写）
+# 新增规矩（2026-10-28 · 控制面收包端上线 + sync 前置：怎么实现、怎么用，开发照做即可）
 
-199. **两个方向的密钥必须是两把，绝不复用；私钥只允许从 secrets 挂载进来，部署目录里出现私钥文件即中止（2026-10-28 立）**：
-   控制面要给数据面发票（**票** = 控制面私钥签、数据面验），数据面要给控制面上报用量（**包** = 数据面私钥签、控制面验）。
-   上传前一度打算用同一把 `k2026a` 两头签 —— **持有"票签发私钥"就等于自己印额度**，
-   数据面一旦被攻破，攻击者可以既伪造配额票又伪造用量包，双向都失守。
-   - 票据方向与上报方向**各生成一对独立密钥**（票 `k2026a` / 包 `pkt-2026a`），kid 命名体现方向；
-     生成走脚本（`tools/gen_packet_key.py`），不手敲 openssl，避免权限/pkcs8 格式不一致；
-   - 控制面的公钥目录**只放"我该验的那一把"**：多放一把 = 多一条可被顶替的路径；
-   - 私钥只经 secrets 挂载（`/run/secrets/<kid>.key.pem`，只读），**不进部署包、不进工作目录、不进 git**；
-   - `deploy.sh` 前置检查加一条硬拦：**数据面目录出现 `*.key.pem` 一律 `die`**
-     （私钥躺在应用目录里会被一起备份、打包、传走，泄露全靠运气）。
-   - 判据：拿走任意一把私钥，必须有一侧**功能直接不可用**，而不是"降级成不签也能跑"。
+> 六条都是本轮真事。每条给三块：**怎么实现（精确路径）/ 怎么用（可复制命令）/ 怎么验收**。
+> 相关文件只在 `_agent_platform_p0/` 与 `mod-admin/` 两处，下文路径全部相对仓库根。
 
-200. **安全材料的缺失必须是启动期硬失败，不许在运行期"降级放行"（2026-10-28 立）**：
-   本轮差点上线一对**静默开洞**：sync 侧"配了私钥就签名、没配就发裸包"，控制面侧"公钥目录空着也照收"。
-   两个口子单独看都像"兼容性友好"，合起来就是"界面显示在验签，实际全放行"。
-   - 签名侧：启动时读不到私钥 → `SystemExit`（fail fast），**不是等发第一条包才报错**；
-   - 投递侧：`push_packet` 发现包没有签名 → **抛错拒绝投递**，禁止"先发出去再说"；
-   - 接收侧：公钥目录为空 → **拒一切包**（fail closed），并要有 e2e 用例（清空目录 → 全 401）；
-   - 通用判据：把安全材料抽走，系统必须**起不来或全拒**，不能"照常工作"。
-     凡是"没配就走另一条路"的分支，都要按漏洞处理，而不是按兼容性处理。
+199. **两个方向的密钥必须是两把，绝不复用；数据面唯一合法私钥 = `secrets/pkt-*.key.pem`，其它任何 `*.key.pem`（尤其票私钥 `k2026a.key.pem`）出现在数据面目录即中止（2026-10-28 立）**：
+   票 = **控制面私钥签、数据面验**；包 = **数据面私钥签、控制面验**。让数据面持有票私钥 = 它能自签配额票（自己印额度）。
+   - **怎么实现**：
+     - 生成包密钥：`cd _agent_platform_p0 && python tools/gen_packet_key.py`
+       （默认 `pkt-2026a`；轮换 `--kid pkt-2027a`；覆盖已有要 `--force`，脚本会拦一次并警告"作废已部署公钥"）；
+     - 产物：`_agent_platform_p0/secrets/<kid>.key.pem`（私钥，chmod 600，**不进 git**）
+       + `_agent_platform_p0/keys-packet/<kid>.pem`（公钥，**进 git**，同时交控制面）；
+     - 公钥上控制面：拷到 `/opt/lenscabin/agentp/pubkeys/<kid>.pem`，然后重启 admin（8089）；
+     - 数据面引用：`deploy/lenscabin/prod/platform.v5.yaml` 的 `sync.signing_key: /run/secrets/pkt-2026a.key.pem`
+       （kid 由文件名推导，两边文件名必须一致）；
+     - 部署防线 `deploy/lenscabin/deploy.sh`：`find . -name '*.key.pem' ! -path './secrets/pkt-*'`
+       非空即 `die` —— **分方向白名单，不是看见 .key.pem 就拒**（包私钥是数据面必须有的；
+       一刀切会逼人把私钥改名藏起来，防线还在、票私钥再也拦不住）。包私钥存在时脚本自动
+       `chown 0:10001 + chmod 640` 并打印 SPKI 指纹；
+     - git 防线 `.gitignore`：`_agent_platform_p0/keys-*/*.key.pem`、`_agent_platform_p0/**/*.key.pem`、`secrets/*`。
+   - **怎么验收**：指纹必须两边相等 ——
+     `openssl pkey -in secrets/pkt-2026a.key.pem -pubout -outform DER | sha256sum`
+     与 `openssl pkey -pubin -in /opt/lenscabin/agentp/pubkeys/pkt-2026a.pem -outform DER | sha256sum`
+     （`gen_packet_key.py` 生成时就打印指纹，抄下来对比即可）。
+     再反向实测：把包私钥改名成 `keys-control/k2026a.key.pem` 的样式塞进数据面目录 → `deploy.sh` 必须拒绝。
 
-201. **切换型变更一律"默认不生效 + 显式开启"：配置可以先就位，动作必须留人工确认（2026-10-28 立，用户拍板"先把 sync 配置改好但不切换"）**：
-   - 切换脚本（`deploy/lenscabin/sync_cutover.sh`）**默认 `off`**，只接受显式 `on` 才动生产；不带参数只打印当前状态；
-   - 配置（`platform.v5.yaml` 的 `sync.mode: export` / `control_url` / `signing_key`）可以随版本发上去，
-     **但"配置存在"与"功能生效"必须分开**：生效只由开关决定，改配置不改开关 = 零行为变化；
-   - 前置条件写在脚本里而不是文档里：`on` 之前必须先跑通预检（见规矩 203），不通过直接拒绝切换；
-   - 好处：避免"改配置 + 重启"两步必须同时正确；回滚只需 `off` 一次，不用回改文件；
-   - 验收时必须证明**默认态真的不生效**：跑一次无参/`off`，确认零出网、零投递（不是"看着没配"）。
+200. **安全材料的缺失必须是启动期硬失败，不许运行期"降级放行"（2026-10-28 立）**：
+   "没配私钥就发裸包" + "公钥目录空着也照收" = 表面在验签、实际全放行。
+   - **怎么实现**：
+     - 签名侧：`_agent_platform_p0/gateway/agentp/__main__.py` —— mode=online 而读不到
+       `sync.signing_key` → `SystemExit`（起容器就退出，不是发第一包才报错）；
+     - 投递侧：`gateway/agentp/syncer.py` 的 `push_packet` —— 包没有签名 → **抛错拒绝投递**；
+       attempts 达上限**不预标 sent**（避免"没发出去但账面说发了"）；
+     - 接收侧：`mod-admin/.../service/agentp/Ed25519PacketVerifier.java` —— 公钥目录空/没有对应 kid → **全 401**（fail closed）。
+   - **怎么验收**：三条都要实测——
+     ① 把 `secrets/pkt-2026a.key.pem` 拿走 → `docker compose up sync` 必须起不来（日志 SystemExit）；
+     ② `pubkeys/` 清空 → 所有包 401；
+     ③ `gateway/verify/e2e_sync.py`（36 用例）含"无签名包拒投"断言，改 syncer 必须回归它。
+
+201. **切换型变更一律"默认不生效 + 显式开启"：配置可以先就位，动作必须留人工确认（2026-10-28 立）**：
+   `sync.mode=online` 是**单向**动作：发了真包，控制面 `(tenant, packet_no)` 序列就前进，回退只能人工清库。
+   - **怎么实现**：
+     - 配置：`deploy/lenscabin/prod/platform.v5.yaml`（version 5）——
+       `sync.mode: export`（仍不发动）+ `control_url: https://lenscabin.com/agentp/api` +
+       `signing_key: /run/secrets/pkt-2026a.key.pem`。**改配置≠生效，生效只由 mode 决定**；
+     - 切换器：`deploy/lenscabin/sync_cutover.sh`（在**数据面宿主机** `/opt/agentp` 下执行），
+       四个子命令 `status|check|on|off`，`on` 内部先强制跑 check；
+     - 精确性防线：`sed` 前先 `grep -c '^  mode: export$'`，不是恰好 1 处就**宁可不改**（人工确认）；
+     - 手册：`docs/agent-platform/05-sync上线切换手册.md`。
+   - **怎么用**（顺序固定）：
+     ```bash
+     bash deploy/lenscabin/sync_cutover.sh status   # 只读：容器 / 出箱积压 / 当前 mode
+     bash deploy/lenscabin/sync_cutover.sh check    # 零副作用预检（见规矩 203）
+     bash deploy/lenscabin/sync_cutover.sh on       # check 通过 → 备份 → 翻 online → 起 sync（叠 egress 层）
+     bash deploy/lenscabin/sync_cutover.sh off      # 回滚：停 sync → 翻回 export（已发的包不撤回）
+     ```
+     `on` 前两件脚本查不到的外部条件：① 客户/机房出网白名单放行 `lenscabin.com:443`；
+     ② 控制面已放公钥并重启 admin。
+   - **怎么验收**：跑一次无参/`off`，确认**零出网、零投递**（出箱 PENDING 不动），不是"看着没配"。
 
 202. **上线前必须"预演一遍部署"，并故意制造错误状态确认防线真能拦（2026-10-28 立，见坑 2026-10-28-21 / 坑 #74）**：
-   本轮有三个"上线那一刻必炸"的问题，本地套件全绿、全靠预演才抓出来：
-   compose 里 `AP_MODE`/`AP_CONTROL_URL` **没有任何代码读取**（死配置）、
-   sync 服务**引用了不存在的镜像且缺 `config` 挂载**、export 包**根本没有签名**。
-   - 部署预检要覆盖 compose 的**每一个引用**：`image` 在不在（本地/仓库）、
-     `volumes` 的宿主路径是否存在、`secrets` 源文件是否存在、**每个 `environment` 键是否有代码在读**；
-   - 预演 ≠ 读代码：实跑一次不生效模式（`docker compose config` / 脚本 `--dry-run` / 只跑前置检查）；
-   - **防线必须实战验证**：人为造错误状态跑一遍确认被拦（污染配置 → 拒绝；正确配置 → 通过），
-     不接受"代码看着能拦"；
-   - 只要某项检查"上线才用得到"，它就必须在**上线之前**跑，而不是等失败再补。
+   本轮三个"上线那一刻必炸"：死配置 `AP_MODE`/`AP_CONTROL_URL`、sync 引用不存在的镜像、export 包没签名。
+   - **怎么实现**（预检覆盖 compose 的每一个引用）：
+     - `docker compose config`：先看渲染结果 —— image 在不在、volumes 宿主路径存在吗、secrets 源文件存在吗；
+     - `docker-compose.yml` sync 段三条注释就是三条检查：**AP_MODE/AP_CONTROL_URL 没有任何代码读**
+       （config.py 只认 platform.yaml 单一真源）→ 死配置即删；**必须挂 `./config` 且给 `AP_CONFIG`**，
+       否则 bootstrap 直接退出；包私钥与票公钥方向相反；
+     - 环境键"有读取方"检查：新加 `environment` 键前 `grep -r "键名" gateway/`，查不到读取方就不许写进 compose；
+   - **怎么验收**：防线要**实战测**，两条都跑——
+     ① 把 `config/platform.yaml` 的 tenant 改错 → `deploy.sh` 必须 `die`（坑 #74 防线，已实测）；
+     ② 数据面塞一个票私钥 → 规矩 199 的白名单必须拦下。
+     不接受"代码看着能拦"。
 
 203. **上线前的连通性/密钥预检必须零副作用：用"必然被业务拒绝"的输入证明通道可用（2026-10-28 立）**：
-   `verify/check_sync_online_preflight.py` 的做法：故意发一个**断号包**（seq 跳号），
-   控制面必然以 409 拒绝 —— 而"收到 409 而不是 401/404"就同时证明了
-   ① 网络通 ② 租户被接受 ③ **包私钥被控制面接受**（验签已过、断号才拦）。
-   - 预检脚本**不许**写业务表、不许扣费、不许留脏数据（断号包在验签之后、落账之前被拒，天然零副作用）；
-   - 断言要落在**区分性错误码**上：401 = 密钥不对、404 = 租户不对、409 = 通道全通（正面结论）；
-   - 预检要能独立于切换运行（不依赖 cutover 也能跑），输出一行 PASS/FAIL + 依据码，人看得懂；
-   - 反面教材：拿"能 curl 通 200"当预检 —— 200 只证明网页活着，证明不了密钥与租户。
+   `_agent_platform_p0/verify/check_sync_online_preflight.py`，三个探针**全部在控制面落库之前被拒**，不写任何数据：
+   - **怎么实现**（探针设计，抄这个思路）：
+     - P1 垃圾签名 → 期望 **401**：证明路由/TLS/租户登记/摘要口径对，且验签真在生效；
+     - P2 **真签名 + 超号** → 期望 **409 SEQ_GAP**：断号检查在验签**之后**，
+       所以"收到 409 SEQ_GAP"恰恰是**这把私钥被接受**的最强证据，且不落库 —— 这是本脚本的核心技巧；
+     - P3 号段对齐：从 P2 报错里抠 `expected=N`，与本地下一个包号比对。
+   - **怎么用**：推荐走 `sync_cutover.sh check`（已封装：起一次性容器、与 sync 同 egress 网络 `ext` ——
+     宿主机 curl 只能证明宿主机通，证明不了容器能出网）。手工等价命令：
+     ```bash
+     docker run --rm --network agent-platform-dp_ext \
+       -v "$PWD/verify:/w:ro" -v "$PWD/secrets/pkt-2026a.key.pem:/k.key.pem:ro" \
+       agentp/gateway:0.1.0 python /w/check_sync_online_preflight.py \
+         --base-url https://lenscabin.com/agentp/api --tenant lenscabin \
+         --key /k.key.pem --expect-next-no 1
+     ```
+     退出码：0 全绿可切 / 1 有阻塞项 / 2 用法错。**判读表：401=密钥不对、404=租户不对、409=通道全通（正面结论）**。
+   - **怎么验收**：跑完查控制面 `ap_usage_packet` 行数不变（零写入）；反面教材：拿"curl 通 200"当预检 ——
+     200 只证明网页活着，证明不了密钥与租户。
 
 204. **收包端的校验顺序是契约的一部分：顺序定错 = 错误分类错 + 信息泄露，必须逐级 e2e（2026-10-28 立，补规矩 175 的方法论）**：
-   本项目定序：**形参(400) → sha 重算(409) → 租户白名单(404) → 验签(401) → 幂等(200) → 断号(409) → 落账(201)**。
-   - 为什么这么排：形参错是调用方 bug，最先报；摘要先于验签，才能区分"内容被改"与"签名不对"；
-     租户白名单先于验签，让**未知租户**与**坏签名**返回不同码，便于对账定位；
-     幂等查重放在验签之后（只有可信的重复才放行）；断号放在幂等之后（重投的旧包应当 200 而非 409）；落账最后；
-   - **顺序一旦写进文档就是对外契约，改顺序等于改 API**，必须同步改数据面对重试/告警的映射；
-   - e2e 必须**逐级构造**（每级都让前面的关卡全部满足），断言"错误码精确匹配"，不能只断言"非 2xx"（同规矩 175）；
-   - 这条链上出现任何 5xx 都是缺陷：数据面把 5xx 当可重试错误会无限重投（同规矩 198）。
+   本项目定序（`AgentPacketController.java` → `AgentPacketService.java`）：
+   **形参(400) → sha 重算(409 PACKET_SHA_MISMATCH) → 租户白名单(404) → Ed25519 验签(401)
+   → 幂等查重(200) → 断号(409 SEQ_GAP) → 落账+rollup(201)**。
+   - **为什么这么排**：形参错是调用方 bug 最先报；摘要先于验签才能区分"内容被改"与"签名不对"；
+     租户先于验签，让未知租户与坏签名返回不同码便于对账；幂等在验签后（只有可信的重复才放行）；
+     断号在幂等后（重投旧包应 200 而非 409）；落账最后。**摘要校验刻意在验签前**。
+   - **怎么验收**：`verify/e2e_control_plane_receiver.py`（T1~T11 + T13 并发 12/12）——
+     **逐级构造**（每级让前面的关卡全部满足），断言**错误码精确匹配**，不许只断言"非 2xx"；
+     T13：5 并发同号 → 1×201 + 4×200 + 零 5xx。
+   - **改顺序 = 改 API**：必须同步 ① `docs/agent-platform/` 收包语义文档 ② 数据面对
+     409/401/429 的重试与告警映射 ③ e2e 用例顺序，缺一不可；这条链上任何 5xx 都是缺陷
+     （数据面把 5xx 当可重试错误会无限重投，同规矩 198）。
