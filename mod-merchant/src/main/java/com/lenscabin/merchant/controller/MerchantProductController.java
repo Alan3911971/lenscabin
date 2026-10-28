@@ -170,7 +170,11 @@ public class MerchantProductController {
         ObjectMapper mapper = new ObjectMapper();
         String categoriesJson = "[]";
         try {
-            categoriesJson = mapper.writeValueAsString(categories);
+            // 安全：该 JSON 会被 th:utext 输出到 <script type="application/json"> 内（RAWTEXT 上下文）。
+            // Jackson 默认不转义 < > & ，若分类名含 </script> 即可闭合标签形成存储型 XSS。
+            // 统一转成 JSON 的 unicode 转义序列（反斜杠 u 加四位十六进制，见 escapeForScriptContext）：
+            // JSON.parse 后原样还原为 < > & ，功能不变，但无法再闭合标签。
+            categoriesJson = escapeForScriptContext(mapper.writeValueAsString(categories));
         } catch (Exception e) {
             categoriesJson = "[]";
         }
@@ -654,6 +658,24 @@ public class MerchantProductController {
         } catch (Exception e) {
             return new HashMap<>();
         }
+    }
+
+    /**
+     * 将 JSON 字符串中可闭合标签的字符转成 JSON unicode 转义序列，用于安全地嵌入 {@code <script>} 上下文。
+     * <p>背景：{@code products.html} 用 {@code th:utext="${categoriesJson}"} 输出到
+     * {@code <script type="application/json">}。该处是 RAWTEXT 上下文，不能用 th:text
+     * （HTML 实体不会被解码，数据会被破坏），所以只能从内容本身做转义。
+     * Jackson 默认不转义 {@code < > &}，分类名里含 {@code </script>} 即可闭合标签 → 存储型 XSS。
+     * <p>{@code < > &} 不会出现在 JSON 语法结构里，只可能出现在字符串值中，因此整体替换是安全的；
+     * {@code JSON.parse} 会把该转义序列原样还原为 {@code <}，前端取值不受影响。
+     * <p>注意：源码里不要直接书写"反斜杠 u 加四位十六进制"以外的形式 —— Java 编译器在词法层就处理
+     * unicode 转义（注释里同样生效），写成非法十六进制会直接编译失败。
+     */
+    private static String escapeForScriptContext(String json) {
+        if (json == null || json.isEmpty()) return json;
+        return json.replace("<", "\\u003C")
+                   .replace(">", "\\u003E")
+                   .replace("&", "\\u0026");
     }
 
     @PostMapping("/products/update/{id}")

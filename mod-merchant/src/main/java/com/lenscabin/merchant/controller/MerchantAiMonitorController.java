@@ -61,7 +61,11 @@ public class MerchantAiMonitorController extends AiCenterBaseController {
             } catch (Exception ignore) {}
             if (totalContent > 0) {
                 try {
-                    Integer done = jdbc.queryForObject("SELECT COUNT(*) FROM lc_ai_content_pipeline WHERE deleted = 0 AND status='COMPLETED'", Integer.class);
+                    // 与分母 totalContent 保持同一口径：必须带 store_id，否则分子是全平台、分母是本店，完成率会被别家数据污染
+                    StringBuilder doneWhere = new StringBuilder(" WHERE deleted = 0 AND status='COMPLETED'");
+                    List<Object> doneParams = new ArrayList<>();
+                    if (storeId != null) { doneWhere.append(" AND store_id = ?"); doneParams.add(storeId); }
+                    Integer done = jdbc.queryForObject("SELECT COUNT(*) FROM lc_ai_content_pipeline" + doneWhere, Integer.class, doneParams.toArray());
                     if (done != null) avgScore = Math.round(((double)done / Math.max(1, totalContent)) * 1000.0) / 10.0;
                 } catch (Exception ignore) {}
             }

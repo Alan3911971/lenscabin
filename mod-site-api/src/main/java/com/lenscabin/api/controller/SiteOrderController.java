@@ -44,7 +44,13 @@ public class SiteOrderController {
         this.spectacleOrderRepo = spectacleOrderRepo;
         this.firstOrderRepo = firstOrderRepo;
     }
-    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> PAID_ORDERS = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 已支付订单号缓存：orderNo -> 首次确认时间戳。
+     *  <p>仅作「快速命中」用：未命中会回查微信/支付宝（queryWechatOrder/queryAlipayOrder），
+     *  因此淘汰或过期都不影响正确性，只多一次第三方查询。
+     *  <p>必须有界 + 有过期：原实现只 put 不删、无过期，随订单量无限增长直至 OOM。 */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> PAID_ORDERS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int PAID_CACHE_MAX = 2000;
+    private static final long PAID_CACHE_TTL_MS = 30 * 60 * 1000L;
     private static final String WX_ORDER_QUERY_URL = "https://api.mch.weixin.qq.com/pay/orderquery";
 
     private static final String WX_APPID = "wx05a588674344ed25";
@@ -546,7 +552,7 @@ public class SiteOrderController {
     @GetMapping("/pay/query")
     public Map<String, Object> queryPay(@RequestParam("order_no") String orderNo, @RequestParam("type") String type) {
         Map<String, Object> result = new HashMap<>();
-        boolean paid = PAID_ORDERS.getOrDefault(orderNo, false);
+        boolean paid = isPaidCached(orderNo);
         if (!paid) {
             if ("wechat".equals(type)) {
                 paid = queryWechatOrder(orderNo);
@@ -554,7 +560,7 @@ public class SiteOrderController {
                 paid = queryAlipayOrder(orderNo);
             }
             if (paid) {
-                PAID_ORDERS.put(orderNo, true);
+                markPaidCached(orderNo);
                 markPaidInDb(orderNo);
             }
         }
@@ -564,6 +570,32 @@ public class SiteOrderController {
         resp.put("code", 0);
         resp.put("data", result);
         return resp;
+    }
+
+    /** 缓存命中判定：带 TTL，过期视为未命中（后续会回查第三方，不影响正确性）。 */
+    private static boolean isPaidCached(String orderNo) {
+        if (orderNo == null || orderNo.isEmpty()) return false;
+        Long at = PAID_ORDERS.get(orderNo);
+        if (at == null) return false;
+        if (System.currentTimeMillis() - at > PAID_CACHE_TTL_MS) {
+            PAID_ORDERS.remove(orderNo);
+            return false;
+        }
+        return true;
+    }
+
+    /** 写入缓存：超过上限先清过期项，仍满则整体清空。
+     *  这里可以激进淘汰 —— 未命中会回查微信/支付宝，淘汰只多一次第三方查询，不会把已支付判成未支付。 */
+    private static void markPaidCached(String orderNo) {
+        if (orderNo == null || orderNo.isEmpty()) return;
+        if (PAID_ORDERS.size() >= PAID_CACHE_MAX && !PAID_ORDERS.containsKey(orderNo)) {
+            long now = System.currentTimeMillis();
+            PAID_ORDERS.entrySet().removeIf(e -> e.getValue() == null || now - e.getValue() > PAID_CACHE_TTL_MS);
+            if (PAID_ORDERS.size() >= PAID_CACHE_MAX) {
+                PAID_ORDERS.clear();
+            }
+        }
+        PAID_ORDERS.put(orderNo, System.currentTimeMillis());
     }
 
     // 支付成功后同步订单状态到数据库
