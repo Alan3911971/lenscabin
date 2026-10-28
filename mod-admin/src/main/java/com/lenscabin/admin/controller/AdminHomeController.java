@@ -97,6 +97,33 @@ public class AdminHomeController {
             model.addAttribute("totalOrders", totalOrders);
             model.addAttribute("totalUsers", totalUsers);
             model.addAttribute("totalRevenue", totalRevenue);
+
+            // 图表数据（2026-10-28 补）：模板 dashboard.html 内联裸引用这些变量，
+            // 之前从未塞值 -> [[${tryonUsed}]] 输出空 -> 整个 script 语法崩、图表全废
+            List<String> monthLabels = new ArrayList<>();
+            List<Long> monthOrderCounts = new ArrayList<>();
+            java.time.YearMonth cur = java.time.YearMonth.now();
+            for (int i = 5; i >= 0; i--) {
+                java.time.YearMonth ym = cur.minusMonths(i);
+                monthLabels.add(ym.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM")));
+                final java.time.YearMonth fy = ym;
+                long cnt = orderRepository.findAll().stream()
+                        .filter(o -> o.getCreatedAt() != null
+                                && java.time.YearMonth.from(o.getCreatedAt().toLocalDate()).equals(fy))
+                        .count();
+                monthOrderCounts.add(cnt);
+            }
+            long tryonUsed = 0;
+            long modelUsed = 0;
+            for (QuotaConsumption c : consumptionRepo.findAll()) {
+                if ("TRYON".equals(c.getQuotaType())) tryonUsed++;
+                else if ("MODEL".equals(c.getQuotaType())) modelUsed++;
+            }
+            model.addAttribute("monthLabels", monthLabels);
+            model.addAttribute("monthOrders", monthOrderCounts);
+            model.addAttribute("tryonUsed", tryonUsed);
+            model.addAttribute("modelUsed", modelUsed);
+
             List<Map<String, Object>> factoryList = new ArrayList<>();
             for (Factory f : factoryRepository.findAll()) {
                 Map<String, Object> item = new LinkedHashMap<>();

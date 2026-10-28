@@ -102,7 +102,15 @@ public class StoreQuotaController {
     @GetMapping("")
     public String dashboard(Model model) {
         Long storeId = SessionUtils.currentStoreId();
-        if (storeId == null) { model.addAttribute("error", "未找到门店信息"); return "admin/store/quota/dashboard"; }
+        if (storeId == null) {
+            // 未绑定门店也必须塞齐模型，否则模板裸引用 ${tryon.balance} 会抛 EL1007E
+            model.addAttribute("error", "未找到门店信息");
+            model.addAttribute("tryon", new StoreQuotaTryon());
+            model.addAttribute("quotaModel", new StoreQuotaModel());
+            model.addAttribute("consumptions", List.of());
+            model.addAttribute("pageTitle", "额度管理");
+            return "admin/store/quota/dashboard";
+        }
 
         StoreQuotaTryon tryon = sTryonRepo.findByStoreId(storeId).orElse(new StoreQuotaTryon());
         StoreQuotaModel qm = sModelRepo.findByStoreId(storeId).orElse(new StoreQuotaModel());

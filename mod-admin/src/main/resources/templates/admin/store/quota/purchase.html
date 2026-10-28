@@ -256,24 +256,35 @@
 <script>
 function getCurrentPrice() {
     var sel = document.getElementById('quotaType');
+    // 无可用定价时 select 不渲染，必须兜底，否则 TypeError 崩整个脚本块
+    if (!sel || !sel.options || sel.selectedIndex < 0) return 0;
     var opt = sel.options[sel.selectedIndex];
     return parseFloat(opt.getAttribute('data-price') || '0');
 }
 
 function updatePrice() {
     var price = getCurrentPrice();
-    document.getElementById('unitPriceDisplay').textContent = '¥' + price;
-    // 更新套餐价格
-    document.getElementById('pkg1000').textContent = '¥' + (price * 1000).toFixed(2);
-    document.getElementById('pkg5000').textContent = '¥' + (price * 5000).toFixed(2);
-    document.getElementById('pkg10000').textContent = '¥' + (price * 10000).toFixed(2);
+    var up = document.getElementById('unitPriceDisplay');
+    if (up) up.textContent = '¥' + price;
+    // 更新套餐价格（注意：JS 里禁止字面双连方括号，Thymeleaf 全局内联会把它当表达式导致截断）
+    setPkg('pkg1000', price * 1000);
+    setPkg('pkg5000', price * 5000);
+    setPkg('pkg10000', price * 10000);
     updateTotal();
+}
+
+function setPkg(id, val) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = '¥' + val.toFixed(2);
 }
 
 function updateTotal() {
     var price = getCurrentPrice();
-    var amount = parseInt(document.getElementById('amountInput').value || '0');
-    document.getElementById('totalDisplay').textContent = '¥' + (price * amount).toFixed(2);
+    var amountInput = document.getElementById('amountInput');
+    var totalDisplay = document.getElementById('totalDisplay');
+    if (!amountInput || !totalDisplay) return;
+    var amount = parseInt(amountInput.value || '0');
+    totalDisplay.textContent = '¥' + (price * amount).toFixed(2);
 }
 
 document.addEventListener('DOMContentLoaded', function() {

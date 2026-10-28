@@ -80,4 +80,18 @@ public class MerchantExceptionHandler {
         return ResponseEntity.status(403).body(
                 Map.of("success", false, "error", "权限不足"));
     }
+
+    /**
+     * 缺参/参数类型错 -> 400（2026-10-28 补）。
+     * 之前落进兜底 Exception 分支被记成 500 + system.error，污染审计日志。
+     */
+    @ExceptionHandler({
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class
+    })
+    public ResponseEntity<Map<String, Object>> handleMissingParam(Exception e, HttpServletRequest req) {
+        log.info("[merchant] 缺参/参数类型错 -> 400 uri={} err={}", req.getRequestURI(), e.getMessage());
+        return ResponseEntity.badRequest().body(
+                Map.of("success", false, "error", "缺少必填参数或参数格式错误"));
+    }
 }
