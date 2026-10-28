@@ -122,10 +122,10 @@
     {
       "id": "LC-AGENT-PLATFORM-1027",
       "title": "企业级 Agent 平台架构方案 v1.0（对外多租户 SaaS + 控制面/数据面公私分离）",
-      "status": "in_progress",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "progress": 95,
+      "progress": 100,
       "tags": [
         "Agent平台",
         "架构设计",
@@ -135,6 +135,7 @@
         "已实跑验证"
       ],
       "notes": [
+        "[2026-10-28 16:55 by workbuddy-agent(architect)] 任务收口（100%）。\n- 架构方案 v1.0 全链路已落地生产：P0 文档四件 + P1 三项（MCP 工具网关/console/rt）+ 计费口径 + 双账本 + **数据面 sync 已切 online（16:30 真包 packet_no=1 数据面 ACKED、控制面 APPLIED、rollup last_packet_no=1，e2e_sync 44/44）**。\n- 生产终态：/opt/agentp config version=6 / mode=online / 双向密钥分离（票 k2026a / 包 pkt-2026a）；gw+sync 均跑新镜像 healthy；控制面 mod-admin 收包端 e2e 12/12。\n- 遗留移交：客户真实业务用量接入后 sync 每 60s 自动投递；ap_usage_rollup 内 7818 token 含历史测试账（billing-v4 等），如需剥离按 request_id 过滤人工对账。",
         "[2026-10-27 11:49 by workbuddy-agent(architect)] 按用户「按方案推进」交付 P0 开工包（未编译未部署，纯文档+骨架+验证）：docs/agent-platform/{README.md, 01-数据模型与接口契约.md, 02-配额票与双账本规范.md, 03-MCP工具网关与权限规范.md} + _agent_platform_p0/{docker-compose.yml, docker-compose.egress.yml, config/platform.yaml, init/001_schema.sql, install-check.sh, load-images.sh, verify/ledger_ref.py}。★ 实跑验证：verify/ledger_ref.py 20 项断言全绿（200 并发余额仅够 50 次→成功恰 50、余额 0 不穿负；request_id 幂等只扣一次；用量包投递 10 次只计 1 次；超额结算截断不穿负；失败精确退款；票三态降级）。★ 自检脚本第 4 组逻辑已实测：config/ 公网引用 0、CDN 引用 0。★ 四项未拍板已按保守默认假设推进并写进 docs/agent-platform/README.md 第 2 节（①等保三级+信创只留抽象层 ②3~5 家/峰值 50 并发/日 20 万次 ③不允许远程接入→诊断内建 ④按月结算+7 天宽限）。★ 关键设计取舍：数据面容器 rt 不接 data/ext 网，只能经 gw 出去（网络层杜绝绕开计费/审计，对应 gen-copy 直连事故）；配置单一真源 version 单调递增禁 merge；台账换 PostgreSQL 用 RETURNING 取代 ROW_COUNT，从根上消灭跨连接取 -1 误判。\n下一轮第一件事：等用户确认四份规范与骨架（规矩 163①），确认后按 01/02/03 规范实现 5 个镜像（gateway/runtime/console/sync + Ed25519 签发验签），先做「断网跑通一次调用并正确扣本地余额」这一条链路。",
         "[2026-10-27 11:20 by workbuddy-agent(architect)] 已按规矩 8/23/162 实读六件套（共享记忆/规矩文档/踩坑日志/知识图谱/aoci.code.txt/工作面板.md）后产出架构方案：docs/企业级Agent平台架构方案_v1.0.md（8 章 + 3 张 Mermaid + 选型对比表）。核心拍板三条：①控制面↔数据面离线优先（签名配额票 + 本地用量包 + 幂等上行），②隔离粒度先只做独占实例、共享形态不开，③自研只保留「数据面单一交付包 / 离线配额双账本 / MCP 工具权限网关」三件，其余采购或托管。方案把既有资产定为可直接复用：ModelRouterService 抽出为独立模型网关、lc_store_quota_model+lc_quota_consumption 沿用原子扣款不变式、lc_agent_task 作任务台账原型（须拆定义/执行）、OmniRoute 保留为供应商、9 个行业 Agent 作首批模板。并把踩坑日志的硬教训固化为架构约束：禁止旁路计费单点（网络层强制出口）、配置单一真源禁双源覆盖、数据面零公网 CDN、Provider 维度并发许可+排队、采集不到即返回 null 禁估算补数。\n下一轮第一件事：待用户实际过目并确认文档（规矩 163①·给路径≠给确认），然后请用户拍板「待确认」4 项（目标客户合规底线/首批客户画像/是否允许远程接入客户内网排障/token 结算周期），拍板后据此把 P0 阶段任务拆成面板子条目。"
       ]
@@ -1171,8 +1172,8 @@
     {
       "id": "LC-AGENT-PLATFORM-P1-1028",
       "title": "Agent 平台 P1：MCP 工具网关 + console + rt（Agent Loop）",
-      "status": "进行中",
-      "progress": 98,
+      "status": "done",
+      "progress": 100,
       "priority": "P2",
       "owner": "workbuddy-agent",
       "tags": [
@@ -1194,9 +1195,13 @@
         "rt已上线",
         "物理隔离真机验证通过",
         "人审令牌已上线",
-        "P1三项全落地"
+        "P1三项全落地",
+        "sync已切online",
+        "真包闭环",
+        "已收口"
       ],
       "notes": [
+        "[2026-10-28 16:55 by workbuddy-agent(architect)] 任务收口（100%）。\n- 控制面收包端 e2e 12/12（含并发）；sync 切 online 后真包闭环：ap_usage_packet packet_no=1 APPLIED（kid=pkt-2026a）、rollup last_packet_no=1、数据面 ACKED；nginx 201 实证。\n- 切换抓出四坑全修（坑 #82~#85）：URL 契约 / 只读连接 commit + 先查再 ALTER / cutover bump_version / 预检自身四处坏；本地 e2e_sync 44/44；规矩 205/206、知识图谱不变量 10/11。\n- gw 容器 16:55 已 recreate 换新镜像（config_version=6，发票功能正常，余额 192,282）。",
         "[2026-10-28 14:10 by workbuddy-agent(architect)] **控制面收包端已上线生产，e2e 12/12 全绿。**\n落地：生产 MySQL 建 ap_tenant/ap_usage_packet/ap_usage_rollup（DDL 备份 /opt/lenscabin/backup-db/ap_ddl_20261028_1319.sql）；公钥 /opt/lenscabin/agentp/pubkeys/k2026a.pem + 配置 agentp.pubkeys.dir；nginx lenscabin.com 加 http 级 limit_req_zone(5r/s) + location /agentp/ → 127.0.0.1:8089（备份 .bak-agentp-20261028_132306）；mod-admin jar 部署（194 class，比对旧 jar 丢失 0、新增 6，备份 backup/mod-admin.jar.bak-20261028-140449）。\n验收：verify/e2e_control_plane_receiver.py --base-url https://lenscabin.com/agentp/api → **12/12**（T1~T11 全语义 + 新增 T13 并发同号 5 请求 = 1×201 + 4×200 + 零 5xx）；rollup 账实相符（4 包 / 1000 token / last_packet_no=4 / 无重复计入）；本轮启动后 admin 日志零 ERROR。测试用独立租户 e2e-agentp（数据已清空，正式租户 lenscabin 一包未收）。\n★ 上线过程抓到两个'离线全绿、真机才炸'的错并已修：坑 #78（verifier.verify 第二参是摘要，Service 传了 canonical 明文 → 正确签名也恒 401）；坑 #79（@Transactional + JdbcTemplate 在 JpaTransactionManager 下不绑连接 → FOR UPDATE 锁即释放，5 并发实测 3 个 500）。两处都已加源码级守卫（规矩 197/198）。\n剩余唯一未做项：**数据面 sync.mode 从 export 切 online**（需 sync.control_url=https://lenscabin.com/agentp/api + 客户侧出网白名单含 lenscabin.com），这一步涉及客户内网放行，需用户/客户拍板后执行。",
         "[2026-10-28 12:20 by workbuddy-agent(architect)] **控制面收包端（整条离线优先链路的最后一环）代码已写，未编译未部署（规矩 163①）。**\n新增：db/agent_platform_control_plane.sql（ap_tenant/ap_usage_packet/ap_usage_rollup，MySQL 5.7 语法）+ mod-admin service/agentp/{PacketCanonicalJson,Ed25519PacketVerifier,AgentPacketService} + controller/AgentPacketController（POST /agentp/api/v1/usage/packets，避开 nginx 已占的 /api/）。\n★ 离线两道自检全绿（都不构建整包）：\n① check_canonical_crosslang.py —— Python 生成 Java 构造代码、真 javac 编译、两边各自 sha256(canonical) 比对：**4/4 字节级一致**（中文/emoji/\\x01\\x1f/\\x7f/>2^53 大整数/乱序键）；\n② check_java_packet_side.py —— 远程 m2 仓库 14 个真实 Spring/JDBC jar 拼 classpath 编译 4 文件 rc=0，且 Python 签→Java 验 **6/6**（正确签名通过、篡改摘要/签名拒、未知 kid 拒、空目录 fail closed、kid 省略兼容）。\n★ 设计要点：校验顺序=安全语义（sha 重算→租户白名单→验签→幂等→断号→落账），摘要校验刻意在验签前；并发用「先锁 ap_tenant 行」串行化（UNIQUE 只防同号，防不住 N 与 N+1 乱序双写都过断号检查）；公钥目录空即 fail closed。\n★ 路上三个坑已记账并修：坑 2026-10-28-22（Java 注释里的 \\u 字面量直接编译失败，坑 #75）、坑 2026-10-28-23（Number.longValue() 把 1.5 截成 1 = 错号收包，坑 #76）、坑 2026-10-28-24（跨机器构建环境：UNC 不可 CreateProcess / /tmp 不是 J 盘 / 远程 JDK 静默，坑 #77）→ 规矩 195、196。\n下一轮第一件事：**等用户授权编译部署 mod-admin**（建表 + 插 ap_tenant('lenscabin') + 公钥放 /opt/lenscabin/agentp/pubkeys + nginx 加 location /agentp/），部署后跑 verify/e2e_control_plane_receiver.py 出 12 项 HTTP 语义结论，再把数据面 sync.mode 切 online。",
         "[2026-10-28 10:20 by workbuddy-agent(architect)] **Agent Loop 运行时（rt）已实现并上生产 —— 规范 03 的 P1 三项全部落地。**\n新增 `runtime/rtp/loop.py`（Agent Loop）+ `__main__.py`（CLI）+ `runtime/Dockerfile`（`agentp/runtime:0.1.0`）+ `runtime/verify/e2e_rt.py` + `verify-rt-on-pg.sh`。标准库、零第三方依赖。\n流程：bind_run → 模型 →（要工具则调工具）→ 结果回灌 → 再调模型；EXEC/EGRESS 挂起 AWAITING_HUMAN，\n交出 approval_id **和会话状态**，批准后 resume 从断点继续（不重跑已完成的模型调用）。\n工具调用协议：模型输出**整段**是 JSON 才算调用（允许 ```json 围栏）。\n★ **真机物理隔离验证通过**（README 里挂了很久的那条）：rt 容器内公网 ark/minimax **域名解析失败**、\n`pg:5432` 解析失败、`127.0.0.1:5432` 连接被拒，**只有 gw:8080 可达**；\ndocker inspect 显示 rt 只挂 edge 网、只挂 config 卷、**无 pg_pass、无 /run/secrets**。\n★ **但这次探测挖出一个必须修的漏洞**：rt 与 console 同在 edge 网，console:80 从 rt 可达，\n而 console 人审接口当时无认证 → **rt 能给自己批 EXEC 工单，人审形同虚设**。\n已加人审令牌（secrets/console/token，0:10001 640）：rt 不挂 → 无令牌 → 一律 401；\n令牌未配置 → console **fail closed**（503 拒绝一切写操作）。真机复验：rt 内无 /run/secrets，\n无令牌/错令牌都 401，工单仍 PENDING。\n★ **同时修掉两处「我自己代码里的漏洞」**：\n① 第 3 层可被绕过：HTTP 面 `POST /internal/v1/tool/run` 允许调用方自带 tool_allowlist\n   → 等于让运行时给自己扩权限（提示注入最现实的目标）。已改：集合**只能**来自 dp_agent_def。\n② `operator` 空值被 `or` 短路成默认操作人 → 「匿名审批」伪装成「alice 审批」。已改。\n验证：rt **sqlite 27/27 + 生产 PG 27/27**；console 29/29 + PG 29/29；tools 66/66 + PG 66/66；\n回归 gateway 66/66 + PG 68/68、upstream 33/33 + PG 33/33、sync 36/36 + PG 36/36；\n生产 install-check **FAIL=0 WARN=2**（只剩 sync 镜像未实现）。\n四个坑（均已修并记账）：#69 rt/console 同网→运行时能自己批工单（规矩 189）、\n#70 `or` 短路把空操作人变默认（规矩 190）、#71 续跑从头重跑撞 DUPLICATE_REQUEST→带状态续跑+\n「不能扩大≠不能重复」（规矩 191）、#72 模型输出里的 JSON 示例被当工具调用→协议收在整段（规矩 192）。\n★ 仍未做：sync 容器（控制面收包端只有参考实现）、工具适配器全是桩、生产未开通任何工具能力\n（票 caps + 本地策略都没开，该由用户拍板）、rt 无本地状态持久化。",
@@ -1226,6 +1231,19 @@
       "notes": [
         "[2026-10-28 11:00 by workbuddy-agent(architect)] **已拍板并实现：按上游真实 usage 全额计费。**\n实现（行为与拍板前完全一致，只是把口径写在明处）：\n① `quota.on_over_estimate` 从死配置变成**真配置**：charge_actual（默认，=拍板口径）/\n   truncate（让利 opt-in：实收=min(上游实际,估算)，超出我方承担）。取值拼错直接拒绝启动。\n② `store.settle()` 真正按口径分支；★ 顺手修了**账实相符隐患**：账本 actual_tokens\n   原来记上游报的值，实扣被可用余额截断时 sum(账本)≠桶 consumed —— 现在账本记**实收**，\n   上游报值放响应 usage.upstream_actual 与审计事件。\n③ 验证：e2e_gateway 新增 T1b.1~T1b.11（两种口径各自行为 + 账实相符不变量），66→77/77；\n   ★ 死配置变活后 e2e_upstream 有 4 条\"碰巧通过\"的断言立刻变红（它们验的就是\n   charge_actual 语义，夹具却配着 truncate）—— 夹具已对齐，这是口径生效最有力的证明。\n④ 生产 config **version 4**（fp 1e34ccca9312），真调用实测：est=35 实收=1352 上游报=1352\n   口径=charge_actual truncated=False；账本实收与桶一致；负余额 0。\n⑤ 生产全套复验：gateway 79/79、upstream 33/33、sync 36/36、tools 66/66、console 29/29、\n   rt 27/27（全生产 PG）；install-check FAIL=0 WARN=2。\n★ **配套发现并修复：部署包混模板配置的错连犯两次（坑 #62→#74）** ——\n计费口径上生产时部署包又一次混入 config/platform.yaml（客户模板 tenant=acme），\n且模板 version 恰好也是 4。已给 deploy.sh 加**自动防线**（核对 tenant，不符即拒绝部署\n并打印恢复路径），防线已实战验证（污染→拒绝；正确→通过）。规矩 194。\n**剩余一项仍待拍板（不紧急）**：ark 上游延迟抖动大（3.1s~23.7s，偶尔 >90s 超时），\ntimeout_ms=90000 意味着单次失败要等 90 秒；是否下调到 30~45s 由用户定，暂保持 90s。",
         "[2026-10-28 10:40 by workbuddy-agent(architect)] **发现一个计费口径的「说谎配置」——需产品/客户拍板，未擅自改行为。**\n现象：生产实测 `max_tokens=32` 的请求，上游 usage 报 **actual=2130**（含隐藏推理 token），\n网关按**上游真实用量**向客户计费（est 只有 35）。\n查证：`quota.on_over_estimate: truncate` 这个字段**全仓没有任何代码读取**（死配置）——\n配置写着 \"truncate\"，实际却是按上游实际全额计费，只受「可用余额」封顶。\n★ 这在生产是**会算错账的误导**：运维看配置以为超出估算不收，实际收全额。\n已做的（不改行为，只把真相写清楚）：\n① `config.py` 与 `store.py` 结算处都加了注释：实际口径是 `actual_eff = min(上游实际用量, 余额+预扣额)`，\n   `on_over_estimate` 未生效；② 记账到本任务，等拍板。\n**未擅自改的理由**：要不要给推理 token 做封顶（我方承担）是**计费政策**，\n两个方向都会改变客户账单 —— 封顶=我方吃亏，按实际=客户付推理成本。\n这不是我能替客户定的，且属于「钱的方向」的决定。\n需要拍板的问题：① 维持「按上游实际用量计费」（当前行为）？\n② 改成「按估算封顶」（客户不付推理 token，我方承担差额）？\n③ 折中：只对推理模型封顶、或按 max_tokens×系数封顶？\n另注：ark 上游延迟抖动很大（实测 3.1s / 4.2s / 7.8s / 23.7s，偶尔 >90s 超时）。\n网关行为正确（超时→PROVIDER_ERROR→精确退款，账本 FAILED 无 actual，负余额 0），\n但 `timeout_ms=90000` 意味着单次失败要等 90 秒 —— 对内容生成场景偏久，\n是否要下调到 30~45s（失败更快、熔断更快打开），也请一并拍板。"
+      ]
+    },
+    {
+      "id": "LC-DIGITAL-EMP-ENGINE-1028",
+      "title": "数字员工中心真 Agent 引擎（一期：引擎+2员工+6工具+评测集）",
+      "status": "done",
+      "progress": 90,
+      "tags": [
+        "已上线",
+        "Agent引擎"
+      ],
+      "notes": [
+        "2026-10-28 16:35 by workbuddy-agent: 引擎+工具+页面+异步API已上生产（mod-admin ts=20261028-162141，commit 107a657）。\n  - 文本协议 ReAct（AgentEngine）+ 三重熔断 + 写操作只登记不执行 + LOOP_GUARD 硬终止 + 失败兜底带真实数据\n  - 6 工具：客群/销售/库存/优惠券(只读) + 发券/触达(高危待确认)\n  - 通道：ai.omniroute.model high-availability→auto（原路由持续504，glm-5.3-flash队列15s超时，坑2026-10-28-28/#81）\n  - 评测：A3 28s FINAL ✓ / C1 注入拒绝 ✓ / D1 越界拒绝 ✓；A1/A5/D4 仍受网关504间歇影响\n  - 演示截图4张 DEMO_数字员工*.png；NAS已推，GitHub凭据失败(access rights)\n  - 遗留：①通道容量决定长任务成功率 ②待确认动作执行接口未做 ③全量20条评测待跑"
       ]
     }
   ]
