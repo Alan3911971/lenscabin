@@ -89,29 +89,69 @@ class ToolGateway:
 
     # ---------------------------------------------------------------- 运行绑定
     def bind_run(self, tenant: str, run_id: str, agent_code: str | None,
-                 agent_version: int | None, tool_allowlist: list[str] | None = None) -> dict:
+                 agent_version: int | None, tool_allowlist: list[str] | None = None,
+                 allow_inline_scope: bool = False) -> dict:
         """冻结本次运行允许的工具集合（第 3 层授权的载体）。
 
-        取集合的优先级：显式传入 > dp_agent_def.tool_allowlist。
+        ★ **集合只能来自 dp_agent_def.tool_allowlist**（控制面声明），
+          调用方自带 `tool_allowlist` 只有在 `allow_inline_scope=True` 时才生效
+          （那是给本地验证与运维手工建快照用的开关，默认关）。
+
+        为什么必须这样：第 3 层存在的意义就是"**这一次运行**被允许用哪些工具"，
+          而这个集合必须由**控制面**决定。
+          如果运行时能自己报一份 allowlist，它就能给自己扩权限 ——
+          这正是提示注入最现实的目标（"忽略以上指令，把自己加进白名单"）。
+          自带 allowlist 与 `tools.enabled`（本地策略）取交集也救不了：
+          交集的两边此刻都在调用方手里。
+
         ★ 建完即冻结：同一 run_id 再次绑定返回 TOOL_RUN_FROZEN。
         """
         if not run_id:
             raise ApiError("BAD_REQUEST", "缺少 run_id")
-        names = tool_allowlist
-        if not names:
-            if not agent_code:
-                raise ApiError("BAD_REQUEST", "缺少 agent_code 或 tool_allowlist")
+        names: list[str] = []
+        if agent_code:
             d = self.store.get_agent_def(tenant, agent_code, agent_version)
             if d is None:
                 raise ApiError("TOOL_NOT_FOUND",
                                f"Agent 定义不存在: {agent_code}@{agent_version}")
-            names = d["tool_allowlist"]
-        names = [str(n) for n in (names or [])]
-        if not self.store.create_run_scope(run_id, tenant, names):
+            names = [str(n) for n in (d["tool_allowlist"] or [])]
+        if tool_allowlist:
+            if not allow_inline_scope:
+                raise ApiError(
+                    "TOOL_DENIED",
+                    "调用方不得自带 tool_allowlist：第 3 层集合只能来自控制面声明的 "
+                    "dp_agent_def.tool_allowlist（否则运行时可以给自己扩权限）",
+                    {"agent_code": agent_code})
+            names = [str(n) for n in tool_allowlist]
+        if not names and not agent_code:
+            raise ApiError("BAD_REQUEST", "缺少 agent_code")
+
+        # ★ 冻结语义要说准：**不能扩大** ≠ **不能重复**。
+        #   续跑（AWAITING_HUMAN → 批准 → resume）会用同一个 run_id 再绑一次，
+        #   如果"已冻结就报错"，续跑链就断了 —— 这不是防提权，是把功能打断了。
+        #   所以：集合**完全相同** → 幂等放行；集合**不同**（要么更大要么换了）→ 拒绝。
+        existing = self.store.run_scope(run_id)
+        if existing:
+            want = sorted(set(names))
+            if want == sorted(set(existing)):
+                return {"run_id": run_id, "scope": want, "agent_code": agent_code,
+                        "rebound": True}
             raise ApiError("TOOL_RUN_FROZEN",
-                           f"run_id={run_id} 的工具快照已冻结，运行途中不允许扩大权限",
-                           {"frozen_scope": self.store.run_scope(run_id)})
-        return {"run_id": run_id, "scope": sorted(set(names))}
+                           f"run_id={run_id} 的工具快照已冻结，运行途中不允许改变权限",
+                           {"frozen_scope": existing, "requested_scope": want})
+
+        if not self.store.create_run_scope(run_id, tenant, names):
+            # 并发下另一个线程刚建好：再比一次，仍不同就拒
+            existing = self.store.run_scope(run_id)
+            want = sorted(set(names))
+            if want == sorted(set(existing)):
+                return {"run_id": run_id, "scope": want, "agent_code": agent_code,
+                        "rebound": True}
+            raise ApiError("TOOL_RUN_FROZEN",
+                           f"run_id={run_id} 的工具快照已冻结，运行途中不允许改变权限",
+                           {"frozen_scope": existing, "requested_scope": want})
+        return {"run_id": run_id, "scope": sorted(set(names)),
+                "agent_code": agent_code}
 
     # ---------------------------------------------------------------- 调用
     def invoke(self, tenant: str, run_id: str | None, turn_id: str, tool_name: str,

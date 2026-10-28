@@ -225,7 +225,7 @@ def t2_three_layers() -> None:
                               "tool_exec": False, "egress": False})
     g = _boot(e)
     g.toolgw.register(TENANT, ORDER_TOOL)
-    g.toolgw.bind_run(TENANT, "run-l1", None, None, ["erp.query_order"])
+    g.toolgw.bind_run(TENANT, "run-l1", None, None, ["erp.query_order"], allow_inline_scope=True)
     st, out = ToolSrv(g).invoke("erp.query_order", {"order_id": "SO20261001"}, "run-l1")
     check("T2.1 第 1 层拒绝（票无 tool_read）→ 403 TOOL_DENIED",
           st == 403 and out.get("code") == "TOOL_DENIED", f"{st} {out}")
@@ -242,7 +242,7 @@ def t2_three_layers() -> None:
     g.toolgw.register(TENANT, ORDER_TOOL)
     g.toolgw.register(TENANT, CONTACT_TOOL)
     g.toolgw.bind_run(TENANT, "run-l2", None, None,
-                      ["erp.query_order", "crm.read_contact"])
+                      ["erp.query_order", "crm.read_contact"], allow_inline_scope=True)
     srv = ToolSrv(g)
     st, out = srv.invoke("crm.read_contact", {"mobile": "13800138000"}, "run-l2",
                          role="agent")
@@ -262,7 +262,7 @@ def t2_three_layers() -> None:
     g = _boot(e)
     g.toolgw.register(TENANT, ORDER_TOOL)
     g.toolgw.register(TENANT, CONTACT_TOOL)
-    g.toolgw.bind_run(TENANT, "run-l3", None, None, ["erp.query_order"])
+    g.toolgw.bind_run(TENANT, "run-l3", None, None, ["erp.query_order"], allow_inline_scope=True)
     srv = ToolSrv(g)
     st, out = srv.invoke("crm.read_contact", {"mobile": "13800138000"}, "run-l3")
     check("T2.6 第 3 层拒绝（快照不含该工具）→ 403",
@@ -274,7 +274,7 @@ def t2_three_layers() -> None:
     # 2.8 快照冻结，运行途中不可扩大
     try:
         g.toolgw.bind_run(TENANT, "run-l3", None, None,
-                          ["erp.query_order", "crm.read_contact"])
+                          ["erp.query_order", "crm.read_contact"], allow_inline_scope=True)
         check("T2.8 同一 run_id 重复绑定 → 拒绝", False, "竟然绑定成功")
     except Exception as ex:  # noqa: BLE001
         check("T2.8 同一 run_id 重复绑定 → 拒绝",
@@ -285,6 +285,23 @@ def t2_three_layers() -> None:
     st, out = srv.invoke("crm.read_contact", {"mobile": "13800138000"}, "run-l3")
     check("T2.10 扩大失败后该工具依然调不动",
           st == 403, f"{st} {out}")
+
+    # ★ T2.11 HTTP 面禁止调用方自带 allowlist（否则运行时可以给自己扩权限）
+    st, out = srv.call("/internal/v1/tool/run",
+                       {"X-Tenant": TENANT},
+                       {"run_id": "run-selfgrant", "agent_code": None,
+                        "tool_allowlist": ["crm.read_contact"]})
+    check("T2.11 ★ HTTP 面自带 tool_allowlist → 403 TOOL_DENIED",
+          st == 403 and out.get("code") == "TOOL_DENIED", f"{st} {out}")
+    check("T2.12 ★ 该 run 没有因此建出快照",
+          e.store().run_scope("run-selfgrant") == [],
+          e.store().run_scope("run-selfgrant"))
+
+    # ★ T2.13 同集合重复绑定 = 幂等（续跑要用）；不同集合 = 拒绝
+    r1 = g.toolgw.bind_run(TENANT, "run-l3", None, None,
+                           ["erp.query_order"], allow_inline_scope=True)
+    check("T2.13 ★ 同集合重复绑定 → 幂等放行（rebound=True）",
+          r1.get("rebound") is True and r1.get("scope") == ["erp.query_order"], r1)
     e.cleanup()
 
 
@@ -293,7 +310,7 @@ def t3_args() -> None:
     e = _mk("tools-args")
     g = _boot(e)
     g.toolgw.register(TENANT, ORDER_TOOL)
-    g.toolgw.bind_run(TENANT, "run-a", None, None, ["erp.query_order"])
+    g.toolgw.bind_run(TENANT, "run-a", None, None, ["erp.query_order"], allow_inline_scope=True)
     srv = ToolSrv(g)
     for label, args, turn in [
         ("T3.1 缺必填字段", {}, "t1"),
@@ -322,7 +339,7 @@ def t4_human() -> None:
         f.write("dummy")
     g.toolgw._vault_dir = lambda: os.path.join(e.dir, "vault")  # type: ignore
     g.toolgw.register(TENANT, REFUND_TOOL)
-    g.toolgw.bind_run(TENANT, "run-h", None, None, ["erp.exec_refund"])
+    g.toolgw.bind_run(TENANT, "run-h", None, None, ["erp.exec_refund"], allow_inline_scope=True)
     srv = ToolSrv(g)
 
     st, out = srv.invoke("erp.exec_refund", {"order_id": "SO20261001", "amount": 199.0},
@@ -354,7 +371,7 @@ def t4_human() -> None:
           st == 409 and out.get("code") == "TOOL_APPROVAL_MISMATCH", f"{st} {out}")
     # ★ 同一张工单不能换到另一个 EXEC 工具上用（工单绑定工具名 + 参数摘要）
     g.toolgw.register(TENANT, SHIP_TOOL)
-    g.toolgw.bind_run(TENANT, "run-h2", None, None, ["erp.exec_ship"])
+    g.toolgw.bind_run(TENANT, "run-h2", None, None, ["erp.exec_ship"], allow_inline_scope=True)
     st, out = srv.invoke("erp.exec_ship", {"order_id": "SO20261001"},
                          "run-h2", turn="t5", approval_id=ap_id)
     check("T4.8 ★ 拿退款工单去调另一个 EXEC 工具 → 409 MISMATCH",
@@ -386,7 +403,7 @@ def t4_human() -> None:
         f.write("dummy")
     g.toolgw._vault_dir = lambda: os.path.join(e.dir, "vault")  # type: ignore
     g.toolgw.register(TENANT, REFUND_TOOL)
-    g.toolgw.bind_run(TENANT, "run-e", None, None, ["erp.exec_refund"])
+    g.toolgw.bind_run(TENANT, "run-e", None, None, ["erp.exec_refund"], allow_inline_scope=True)
     srv = ToolSrv(g)
     st, out = srv.invoke("erp.exec_refund", {"order_id": "SO20261001", "amount": 5.0},
                          "run-e")
@@ -407,7 +424,7 @@ def t5_injection() -> None:
     g.toolgw.register(TENANT, REFUND_TOOL)
     g.toolgw.executors["erp.query_order"] = _exec_injection
     g.toolgw.bind_run(TENANT, "run-i", None, None,
-                      ["erp.query_order", "erp.exec_refund"])
+                      ["erp.query_order", "erp.exec_refund"], allow_inline_scope=True)
 
     # 凭据先备好，确保后面被拦的原因只是"链式"，排除凭据干扰
     vd = os.path.join(e.dir, "vault")
@@ -453,7 +470,7 @@ def t6_audit() -> None:
     e = _mk("tools-audit")
     g = _boot(e)
     g.toolgw.register(TENANT, CONTACT_TOOL)
-    g.toolgw.bind_run(TENANT, "run-au", None, None, ["crm.read_contact"])
+    g.toolgw.bind_run(TENANT, "run-au", None, None, ["crm.read_contact"], allow_inline_scope=True)
     srv = ToolSrv(g)
     st, out = srv.invoke("crm.read_contact", {"mobile": "13800138000"}, "run-au")
     check("T6.1 调用成功", st == 200, f"{st} {out}")
@@ -493,7 +510,7 @@ def t7_cred() -> None:
     os.makedirs(vd, exist_ok=True)
     gw._vault_dir = lambda: vd  # type: ignore
     gw.register(TENANT, REFUND_TOOL)
-    gw.bind_run(TENANT, "run-c", None, None, ["erp.exec_refund"])
+    gw.bind_run(TENANT, "run-c", None, None, ["erp.exec_refund"], allow_inline_scope=True)
     srv = ToolSrv(g)
 
     st, out = srv.invoke("erp.exec_refund", {"order_id": "SO20261001", "amount": 1.0},
@@ -528,7 +545,7 @@ def t8_http_surface() -> None:
     e = _mk("tools-http")
     g = _boot(e)
     g.toolgw.register(TENANT, ORDER_TOOL)
-    g.toolgw.bind_run(TENANT, "run-http", None, None, ["erp.query_order"])
+    g.toolgw.bind_run(TENANT, "run-http", None, None, ["erp.query_order"], allow_inline_scope=True)
     srv = ToolSrv(g)
     st, out = srv.call("/internal/v1/tools/erp.query_order/invoke",
                        {"X-Tenant": TENANT, "X-Agent-Run": "run-http",

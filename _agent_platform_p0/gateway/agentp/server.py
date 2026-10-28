@@ -153,7 +153,23 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, gw.register(tenant, body))
             return
 
+        if path == "/internal/v1/tool/agent":
+            # 注册 Agent 定义（控制面职责）。这里给的是**声明**，
+            # 不是运行时临时申请 —— 见 bind_run 的注释。
+            code = str(body.get("code") or "")
+            if not code:
+                raise ApiError("BAD_REQUEST", "缺少 code")
+            gw.store.upsert_agent_def(
+                tenant, code, int(body.get("version") or 1),
+                str(body.get("display_name") or code),
+                [str(x) for x in (body.get("tool_allowlist") or [])])
+            self._json(200, {"code": code, "version": int(body.get("version") or 1),
+                             "tool_allowlist": body.get("tool_allowlist") or []})
+            return
+
         if path == "/internal/v1/tool/run":
+            # ★ 不传 allow_inline_scope=True：HTTP 面一律以 dp_agent_def 为准。
+            #   让调用方自带 allowlist 等于让它给自己扩权限（规范 03 §4 第 3 层）。
             self._json(200, gw.bind_run(
                 tenant, str(body.get("run_id") or ""), body.get("agent_code"),
                 body.get("agent_version"), body.get("tool_allowlist")))

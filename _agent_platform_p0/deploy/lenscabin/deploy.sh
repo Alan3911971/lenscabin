@@ -40,6 +40,20 @@ stat -c 'pg_pass = uid:gid=%u:%g mode=%a' secrets/pg_pass
 # 上游模型凭据同理：gw 以 gid 10001 读 /run/secrets/providers/*.token。
 # 这里逐份检查而不是只看目录 —— 目录对了、里面文件还是 root:root 600 的话，
 # 表现为调用时才 401/读凭据失败，比起不来难查得多。
+# 人审令牌（console 的写接口凭证）。rt 不挂它 —— 所以运行时批不了自己的工单。
+# 没有令牌 console 会拒绝一切写操作（fail closed），所以这里要生成一个。
+if [ ! -f secrets/console/token ]; then
+  mkdir -p secrets/console
+  # 32 字节随机，十六进制输出；不用 openssl 是为了不依赖额外工具
+  head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > secrets/console/token
+  echo "" >> secrets/console/token
+fi
+chown 0:10001 secrets/console secrets/console/token
+chmod 750 secrets/console
+chmod 640 secrets/console/token
+stat -c "console token = uid:gid=%u:%g mode=%a  %n" secrets/console/token
+echo "（令牌内容不打印。它只对持有者有意义。）"
+
 if [ -d secrets/providers ]; then
   chown 0:10001 secrets/providers
   chmod 750 secrets/providers

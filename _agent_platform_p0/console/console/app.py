@@ -19,12 +19,56 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import html
 import json
 import os
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class ApprovalToken:
+    """人审令牌。
+
+    ★★ 为什么必须有它（这是本轮真机验证发现的漏洞）：
+      `rt`（运行时）和 `console` 挂在**同一张 edge 网**上，所以 rt 能直接调
+      console 的批准接口 —— 那等于**运行时给自己批 EXEC 工单**，人审形同虚设。
+      网络拓扑挡不住"同一张网里的兄弟容器"，只能靠**凭证**：
+      rt 不挂这个令牌文件，console 的写接口就只对持有令牌的人开放。
+
+    ★ 失败必须**关闭**（fail closed）：令牌文件读不到 → 写接口一律拒绝，
+      绝不能"没令牌就放行" —— 那等于默认所有人都有权批准。
+    """
+
+    def __init__(self, token: str | None, source: str = "none"):
+        self.token = (token or "").strip()
+        self.source = source
+
+    @classmethod
+    def from_env(cls) -> "ApprovalToken":
+        path = os.environ.get("AP_APPROVAL_TOKEN_FILE") or "/run/secrets/console/token"
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return cls(f.read().strip(), f"file:{path}")
+        except OSError:
+            pass
+        env = (os.environ.get("AP_APPROVAL_TOKEN") or "").strip()
+        if env:
+            return cls(env, "env")
+        return cls(None, "none")
+
+    def ok(self) -> bool:
+        return bool(self.token)
+
+    def check(self, provided: str | None) -> bool:
+        if not self.ok():
+            return False
+        if not provided:
+            return False
+        # 定长比较：避免通过响应时间差猜令牌
+        return hmac.compare_digest(self.token, provided.strip())
 
 
 class GatewayClient:
@@ -142,7 +186,8 @@ padding:10px 14px;border-radius:8px;margin-bottom:16px}
 """
 
 
-def _page(title: str, active: str, body: str) -> bytes:
+def _page(title: str, active: str, body: str, operator: str = "console",
+          token_box: str = "") -> bytes:
     nav = [("/", "概览"), ("/approvals", "人审工单"), ("/invocations", "调用审计"),
            ("/tools", "工具注册"), ("/quota", "配额与票")]
     links = "".join(
@@ -158,7 +203,30 @@ def _page(title: str, active: str, body: str) -> bytes:
   <span class="sub">数据面管理台 · 端口只绑回环，由客户网关决定是否暴露</span>
 </header>
 <nav>{links}</nav>
-<main>{body}</main>
+<main>
+{token_box}
+{body}
+</main>
+<script>
+// 令牌只存在浏览器 localStorage，提交时填进所有 approval_token 隐藏域。
+// ★ 不放进 URL（会进浏览器历史/日志），也不发给网关以外的任何地方。
+(function(){{
+  var KEY = 'agentp_approval_token';
+  var t = document.getElementById('tok');
+  if (!t) return;
+  t.value = localStorage.getItem(KEY) || '';
+  t.addEventListener('change', function(){{ localStorage.setItem(KEY, t.value); }});
+  document.querySelectorAll('input[name=approval_token]').forEach(function(el){{
+    el.value = localStorage.getItem(KEY) || '';
+  }});
+  document.querySelectorAll('form').forEach(function(f){{
+    f.addEventListener('submit', function(){{
+      var el = f.querySelector('input[name=approval_token]');
+      if (el) el.value = localStorage.getItem(KEY) || '';
+    }});
+  }});
+}})();
+</script>
 </body></html>"""
     return html_doc.encode("utf-8")
 
@@ -169,9 +237,21 @@ class ConsoleHandler(BaseHTTPRequestHandler):
 
     gw: GatewayClient = None  # type: ignore[assignment]
     operator: str = "console"
+    # ★ 人审令牌。None/空 = 未配置 → 写接口一律拒绝（fail closed）。
+    token: ApprovalToken = None  # type: ignore[assignment]
 
     def log_message(self, fmt: str, *args) -> None:  # noqa: A003
         pass
+
+    def _page(self, title: str, active: str, body: str) -> bytes:
+        box = ("<div class='card' style='margin-bottom:16px'>"
+               "<div class='k'>人审令牌（保存在本机浏览器，不随页面传输到网关）</div>"
+               "<input id='tok' type='password' placeholder='粘贴人审令牌' "
+               "style='padding:6px 10px;border-radius:6px;border:1px solid var(--line);"
+               "background:#11141a;color:var(--fg);width:320px'>"
+               "<div class='n'>★ 令牌是「谁能批准高危动作」的凭证。运行时（rt）没有它，"
+               "所以它不能自己批自己的工单。</div></div>")
+        return _page(title, active, body, self.operator, box)
 
     def _html(self, status: int, body: bytes) -> None:
         self.send_response(status)
@@ -194,19 +274,19 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         try:
             if path == "/":
-                self._html(200, _page("概览", "/", self._overview()))
+                self._html(200, self._page("概览", "/", self._overview()))
             elif path == "/approvals":
-                self._html(200, _page("人审工单", "/approvals", self._approvals()))
+                self._html(200, self._page("人审工单", "/approvals", self._approvals()))
             elif path == "/invocations":
-                self._html(200, _page("调用审计", "/invocations", self._invocations()))
+                self._html(200, self._page("调用审计", "/invocations", self._invocations()))
             elif path == "/tools":
-                self._html(200, _page("工具注册", "/tools", self._tools()))
+                self._html(200, self._page("工具注册", "/tools", self._tools()))
             elif path == "/quota":
-                self._html(200, _page("配额与票", "/quota", self._quota()))
+                self._html(200, self._page("配额与票", "/quota", self._quota()))
             elif path == "/healthz":
                 self._json(200, {"ok": True})
             else:
-                self._html(404, _page("未找到", "", "<div class='empty'>没有这个页面</div>"))
+                self._html(404, self._page("未找到", "", "<div class='empty'>没有这个页面</div>"))
         except Exception as e:  # noqa: BLE001
             self._html(500, _page("错误", "", f"<div class='err'>页面渲染失败：{_esc(type(e).__name__)}</div>"))
 
@@ -222,21 +302,28 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/approvals/decide":
-            self._decide(body)
+            self._decide(body, self._token_from(body))
             return
         if path == "/api/approvals/decide":
             # ★ 必须透传网关的状态码与错误体。
             #   曾经一律返回 200，把网关的 409/400 藏进 JSON 里 ——
             #   于是"工单已被别人处理"在调用方看是"成功"，这是最坏的一种藏错：
             #   页面说批准了，实际没批准。
-            st, payload = self._decide_api(body)
+            st, payload = self._decide_api(body, self._token_from(body))
             self._json(st, payload)
             return
         self._json(404, {"code": "NOT_FOUND", "message": "未知路径"})
 
     # ------------------------------------------------------------ 动作
-    def _decide(self, body: dict) -> None:
-        st, payload = self._decide_api(body)
+    def _token_from(self, body: dict) -> str | None:
+        """令牌来自请求头 X-Approval-Token，或 body/form 里的 approval_token。"""
+        t = self.headers.get("X-Approval-Token")
+        if t:
+            return t
+        return body.get("approval_token")
+
+    def _decide(self, body: dict, token: str | None = None) -> None:
+        st, payload = self._decide_api(body, token)
         # 表单提交后回到人审列表；失败时把原因显示在页面上而不是空跳转
         if st == 200:
             self.send_response(303)
@@ -249,11 +336,27 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                               f"<div class='err'>操作失败：{_esc(err)}</div>"
                               + self._approvals()))
 
-    def _decide_api(self, body: dict) -> tuple[int, dict]:
+    def _decide_api(self, body: dict, token: str | None = None) -> tuple[int, dict]:
         ap_id = str(body.get("approval_id") or "")
         approve = bool(body.get("approve"))
         # ★ 操作人必填：decided_by 是追责依据，匿名审批等于没有审批。
-        who = str(body.get("operator") or self.operator or "").strip()
+        #   ★★ 注意这里的取法：**请求里带了 operator 就用它，哪怕它是空的**。
+        #   写成 `body.get("operator") or self.operator` 的话，空字符串会被
+        #   短路成默认操作人 —— 匿名审批就变成了"默认操作人审批"，
+        #   而审计里记下的是那个默认名，看着像有人批过，实际没人认领。
+        #   只有请求里**根本没有** operator 这个键时，才用服务端默认值兜底。
+        if "operator" in body:
+            who = str(body.get("operator") or "").strip()
+        else:
+            who = str(self.operator or "").strip()
+        # ★★ 人审令牌必填。rt 与 console 同在 edge 网，rt 能直接调这个接口 ——
+        #   没有令牌的话，运行时可以自己批自己的 EXEC 工单，人审形同虚设。
+        if self.token is None or not self.token.ok():
+            return 503, {"code": "APPROVAL_TOKEN_NOT_CONFIGURED",
+                         "message": "人审令牌未配置：控制台拒绝所有写操作（fail closed）"}
+        if not self.token.check(token):
+            return 401, {"code": "APPROVAL_TOKEN_INVALID",
+                         "message": "人审令牌不正确"}
         if not ap_id:
             return 400, {"code": "BAD_REQUEST", "message": "缺少 approval_id"}
         if not who:
@@ -326,11 +429,13 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                     f"<form method='post' action='/approvals/decide' style='display:inline'>"
                     f"<input type='hidden' name='approval_id' value='{_esc(a.get('id'))}'>"
                     f"<input type='hidden' name='operator' value='{_esc(self.operator)}'>"
+                    f"<input type='hidden' name='approval_token'>"
                     f"<input type='hidden' name='approve' value='true'>"
                     f"<button class='ok-btn' type='submit'>批准</button></form>"
                     f"<form method='post' action='/approvals/decide' style='display:inline;margin-left:6px'>"
                     f"<input type='hidden' name='approval_id' value='{_esc(a.get('id'))}'>"
                     f"<input type='hidden' name='operator' value='{_esc(self.operator)}'>"
+                    f"<input type='hidden' name='approval_token'>"
                     f"<input type='hidden' name='approve' value='false'>"
                     f"<button class='bad-btn' type='submit'>拒绝</button></form>")
             trs.append(
@@ -414,7 +519,8 @@ class ConsoleHandler(BaseHTTPRequestHandler):
                 f"<table>{trows}</table>")
 
 
-def make_server(gw: GatewayClient, listen: str, operator: str = "console") -> ThreadingHTTPServer:
+def make_server(gw: GatewayClient, listen: str, operator: str = "console",
+                token: ApprovalToken | None = None) -> ThreadingHTTPServer:
     host, port = _split_listen(listen)
 
     class Srv(ThreadingHTTPServer):
@@ -427,6 +533,7 @@ def make_server(gw: GatewayClient, listen: str, operator: str = "console") -> Th
 
     Bound.gw = gw
     Bound.operator = operator
+    Bound.token = token if token is not None else ApprovalToken(None)
     return Srv((host, port), Bound)
 
 
@@ -444,9 +551,16 @@ def main() -> int:
     listen = os.environ.get("AP_LISTEN") or ":80"
     operator = os.environ.get("AP_OPERATOR") or "console"
     gw = GatewayClient(base)
-    srv = make_server(gw, listen, operator)
+    token = ApprovalToken.from_env()
+    srv = make_server(gw, listen, operator, token)
     host, port = srv.server_address[:2]
     print(f"[console] gateway={base} listening on {host}:{port} operator={operator}", flush=True)
+    if not token.ok():
+        # ★ 必须显式告警：令牌没配 = 人审功能不可用（fail closed，不是"先开着"）
+        print("[console] ★ 警告：未配置人审令牌，所有写操作（人审）将被拒绝。"
+              "请把令牌放到 AP_APPROVAL_TOKEN_FILE 指向的文件里。", file=sys.stderr, flush=True)
+    else:
+        print(f"[console] 人审令牌已就绪（来源 {token.source}）", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

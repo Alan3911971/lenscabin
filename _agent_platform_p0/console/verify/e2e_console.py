@@ -30,7 +30,8 @@ sys.path.insert(0, os.path.join(GW_ROOT, "verify"))
 from e2e_gateway import Env, TENANT  # noqa: E402
 from agentp.server import make_server as make_gw_server  # noqa: E402
 
-from console.app import GatewayClient, make_server as make_console_server  # noqa: E402
+from console.app import (ApprovalToken, GatewayClient,  # noqa: E402
+                         make_server as make_console_server)
 
 RESULTS: list[tuple[str, bool | None, str]] = []
 
@@ -40,12 +41,17 @@ def check(name: str, cond: bool, detail: object = "") -> None:
     print(("  PASS  " if cond else "  FAIL  ") + name + ("" if cond else f"   <- {detail}"))
 
 
+TOKEN = "test-approval-token"
+
+
 class Console:
-    def __init__(self, gw_srv):
+    def __init__(self, gw_srv, token: str | None = TOKEN):
         self.gw_srv = gw_srv
         gw_host, gw_port = gw_srv.server_address[:2]
         self.client = GatewayClient(f"http://{gw_host}:{gw_port}")
-        self.srv = make_console_server(self.client, "127.0.0.1:0", operator="alice")
+        self.token = token
+        self.srv = make_console_server(self.client, "127.0.0.1:0", operator="alice",
+                                       token=ApprovalToken(token, "test"))
         self.host, self.port = self.srv.server_address[:2]
         self.t = threading.Thread(target=self.srv.serve_forever, daemon=True)
         self.t.start()
@@ -58,10 +64,17 @@ class Console:
         c.close()
         return r.status, body.decode("utf-8", "replace")
 
-    def post(self, path: str, payload: dict, form: bool = False):
+    def post(self, path: str, payload: dict, form: bool = False, token: str | None = None):
         c = http.client.HTTPConnection(self.host, self.port, timeout=20)
-        raw = (f"approval_id={payload.get('approval_id')}&approve={payload.get('approve')}"
-               f"&operator={payload.get('operator')}") if form else json.dumps(payload)
+        tok = token if token is not None else self.token
+        if form:
+            raw = (f"approval_id={payload.get('approval_id')}&approve={payload.get('approve')}"
+                   f"&operator={payload.get('operator')}"
+                   f"&approval_token={tok if tok is not None else ''}")
+        else:
+            body = dict(payload)
+            body["approval_token"] = tok
+            raw = json.dumps(body)
         h = {"Content-Type": "application/x-www-form-urlencoded" if form else "application/json"}
         c.request("POST", path, raw.encode(), h)
         r = c.getresponse()
@@ -90,7 +103,8 @@ def _mk_env(name: str) -> Env:
 def _new_approval(gw_host: str, gw_port: int, gate, run_id: str, turn: str,
                   order_id: str) -> str:
     """通过网关真实调用生成一张待审工单。"""
-    gate.toolgw.bind_run(gw_host and TENANT, run_id, None, None, ["erp.exec_refund"])
+    gate.toolgw.bind_run(TENANT, run_id, None, None, ["erp.exec_refund"],
+                         allow_inline_scope=True)
     c = http.client.HTTPConnection(gw_host, gw_port, timeout=20)
     c.request("POST", "/internal/v1/tools/erp.exec_refund/invoke",
               json.dumps({"args": {"order_id": order_id, "amount": 1.0}}).encode(),
@@ -99,7 +113,10 @@ def _new_approval(gw_host: str, gw_port: int, gate, run_id: str, turn: str,
     r = c.getresponse()
     need = json.loads(r.read())
     c.close()
-    return (need.get("detail") or {}).get("approval_id")
+    ap = (need.get("detail") or {}).get("approval_id")
+    if not ap:
+        print(f"    DEBUG _new_approval 没有拿到工单: HTTP {r.status} {need}")
+    return ap
 
 
 def main() -> int:
@@ -125,7 +142,7 @@ def main() -> int:
                              "required": ["order_id", "amount"],
                              "additionalProperties": False},
             "cred_ref": "vault://erp/prod-token"})
-        gate.toolgw.bind_run(TENANT, "run-c1", None, None, ["erp.exec_refund"])
+        gate.toolgw.bind_run(TENANT, "run-c1", None, None, ["erp.exec_refund"], allow_inline_scope=True)
         c = http.client.HTTPConnection(gw_host, gw_port, timeout=20)
         c.request("POST", "/internal/v1/tools/erp.exec_refund/invoke",
                   json.dumps({"args": {"order_id": "SO20261001", "amount": 199.0}}).encode(),
@@ -178,17 +195,22 @@ def main() -> int:
         e.raw["tools"]["approval_ttl_s"] = 1
         e.write_cfg()
         gate2 = e.gate()
+        # ★ 版本只用来避开唯一约束，**Schema 必须与 1.0.0 一致**：
+        #   get_tool 取最新版，若各版本 Schema 不同，同一个工具名在不同版本下
+        #   参数要求会漂移 —— 这是"升版本号"最容易被忽略的副作用。
         gate2.toolgw.register(TENANT, {
             "name": "erp.exec_refund", "version": "1.0.1", "description": "退款",
             "risk_level": "EXEC",
             "input_schema": {"type": "object",
-                             "properties": {"order_id": {"type": "string"}},
-                             "required": ["order_id"], "additionalProperties": False},
+                             "properties": {"order_id": {"type": "string"},
+                                            "amount": {"type": "number"}},
+                             "required": ["order_id", "amount"],
+                             "additionalProperties": False},
             "cred_ref": "vault://erp/prod-token"})
-        gate2.toolgw.bind_run(TENANT, "run-c2", None, None, ["erp.exec_refund"])
+        gate2.toolgw.bind_run(TENANT, "run-c2", None, None, ["erp.exec_refund"], allow_inline_scope=True)
         c = http.client.HTTPConnection(gw_host, gw_port, timeout=20)
         c.request("POST", "/internal/v1/tools/erp.exec_refund/invoke",
-                  json.dumps({"args": {"order_id": "SO20261002"}}).encode(),
+                  json.dumps({"args": {"order_id": "SO20261002", "amount": 1.0}}).encode(),
                   {"Content-Type": "application/json", "X-Tenant": TENANT,
                    "X-Agent-Run": "run-c2", "X-Turn-Id": "t2"})
         r = c.getresponse()
@@ -219,12 +241,45 @@ def main() -> int:
         check("C4.5 ★ decided_by 记录了操作人",
               bool(human and human[0].get("decided_by")), human[:1])
 
+        # ---- ★ 人审令牌：运行时(rt)不能自己批工单 ----
+        ap_t = _new_approval(gw_host, gw_port, gate, "run-tok", "tt", "SO20261004")
+        st, out = con.post("/api/approvals/decide",
+                            {"approval_id": ap_t, "approve": True, "operator": "mallory"},
+                            form=False, token="wrong-token")
+        check("C4.9 ★ 令牌不对 → 401（rt 没有令牌就批不了自己的工单）",
+              st == 401 and (out or {}).get("code") == "APPROVAL_TOKEN_INVALID",
+              f"{st} {out}")
+        st, out = con.post("/api/approvals/decide",
+                            {"approval_id": ap_t, "approve": True, "operator": "mallory"},
+                            form=False, token="")
+        check("C4.10 ★ 不带令牌 → 401", st == 401, f"{st} {out}")
+        rows_t = e.store().list_approvals(TENANT)
+        row_t = next((x for x in rows_t if x["id"] == ap_t), None)
+        check("C4.11 ★ 令牌不对时工单仍为 PENDING（没被批）",
+              row_t is not None and row_t["status"] == "PENDING", row_t)
+
+        # ---- 未配置令牌 → fail closed（写接口一律拒绝）----
+        con2 = Console(gw_srv, token=None)
+        try:
+            st, out = con2.post("/api/approvals/decide",
+                                {"approval_id": ap_t, "approve": True, "operator": "x"},
+                                form=False)
+            check("C4.12 ★ 未配置令牌 → 503 fail closed（不是放行）",
+                  st == 503 and (out or {}).get("code") == "APPROVAL_TOKEN_NOT_CONFIGURED",
+                  f"{st} {out}")
+        finally:
+            con2.close()
+
         # ---- 缺操作人必须被拒（用一张全新的工单） ----
         ap3 = _new_approval(gw_host, gw_port, gate, "run-c3", "t3", "SO20261003")
         st, out = con.post("/api/approvals/decide",
                             {"approval_id": ap3, "approve": True, "operator": ""}, form=False)
         check("C5.1 缺操作人被拒（匿名审批等于没有审批）",
               st == 400 and (out or {}).get("code") == "BAD_REQUEST", f"{st} {out}")
+        rows_c5 = e.store().list_approvals(TENANT)
+        row_c5 = next((x for x in rows_c5 if x["id"] == ap3), None)
+        check("C5.1b ★ 缺操作人时工单仍是 PENDING（没被默认操作人顶替批准）",
+              row_c5 is not None and row_c5["status"] == "PENDING", row_c5)
 
         # ---- 已决工单不可再改 ----
         st, out = con.post("/api/approvals/decide",
@@ -248,7 +303,7 @@ def main() -> int:
               "self._json(200, self._decide_api(body))" not in src2,
               "发现一律 200 的写法")
         check("C7.4 ★ 状态码透传存在",
-              "st, payload = self._decide_api(body)" in src2
+              "st, payload = self._decide_api(body, self._token_from(body))" in src2
               and "self._json(st, payload)" in src2)
 
         # ---- C：控制台不直连数据库 ----

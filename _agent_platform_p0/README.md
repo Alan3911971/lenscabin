@@ -236,12 +236,12 @@ AP_E2E_PG="postgresql://postgres@127.0.0.1:55432" python gateway/verify/e2e_gate
   · 之前判"火山 key 失效"也是误判 —— 是模型名过时（扫 `/v3/models`，138 个里 5 个可用）；
   · 真 bug：`providers.py` 从未发 `Authorization` 头，mock 断言全绿也发现不了（已修，见坑 #56）；
   · 出网改为**显式白名单**（`egress.enabled` + `allowlist`，进 fingerprint 可审计），未登记的公网地址仍拒绝启动 |
-| `rt`（Agent Loop） | 未实现。compose 里已把它隔离在 `edge` 网内（无 data/无 front），但容器本身还没有代码 |
+| ~~`rt`（Agent Loop）~~ **已实现（2026-10-28，双后端 27/27 + 真机隔离验证）** | `runtime/rtp/loop.py`：模型 → 工具 → 模型的主循环、EXEC 人审挂起与续跑、每回合换 turn_id。**真机验证 rt 出不去**：只挂 edge（internal）→ 公网域名解析失败、PG 到不了、只有 gw 可达。rt 拿不到凭据，也**批不了自己的工单**（console 的人审接口要令牌，rt 不挂） |
 | ~~`console`（内网控制台）~~ **已实现（2026-10-28，双后端 24/24）** | `console/console/app.py`：标准库 http.server、**零第三方依赖**、CSS 全内联（零 CDN/零外部字体）。5 个页面：概览 / 人审工单 / 调用审计 / 工具注册 / 配额与票。三条硬约束：① 端口只绑 `127.0.0.1:18081` ② **不直连数据库**，一切经 gw ③ 人审必带操作人。生产已上线（容器 healthy，5 页全 200） |
 | ~~`sync`（用量包上行）~~ **已实现（2026-10-28，双后端 36/36）** | 终态行聚合→Ed25519 签包→严格按 `packet_no` 升序串行投递→控制面幂等应用。仍是 `export` 模式（控制面只到验证脚本里的参考实现），`online` 模式待真实控制面就位 |
 | ~~MCP 工具网关~~ **已实现（2026-10-28，双后端 60/60）** | `gateway/agentp/toolspec.py` + `tools.py`：注册校验（Draft 2020-12，用官方 jsonschema）/ 三层授权取交集 / EXEC 人审绑 `args_digest`+工具名 / 审计必留痕含 DENY / 链式调用防护。新增表 `dp_tool_approval`、`dp_tool_run_scope`。生产 `tools.enabled=[]` —— 代码上线但默认不开任何工具；**第三方 API 适配器仍是桩**（真适配器属 P1） |
 | 控制面 `ap_*` 表 + `/api/v1/usage/packets` | DDL 已在 01 文档，控制面服务未建 |
-| 网络隔离的实际验证 | `rt` 还没有容器，**"rt 连不出去"未真机验证**；`gw` 经 `front` 网**确实能出公网**（python socket 实测），现在靠两层约束：config 层白名单（未登记即拒绝启动）+ compose 层（rt 不挂 data/front 网） |
+| 网络隔离的实际验证 | ✅ **已真机验证（2026-10-28）**：rt 容器内 `ark/minimax` 域名解析失败、`pg:5432` 解析失败、`127.0.0.1:5432` 连接被拒，**只有 `gw:8080` 可达**；`docker inspect` 显示 rt 只挂 edge 网、无 data/front、无 pg_pass 挂载、无 /run/secrets。gw 经 front 确实能出公网，靠 config 层白名单（未登记即拒绝启动） |
 | 公网暴露 | 刻意不做：无 nginx vhost、无认证。要对外必须先加认证，`/internal/*` 无鉴权，直接暴露 = 谁都能扣你的额度 |
 | 数据备份 | 未配 `pg_dump` 定时任务。删 `agent-platform-dp_pgdata` 卷 = 丢账本 |
 | 并发模型 | `ThreadingHTTPServer` 每请求一线程，200 并发靠连接池+队列扛住了，但**这不是高并发形态**。P0 够用（单客户内网，几十 QPS），上量必须换 asyncio 或 uvicorn+gunicorn |
