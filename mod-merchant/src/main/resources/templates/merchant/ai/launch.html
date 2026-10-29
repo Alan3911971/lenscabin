@@ -50,7 +50,6 @@ tr:last-child td { border-bottom: none; }
 
 /* Bootstrap 5 .modal 覆盖（最后加载，必胜） */
 body #adModal .modal,
-body .modal-mask .modal,
 body #dsAddModal {
   display: block !important;
   position: relative !important;
@@ -69,6 +68,49 @@ body #dsAddModal {
 }
 body #adModal .modal.show,
 body .modal-mask.show .modal { display: block !important; }
+
+/* ==========================================================================
+   ★★ 弹窗宽度统一体系 —— 唯一定义处（2026-10-29 坑 #113 收敛）
+   --------------------------------------------------------------------------
+   背景：历史上有两条规则互相抢优先级——
+     · `.modal.modal-wide { width:1424px !important }`       特异性 (0,2,0) ❌
+     · `body .modal-mask .modal { width:520px !important }`  特异性 (0,2,1) ✅
+   两者都带 !important 时**比特异性、不比书写顺序**，导致"改了却完全没生效"。
+   现在：`.modal-mask .modal` 的宽度**只在本块定义**；所有尺寸共用同一前缀、
+   同一特异性层级，新增尺寸在下面加一行即可，不要再在别处写 `.modal{width:...}`。
+
+   用法：给弹窗加 `modal-wide` / `modal-full` 类即可（由 wxSetWideModal() 等开关，
+   关闭时务必移除，避免污染其它弹窗）。
+   改完必须回浏览器读 `getComputedStyle(modal).width` 实测，"diff 有新代码"不算生效。
+   ========================================================================== */
+body .modal-mask .modal {
+  display: block !important;
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  width: 520px !important;              /* 默认宽度 */
+  height: auto !important;
+  min-height: 200px !important;
+  max-height: 88vh !important;
+  overflow-y: auto !important;
+  background: var(--surface) !important;
+  border-radius: 14px !important;
+  flex-shrink: 0 !important;
+  z-index: 1 !important;
+  outline: 0 !important;
+}
+body .modal-mask .modal.modal-wide {    /* 宽屏工作台（如微信营销 Agent，内容按 1383px 设计） */
+  width: 1424px !important;
+  max-width: 96vw !important;
+  max-height: 90vh !important;
+  padding: 18px 20px !important;
+}
+body .modal-mask .modal.modal-full {    /* 近全屏（大表 / 大图预览） */
+  width: calc(100vw - 48px) !important;
+  max-width: 1600px !important;
+  max-height: 92vh !important;
+  padding: 18px 20px !important;
+}
 
 </style>
 <div style="flex:1;background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
