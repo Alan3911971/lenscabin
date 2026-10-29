@@ -17,6 +17,64 @@
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&display=swap" rel="stylesheet">
     <!-- 前端监控系统（临时禁用排查） -->
     <!-- <script th:src="@{/static/js/monitor.js}" defer></script> -->
+
+    <!-- ★★ 弹窗宽度统一体系 —— 全站唯一定义处（2026-10-29 坑 #113 根治） ★★
+         历史问题：`.modal` 的尺寸规则曾在 pipeline / launch / distribute /
+         automation / config 五个模板里各存一份拷贝，互相用 !important 抢优先级，
+         导致「改了却完全不生效」（坑 #113）。现将尺寸定义上提到本公共 head。
+         子模板如需外观差异，只允许写 padding / border-radius / background 等
+         非尺寸属性，禁止再写 `.modal { width: ... }`。 -->
+    <style>
+    /* ==========================================================================
+       ★★ 弹窗宽度统一体系 —— 全站唯一定义处（2026-10-29 坑 #113 根治）
+       --------------------------------------------------------------------------
+       三个尺寸变体共用前缀 `body .modal-mask .modal`、共用特异性层级，
+       靠书写顺序取胜，不会互相反杀：
+         · 默认        → 520px（绝大多数弹窗）
+         · modal-wide  → 1424px（宽屏工作台，如微信营销 Agent，内容按 1383px 设计）
+         · modal-full  → 近全屏（大表 / 大图预览）
+
+       ★ 关键认知（纠正本轮发现的历史错误表述）：
+         CSS 层叠是**逐属性**的，不是整条规则整体替换。
+         低特异性规则里独有的属性（如 padding / box-shadow）依然会生效，
+         只有被高特异性规则**声明并覆盖**的属性才会失效。
+         因此排查「某属性没生效」时，应查「谁在同一属性上特异性更高」，
+         而不是笼统地说「整条规则被压制」。
+
+       用法：给 .modal 加 `modal-wide` / `modal-full` 类（由 wxSetWideModal() 等开关，
+             关闭时务必移除，避免污染其它弹窗）。
+       新增尺寸：只在下面加一条 `body .modal-mask .modal.<name> { ... }`。
+       验收：必须回浏览器读 `getComputedStyle(modal).width` 实测值。
+       ========================================================================== */
+    body .modal-mask .modal {
+      display: block !important;
+      position: relative !important;
+      top: auto !important;
+      left: auto !important;
+      width: 520px !important;              /* 默认宽度 */
+      height: auto !important;
+      min-height: 200px !important;
+      max-height: 88vh !important;
+      overflow-y: auto !important;
+      background: var(--surface) !important;
+      border-radius: 14px !important;
+      flex-shrink: 0 !important;
+      z-index: 1 !important;
+      outline: 0 !important;
+    }
+    body .modal-mask .modal.modal-wide {    /* 宽屏工作台：微信营销 Agent（内容按 1383px 设计） */
+      width: 1424px !important;
+      max-width: 96vw !important;
+      max-height: 90vh !important;
+      padding: 18px 20px !important;
+    }
+    body .modal-mask .modal.modal-full {    /* 近全屏：大表 / 大图预览 */
+      width: calc(100vw - 48px) !important;
+      max-width: 1600px !important;
+      max-height: 92vh !important;
+      padding: 18px 20px !important;
+    }
+    </style>
 </head>
 <body>
 <!-- ===== 侧边栏 fragment ===== -->

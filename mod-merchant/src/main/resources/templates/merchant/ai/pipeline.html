@@ -79,13 +79,16 @@ button { color:var(--text); font-family:inherit; }
 .form-label span { font-weight:400; color:var(--text-3); font-size:11px; margin-left:4px; }
 .form-row select { width:100%; box-sizing:border-box; border:1px solid var(--border); border-radius:8px; padding:9px 12px; font-size:13px; color:var(--text); background:var(--surface); }
 .modal-mask { display: flex !important; align-items: center; justify-content: center; visibility: hidden; opacity: 0; pointer-events: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1000; } .modal-mask.show { display: flex !important; visibility: visible; opacity: 1; pointer-events: auto; }
-.modal { flex-shrink: 0 !important; width: 560px !important; max-width: 92vw !important; max-height: 82vh !important; overflow: auto !important; background: var(--surface) !important; border-radius: 16px !important; padding: 22px 24px !important; box-shadow: 0 12px 40px rgba(0,0,0,0.2) !important; }
+/* ⚠ 尺寸统一：width / max-width / max-height / overflow 由 layout.html
+   「★★ 弹窗宽度统一体系 ★★」全站唯一定义，此处不再声明（坑 #113 根治）。
+   本行只保留 pipeline 页特有外观：圆角 16px + 内边距 22px 24px。 */
+.modal { flex-shrink: 0 !important; background: var(--surface) !important; border-radius: 16px !important; padding: 22px 24px !important; box-shadow: 0 12px 40px rgba(0,0,0,0.2) !important; }
 /* ★ 2026-10-29：公共弹窗写死 560px，微信营销 Agent 工作台按 1383px 设计，
    被硬压成 512px 后三栏挤成一团无法阅读。这里给需要宽布局的模块开一个修饰类，
    默认不生效（不影响其它弹窗），由 wxSetWideModal() 按需开关。
-   ⚠ 具体宽度**不在本处定义**，统一见本文件 <style> 最末的
-     「★★ 弹窗宽度统一体系 ★★」（坑 #113 收敛后唯一定义处）。 */
-/* 新增弹窗尺寸：去「弹窗宽度统一体系」块里加一行 `.modal-xxx` 规则 */
+   ⚠ 具体宽度**不在本处定义**，统一见公共 layout.html 的 <head> 末尾
+     「★★ 弹窗宽度统一体系 ★★」（坑 #113 根治后全站唯一定义处）。 */
+/* 新增弹窗尺寸：去 layout.html 的「弹窗宽度统一体系」块里加一行 `.modal-xxx` 规则 */
 .modal-head { display:flex; align-items:center; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--border); }
 .modal-head .team-icon { width:40px; height:40px; border-radius:10px; }
 .modal-title { font-size:17px; font-weight:700; }
@@ -159,54 +162,11 @@ body #dsAddModal {
 body #adModal .modal.show,
 body .modal-mask.show .modal { display: block !important; }
 
-/* ==========================================================================
-   ★★ 弹窗宽度统一体系 —— 唯一定义处（2026-10-29 坑 #113 收敛）
-   --------------------------------------------------------------------------
-   背景：历史上弹窗宽度散落在多处，且有一条
-         `body .modal-mask .modal { width:520px !important }`
-   （注释写着「最后加载，必胜」）与 `.modal.modal-wide{width:1424px!important}`
-   互相抢优先级。两条都带 !important 时**比的是特异性、不是书写顺序**：
-         .modal.modal-wide            → (0,2,0)   ❌ 被反杀
-         body .modal-mask .modal      → (0,2,1)   ✅ 胜出
-   结果就是"代码改了、编译了、部署了，但宽度纹丝不动"。
-
-   规则（改弹窗宽度前必读）：
-     ① 宽度**只能**在本块内定义，别在别处再写 `.modal { width: ... }`；
-     ② 本块内所有选择器统一用 `body .modal-mask .modal` 前缀（特异性一致 (0,3,1)），
-        靠"同特异性 + 位置在最后"取胜，避免再出现互相反杀；
-     ③ 新增尺寸 = 在下面加一条 `.modal-xxx` 规则 + 在需要的弹窗上加对应 class，
-        不要去改默认宽度（改默认值会波及所有弹窗，属于回归风险）；
-     ④ 改完必须回浏览器读 `getComputedStyle(modal).width` 实测，
-        "diff 里出现新代码"不算生效（坑 #113 的铁证）。
-   ========================================================================== */
-body .modal-mask .modal {
-  display: block !important;
-  position: relative !important;
-  top: auto !important;
-  left: auto !important;
-  width: 520px !important;              /* 默认宽度 */
-  height: auto !important;
-  min-height: 200px !important;
-  max-height: 88vh !important;
-  overflow-y: auto !important;
-  background: var(--surface) !important;
-  border-radius: 14px !important;
-  flex-shrink: 0 !important;
-  z-index: 1 !important;
-  outline: 0 !important;
-}
-body .modal-mask .modal.modal-wide {    /* 宽屏工作台：微信营销 Agent（内容按 1383px 设计） */
-  width: 1424px !important;
-  max-width: 96vw !important;
-  max-height: 90vh !important;
-  padding: 18px 20px !important;
-}
-body .modal-mask .modal.modal-full {    /* 近全屏：大表 / 大图预览 */
-  width: calc(100vw - 48px) !important;
-  max-width: 1600px !important;
-  max-height: 92vh !important;
-  padding: 18px 20px !important;
-}
+/* ★★ 弹窗宽度统一体系 ★★（2026-10-29 坑 #113 根治）
+   ↑ 已上提到公共 layout.html 的 <head> 末尾，全站唯一定义处。
+   本页如需尺寸变体，给 .modal 加 modal-wide / modal-full 类即可
+   （由 wxSetWideModal() 开关，关闭时务必移除），
+   ★ 禁止在此或任何子模板再写 `.modal { width: ... }`。 */
 
 </style>
 <div style="background:var(--bg);padding:20px;min-height:calc(100vh - 60px);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;width:100%;box-sizing:border-box;">
