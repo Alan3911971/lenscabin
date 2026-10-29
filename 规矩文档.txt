@@ -2221,3 +2221,29 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     ③ 历史条目**允许保留旧值**（它们在当时是事实），但**必须能一眼看出已被取代**
        （标注「已废 / 2026-10-29 起变更」），不可与现行口径并列陈述。
     相关：**坑 #117**、规矩 122（速读索引）/ 161（工作面板）/ 229（收敛）。
+
+233. **★ 从快照/备份恢复数据：必须带列名导入、必须念关键字段、必须留可执行回滚（2026-10-29 补数立）**：
+    ① **一律带列名**：`INSERT INTO t (col1,col2,...) VALUES ...`，或直接
+       `mysqldump --complete-insert`。理由：`mysqldump` 默认输出**无列名**，按**物理列序**落值；
+       灾后重建/`ddl-auto`/手工 DDL 都可能让表「**同名不同序**」（本项目 `lc_quota_topup`
+       快照列序 vs 生产当前=字母序），此时 `store_id` 会灌进 `amount`、`remark` 灌进 `status`，
+       而数字列可隐式转换 → **MySQL 不报错**，只在撞到类型不兼容的行才中止，
+       **已写入的行是错的且无告警**（坑 #118）。
+       开工前必查列序：
+       `SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY ORDINAL_POSITION) FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA='<库>' AND TABLE_NAME='<表>';` 与源 DDL 逐位比对。
+    ② **导入后不能只看 `COUNT(*)`**：「5 行」和「5 行正确的数据」是两件事。
+       必须 ㈠ 抽 1~2 行把关键字段**念出来**核对（金额/单号/状态/时间/外键）；
+       ㈡ 核 `SUM()` 合计（错位几乎必然让合计对不上）；㈢ 与源快照的行数**和内容**双向比对。
+    ③ **dry-run 优先用「事务 + `ROLLBACK`」**，不强求建临时库：应用账号通常没有
+       `CREATE DATABASE` 权限（实测 `ERROR 1044`），而为一个 dry-run 去取 root 密码违反规矩 230/231。
+       事务法验证强度**不低于**临时库（跑真实表/真实约束/真实 `sql_mode`），但必须同时满足：
+       ㈠ 断言「回滚后计数**还原到执行前值**」（不是"归零"——要支持表非空时复跑）；
+       ㈡ 执行前后各 `mysqldump` 一份快照；㈢ 表非空时先**在事务内** `DELETE` 再导入。
+    ④ **回滚方案必须写成能直接执行的一行**，不能只写"有备份"。例：补数前两表 `COUNT=0`，
+       回滚即 `DELETE FROM lc_quota_topup WHERE id BETWEEN 1 AND 5;` + `DELETE FROM lc_prescription_package WHERE id=1;`
+    ⑤ **脚本化**：一次性补数也要落成 `_ops/*.sh`，默认 dry-run、`--apply` 才写生产，
+       且 `--apply` 前**必须确认目标表干净**（非空直接拒绝，防重复导入撞主键）。
+    ⑥ 取数解析防坑：从 SQL 文件读结果时，`/root/.my.cnf` 的 `column-names` 会让表头混进输出，
+       `awk` 取数必须带类型过滤 `$2 ~ /^[0-9]+$/`（坑 #119）。
+    相关：**坑 #118 / #119**、规矩 220（双侧游标）/ 230/231（凭据）、运维规范 §6.2。
