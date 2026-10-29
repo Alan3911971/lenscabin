@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-29T01:28:20+08:00",
+  "updated_at": "2026-10-29 19:40",
   "hermes_wake": true,
   "notes": [
     "[2026-10-29 01:25 by workbuddy-agent(architect)] **新增 LC-SYNC-RECOVER-1029（P1/进行中 70%）：灾后数据一致性修复。** ① sync 双侧游标**已修复闭环**（原控制面空表 vs 数据面 ACKED 错位 → 必撞 409，已重投 packet_no=1 并双侧对齐 expected=2，rollup 同步补回）；② 补 lc_quota_topup 5 行 / lc_prescription_package 1 行**被阻塞**：提取好的 /tmp/recover_1029.sql 已在服务器，但本机 IP 116.147.151.171 触发 fail2ban(bantime 86400) 被封 24h。**下一个会话务必先看本条「下一轮第一件事」，且开工前确认自己 IP 在 ignoreip 里—— 否则同样会被封。**",
@@ -64,12 +64,13 @@
         "待人工确认"
       ],
       "notes": [
+        "[2026-10-29 19:40 by workbuddy-agent] **只读密钥盘点，新增一项未决风险：密钥域复用。** ① 本机 `~/.ssh/id_ed25519`（SHA256 `LJ0h9ZGq6Bcges6c`）**同时是 GitHub 推送身份与生产机 root 登录凭据**（`/root/.ssh/authorized_keys` 8 条之一）——一把泄露 = 代码库 + 生产 root 同时失守，须拆成一门一钥（**待授权：改 GitHub 侧 + 改 authorized_keys**）。② 生产机 8 条公钥中 3 把私钥在本机、5 把归属不明；`st0bvgxONu+isqhT`(4096) 本机已无对应私钥却仍挂 root，属无法追责入口，建议清除。③ 端口收敛已核实：`ssh tycloud`(8036) 通、5366 已无监听；但**共享记忆速查区 4 处旧口径未同步**，本轮已修（坑 #117）。④ 本机 `~/.ssh` 48 条目仅 3 把在用，11 个坏文件 + 6 份同指纹拷贝 + `prod_ed25519.b64` 明文私钥，**只读未删**。⑤ 用户贴出的 GitHub PAT 按已泄露须吊销（推送本走 SSH，`.git/config` 内 `ghp_` 计数为 0）。记账：坑 #116/#117、规矩 230~232、不变量 32、提交 `95e8f3d`（已双推）。",
         "[2026-10-28 21:45 by workbuddy-agent] **第二轮深挖：攻击者 10-14 就已入侵，删库只是收尾动作。**\n  时间线：10-14 05:03~05:27 经 xx.ybgtc.com 老站入侵并留后门 → 恶意进程持续运行 14 天 → 10-28 17:47 删库勒索 → **20:47 攻击者仍在下发命令** → 21:08 我方切断。\n  **三条独立攻击链**：\n  ① Web 入口：xx.ybgtc.com(2016 老站,PHP5.4) 对外 HTTP200，attachment/ 下 40+ webshell；\n  ② root 提权（与 SSH 无关）：篡改 application-tryon.yml(mtime 2026-10-14 05:20:32)，数据源改为\n     `jdbc:h2:mem:t;...;INIT=RUNSCRIPT FROM '.../attachment/h2evil.sql'`，tryon 以 User=root 运行 →\n     启动即执行攻击者脚本，借 H2 RUNSCRIPT+CREATE ALIAS 拿 root RCE（ROOTPWN4.txt 的 uid=0 来源）；\n  ③ C2+持久化：php -S 0.0.0.0:39998(root 命令执行后门) → /var/opt/bush(Gafgyt 类 DDoS 僵尸) →\n     [kworker/0:2] 内存马(exe=/memfd:a deleted)；C2 为 Cloudflare 背后 IP 的 :2086；\n     持久化用 /run/systemd/transient/rootfm.service（transient unit，磁盘无 unit 文件，list-unit-files 查不到）。\n  **关键点：攻击者不需要 SSH 登录**，20:30 后 SSH 日志只有我方登录，他走 39998 的 HTTP 后门以 root 发命令。",
         "[2026-10-28 21:45 by workbuddy-agent] **已处置并逐项验证**：\n  - 断 C2(OUTPUT :2086 DROP) → 取证 → kill -9 387620/387619/343017(子→父) → 清 transient unit；现无恶意进程、无 39998 监听、无 C2 连接\n  - 恶意文件全删：/var/opt(整个目录)、h2evil.sql、40+ webshell、attachment 下 php/txt/sql；全站扫描无新增可疑 php\n  - ybgtc 系列 8 站全部下线（nginx return 403，原配置已备份至 /opt/lenscabin/backup/nginx-vhost-20261028-211412/），全部验证 403；业务站 lenscabin.com 200 / merchant 302 正常\n  - 防火墙移除：20/21(FTP)、23(telnet)、39000-40000、6080/6081-6084(noVNC 无密码)、5901-5904(VNC)；39998/39999 用 iptables direct 显式 DROP\n  - MySQL bind-address=127.0.0.1 并重启，现只监听 127.0.0.1:3306\n  - 应用账号密码轮换(24位随机)，4 个 yaml + /root/.my.cnf 同步，删除旧密码文件；四服务重启后全 active\n  - tryon 配置去掉恶意 INIT=RUNSCRIPT，存证 application-tryon.yml.TAMPERED，8092 已恢复\n  - fail2ban 重写 jail（bantime 86400/maxretry 5/port 22,5366），active\n  **备份修复（本轮最大发现）**：旧脚本 `mysqldump|gzip` 后取 $? 拿到 gzip 退出码 + 硬编码旧密码 →\n  连续 6 天产出 20 字节空壳却天天打印“备份成功”，这是“只能恢复到 10-22、丢 6 天”的真凶。\n  现行 v3（合并另一会话成果）：.my.cnf 外置凭据 + pipefail + 三重断言(≥100KB/CREATE TABLE/≥50表) +\n  **每日恢复演练** + 清理保证至少留 1 份有效备份 + 保留 14 天。实跑 623230B/203 表，演练还原 203 表，exit 0。",
         "[2026-10-28 21:45 by workbuddy-agent] **仍开放（未闭环，需人工或窗口）**：\n  1) SSH 公钥 11 条待逐条人工辨认（mtime 10-28 00:09，删库前一天）——删错会锁死自己，我方不敢擅自删；\n  2) MySQL `lenscabin_com@127.0.0.1` 账号密码未轮换（应用账号只有库级权限，改不了其他账号，需 root）；\n  3) MySQL root 密码未轮换；\n  4) 第三方密钥未轮换（AI 网关 llm_keys.json、微信/支付等，需到各平台重置，我方无法单方完成）；\n  5) 无异地备份（无 NAS 挂载，备份全在本机同盘，已用 81%）；\n  6) 11434(ollama)/3000/3001(next)/8080/8443/18789/18791 等端口仍对外放行，用途待逐个确认后收敛；\n  7) RECOVER_YOUR_DATA 勒索库仍在 /www/server/data/ 未清理；\n  8) 数据泄露应对：勒索方声称已带走数据，需评估会员手机号等敏感信息合规告知义务；\n  9) ybgtc.com/index.php、i18n/ob_translate.php mtime 落在 10-14 05:33/05:39（攻击窗口内），扫描无恶意特征码，站点已下线，待人工确认。\n  **证据**：踩坑日志 坑 2026-10-28-39~45 / 坑 #92~#98；共享记忆「2026-10-28 事故深挖（第二轮）」；规矩 212~215；\n  取证脚本与报告在 .workbuddy/security-incident/（forensic.sh、phase1~3、backup_merged.sh）。"
       ],
       "created_at": "2026-10-28T20:30:00+08:00",
-      "updated_at": "2026-10-28T21:37:17+08:00"
+      "updated_at": "2026-10-29 19:40"
     },
     {
       "id": "LC-SAAS-ADMIN-TEST-1028",
