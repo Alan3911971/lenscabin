@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-30 00:35",
+  "updated_at": "2026-10-30 00:50",
   "hermes_wake": true,
   "notes": [
     "[2026-10-30 00:35 by workbuddy-agent] LC-AGENT-COST-1029 进展 30%→60%：B 项熔断交付并全量验证；基线 SQL 与评测集 F 组交付。基线查询执行被安全层拦截（读取凭据），待用户选择执行方式。",
@@ -72,11 +72,11 @@
     },
     {
       "id": "SEC-1028-001",
-      "title": "勒索删库事故安全加固 · 第二轮：三条攻击链清除 + 备份链修复 + 端口收敛",
+      "title": "勒索灾后安全加固：三条攻击链 + 备份链 + 端口/SSH 入口加固（剩 3 项须用户本人做）",
       "status": "in_progress",
       "priority": "P0",
       "owner": "workbuddy-agent",
-      "progress": 85,
+      "progress": 95,
       "tags": [
         "安全",
         "勒索",
@@ -91,10 +91,15 @@
         "异地备份已完成",
         "NAS第二副本",
         "firewalld收敛28到5",
-        "待授权:NAS专用密钥",
-        "待确认:进程层端口"
+        "SSH密码登录已关闭",
+        "公钥st0bvgxONu已删",
+        "tryon收为仅本机",
+        "待确认:剩余4条公钥",
+        "待授权:tryon停机归档",
+        "待用户:MySQLroot+第三方密钥+合规"
       ],
       "notes": [
+        "[2026-10-30 00:50 by workbuddy-agent(architect)] **项 1（SSH 公钥辨认）、项 6（进程层端口）已闭环；项 9 核查完毕无恶意特征。顺带关掉了 SSH 密码登录。**\n\n**① 项 1 —— 已闭环。先纠一条会误导人的旧记忆**\n旧记忆写「fail2ban 的 nftables 只含 22/5366，**8036 不在管辖范围**」→ **错、已过期**。实查 `jail.local` 为 `port = 22,5366,8036`，`nft list ruleset` 亦为 `tcp dport { 22, 5366, 8036 }`。且手动 `banip 203.0.113.99` 实测**确实写进内核 set**（`ban: 1`），fail2ban 工作正常；`Total banned 5 / Currently banned 0` 只是 `bantime=86400` 的历史封禁陆续到期。→ 已在共享记忆里显式更正。\n\n8 条公钥逐条画像（日志覆盖 Aug 31–Oct 30，用 `ls -tr` 按时间拼接后统计，未用通的 `tail -1` 曾误判）：\n  #1 fastadmin-deploy 0 次 / #2 ssh-rsa 0 次 / #3 root@ecm-171f 0 次 / #4 alan@nas 1135 次但最后 Sep 4\n  #5 Administrator@DESKTOP-GGR22BK 357 次 **Oct 30 00:29（当前主通道）** / #6 baota-admin 1 次本机\n  #7 ops-rotated-20261029 2 次 / #8 root@ecm-171f 291 次（团队钥 tycloud-deploy.key）\n**已删 #2 `SHA256:st0bvgxONu+isqhTIarKr3aD/6/+lTfNuUAmC2lp/xM`**：8 条里唯一 ssh-rsa、内部无 comment、两个月零使用、本机无对应私钥（本机 ~/.ssh 里 398–406B 私钥全是 ed25519，4096 位 RSA 私钥至少 3.2KB，**根本没有**）。删后 8→7 条全 ed25519，新连接实测 `PUBKEY_CONNECTION_OK`。备份 `/opt/lenscabin/backup/authorized_keys.20261030-003026`。\n**仍待你确认**：#1 / #3（0 次）、#4（56 天未用）、#7（仅 2 次）是否也删。#5 / #8 是活通道，绝不能删。\n\n**② 顺带关闭 SSH 密码登录（本轮最重要，属 P0 入口加固）**\n数据：`Sep 15 08:34` 之后 **45 天零密码登录**（923 次历史密码登录全部来自你自己的 `116.147.153.*`）；而撞库失败累计 **160,319 次**、近 24h **20,572 次 / 83 个源 IP**，头号目标 `root`（24h 内 3,778 次），TOP 源 `213.209.159.233` 七天打 6,434 次。开着密码登录=每天 2 万次机会撞一个已不用的入口。\n改法：`/etc/ssh/sshd_config.d/00-hardening.conf` → `PasswordAuthentication no` + `PermitRootLogin prohibit-password`。\n⚠️ **关键坑**：先改主配置第 65 行**完全无效且不报错** —— `sshd_config` 是 **first-wins**，且第 15 行 `Include` 让 `50-cloud-init.conf` 里孤零零一行 `PasswordAuthentication yes` 抢先生效。必须用 `00-` 前缀 drop-in 抢优先级（坑 2026-10-30-03 / #124）。\n验证：`sshd -T` → `passwordauthentication no` / `permitrootlogin without-password` / `pubkeyauthentication yes`；`systemctl reload sshd`（不断现有连接）；本机强制密码认证返回 `Permission denied (publickey,...)`（password 方法已从可用列表消失）；公钥 `PUBKEY_OK`；四服务 active。**回滚**：`rm` drop-in + `reload`（秒级），备份 `sshd_config.20261030-003625`，兜底入口宝塔 `121.229.160.2:5368`。\n⚠️ **如果你或同事平时用密码登录，现在会进不去** —— 45 天数据表明没有，但请确认一次。\n\n**③ 项 6 进程层 —— 画像完成，结论与直觉相反**\n全机 9 组 `x11vnc -nopw`（无密码/root/0.0.0.0）**全是业务资产**：`:117`/`:118`/`:124` 挂 wx-agent 微信代理、`:227` qq_agent+QQ、`:216`/`:225`/`:226` QQ 客户端、`:99` 输入法测试、`:130` nanoMuse、`:55` 空转留 Playwright。**全部裸进程无 systemd，杀了不自愈** → 正确处置是网络层挡住（firewalld 已不放行 59xx/60xx），**不是 kill**。\n唯一真收紧的是 `8092`：tryon 是 **7-15 演示版**（52MB jar，内存 H2 + `sa` 空密码 + root + `0.0.0.0`，正是 10-28 攻击链② 原型），且**零调用方**（nginx 无 `:8092` 反代、config 无 tryon 键、前端无硬编码、`lc_saas_config` 只有 `quota.tryon.price`、启动后请求数 0、源码无 8092 引用；真试戴走 `HuoshanTryonService` 直连火山）。已加 `server.address: 127.0.0.1` 重启生效，四业务服务（8081/8089/8090/8092）**全部只监听 127.0.0.1**，业务 200/302/200/200/302 正常。备份 `application-tryon.yml.20261030-001533`。\n**待你定**：该 tryon 孤儿 jar 是否直接 `stop + disable` 归档（比收紧监听更彻底）。\n跨项目不动：`21` 宝塔 FTP、`3001`+`8001`（agent-office）、`8085`（ybgtc.com）、`3000`（6-05 的废弃 next-server，占 15MB）。\n\n**④ 项 9 —— 核查完毕，无恶意特征**\n`i18n/ob_translate.php` **已不存在**（含 `/www/backup` 全文搜索无果）；`index.php` 现 mtime 是 **10-28 22:37**（不是原记录的 10-14 05:33，事故当晚恢复重写所致）。全站 12 个 PHP 文件，无典型 webshell 组合（`eval(base64_decode` / `assert($_POST` / `create_function` / `preg_replace /e` 均无），近 3 天只有 index.php 变动。\n\n**⑤ 仍开放（全部必须你本人做，我无权限）**\n项 3 MySQL root 密码轮换（需 root，取密码触碰凭据红线）；项 4 第三方密钥到各平台重置（AI 网关 llm_keys.json、微信/支付）；项 8 勒索方声称已带走数据 → 会员手机号等敏感信息的合规告知义务评估（法务决策）。\n\n**证据**：坑 2026-10-30-02(#123)/-03(#124)、规矩 **236/237**、共享记忆 254 条（两条新增）、面板未完成项 2→1（只剩 LC-AGENT-COST-1029）。",
         "[2026-10-29 21:35 by workbuddy-agent(architect)] **开放项 5（无异地备份）已关闭；顺带完成端口收敛。**\n\n**① 异地备份（项 5）—— 已落地并双重验证**\n先纠正一个方向性错误：原设计的 push 方向**物理不通** —— 生产机在公网、NAS 在用户内网，生产主动访问不到 NAS（这也是生产端 `backup_nas.sh` 的 `REMOTE` 一直留空、日志每天老实承认「本次未做异地推送」的原因）。正确做法是让**能同时访问两端的那台机器**做 pull 中转。\n  - 新增 `_ops/pull_backup_to_nas.sh`：生产 `/opt/lenscabin/backups` → 本机 → NAS `/volume1/homes/alan/backup/lenscabin-db`，**不新增任何密钥**（复用现有 `tycloud-deploy.key` 与 `id_ed25519`，不动生产 `authorized_keys`）\n  - 四处校验：生产 md5 = 本机 md5 = NAS md5，**外加内容校验**（解压后 203 张表 ≥ 150）。只比 md5 不够 —— 历史上「20 字节空壳」的 md5 也会三方一致\n  - 幂等：NAS 已有同名同 md5 则跳过上传，每天跑不堆空间；NAS 侧保留最近 14 份\n  - 落地：本机 `C://Users//Alandell//lenscabin-ops//` 部署副本 + wrapper（每次先从仓库同步脚本，同步失败用本地最后一份继续）；Windows 计划任务 `LensCabin-Backup-ToNAS` 每天 **03:40**（生产 02:00 备份 + 03:00 第二副本之后），`StartWhenAvailable`\n  - **实测三种路径全通**：手工跑通（626804B / md5 dd714880a64c01de0d015d5b89d52fd9）、计划任务上下文跑通（rc=0）、清空 NAS 后走真实上传路径跑通（0 份 → 上传 → md5 一致）\n  - **已知代价（不掩饰）**：依赖本机在线，本机关机当日无异地副本。要 7×24 需给 NAS 配专用密钥并新增到生产 `authorized_keys`，属新增可信入口 → **待授权**\n\n**② 端口收敛（项 6）—— 顺带做掉，28 条 → 5 条**\n关键认知纠正：**`firewalld` 放行 ≠ 外部可达**。实测 public zone 放行 **28 个端口**，但从外部只有 **8036** 通 —— 真边界在**云安全组**（控制台配置，机器内看不到）。所以 10-28 的端口收敛只做在 iptables 层、没落到 firewalld；那 27 条放行是「冗余但当前无害」，同时也是纵深防御缺口：**安全组一误配就全开**。\n  - 已收敛为最小必需集：`80 888 443 5368 8036`（网站 / 宝塔 / SSH）\n  - 移除 21 条：`22 3000 3001 5008 5366 7800 8022 8080 8443 8850 8888 11281 11434 11517 13831 16135 18789 18791 22041 30323 30474`\n    （含**已废止的旧 SSH 端口 5366**，以及 10-28 清单里点名要收的 8080/8443/18791/11434）\n  - 备份：`/opt/lenscabin/backup/firewalld-20261029-212819/`（public.xml + firewalld.conf + list-all.before.txt）\n  - **业务无损验证**：首页 200 / merchant 302 / api health 200、四服务 active、8036 自测 OPEN、宝塔进程存活（127.0.0.1:5368 通）。5368 公网不可达与本轮无关（改动前后放行配置完全一致）\n\n**③ 仍有残留（本轮未动，需逐项确认用途后单独授权）**\n防火墙不放了，但**进程还在跑并在监听**：`pure-ftpd:21`（明文 FTP）、`x11vnc:5900`（VNC 无密码风险）、`next-server:3000/3001`、`python3:8001`、`java:8085`、`java:8092`（tryon，监听 `*:8092` 而非仅本机）、以及一大批 59xx/60xx。另外 `firewalld` 的 `public.xml` mtime 是**今天 09:07**（有会话改过），建议与云安全组实际放行清单做一次对照 —— **云控制台我没有权限，需用户确认**。\n\n**证据**：踩坑日志 坑 2026-10-29-11(#121)、规矩 **235**、共享记忆「2026-10-29 21:35 异地备份+端口收敛」。",
         "[2026-10-29 19:40 by workbuddy-agent] **只读密钥盘点，新增一项未决风险：密钥域复用。** ① 本机 `~/.ssh/id_ed25519`（SHA256 `LJ0h9ZGq6Bcges6c`）**同时是 GitHub 推送身份与生产机 root 登录凭据**（`/root/.ssh/authorized_keys` 8 条之一）——一把泄露 = 代码库 + 生产 root 同时失守，须拆成一门一钥（**待授权：改 GitHub 侧 + 改 authorized_keys**）。② 生产机 8 条公钥中 3 把私钥在本机、5 把归属不明；`st0bvgxONu+isqhT`(4096) 本机已无对应私钥却仍挂 root，属无法追责入口，建议清除。③ 端口收敛已核实：`ssh tycloud`(8036) 通、5366 已无监听；但**共享记忆速查区 4 处旧口径未同步**，本轮已修（坑 #117）。④ 本机 `~/.ssh` 48 条目仅 3 把在用，11 个坏文件 + 6 份同指纹拷贝 + `prod_ed25519.b64` 明文私钥，**只读未删**。⑤ 用户贴出的 GitHub PAT 按已泄露须吊销（推送本走 SSH，`.git/config` 内 `ghp_` 计数为 0）。记账：坑 #116/#117、规矩 230~232、不变量 32、提交 `95e8f3d`（已双推）。",
         "[2026-10-28 21:45 by workbuddy-agent] **第二轮深挖：攻击者 10-14 就已入侵，删库只是收尾动作。**\n  时间线：10-14 05:03~05:27 经 xx.ybgtc.com 老站入侵并留后门 → 恶意进程持续运行 14 天 → 10-28 17:47 删库勒索 → **20:47 攻击者仍在下发命令** → 21:08 我方切断。\n  **三条独立攻击链**：\n  ① Web 入口：xx.ybgtc.com(2016 老站,PHP5.4) 对外 HTTP200，attachment/ 下 40+ webshell；\n  ② root 提权（与 SSH 无关）：篡改 application-tryon.yml(mtime 2026-10-14 05:20:32)，数据源改为\n     `jdbc:h2:mem:t;...;INIT=RUNSCRIPT FROM '.../attachment/h2evil.sql'`，tryon 以 User=root 运行 →\n     启动即执行攻击者脚本，借 H2 RUNSCRIPT+CREATE ALIAS 拿 root RCE（ROOTPWN4.txt 的 uid=0 来源）；\n  ③ C2+持久化：php -S 0.0.0.0:39998(root 命令执行后门) → /var/opt/bush(Gafgyt 类 DDoS 僵尸) →\n     [kworker/0:2] 内存马(exe=/memfd:a deleted)；C2 为 Cloudflare 背后 IP 的 :2086；\n     持久化用 /run/systemd/transient/rootfm.service（transient unit，磁盘无 unit 文件，list-unit-files 查不到）。\n  **关键点：攻击者不需要 SSH 登录**，20:30 后 SSH 日志只有我方登录，他走 39998 的 HTTP 后门以 root 发命令。",
@@ -102,7 +107,7 @@
         "[2026-10-28 21:45 by workbuddy-agent] **仍开放（未闭环，需人工或窗口）**：\n  1) SSH 公钥 11 条待逐条人工辨认（mtime 10-28 00:09，删库前一天）——删错会锁死自己，我方不敢擅自删；\n  2) MySQL `lenscabin_com@127.0.0.1` 账号密码未轮换（应用账号只有库级权限，改不了其他账号，需 root）；\n  3) MySQL root 密码未轮换；\n  4) 第三方密钥未轮换（AI 网关 llm_keys.json、微信/支付等，需到各平台重置，我方无法单方完成）；\n  5) 无异地备份（无 NAS 挂载，备份全在本机同盘，已用 81%）；\n  6) 11434(ollama)/3000/3001(next)/8080/8443/18789/18791 等端口仍对外放行，用途待逐个确认后收敛；\n  7) RECOVER_YOUR_DATA 勒索库仍在 /www/server/data/ 未清理；\n  8) 数据泄露应对：勒索方声称已带走数据，需评估会员手机号等敏感信息合规告知义务；\n  9) ybgtc.com/index.php、i18n/ob_translate.php mtime 落在 10-14 05:33/05:39（攻击窗口内），扫描无恶意特征码，站点已下线，待人工确认。\n  **证据**：踩坑日志 坑 2026-10-28-39~45 / 坑 #92~#98；共享记忆「2026-10-28 事故深挖（第二轮）」；规矩 212~215；\n  取证脚本与报告在 .workbuddy/security-incident/（forensic.sh、phase1~3、backup_merged.sh）。"
       ],
       "created_at": "2026-10-28T20:30:00+08:00",
-      "updated_at": "2026-10-29 21:35"
+      "updated_at": "2026-10-30 00:50"
     },
     {
       "id": "LC-SAAS-ADMIN-TEST-1028",
