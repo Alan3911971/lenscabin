@@ -56,6 +56,10 @@ def _client() -> GatewayClient:
 
 
 def _loop(gw: GatewayClient) -> AgentLoop:
+    # ★ 预算走环境变量而不是 platform.yaml：rt 是零依赖镜像（没有 PyYAML），
+    #   yaml 只能做顶层单行解析，嵌套段读不到（见 _tenant 的取舍说明）。
+    #   默认值与平台实测口径一致：4 轮约 2.8 万 token、带推理 token 5~6 万，
+    #   7 万 / 180s 是"拦事故"不是"降成本"；要更紧就往下调这两个环境变量。
     return AgentLoop(
         gw,
         agent_code=os.environ.get("AP_AGENT_CODE") or "",
@@ -65,6 +69,8 @@ def _loop(gw: GatewayClient) -> AgentLoop:
         source=os.environ.get("AP_SOURCE") or "API",
         max_turns=int(os.environ.get("AP_MAX_TURNS") or 6),
         model_max_tokens=int(os.environ.get("AP_MODEL_MAX_TOKENS") or 512),
+        max_tokens_per_run=int(os.environ.get("AP_MAX_TOKENS_PER_RUN") or 70000),
+        max_seconds_per_run=float(os.environ.get("AP_MAX_SECONDS_PER_RUN") or 180),
     )
 
 
@@ -83,6 +89,7 @@ def cmd_run(args) -> int:
         "run_id": res.run_id, "status": res.status, "output": res.output,
         "approval_id": res.approval_id, "approval_tool": res.approval_tool,
         "error": res.error, "token_total": res.token_total,
+        "budget": res.budget,
         "steps": [{"seq": s.seq, "kind": s.kind, "ref": s.ref, "status": s.status,
                    "latency_ms": s.latency_ms} for s in res.steps],
     }, ensure_ascii=False, indent=2))
@@ -100,7 +107,7 @@ def cmd_resume(args) -> int:
     print(json.dumps({
         "run_id": res.run_id, "status": res.status, "output": res.output,
         "approval_id": res.approval_id, "error": res.error,
-        "token_total": res.token_total,
+        "token_total": res.token_total, "budget": res.budget,
     }, ensure_ascii=False, indent=2))
     return 0 if res.status == "SUCCEEDED" else 2
 
