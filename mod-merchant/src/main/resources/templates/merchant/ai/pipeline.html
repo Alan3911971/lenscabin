@@ -2897,20 +2897,25 @@ var WX_PLAT = {
     wechat: {accounts: [], contacts: [], groups: [], sentSet: {}, qrTimer: null, qrAccId: null, tasks: []},
     qq:     {accounts: [], contacts: [], groups: [], sentSet: {}, qrTimer: null, qrAccId: null, tasks: []}
 };
+// ★ 2026-10-29：回调增加 status 参数，让调用方能区分「登录过期(401)」与「其它失败」
 function wxApiGet(url, cb){
     var x = new XMLHttpRequest();
     x.open('GET', url, true);
-    x.onload = function(){ try{ cb(JSON.parse(x.responseText)); }catch(e){ cb(null); } };
-    x.onerror = function(){ cb(null); };
+    x.onload = function(){ try{ cb(JSON.parse(x.responseText), x.status); }catch(e){ cb(null, x.status); } };
+    x.onerror = function(){ cb(null, 0); };
     x.send();
 }
 function wxApiPost(url, data, cb){
     var x = new XMLHttpRequest();
     x.open('POST', url, true);
     x.setRequestHeader('Content-Type', 'application/json');
-    x.onload = function(){ try{ cb(JSON.parse(x.responseText)); }catch(e){ cb(null); } };
-    x.onerror = function(){ cb(null); };
+    x.onload = function(){ try{ cb(JSON.parse(x.responseText), x.status); }catch(e){ cb(null, x.status); } };
+    x.onerror = function(){ cb(null, 0); };
     x.send(data ? JSON.stringify(data) : '{}');
+}
+/** 判断响应是否为「登录已过期」 */
+function wxIsUnauthorized(d, status){
+    return status === 401 || (d && (d.code === 401 || d.code === '401'));
 }
 function wxApiPut(url, data, cb){
     var x = new XMLHttpRequest();
@@ -3228,7 +3233,9 @@ function renderWxBoundHtml(platform){
         mHead.insertBefore(logBtn, bk);
     }
     var s = '';
-    s += '<div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--surface-2);display:flex;flex-direction:column;width:1383px;max-width:100%;height:901px;">';
+    // ★ 2026-10-29 修复：容器原为 overflow:hidden，内容一旦超高就被无声裁掉且无法滚动，
+    //   导致「审核区 + 话术文本框」永远不可见。改为 auto：保留圆角裁剪，同时允许滚动兜底。
+    s += '<div style="border:1px solid var(--border);border-radius:12px;overflow:auto;background:var(--surface-2);display:flex;flex-direction:column;width:1383px;max-width:100%;height:901px;">';
     s += '<div style="position:relative;background:var(--text);overflow:hidden;flex:1 1 auto;min-height:0;">';
     s += '<iframe id="wxVncFrame" src="/novnc/vnc_lite.html?autoconnect=true&host=sj.lenscabin.com&port=443&path=' + wxWsPath(acc.id, platform) + '&resize=scale&reconnect=true&v=' + Date.now() + '" style="width:100%;height:100%;border:none;display:block;"></iframe>';
     s += '<div style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,0.55);color:var(--text-inv);font-size:11px;padding:3px 8px;border-radius:6px;pointer-events:none;">虚拟机实时' + platName + '界面 · 可直接点击操作 · Agent 执行任务时请勿操作</div>';
@@ -3282,26 +3289,7 @@ function renderWxBoundHtml(platform){
     s += '<span>将随话术一起发送<b>小程序码</b>（客户扫码直接进小程序试戴）</span>';
     s += '</div>';
     s += '<div style="margin-top:6px;font-size:10px;color:var(--text-3);text-align:left;">内容由 AI 生成，请核实重要信息</div>';
-    // 审核区（生成后显示，位于左栏指令窗口下方）
-    s += '<div id="wxCopyAudit" style="border-top:1px dashed var(--accent-dim);padding:10px 0 0;margin-top:10px;display:none;">';
-    s += '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;">';
-    s += '<span class="wxCopyBadge" style="background:var(--border);color:var(--text-3);padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;">待审核</span>';
-    s += '<span style="font-size:11px;color:var(--text-3);">话术只生成<b>带小程序</b>的文案，审核通过后添加到上方窗口，最后统一发送</span>';
-    s += '<span style="flex:1;"></span>';
-    s += '<label style="font-size:11px;color:var(--text-3);white-space:nowrap;display:flex;align-items:center;gap:3px;"><input type="checkbox" id="wxCopyForce" style="margin:0;">包含已发送</label>';
-    s += '<button onclick="wxRegenCopy(\'' + platform + '\')" style="padding:6px 12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;font-size:12px;cursor:pointer;color:var(--text-2);">重新生成</button>';
-    s += '<button onclick="wxQueueCopy(\'' + platform + '\')" id="wxApproveBtn" style="padding:6px 14px;background:#07c160;color:var(--text-inv);border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">通过 · 添加到上方</button>';
-    s += '</div>';
-    s += '<textarea id="wxCopyText" rows="4" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;resize:vertical;font-family:inherit;" placeholder="AI 生成的话术会显示在这里，可手动编辑…"></textarea>';
-    s += '<div id="wxCopyQrBox" style="display:none;margin-top:8px;padding:10px;background:var(--accent-dim);border:1px solid var(--accent-dim);border-radius:8px;text-align:center;">';
-    s += '<div style="font-size:11px;color:var(--accent-text);margin-bottom:6px;">📱 随话术一起发送的小程序码（客户微信扫码直接进小程序试戴，点击可放大）</div>';
-    s += '<img id="wxCopyQrImg" src="" title="试镜舱小程序码" style="width:120px;height:120px;border-radius:8px;border:1px solid var(--border);background:var(--surface);padding:6px;cursor:pointer;" onclick="wxZoomQr()"/>';
-    s += '</div>';
-    s += '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;">';
-    s += '<span style="font-size:12px;color:var(--text-2);">特殊要求：</span>';
-    s += '<input id="wxCopyExtra" type="text" placeholder="可选：语气活泼一点 / 突出节日活动 / 不提价格… 点「重新生成」按此要求再生成" style="flex:1;min-width:200px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;"/>';
-    s += '</div>';
-    s += '<div style="margin-top:6px;"><span id="wxCopyResult" style="font-size:11px;color:var(--text-3);"></span></div>';
+    // （审核区 / 话术文本框 / 特殊要求 已于 2026-10-29 移至右栏「AI 生成话术」按钮下方，见下方 wxCopyHint 之后）
     s += '</div>';
     s += '</div>';
     // ===== 右栏：AI 话术（与指令窗口并排，不占下方高度） =====
@@ -3323,7 +3311,30 @@ function renderWxBoundHtml(platform){
     s += '<button onclick="wxClearCopy()" style="padding:6px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;font-size:12px;cursor:pointer;color:var(--text-2);white-space:nowrap;">清空</button>';
     s += '</div>';
     s += '<div style="margin-bottom:8px;"><span id="wxCopyHint" style="font-size:11px;color:var(--text-3);">按商品+小程序生成带小程序文案，审核通过后添加到上方发送窗口</span></div>';
-    // 审核区已移至左栏（指令窗口下方）
+    // ===== 审核区（生成后显示）★ 2026-10-29 修复 =====
+    // 原实现把审核区 + 话术文本框排在左栏指令窗口最底部，而外层容器写死 height:901px 且
+    // overflow:hidden，内容一超高就被静默裁掉、还没有滚动条 —— 结果是：话术生成成功、
+    // token 也扣了，但店主在界面上永远看不到结果。
+    // 现整体移到右栏，紧跟「AI 生成话术」按钮与 hint 下方，点完就能就近看到。
+    s += '<textarea id="wxCopyText" rows="5" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12px;resize:vertical;font-family:inherit;display:none;" placeholder="AI 生成的话术会显示在这里，可手动编辑…"></textarea>';
+    s += '<div id="wxCopyQrBox" style="display:none;margin-top:8px;padding:10px;background:var(--accent-dim);border:1px solid var(--accent-dim);border-radius:8px;text-align:center;">';
+    s += '<div style="font-size:11px;color:var(--accent-text);margin-bottom:6px;">📱 随话术一起发送的小程序码（客户微信扫码直接进小程序试戴，点击可放大）</div>';
+    s += '<img id="wxCopyQrImg" src="" title="试镜舱小程序码" style="width:120px;height:120px;border-radius:8px;border:1px solid var(--border);background:var(--surface);padding:6px;cursor:pointer;" onclick="wxZoomQr()"/>';
+    s += '</div>';
+    s += '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;">';
+    s += '<span style="font-size:12px;color:var(--text-2);">特殊要求：</span>';
+    s += '<input id="wxCopyExtra" type="text" placeholder="可选：语气活泼一点 / 突出节日活动 / 不提价格… 点「重新生成」按此要求再生成" style="flex:1;min-width:200px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;"/>';
+    s += '</div>';
+    s += '<div id="wxCopyAudit" style="border-top:1px dashed var(--accent-dim);padding:10px 0 0;margin-top:10px;display:none;">';
+    s += '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;">';
+    s += '<span class="wxCopyBadge" style="background:var(--border);color:var(--text-3);padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;">待审核</span>';
+    s += '<span style="font-size:11px;color:var(--text-3);">话术只生成<b>带小程序</b>的文案，审核通过后添加到上方窗口，最后统一发送</span>';
+    s += '<span style="flex:1;"></span>';
+    s += '<label style="font-size:11px;color:var(--text-3);white-space:nowrap;display:flex;align-items:center;gap:3px;"><input type="checkbox" id="wxCopyForce" style="margin:0;">包含已发送</label>';
+    s += '<button onclick="wxRegenCopy(\'' + platform + '\')" style="padding:6px 12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;font-size:12px;cursor:pointer;color:var(--text-2);">重新生成</button>';
+    s += '<button onclick="wxQueueCopy(\'' + platform + '\')" id="wxApproveBtn" style="padding:6px 14px;background:#07c160;color:var(--text-inv);border:none;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;">通过 · 添加到上方</button>';
+    s += '</div>';
+    s += '<div id="wxCopyResult" style="margin-top:6px;font-size:11px;color:var(--text-3);"></div>';
     s += '</div>';
     s += '</div>';
     s += '</div>';
@@ -3690,11 +3701,21 @@ function wxSyncGroups(platform){
 /* ---- AI 群发话术：商品+小程序链接 → Agent 生成带小程序文案 → 审核通过后添加到上方发送窗口 ---- */
 var WX_PRODUCTS = [];
 function wxLoadProducts(){
-    wxApiGet('/merchant/api/wx/products', function(d){
-        if(!d || !d.success){ var sel = document.getElementById('wxCopyProd'); if(sel){ sel.innerHTML = '<option value="">加载失败</option>'; } return; }
-        WX_PRODUCTS = d.list || [];
+    wxApiGet('/merchant/api/wx/products', function(d, status){
         var sel = document.getElementById('wxCopyProd');
         if(!sel) return;
+        if(!d || !d.success){
+            // ★ 2026-10-29：原来不管什么原因都显示一句「加载失败」，店主分不清是
+            //   网络抖一下还是登录过期了。登录过期单独提示，避免白等。
+            if(wxIsUnauthorized(d, status)){
+                sel.innerHTML = '<option value="">登录已过期，请刷新页面重新登录</option>';
+                if(typeof showToast === 'function') showToast('登录已过期，请刷新页面重新登录');
+            }else{
+                sel.innerHTML = '<option value="">加载失败（点「刷新商品」重试）</option>';
+            }
+            return;
+        }
+        WX_PRODUCTS = d.list || [];
         sel.innerHTML = '';
         if(!WX_PRODUCTS.length){ sel.innerHTML = '<option value="">暂无在售商品</option>'; return; }
         for(var i=0;i<WX_PRODUCTS.length;i++){
@@ -3711,7 +3732,14 @@ function wxGenCopy(platform, extra, _attempt){
     if(btn){ btn.disabled = true; btn.innerText = '生成中…'; }
     var hint = document.getElementById('wxCopyHint');
     if(hint) hint.innerText = (extra ? 'Agent 正在按你的特殊要求重新生成…' : 'Agent 正在按商品生成话术…') + (attempt > 0 ? '（第 ' + (attempt + 1) + ' 次尝试）' : '');
-    wxApiPost('/merchant/api/wx/gen-copy', {productId: prod.value, link: '', extra: extra || ''}, function(d){
+    wxApiPost('/merchant/api/wx/gen-copy', {productId: prod.value, link: '', extra: extra || ''}, function(d, status){
+        // ★ 2026-10-29：登录过期不是「生成失败」，不要再盲目重试 2 次白烧 token
+        if(wxIsUnauthorized(d, status)){
+            if(btn){ btn.disabled = false; btn.innerText = 'AI 生成话术'; }
+            if(hint) hint.innerText = '登录已过期，请刷新页面重新登录';
+            if(typeof showToast === 'function') showToast('登录已过期，请刷新页面重新登录');
+            return;
+        }
         if(!d || !d.success){
             if(attempt < 2){ wxGenCopy(platform, extra, attempt + 1); return; }
             if(btn){ btn.disabled = false; btn.innerText = 'AI 生成话术'; }
@@ -3731,7 +3759,8 @@ function wxGenCopy(platform, extra, _attempt){
             copy = copy + '\n\n长按识别下方小程序码，立即试戴查看～\n[QRCODE]';
         }
         var txt = document.getElementById('wxCopyText');
-        if(txt) txt.value = copy;
+        // ★ 2026-10-29：话术框默认隐藏，生成成功后才显示（避免空框占位）
+        if(txt){ txt.value = copy; txt.style.display = 'block'; }
         var qbox = document.getElementById('wxCopyQrBox');
         if(qbox) qbox.style.display = 'block';
         var qimg = document.getElementById('wxCopyQrImg');
@@ -3767,7 +3796,8 @@ function wxRefreshQr(){
 }
 function wxClearCopy(){
     var txt = document.getElementById('wxCopyText');
-    if(txt) txt.value = '';
+    // ★ 2026-10-29：清空时一并收起话术框，回到初始态
+    if(txt){ txt.value = ''; txt.style.display = 'none'; }
     var qbox = document.getElementById('wxCopyQrBox');
     if(qbox) qbox.style.display = 'none';
     var box = document.getElementById('wxCopyAudit');
