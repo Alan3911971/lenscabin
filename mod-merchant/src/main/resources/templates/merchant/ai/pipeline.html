@@ -80,6 +80,15 @@ button { color:var(--text); font-family:inherit; }
 .form-row select { width:100%; box-sizing:border-box; border:1px solid var(--border); border-radius:8px; padding:9px 12px; font-size:13px; color:var(--text); background:var(--surface); }
 .modal-mask { display: flex !important; align-items: center; justify-content: center; visibility: hidden; opacity: 0; pointer-events: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1000; } .modal-mask.show { display: flex !important; visibility: visible; opacity: 1; pointer-events: auto; }
 .modal { flex-shrink: 0 !important; width: 560px !important; max-width: 92vw !important; max-height: 82vh !important; overflow: auto !important; background: var(--surface) !important; border-radius: 16px !important; padding: 22px 24px !important; box-shadow: 0 12px 40px rgba(0,0,0,0.2) !important; }
+/* ★ 2026-10-29：公共弹窗写死 560px，微信营销 Agent 工作台按 1383px 设计，
+   被硬压成 512px 后三栏挤成一团无法阅读。这里给需要宽布局的模块开一个修饰类，
+   默认不生效（不影响其它弹窗），由 wxSetWideModal() 按需开关。
+   ⚠ 特异性必须写到 `body .modal-mask .modal.modal-wide`（0,3,1）：
+     本文件下方还有一条「Bootstrap 5 .modal 覆盖（最后加载，必胜）」
+     `body .modal-mask .modal { width:520px !important }`（0,2,1），
+     只写 `.modal.modal-wide`（0,2,0）会被它反杀，实测宽度仍卡在 520px。 */
+.modal.modal-wide,
+body .modal-mask .modal.modal-wide { width: 1424px !important; max-width: 96vw !important; max-height: 90vh !important; padding: 18px 20px !important; }
 .modal-head { display:flex; align-items:center; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--border); }
 .modal-head .team-icon { width:40px; height:40px; border-radius:10px; }
 .modal-title { font-size:17px; font-weight:700; }
@@ -2764,7 +2773,7 @@ function showDetail(key){
 }
 function closeTeamModal(){
     var m = document.querySelector('#modalMask .modal');
-    if(m) m.style.width = '';
+    if(m){ m.style.width = ''; m.classList.remove('modal-wide'); }   /* ★ 2026-10-29：关闭时还原宽度 */
     document.getElementById('modalMask').classList.remove('show');
 }
 function enterTeamWork(){
@@ -3057,6 +3066,7 @@ function renderWxManage(platform){
     }
     s += '<button onclick="openWxCreate(\'' + platform + '\')" style="width:100%;padding:10px;background:' + (platform==='qq' ? 'var(--info)' : '#07c160') + ';color:var(--text-inv);border:none;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;margin-top:2px;">＋ 新建' + platName + '账号（扫码登录）</button>';
     document.getElementById('mMembers').innerHTML = s;
+    wxSetWideModal(true);   /* ★ 2026-10-29：账号列表也需要宽弹窗 */
 }
 /* ---- 删除微信账号（含好友池/发送记录/分组/任务，虚拟机实例由总控自动回收） ---- */
 function deleteWxAccount(platform, accId){
@@ -3198,6 +3208,12 @@ function wxWsPath(accId, platform){
     var port = 6080 + (disp - 99);
     return 'ws/' + port;
 }
+/* ---- 2026-10-29：按需切换宽弹窗（仅微信营销 Agent 使用，关闭时还原） ---- */
+function wxSetWideModal(on){
+    var m = document.querySelector('#modalMask .modal');
+    if(!m) return;
+    if(on) m.classList.add('modal-wide'); else m.classList.remove('modal-wide');
+}
 function renderWxBoundHtml(platform){
     var st = WX_PLAT[platform];
     var acc = null;
@@ -3235,7 +3251,7 @@ function renderWxBoundHtml(platform){
     var s = '';
     // ★ 2026-10-29 修复：容器原为 overflow:hidden，内容一旦超高就被无声裁掉且无法滚动，
     //   导致「审核区 + 话术文本框」永远不可见。改为 auto：保留圆角裁剪，同时允许滚动兜底。
-    s += '<div style="border:1px solid var(--border);border-radius:12px;overflow:auto;background:var(--surface-2);display:flex;flex-direction:column;width:1383px;max-width:100%;height:901px;">';
+    s += '<div style="border:1px solid var(--border);border-radius:12px;overflow:auto;background:var(--surface-2);display:flex;flex-direction:column;width:1383px;max-width:100%;height:calc(100vh - 190px);min-height:560px;max-height:901px;">';
     s += '<div style="position:relative;background:var(--text);overflow:hidden;flex:1 1 auto;min-height:0;">';
     s += '<iframe id="wxVncFrame" src="/novnc/vnc_lite.html?autoconnect=true&host=sj.lenscabin.com&port=443&path=' + wxWsPath(acc.id, platform) + '&resize=scale&reconnect=true&v=' + Date.now() + '" style="width:100%;height:100%;border:none;display:block;"></iframe>';
     s += '<div style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,0.55);color:var(--text-inv);font-size:11px;padding:3px 8px;border-radius:6px;pointer-events:none;">虚拟机实时' + platName + '界面 · 可直接点击操作 · Agent 执行任务时请勿操作</div>';
@@ -3340,6 +3356,7 @@ function renderWxBoundHtml(platform){
     s += '</div>';
     s += '</div>';
     document.getElementById('mMembers').innerHTML = s;
+    wxSetWideModal(true);   /* ★ 2026-10-29：工作台三栏需 1383px，公共 560px 弹窗会挤成一团 */
     wxLoadProducts();
     stopWxScreenPoll();
 }

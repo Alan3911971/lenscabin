@@ -2152,3 +2152,15 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     ④ **定位"功能坏了"时先做分层排除**：后端 ERROR 数 + 带合法会话的 curl 端点，
        两项正常即可排除服务端，转向会话状态与前端呈现层。
     相关：规矩 30、规矩 225、**坑 #111 / #112**、知识图谱不变量 27/28。
+227. **★ 改公共组件样式必须"先查覆盖、再实测生效"（2026-10-29 坑 #113 实锤）**：
+    ① **动手前先 grep 全部同选择器规则**，而且必须搜"带前缀"的写法
+       （如 `body .modal-mask .modal`）——只 grep `.modal` 会漏掉，然后被它反杀。
+    ② **`!important` 之间比特异性，不比书写顺序**：
+       `.modal.modal-wide` (0,2,0) 打不过 `body .modal-mask .modal` (0,2,1)。
+       要覆盖就必须把特异性补齐（写成 `body .modal-mask .modal.modal-wide`，0,3,1）。
+    ③ **验收标准是 `getComputedStyle` 实测值**，不是"diff 里出现了新代码"。
+       样式类改动一律回浏览器实测，否则很可能交出去一个"改了没生效"的假修复。
+    ④ 指纹：同一条规则里 `max-width` 生效、`width` 不生效 → 整条规则被特异性压制。
+    ⑤ **容器写死 `height` 要一起改**：`height:calc(100vh - Xpx)` + `min-height` + `max-height`，
+       否则小屏上关键结果区照样看不见。
+    相关：规矩 226、**坑 #113**、知识图谱不变量 28/29。
