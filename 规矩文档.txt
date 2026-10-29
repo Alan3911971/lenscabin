@@ -3,7 +3,10 @@
 
 ## 开工必读：服务器接入与发版规范（所有开发者、所有 AI 强制必读）
 > **任何人在触碰生产服务器、执行代码发版、改配置、改库之前，必须先通读《天翼云宝塔服务器 开发接入与发版规范》（仓库内 `运维接入与发版规范.md`）。** 这是 OPS-SOP-2026-001 V1.0（2026-10-29 生效），定义了固定的接入参数、Java 发版 8 步、安全红线、fail2ban 封禁处理、发布窗口。不读就动手等于违反红线，极易触发封禁或误删。
-> - 旧共享密钥已于 10 月安全事件后**全部吊销**，持旧密钥（含 `lenscabin_5366_key`）者**无法登录**，请先联系运维负责人申领「一人一钥」新密钥；**禁止用旧密钥反复试连**，失败认证会触发 fail2ban 封禁你的出口 IP。
+> - **2026-10 安全事件后的定版参数**：SSH 端口已由 **5366 → 8036**，旧共享密钥（cloud_key、bt_key）**已全部吊销**。
+>   连不上时**先核对端口**：**8036 超时 = 云安全组未放行**（fail2ban 只管 22/5366，管不到 8036，重试无效）；22 端口被 ban 才是「立即拒绝」不是「超时」。
+> - 当前采用**团队部署密钥**，私钥置于 `~/.ssh/tycloud-deploy.key`（权限 **600**，指纹见规范附录 D），**直接取用无需单独申领**。
+>   ⚠️ 私钥等同 root 权限，**严禁**转存到代码仓库 / 个人云盘 / 聊天记录 / 邮件正文，**严禁**私自追加 `authorized_keys`。
 > - 完整规范与命令速查见 `运维接入与发版规范.md`（与本文档同级目录）；规矩 222 提炼了不可省略的要点；本横幅为强制必读项，不读即动手视为违规。
 1. **编译部署前必须获得用户明确口头确认**：没有用户说"可以编译/部署"，绝对不能擅自执行 mvn 编译、scp 上传、重启服务，违者直接回滚。
 2. **先做静态预览给用户看**：改完UI先做本地HTML预览页给用户确认样式、交互完全满意后，再同步到正式Thymeleaf模板，禁止边改边部署。
@@ -632,7 +635,8 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     1. **sha256 对账**：本地 target/<module>-1.0.0-SNAPSHOT.jar 和 /opt/lenscabin/<module>.jar 跑同一条 sha256。生产 jar 是从前者 copy 改名来的，必须一致；不一致 = 没刷新。
     2. **javap -p <class> 校验关键方法**：拿 BOOT-INF/classes/<...>.class 出来 javap -p，对照工作区源码看路由 /withdraw/...、/merchant/api/ai/publish-task/... 等关键 endpoint 是否在 bytecode 里。**没有 = jar 没编进去**，跑也会 404。
     3. **unzip -p <jar> BOOT-INF/classes/templates/.../<html> | grep '<关键字>' 校验前端**：btnRetryAllFailed、pubTaskFailCount、新 tab 锚点等 HTML 改动必须真的落进 jar 里的 templates/。
- 二、**强制自检脚本（落地 Hermes 的 scripts/pre-deploy-verify.sh）**：拉本地 jar sha256 + SSH 5366 拉生产 jar sha256 + javap 关键 Controller/Service + unzip -p 校验 HTML 关键字，缺一不可执行。
+ 二、**强制自检脚本（落地 Hermes 的 scripts/pre-deploy-verify.sh）**：拉本地 jar sha256 + SSH 8036 拉生产 jar sha256 + javap 关键 Controller/Service + unzip -p 校验 HTML 关键字，缺一不可执行。
+     （端口为 2026-10 安全事件后定版的 **8036**，旧 5366 已失效；SSH 请用 `Host tycloud` 别名，脚本里别写死旧端口。）
  三、**git commit != mvn package**：规矩 62 要求「改完立即 commit」，但**commit 没编译也不等于上线可用**——commit 让别人能动你的代码，mvn package 让生产能跑你的代码，**两件事分开做、都得做**。部署前 diff 验证是最后一道关。
  四、**单测不能取代 jar 字节校验**：本地 mvn test 通过 != fat jar 打出里有这个类（编译期类路径 vs 打包期嵌套包路径经常出现阴影）。verify_export.sh 那种 HTTP 200 看页面 != 该页面里有新按钮。
  五、**违规后果**：见 踩坑日志.md 「商家转账闭环 '以为已上线、实际从未接通'」段；亦见共享记忆中 fission 教训。
@@ -1449,7 +1453,9 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
 
 168. **本机无 JDK/Maven，Java 编译一律走生产服务器（2026-10-27，坑 2026-10-27-20）**：本机 `D:/devtools/jdk` 已不存在、`which mvn` 为空。生产 `121.229.160.2` 自带 OpenJDK 17 + Maven 3.6.3 且依赖已缓存，全量编译约 1 分钟。流程：
   `tar czf` 打包源码（**注意仓库实际只有 8 个 `mod-*`，没有 `mod-site-frontend`**，写错目录 tar 会中途失败留下残缺包）→ `ssh ... "tar xzf - -C /tmp/lc-build" < 包` → `ssh ... "cd /tmp/lc-build && export JAVA_HOME=/usr/lib/jvm/java-17-openjdk && mvn -Pprod -DskipTests -pl ... -am package"`。
-  配套两条：本机 SSH key 在 `~/.ssh/lenscabin_5366_key`（**记忆里 `C:\Users\Administrator\.ssh\...` 已不存在，别再照抄**）；
+  配套两条：本机 SSH 用**团队部署密钥** `~/.ssh/tycloud-deploy.key`（端口 **8036**，指纹 `SHA256:jdqfsrQOH4tZyPNxdKpquN7Qun1Vx0sRf8fl2pZyl3c`）；
+       旧密钥 `lenscabin_5366_key` 与旧端口 5366 已于 2026-10 安全事件后**吊销失效**，**别再照抄**；
+       私钥**严禁**提交进仓库（含 .md/.sh/示例配置），只存本机 `~/.ssh/` 并 `chmod 600`。
   生产 MySQL 密码取法 `sed -n '1p' /root/mysql_pw_20261022.txt | awk '{print $NF}'`（len=31，第一行是全角括号 + 空格 + 密码的行）。
 
 169. **多行 SSH 命令会被工具权限拦截，改成单行 `&&` 链或脚本中转（2026-10-27，坑 2026-10-27-21）**：`$SSH "第一行\n第二行\nsystemctl restart a b c"` 这种多行形式会被判「Could not identify command root」直接拒绝。
@@ -2033,6 +2039,17 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
        别第一时间误判成"又入侵了/服务器挂了"。
     ④ 新增任何 fail2ban / 防火墙规则当天，**必须把 bantime、maxretry、保护端口写进共享记忆的开工确认项**，
        只写在加固报告里 = 下一个会话照样踩。
+    ⑤ **【重要纠正 · 2026-10-29 10:24 实测推翻本条原始归因】**：
+       本条原先把 2026-10-29 的 SSH 全 timeout 判为「fail2ban 封了本机 IP」——**这个结论是错的**。
+       真实根因见规范 §2.6 事故提示与 §2.7.5：**SSH 端口已由 5366 调整为 8036，且旧共享密钥（cloud_key、bt_key）已全部吊销**；
+       当时一直在用**旧端口 + 旧密钥**连接，所以必然 timeout——**与来源 IP 是否被封无关**。
+       **实证**：改配 `Port 8036` + `IdentityFile ~/.ssh/tycloud-deploy.key`（指纹
+       `SHA256:jdqfsrQOH4tZyPNxdKpquN7Qun1Vx0sRf8fl2pZyl3c` 校验一致）后，**首次连接即 CONNECT_OK**，
+       hostname `ecm-171f`，四服务全 active。
+       ⇒ 因此②③的「Web 200 + SSH timeout = 一定封 IP」判据**已被更精确的 §2.6 表格取代**：
+       先看**用的是哪个端口**——**8036 超时是安全组问题（不可能是 fail2ban）**，
+       只有 **22 端口**才谈得上 fail2ban，且被 ban 的表现是「立即拒绝」不是「超时」。
+       ①的「避免高频 SSH、用脚本一次做完」仍成立（是良好的运维习惯），保留。
 
 219. **清理项目根目录的临时文件前，必须先确认它是否被 git 跟踪（2026-10-28 立）**：
     本仓库根目录堆积了几百个 `_` 开头的临时文件（`_cls_*.txt`、`_build_v2/`、`_tools/_cls_*.txt` 等），
@@ -2049,9 +2066,24 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
 222. **服务器接入与发版必须遵循《天翼云宝塔服务器 开发接入与发版规范》（OPS-SOP-2026-001 V1.0，2026-10-29 生效）（2026-10-29 立）**：
     完整规范已转存为仓库内可执行版：**`运维接入与发版规范.md`**（与 规矩文档 同级目录），所有接入参数、发版步骤、红线、故障速查、发布窗口均在其内，**所有开发者（含老成员）开工碰服务器 / 发版 / 改配置 / 改库前必读（顶部「开工必读」横幅已将其列为强制必读项）**。以下为不可省略的要点：
     ---
-    ① **接入参数（固定，不得自行更改）**：主机 `121.229.160.2`、端口 `5366`、用户 `root`、公钥(ed25519)认证、禁用密码。SSH 命令 `ssh -i ~/.ssh/<姓名拼音>-deploy-<年月>.key -p 5366 root@121.229.160.2`；建议写进本机 `~/.ssh/config`（`Host tycloud`）。
-    ② **密钥：一人一钥、私钥权限 600、严禁密码登录、严禁私自追加 authorized_keys**。10 月安全事件后**原共享密钥已全部吊销**，持旧密钥者（含 `lenscabin_5366_key`）**无法登录、需重新向运维申领新密钥**，旧密钥已被 fail2ban 记为失败认证。
+    ① **接入参数（固定，不得自行更改）**：主机 `121.229.160.2`、**端口 `8036`**（2026-10 安全事件后由 5366 调整而来，**旧端口已失效**）、用户 `root`、公钥(ed25519)认证、禁用密码。
+       登录命令：`ssh -i ~/.ssh/tycloud-deploy.key -p 8036 root@121.229.160.2`
+       建议写进本机 `~/.ssh/config`：`Host tycloud` + `Port 8036` + `IdentityFile ~/.ssh/tycloud-deploy.key` + `IdentitiesOnly yes`。
+       ⚠️ 这台老服务器还需兼容算法协商（`HostKeyAlgorithms +ssh-rsa`、`PubkeyAcceptedAlgorithms +ssh-rsa`、`KexAlgorithms +diffie-hellman-group1-sha1`），否则报 `Connection reset by peer`，看起来像认证失败实为算法协商失败。
+    ② **密钥：当前为「团队部署密钥」模式**（运维统管统换，直接取用附录 D，无需单独申领；后续多人协作需精确追溯时再走一人一钥申领制）。铁律：**私钥权限 600**、**严禁密码登录**、**严禁私自追加 authorized_keys**、**严禁把密钥/本文档转存到个人云盘、代码仓库、聊天记录、邮件正文**。
+       10 月安全事件后**原共享密钥（cloud_key、bt_key）及旧端口 5366 均已废弃**——持旧密钥或仍用旧端口连接者一律失败，须按 §2.3 重新配置。
     ③ **Java 服务发版 8 步（§5）**：本地构建→记录 md5→`scp` 到 `/tmp/<服务名>-new.jar`→**先 `cp -a` 备份运行包 `${JAR}.bak.<TS>`**→`md5sum` 比对一致→`cp` 替换并 `chown root:root`→`systemctl restart lenscabin-<模块>`→`sleep 45` 后 `is-active`+进程存活→`actuator/health`/关键端点冒烟→看启动日志。启动失败**立即回滚**（先回旧包再查日志，别在生产试错）。
     ④ **安全红线（一票否决）**：禁改框架核心文件（thinkphp/vendor）；上传目录禁放/禁执行 .php/.sh 等；禁改 Nginx 安全规则、fail2ban、防火墙、SSH 配置；**严禁 chmod 777**；禁在生产直接改业务代码/调试（必须本地改→上传→替换）；凭据只存配置文件与运维密码管理器，禁入仓库/文档/群聊。
-    ⑤ **封禁处理（见 221）**：`SSH 5366/22 全 timeout 但 Web(443)=200` = 本机出口 IP 被 fail2ban 封禁（非服务器宕机）。**禁止重复重试**（只会延长封禁）。先换网络（手机热点）验证；把本机出口 IP 告知运维解封。**当前本机出口 IP `2408:823c:a616:e17c:b8e6:22de:ff9a:68e6`（IPv6）已被 ban，需运维 `fail2ban-client set <jail> unbanip` 解封 + 重新发密钥**；长期做法是在开工前把出口 IP 加进 jail 的 ignoreip。
+    ⑤ **连不上时先「判断报错类型」，不要猜原因**（§2.6 + §2.7.5，2026-10-29 血泪教训）：
+       **关键前提**：fail2ban 的 sshd jail 目前**只覆盖 22 与 5366 两个端口**，**8036 不在其管辖范围**
+       （实际规则：`tcp dport { 22, 5366 } ip saddr @addr-set-sshd reject with icmp port-unreachable`）。
+       由此可硬性排除误判：
+       | 现象 | 结论 | 处置 |
+       |---|---|---|
+       | **8036 超时**（80/443 正常） | **安全组未放行 8036**（绝不可能是 fail2ban） | 找运维改安全组，**重试无效** |
+       | **8036 超时，且只有自己超时**（换热点能连） | 自己的出口 IP 被封 | 告知运维解封 / 等封禁到期 |
+       | **立刻 `Connection refused`** | 网络通但端口无进程监听 | 检查 sshd 状态 |
+       ⚠️ **2026-10-29 事故复盘（务必吸取）**：管理通道曾中断约 10 小时，事后经境外多节点探测确认，
+       根因是**安全组未放行 8036 端口**，与「来源 IP 被封」无关——**中断期间的反复重试全部无效，
+       因为方向本身就错了**。本条因此要求：先按上表看报错形态定性，再动手，禁止无判断地循环重试。
     ⑥ **发布窗口（§10）**：小版本 工作日 20:00–23:00、大版本/DB 变更 周五 22:00–周六 02:00 且提前报备；**禁发布时段** 工作日 09:00–11:00、14:00–17:00 业务高峰；每次发版群内同步【发版通知】（站点/内容/影响/备份位置/回滚方式/验证结果）。
