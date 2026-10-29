@@ -124,9 +124,11 @@ public class ModelRouterService {
         String resultContent = null;
 
         try {
-            resultContent = callOmniRouteApiWithImages(systemPrompt, userInput, imageUrls, history, maxTokens);
-            actualTokens = estimateTokens(resultContent, userInput, systemPrompt);
-            actualTokens += imageUrls.size() * 200;
+            OmniRouteResult r = callOmniRouteApiWithImages(systemPrompt, userInput, imageUrls, history, maxTokens);
+            long baseTokens = (r.usageTokens != null)
+                    ? r.usageTokens
+                    : estimateTokens(resultContent, userInput, systemPrompt);
+            actualTokens = baseTokens + imageUrls.size() * 200;
             success = true;
         } catch (Exception e) {
             log.error("OmniRoute多模态API调用失败: agentType={}, storeId={}", agentType, storeId, e);
@@ -137,6 +139,13 @@ public class ModelRouterService {
         if (diff > 0 && success) {
             if (quotaRepo.refundBalanceAtomic(storeId, diff) == 0) {
                 log.error("[ModelRouter] 多模态退还预扣额度失败 storeId={} diff={}", storeId, diff);
+            }
+        } else if (diff < 0 && success) {
+            // 实际用量超过预扣（含图片 token 与推理 token）：补扣差额，余额不足保持不为负、记警告
+            long extra = -diff;
+            int charged = quotaRepo.deductBalanceAtomic(storeId, extra);
+            if (charged == 0) {
+                log.warn("[ModelRouter] 多模态补扣超额额度失败(余额不足) storeId={} extra={}", storeId, extra);
             }
         } else if (!success) {
             if (quotaRepo.refundBalanceAtomic(storeId, (long) maxTokens) == 0) {
@@ -203,15 +212,18 @@ public class ModelRouterService {
 
         try {
             // 2. 调用 OmniRoute API
-            resultContent = callOmniRouteApi(systemPrompt, userInput, history, maxTokens);
-            actualTokens = estimateTokens(resultContent, userInput, systemPrompt);
+            OmniRouteResult r = callOmniRouteApi(systemPrompt, userInput, history, maxTokens);
+            resultContent = r.content;
+            actualTokens = (r.usageTokens != null)
+                    ? r.usageTokens
+                    : estimateTokens(resultContent, userInput, systemPrompt);
             success = true;
         } catch (Exception e) {
             log.error("OmniRoute API调用失败: agentType={}, storeId={}", agentType, storeId, e);
             errorMsg = e.getMessage();
         }
 
-        // 3. 实扣调整（多退少补）——原子退还，不能拿内存里的旧实体做加减再 save
+        // 3. 实扣调整（多退少补，含超额补扣）——原子退还/补扣，不拿内存旧实体做加减再 save
         long diff = maxTokens - actualTokens;
         if (diff > 0 && success) {
             // 多扣了，退还差额
@@ -219,6 +231,15 @@ public class ModelRouterService {
             if (refunded == 0) {
                 log.error("[ModelRouter] 退还预扣额度失败 storeId={} diff={} agentType={}",
                         storeId, diff, agentType);
+            }
+        } else if (diff < 0 && success) {
+            // 实际用量超过预扣（推理模型 reasoning token 可能使总 token 超出 max_tokens 上限）：补扣差额，
+            // 余额不足则保持不为负、记警告（该部分由我方承担），不阻断业务。
+            long extra = -diff;
+            int charged = quotaRepo.deductBalanceAtomic(storeId, extra);
+            if (charged == 0) {
+                log.warn("[ModelRouter] 补扣超额额度失败(余额不足) storeId={} extra={} agentType={}",
+                        storeId, extra, agentType);
             }
         } else if (!success) {
             // 调用失败，全额退还
@@ -267,7 +288,8 @@ public class ModelRouterService {
     public String chatCompletionNoQuota(String systemPrompt, String userInput,
                                           List<ChatMessage> history, int maxTokens) throws Exception {
         try {
-            return callOmniRouteApi(systemPrompt, userInput, history, maxTokens);
+            OmniRouteResult r = callOmniRouteApi(systemPrompt, userInput, history, maxTokens);
+            return r.content;
         } catch (Exception e) {
             log.error("OmniRoute API调用失败(无配额)", e);
             throw new ModelCallException("模型调用失败: " + e.getMessage());
@@ -277,7 +299,7 @@ public class ModelRouterService {
     /**
      * 调用 OmniRoute API（OpenAI 兼容格式）
      */
-    private String callOmniRouteApi(String systemPrompt, String userInput,
+    private OmniRouteResult callOmniRouteApi(String systemPrompt, String userInput,
                                       List<ChatMessage> history, int maxTokens) throws Exception {
         // 构建消息列表
         List<ChatMessage> messages = new ArrayList<>();
@@ -311,7 +333,7 @@ public class ModelRouterService {
 
                 if (response.statusCode() == 200) {
                     log.info("OmniRoute API调用成功, attempt={}", attempt);
-                    return extractContent(response.body());
+                    return parseResponse(response.body());
                 } else {
                     log.error("OmniRoute API返回错误: attempt={}, status={}, body={}",
                             attempt, response.statusCode(), abbrev(response.body(), 200));
@@ -335,7 +357,7 @@ public class ModelRouterService {
     /**
      * 调用 OmniRoute API（多模态，带图片）
      */
-    private String callOmniRouteApiWithImages(String systemPrompt, String userInput,
+    private OmniRouteResult callOmniRouteApiWithImages(String systemPrompt, String userInput,
                                                 List<String> imageUrls, List<ChatMessage> history,
                                                 int maxTokens) throws Exception {
         List<ChatMessage> messages = new ArrayList<>();
@@ -363,7 +385,7 @@ public class ModelRouterService {
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
         if (response.statusCode() == 200) {
-            return extractContent(response.body());
+            return parseResponse(response.body());
         } else {
             log.error("OmniRoute多模态API返回错误: status={}, body={}", response.statusCode(),
                     abbrev(response.body(), 200));
@@ -415,25 +437,53 @@ public class ModelRouterService {
     }
 
     /**
-     * 从响应中提取 content
+     * 解析 OmniRoute 响应：拆出文本 content 与真实 usage token 数。
+     * 解析失败时 content 回退为原文、usage 置 null（调用方回退到字符估算，不阻断业务）。
      */
-    private String extractContent(String responseBody) {
+    private OmniRouteResult parseResponse(String responseBody) {
         try {
             JsonNode root = JSON.readTree(responseBody);
-            JsonNode choices = root.get("choices");
-            if (choices != null && choices.isArray() && choices.size() > 0) {
-                JsonNode message = choices.get(0).get("message");
-                if (message != null) {
-                    JsonNode content = message.get("content");
-                    if (content != null) {
-                        return content.asText();
-                    }
-                }
-            }
+            String content = extractContentFrom(root);
+            Long usage = extractUsageTokens(root);
+            return new OmniRouteResult(content, usage);
         } catch (Exception e) {
             log.error("解析AI响应失败", e);
+            return new OmniRouteResult(responseBody, null);
         }
-        return responseBody;
+    }
+
+    private String extractContentFrom(JsonNode root) {
+        JsonNode choices = root.get("choices");
+        if (choices != null && choices.isArray() && choices.size() > 0) {
+            JsonNode message = choices.get(0).get("message");
+            if (message != null) {
+                JsonNode content = message.get("content");
+                if (content != null) {
+                    return content.asText();
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 从 OpenAI 兼容 usage 中真实计费 token 数：prompt + completion + reasoning。
+     * 推理模型（如 omniroute auto）会产生 reasoning_tokens，必须计入，否则门店少算。
+     * 上游未返回 usage 时返回 null，由调用方回退到字符估算。
+     */
+    private Long extractUsageTokens(JsonNode root) {
+        JsonNode usage = root.get("usage");
+        if (usage == null || !usage.isObject()) return null;
+        long prompt = optLong(usage, "prompt_tokens");
+        long completion = optLong(usage, "completion_tokens");
+        long reasoning = optLong(usage, "reasoning_tokens");
+        long total = prompt + completion + reasoning;
+        return total > 0 ? total : null;
+    }
+
+    private static long optLong(JsonNode node, String field) {
+        JsonNode v = node.get(field);
+        return (v != null && v.isNumber()) ? v.asLong() : 0L;
     }
 
     /**
@@ -551,5 +601,17 @@ public class ModelRouterService {
         public List<String> getImageUrls() { return imageUrls; }
         public void setImageUrls(List<String> imageUrls) { this.imageUrls = imageUrls; }
         public boolean hasImages() { return imageUrls != null && !imageUrls.isEmpty(); }
+    }
+
+    /**
+     * OmniRoute 调用结果：文本 content + 真实用量 token 数（可能为 null）。
+     */
+    private static class OmniRouteResult {
+        final String content;
+        final Long usageTokens;
+        OmniRouteResult(String content, Long usageTokens) {
+            this.content = content;
+            this.usageTokens = usageTokens;
+        }
     }
 }
