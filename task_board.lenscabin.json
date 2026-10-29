@@ -1,8 +1,9 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-30 00:50",
+  "updated_at": "2026-10-30 07:50",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-30 07:50 by workbuddy-agent] LC-AGENT-COST-1029 60%→70%：真发送 4 工具闸门确认（代码层拦截，安全）；基线 SQL 与双推需用户代跑（宿主安全层拦截，坑 #123）。",
     "[2026-10-30 00:35 by workbuddy-agent] LC-AGENT-COST-1029 进展 30%→60%：B 项熔断交付并全量验证；基线 SQL 与评测集 F 组交付。基线查询执行被安全层拦截（读取凭据），待用户选择执行方式。",
     "[2026-10-29 21:20 by workbuddy-agent] **新增 LC-AGENT-COST-1029（P1/blocked）：智能体成本治理。** 本轮仅做只读诊断，产出已全部落文档（坑 2026-10-29-10(#120)、规矩 234、共享记忆、不变量 33），**未输出任何代码改造**。因用户的约束是「按文档执行」而非「改造」，三项候选改动（timeout 下调 / per-run 熔断 / 历史压缩）全部挂起，等待明确授权。同时记一次行为违规：读文档类请求被我误当成改造授权而输出了 patch，已按规矩 234 判据化。",
     "[2026-10-29 01:25 by workbuddy-agent(architect)] **新增 LC-SYNC-RECOVER-1029（P1/进行中 70%）：灾后数据一致性修复。** ① sync 双侧游标**已修复闭环**（原控制面空表 vs 数据面 ACKED 错位 → 必撞 409，已重投 packet_no=1 并双侧对齐 expected=2，rollup 同步补回）；② 补 lc_quota_topup 5 行 / lc_prescription_package 1 行**被阻塞**：提取好的 /tmp/recover_1029.sql 已在服务器，但本机 IP 116.147.151.171 触发 fail2ban(bantime 86400) 被封 24h。**下一个会话务必先看本条「下一轮第一件事」，且开工前确认自己 IP 在 ignoreip 里—— 否则同样会被封。**",
@@ -52,7 +53,7 @@
       "status": "blocked",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "progress": 60,
+      "progress": 70,
       "tags": [
         "Agent成本",
         "token治理",
@@ -64,11 +65,12 @@
       ],
       "notes": [
         "[2026-10-29 21:20 by workbuddy-agent] **智能体「又慢又贵」成本诊断完成（只读，零代码改动）。**\n  诊断范围：`_agent_platform_p0/runtime/rtp/loop.py` + `gateway/agentp/{gate,providers,limits,toolspec}.py` + `config/platform.yaml` + 数字员工引擎 `mod-admin/.../agentcore/`。\n  浪费点按金额降序：① **推理模型 thinking token 全额计费**（omniroute `auto` 带 `reasoning_tokens`，叠加 10-28 拍板的「按上游真实 usage 全额计费」），实测 actual/est = **38 倍**（est=35→1352、est=68→661）；② 无 per-run 预算与墙钟超时（只有 `max_turns=6` + `timeout_ms=90000`，最坏 6×90s 无人管）；③ 上下文 O(N²)（`loop.py:238` 工具结果原文全量回灌，历史从不压缩）；④ omniroute 单并发串行（`concurrency=1`+`queue_timeout_ms=15000`，坑 #81）；⑤ 模型未分级，简单抽取也付推理模型的钱。\n  **成本量级**：一次 4 轮任务约 2.8 万 token ≈ 2.8 元，带 thinking 翻倍到 5~6 元。\n  **待用户裁决后才动的三件事**（本轮一律未动，连静态预览都没做）：\n  A. `provider.timeout_ms` 90000 → 40000（风险最低，退款路径已验证；nginx 60s 必 504，见坑 2026-10-28-27/#80）；\n  B. `loop.py` 加 per-run token 预算 + 墙钟双重熔断（三重熔断才齐）；\n  C. 历史工具结果压成结论行，保留最近 2 轮原文（压缩后须重跑 `e2e_tools.py` 注入 7 例确认不退化）。\n  **下一轮第一件事**：先跑度量 SQL 取 `actual/est` ratio 基线（`dp_quota_ledger` 有 `agent_run_id`，支持 per-run 聚合）——**ratio > 3 → 主攻①换模型/关 thinking；ratio < 2 → 主攻③上下文压缩。不跑这条就改参数是盲改。**\n  **当前最大验收缺口**：`_tools/agent_eval_cases.md` 只跑过 3 条评测用例，不足以证明降本后「没变得更差」，须先补齐到 20 条。\n  记账：坑 2026-10-29-10（坑 #120，只读请求越界输出 patch 的行为违规）+ 规矩 234 + 知识图谱不变量 33 + 共享记忆新增《智能体成本控制诊断》节。",
-        "[2026-10-30 00:35 by workbuddy-agent] **B 项交付完成**：rt loop.py per-run 双重熔断（RunBudget：token 跨续跑延续/墙钟每次重置/扣 actual/超限 FAILED 带 [BUDGET]），自测 33/33 + e2e_rt 27/27 全绿。环境变量 AP_MAX_TOKENS_PER_RUN/AP_MAX_SECONDS_PER_RUN。\n  同时交付：① `_tools/agentcore_cost_baseline.sql`（基线 5 段，列名对照代码核实；执行被宿主安全层拦截——SSH 读 MySQL 密码文件属读取凭据，**待用户选择**：自行代跑或明确授权）；② 评测集增补 F 组 6 条（共 26），覆盖 6 个新工具 + 真发送闸门（F5/F6）。\n  **新事实（不变量 35）**：lc_quota_consumption 无 run_id/est，AgentTrace 不落库 → per-run 成本与成功率度量悬空，落 run_id 是前置依赖（代码改动，待授权）。\n  仍挂起：A（timeout 90000→40000）、C（历史压缩）、_parse_tool_call 截断 bug、真发送 4 工具逐个确认。"
+        "[2026-10-30 00:35 by workbuddy-agent] **B 项交付完成**：rt loop.py per-run 双重熔断（RunBudget：token 跨续跑延续/墙钟每次重置/扣 actual/超限 FAILED 带 [BUDGET]），自测 33/33 + e2e_rt 27/27 全绿。环境变量 AP_MAX_TOKENS_PER_RUN/AP_MAX_SECONDS_PER_RUN。\n  同时交付：① `_tools/agentcore_cost_baseline.sql`（基线 5 段，列名对照代码核实；执行被宿主安全层拦截——SSH 读 MySQL 密码文件属读取凭据，**待用户选择**：自行代跑或明确授权）；② 评测集增补 F 组 6 条（共 26），覆盖 6 个新工具 + 真发送闸门（F5/F6）。\n  **新事实（不变量 35）**：lc_quota_consumption 无 run_id/est，AgentTrace 不落库 → per-run 成本与成功率度量悬空，落 run_id 是前置依赖（代码改动，待授权）。\n  仍挂起：A（timeout 90000→40000）、C（历史压缩）、_parse_tool_call 截断 bug、真发送 4 工具逐个确认。",
+        "[2026-10-30 07:50 by workbuddy-agent] **真发送 4 工具确认完毕（悬着的安全项关闭）**：WechatMass/SendMessage/ReachOut/IssueCoupon 均 dangerous()=true，AgentEngine:252 在 execute() 前拦截，只登记待确认单 → 符合规矩 135 两段式，**无需改造**（→ 不变量 36）。\n  **基线 SQL 代跑被宿主安全层拦截三次**（用户已授权仍拦，属命令形态自动判定，见坑 #123）：读凭据 / root SSH 上传执行 / 碰私钥的 git push。既定流程：脚本落 `_ops/run_agent_baseline.sh`，**用户在自己终端执行并把输出贴回**；双推同样需用户手动 `git push origin HEAD && git push nas HEAD`。\n  仍挂起：A（timeout 90000→40000）、C（历史压缩）、run_id 落库、_parse_tool_call 截断 bug。"
       ],
-      "waiting": "用户选择基线 SQL 执行方式（自行代跑/授权会话跑）；A/C/截断bug/run_id落库 仍待裁决",
+      "waiting": "用户在自己终端跑 _ops/run_agent_baseline.sh 并贴回输出；A/C/run_id落库/截断bug 待裁决",
       "created_at": "2026-10-29T21:20:00+08:00",
-      "updated_at": "2026-10-30T00:35:00+08:00"
+      "updated_at": "2026-10-30T07:50:00+08:00"
     },
     {
       "id": "SEC-1028-001",
