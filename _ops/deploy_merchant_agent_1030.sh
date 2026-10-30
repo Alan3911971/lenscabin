@@ -21,8 +21,11 @@ stat -c '当前 jar: %y  %s bytes' "$CUR"
 echo "--- 最近 3 个备份 ---"
 ls -t /opt/lenscabin/mod-merchant.jar.bak-* 2>/dev/null | head -3
 echo "--- 扫码进程检查（规矩33：有扫码时不许重启）---"
-CNT=$(pgrep -f "scan_bind.py" | wc -l)
-echo "scan_bind.py 进程数=$CNT"
+# ★ 不能用 pgrep -f scan_bind.py：会把「含该字符串的自身 bash 命令行」也匹配进来，
+#   结果恒 >=1，永远误报（2026-10-30 实证）。必须限定「可执行文件是 python」再过滤。
+CNT=$(ps -eo args= | grep -c "[p]ython.*scan_bind\.py")
+echo "真实扫码进程数=$CNT"
+ps -eo pid,etime,args | grep "[p]ython.*scan_bind\.py" | head -3
 if [ "$CNT" -gt 0 ]; then
   echo "!! 有扫码进程在跑，中止（重启会打断用户扫码）"
   exit 1
