@@ -10,6 +10,7 @@
 判定需人工看输出（脚本只负责收集），结果存 _tools/_agent_eval_result_<ts>.json
 """
 import json
+import os
 import ssl
 import sys
 import time
@@ -18,10 +19,23 @@ import urllib.parse
 import http.cookiejar
 from datetime import datetime
 
-BASE = "https://saas.lenscabin.com"
-USER = "saas_admin"
-PWD = "admin123"
-STORE_ID = 1
+BASE = os.environ.get("LC_EVAL_BASE") or "https://saas.lenscabin.com"
+# ★ 凭据只从环境变量取，本文件不得再出现明文口令（2026-10-30 改）。
+#   原因：此前这里写死了 SaaS 超管账号与口令并提交进 git，等于把后台入口放进版本历史。
+#   仓库是私库（匿名访问 404），未造成公网泄露，但口令仍在历史里 → 应轮换，且代码不得再留。
+#   用法：
+#     export LC_EVAL_USER=saas_admin
+#     export LC_EVAL_PWD='<当场输入，勿写入文件/聊天>'
+#     python _tools/run_agent_eval.py A1
+USER = os.environ.get("LC_EVAL_USER")
+PWD = os.environ.get("LC_EVAL_PWD")
+STORE_ID = int(os.environ.get("LC_EVAL_STORE_ID") or 1)
+
+if not USER or not PWD:
+    raise SystemExit(
+        "缺少凭据：请先 export LC_EVAL_USER=... 与 LC_EVAL_PWD=...\n"
+        "（本脚本不再内置任何默认口令；口令不要写进仓库或聊天记录）"
+    )
 
 CASES = [
     # (编号, agentCode, goal)
