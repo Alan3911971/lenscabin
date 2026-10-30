@@ -1,4 +1,4 @@
-// 服务器版 miniprogram-ci 上传（1.0.97）
+// 服务器版 miniprogram-ci 上传（1.0.99）
 const ci = require('/opt/lenscabin/miniapp-ci/node_modules/miniprogram-ci');
 
 const project = new ci.Project({
@@ -11,8 +11,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.98',
-  desc: '24 页视觉重设计全量上线：①统一米白底 #f8f7f5 + 墨黑 #1a1a1a + 砖红 #b3322a，卡片改 28rpx 圆角 + 双层阴影（去灰边框）；②AI 试戴全流程重做——罗马数字步骤条、白卡参数 chip、未选性别主按钮禁用态、点「拍照试戴」自动 5 秒倒计时拍摄、分析中/脸型卡/试戴中/出图评分四态；③新增独立微信授权页 pages/wx-auth（原扫码试戴内嵌弹窗迁出，头像昵称自动带出）；④删除试戴充值页与试镜舱确认页，「我的」会员码只保留一个且默认收起；⑤修复 tryon.wxss 注释内 */ 提前闭合导致的 WXSS 编译失败。',
+  version: '1.0.99',
+  desc: '恢复试镜舱扫码授权落地页 pages/kiosk-confirm（10-23 误删导致试戴机扫码后无承接页、iPad 卡在登录页）：①重新加回该页四个文件并在 app.json 注册（24→25 页）；②逻辑照旧——解析小程序码 scene=kiosk:{sessionId}，wx.login 换 code 后调 /kiosk/session/{id}/confirm，成功后静默登录小程序并回首页，试戴机端同步进入试戴；③其余 24 页与业务逻辑零改动。',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');

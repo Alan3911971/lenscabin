@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-30 10:08",
+  "updated_at": "2026-10-30 10:10",
   "hermes_wake": true,
   "notes": [
     "[2026-10-30 10:08 by workbuddy-agent] LC-DE-WORKBENCH-1030 90%→95%：生产真实跑通任务（taskId=15，真调 query_sales 工具并出结论）。GUI 界面演示因内置浏览器工具失效未做到，需装扩展补做。",
@@ -1391,6 +1391,35 @@
       ],
       "created_at": "2026-10-29T01:25:00+08:00",
       "updated_at": "2026-10-29 20:05"
+    },
+    {
+      "id": "LC-KIOSK-CONFIRM-1030",
+      "title": "试镜舱扫码登录恢复：pages/kiosk-confirm 落地页回归（1.0.99 已上传，待 mp 提审）",
+      "status": "blocked",
+      "priority": "P0",
+      "owner": "workbuddy-agent(architect)",
+      "progress": 90,
+      "tags": [
+        "试镜舱",
+        "kiosk",
+        "扫码登录",
+        "小程序码",
+        "errcode41030",
+        "check_path",
+        "pages/kiosk-confirm",
+        "1.0.99",
+        "UPLOAD_OK",
+        "待用户提审",
+        "坑 2026-10-30-14/#135",
+        "规矩241",
+        "短信为固定测试码123456"
+      ],
+      "notes": [
+        "[2026-10-30 10:05 by workbuddy-agent(architect)] **用户反馈「iPad 上 AI 试戴微信扫码授权，扫码后没有页面」→ 根因定位 + 修复 + 上传，剩最后一步需用户人工提审。**\n\n  **根因三环**：① 后端 `KioskSessionService.java:35` `PAGE_CONFIRM=\"pages/kiosk-confirm/index\"` 未随前端改；\n  ② 10-23 09:02 `3c985b9` 删除该页目录 + `app.json` 注册（25→24）并打成 1.0.98 上传发布；\n  ③ 生成码 `check_path=false` → **页面不存在也照样出码**，静默断链 7 天（iPad 出码正常，微信扫码无页面，会话永远 WAITING）。\n\n  **实证（不靠猜）**：生产服务器用门店 miniapp 凭据调 `getwxacodeunlimit` + `check_path=true`：\n  `pages/kiosk-confirm/index` → `{\"errcode\":41030,\"errmsg\":\"invalid page\"}`；对照 `pages/scan-tryon/index` → 正常出图；\n  `POST https://lenscabin.com/api/v1/kiosk/session` 仍 `success=true`（出码侧没问题）。\n\n  **已做**：`git show 3c985b9^` 原样取回四文件（未重写）+ `app.json` 重新注册（24→25 页）；\n  `node --check` + JSON 校验通过（旧 wxss 无 `var(--token)`，与 10-23 token 化后的 app.wxss 无冲突）；\n  `server_upload.js` version→1.0.99；`pack_miniapp.py` 打包 187,962B/229 文件（含 private key，规矩 116）；\n  scp 不可用 → `ssh \"cat > /tmp/miniapp.tgz\" < 本地` → 生产 miniprogram-ci 上传 **UPLOAD_OK（84 文件，主包 380,409B）**。\n\n  **卡在哪**：`UPLOAD_OK ≠ 线上生效` —— 需用户在 mp 后台把 **1.0.99 提审发布**（或先设体验版真机扫码验证）。\n  发布前用微信扫试戴机二维码仍是 41030。\n\n  **顺带查实**：`/api/v1/auth/sms/send`（PhoneAuthController:50）是固定测试码 123456、**不真发短信**，\n  iPad「验证码登录」不能作为正式应急通道。\n\n  相关：坑 **2026-10-30-14（#135）**、规矩 **241**、知识图谱「小程序页面 → 设计稿锚点对照」节、共享记忆《试镜舱扫码登录恢复（1.0.99）》节。"
+      ],
+      "waiting": "用户在微信 mp 后台把小程序 1.0.99 提审发布（或先设体验版真机验证）",
+      "created_at": "2026-10-30",
+      "updated_at": "2026-10-30 10:10"
     }
   ]
 }

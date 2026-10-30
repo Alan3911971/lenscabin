@@ -2387,3 +2387,18 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
   ③ **把「猜错代价」前置**：多条渠道（多 key / 多端口 / 多别名）并存时，先在文档里写清映射关系，
      别让下一个人用 11 次失败去反推。
   相关：坑 **2026-10-30-13（#134）**、坑 **2026-10-30-06（#127）**、共享记忆「接入参数」节。
+
+规矩 241：删/改小程序页面 = 改外部契约，必须同步后端 page 常量并用 check_path=true 自检——2026-10-30 立（坑 2026-10-30-14/#135 实证）
+  起因：10-23 删 `pages/kiosk-confirm`（24 页重设计顺手清的），后端 `KioskSessionService:35` 的
+        `PAGE_CONFIRM="pages/kiosk-confirm/index"` 没跟着改；而生成小程序码用 `check_path=false`，
+        **页面不存在也照样出码** → 表象是「iPad 二维码正常、微信扫码没页面」，试戴机永远 WAITING，
+        静默断链 7 天，靠用户现场反馈才发现。知识图谱只写了「删后无承接页」一句，没形成阻断。
+  ① **删页面前先 grep 后端**：`grep -rn "pages/" --include=*.java`（尤其 `page=`、`PAGE_` 常量、
+     `getwxacodeunlimit` / `generate_urllink` / `createwxaqrcode` 调用处），有引用要么改后端要么别删。
+  ② **小程序码/URL link 生成前后都要自检**：用 `wxa/getwxacodeunlimit` + `check_path=true` 探测目标页，
+     不存在会返回 `errcode 41030 invalid page`；**必须带一个已知存在的页面做对照**，
+     否则无法区分「页面真没有」和「token/配置坏了」。
+  ③ **check_path=false 只许用于联调**，生产生成码一律 `true`；靠 false 蒙混过关等于把故障推迟到用户手上。
+  ④ **删页面后必须在知识图谱标成阻断项**（不只是备注一句），并写明「谁依赖它、断了什么、怎么验」。
+  相关：坑 **2026-10-30-14（#135）**、共享记忆《试镜舱扫码登录恢复（1.0.99）》节、
+        知识图谱「小程序页面 → 设计稿锚点对照」节、任务板 `LC-KIOSK-CONFIRM-1030`。
