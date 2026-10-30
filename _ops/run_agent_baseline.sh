@@ -3,8 +3,25 @@
 # 用法：在本机 ssh 调用后只看输出；口令只在服务器内部使用，不外传。
 #   ssh ... root@121.229.160.2 "bash /root/run_agent_baseline.sh"
 set -u
-PW=$(cat /root/mysql_pw_20261022.txt)
-MY="mysql --force -ulenscabin_com -p$PW lenscabin_com"
+# ★ 口令文件不写死：轮换后文件名会变（2026-10-22 那份已被清理），
+#   写死路径会静默变成空密码 → 连续 Access denied，看起来像"密码错了"。
+#   这里按候选路径探测，找不到就立刻退出，不做无意义的认证尝试。
+PW=""
+for f in /root/mysql_pw*.txt /root/.mysql_pw /root/db_pw*.txt /root/.my.cnf; do
+    [ -r "$f" ] || continue
+    if [ "$f" = "/root/.my.cnf" ]; then PW="__MYCNF__"; else PW=$(cat "$f"); fi
+    PWFILE="$f"; break
+done
+if [ -z "$PW" ]; then
+    echo "!! 找不到 MySQL 口令文件（已探测 /root/mysql_pw*.txt、/root/.mysql_pw、/root/db_pw*.txt、/root/.my.cnf）"
+    echo "!! 请先确认口令存放位置，或用宝塔面板「数据库」页的 phpMyAdmin 直接跑 _tools/agentcore_cost_baseline.sql"
+    exit 2
+fi
+if [ "$PW" = "__MYCNF__" ]; then
+    MY="mysql --force lenscabin_com"
+else
+    MY="mysql --force -ulenscabin_com -p$PW lenscabin_com"
+fi
 
 echo "===== ① SHOW COLUMNS（先核实真实列名，坑教训）====="
 $MY -e "SHOW COLUMNS FROM lc_quota_consumption;" 2>&1
