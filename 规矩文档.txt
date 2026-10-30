@@ -2402,3 +2402,23 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
   ④ **删页面后必须在知识图谱标成阻断项**（不只是备注一句），并写明「谁依赖它、断了什么、怎么验」。
   相关：坑 **2026-10-30-14（#135）**、共享记忆《试镜舱扫码登录恢复（1.0.99）》节、
         知识图谱「小程序页面 → 设计稿锚点对照」节、任务板 `LC-KIOSK-CONFIRM-1030`。
+
+242.**【生产 JVM 必须显式设 -Xmx 与 MaxMetaspaceSize，不许靠默认值】**（坑 2026-10-30-15 / #136）
+   场景：2026-10-30 实测发现 `mod-merchant` / `mod-site-api` / `lenscabin-tryon` 三个服务的
+   `MaxHeapSize` 都是 **4125097984（3.84G）**——那是 JVM 默认值（物理内存 1/4），**不是任何人配的**。
+   平时每个只提交 300MB，看着很闲；一旦某个请求突然吃内存就直冲 3.84G，本机因此在 2026-08-16 出过
+   memfull 事故、并有两起内核 OOM kill（受害者是 chrome，`anon-rss:3836644kB`）。
+   ① **凡是生产 java 进程，-Xms/-Xmx 必须显式写进 systemd `ExecStart`**，并用 `-XX:MaxMetaspaceSize` 一并封顶
+      （我们要加 12 个 Bot 与一批工具类，类加载泄漏是新增长面）。
+   ② **定值不许拍脑袋**：先 `jcmd <pid> GC.heap_info` 取实测 used/committed，按 **4~7 倍余量**给 Xmx；
+      本次据此定 site-api/merchant 各 1024m、tryon 512m（实测 187/136/60MB）。
+   ③ **改这类配置必须按「金丝雀」顺序**：最不重要的服务先改，**一台一重启一验活**，任意一台起不来先回滚那台，不连推。
+      改动前 `cp -a` 备份 unit 到带日期目录并记录 md5；本地同时留档一份。
+   ④ **验活用 `systemctl show <unit> -p MainPID --value` 取 pid**（`pgrep -f xxx.jar` 会抓到重启瞬间的子进程/已退出 pid）；
+      再 `jcmd $PID VM.flags | grep MaxHeapSize` 确认真生效；**探针路径要用真实存在的接口**，
+      对纯 API 服务 curl `/login` 只会得到假的 500（`NoResourceFoundException`，见坑 #136）。
+   ⑤ **判据写进「这笔账算清楚」的口径**：看容量不能只看 `free -m` 与 RSS，必须看
+      **`MaxHeapSize` 的理论峰值之和**。本次理论峰值 13300MB → 4352MB，前者 > 物理内存的一半才算真风险。
+   ⑥ 这台机器**与别人共享**（同机有 ibigou.jar、openclaw-gateway、RPA、docker），别人重启或涨内存会吃掉你腾出的空间；
+      加固只对自己生效，**治理要靠隔离**，不要以为加了 -Xmx 就万事大吉。
+   相关：坑 **2026-10-30-15（#136）**、共享记忆《生产服务器容量实测》节、`_ops/systemd-heap-20261030/`。
