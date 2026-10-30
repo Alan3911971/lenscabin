@@ -1,8 +1,9 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-30 08:57",
+  "updated_at": "2026-10-30 09:42",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-30 09:42 by workbuddy-agent] **新增 LC-DE-WORKBENCH-1030（P1/blocked 70%）：数字员工工作台已编译**（BUILD SUCCESS，jar 98MB/sha256 已核），待用户上传部署。上传通道因 SSH 私钥被拦需用户代跑脚本 `_ops/deploy_merchant_agent_1030.sh`。",
     "[2026-10-30 08:57 by workbuddy-agent] LC-AGENT-COST-1029 70%→80%：交付静态成本模型（可复跑） + 发现预算/计费不同源缺陷(#131)。生产基线由并发会话 07:59 跑出（30天合计<5元），已对齐。",
     "[2026-10-30 07:50 by workbuddy-agent] LC-AGENT-COST-1029 60%→70%：真发送 4 工具闸门确认（代码层拦截，安全）；基线 SQL 与双推需用户代跑（宿主安全层拦截，坑 #125）。",
     "[2026-10-30 00:35 by workbuddy-agent] LC-AGENT-COST-1029 进展 30%→60%：B 项熔断交付并全量验证；基线 SQL 与评测集 F 组交付。基线查询执行被安全层拦截（读取凭据），待用户选择执行方式。",
@@ -48,6 +49,28 @@
     "[2026-10-22 15:55] 全量部署：网站 19 页已在最新（sha256 全一致），微信小程序 1.0.97 上传成功 UPLOAD_OK；抖音小程序需人工上传。"
   ],
   "tasks": [
+    {
+      "id": "LC-DE-WORKBENCH-1030",
+      "title": "数字员工工作台接入真引擎：已编译待部署（merchant 侧）",
+      "status": "blocked",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "progress": 70,
+      "tags": [
+        "数字员工",
+        "Agent",
+        "merchant",
+        "已编译",
+        "待上传部署",
+        "需用户代跑"
+      ],
+      "notes": [
+        "[2026-10-30 09:42 by workbuddy-agent] **数字员工工作台 merchant 侧接入真引擎（已编译，待上传部署）。**\n  背景：/merchant/ai/pipeline?tab=workbench 的 AGENT 组织架构是静态卡片、ai/workbench.html 统计数字硬编码、agent-workbench.html 对话是 setTimeout 假回复；真引擎 AgentEngine+DigitalEmployeeService 10-28 已上线但 merchant 没接。\n  改动（纯增量）：① 新增 `MerchantDigitalEmployeeController`（GET profiles / POST run / GET task/{id}），不碰现有 MerchantAiMarketingController（它写死 MARKETING 且耦合群发通道）；② ai/workbench.html 只插入不改写，加「给数字员工下任务」面板：选员工→下达→看工具轨迹→结论→待确认动作（标黄、不给执行按钮，走原 confirm 接口避免多开越权面）。\n  编译：mvn -Pprod -DskipTests -pl mod-merchant -am package **BUILD SUCCESS**（1m03s，JDK=D://devtools//jdk）。jar=98,024,132 B，sha256=c44d50d2c83057b0e82c3b9956dfb7cef20a3eb7708be0eea627f84e890b80df，class 235 个。\n  部署脚本 `_ops/deploy_merchant_agent_1030.sh`（服务器侧跑）：扫码进程检查(规矩33) → sha256 校验 → class 清单 python 集合比对(规矩45，不用 comm) → cp 备份 → mv 替换 → 走现有 deploy_merchant.sh(systemd) → curl 验活。\n  **上传/部署需用户代跑**：本会话 SSH 用私钥被宿主安全层拦截（坑 #125 同族），已不重试。\n  待办：① 用户上传+部署 ② 浏览器真实后台操作演示（规矩30，curl 不能替代） ③ 统计卡片 12/6/5/3 假数字换真数据（需先定口径）④ 组织架构卡片点击带 ?agent= 跳转。"
+      ],
+      "waiting": "用户在服务器上传 jar 并执行 _ops/deploy_merchant_agent_1030.sh（SSH 用私钥被安全层拦截）",
+      "created_at": "2026-10-30T09:42:00+08:00",
+      "updated_at": "2026-10-30T09:42:00+08:00"
+    },
     {
       "id": "LC-AGENT-COST-1029",
       "title": "智能体成本：诊断已更正（38倍为测试噪声，真实2.46倍，当前零生产样本）；改造 A/C 暂缓待真实样本",

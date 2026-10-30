@@ -43,6 +43,43 @@
             <p style="font-size: 15px; color: #64748b; margin-top: 8px; line-height: 1.5;">一键发布内容到多个平台，让 AI 帮您做营销</p>
         </div>
 
+        <!-- 数字员工 · 下达任务（2026-10-30 新增：接真引擎，替换原先写死的假统计展示） -->
+        <div style="background:var(--surface); border:1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.05);">
+            <div class="d-flex align-items-center justify-content-between" style="margin-bottom: 14px;">
+                <h2 style="font-size: 20px; font-weight: 600; color: #0f172a; margin: 0;">给数字员工下任务</h2>
+                <span class="badge" id="empBadge" style="background:var(--accent-dim); color:var(--accent-text);">加载中…</span>
+            </div>
+            <div class="row g-3" style="margin-left:0; margin-right:0;">
+                <div class="col-md-3" style="padding-left:6px; padding-right:6px;">
+                    <label class="form-label small" style="font-size:13px;color:#64748b;">选择员工</label>
+                    <select id="empSelect" class="form-select form-select-sm"></select>
+                </div>
+                <div class="col-md-7" style="padding-left:6px; padding-right:6px;">
+                    <label class="form-label small" style="font-size:13px;color:#64748b;">要它做什么（说清楚一点，至少 4 个字）</label>
+                    <input type="text" id="empGoal" class="form-control form-control-sm"
+                           placeholder="例如：帮我把配镜满一年的老客叫回来 / 最近一个月哪些镜架卖得最好">
+                </div>
+                <div class="col-md-2 d-flex align-items-end" style="padding-left:6px; padding-right:6px;">
+                    <button id="empRunBtn" class="btn btn-primary btn-sm w-100">
+                        <i class="fas fa-play me-1"></i>派活
+                    </button>
+                </div>
+            </div>
+            <div id="empDesc" style="font-size:12px;color:#64748b;margin-top:8px;"></div>
+
+            <!-- 执行区 -->
+            <div id="empResult" style="display:none; margin-top:16px; border-top:1px solid var(--border); padding-top:16px;">
+                <div class="d-flex align-items-center justify-content-between" style="margin-bottom:10px;">
+                    <span id="empStatus" style="font-size:13px;font-weight:600;"></span>
+                    <span id="empMeta" style="font-size:12px;color:#64748b;"></span>
+                </div>
+                <div id="empTrace" style="display:none; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; font-size:12px; font-family:ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; max-height:240px; overflow:auto; color:var(--text-2);"></div>
+                <div id="empAnswer" style="display:none; margin-top:12px; font-size:14px; line-height:1.7; color:#0f172a; white-space:pre-wrap;"></div>
+                <div id="empPending" style="display:none; margin-top:12px;"></div>
+                <div id="empError" style="display:none; margin-top:12px; font-size:13px; color:#ef4444;"></div>
+            </div>
+        </div>
+
         <!-- 统计卡片 -->
         <div class="row g-4" style="margin-bottom: 24px; margin-left: 0; margin-right: 0;">
             <div class="col-md-3" style="padding-left: 12px; padding-right: 12px; margin-bottom: 16px;">
@@ -195,5 +232,169 @@
 
     </div>
 </div>
+<script>
+/* 数字员工：下达任务 + 轮询执行结果（2026-10-30 新增，接 MerchantDigitalEmployeeController）
+   执行模型：后端异步 submit，前端轮询 —— 一次任务 4 轮模型调用、实测 20~48s，
+   同步等待必撞 nginx 读超时，所以这里不改成 await。 */
+(function () {
+    var PROFILES = [];
+    var pollTimer = null, pollCount = 0;
+    var MAX_POLL = 120;           // 2.5s × 120 = 300s 上限，超时如实告知，不假装成功
+
+    var $ = function (id) { return document.getElementById(id); };
+
+    function statusText(s) {
+        switch (s) {
+            case 'PENDING':  return '已接单，排队中…';
+            case 'RUNNING':  return '正在执行…';
+            case 'COMPLETED':return '已完成';
+            case 'FAILED':   return '执行失败';
+            default:         return s || '未知状态';
+        }
+    }
+    function statusColor(s) {
+        if (s === 'COMPLETED') return '#22c55e';
+        if (s === 'FAILED') return '#ef4444';
+        return '#eab308';
+    }
+
+    // 1) 加载可用员工
+    fetch('/merchant/api/ai/employee/profiles', {credentials:'same-origin'})
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            if (!d.success || !d.list) { $('empBadge').textContent = '员工列表加载失败'; return; }
+            PROFILES = d.list;
+            var sel = $('empSelect');
+            sel.innerHTML = '';
+            d.list.forEach(function (p) {
+                var o = document.createElement('option');
+                o.value = p.code; o.textContent = p.label;
+                sel.appendChild(o);
+            });
+            $('empBadge').textContent = d.list.length + ' 位员工可用';
+            showDesc();
+            // 支持从组织架构页带 ?agent=XXX 直接进入
+            var q = new URLSearchParams(location.search).get('agent');
+            if (q) { sel.value = q.toUpperCase(); showDesc(); }
+        })
+        .catch(function (e) { $('empBadge').textContent = '加载失败：' + e.message; });
+
+    function showDesc() {
+        var code = $('empSelect').value;
+        var p = PROFILES.filter(function (x) { return x.code === code; })[0];
+        $('empDesc').textContent = p ? p.desc : '';
+    }
+    $('empSelect').addEventListener('change', showDesc);
+
+    // 2) 派活
+    $('empRunBtn').addEventListener('click', function () {
+        var goal = ($('empGoal').value || '').trim();
+        if (goal.length < 4) { alert('把想做的事说清楚一点（至少 4 个字）'); return; }
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+
+        var btn = this;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>提交中…';
+
+        $('empResult').style.display = 'block';
+        $('empStatus').textContent = '正在派活…';
+        $('empStatus').style.color = '#eab308';
+        $('empMeta').textContent = '';
+        $('empTrace').style.display = 'none';
+        $('empAnswer').style.display = 'none';
+        $('empPending').style.display = 'none';
+        $('empError').style.display = 'none';
+
+        fetch('/merchant/api/ai/employee/run', {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            credentials: 'same-origin',
+            body: JSON.stringify({agentCode: $('empSelect').value, goal: goal})
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-play me-1"></i>派活';
+            if (!d.success) {
+                $('empStatus').textContent = '提交失败';
+                $('empStatus').style.color = '#ef4444';
+                $('empError').style.display = 'block';
+                $('empError').textContent = d.error || '未知错误';
+                return;
+            }
+            pollCount = 0;
+            poll(d.taskId);
+            pollTimer = setInterval(function () { poll(d.taskId); }, 2500);
+        })
+        .catch(function (e) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-play me-1"></i>派活';
+            $('empStatus').textContent = '请求失败';
+            $('empStatus').style.color = '#ef4444';
+            $('empError').style.display = 'block';
+            $('empError').textContent = e.message;
+        });
+    });
+
+    function poll(taskId) {
+        pollCount++;
+        fetch('/merchant/api/ai/employee/task/' + taskId, {credentials:'same-origin'})
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d.success) { stopPoll(); $('empError').style.display='block'; $('empError').textContent = d.error; return; }
+                $('empStatus').textContent = statusText(d.status);
+                $('empStatus').style.color = statusColor(d.status);
+                var meta = '任务 #' + taskId;
+                if (d.elapsedMs) meta += ' · 耗时 ' + (d.elapsedMs/1000).toFixed(1) + 's';
+                if (d.tokens) meta += ' · ' + d.tokens + ' token';
+                $('empMeta').textContent = meta;
+
+                if (d.trace) { $('empTrace').style.display='block'; $('empTrace').textContent = d.trace; }
+
+                if (d.status === 'COMPLETED' || d.status === 'FAILED') {
+                    stopPoll();
+                    if (d.error) { $('empError').style.display='block'; $('empError').textContent = d.error; }
+                    if (d.answer) { $('empAnswer').style.display='block'; $('empAnswer').textContent = d.answer; }
+                    renderPending(d.pending, taskId);
+                    return;
+                }
+                if (pollCount >= MAX_POLL) {
+                    stopPoll();
+                    $('empStatus').textContent = '超过 5 分钟仍未完成（已停止轮询，任务仍在后台跑）';
+                    $('empStatus').style.color = '#ef4444';
+                }
+            })
+            .catch(function (e) {
+                stopPoll();
+                $('empError').style.display='block';
+                $('empError').textContent = '轮询失败：' + e.message;
+            });
+    }
+
+    function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+
+    /* 待确认动作：只如实展示，不在这里做执行按钮。
+       营销类（群发/发短信）的确认执行走 /merchant/api/ai/marketing/confirm，
+       那条链路有门店归属与 index 二次校验，重复实现反而多一个越权面。 */
+    function renderPending(pending, taskId) {
+        var box = $('empPending');
+        if (!pending || !pending.length) { box.style.display = 'none'; return; }
+        var html = '<div style="font-size:13px;font-weight:600;color:#a07d3a;margin-bottom:8px;">'
+                 + '<i class="fas fa-shield-halved me-1"></i>以下动作需要你确认才会真正执行</div>';
+        pending.forEach(function (p) {
+            html += '<div style="border:1px solid #e8d9b0;background:rgba(200,169,106,.08);border-radius:8px;padding:12px;margin-bottom:8px;">'
+                  + '<div style="font-size:12px;color:#a07d3a;margin-bottom:4px;">动作：' + esc(p.tool) + '</div>'
+                  + '<div style="font-size:13px;color:#0f172a;white-space:pre-wrap;">' + esc(p.confirmText || '') + '</div>'
+                  + '</div>';
+        });
+        html += '<div style="font-size:12px;color:#64748b;">营销类发送动作请到「营销推广」工作台点确认执行；'
+              + '其它动作（如发券）系统暂未接入执行通道，需线下处理。</div>';
+        box.innerHTML = html;
+        box.style.display = 'block';
+    }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>]/g, function (c) {
+        return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
+})();
+</script>
 </body>
 </html>
