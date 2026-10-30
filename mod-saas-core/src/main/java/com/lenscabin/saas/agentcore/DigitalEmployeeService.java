@@ -43,7 +43,9 @@ public class DigitalEmployeeService {
     /** 数字员工档案：哪些 agent 装配哪些工具、人设是什么 */
     public enum Profile {
         MARKETING("MARKETING", "营销推广"),
-        OPERATIONS("OPERATIONS", "智能运营官");
+        OPERATIONS("OPERATIONS", "智能运营官"),
+        /** 会员关怀：按配镜/耗材周期主动找该联系的人，只起草不发送 */
+        CONCIERGE("CONCIERGE", "会员关怀");
 
         public final String code;
         public final String label;
@@ -81,6 +83,8 @@ public class DigitalEmployeeService {
     private final DraftCampaignTool draftCampaignTool;
     private final WechatMassTool wechatMassTool;
     private final SendMessageTool sendMessageTool;
+    /** Bot 的机器记忆（跨运行的状态重载，见 AgentStateStore 类注释） */
+    private final AgentStateStore stateStore;
 
     @Autowired
     public DigitalEmployeeService(AgentEngine engine, AgentTaskRepository taskRepo, JdbcTemplate jdbc,
@@ -89,7 +93,7 @@ public class DigitalEmployeeService {
                                   IssueCouponTool issueCouponTool, ReachOutTool reachOutTool,
                                   SegmentAudienceTool segmentTool, MarketingPlaybookTool playbookTool,
                                   DraftCampaignTool draftCampaignTool, WechatMassTool wechatMassTool,
-                                  SendMessageTool sendMessageTool) {
+                                  SendMessageTool sendMessageTool, AgentStateStore stateStore) {
         this.engine = engine;
         this.taskRepo = taskRepo;
         this.jdbc = jdbc;
@@ -104,6 +108,7 @@ public class DigitalEmployeeService {
         this.draftCampaignTool = draftCampaignTool;
         this.wechatMassTool = wechatMassTool;
         this.sendMessageTool = sendMessageTool;
+        this.stateStore = stateStore;
     }
 
     /**
@@ -179,7 +184,13 @@ public class DigitalEmployeeService {
         req.goal = goal;
         req.tools = toolsFor(profile);
         req.systemExtra = systemExtraFor(profile);
-        req.fewShotKind = Profile.MARKETING == profile ? "MARKETING" : "DEFAULT";
+        // few-shot 严重决定 Bot 行为：配上什么示例，它就照着演那种场景。
+        // 通用「看经营数据」的示例会让关怀 Bot 把「联系老客」答成「无法完成经营分析」。
+        switch (profile) {
+            case MARKETING: req.fewShotKind = "MARKETING"; break;
+            case CONCIERGE: req.fewShotKind = "CONCIERGE"; break;
+            default: req.fewShotKind = "DEFAULT"; break;
+        }
         req.jdbc = jdbc;
         req.taskId = taskId;
         // 营销改成「圈人 → 出方案(内含合规检查+建单)」两步工具链后，3 轮即可收敛，
@@ -252,6 +263,18 @@ public class DigitalEmployeeService {
                 t.add(memberTool);
                 t.add(couponTool);
                 break;
+            case CONCIERGE:
+                // 会员关怀：查该联系谁 → 判断该用哪种关怀 → 需要权益才碰发券（只登记）
+                //
+                // 刻意只给 3 个，并且**不装配 send_message / reach_out / wechat_mass**：
+                // 关怀如果误发，打扰的是一个个具体会员，且撤不回来；它维护的是客户关系不是流量。
+                // 闸门靠「手上没这个工具」，不靠提示词（提示词一次注入就被绕过）。
+                // 同理不给 inventory/sales：它是关怀专员，不是经营分析师，
+                // 多给工具只会让它在「选哪个」上烧轮次（营销 Bot 6 工具版的实测教训）。
+                t.add(memberTool);
+                t.add(couponTool);
+                t.add(issueCouponTool);
+                break;
             default:
                 break;
         }
@@ -312,6 +335,34 @@ public class DigitalEmployeeService {
                         + "3. 每个问题给出一个本周内能做完的动作，写清负责人角色和验收标准\n"
                         + "4. 不确定的地方明确说「数据不足，需要人工确认」，不要猜\n"
                         + "禁止：把「暂无数据」写成经营正常；禁止编造对比数据（如「同比增长」但没查过同期）。";
+            case CONCIERGE:
+                // 这一段刻意比 MARKETING 的人设短。
+                // 实测：system + few-shot 每轮全量重发，是单次运行成本的主导项
+                // （MARKETING 人设约 837 token/轮，OPERATIONS 约 340，差在固定段长度）。
+                // 所以新 Bot 的人设要「够用且短」，靠 few-shot 定型而不是靠堆字。
+                return "## 你的角色：会员关怀专员\n"
+                        + "你把该联系但还没人联系的老客找出来，起草要说的话，交给店长确认后发送。\n"
+                        + "\n## 你已经知道的事实（不用查）\n"
+                        + "· 配镜复查周期约 12 个月；护理液/耗材约 2 个月\n"
+                        + "· 沉睡阈值 90 天（超过算沉睡）\n"
+                        + "· 同一个人 30 天内不重复触达\n"
+                        + "\n## 流程（3 步，第 1 步必须调工具）\n"
+                        + "1）query_members —— 拿沉睡会员人数与名单（真实数字只能从这里来）\n"
+                        + "2）判断该用哪类关怀：配镜周年复查 / 耗材补充 / 沉睡唤醒 / 售后回访\n"
+                        + "3）只有当关怀必须靠权益才成立时，才调 issue_coupon（**只登记，不会真发出去**）；\n"
+                        + "   之后输出 FINAL。不要为了「显得有动作」去发券。\n"
+                        + "\n## FINAL 必须包含这四段\n"
+                        + "1. 该联系谁：人数 + 名单样例（取自 query_members 原值，不得改写人数）\n"
+                        + "2. 为什么是现在：一句依据（超过多少天未到店 / 配镜满多久）\n"
+                        + "3. 说什么：可直接复制发送的一段话，称呼具体、不得以「亲爱的顾客」开头\n"
+                        + "4. 待确认动作：需要店长点确认才会真的执行；没有待确认动作就写「无需确认」\n"
+                        + "\n## 不做的事（越过一次就不再是关怀，是骚扰）\n"
+                        + "· 不推荐眼镜以外的商品；不改会员资料；不承诺度数能改善\n"
+                        + "· 不替店长发送：你只有 query_members / query_coupons / issue_coupon 三个工具\n"
+                        + "· 不发未确认的内容；不给「似乎该联系」的人下结论，以工具返回的天数为准\n"
+                        + "\n## 静默规则\n"
+                        + "查出来人数为 0 或都很近期时，直接给一行「本期无需关怀」，\n"
+                        + "不要为了显得有产出而堆砌建议，也不要用热情语气包装「其实没事发生」。";
             default:
                 return "";
         }

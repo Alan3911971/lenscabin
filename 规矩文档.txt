@@ -2422,3 +2422,36 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
    ⑥ 这台机器**与别人共享**（同机有 ibigou.jar、openclaw-gateway、RPA、docker），别人重启或涨内存会吃掉你腾出的空间；
       加固只对自己生效，**治理要靠隔离**，不要以为加了 -Xmx 就万事大吉。
    相关：坑 **2026-10-30-15（#136）**、共享记忆《生产服务器容量实测》节、`_ops/systemd-heap-20261030/`。
+
+243.**【加 JPA 字段 / 判 schema 行为，必须查「生产实际生效」的配置，不许看源码推断】**（坑 2026-10-31-01 / #137）
+   场景：要给 `lc_agent_task` 加 `parent_id`。源码 `application-prod.yml:15` 明明写着
+   `ddl-auto: validate` —— 按它下结论，加字段必然让服务启动失败，可能就把正确改动否掉了。
+   但生产实际生效的是 **`update`**（自动加列，安全）：merchant 的 ExecStart 显式带
+   `--spring.jpa.hibernate.ddl-auto=update`，admin/factory 的外部 yml 也一样。
+   而这两个外部 yml **根本不在源码仓库里**，在 `/opt/lenscabin/config/`。
+   ① **优先级顺序（从高到低，逐级确认）**：
+      `systemctl show <unit> -p ExecStart --value` 里的 `--spring.*` 命令行参数
+      → `--spring.config.additional-location` 指向的**外部 yml**（先看懂它指向哪）
+      → classpath 里的 `application*.yml`（优先级最低，最容易骗人）
+   ② 不确定就去生产 `SHOW CREATE TABLE <表名>` 反查实际建过什么、有没有那个索引。
+   ③ 即便确认了是 update，**仍建议手工预置 DDL**：多个服务同时启动会并发执行在线 ALTER，
+      在大表上会互相锁等待。预置把竞态消掉（参见 `_ops/sql/20261031_agent_foundation.sql`）。
+   ④ 顺带养成习惯：每半年排一次「各 profile 实际 DDL 策略」核查 —— 本次发现
+      `mod-admin/src/main/resources/application.yml` 是 `create-drop`，默认 profile 一旦指向生产库就是灾难。
+   相关：坑 **#137**、规矩 239（钱必须四方对齐，同属「判据要靠数据不靠推断」）。
+
+244.**【数字员工/Agent 的任何改动，验收必须落到「单次运行归因」，不许拿均值或估算当结论】**（坑 2026-10-31-02 / #138）
+   场景：要解释「这个 Bot 单次运行到底花了多少钱」。`lc_quota_consumption` **有 `ref_id` 列**，
+   任何人看到 schema 都会以为归因早就通了 —— 但 `ModelRouterService` 从来没给它赋过值，
+   `SELECT COUNT(*) FROM lc_quota_consumption WHERE ref_id IS NOT NULL` 一直是 0。
+   ① **不许用「表里有没有这列」当证据**，必须用「这列有没有被写过」当证据：
+      先验 `SELECT COUNT(*) ... WHERE ref_id IS NOT NULL`，是 0 就等于这列不存在。
+      此规则同样适用于所有「冗余/预留字段」—— 看着有 ≠ 记了。
+   ② 涉及 Agent/模型调用的成本结论，必须有 **per-run 归因**（`ref_id = lc_agent_task.id`），
+      只看 `store_id + agent_type` 的均值，会把 MARKETING 和 OPERATIONS 混在同一个数里，
+      据此做的「改 prompt 省了多少」全是假的。
+   ③ `AgentBudget` 自身仍是「回复字符÷4」估算，与真实 usage 不同源（坑 #131，实测偏差 13.6×~80×）。
+      **改动的成效要用 `lc_quota_consumption.model_tokens` 校准，不能用 `AgentBudget.usedTokens()`。**
+   ④ 发现「缺某某字段」时，先确认是「真的缺字段」还是「有字段没传值」——
+      后者只需改一行赋值，前者才需要改 schema。**两类问题成本差一个数量级。**
+   相关：坑 **#138**、坑 **#131**、规矩 243。

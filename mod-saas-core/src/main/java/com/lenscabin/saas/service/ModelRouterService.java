@@ -196,6 +196,28 @@ public class ModelRouterService {
     @Transactional
     public String chatCompletion(Long storeId, String agentType, String systemPrompt,
                                   String userInput, List<ChatMessage> history, int maxTokens) {
+        return chatCompletion(storeId, agentType, systemPrompt, userInput, history, maxTokens, null);
+    }
+
+    /**
+     * 对话补全（带配额扣费 + 业务归因）
+     *
+     * ── 为什么必须有 refId 这个重载（2026-10-31 补）──────────────────
+     * lc_quota_consumption 一直有 ref_id 列，但这里从来没往里写值，
+     * 于是「这次数字员工任务到底花了多少 token」在流水里是查不出来的：
+     * 一次 run 会产生 1~4 条 MODEL 流水，只能按 store_id + agent_type 聚合，
+     * 而 MARKETING 和 OPERATIONS 的流水会长得一模一样，无法区分是哪次任务。
+     * 后果是「改 Bot 之后有没有变好」永远证明不了 —— 没有 per-run 归因就没有基线。
+     *
+     * 这里只是把调用方已知的 taskId 透传进来写进 ref_id，**不新增任何列**
+     * （生产库 ddl-auto=update 会反向改表，能不动 schema 就不动）。
+     *
+     * @param refId  业务关联ID（数字员工任务传 lc_agent_task.id）；无则传 null
+     */
+    @Transactional
+    public String chatCompletion(Long storeId, String agentType, String systemPrompt,
+                                  String userInput, List<ChatMessage> history, int maxTokens,
+                                  Long refId) {
         // 1. 预扣配额（原子 UPDATE，禁止「读-改-写」）
         ensureStoreQuotaRow(storeId);
         if (quotaRepo.deductBalanceAtomic(storeId, (long) maxTokens) == 0) {
@@ -259,6 +281,7 @@ public class ModelRouterService {
             consumption.setModelTokens(actualTokens);
             consumption.setRemark("AI模型调用 - " + agentType);
             consumption.setSource("AGENT");
+            consumption.setRefId(refId);
             consumption.setCreatedAt(LocalDateTime.now());
             consumptionRepo.save(consumption);
         }

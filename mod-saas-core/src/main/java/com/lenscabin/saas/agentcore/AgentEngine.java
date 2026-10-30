@@ -155,7 +155,7 @@ public class AgentEngine {
                             + "这一轮只允许输出「FINAL: 结论」，再调工具视为失败。\n" + userMsg;
                 }
 
-                String reply = callModel(req.storeId, req.agentType, system, userMsg, history);
+                String reply = callModel(req.storeId, req.agentType, system, userMsg, history, req.taskId);
                 // 模型常把整段话包在 ``` 里，先剥掉再解析，否则正则全部落空
                 String parsed = stripCodeFence(reply);
 
@@ -175,6 +175,19 @@ public class AgentEngine {
                 // ── 解析：优先 FINAL ──
                 Matcher fm = FINAL_PATTERN.matcher(parsed);
                 if (fm.find()) {
+                    // ── 护栏：不许空手交卷（2026-10-31 加）──────────────────────────
+                    // 实测 MARKETING taskId=14 全程只有 1 次模型调用、零工具调用就 FINAL，
+                    // 结论里没有一个本店数字 —— 这是 Agent 幻觉最大的来源：答得像模像样，
+                    // 但没有一件事是真的。装配了工具却一次都不用，等同于没装。
+                    // 只在「第 1 轮 + 有工具可用 + 一次都还没调」时驳回；
+                    // 驳回后进入第 2 轮本条件即失效，因此最多驳回一次，不会形成循环。
+                    if (turn == 1 && !toolMap.isEmpty() && callCounter.isEmpty()) {
+                        step.observation = "[驳回收尾] 第一轮未调用任何工具，结论无数据支撑";
+                        userMsg = "你还没有调用任何工具，此时给出的结论没有任何本店数据支撑，属于编造。\n"
+                                + "必须先输出 ACTION 调用至少一个工具拿到真实数据，之后才允许输出 FINAL。\n"
+                                + "可用工具：" + String.join("、", toolMap.keySet());
+                        continue;
+                    }
                     result.answer = fm.group(1).trim();
                     result.trace.finalAnswer = result.answer;
                     result.trace.stopReason = "FINAL";
@@ -323,9 +336,10 @@ public class AgentEngine {
      * 绝不把任务永远挂在 PROCESSING。
      */
     private String callModel(Long storeId, String agentType, String system, String userMsg,
-                             List<ModelRouterService.ChatMessage> history) {
+                             List<ModelRouterService.ChatMessage> history, Long refId) {
         java.util.concurrent.Future<String> future = modelCallPool.submit(
-                () -> router.chatCompletion(storeId, agentType, system, userMsg, history, PER_TURN_MAX_TOKENS));
+                () -> router.chatCompletion(storeId, agentType, system, userMsg, history,
+                        PER_TURN_MAX_TOKENS, refId));
         try {
             return future.get(PER_TURN_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (java.util.concurrent.TimeoutException e) {
@@ -455,6 +469,10 @@ public class AgentEngine {
             seedMarketingFewShot(history);
             return;
         }
+        if ("CONCIERGE".equalsIgnoreCase(kind)) {
+            seedConciergeFewShot(history);
+            return;
+        }
         String firstTool = tools.isEmpty() ? "query_sales" : tools.get(0).name();
         history.add(ModelRouterService.ChatMessage.user("目标：看看本店最近经营得怎么样"));
         history.add(ModelRouterService.ChatMessage.assistant(
@@ -508,6 +526,33 @@ public class AgentEngine {
                         + "4. 什么时候发、走哪条通道、能触达几人\n"
                         + "5. 预期与验收：预计到店或回复多少人，一周后看什么指标\n"
                         + "6. 待确认动作：已生成的发送单，点了确认才会真发"));
+    }
+
+    /**
+     * 会员关怀专用示例：查沉睡名单 → FINAL 四段。
+     *
+     * 同一个教训：示例的第一步必须是 ACTION 调用工具。
+     * 引擎已加「第一轮不许空手交卷」的护栏，若示例里第一步就是 FINAL，
+     * 模型会照着示例演、被驳回、白烧一轮。
+     *
+     * 红线（与 MARKETING 同源，都是实测踩出来的）：
+     * 1. 示例里不许出现任何具体人数/天数/券面额 —— 模型会把占位数字当成真实数据照抄。
+     * 2. 示例必须一两步收敛。写长了模型会执着地走完，然后在中途把轮数烧光，
+     *    最后一步的待确认动作出不来 —— 闭环断在最值钱的一步。
+     */
+    private void seedConciergeFewShot(List<ModelRouterService.ChatMessage> history) {
+        history.add(ModelRouterService.ChatMessage.user("目标：看看有没有该联系的老客"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"query_members\",\"args\":{\"days\":30,\"sleepDays\":90,\"sample\":10}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「query_members」返回：\n（真实的沉睡会员人数与样例名单，全部以这里返回的数字为准）\n\n"
+                        + "继续：还需要别的工具就输出 ACTION，信息够了就输出 FINAL。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "FINAL: 会员关怀清单\n"
+                        + "1. 该联系谁：工具返回的真实人数 + 样例名单\n"
+                        + "2. 为什么是现在：未到店天数或配镜满多久，一句话依据\n"
+                        + "3. 说什么：可直接复制的一段话，称呼具体\n"
+                        + "4. 待确认动作：本次无需发券时写「无需确认」"));
     }
 
     /** 把中断前查到的事实拼出来，避免整轮白跑 */

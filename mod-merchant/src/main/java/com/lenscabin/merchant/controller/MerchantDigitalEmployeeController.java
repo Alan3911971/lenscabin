@@ -100,6 +100,8 @@ public class MerchantDigitalEmployeeController {
                 return "圈人 → 出方案 → 生成待确认发送单（涉及真发送的动作只登记、不自动执行）";
             case OPERATIONS:
                 return "看经营 → 找问题 → 给建议（只读查询销售/库存/会员/优惠券，不写数据）";
+            case CONCIERGE:
+                return "找该联系的老客 → 起草关怀话术 → 需要权益才生成待确认发券单（不代你发送）";
             default:
                 return "";
         }

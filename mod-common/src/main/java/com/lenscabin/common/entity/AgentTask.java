@@ -22,6 +22,17 @@ public class AgentTask {
     @Column(nullable = false, length = 50)
     private String agentType;       // MAVIS/PRODUCT/CONTENT/VIDEO/FRONTEND/MARKETING/DATA/AFTERSALE/DISTRIBUTION
 
+    /**
+     * 父任务ID（总管家委派用）。
+     *
+     * 没有它的时候，一次「店长一句话 → 总管家 → 3 个专业 Bot」会在库里留下 4 条**互不关联**的任务行：
+     * 既答不了「这次嘱托总共花了多少」，也答不了「是哪个 Bot 拖了后腿」。
+     * null = 本次是顶层任务（人直接下达的）。
+     * 约定深度不超过 2：父任务自己带 parent_id 时，子任务不得再委派。
+     */
+    @Column(name = "parent_id")
+    private Long parentId;
+
     @Column(length = 200)
     private String title;
 
