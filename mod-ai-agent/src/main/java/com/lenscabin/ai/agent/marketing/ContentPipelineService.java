@@ -449,6 +449,49 @@ public class ContentPipelineService {
     }
 
     /**
+     * 补跑第 3 步并原地写回（自动修复用）。
+     *
+     * <p><b>与 {@link #regenerate} 的唯一关键区别：不清后续步骤。</b>
+     * regenerate 会 {@code clearStepsFrom(target)}，把第 4/5 步连同 video 一起抹掉 ——
+     * 那是「人工点了重新生成」该有的行为（人知道自己要重来），
+     * 但机器后台偷偷补全 tissue 时这么干，会把已经过了人工审核的产物丢掉，
+     * 等于是自动化在替人撤销签字。所以这里只覆盖第 3 步自己。
+     *
+     * <p>生成后 {@code step3_status} 置为 REVIEW 而非 AUTO_APPROVED：机器补的东西必须让人再看一眼，
+     * 既省了人「从零重跑」的力气，又不把「机器写的直接发出去」这条口子打开。
+     * 流水线的 {@code status} / {@code currentStep} 一律不动 —— 改游标会让后续步骤与已审核状态对不上。
+     *
+     * @return 已写回的流水线实体（step3Output 为清洗后的新正文）
+     */
+    public ContentPipeline healStep3(String taskId) {
+        ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
+                .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
+
+        if ("RUNNING".equals(pipeline.getStatus())) {
+            throw new RuntimeException("任务正在执行中，请稍候");
+        }
+        // 第 3 步的输入依赖第 2 步的标题产物；没有它重跑出来的正文无从谈起
+        String prev = cleanOutput(pipeline.getStep2Output());
+        if (prev.isEmpty()) {
+            throw new RuntimeException("第2步（标题）产物为空，无法补全正文");
+        }
+
+        String input = buildStepInput(pipeline, 3);
+        pipeline.setStep3Input(input);
+
+        String agentType = STEPS[2][2];
+        String output = callAgent(agentType, input, pipeline.getStoreId(), pipeline.getUserId(),
+                pipeline.getTaskId() + "_heal3");
+
+        setStepOutput(pipeline, 3, output);
+        setStepStatus(pipeline, 3, "REVIEW", null);
+        pipeline.setUpdatedAt(java.time.LocalDateTime.now());
+        log.info("流水线任务[{}]第3步补全完成：有效字符 {}", taskId,
+                PipelineCompleteness.effectiveChars(pipeline.getStep3Output()));
+        return pipelineRepository.save(pipeline);
+    }
+
+    /**
      * 人工直接改写某一步的输出（改个错别字不用再跑一次 AI）。
      * 改后该步状态置为 EDITED，后续步骤不受影响。
      */

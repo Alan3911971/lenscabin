@@ -2820,3 +2820,56 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     批量放行 12 条全部是 content+video，**发货 0 条**（坑 #147 防回归有效）；
     待修清单 8 条，作废 2 条后变 6 条并正确计数；台账自测后清空（0 行）。
   单测 47/47 通过（新增 VideoProbeTest 8 条 + ReleaseGateServiceTest 防回归 2 条）。
+
+
+================================================================================
+【规矩 261】「未到达」与「不合格」必须在判定里分开（2026-10-31）
+  任何「产物是否可用 / 是否达标」的判定，返回值里必须有 NOT_REACHED 这一档：
+    ① 判据：状态列处于初始态 **且** 流程游标还没到这一步 ⇒ 未到达，不计入任何统计；
+    ② 只要这一步被处理过（哪怕 FAILED），就不再是未到达，而是残缺；
+    ③ 禁止用「内容为空」单一条件判缺失 —— 这是坑 #153 的原写法。
+  背景：放行台曾把 current_step=1 的任务报成「正文为空请去重跑第 3 步」，内容线待修项全是假警报。
+  同源：坑 #152（能力缺失当扣分）、规矩 256。责任实现：`PipelineCompleteness.judge()`。
+
+【规矩 262】自动修复路径禁止复用「带清理语义」的人工接口（2026-10-31）
+  机器自动补全/重写数据时：
+    ① 先看候选接口有没有 clear / cascade / delete / reset 语义，有就自己写一条最小副作用路径；
+    ② 只写该写的那几列，不动 status / currentStep 等状态机游标；
+    ③ 自动产出的东西状态要比人工产出低一级（如 step3 置 REVIEW 而非 AUTO_APPROVED）；
+    ④ 硬界线：每任务次数上限（本项目 2 次）· 冷却（10 分钟）· 单并发 · 单请求额度。
+  背景：差一步就用 regenerate 去自动补正文，而它会 clearStepsFrom 把第 4/5 步连锅端。坑 #154。
+
+【规矩 263】自动化必须在界面上留下回报，不吭声比不自动化更糟（2026-10-31）
+  机器替人做了事（补数据 / 重跑 / 自动摘队），页面上必须同时给出：
+    ① 正在做什么（本次 heal 的流水线号）；② 做过几次（`AUTO_HEAL#n` 记录落在 last_error）；
+    ③ 为什么没做（冷却中 / 已达上限 / 正在修复中 / 已可用无需补）。
+  理由：人看不出这条到底是在修、修不了、还是系统忘了它 —— 沉默的自动化会训练人闭眼点。
+  同时：unicode 异常原文（Incorrect result size…）禁止直接回给页面，详细原因只进日志。
+
+================================================================================
+【本批变更记录 2026-10-31 22:01】（step3 产物自动补全 + 判定口径修正，第四批发版）
+  jar `e64e02bc931548eb1092798832e0330c783af8ceae0132e410e72867829e7fbc`
+  回滚点 `mod-merchant.jar.bak-20261031-220118`。NRestarts=0，重启后新增 ERROR 0 条。
+  内容：
+    ① 新增 `PipelineCompleteness`（mod-ai-agent）：五态判定器（NOT_REACHED/EMPTY/STUB/SHORT/OK），
+       纯函数可单测；阈值 OK≥80 / STUB<20 依据生产 8 条样本实测分布
+    ② 新增 `ContentPipelineService.healStep3()`：只重跑并覆盖第 3 步，**不清第 4/5 步**，
+       产出状态置 REVIEW（不自动放行），不动 status/currentStep
+    ③ 新增 `PipelineAutoHealService`（mod-merchant）：Plan 纯函数决策 + 单线程异步执行；
+       熔断=每任务 2 次 / 冷却 10 分钟 / 单请求 1 条 / 单并发；计数持久化在 `last_error`
+       的 `[AH#n yyyy-MM-dd HH:mm]` 前缀（prod 是 ddl-auto=validate，禁止新建表）
+    ④ 放行台 `collectContent` 改用 judge；新增 `POST /merchant/api/ai/release/heal`
+       （带门店校验 + 已可用则拒绝）；页面待修清单加「立即修复」按钮与「正在补全」提示条
+  生产实测（三次发版迭代）：
+    · 第 1 版：contentNotReached=2（假警报不再计入）、contentMissing=1、自动触发 #12
+    · 补全结果：id=12 的 step3 7 字符 → 861 字符（有效 681），step3_status=REVIEW，
+      step4=250 / step5=442 未被清空，status 仍 VIDEO_GENERATING
+    · 补完后 total 20 → **21**（带着新正文回到放行队列），human 9，自动化率 57.1%
+    · `/heal` 重复触发 → 「正文已达可用标准，无需补全」（不烧钱）；不存在的 id → 友好提示
+  单测：PipelineCompletenessTest 10/10、PipelineAutoHealServiceTest 9/9、
+    放行闸回归 Release*Test+VideoProbe+Mp4Duration 47/47。
+
+【已知问题（不属本批）】
+  `AyAgentServiceTest.call_withUnknownAgent_shouldReturnDefaultMessage`（mod-saas-core）
+  全量 `mvn test` 时红灯。**已验证与本次改动无关**（stash 掉本次 3 个改动文件后同样失败），
+  属既有技术债，未在本批修复，登记待办。

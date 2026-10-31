@@ -265,6 +265,7 @@ function load() {
             document.getElementById('humanBody').innerHTML = renderTable(j.humanQueue, false, true);
             document.getElementById('allBody').innerHTML = renderTable(j.rows, true, false);
             renderBroken(j.broken || []);
+            renderHealing(j.healing || []);
             loadDecisions();
             document.getElementById('footNote').innerHTML =
                 '判定口径：硬拦截（医疗功效宣称 / 绕过审核指令 / 视频时长缺失 / 库存不足）100 分直接退回产线；' +
@@ -301,13 +302,18 @@ function renderBroken(rows) {
         body.innerHTML = '<div class="empty">没有待修条目</div>';
         return;
     }
+    var maxN = (DATA && DATA.healMaxAttempts) || 2;
     var h = '<div class="note" style="padding:12px 18px;border-bottom:1px solid var(--border);">' +
-        '这些条目<b>没有可评分的内容</b>（正文为空 / 订单无明细），所以既不占用你的放行队列，' +
-        '也不会被机器判成不合格。点「作废」= 驳回并写理由，它就不再出现；' +
+        '这些条目<b>没有可评分的内容</b>（正文残缺 / 订单无明细），所以既不占用你的放行队列，' +
+        '也不会被机器判成不合格。<br>' +
+        '正文残缺的系统会<b>自动补全</b>（重跑第 3 步，补在原位置，不清理第 4/5 步的产物），' +
+        '每条最多 ' + maxN + ' 次；你也可以点「立即修复」当场触发一次 —— 那会<b>真实调用一次大模型</b>。' +
+        '补完状态是「待复核」，仍要你放行才发出去。<br>' +
+        '点「作废」= 驳回并写理由，它就不再出现；' +
         '修好之后（比如补齐订单明细、流水线重跑第 3 步）会自动重回队列。</div>' +
         '<table class="tbl"><thead><tr>' +
         '<th style="width:56px;">产线</th><th>条目</th><th>问题</th>' +
-        '<th style="width:30%;">怎么办</th><th style="width:70px;">处置</th>' +
+        '<th style="width:26%;">怎么办</th><th style="width:132px;">处置</th>' +
         '</tr></thead><tbody>';
     rows.forEach(function (b) {
         h += '<tr>' +
@@ -316,10 +322,51 @@ function renderBroken(rows) {
             '<div class="note" style="margin-top:2px;">' + esc(b.source || b.id) + '</div></td>' +
             '<td style="color:#b45309;">' + esc(b.snippet || '') + '</td>' +
             '<td class="note" style="font-size:12px;">' + esc(b.todo || '') + '</td>' +
-            '<td><button class="btn-no" onclick="voidBroken(\'' + esc(b.id) + '\')">作废</button></td>' +
-            '</tr>';
+            '<td>' + (b.kind === 'content'
+                ? '<button class="btn-ok" onclick="healNow(\'' + esc(b.id) + '\')">立即修复</button> '
+                : '') +
+            '<button class="btn-no" onclick="voidBroken(\'' + esc(b.id) + '\')">作废</button>' +
+            '</td></tr>';
     });
     body.innerHTML = h + '</tbody></table>';
+}
+
+// ───────── 正在后台自动补全的产物 ─────────
+// 必须显示出来：自动化不吭声比不自动化更糟 —— 人不知道这条到底是在修、修不了、还是系统忘了它。
+function renderHealing(list) {
+    var old = document.getElementById('healingTip');
+    if (old) old.parentNode.removeChild(old);
+    if (!list || !list.length) return;
+    var el = document.getElementById('declLine');
+    if (!el) return;
+    var maxN = (DATA && DATA.healMaxAttempts) || 2;
+    var tip = document.createElement('div');
+    tip.id = 'healingTip';
+    tip.className = 'note';
+    tip.style.cssText = 'margin-top:6px;color:#1d4ed8;';
+    tip.innerHTML = '<i class="fa-solid fa-robot"></i> 正在后台自动补全正文：' + esc(list.join('、')) +
+        '（跑完要刷新本页才看得到；同一条累计最多补 ' + maxN + ' 次，够数了仍不达标就转人工）';
+    el.parentNode.insertBefore(tip, el.nextSibling);
+}
+
+// 人工触发一次补全。confirm 里把「会花钱」和「不清理后续步骤」讲清楚：
+// 这是本页面唯一一个会真实调用大模型并改写数据的按钮，必须让用户自己点。
+function healNow(id) {
+    var pid = String(id).split(':')[1];
+    var tip = '要给这条补一次正文吗？\n\n' +
+              '· 等价于让流水线重跑第 3 步，会真实调用一次大模型（花 token）\n' +
+              '· 只覆盖第 3 步自己，不动第 4/5 步已经产出的内容\n' +
+              '· 补完状态是「待复核」，还得你放行才发出去\n' +
+              '· 同一条累计最多自动补 ' + ((DATA && DATA.healMaxAttempts) || 2) + ' 次\n\n继续？';
+    if (!confirm(tip)) return;
+    fetch('/merchant/api/ai/release/heal?pipelineId=' + encodeURIComponent(pid),
+          {method: 'POST', credentials: 'same-origin'})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (j && j.success) { toast(j.message || '已触发'); load(); }
+            else { toast('未触发：' + ((j && j.message) || '未知结果'), true); }
+        })
+        .catch(function (e) { toast('请求失败：' + e, true); });
 }
 
 function voidBroken(id) {

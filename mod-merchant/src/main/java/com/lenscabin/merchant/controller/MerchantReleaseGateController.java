@@ -1,8 +1,10 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.ai.agent.marketing.PipelineCompleteness;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.AgentTaskRunService;
 import com.lenscabin.merchant.service.AgentTaskScheduler;
+import com.lenscabin.merchant.service.PipelineAutoHealService;
 import com.lenscabin.saas.agentcore.Mp4DurationReader;
 import com.lenscabin.saas.agentcore.ReleaseDecisionStore;
 import com.lenscabin.saas.agentcore.ReleaseGateService;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
 import java.util.*;
 
 /**
@@ -54,16 +57,32 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
      */
     private static final int MAX_PROBE_PER_REQUEST = 8;
 
+    /**
+     * 一次放行台请求最多给几条残缺产物触发自动补全。
+     *
+     * <p>每补一条要实打实跑一次 LLM（可能 30~90 秒，还要花钱）。设 1 是刻意的：
+     * 放行台是给人看的页面，扫一次就后台烧掉十条既拖慢接口也说不清钱花到哪，
+     * 剩下的留给下一次请求。它只决定「修多快」，不决定「能不能修完」。
+     */
+    private static final int MAX_HEAL_PER_REQUEST = 1;
+
     private final ReleaseGateService gate = new ReleaseGateService();
     private final VideoProbe videoProbe = new VideoProbe();
+
+    /** 产物自动补全。AI 模块没装配时静默降级为「不自动补」，放行台其余功能不受影响 */
+    private final PipelineAutoHealService heal;
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(MerchantReleaseGateController.class);
 
     /** 签字台账。表由独立 DDL 变更创建，本类不建表 */
     private final ReleaseDecisionStore decisions;
 
     public MerchantReleaseGateController(JdbcTemplate jdbc, AgentTaskRunService runner,
-                                        ObjectProvider<AgentTaskScheduler> schedulerProvider) {
+                                        ObjectProvider<AgentTaskScheduler> schedulerProvider,
+                                        ObjectProvider<PipelineAutoHealService> healProvider) {
         super(jdbc, runner, schedulerProvider);
         this.decisions = new ReleaseDecisionStore(jdbc);
+        this.heal = healProvider.getIfAvailable();
     }
 
     /**
@@ -118,11 +137,13 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         rejected.put("video", 0);
 
         List<Map<String, Object>> broken = new ArrayList<>();
+        // 本次请求触发了自动补全的流水线（异步跑，页面提示「正在补」）
+        List<String> healing = new ArrayList<>();
 
         // ── 产线 1：内容 ────────────────────────────────────────────────
         try {
             int n = collectContent(storeId, cap, items, display, warn, relContent, released,
-                    rejContent, rejected, scope, broken);
+                    rejContent, rejected, scope, broken, healing);
             scope.put("content", n);
         } catch (Exception e) {
             scope.put("content", 0);
@@ -221,6 +242,10 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         // 数据待修 / 产物缺失：不评分、不占队列，但要列出来给人处置（驳回了就永久摘队）
         r.put("broken", broken);
         r.put("brokenCount", broken.size());
+        // 正在后台自动补全的成果：让人知道页面上的残缺项已经在修，不需要自己跑去点重跑
+        r.put("healing", healing);
+        // 每条自动补全的次数上限（与 PipelineAutoHealService 同源，页面不要写死数字）
+        r.put("healMaxAttempts", PipelineAutoHealService.MAX_ATTEMPTS);
         // 台账可用才允许签字；不可用时页面退回只读，并说明原因
         boolean canDecide = decisions.available();
         r.put("canDecide", canDecide);
@@ -456,14 +481,18 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                                Map<String, Map<String, Object>> display, StringBuilder warn,
                                Set<String> released, Map<String, Integer> relCount,
                                Map<String, java.sql.Timestamp> rejected, Map<String, Integer> rejCount,
-                               Map<String, Object> scope, List<Map<String, Object>> broken) {
+                               Map<String, Object> scope, List<Map<String, Object>> broken,
+                               List<String> healing) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, title, step2_output, step3_output, publish_status, status, updated_at"
+                "SELECT id, task_id, title, step2_output, step3_output, publish_status, status,"
+                        + " current_step, step3_status, last_error, updated_at"
                         + " FROM lc_ai_content_pipeline"
                         + " WHERE deleted = 0 AND store_id = ? ORDER BY id DESC LIMIT ?",
                 storeId, cap);
         int n = 0;
         int noBody = 0;
+        int notReached = 0;
+        int healBudget = MAX_HEAL_PER_REQUEST;
         for (Map<String, Object> row : rows) {
             String ps = str(row.get("publish_status"));
             if ("PUBLISHED".equalsIgnoreCase(ps)) continue;   // 已出去的不用再放行
@@ -476,17 +505,42 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                 rejCount.merge("content", 1, Integer::sum);
                 continue;
             }
-            String body = str(row.get("step3_output")).trim();
-            if (body.isEmpty()) {
-                noBody++;                                     // 产物缺失，不评不占队列
-                // 但必须让人**看得见**并能处置：只计数不列出 ⇒ 单子永久悬在空中，
+            PipelineCompleteness.Verdict verdict = PipelineCompleteness.judge(
+                    row.get("current_step") == null ? null : ((Number) row.get("current_step")).intValue(),
+                    str(row.get("step3_status")), str(row.get("step3_output")));
+
+            // 还没跑到第 3 步：既不计入ics，也不算残缺。
+            // 此前这里用 step3_output.isEmpty() 判产物缺失，把 current_step=1 的任务也报成
+            // 「正文为空，请去重跑第 3 步」—— 让人去重跑一个根本没轮到的步骤（口径错误）。
+            if (verdict == PipelineCompleteness.Verdict.NOT_REACHED) {
+                notReached++;
+                continue;
+            }
+            if (!PipelineCompleteness.usable(verdict)) {
+                noBody++;                                     // 产物残缺，不评不占队列
+                long pid = ((Number) row.get("id")).longValue();
+                String taskId = str(row.get("task_id"));
+                PipelineAutoHealService.Plan healPlan = planHeal(pid, taskId,
+                        str(row.get("last_error")), healBudget > 0);
+                String state;
+                if (healPlan != null && healPlan.go) {
+                    healBudget--;
+                    healing.add("内容流水线 #" + pid);
+                    state = "已触发第 " + healPlan.attemptNo + " 次自动补全（后台执行，完成后需人工复核）";
+                } else if (healPlan != null) {
+                    state = healPlan.reason;
+                } else {
+                    state = "自动补全未启用（流水线服务未装配）";
+                }
+                // 必须让人**看得见**并能处置：只计数不列出 ⇒ 单子永久悬在空中，
                 // 人既不知道它存在，也没地方点「这条作废」。
                 broken.add(brokenRow(id, "content",
                         clip(str(row.get("title")), 40),
-                        "流水线 #" + row.get("id") + " 的正文（step3）为空",
-                        "内容流水线 #" + row.get("id"), "没有可发布的正文，需回流水线重跑第 3 步"));
+                        PipelineCompleteness.describe(verdict) + "（" + state + "）",
+                        "内容流水线 #" + pid, "补正文/重跑第 3 步后再来放行"));
                 continue;
             }
+            String body = str(row.get("step3_output")).trim();
             String pubTitle = firstTitle(str(row.get("step2_output")));
             String need = str(row.get("title"));              // 运营写的需求描述，只作展示
 
@@ -507,10 +561,16 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             display.put(id, d);
             n++;
         }
+        if (notReached > 0) {
+            scope.put("contentNotReached", notReached);
+        }
         if (noBody > 0) {
             scope.put("contentMissing", noBody);
-            appendWarn(warn, "有 " + noBody + " 条流水线正文（step3）为空，属产物缺失："
-                    + "没有内容可放行，已移出队列。请到内容流水线重跑第 3 步。");
+            appendWarn(warn, "有 " + noBody + " 条流水线正文残缺（空 / 残渣 / 过短），属产物缺失："
+                    + "没有可用内容可放行，已移出队列，系统正在后台自动补全。");
+        }
+        if (notReached > 0) {
+            appendWarn(warn, "另有 " + notReached + " 条尚未执行到第 3 步，属正常进行中，不计入缺失。");
         }
         return n;
     }
@@ -843,6 +903,59 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         Map<String, Object> d = display.get(v.id);
         if (d != null) m.putAll(d);
         return m;
+    }
+
+    /**
+     * 残缺产物要不要自动补，以及「为什么没补」的人话回报。
+     *
+     * <p>回报必须出现在待修清单里：**自动化不吭声比不自动化更糟** ——
+     * 人看不出这条到底是在修、修不了、还是系统忘了它。
+     */
+    private PipelineAutoHealService.Plan planHeal(long pid, String taskId, String lastError, boolean allowed) {
+        if (heal == null) return null;
+        if (taskId.isEmpty()) return PipelineAutoHealService.Plan.no(0, "缺少任务号，无法自动补全");
+        PipelineAutoHealService.Plan plan = PipelineAutoHealService.plan(lastError, LocalDateTime.now());
+        if (!plan.go) return plan;
+        if (!allowed) {
+            return PipelineAutoHealService.Plan.no(plan.attemptNo,
+                    "本次请求已排满 " + MAX_HEAL_PER_REQUEST + " 条补全，下一个请求继续");
+        }
+        return heal.heal(pid, taskId, MerchantSessionUtils.currentStoreId(), false, LocalDateTime.now());
+    }
+
+    /**
+     * 人工点「立即修复」。
+     *
+     * <p>放行台扫描会自动触发，但每次请求只排 {@value #MAX_HEAL_PER_REQUEST} 条；人想马上修某一条时
+     * 用这个入口，跳过冷却。次数上限不在此处放松 —— 重手法科的人也可能一小时点十次，
+     * 烧钱的是同一个 OmniRoute 通道。
+     */
+    @PostMapping("/heal")
+    public Map<String, Object> healNow(@RequestParam("pipelineId") long pipelineId) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        if (heal == null) {
+            r.put("message", "自动补全未启用（流水线服务未装配）");
+            return r;
+        }
+        try {
+            List<String> taskIds = jdbc.queryForList(
+                    "SELECT task_id FROM lc_ai_content_pipeline WHERE id = ?", String.class, pipelineId);
+            if (taskIds.isEmpty()) {
+                r.put("message", "流水线 #" + pipelineId + " 不存在");
+                return r;
+            }
+            Long storeId = MerchantSessionUtils.currentStoreId();
+            PipelineAutoHealService.Plan p = heal.heal(pipelineId, taskIds.get(0), storeId, true, LocalDateTime.now());
+            r.put("success", p.go);
+            r.put("message", p.go ? "已触发第 " + p.attemptNo + " 次自动补全，请稍后刷新查看" : p.reason);
+        } catch (Exception e) {
+            // 详细原因只进日志，给页面的是人话：框架异常原文（Incorrect result size…）
+            // 对点按钮的人没有任何处置价值，还把内部实现往外漏。
+            log.warn("[release] 触发自动补全失败 pipelineId={}: {}", pipelineId, e.getMessage());
+            r.put("message", "无法对流水线 #" + pipelineId + " 触发补全（不存在或不属于当前门店）");
+        }
+        return r;
     }
 
     private static int rank(Object grade) {

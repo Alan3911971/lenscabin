@@ -57,6 +57,32 @@
   ],
   "tasks": [
     {
+      "id": "LC-RELEASE-T8-AUTOHEAL",
+      "title": "流水线 step3 残缺自动补全 + 判定口径修正（已上线）",
+      "status": "done",
+      "owner": "",
+      "updated": "2026-10-31 22:05",
+      "summary": "放行台发现第 3 步正文残缺时后台自动重跑补全；同时修掉「还没跑到第 3 步也被报成正文明文缺失」的口径 bug。",
+      "evidence": [
+        "生产实测：id=12 step3 7字符 → 861字符（有效681），step3_status=REVIEW，step4=250/step5=442 未被清空",
+        "放行台：contentNotReached=2（假警报剔除）、contentMissing 1→0、total 20→21（补完自动回队列）",
+        "单测：PipelineCompletenessTest 10/10、PipelineAutoHealServiceTest 9/9、放行闸回归 47/47",
+        "部署：jar e64e02bc…e7fbc，回滚点 mod-merchant.jar.bak-20261031-220118，NRestarts=0，新增 ERROR 0",
+        "文档：docs/发版记录_20261031_autoheal.md（含未验证项清单）"
+      ],
+      "decisions": [
+        "阈值 OK≥80/STUB<20 依据生产 8 条样本实测分布（可用 114 vs 残渣 2 的断崖）",
+        "healStep3 不复用 regenerate —— 后者 clearStepsFrom 会清掉第 4/5 步（坑 #154）",
+        "计数持久化在 last_error 的 [AH#n] 前缀：prod 是 ddl-auto=validate，禁止建表",
+        "每任务 2 次 / 冷却 10 分钟 / 单请求 1 条 / 单并发线程"
+      ],
+      "remaining": [
+        "第 2 次补全的失败分支未在生产实测（样本只有 1 条残缺）",
+        "跨门店越权 /heal 未实测（生产只有 store_id=1）",
+        "既有红灯 AyAgentServiceTest.call_withUnknownAgent…（已验证与本批无关，登记待办）"
+      ]
+    },
+    {
       "id": "LC-DE-WORKBENCH-1030",
       "title": "数字员工工作台接入真引擎：已编译待部署（merchant 侧）",
       "status": "blocked",
