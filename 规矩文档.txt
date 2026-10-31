@@ -2541,3 +2541,23 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
       等效手段是 `icacls <file> /inheritance:r /grant:r "$env:USERNAME:F"`，
       判据是 ACL 里**没有 `(I)` 继承标记、只有一个主体**。
    相关：坑 **#143**、规矩 **240**（凭据靠指纹不靠文件名）、规范 §2.2/§2.3/附录 D。
+
+250.**【评分/审核/闸门类功能，缺输入源时不许用 null 或默认值充数】**（坑 2026-10-31-07 / #144）
+   起因：给放行台接视频产线时发现，闸门只要 `durationSec` 为空就 100 分硬拦「未成功生成」，
+   而生产没有 ffmpeg、拿不到时长 ⇒ 61 条视频会**全部标红**。每条红都要人处置，
+   等于把真问题（要人核的发货单）淹在假警报里。
+   ① **判不了就说「未纳入」**，并在接口/页面显式写出原因与条数；沉默、全红、全绿都比这坏。
+   ② 同理，**没核过的字段不许写成已核**：`stockOk` 未知传 `null` 不传 `true`，
+      `checkedFields` 没勾过就是空清单 —— 传值等于替人签字。
+   ③ 由此产生的 **0% 自动化率、100% 人队列是真实结论，不是 bug**，不许为了好看去调阈值。
+   相关：坑 **#144**、坑 **#141**、`docs/发版记录_20261031_release_gate.md`。
+
+251.**【编译 mod-* 子模块一律带 `-am`；读编译错误先读第一条】**（坑 2026-10-31-08 / #145）
+   起因：`mvn -o -pl mod-merchant compile` 漏了 `-am`。本机 `~/.m2/repository/com/lenscabin/` 下
+   **没有任何 1.0.0-SNAPSHOT 包**（依赖只在反应堆内解析），于是十几个没碰过的文件一起报
+   「找不到符号 / 程序包不存在」，看起来像仓库被删了类；补 `-am` 后只剩 1 条真错误。
+   ① 编译子模块：`mvn -o -Pprod -DskipTests -pl mod-<x> -am package`。
+   ② 看到一屏错误先问「这些是不是同一个根因」，**从第一条 ERROR 读起**，别在中段翻找。
+   ③ 写 Controller 子类前先 `grep -n "protected .*(" 基类`，避免重复定义同名工具方法
+      （`AiCenterBaseController.str(Object)` 已存在，子类再写 static 版会报「覆盖的方法为 static」）。
+   相关：坑 **#145**、坑 **#140**（部署核对先看清单再看 CRC）。

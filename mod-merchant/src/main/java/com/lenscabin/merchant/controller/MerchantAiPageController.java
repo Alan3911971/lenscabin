@@ -19,4 +19,14 @@ public class MerchantAiPageController {
         model.addAttribute("pageTitle", "品牌初始化向导 - AI 工作台");
         return "ai/brand/onboarding";
     }
+
+    /**
+     * 放行台（批量放行闸）页面路由，2026-10-31 新增。
+     * 页面本身只读，数据全部由 /merchant/api/ai/release/queue 提供。
+     */
+    @GetMapping("/release")
+    public String release(Model model) {
+        model.addAttribute("pageTitle", "放行台 - AI 工作台");
+        return "ai/release";
+    }
 }

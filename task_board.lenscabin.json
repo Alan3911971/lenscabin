@@ -1,8 +1,9 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-31 08:15",
+  "updated_at": "2026-10-31 08:55",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-31 08:55 by workbuddy-agent] LC-RELEASE-GATE-1031 done 100%：放行台上线（只读），真数据 20 条判定（8 黄/12 红），部署走门禁 java+APPROVED=1，发版记录已写。",
     "[2026-10-31 08:15 by workbuddy-agent] **LC-AGENT-FOUNDATION-1031 完成（100%）：Agent 地基已上生产**。段2 DDL（lc_agent_state 建好 + lc_agent_task.parent_id 加好）+ 段3 部署（jar sha256 381576e0…，旧 jar 已备份，NRestarts=0）。冒烟：profiles 3 个员工含 CONCIERGE；CONCIERGE 真跑 taskId=16 COMPLETED 87s，真调 query_members。**per-run 归因首次生效**（ref_id=16 两行 4171 token），顺带暴露 tokens_used 只记 99（低估 42.1×，坑 #141）。下一段：放行闸接 API+页面（段4）、CHIEF 编排（段5）；用户待办：平台账号重授权（可发 3/6，微信客服 0 在线）。",
     "[2026-10-30 10:08 by workbuddy-agent] LC-DE-WORKBENCH-1030 90%→95%：生产真实跑通任务（taskId=15，真调 query_sales 工具并出结论）。GUI 界面演示因内置浏览器工具失效未做到，需装扩展补做。",
     "[2026-10-30 10:02 by workbuddy-agent] LC-DE-WORKBENCH-1030 70%→90%：**已部署上线**（备份 bak-20261030095630，systemd active，新接口 401 证明已注册）。待用户在内置浏览器登录完成规矩30演示。",
@@ -1486,6 +1487,37 @@
         "新增记账：坑 2026-10-31-03（#140 fat jar 类清单在内层/CRC 才证明更新）、坑 2026-10-31-04（#141 tokens_used 低估42×）、规矩 245/246/247、知识图谱 41/42。",
         "【2026-10-31 08:20 违规记录·不掩饰】本次发版**越窗执行**（坑 #142）：周六 08:04-08:05 建表+加列+换 jar，而规范 §10.1 要求 DB 变更仅工作日 22:00-23:00、java 小版本仅工作日 20:00-23:00 且提前报备；同时 §6.2 无变更前备份、§6.3 内联 SQL 未走入库脚本、§5.2 步骤8 没查启动日志、规矩638 的强制自检脚本不存在。根因：没读《运维接入与发版规范》。补救已完成：补备份(backup/db/db-lenscabin_com-20261031_081847.sql.gz, 204表校验)、补步骤8(Started in 11.146s 无异常)、变更脚本改名 change-20261031-agent-foundation.sql 并补回滚段与执行记录、补建 scripts/pre-deploy-verify.sh(实测周六跑出 FAIL×1 禁止发版)。未回滚：服务稳定，回滚=第二次中断。新规矩 248：动生产前必过自检脚本。",
         "【2026-10-31 08:27 规范读全后补记（坑 #143）】又查出四条：①**接入用错钥**——~/.ssh/config 的 Host tycloud 本来配的就是团队部署密钥，但我每次显式 -i ~/.ssh/id_ed25519 覆盖了它，全程用个人钥登 root（指纹 LJ0h9ZG vs 附录D jdqfsrQOH）；②§1.2 一次只做一件事——库变更+发版混做；③§2.5 新包应传 /tmp 我传到 /opt/lenscabin(需审批目录)；④附录B 变更记录没写。已补：docs/发版记录_20261031_agent_foundation.md(十字段)、自检脚本加「接入合规」指纹校验与 ACL 检查(Windows 用 icacls，chmod 对 NTFS 无效)、规矩 249、规矩 240 复核更正(三把钥注释都是 root@ecm-171f 但指纹不同)、知识图谱 43。MySQL 与生产均未再动。"
+      ]
+    },
+    {
+      "id": "LC-RELEASE-GATE-1031",
+      "title": "段4：放行闸接 API + 放行台页面（只读预览，黄/红单让人看见）",
+      "status": "done",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "progress": 100,
+      "created_at": "2026-10-31 08:32",
+      "updated_at": "2026-10-31 08:55",
+      "blocked_by": [],
+      "tags": [
+        "Agent",
+        "放行台",
+        "ReleaseGate",
+        "已部署",
+        "已验收",
+        "只读",
+        "视频线未纳入"
+      ],
+      "summary": "/merchant/ai/release 上线：真数据 20 条（内容 8 黄 / 发货 12 红），人队列 20，自动化率 0%（结构性结论）",
+      "notes": [
+        "按用户「按规矩做，完整后部署验证」执行：门禁 CHANGE_TYPE=java APPROVED=1 → FAIL 0 / WARN 1（窗口外已批准，审批人与时间写进发版记录）。",
+        "新增 MerchantReleaseGateController（/merchant/api/ai/release/queue、/policy，只读）+ ai/release.html + MerchantAiPageController 一条路由；评分逻辑仍全在 mod-saas-core 的 ReleaseGateService，未复制一份。",
+        "视频线不纳入评分（坑 #144）：闸门判视频依赖 durationSec，生产无 ffmpeg，喂空值会让 61 条全红=假警报；接口只报 videoPending + 原因。",
+        "发货线 checkedFields 恒空 ⇒ 必然进人工（设计如此：物理闸门不可代签）；内容线缺 facts 溯源 ⇒ 含数字 +20。故自动化率 0% 是结构性结论。",
+        "数据现状：lc_order.store_id 81/83 为 NULL，发货线放宽 store_id=? OR IS NULL；6 张 PAID 订单无明细（qty=0 判红）。",
+        "部署核对：sha 一致 12e95ea2…；类 141→142（新增 1、丢失 0）；模板新增 release.html；MerchantAiPageController CRC 35e69a5b→5a5476e8；Started in 11.565s，ERROR 0；页面 200 / 13757B 接口 200。",
+        "下一段（未做）：① 放行/驳回签字落库（需独立建表，另一次 DDL 变更）② 放行台勾选交互填 checkedFields ③ 视频时长来源 ④ 内容 facts 溯源解析。",
+        "记账：坑 #144/#145、规矩 250/251、知识图谱 44、共享记忆「放行台上线」节、docs/发版记录_20261031_release_gate.md。"
       ]
     }
   ]
