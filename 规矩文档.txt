@@ -2394,6 +2394,22 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
      别让下一个人用 11 次失败去反推。
   相关：坑 **2026-10-30-13（#134）**、坑 **2026-10-30-06（#127）**、共享记忆「接入参数」节。
 
+  > **【2026-10-31 复核：这条的事实前提已变，而且当时有个结论是错的】**
+  > ① `~/.ssh/tycloud-deploy.key` **现在存在**（2026-10-29 10:24 安装），
+  >    `ssh-keygen -lf` = `SHA256:jdqfsrQOH4tZyPNxdKpquN7Qun1Vx0sRf8fl2pZyl3c`，
+  >    **与规范附录 D 完全一致**。所以「本机根本不存在」这句话今天已不成立。
+  > ② **「fastadmin_deploy_key 就是同一把」是错的**。实测三把注释都含 `root@ecm-171f`，指纹却各不相同：
+  >
+  >    | 文件 | 指纹 | 备注 |
+  >    |---|---|---|
+  >    | `tycloud-deploy.key` | `jdqfsrQOH4tZyPNxdKpquN7Qun1Vx0sRf8fl2pZyl3c` | 附录 D 指定 ✅ |
+  >    | `fastadmin_deploy_key` | `iF8fSaKprPxIrPrkWbGIGuMwhrc9BKPyZPQf2MkLxX0` | 同注释，不同钥 |
+  >    | `id_ed25519` | `LJ0h9ZGq6Bcges6cJopu0g6lfeRhXMEWgzUs7z8u1/E` | `Administrator@DESKTOP-GGR22BK` |
+  >
+  >    **注释相同 ≠ 同一把钥**，这正是本条要立规矩的原因，我自己先违反了它。
+  > ③ 生产 `/root/.ssh/authorized_keys` 有 7 行 / 5 个主体（alan@nas、Administrator@DESKTOP-GGR22BK、
+  >    baota-admin、ops-rotated-20261029、root@ecm-171f），都是历史登记，**不得擅自删除**（须运维登记变更）。
+
 规矩 241：删/改小程序页面 = 改外部契约，必须同步后端 page 常量并用 check_path=true 自检——2026-10-30 立（坑 2026-10-30-14/#135 实证）
   起因：10-23 删 `pages/kiosk-confirm`（24 页重设计顺手清的），后端 `KioskSessionService:35` 的
         `PAGE_CONFIRM="pages/kiosk-confirm/index"` 没跟着改；而生成小程序码用 `check_path=false`，
@@ -2509,3 +2525,19 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
       `Started XxxApplication in Ns` 且**没有** `APPLICATION FAILED TO START` / `BeanCreationException` / `Port already in use`。
    相关：坑 **#142**、规矩 222（遵循发版规范）、规矩 638（强制自检脚本的原始要求）、
    规范 `运维接入与发版规范.md` §5.2/§6.2/§10.1/§10.3。
+
+249.**【SSH 一律用 `ssh tycloud` 别名，禁止显式 `-i` 指定别的私钥】**（坑 2026-10-31-06 / #143）
+   起因：本机 `~/.ssh/config` 里 `Host tycloud` 早就配好了 `Port 8036` + `IdentityFile ~/.ssh/tycloud-deploy.key`
+   + `IdentitiesOnly yes`（**完全符合规范 §2.3**）。但我为了"保险"，每次 SSH 都显式加
+   `-i ~/.ssh/id_ed25519` + 一串老算法参数 —— **`-i` 会覆盖 config，于是全程用的是个人密钥**
+   （`SHA256:LJ0h9ZG…`，注释 `Administrator@DESKTOP-GGR22BK`），不是规范附录 D 的团队部署密钥
+   （`SHA256:jdqfsrQOH4tZyPNxdKpquN7Qun1Vx0sRf8fl2pZyl3c`）。
+   ① **用 `ssh tycloud`，不加 `-i`**。config 已经是对的，任何"再保险一下"的手动覆盖都是引入偏差。
+   ② 只有**首次配置**才需要 `ssh -i ~/.ssh/tycloud-deploy.key -p 8036 root@121.229.160.2`（附录 D 原文），
+      配好 config 之后就该只用别名。
+   ③ 部署/动库前跑 `bash scripts/pre-deploy-verify.sh`，第 1 节会**校验私钥指纹**，
+      不等于附录 D 直接 FAIL —— 靠脚本拦，不靠记性。
+   ④ Windows 下 `chmod 600` 对 NTFS **不生效**（`stat -c %a` 恒为 644），
+      等效手段是 `icacls <file> /inheritance:r /grant:r "$env:USERNAME:F"`，
+      判据是 ACL 里**没有 `(I)` 继承标记、只有一个主体**。
+   相关：坑 **#143**、规矩 **240**（凭据靠指纹不靠文件名）、规范 §2.2/§2.3/附录 D。

@@ -57,6 +57,7 @@
 
 ## 8. 判据速查（别重复踩）
 - **钱相关必须四方对齐**（规矩 239）：`balance` 减少量 = `total_consumed` 增量 = 流水 `model_tokens` 增量 = 该笔记账值，同事务窗口取。**`updated_at` / 守恒式 / binlog 语句都是「两种情形同结果」的伪证据**（JPQL 批量 UPDATE 不触发 `@PreUpdate`）——坑 2026-10-30-12/#133。
-- **凭据靠指纹不靠文件名**（规矩 240）：SSH 可用钥 = **`~/.ssh/id_ed25519` 与 `~/.ssh/fastadmin_deploy_key`**（后者才是 `tycloud-deploy.key` 同一把，`root@ecm-171f`；`tycloud-deploy.key` 本机不存在）。MySQL 用 `mysql --defaults-file=/root/.my.cnf`（口令文件路径会变）。
+- **凭据靠指纹不靠文件名**（规矩 240，2026-10-31 复核更正）：**只用 `ssh tycloud`**（config 已配 8036 + `~/.ssh/tycloud-deploy.key` + IdentitiesOnly），**禁显式 `-i`**（`-i` 覆盖 config，我曾因此用个人钥登 root，坑 #143）。指纹：`tycloud-deploy.key`=`jdqfsrQOH4t…pZyl3c`✅附录D / `fastadmin_deploy_key`=`iF8fSaKp…MkLxX0`❌ / `id_ed25519`=`LJ0h9ZGq…u1/E`❌个人。三把注释都写 `root@ecm-171f` 但不是同一把。Windows 下 chmod 无效，用 `icacls /inheritance:r /grant:r "$env:USERNAME:F"`。MySQL 用 `mysql --defaults-file=/root/.my.cnf`（口令文件路径会变）。
+- **动生产前必过门禁**（规矩 248）：`bash scripts/pre-deploy-verify.sh`，FAIL>0 不许动手；窗口=工作日 20:00-23:00（库变更 22:00-23:00），越窗需 `APPROVED=1` + 批准人。一次只做一类变更（§1.2）。新包先传 `/tmp` 再落位。
 - **样本洁净度**：`est_tokens < 策略最小 max_tokens(256)` ⇒ 调用方压参数 ⇒ 不可作成本口径（坑 #126）。
 - **配置真源三问**：哪台机哪个路径 / 容器实际挂载的是不是这份（`docker inspect` Mounts）/ 有无 tenant+version 区分样例与生产。

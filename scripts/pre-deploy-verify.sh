@@ -29,7 +29,9 @@ DB_NAME="${DB_NAME:-lenscabin_com}"
 CHANGE_TYPE="${CHANGE_TYPE:-both}"     # java | db | both
 APPROVED="${APPROVED:-0}"              # 1 = 已获窗口外审批（必须在发版记录里写明审批人）
 SSH_HOST="${SSH_HOST:-tycloud}"
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/id_ed25519}"
+# 规范 §2.3 / 附录 D 指定的团队部署密钥，不是 ~/.ssh/id_ed25519！
+SSH_KEY="${SSH_KEY:-$HOME/.ssh/tycloud-deploy.key}"
+SSH_KEY_FP_EXPECT="SHA256:jdqfsrQOH4tZyPNxdKpquN7Qun1Vx0sRf8fl2pZyl3c"
 
 SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=15
   -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa
@@ -48,8 +50,47 @@ echo "==================================================================="
 echo " 发版前置自检  service=$SERVICE  type=$CHANGE_TYPE  $(date '+%Y-%m-%d %H:%M:%S %a')"
 echo "==================================================================="
 
-# ── 1. 发布窗口（§10.1 / §10.2）────────────────────────────────────────────
-sec "1. 发布窗口合规"
+# ── 1. 接入合规（§2.3 / 附录 D）────────────────────────────────────────────
+sec "1. 接入合规（团队部署密钥）"
+if [ ! -f "$SSH_KEY" ]; then
+  ng "私钥不存在：$SSH_KEY。规范附录 D 要求用 ~/.ssh/tycloud-deploy.key，不是 id_ed25519"
+else
+  KEY_FP=$(ssh-keygen -lf "$SSH_KEY" 2>/dev/null | awk '{print $2}')
+  if [ "$KEY_FP" = "$SSH_KEY_FP_EXPECT" ]; then
+    ok "私钥指纹符合附录 D：$KEY_FP"
+  else
+    ng "私钥指纹不符！规范要求 $SSH_KEY_FP_EXPECT，当前=$KEY_FP
+         用了 \"ssh -i 某把钥\" 就会绕过 ~/.ssh/config 里的正确配置。直接用 ssh tycloud，别显式传 -i"
+  fi
+fi
+# 权限检查必须分平台：Windows 的 NTFS 下 chmod 不生效（stat 恒为 644），
+# 等效手段是 icacls 收紧 ACL。只判 chmod 会在 Windows 上永远 FAIL，等于噪声。
+case "$(uname -s)" in
+  MSYS*|MINGW*|CYGWIN*)
+    WINPATH=$(cygpath -w "$SSH_KEY" 2>/dev/null || echo "$SSH_KEY")
+    ACL=$(icacls "$WINPATH" 2>/dev/null | tr -d '\r')
+    ENT=$(printf '%s' "$ACL" | grep -o ':(\(I\)\?\(\w\+\)' | wc -l | tr -d ' ')
+    if printf '%s' "$ACL" | grep -q '(I)'; then
+      ng "私钥 ACL 仍含继承权限（(I)），规范 §2.2 要求仅本人可读。执行：
+         icacls \"$WINPATH\" /inheritance:r /grant:r \"\$env:USERNAME:F\""
+    elif [ "${ENT:-0}" -gt 1 ]; then
+      ng "私钥 ACL 有 $ENT 个授权主体，规范 §2.2 要求仅本人。执行 icacls /inheritance:r 收紧"
+    else
+      ok "私钥 ACL 仅当前用户（Windows 等效 600）：$(printf '%s' "$ACL" | head -1 | awk '{print $NF}')"
+    fi
+    ;;
+  *)
+    KEYMODE=$(stat -c %a "$SSH_KEY" 2>/dev/null)
+    if [ -n "$KEYMODE" ] && [ "$KEYMODE" != "600" ] && [ "$KEYMODE" != "400" ]; then
+      ng "私钥权限=$KEYMODE，规范 §2.2 要求 600（chmod 600 $SSH_KEY）"
+    else
+      ok "私钥权限=$KEYMODE"
+    fi
+    ;;
+esac
+
+# ── 2. 发布窗口（§10.1 / §10.2）────────────────────────────────────────────
+sec "2. 发布窗口合规"
 DOW=$(date +%u)      # 1=Mon .. 7=Sun
 HM=$((10#$(date +%H)))
 
@@ -87,8 +128,14 @@ else
   ng "不在发布窗口（当前 $(date '+%m-%d %H:%M %a')，CHANGE_TYPE=$CHANGE_TYPE）。§10.1 规定：小版本=工作日20:00-23:00 / 库变更=工作日22:00-23:00；已获批准请 APPROVED=1 重跑"
 fi
 
-# ── 2. 本地构建产物（§5.2 步骤 1）──────────────────────────────────────────
-sec "2. 本地构建产物"
+# ── 3. 本地构建产物（§5.2 步骤 1）──────────────────────────────────────────
+# §1.2 一次只做一件事：库变更与代码发版不许混在同一次
+if [ "$CHANGE_TYPE" = "both" ]; then
+  wn "CHANGE_TYPE=both：§1.2 要求「一次只做一件事」，库变更与发版应拆两次并间隔观察
+         2026-10-31 就是把 DDL 和换 jar 混在一次里做的（坑 #142 第 8 条违规）"
+fi
+
+sec "3. 本地构建产物"
 if [ "$CHANGE_TYPE" = "db" ]; then
   ok "CHANGE_TYPE=db，跳过 jar 检查"
 elif [ ! -f "$JAR_LOCAL" ]; then
@@ -103,8 +150,8 @@ else
   fi
 fi
 
-# ── 3. 生产现状与备份（§5.2 步骤 3）────────────────────────────────────────
-sec "3. 生产现状"
+# ── 4. 生产现状与备份（§5.2 步骤 3）────────────────────────────────────────
+sec "4. 生产现状"
 if ! rsh "test -f $JAR_REMOTE"; then
   ng "生产 jar 不存在：$JAR_REMOTE（路径写错了？）"
 else
@@ -123,8 +170,8 @@ else
   ng "找不到任何 jar 备份（/opt/lenscabin/backup/mod-merchant.jar.*），回滚无路"
 fi
 
-# ── 4. 数据库强制备份（§6.2 步骤 1）────────────────────────────────────────
-sec "4. 数据库备份（改库强制）"
+# ── 5. 数据库强制备份（§6.2 步骤 1）────────────────────────────────────────
+sec "5. 数据库备份（改库强制）"
 if [ "$CHANGE_TYPE" = "java" ]; then
   ok "CHANGE_TYPE=java，跳过（但发版后若新增 JPA 字段，ddl-auto=update 会自动改库）"
 else
@@ -143,8 +190,8 @@ else
   fi
 fi
 
-# ── 5. 变更脚本入库与命名（§6.3）──────────────────────────────────────────
-sec "5. 变更脚本"
+# ── 6. 变更脚本入库与命名（§6.3）──────────────────────────────────────────
+sec "6. 变更脚本"
 if [ "$CHANGE_TYPE" = "java" ]; then
   ok "CHANGE_TYPE=java，跳过"
 else
@@ -160,8 +207,8 @@ else
   fi
 fi
 
-# ── 6. Agent 相关结构就绪（本次发版特有的依赖检查）──────────────────────
-sec "6. Agent 依赖表结构"
+# ── 7. Agent 相关结构就绪（本次发版特有的依赖检查）──────────────────────
+sec "7. Agent 依赖表结构"
 if [ "$CHANGE_TYPE" = "db" ]; then
   ok "CHANGE_TYPE=db，跳过"
 else
@@ -171,8 +218,8 @@ else
   [ "${C:-0}" = "1" ] && ok "lc_agent_task.parent_id 存在" || wn "parent_id 不存在（ddl-auto=update 会自动加）"
 fi
 
-# ── 7. 服务健康基线 ───────────────────────────────────────────────────────
-sec "7. 服务健康基线"
+# ── 8. 服务健康基线 ───────────────────────────────────────────────────────
+sec "8. 服务健康基线"
 ACT=$(rsh "systemctl is-active $SERVICE" 2>/dev/null | tr -d '\r')
 [ "$ACT" = "active" ] && ok "$SERVICE 当前 active" || ng "$SERVICE 当前不是 active（$ACT），先查清再发版"
 NR=$(rsh "systemctl show -p NRestarts --value $SERVICE" 2>/dev/null | tr -d '\r')
