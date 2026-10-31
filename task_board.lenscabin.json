@@ -1,8 +1,9 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-31 01:15",
+  "updated_at": "2026-10-31 08:15",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-31 08:15 by workbuddy-agent] **LC-AGENT-FOUNDATION-1031 完成（100%）：Agent 地基已上生产**。段2 DDL（lc_agent_state 建好 + lc_agent_task.parent_id 加好）+ 段3 部署（jar sha256 381576e0…，旧 jar 已备份，NRestarts=0）。冒烟：profiles 3 个员工含 CONCIERGE；CONCIERGE 真跑 taskId=16 COMPLETED 87s，真调 query_members。**per-run 归因首次生效**（ref_id=16 两行 4171 token），顺带暴露 tokens_used 只记 99（低估 42.1×，坑 #141）。下一段：放行闸接 API+页面（段4）、CHIEF 编排（段5）；用户待办：平台账号重授权（可发 3/6，微信客服 0 在线）。",
     "[2026-10-30 10:08 by workbuddy-agent] LC-DE-WORKBENCH-1030 90%→95%：生产真实跑通任务（taskId=15，真调 query_sales 工具并出结论）。GUI 界面演示因内置浏览器工具失效未做到，需装扩展补做。",
     "[2026-10-30 10:02 by workbuddy-agent] LC-DE-WORKBENCH-1030 70%→90%：**已部署上线**（备份 bak-20261030095630，systemd active，新接口 401 证明已注册）。待用户在内置浏览器登录完成规矩30演示。",
     "[2026-10-30 09:42 by workbuddy-agent] **新增 LC-DE-WORKBENCH-1030（P1/blocked 70%）：数字员工工作台已编译**（BUILD SUCCESS，jar 98MB/sha256 已核），待用户上传部署。上传通道因 SSH 私钥被拦需用户代跑脚本 `_ops/deploy_merchant_agent_1030.sh`。",
@@ -1453,22 +1454,20 @@
     {
       "id": "LC-AGENT-FOUNDATION-1031",
       "title": "Agent 地基（per-run 归因 / parent_id / AgentState）+ 第 1 批 Bot CONCIERGE + 放行闸 Java 版",
-      "status": "blocked",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "progress": 85,
+      "progress": 100,
       "created_at": "2026-10-31 00:55",
-      "updated_at": "2026-10-31 01:15",
-      "blocked_by": [
-        "需用户授权才能编译打包并部署"
-      ],
+      "updated_at": "2026-10-31 08:15",
+      "blocked_by": [],
       "tags": [
         "Agent",
         "地基",
-        "已编码",
-        "未部署"
+        "已部署",
+        "已验收"
       ],
-      "summary": "代码已写完并通过编译与单测，未打包未上传未重启生产服务",
+      "summary": "已上生产：DDL 执行 + jar 部署 + CONCIERGE 端到端跑通（taskId=16 COMPLETED，per-run 归因首次生效）",
       "notes": [
         "范围判断：方案有四份设计文档，本轮没铺 Bot，先做共同前置 —— 地基不修，13 个 Bot 全是盲改。",
         "① per-run 成本归因：lc_quota_consumption 早有 ref_id 列但从不赋值（其实是「有字段没传值」不是「缺字段」），给 chatCompletion 加 refId 重载 + AgentEngine 透传 taskId，没加一列就打通。历史数据补不回来。",
@@ -1480,7 +1479,11 @@
         "验证：mvn ReleaseGateServiceTest 5/5 通过（20 条评测集分级与 Python 版一致，绿8/黄6/红6；硬拦截全 red；归一化抗变形；同 seed 可复现）。全模块 mvn -o compile EXIT=0。",
         "部署前必读（坑 #137）：源码 application-prod.yml 写 ddl-auto=validate 是骗人的，生产实际全是 update（merchant ExecStart 显式覆盖 + /opt/lenscabin/config 外部 yml，后者不在源码里）⇒ 加 JPA 字段安全，但仍建议预置 _ops/sql/20261031_agent_foundation.sql 消掉并发在线 DDL 竞态。",
         "遗留：43 个平台账号仍全掉线（EXPIRED 43/在线 0），CONCIERGE 生成的发送单照样发不出去，优先级高于任何 Bot 开发；lc_agent_state 无 Bot 读写；ReleaseGateService 无 API 端点与页面；生产无 ffmpeg 致视频 framesOk 规则形同虚设。",
-        "记账：坑 #137/#138、规矩 243/244、文档 docs/实现落地_20261031_Agent地基与第1批Bot.md。"
+        "记账：坑 #137/#138、规矩 243/244、文档 docs/实现落地_20261031_Agent地基与第1批Bot.md。",
+        "【2026-10-31 08:15 已部署完成】段2 DDL：lc_agent_state 已建（0 行，还没有 Bot 写）、lc_agent_task.parent_id + idx_agent_task_parent 已加（12 行数据未动）；库名是 lenscabin_com，MySQL 5.7.44。段3 部署：新 jar sha256 381576e0…e3daada2（98,046,159B），旧 jar 备份 backup/mod-merchant.jar.pre-agentfoundation-20261031-080446（sha256 c44d50d2…），13s 起端口、active、NRestarts=0；类核对 顶层141→141、内层新增13类、丢失0、4个关键类CRC全变。冒烟：profiles 返回3个员工含CONCIERGE；CONCIERGE 真跑 taskId=16 COMPLETED（87s，真调 query_members，四段式输出，未自称已发送）。",
+        "【2026-10-31 08:15 归因首次生效】taskId=16 在 lc_quota_consumption 留下两行 ref_id=16，合计 4171 token；而 lc_agent_task.tokens_used 只记 99 ⇒ 低估 42.1×（坑 #141）。成本口径从此只认 model_tokens（规矩 247）。",
+        "【更正前面的遗留条目】「43 个平台账号全掉线」是错判（坑 #139）：真实是 DB 登记 44、蚁小二侧只有 5 个账号（3 在线/2 掉线），其余 39 个从未授权；可发平台 3/6、微信客服 0 在线。重授权只能在云端后台浏览器扫码 ⇒ 用户待办，我不能代跑。",
+        "新增记账：坑 2026-10-31-03（#140 fat jar 类清单在内层/CRC 才证明更新）、坑 2026-10-31-04（#141 tokens_used 低估42×）、规矩 245/246/247、知识图谱 41/42。"
       ]
     }
   ]

@@ -2455,3 +2455,34 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
    ④ 发现「缺某某字段」时，先确认是「真的缺字段」还是「有字段没传值」——
       后者只需改一行赋值，前者才需要改 schema。**两类问题成本差一个数量级。**
    相关：坑 **#138**、坑 **#131**、规矩 243。
+
+245.**【通道「能不能发」只看执行方那一侧；我方 DB 的 status 只代表「登记过」】**（坑 2026-10-31-02 / #139）
+   场景：判断「Agent 现在能不能把内容发出去」。
+   ① 三张表都有 `status`，语义完全不同：`lc_platform_account.status = 绑过`、
+      蚁小二 `accounts.status = 真登录态`、`lc_wx_agent_account.status = 客服号在不在线`。
+      **不许用 A 表的数字去描述 B 表的状态**（「43/44 掉线」就是这么错出来的：把 B 的分子除以 A 的分母）。
+   ② 判据一律「到执行方那一侧去看」，并写成可复跑脚本（`_tools/channel_readiness_probe.py`），
+      输出必须是「可发平台 N/6、微信客服 N 在线」这种能直接对照的量化结论。
+   ③ 探针结论要区分 **「没配」/「配了但失败」/「从没接过」** —— 三者处置完全不同。
+      例：短信/邮件是**从没接过**（`lc_saas_config` 里 `LIKE '%sms%' OR '%email%'` 零命中），
+      不是「没开通」也不是「配置错误」。
+   相关：坑 **#139**、坑 #131、文档 `docs/通道救援_S1_20261031.md`。
+
+246.**【部署前核对 fat jar 必须三件套，只看顶层 class 数量等于没核对】**（坑 2026-10-31-03 / #140）
+   场景：改的是依赖模块（`mod-saas-core` / `mod-common` / `mod-ai-agent`），要部署 `mod-merchant`。
+   ① **Spring Boot fat jar 分两层**：自家类在 `BOOT-INF/classes/`（merchant 只有 141 个），
+      依赖模块是**嵌套 jar**，在 `BOOT-INF/lib/*.jar`。改依赖模块时顶层永远搜不到新类，
+      **此时得出「类没打进去」是误判**。
+   ② 三件套缺一不可：`comm -13 old new`（新增）、`comm -23 old new`（丢失）、
+      **关键已存在类的 CRC32 对比**（`unzip -v` 第 7 列）。
+      `comm` 只能证明「没丢类」，证明不了「改过的同名类真的更新了」。
+   ③ 部署完成还必须核 sha256（本机与服务器一致）+ 进程启动时间与部署时间对得上。
+   相关：坑 **#140**、坑 #135、规矩 240（凭据靠指纹不靠文件名，同属「证据要能核」）。
+
+247.**【token 数用于成本或熔断时只认 `model_tokens`，不认 `tokens_used`】**（坑 2026-10-31-04 / #141）
+   ① `lc_agent_task.tokens_used` 来自 `AgentBudget.charge(reply.length()/4)`，是**字数估算**，
+      实测低估 **13.6× ~ 80×**（2026-10-31 CONCIERGE 实测 42.1×：记 99 / 实 4171）。
+   ② 成本口径只认 `SELECT SUM(model_tokens) FROM lc_quota_consumption WHERE ref_id = <taskId>`。
+   ③ 熔断用的是同一个错数 ⇒ **标称阈值实际比真值宽 42 倍**。要修显示就必须连熔断一起修，
+      只改显示等于把宽 42 倍的闸门留在原地。
+   相关：坑 **#141**、坑 #131、规矩 244。
