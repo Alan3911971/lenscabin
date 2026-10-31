@@ -1451,7 +1451,13 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
   依赖模块的 class 藏在 `BOOT-INF/lib/mod-*.jar` 里，新增类全在那里，所以比对会显示「丢失 0 新增 0」这种**假通过**。
   正确做法是两步都跑：① 顶层 `comm -13` 查丢类（必须为空）；② `unzip -oq $new 'BOOT-INF/lib/mod-*.jar'` 后逐个 `unzip -l $dj | grep -c 新增类名` 确认 ≥1。两步都过才允许部署。
 
-168. **本机无 JDK/Maven，Java 编译一律走生产服务器（2026-10-27，坑 2026-10-27-20）**：本机 `D:/devtools/jdk` 已不存在、`which mvn` 为空。生产 `121.229.160.2` 自带 OpenJDK 17 + Maven 3.6.3 且依赖已缓存，全量编译约 1 分钟。流程：
+168. **本机无 JDK/Maven，Java 编译一律走生产服务器（2026-10-27，坑 2026-10-27-20）**
+  > **【2026-10-31 复核：这条已不成立，别再照抄】** 实测本机 `D:\devtools\jdk` **存在**（Temurin 17.0.20.1）、
+  > `which mvn` = `/c/tools/apache-maven-3.9.5/bin/mvn`，`mvn -o -Pprod -DskipTests -pl mod-merchant -am package`
+  > 本地 1m17s 通过。规范 §5.2 步骤 1 要求的本来就是「**本地**构建并校验」。
+  > ⇒ **默认本地编译**（快、不占生产 CPU）；仅当本机环境异常时才退回生产的 OpenJDK 17 + Maven 3.6.3。
+  > 编译前先 `touch $TEMP/lenscabin_build.lock`，用完必删（并发编译会互相踩 target）。
+  原始记录（2026-10-27 当时的事实）：本机 `D:/devtools/jdk` 已不存在、`which mvn` 为空。生产 `121.229.160.2` 自带 OpenJDK 17 + Maven 3.6.3 且依赖已缓存，全量编译约 1 分钟。流程：
   `tar czf` 打包源码（**注意仓库实际只有 8 个 `mod-*`，没有 `mod-site-frontend`**，写错目录 tar 会中途失败留下残缺包）→ `ssh ... "tar xzf - -C /tmp/lc-build" < 包` → `ssh ... "cd /tmp/lc-build && export JAVA_HOME=/usr/lib/jvm/java-17-openjdk && mvn -Pprod -DskipTests -pl ... -am package"`。
   配套两条：本机 SSH 用**团队部署密钥** `~/.ssh/tycloud-deploy.key`（端口 **8036**，指纹 `SHA256:jdqfsrQOH4tZyPNxdKpquN7Qun1Vx0sRf8fl2pZyl3c`）；
        旧密钥 `lenscabin_5366_key` 与旧端口 5366 已于 2026-10 安全事件后**吊销失效**，**别再照抄**；
@@ -2486,3 +2492,20 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
    ③ 熔断用的是同一个错数 ⇒ **标称阈值实际比真值宽 42 倍**。要修显示就必须连熔断一起修，
       只改显示等于把宽 42 倍的闸门留在原地。
    相关：坑 **#141**、坑 #131、规矩 244。
+
+248.**【动生产（改库/发版/改配置）之前必须先跑 `scripts/pre-deploy-verify.sh`，FAIL>0 一律不许动手】**（坑 2026-10-31-05 / #142）
+   起因：2026-10-31 周六 08:04 我在没读《发版规范》的情况下直接建表 + 加列 + 换 jar，
+   一次踩满七条违规（越窗 / 无备份 / 内联 SQL / 无测试库验证 / 脚本命名不合规 / 没查启动日志 / 没跑自检）。
+   ① **顺序不可颠倒**：读规范 → 跑自检 → 执行 → 按 §5.2 步骤 6-8 验收 → 写发版记录。
+      「改动很小」**不是**跳过自检的理由 —— 规范约束的是「出问题时有没有人能立刻响应」。
+   ② 自检脚本 7 组检查：发布窗口（§10.1/§10.2）、本地 jar、生产现状与回滚点、当日 DB 备份、
+      变更脚本入库、Agent 依赖表结构、服务健康基线。缺一不可。
+   ③ **窗口外确实要发（救火）的唯一合法路径**：`APPROVED=1 bash scripts/pre-deploy-verify.sh`
+      并在发版记录（§10.3 格式）里写明**批准人与批准时间**。不许默认放行。
+   ④ **备份是"变更前"的动作**。事后补的备份只能叫「留了个基线」，不能回头说「已备份」。
+      `mysqldump` 用业务账号时要加 `--no-tablespaces`，否则因缺 PROCESS 权限报错。
+   ⑤ 日志位置：Java 服务日志走 **journald**（`journalctl -u lenscabin-<模块>`），
+      不要去找 `/opt/lenscabin-merchant/spring.log`（不存在）。启动成功判据是
+      `Started XxxApplication in Ns` 且**没有** `APPLICATION FAILED TO START` / `BeanCreationException` / `Port already in use`。
+   相关：坑 **#142**、规矩 222（遵循发版规范）、规矩 638（强制自检脚本的原始要求）、
+   规范 `运维接入与发版规范.md` §5.2/§6.2/§10.1/§10.3。
