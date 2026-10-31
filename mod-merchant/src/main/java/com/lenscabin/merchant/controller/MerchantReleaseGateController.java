@@ -6,6 +6,7 @@ import com.lenscabin.merchant.service.AgentTaskScheduler;
 import com.lenscabin.saas.agentcore.Mp4DurationReader;
 import com.lenscabin.saas.agentcore.ReleaseDecisionStore;
 import com.lenscabin.saas.agentcore.ReleaseGateService;
+import com.lenscabin.saas.agentcore.VideoProbe;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,7 +45,17 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
     /** 单次最多评多少条，防止一次拉爆浏览器与 JVM 堆 */
     private static final int MAX_LIMIT = 500;
 
+    /**
+     * 一次请求最多真跑几条视频的画面/音轨检测。
+     *
+     * <p>单条约 3.7 秒，并发 4 跑满。9 条里可能有重复文件（同一视频多个发布任务），
+     * 去重后实际更少。设上限是为了防止「某天堆了 200 条」时把 HTTP 请求拖到超时 ——
+     * 超出的部分标记未检测，下次请求接着做（缓存已落盘，不会重复劳动）。
+     */
+    private static final int MAX_PROBE_PER_REQUEST = 8;
+
     private final ReleaseGateService gate = new ReleaseGateService();
+    private final VideoProbe videoProbe = new VideoProbe();
 
     /** 签字台账。表由独立 DDL 变更创建，本类不建表 */
     private final ReleaseDecisionStore decisions;
@@ -106,10 +117,12 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         rejected.put("shipment", 0);
         rejected.put("video", 0);
 
+        List<Map<String, Object>> broken = new ArrayList<>();
+
         // ── 产线 1：内容 ────────────────────────────────────────────────
         try {
             int n = collectContent(storeId, cap, items, display, warn, relContent, released,
-                    rejContent, rejected, scope);
+                    rejContent, rejected, scope, broken);
             scope.put("content", n);
         } catch (Exception e) {
             scope.put("content", 0);
@@ -119,7 +132,7 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         // ── 产线 2：发货 ────────────────────────────────────────────────
         try {
             int n = collectShipment(storeId, cap, items, display, warn, relShipment, released,
-                    rejShipment, rejected, scope);
+                    rejShipment, rejected, scope, broken);
             scope.put("shipment", n);
         } catch (Exception e) {
             scope.put("shipment", 0);
@@ -205,6 +218,9 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         r.put("released", released);
         // 已驳回、等产线修的条数（同样单独报数；修好后 updated_at 变新会自动重回队列）
         r.put("rejected", rejected);
+        // 数据待修 / 产物缺失：不评分、不占队列，但要列出来给人处置（驳回了就永久摘队）
+        r.put("broken", broken);
+        r.put("brokenCount", broken.size());
         // 台账可用才允许签字；不可用时页面退回只读，并说明原因
         boolean canDecide = decisions.available();
         r.put("canDecide", canDecide);
@@ -440,7 +456,7 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                                Map<String, Map<String, Object>> display, StringBuilder warn,
                                Set<String> released, Map<String, Integer> relCount,
                                Map<String, java.sql.Timestamp> rejected, Map<String, Integer> rejCount,
-                               Map<String, Object> scope) {
+                               Map<String, Object> scope, List<Map<String, Object>> broken) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT id, title, step2_output, step3_output, publish_status, status, updated_at"
                         + " FROM lc_ai_content_pipeline"
@@ -463,6 +479,12 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             String body = str(row.get("step3_output")).trim();
             if (body.isEmpty()) {
                 noBody++;                                     // 产物缺失，不评不占队列
+                // 但必须让人**看得见**并能处置：只计数不列出 ⇒ 单子永久悬在空中，
+                // 人既不知道它存在，也没地方点「这条作废」。
+                broken.add(brokenRow(id, "content",
+                        clip(str(row.get("title")), 40),
+                        "流水线 #" + row.get("id") + " 的正文（step3）为空",
+                        "内容流水线 #" + row.get("id"), "没有可发布的正文，需回流水线重跑第 3 步"));
                 continue;
             }
             String pubTitle = firstTitle(str(row.get("step2_output")));
@@ -508,7 +530,7 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                                 Map<String, Map<String, Object>> display, StringBuilder warn,
                                 Set<String> released, Map<String, Integer> relCount,
                                 Map<String, java.sql.Timestamp> rejected, Map<String, Integer> rejCount,
-                                Map<String, Object> scope) {
+                                Map<String, Object> scope, List<Map<String, Object>> broken) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT o.id, o.status, o.processing_status, o.shipping_address, o.receiver_name,"
                         + " o.updated_at,"
@@ -540,6 +562,12 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             }
             if (itemCnt == 0 || qty <= 0) {   // 数据待修，不是内容不合格
                 noItem++;
+                broken.add(brokenRow(id, "shipment",
+                        clip(str(row.get("receiver_name")), 20) + " · 订单 #" + row.get("id"),
+                        itemCnt == 0 ? "没有商品明细（lc_order_item 为空）"
+                                : "明细数量合计为 0",
+                        "订单 #" + row.get("id") + " · " + str(row.get("status")),
+                        "说不出发什么、发几个。请到订单管理补明细，或在此作废"));
                 continue;
             }
             Map<String, Object> it = new LinkedHashMap<>();
@@ -617,6 +645,9 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         int published = 0;
         int unsupported = 0;
         String firstUnparsed = null;
+        // 需要跑画面/音轨检测的条目：循环结束后一次性批量探测，避免逐条串行 3.7s
+        List<Map<String, Object>> pendingItems = new ArrayList<>();
+        List<String> pendingPaths = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             String status = str(row.get("status")).toUpperCase();
             if ("PUBLISHED".equals(status)) {
@@ -645,15 +676,18 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                 continue;
             }
             String id = vid;
+            String path = localVideoPath(url);
             Map<String, Object> it = new LinkedHashMap<>();
             it.put("id", id);
             it.put("kind", "video");
             it.put("title", str(row.get("title")));
             it.put("durationSec", sec);
-            // subtitleText / hasSubtitle / framesOk 暂无检测来源，一律不传：
-            // hasSubtitle 不传 → 按「无字幕」+10，保守方向；
-            // framesOk 不传 → 不加分，因为「没检出问题」与「没检测过」不是一回事（规矩 250 ②）。
+            // 字幕/音轨结论由 VideoProbe 填入（见循环后的批量探测）。
+            // 这里先不塞值 —— 「不给值」必须被领会成「没检测」，而不是「没有」。
+            // framesOk 暂无检测来源，不传 ⇒ 不加分（规矩 250②：没检测 ≠ 没检出问题）。
             items.add(it);
+            pendingItems.add(it);
+            pendingPaths.add(path);
 
             Map<String, Object> d = new LinkedHashMap<>();
             d.put("title", clip(str(row.get("title")), 40));
@@ -663,6 +697,10 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             display.put(id, d);
             scored++;
         }
+        // ── 批量探测画面/音轨 ────────────────────────────────────────────
+        // 结果落文件缓存，第二次起毫秒级；超配额的下次请求接着做。
+        applyProbeResults(pendingItems, pendingPaths, display, warn);
+
         if (unparsed > 0) {
             appendWarn(warn, "有 " + unparsed + " 条视频解析不出时长（文件缺失或非 mp4 格式），未纳入评分；首条："
                     + clip(firstUnparsed == null ? "" : firstUnparsed, 80));
@@ -699,6 +737,104 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         return Mp4DurationReader.readSeconds(LOCAL_ROOT + rel);
     }
 
+    /** URL → 本地绝对路径。拿不到返回 null（外网地址不下载，未知前缀不猜路径） */
+    private static String localVideoPath(String url) {
+        String rel = null;
+        if (url == null || url.isEmpty()) {
+            return null;
+        }
+        if (url.startsWith(URL_PREFIX)) {
+            rel = url.substring(URL_PREFIX.length());
+        } else if (url.startsWith("http://") || url.startsWith("https://")) {
+            return null;
+        } else if (url.startsWith("/")) {
+            return null;
+        } else {
+            rel = url;
+        }
+        return LOCAL_ROOT + rel;
+    }
+
+    /**
+     * 批量跑画面 / 音轨检测，把结论写回条目。
+     *
+     * <p><b>关键：探测失败一律标记「未检测」，不许落成「没有字幕」。</b>
+     * 放行台以前那两条「无字幕 +10」「未提供字幕文本 +10」是硬编码假设，
+     * 把能力缺失当成了内容不合格（规矩 256）。
+     */
+    private void applyProbeResults(List<Map<String, Object>> pendingItems,
+                                   List<String> pendingPaths,
+                                   Map<String, Map<String, Object>> display,
+                                   StringBuilder warn) {
+        if (pendingItems == null || pendingItems.isEmpty()) {
+            return;
+        }
+        List<String> toProbe = new ArrayList<>();
+        for (int i = 0; i < pendingItems.size(); i++) {
+            Map<String, Object> it = pendingItems.get(i);
+            String path = (i < pendingPaths.size()) ? pendingPaths.get(i) : null;
+            if (path == null) {
+                it.put("probeDetected", false);
+                it.put("probeNote", "拿不到本地文件路径");
+                continue;
+            }
+            if (toProbe.size() >= MAX_PROBE_PER_REQUEST) {
+                it.put("probeDetected", false);
+                it.put("probeNote", "超出单次请求检测配额（" + MAX_PROBE_PER_REQUEST + " 条），下次请求自动接着做");
+                continue;
+            }
+            if (!toProbe.contains(path)) {
+                toProbe.add(path);
+            }
+        }
+        if (toProbe.isEmpty()) {
+            return;
+        }
+        Map<String, VideoProbe.Result> rs;
+        try {
+            rs = videoProbe.probeAll(toProbe);
+        } catch (Exception e) {
+            // 探测整体不可用不该让放行台打不开 —— 全部落「未检测」
+            for (Map<String, Object> it : pendingItems) {
+                it.put("probeDetected", false);
+                it.put("probeNote", "检测能力不可用：" + e.getMessage());
+            }
+            return;
+        }
+        int probed = 0, unknown = 0;
+        for (int i = 0; i < pendingItems.size(); i++) {
+            Map<String, Object> it = pendingItems.get(i);
+            String path = (i < pendingPaths.size()) ? pendingPaths.get(i) : null;
+            VideoProbe.Result res = (path == null) ? null : rs.get(path);
+            if (res == null || !res.detected) {
+                it.put("probeDetected", false);
+                it.put("probeNote", res == null ? "未纳入本次检测" : res.note);
+                unknown++;
+                continue;
+            }
+            it.put("probeDetected", true);
+            it.put("hasSubtitle", res.hasSubtitle);
+            it.put("hasAudio", res.hasAudio);
+            if (res.note != null && !res.note.isEmpty()) {
+                it.put("probeNote", res.note);
+            }
+            // 结论要显示在列表摘要里 —— 只在接口内部流转等于没检测，
+            // 人看不到「有配音无字幕」这个判断依据，也没法质疑它。
+            Map<String, Object> d = display == null ? null : display.get(it.get("id"));
+            if (d != null) {
+                d.put("snippet", str(d.get("snippet")) + " · " + (res.hasSubtitle ? "有字幕" : "无字幕")
+                        + " · " + (res.hasAudio ? "有配音" : "无音轨"));
+            }
+            probed++;
+        }
+        if (unknown > 0) {
+            appendWarn(warn, "有 " + unknown + " 条视频未完成画面/音轨检测，该项未参与打分（不是判它不合格）");
+        }
+        if (probed > 0) {
+            appendWarn(warn, "已实测 " + probed + " 条视频的画面字幕与音轨（结论随文件缓存，二次请求毫秒级）");
+        }
+    }
+
     // ────────────────────────── 小工具 ──────────────────────────
 
     private Map<String, Object> merge(ReleaseGateService.Verdict v,
@@ -714,6 +850,25 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         if ("RED".equals(g)) return 0;
         if ("YELLOW".equals(g)) return 1;
         return 2;
+    }
+
+    /**
+     * 「数据待修 / 产物缺失」条目。
+     *
+     * <p>这类东西**不评分、不占人队列**（它根本没有可评的内容），
+     * 但必须让人看见并给出处置 —— 只报数字不列出，等于让它永久悬空：
+     * 人不知道它存在，也没有地方点「作废」。T6 只做了前者，这里补上后者。
+     */
+    private static Map<String, Object> brokenRow(String id, String kind, String title,
+                                                 String snippet, String source, String todo) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", id);
+        m.put("kind", kind);
+        m.put("title", title);
+        m.put("snippet", snippet);
+        m.put("source", source);
+        m.put("todo", todo);
+        return m;
     }
 
     private static void appendWarn(StringBuilder sb, String msg) {

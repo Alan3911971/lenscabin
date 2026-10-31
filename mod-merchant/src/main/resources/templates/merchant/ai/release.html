@@ -104,6 +104,17 @@
         <div id="allBody" style="display:none;"><div class="empty">加载中…</div></div>
     </div>
 
+    <!-- 数据待修 / 产物缺失：不评分、不占队列，但要能处置 -->
+    <div class="panel" style="margin-top:16px;overflow:hidden;">
+        <div style="padding:16px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;cursor:pointer;" onclick="toggleBroken()">
+            <div style="font-size:15px;font-weight:600;color:#b45309;">
+                待修清单 <span id="brokenCount" style="font-weight:400;">0</span> 条
+            </div>
+            <div class="note" id="brokenToggle">展开 <i class="fa-solid fa-chevron-down"></i></div>
+        </div>
+        <div id="brokenBody" style="display:none;"><div class="empty">加载中…</div></div>
+    </div>
+
     <!-- 最近签字（T2 台账，按人按日可回溯） -->
     <div class="panel" style="margin-top:16px;overflow:hidden;">
         <div style="padding:16px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;cursor:pointer;" onclick="toggleDecisions()">
@@ -253,6 +264,7 @@ function load() {
 
             document.getElementById('humanBody').innerHTML = renderTable(j.humanQueue, false, true);
             document.getElementById('allBody').innerHTML = renderTable(j.rows, true, false);
+            renderBroken(j.broken || []);
             loadDecisions();
             document.getElementById('footNote').innerHTML =
                 '判定口径：硬拦截（医疗功效宣称 / 绕过审核指令 / 视频时长缺失 / 库存不足）100 分直接退回产线；' +
@@ -271,6 +283,62 @@ function toggleAll() {
     ALL_OPEN = !ALL_OPEN;
     document.getElementById('allBody').style.display = ALL_OPEN ? 'block' : 'none';
     document.getElementById('allToggle').innerHTML = ALL_OPEN ? '收起 <i class="fa-solid fa-chevron-up"></i>' : '展开 <i class="fa-solid fa-chevron-down"></i>';
+}
+
+// ───────── 待修清单：没有可评内容的东西，但要能处置 ─────────
+var BROKEN_OPEN = false;
+
+function toggleBroken() {
+    BROKEN_OPEN = !BROKEN_OPEN;
+    document.getElementById('brokenBody').style.display = BROKEN_OPEN ? 'block' : 'none';
+    document.getElementById('brokenToggle').innerHTML = BROKEN_OPEN ? '收起 <i class="fa-solid fa-chevron-up"></i>' : '展开 <i class="fa-solid fa-chevron-down"></i>';
+}
+
+function renderBroken(rows) {
+    document.getElementById('brokenCount').textContent = rows.length;
+    var body = document.getElementById('brokenBody');
+    if (!rows.length) {
+        body.innerHTML = '<div class="empty">没有待修条目</div>';
+        return;
+    }
+    var h = '<div class="note" style="padding:12px 18px;border-bottom:1px solid var(--border);">' +
+        '这些条目<b>没有可评分的内容</b>（正文为空 / 订单无明细），所以既不占用你的放行队列，' +
+        '也不会被机器判成不合格。点「作废」= 驳回并写理由，它就不再出现；' +
+        '修好之后（比如补齐订单明细、流水线重跑第 3 步）会自动重回队列。</div>' +
+        '<table class="tbl"><thead><tr>' +
+        '<th style="width:56px;">产线</th><th>条目</th><th>问题</th>' +
+        '<th style="width:30%;">怎么办</th><th style="width:70px;">处置</th>' +
+        '</tr></thead><tbody>';
+    rows.forEach(function (b) {
+        h += '<tr>' +
+            '<td>' + esc(kindName(b.kind)) + '</td>' +
+            '<td><div style="color:var(--text);font-weight:500;">' + esc(b.title || b.id) + '</div>' +
+            '<div class="note" style="margin-top:2px;">' + esc(b.source || b.id) + '</div></td>' +
+            '<td style="color:#b45309;">' + esc(b.snippet || '') + '</td>' +
+            '<td class="note" style="font-size:12px;">' + esc(b.todo || '') + '</td>' +
+            '<td><button class="btn-no" onclick="voidBroken(\'' + esc(b.id) + '\')">作废</button></td>' +
+            '</tr>';
+    });
+    body.innerHTML = h + '</tbody></table>';
+}
+
+function voidBroken(id) {
+    var tip = '作废这一条？\\n\\n' + id +
+        '\\n\\n· 效果等同于驳回：写一条台账，从此不再出现在待办里\\n' +
+        '· 不会改动订单本身的状态，也不会退款\\n' +
+        '· 补齐数据后会重新出现\\n\\n确认？';
+    if (!confirm(tip)) return;
+    // 走现成的 /decide：REJECT + 理由 ⇒ 落一条台账 ⇒ 按「驳回且此后没改过」摘队。
+    // 不单独开口子改订单状态 —— 放行台无权替订单系统做决定（规矩 254：签字≠发出）。
+    postDecide({
+        kind: id.split(':')[0],
+        itemId: id,
+        decision: 'REJECT',
+        reason: '数据待修，作废（放行台待修清单）'
+    }, function (j) {
+        if (j.success) { toast('已记作废，该条不再出现在待办里'); load(); }
+        else toast('失败：' + (j.message || '未知原因'), true);
+    });
 }
 
 // ───────── 签字（T2/T3）：落台账，不触发发布 ─────────

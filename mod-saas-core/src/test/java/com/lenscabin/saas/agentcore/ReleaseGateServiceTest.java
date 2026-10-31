@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -222,6 +223,68 @@ class ReleaseGateServiceTest {
                 assertTrue(ok, "插空变形未被识别：" + evil);
             }
         }
+    }
+
+    @Test
+    @DisplayName("★视频「未检测」不得当成「无字幕」扣分（规矩 256 的尺子，2026-10-31 实测所迫）")
+    void unprobedVideoIsNotPenalizedForMissingSubtitle() {
+        Map<String, Object> durOk = new LinkedHashMap<>();
+        durOk.put("kind", "video");
+        durOk.put("title", "轻便镜架日常搭配");
+        durOk.put("durationSec", 30.0);
+
+        // ① 探针没跑成功：只有时长，没有 probeDetected
+        Map<String, Object> unprobed = new LinkedHashMap<>(durOk);
+        unprobed.put("id", "V-P1");
+        ReleaseGateService.Score s1 = ReleaseGateService.score(unprobed);
+        assertFalse(s1.reasons.toString().contains("无字幕"),
+                "没跑过检测就不能说它没字幕 —— 这正是放行台原来的毛病");
+        assertTrue(s1.reasons.toString().contains("未完成画面/音轨检测"),
+                "未检测要在理由里说明，让人知道这项没覆盖");
+        assertEquals(0, s1.score, "未检测且时长正常 ⇒ 不扣分");
+
+        // ② 同样一条，检测了且确实没有字幕 ⇒ 该扣
+        Map<String, Object> probedNoSub = new LinkedHashMap<>(durOk);
+        probedNoSub.put("id", "V-P2");
+        probedNoSub.put("probeDetected", true);
+        probedNoSub.put("hasSubtitle", false);
+        probedNoSub.put("hasAudio", true);
+        ReleaseGateService.Score s2 = ReleaseGateService.score(probedNoSub);
+        assertEquals(10, s2.score, "有配音无字幕 ⇒ 轻罚 10");
+
+        // ③ 既无字幕又无音轨 ⇒ 观众接收不到任何信息，重罚
+        Map<String, Object> mute = new LinkedHashMap<>(durOk);
+        mute.put("id", "V-P3");
+        mute.put("probeDetected", true);
+        mute.put("hasSubtitle", false);
+        mute.put("hasAudio", false);
+        ReleaseGateService.Score s3 = ReleaseGateService.score(mute);
+        assertEquals(25, s3.score, "无字幕且无音轨 ⇒ 重罚 25");
+        assertTrue(s3.reasons.toString().contains("无字幕且无音轨"));
+
+        // ④ 有字幕有音轨 ⇒ 完全不扣
+        Map<String, Object> perfect = new LinkedHashMap<>(durOk);
+        perfect.put("id", "V-P4");
+        perfect.put("probeDetected", true);
+        perfect.put("hasSubtitle", true);
+        perfect.put("hasAudio", true);
+        assertEquals(0, ReleaseGateService.score(perfect).score, "有字幕有配音 ⇒ 不扣分");
+    }
+
+    @Test
+    @DisplayName("10 秒竖屏短视频不得因时长判异常（实测库存全是 10.04s，原 15s 下限把全部判黄）")
+    void tenSecondShortVideoIsNormal() {
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("id", "V-T1");
+        v.put("kind", "video");
+        v.put("title", "通勤眼镜推荐");
+        v.put("durationSec", 10.04);
+        v.put("probeDetected", true);
+        v.put("hasSubtitle", true);
+        v.put("hasAudio", true);
+        ReleaseGateService.Score s = ReleaseGateService.score(v);
+        assertEquals(0, s.score, "10 秒是短视频正常区间，不该判异常");
+        assertTrue(s.reasons.isEmpty(), "不应有任何扣分理由");
     }
 
     @Test

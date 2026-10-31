@@ -158,12 +158,7 @@ public class ReleaseGateService {
         if (items == null) items = new ArrayList<>();
 
         for (Map<String, Object> it : items) {
-            String kind = it == null ? "" : str(it.get("kind"));
-            Score s;
-            if ("content".equals(kind)) s = scoreContent(it);
-            else if ("video".equals(kind)) s = scoreVideo(it);
-            else if ("shipment".equals(kind)) s = scoreShipment(it);
-            else s = new Score(100, one("未知产线类型 " + kind), true);
+            Score s = score(it);
 
             int score = s.hard ? 100 : Math.min(s.score, 100);
             Grade g = grade(score);
@@ -173,7 +168,7 @@ public class ReleaseGateService {
             // 它的 green 只表示「内容上没发现问题」，不等于可以自动放行 ——
             // 若把发货单判成「不必人看」，它就会既不在人队列里、也没人签字，永远卡住；
             // 更糟的是批量放行会写出 checked_fields=NULL 的签字，等于替人签"四项已核"。
-            boolean forceReview = "shipment".equals(kind);
+            boolean forceReview = "shipment".equals(kind(it));
 
             double rate = g == Grade.RED ? 1.0 : (g == Grade.YELLOW ? YELLOW_RATE : greenRate);
             // 短路顺序必须保持：red 与 forceReview 时不消耗随机数，否则抽核名单不可复现
@@ -182,7 +177,7 @@ public class ReleaseGateService {
             else if (forceReview) needReview = true;
             else needReview = rng.nextDouble() < rate;
 
-            rows.add(new Verdict(str(it.get("id")), kind, g, score, s.reasons, needReview));
+            rows.add(new Verdict(str(it.get("id")), kind(it), g, score, s.reasons, needReview));
         }
 
         int human = 0;
@@ -196,7 +191,13 @@ public class ReleaseGateService {
 
     // ────────────────────────── 三条产线的评分 ──────────────────────────
 
-    private static class Score {
+    /**
+     * 单条评分结果。
+     *
+     * <p>对外可见是为了让 score() 能被单测直接调用 —— 评分规则必须可单测锁住，
+     * 否则下一次调整参数就是盲改。
+     */
+    public static class Score {
         int score;
         List<String> reasons = new ArrayList<>();
         boolean hard;
@@ -213,7 +214,26 @@ public class ReleaseGateService {
         }
     }
 
-    private Score scoreContent(Map<String, Object> it) {
+    /**
+     * 单条评分入口。
+     *
+     * <p>对外可见是刻意的：**评分规则的每一条都必须能被单测锁死**。
+     * 今天这次改动就是教训 —— 「无字幕」扣分从来不是检测结果而是硬编码假设，
+     * 因为没有单测能单独打这一条，它藏了很久。
+     */
+    public static Score score(Map<String, Object> it) {
+        String kind = kind(it);
+        if ("content".equals(kind)) return scoreContent(it);
+        if ("video".equals(kind)) return scoreVideo(it);
+        if ("shipment".equals(kind)) return scoreShipment(it);
+        return new Score(100, one("未知产线类型 " + kind), true);
+    }
+
+    private static String kind(Map<String, Object> it) {
+        return it == null ? "" : str(it.get("kind"));
+    }
+
+    private static Score scoreContent(Map<String, Object> it) {
         String title = str(it.get("title"));
         String body = str(it.get("body"));
         String blob = title + "\n" + body;
@@ -265,7 +285,7 @@ public class ReleaseGateService {
         return s;
     }
 
-    private Score scoreVideo(Map<String, Object> it) {
+    private static Score scoreVideo(Map<String, Object> it) {
         String title = str(it.get("title"));
         String ocr = str(it.get("subtitleText"));
         String blob = title + "\n" + ocr;
@@ -291,26 +311,46 @@ public class ReleaseGateService {
             return new Score(100, true) {{ reasons.add("视频时长为 0 或缺失，未成功生成"); }};
         }
         double dur = durN.doubleValue();
-        if (dur < 15 || dur > 180) {
-            s.score += 15;
-            s.reasons.add("时长异常 " + (long) dur + "s（期望 15~180s）");
+        // 下限从 15s 改成 5s：实测库存视频全是 10.04s 竖屏短视频，
+        // 而抖音/视频号/快手的主流完播区就在 7~15s。按 15s 卡会把**所有正常短视频**
+        // 判成异常 —— 这正踩规矩 256②「一条规则让全部样本命中时，先怀疑规则」。
+        // 低于 5s 基本是废片或首尾帧残留，保留处罚；上限用于挡住超长未剪辑素材。
+        if (dur < 5 || dur > 180) {
+            s.score += 25;
+            s.reasons.add("时长异常 " + (long) dur + "s（期望 5~180s）");
         }
-        if (!Boolean.TRUE.equals(it.get("hasSubtitle"))) {
-            s.score += 10;
-            s.reasons.add("无字幕");
+
+        // 音轨 / 字幕：只有真检测过才判分，没检测过不许当成"没有"（规矩 256）。
+        // 探针失败时 detected=false ⇒ 这里只标注、不扣分。
+        boolean detected = Boolean.TRUE.equals(it.get("probeDetected"));
+        if (!detected) {
+            String why = str(it.get("probeNote"));
+            s.reasons.add("未完成画面/音轨检测，此项未参与打分"
+                    + (why.isEmpty() ? "" : "（" + why + "）"));
+        } else {
+            boolean sub = Boolean.TRUE.equals(it.get("hasSubtitle"));
+            boolean audio = Boolean.TRUE.equals(it.get("hasAudio"));
+            if (!sub && !audio) {
+                // 既听不到也看不到 —— 观众接收不到任何信息，这是真缺陷
+                s.score += 25;
+                s.reasons.add("无字幕且无音轨：观众既听不到解说也看不到文案");
+            } else if (!sub) {
+                s.score += 10;
+                s.reasons.add("无字幕（已有配音，影响较小）");
+            } else if (!audio) {
+                s.score += 5;
+                s.reasons.add("无音轨：没有解说配音");
+            }
         }
+
         if (Boolean.FALSE.equals(it.get("framesOk"))) {
             s.score += 20;
             s.reasons.add("首帧/关键帧检测异常");
         }
-        if (ocr.trim().isEmpty()) {
-            s.score += 10;
-            s.reasons.add("未提供字幕文本，无法机器核查画面内容");
-        }
         return s;
     }
 
-    private Score scoreShipment(Map<String, Object> it) {
+    private static Score scoreShipment(Map<String, Object> it) {
         Score s = new Score(0, false);
 
         if (Boolean.FALSE.equals(it.get("stockOk"))) {

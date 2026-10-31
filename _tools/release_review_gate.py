@@ -170,19 +170,36 @@ def score_video(item: dict) -> tuple[int, list[str], bool]:
     dur = item.get("durationSec")
     if dur is None or dur <= 0:
         return 100, ["视频时长为 0 或缺失，未成功生成"], True
-    if dur < 15 or dur > 180:
-        score += 15
-        reasons.append(f"时长异常 {dur}s（期望 15~180s）")
+    # 下限 15s → 5s：实测库存视频全是 10.04s 竖屏短视频，主流完播区就在 7~15s，
+    # 按 15s 卡会把全部正常短视频判异常（规矩 256②：全命中先怀疑规则）。
+    # 异常分值 15 → 25：超长意味着未剪辑素材，完播率极低，属实质内容缺陷。
+    if dur < 5 or dur > 180:
+        score += 25
+        reasons.append(f"时长异常 {dur}s（期望 5~180s）")
 
-    if not item.get("hasSubtitle", False):
-        score += 10
-        reasons.append("无字幕")
+    # 音轨 / 字幕只有真检测过才判分（与 Java 版 ReleaseGateService.scoreVideo 同步）。
+    # 原实现把「hasSubtitle 缺失」当成「没有字幕」扣 10 分，还因为「未提供字幕文本」
+    # 再扣 10 分 —— 同一件事罚两遍，且两次都是凭空假设，不是检测结果。
+    if item.get("probeDetected") is not True:
+        why = item.get("probeNote") or ""
+        reasons.append("未完成画面/音轨检测，此项未参与打分"
+                       + (f"（{why}）" if why else ""))
+    else:
+        sub = item.get("hasSubtitle") is True
+        audio = item.get("hasAudio") is True
+        if not sub and not audio:
+            score += 25
+            reasons.append("无字幕且无音轨：观众既听不到解说也看不到文案")
+        elif not sub:
+            score += 10
+            reasons.append("无字幕（已有配音，影响较小）")
+        elif not audio:
+            score += 5
+            reasons.append("无音轨：没有解说配音")
+
     if item.get("framesOk") is False:
         score += 20
         reasons.append("首帧/关键帧检测异常")
-    if not ocr.strip():
-        score += 10
-        reasons.append("未提供字幕文本，无法机器核查画面内容")
 
     return score, reasons, hard
 

@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-31 13:50",
+  "updated_at": "2026-10-31 16:05",
   "hermes_wake": true,
   "notes": [
     "[2026-10-31 09:21 by workbuddy-agent] LC-RELEASE-T1-VIDEO done 100%：视频线纳入评分，Mp4DurationReader 上线（零依赖读 mvhd），人队列 20→29，52 条不可决策条目显式排除。",
@@ -1621,7 +1621,7 @@
       "priority": "P1",
       "owner": "workbuddy-agent",
       "created_at": "2026-10-31 09:05",
-      "updated_at": "2026-10-31 10:25",
+      "updated_at": "2026-10-31 16:05",
       "blocked_by": [],
       "id": "LC-RELEASE-T4-FACTS",
       "title": "T4 内容 facts 溯源（step2_output 结构化）",
@@ -1634,9 +1634,14 @@
         "前置不成立",
         "无来源列",
         "需流水线改造",
-        "待产品资料库"
+        "待产品资料库",
+        "T7已完成",
+        "优先补商品资料库",
+        "视频线已实测",
+        "视频线已由T7闭环",
+        "内容线仍待资料库"
       ],
-      "summary": "前置不成立，暂缓。实测 step2_output 是 LLM 生成的标题推荐纯文本，has_facts=0 / has_source=0，表 60 列无任何来源列 ⇒ 没有来源可溯",
+      "summary": "仍 blocked，但范围收窄：视频线已由 T7 真实检测闭环（有/无字幕、有/无音轨为实测值）；内容线仍无来源列（step2_output 为 Markdown 纯文本）。前置：流水线 step2 产出带来源的结构化输出 + 产品/验光资料库作检索源",
       "notes": [
         {
           "at": "2026-10-31 10:19",
@@ -1649,7 +1654,7 @@
       "priority": "P1",
       "owner": "workbuddy-agent",
       "created_at": "2026-10-31 09:05",
-      "updated_at": "2026-10-31 13:50",
+      "updated_at": "2026-10-31 16:05",
       "blocked_by": [],
       "id": "LC-RELEASE-T5-CHIEF",
       "title": "T5 CHIEF 总管家编排 + 第 2 批 Bot",
@@ -1663,9 +1668,15 @@
         "T4前置不成立",
         "需先观察T2T3真实使用",
         "需先补检测能力",
-        "T6已完成"
+        "T6已完成",
+        "T7已完成",
+        "自动化率已57.1%",
+        "可考虑启动",
+        "自动化率57.1%",
+        "T7已闭环",
+        "瓶颈转移到产线"
       ],
-      "summary": "未开始。前置：放行台口径已修完（T6），但自动化率受限于检测能力（视频无 OCR/ASR、内容无事实溯源），CHIEF 编排在检测能力补齐前做等于把低质量产物放大分发",
+      "summary": "未开始。T7 后内容+视频自动化率已 80%，放行台不再是瓶颈；CHIEF 编排的下一步应落在\"流水线产物质量\"（step3 残缺自动重跑）而非放行台",
       "notes": []
     },
     {
@@ -1691,6 +1702,70 @@
           "at": "2026-10-31 13:50",
           "by": "workbuddy-agent",
           "msg": "v1 50f13e04 13:24 上线、v2 42992494 13:38 上线（越窗，用户批准）。v1 自查抓到洞：批量放行把 6 张发货单批出去且 checked_fields=NULL（等于机器替人签四项已核），v2 用 forceReview='shipment' 堵上。生产实测：批量放行 4 条全部是 content、发货 0 条；驳回 content:12 后摘队且 rejected.content=1；自测签字清空（表内 0 行）；重启 12.24s、NRestarts=0、0 ERROR。剩余 17 条里 9 条视频黄=缺 OCR/ASR 检测能力、1 条内容黄=step3 仅 5 字、6 条发货必须人核，均非 bug。证据 docs/发版记录_20261031_queuefix.md"
+        }
+      ]
+    },
+    {
+      "id": "LC-RELEASE-T7-VIDEOPROBE",
+      "title": "视频真实检测：让「无字幕」从硬编码假设变成实测结论",
+      "status": "done",
+      "progress": 100,
+      "priority": "P0",
+      "owner": "workbuddy-agent",
+      "created_at": "2026-10-31 15:55",
+      "updated_at": "2026-10-31 16:05",
+      "tags": [
+        "越窗已批准",
+        "jar-dac01356",
+        "自动化率57.1%",
+        "VideoProbe",
+        "cv2+tesseract",
+        "坑#151/#152",
+        "规矩259/260",
+        "已上线",
+        "人队列17→9",
+        "发货0条被批"
+      ],
+      "summary": "视频真实检测上线（cv2+tesseract，推翻\"生产无法检测 mp4\"）：人队列 17→9、自动化率 19%→57.1%（仅内容+视频 80%）；另加「待修清单」把无明细订单与空产物从不评分变成可处置（作废走 REJECT 摘队）",
+      "notes": [
+        {
+          "at": "2026-10-31 16:05",
+          "by": "workbuddy-agent",
+          "msg": "门禁 8 组 PASS + 唯一 WARN（窗口外，授权：用户\"全部搞定它\"）。生产时间 15:45 上线，13s 就绪，NRestarts=0，重启后 0 ERROR。实测：total 21/human 9/broken 8/greenAuto 12/绿19 黄2 红0；首次请求 3819ms（含首次探测 6 视频）、二次 18ms（缓存生效）；批量放行 12 条=content4+video8、发货 0（坑 #147 防回归有效）；作废 shipment:98 与 content:7 后 broken 8→6 且 rejected 计数正确；台账清理后 0 行。单测 47/47（新增 VideoProbeTest 8 条 + 防回归 2 条）；Python 核对版 20/20 分布一致。"
+        },
+        {
+          "at": "2026-10-31 15:55",
+          "by": "workbuddy-agent",
+          "msg": "jar dac01356…e844fb4 15:45 上线（越窗，依据用户「全部搞定它」）。关键发现：此前「生产无可用 ffmpeg、检测不了 mp4」的结论是错的 —— OpenCV 能直接解码 mp4，tesseract chi_sim 早已安装，能力当场可用（坑 #152）。OCR 判定踩过一次误报：直接读 stdout 把背景噪点当字幕（6 个里误报 2 个），改为 TSV conf>=60 + 只保留含汉字的字符 + 多帧命中后变成 0/6（坑 #151）。生产实测：total 21 / human 9 / 绿19 黄2 红0 / greenAuto 12；首次请求 3819ms、二次 18ms（缓存）。安全性：批量放行 12 条全是 content+video，发货 0 条（坑 #147 防回归有效）；待修清单 8 条作废 2 条后剩 6 条并正确计数；台账清理后 0 行。单测 47/47；Python 核对版 20/20 且分布与 Java 一致。证据 docs/发版记录_20261031_videoprobe.md"
+        }
+      ]
+    },
+    {
+      "id": "LC-RELEASE-T7-PROBE",
+      "title": "视频真实检测：让「无字幕」从假设变成实测",
+      "status": "done",
+      "progress": 100,
+      "priority": "P0",
+      "owner": "workbuddy-agent",
+      "created_at": "2026-10-31 15:55",
+      "updated_at": "2026-10-31 15:55",
+      "tags": [
+        "越窗已批准",
+        "jar-dac01356",
+        "cv2+tesseract",
+        "VideoProbe",
+        "待修清单",
+        "人队列17→9",
+        "自动化率57.1%",
+        "坑#151/#152",
+        "规矩259/260"
+      ],
+      "summary": "新增 VideoProbe + 探针脚本；scoreVideo 重写；新增待修清单与一键作废。人队列 17→9，自动化率 19%→57.1%（仅内容+视频 80%）",
+      "notes": [
+        {
+          "at": "2026-10-31 15:55",
+          "by": "workbuddy-agent",
+          "msg": "重大更正：此前「生产无可用 ffmpeg 检测不了 mp4」的结论是错的 —— OpenCV 能直接解码 mp4，tesseract chi_sim 也在，能力当场可用（坑 #152）。OCR 直接读 stdout 会把背景噪点当字幕（6 个误报 2 个），改为 TSV conf>=60 + 只保留含汉字字符 + 3 帧命中后变 0/6（坑 #151）。生产实测：total 21 / 人队列 9 / 绿19 黄2 红0 / greenAuto 12；首次 3819ms、二次 18ms；批量放行 12 条全 content+video、发货 0 条；待修清单 8→6 且计数正确；台账清零 0 行；单测 47/47。证据 docs/发版记录_20261031_videoprobe.md"
         }
       ]
     }

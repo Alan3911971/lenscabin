@@ -62,11 +62,16 @@
 - **样本洁净度**：`est_tokens < 策略最小 max_tokens(256)` ⇒ 调用方压参数 ⇒ 不可作成本口径（坑 #126）。
 - **配置真源三问**：哪台机哪个路径 / 容器实际挂载的是不是这份（`docker inspect` Mounts）/ 有无 tenant+version 区分样例与生产。
 
-## 9. 放行台口径（2026-10-31 修，规矩 256/257）
-- **评分只评「要发出去的东西」**：内容正文读 `step3_output`（`final_content` 是 `step5_output` 发布建议稿，
-  发布侧 `finalApprove` 读的正是 step3）；标题读 `step2_output` 首条；运营写的 `title` 只作展示。
-- **动作不进评分**：发货四项核对属放行前置（勾不满拒绝落库），`scoreShipment` 不许扣分。
-  发货线 `forceReview=true` 永远人核 —— 否则批量放行会写出 `checked_fields=NULL`（坑 #147）。
-- **数字声称只认功效类**（`数字+%`/`倍`/涨跌词）；时间/数量/价格/重量不扣分。
-- **本机时钟会漂**：2026-10-31 实测本机慢 2h43m。发版前本机与生产各 `date` 一次，记录用生产时间。
-- 排除类别必须单独报数：`contentMissing`/`shipmentMissing`/`released`/`rejected`，页面写明去处。
+## 视频检测能力（2026-10-31 实测，推翻此前"生产无法检测 mp4"的结论）
+
+- **生产能直接解码 mp4**：OpenCV（`cv2`）可打开 `/opt/lenscabin/uploads/ai/videos/<storeId>/<yyyyMMdd>/<md5>.mp4`
+  （实测 241 帧 / 24fps / 竖屏 1088x1920 与 720x1280）。**不必装 ffmpeg**，OpenCV 自带解码器。
+- **视频真实路径带 store 目录那层**：`/opt/lenscabin/uploads/ai/videos/1/20261008/xxx.mp4`。
+  之前搜 `videos/*.mp4` 找不到就是因为漏了 store 层。
+- **OCR 可用**：`tesseract 4.1.1`，语言包 `chi_sim / chi_tra / eng` 齐全；`PIL 11.3.0`、`cv2` 也在。
+- **判据：必须按置信度过滤 raw stdout**。直接读 stdout 会吐出一堆乱码
+  （如 `加if\swNy\*i*X"ee.a、AWTR1`），那是把背景当字识别了。
+  正确做法：`-l chi_sim --psm 6 tsv` 后读 `conf` 列，只保留 `conf >= 60` 的词。
+  实测 8 帧采样，可信词数 0~3 且全是「一」「入」这类单字 ⇒ **现有视频确实没有烧录字幕**。
+- **结论**：视频线的「无字幕」扣分是真实结论，不是"检测能力缺失导致的假警报"。
+  下一步若要做字幕检测，走 cv2 抽帧 + tesseract TSV 置信度过滤这条路，不需要装任何东西。
