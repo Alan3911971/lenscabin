@@ -464,30 +464,46 @@ public class ContentPipelineService {
      * @return 已写回的流水线实体（step3Output 为清洗后的新正文）
      */
     public ContentPipeline healStep3(String taskId) {
+        return healStep(taskId, 3);
+    }
+
+    /**
+     * 补全第 4 步（视频脚本）残缺的产物。
+     *
+     * <p>为什么单独开这个方法：生产 <b>id=22</b> 的 {@code step4_output} 只有 {@code ### ?45+看远\t}
+     * （有效字面 5），而 {@code step4_status} 却是 APPROVED —— 残缺的脚本被当成已通过，
+     * 于是流水线拿着一句标题去生成视频，从 2026-10-22 起一直卡在 VIDEO_GENERATING。
+     * 没有这个入口，这类单子除了改数据库没有任何办法自己恢复。
+     */
+    public ContentPipeline healStep4(String taskId) {
+        return healStep(taskId, 4);
+    }
+
+    /**
+     * @param step 要重跑的步骤（2~5）
+     */
+    public ContentPipeline healStep(String taskId, int step) {
         ContentPipeline pipeline = pipelineRepository.findByTaskId(taskId)
                 .orElseThrow(() -> new RuntimeException("任务不存在: " + taskId));
 
         if ("RUNNING".equals(pipeline.getStatus())) {
             throw new RuntimeException("任务正在执行中，请稍候");
         }
-        // 第 3 步的输入依赖第 2 步的标题产物；没有它重跑出来的正文无从谈起
-        String prev = cleanOutput(pipeline.getStep2Output());
+        String prev = cleanOutput(getStepOutput(pipeline, step - 1));
         if (prev.isEmpty()) {
-            throw new RuntimeException("第2步（标题）产物为空，无法补全正文");
+            throw new RuntimeException("第" + (step - 1) + "步产物为空，无法补全第" + step + "步");
         }
 
-        String input = buildStepInput(pipeline, 3);
-        pipeline.setStep3Input(input);
-
-        String agentType = STEPS[2][2];
+        String input = buildStepInput(pipeline, step);
+        String agentType = STEPS[step - 1][2];
         String output = callAgent(agentType, input, pipeline.getStoreId(), pipeline.getUserId(),
-                pipeline.getTaskId() + "_heal3");
+                pipeline.getTaskId() + "_heal" + step);
 
-        setStepOutput(pipeline, 3, output);
-        setStepStatus(pipeline, 3, "REVIEW", null);
+        setStepOutput(pipeline, step, output);
+        setStepStatus(pipeline, step, "REVIEW", null);
         pipeline.setUpdatedAt(java.time.LocalDateTime.now());
-        log.info("流水线任务[{}]第3步补全完成：有效字符 {}", taskId,
-                PipelineCompleteness.effectiveChars(pipeline.getStep3Output()));
+        log.info("流水线任务[{}]第{}步补全完成：有效字符 {}", taskId, step,
+                PipelineCompleteness.effectiveChars(getStepOutput(pipeline, step)));
         return pipelineRepository.save(pipeline);
     }
 

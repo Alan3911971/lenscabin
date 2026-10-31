@@ -101,4 +101,21 @@ class PipelineAutoHealServiceTest {
     private static String fmt(LocalDateTime t) {
         return t.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
     }
+
+    @Test
+    void 脚本第4次不再最大化() {
+        // 正文已达上限，但脚本一次都没补过 —— 两者必须各算各的，否则正文把脚本的机会吃掉
+        PipelineAutoHealService.Plan p = PipelineAutoHealService.forcedScriptPlan(
+                "[AH#2 2026-10-31 21:35] 第2次补全成功，正文有效字符 681");
+        assertTrue(p.go, p.reason);
+        assertEquals(1, p.attemptNo);
+    }
+
+    @Test
+    void 读取脚本次数() {
+        assertEquals(0, PipelineAutoHealService.scriptAttemptsOf(""));
+        assertEquals(1, PipelineAutoHealService.scriptAttemptsOf("[AH#S4-#1 2026-10-31 23:00] ok"));
+        assertEquals(2, PipelineAutoHealService.scriptAttemptsOf(
+                "[AH#S4-#1 2026-10-31 22:00] a [AH#S4-#2 2026-10-31 23:00] b"));
+    }
 }

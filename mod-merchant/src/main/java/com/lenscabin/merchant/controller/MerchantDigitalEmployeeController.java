@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
@@ -40,13 +41,16 @@ public class MerchantDigitalEmployeeController {
 
     private final DigitalEmployeeService employeeService;
     private final AgentTaskRepository agentTaskRepo;
+    private final JdbcTemplate jdbc;
     private final ObjectMapper json = new ObjectMapper();
 
     @Autowired
     public MerchantDigitalEmployeeController(DigitalEmployeeService employeeService,
-                                             AgentTaskRepository agentTaskRepo) {
+                                             AgentTaskRepository agentTaskRepo,
+                                             JdbcTemplate jdbc) {
         this.employeeService = employeeService;
         this.agentTaskRepo = agentTaskRepo;
+        this.jdbc = jdbc;
     }
 
     // ── session 取值沿用 MerchantAiMarketingController 的口径 ──
@@ -107,6 +111,230 @@ public class MerchantDigitalEmployeeController {
         }
     }
 
+    // ══════════════════════════════════════════════════════════════════════
+    //  数字员工名册：每个 Agent「到底有没有真在干活」
+    //
+    //  为什么要这个接口：组织面板原本把状态写死在 HTML 里 —— 没实现的 Agent 写着
+    //  「规划中」，已经跑过很多次的写着「已上线」却一个真实数字都没有，甚至还会掉
+    //  进 demo 期的假员工（张伟/李娜）。等于拿占位当交付。
+    //
+    //  这里的口径只有一条：**realized 由「这张卡能不能查到它自己的产出表」决定**，
+    //  查不到的一律 realized=false，前端不许再渲染「运作中 / 已上线」。
+    //  另外把「跑到一半卡住」和「跑失败」也一起吐出去 —— 这两类过去是完全隐形的。
+    // ══════════════════════════════════════════════════════════════════════
+
+    @GetMapping("/roster")
+    @ResponseBody
+    public Map<String, Object> roster(HttpSession session) {
+        Long sid = storeId(session);
+        List<Map<String, Object>> agents = new ArrayList<>();
+        agents.add(contentAgent(sid));
+        agents.add(taskAgent("MARKETING", "营销推广 Agent", sid));
+        agents.add(taskAgent("OPERATIONS", "智能运营官", sid));
+        agents.add(taskAgent("CONCIERGE", "会员关怀", sid));
+        agents.add(geoAgent());
+        // 下面这些在产品蓝图里画了，但代码里没有任何一行产出 —— 老实标出来
+        agents.add(notRealized("ORDER", "开单辅助 Agent", "客户资料 → 预开单草稿"));
+        agents.add(notRealized("GOODS", "进销存 Agent", "商品录入 · 出入库 / 调拨 / 盘点"));
+        agents.add(notRealized("SERVICE", "业务客服 Agent", "咨询 / 投诉 / 退款方案"));
+        agents.add(notRealized("DATA", "数据运营 Agent", "经营数据分析与运营报表"));
+        agents.add(notRealized("TECH", "技术 Agent", "系统开发维护"));
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        r.put("agents", agents);
+        int realized = 0;
+        int failed = 0;
+        int stuck = 0;
+        for (Map<String, Object> a : agents) {
+            if (Boolean.TRUE.equals(a.get("realized"))) realized++;
+            failed += count(a.get("failures"));
+            stuck += count(a.get("stuck"));
+        }
+        r.put("realizedCount", realized);
+        r.put("pendingCount", agents.size() - realized);
+        r.put("failedCount", failed);
+        r.put("stuckCount", stuck);
+        return r;
+    }
+
+    @SuppressWarnings("rawtypes")
+    private static int count(Object list) {
+        return list instanceof List ? ((List) list).size() : 0;
+    }
+
+    private static Map<String, Object> mv(String label, Object value) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("label", label);
+        m.put("value", value == null ? "-" : String.valueOf(value));
+        return m;
+    }
+
+    /** 内容创作 Agent：流水线是真源。这里额外做一件事 —— 找出「跑到一半卡住的」 */
+    private Map<String, Object> contentAgent(Long sid) {
+        Map<String, Object> a = agent("CONTENT", "内容创作 Agent", true, "lc_ai_content_pipeline");
+        try {
+            Map<String, Object> st = new LinkedHashMap<>();
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT status, COUNT(*) c FROM lc_ai_content_pipeline"
+                            + " WHERE deleted = 0 AND store_id = ? GROUP BY status", sid);
+            int total = 0;
+            for (Map<String, Object> row : rows) {
+                int c = ((Number) row.get("c")).intValue();
+                st.put(String.valueOf(row.get("status")), c);
+                total += c;
+            }
+            List<Map<String, Object>> metrics = new ArrayList<>();
+            metrics.add(mv("任务总数", total));
+            metrics.add(mv("生成中", st.getOrDefault("VIDEO_GENERATING", 0)));
+            metrics.add(mv("待审核", st.getOrDefault("REVIEW", 0)));
+            metrics.add(mv("已完成", st.getOrDefault("COMPLETED", 0)));
+            metrics.add(mv("已发布", st.getOrDefault("PUBLISHED", 0)));
+            a.put("metrics", metrics);
+
+            // 卡住：状态停在「生成中」却好几个小时没动过。这类单子页面上永远转圈，没人知道。
+            List<Map<String, Object>> stuckRows = jdbc.queryForList(
+                    "SELECT id, LEFT(IFNULL(title,''),24) t, status, TIMESTAMPDIFF(HOUR, updated_at, NOW()) hrs,"
+                            + " CHAR_LENGTH(IFNULL(step4_output,'')) s4len FROM lc_ai_content_pipeline"
+                            + " WHERE deleted = 0 AND store_id = ? AND status IN ('VIDEO_GENERATING','GENERATING')"
+                            + " AND updated_at < DATE_SUB(NOW(), INTERVAL 2 HOUR) ORDER BY updated_at ASC LIMIT 10", sid);
+            List<Map<String, Object>> stuck = new ArrayList<>();
+            for (Map<String, Object> row : stuckRows) {
+                Map<String, Object> s = new LinkedHashMap<>();
+                s.put("id", row.get("id"));
+                s.put("title", str(row.get("t")));
+                int hrs = row.get("hrs") == null ? 0 : ((Number) row.get("hrs")).intValue();
+                s.put("hours", hrs);
+                s.put("stuckText", hrs >= 24 ? (hrs / 24) + " 天" : hrs + " 小时");
+                // step4 是视频脚本：缺脚本的视频永远生成不出来，要说清楚是卡在这一步
+                int s4 = row.get("s4len") == null ? 0 : ((Number) row.get("s4len")).intValue();
+                s.put("reason", s4 < 20 ? "视频脚本（第 4 步）残缺或为空，视频生成没有输入" : "视频正在生成，长时间未回写结果");
+                stuck.add(s);
+            }
+            a.put("stuck", stuck);
+            a.put("lastRunAt", jdbc.queryForObject(
+                    "SELECT DATE_FORMAT(MAX(updated_at),'%Y-%m-%d %H:%i') FROM lc_ai_content_pipeline"
+                            + " WHERE deleted = 0 AND store_id = ?", String.class, sid));
+            a.put("tone", stuck.isEmpty() ? "green" : "red");
+            a.put("statusText", stuck.isEmpty() ? "● 运作中" : "● 有卡住的任务");
+        } catch (Exception e) {
+            return broken(a, e);
+        }
+        return a;
+    }
+
+    /** 走 lc_agent_task 的三个数字员工：营销 / 运营官 / 会员关怀 */
+    private Map<String, Object> taskAgent(String code, String label, Long sid) {
+        Map<String, Object> a = agent(code, label, true, "lc_agent_task");
+        try {
+            Map<String, Object> row = jdbc.queryForMap(
+                    "SELECT COUNT(*) total, SUM(status='COMPLETED') ok, SUM(status='FAILED') bad,"
+                            + " MAX(DATE_FORMAT(IFNULL(completed_at, started_at),'%Y-%m-%d %H:%i')) lastAt,"
+                            + " MAX(tokens_used) tokens FROM lc_agent_task WHERE agent_type = ? AND store_id = ?",
+                    code, sid);
+            int total = ((Number) row.get("total")).intValue();
+            int ok = row.get("ok") == null ? 0 : ((Number) row.get("ok")).intValue();
+            int bad = row.get("bad") == null ? 0 : ((Number) row.get("bad")).intValue();
+            List<Map<String, Object>> metrics = new ArrayList<>();
+            metrics.add(mv("累计任务", total));
+            metrics.add(mv("成功", ok));
+            metrics.add(mv("失败", bad));
+            a.put("metrics", metrics);
+            a.put("lastRunAt", str(row.get("lastAt")));
+
+            List<Map<String, Object>> failures = new ArrayList<>();
+            List<Map<String, Object>> badRows = jdbc.queryForList(
+                    "SELECT id, LEFT(IFNULL(error_message,''),90) err,"
+                            + " DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') at FROM lc_agent_task"
+                            + " WHERE agent_type = ? AND store_id = ? AND status = 'FAILED'"
+                            + " ORDER BY id DESC LIMIT 5", code, sid);
+            for (Map<String, Object> b : badRows) {
+                Map<String, Object> f = new LinkedHashMap<>();
+                f.put("id", b.get("id"));
+                f.put("at", str(b.get("at")));
+                f.put("error", str(b.get("err")));
+                failures.add(f);
+            }
+            a.put("failures", failures);
+            a.put("stuck", new ArrayList<>());
+            if (total == 0) {
+                a.put("tone", "gray");
+                a.put("statusText", "○ 还没跑过任务");
+            } else if (bad > 0) {
+                a.put("tone", "red");
+                a.put("statusText", "● 有 " + bad + " 次失败");
+            } else {
+                a.put("tone", "green");
+                a.put("statusText", "● 运作中");
+            }
+        } catch (Exception e) {
+            return broken(a, e);
+        }
+        return a;
+    }
+
+    /** GEO Agent：巡检批次 + 巡检结果是它的产出 */
+    private Map<String, Object> geoAgent() {
+        Map<String, Object> a = agent("GEO", "GEO Agent", true, "lc_geo_inspect_run");
+        try {
+            int runs = jdbc.queryForObject("SELECT COUNT(*) FROM lc_geo_inspect_run", Integer.class);
+            int results = jdbc.queryForObject("SELECT COUNT(*) FROM lc_geo_inspect_result", Integer.class);
+            int competitors = jdbc.queryForObject("SELECT COUNT(*) FROM lc_geo_competitor", Integer.class);
+            int sources = jdbc.queryForObject("SELECT COUNT(*) FROM lc_geo_source", Integer.class);
+            List<Map<String, Object>> metrics = new ArrayList<>();
+            metrics.add(mv("巡检批次", runs));
+            metrics.add(mv("巡检结果", results));
+            metrics.add(mv("竞品名单", competitors));
+            metrics.add(mv("信源", sources));
+            a.put("metrics", metrics);
+            a.put("lastRunAt", jdbc.queryForObject(
+                    "SELECT DATE_FORMAT(MAX(created_at),'%Y-%m-%d %H:%i') FROM lc_geo_inspect_run", String.class));
+            a.put("failures", new ArrayList<>());
+            a.put("stuck", new ArrayList<>());
+            a.put("tone", runs > 0 ? "green" : "gray");
+            a.put("statusText", runs > 0 ? "● 运作中" : "○ 还没跑过巡检");
+        } catch (Exception e) {
+            return broken(a, e);
+        }
+        return a;
+    }
+
+    private static Map<String, Object> notRealized(String code, String label, String plan) {
+        Map<String, Object> a = agent(code, label, false, null);
+        a.put("note", plan);
+        a.put("metrics", new ArrayList<>());
+        a.put("failures", new ArrayList<>());
+        a.put("stuck", new ArrayList<>());
+        a.put("tone", "gray");
+        a.put("statusText", "○ 未上线");
+        return a;
+    }
+
+    private static Map<String, Object> agent(String code, String label, boolean realized, String source) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("code", code);
+        m.put("label", label);
+        m.put("realized", realized);
+        m.put("source", source == null ? "" : source);
+        return m;
+    }
+
+    /** 查询本身出错时：宁可显示「查不到」也不要退回写死的「运作中」 */
+    private Map<String, Object> broken(Map<String, Object> a, Exception e) {
+        log.warn("[数字员工名册] 统计 {} 失败: {}", a.get("code"), e.getMessage());
+        a.put("realized", false);
+        a.put("tone", "gray");
+        a.put("statusText", "○ 状态未知");
+        a.put("note", "读取运行数据失败：" + e.getMessage());
+        a.put("metrics", new ArrayList<>());
+        a.put("failures", new ArrayList<>());
+        a.put("stuck", new ArrayList<>());
+        return a;
+    }
+
+    private static String str(Object v) {
+        return v == null ? "" : String.valueOf(v);
+    }
     /** 下达任务。返回 taskId 后前端轮询 /task/{id}。 */
     @PostMapping("/run")
     @ResponseBody

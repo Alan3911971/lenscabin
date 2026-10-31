@@ -477,6 +477,56 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
      * <p>facts 目前恒为空清单：流水线没有结构化的「事实点-来源」列（T4 经实测前置不成立），
      * 传空是为了让「正文含数字但无溯源」按设计 +20 分进人工，属保守方向。
      */
+    /** 视频处于「还没到终态」的状态：还没生成出来，或在生成中 */
+    private static final Set<String> VIDEO_PENDING = new HashSet<>(Arrays.asList(
+            "", "PENDING", "GENERATING", "PROCESSING", "RUNNING", "QUEUED", "SUBMITTED"));
+
+    /**
+     * 第 4 步（视频脚本）残缺，以及「视频还没生成出来」的诊断。
+     *
+     * <p>历史上这一整块都不存在：只要正文过了就当整条流水线好了。而生产实际存在
+     * id=22 这种 —— {@code step4_output} 只有一行 {@code ### ?45+看远\t}，
+     * {@code step4_status} 却是 APPROVED，流水线从 2026-10-22 起一直挂在 VIDEO_GENERATING。
+     * 人看到的只有「生成中」三个字，事实是脚本根本不能用，视频永远出不来。
+     *
+     * <p>两类情况分开报：脚本残缺 = 数据待修（可自动补全）；视频未到终态 = 还没产出，
+     * 只计数提示，不算残缺。
+     */
+    private void diagnoseVideo(Map<String, Object> row, StringBuilder warn,
+                               Map<String, Object> scope, List<Map<String, Object>> broken) {
+        long pid = ((Number) row.get("id")).longValue();
+        Integer cur = row.get("current_step") == null ? null : ((Number) row.get("current_step")).intValue();
+        String taskId = str(row.get("task_id"));
+        String title = clip(str(row.get("title")), 40);
+
+        PipelineCompleteness.Verdict v4 = PipelineCompleteness.judgeStep(
+                cur, str(row.get("step4_status")), str(row.get("step4_output")), 4);
+        String vStatus = str(row.get("video_status")).trim().toUpperCase();
+
+        if (PipelineCompleteness.broken(v4)) {
+            scope.put("scriptBroken", ((Number) scope.getOrDefault("scriptBroken", 0)).intValue() + 1);
+            Map<String, Object> b = new LinkedHashMap<>();
+            b.put("id", "script:" + pid);
+            b.put("kind", "script");
+            b.put("title", title.isEmpty() ? ("流水线 #" + pid) : title);
+            b.put("snippet", PipelineCompleteness.describe(v4, 4)
+                    + (vStatus.isEmpty() ? "" : "；当前视频状态 " + vStatus));
+            b.put("source", "内容流水线 #" + pid + (taskId.isEmpty() ? "" : " · " + taskId));
+            b.put("todo", "补齐脚本后重跑视频；或先按图文放行这条");
+            b.put("pipelineId", pid);
+            b.put("healStep", 4);
+            b.put("canHeal", heal != null && !taskId.isEmpty());
+            broken.add(b);
+            return;
+        }
+
+        if (v4 == PipelineCompleteness.Verdict.OK && VIDEO_PENDING.contains(vStatus)) {
+            // 脚本是好的，视频还没到终态。不是缺陷，但必须让人看见「这条还没产出视频」，
+            // 否则人和脚本残缺的那批混在一起，都只看到「生成中」。
+            scope.put("videoPending", ((Number) scope.getOrDefault("videoPending", 0)).intValue() + 1);
+        }
+    }
+
     private int collectContent(Long storeId, int cap, List<Map<String, Object>> items,
                                Map<String, Map<String, Object>> display, StringBuilder warn,
                                Set<String> released, Map<String, Integer> relCount,
@@ -485,7 +535,8 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                                List<String> healing) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT id, task_id, title, step2_output, step3_output, publish_status, status,"
-                        + " current_step, step3_status, last_error, updated_at"
+                        + " current_step, step3_status, step4_status, step4_output, last_error, updated_at,"
+                        + " video_status, video_task_id"
                         + " FROM lc_ai_content_pipeline"
                         + " WHERE deleted = 0 AND store_id = ? ORDER BY id DESC LIMIT ?",
                 storeId, cap);
@@ -516,6 +567,10 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                 notReached++;
                 continue;
             }
+            // 视频脚本与正文互不影响：正文正常也可能卡在半路，正文残缺也可能脚本是好的，
+            // 所以两边分开判，不能因为正文没过就把这整条跳过去。
+            diagnoseVideo(row, warn, scope, broken);
+
             if (!PipelineCompleteness.usable(verdict)) {
                 noBody++;                                     // 产物残缺，不评不占队列
                 long pid = ((Number) row.get("id")).longValue();
@@ -953,6 +1008,48 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             // 详细原因只进日志，给页面的是人话：框架异常原文（Incorrect result size…）
             // 对点按钮的人没有任何处置价值，还把内部实现往外漏。
             log.warn("[release] 触发自动补全失败 pipelineId={}: {}", pipelineId, e.getMessage());
+            r.put("message", "无法对流水线 #" + pipelineId + " 触发补全（不存在或不属于当前门店）");
+        }
+        return r;
+    }
+
+    /**
+     * 对指定步骤触发自动补全。目前支持第 3 步（正文）与第 4 步（视频脚本）。
+     *
+     * <p>为什么要有第 4 步入口：视频脚本残缺会让流水线一路卡在 VIDEO_GENERATING 出不来
+     * （生产 id=22 从 2026-10-22 卡了 9 天），而在此之前除了人手改库没有任何自愈路径。
+     */
+    @PostMapping("/heal-step")
+    public Map<String, Object> healStep(@RequestParam("pipelineId") long pipelineId,
+                                        @RequestParam(value = "step", defaultValue = "4") int step) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        if (heal == null) {
+            r.put("message", "自动补全未启用（流水线服务未装配）");
+            return r;
+        }
+        if (step != 3 && step != 4) {
+            r.put("message", "目前只支持补全第 3 步（正文）与第 4 步（视频脚本）");
+            return r;
+        }
+        try {
+            Long storeId = MerchantSessionUtils.currentStoreId();
+            List<String> ids = jdbc.queryForList(
+                    "SELECT task_id FROM lc_ai_content_pipeline WHERE id = ?", String.class, pipelineId);
+            if (ids.isEmpty()) {
+                r.put("message", "流水线 #" + pipelineId + " 不存在");
+                return r;
+            }
+            PipelineAutoHealService.Plan p = step == 4
+                    ? heal.healScript(pipelineId, ids.get(0), storeId, true, LocalDateTime.now())
+                    : heal.heal(pipelineId, ids.get(0), storeId, true, LocalDateTime.now());
+            r.put("success", p.go);
+            r.put("message", p.go
+                    ? ("已触发第 " + p.attemptNo + " 次「" + (step == 4 ? "视频脚本" : "正文")
+                       + "」补全，后台执行中，完成后需人工复核")
+                    : p.reason);
+        } catch (Exception e) {
+            log.warn("[release] 触发第{}步补全失败 pipelineId={}: {}", step, pipelineId, e.getMessage());
             r.put("message", "无法对流水线 #" + pipelineId + " 触发补全（不存在或不属于当前门店）");
         }
         return r;

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * 产物判定口径的回归锁。
@@ -116,4 +117,55 @@ class PipelineCompletenessTest {
         for (int i = 0; i < n; i++) sb.append('字');
         return sb.toString();
     }
+
+    // ── 第 4 步（视频脚本）：生产 id=22 的形态 ────────────────────────────
+    // 以前只判第 3 步，等于默认「只要正文过了这条流水线就是好的」。
+    // id=22 用九天证明这个假设不成立。
+
+    @Test
+    void 视频脚本只有一行残标题算残渣而不是正常() {
+        // id=22 的 step4_output 原文就是这个（含尾部制表符），而 step4_status 是 APPROVED，
+        // 于是流水线拿着一句残标题去生成视频，卡在 VIDEO_GENERATING 九天没人发现。
+        Verdict v = PipelineCompleteness.judgeStep(6, "APPROVED", "### ?45+看远\t", 4);
+        assertEquals(Verdict.STUB, v);
+        assertTrue(PipelineCompleteness.broken(v));
+        assertFalse(PipelineCompleteness.usable(v));
+    }
+
+    @Test
+    void 视频脚本写完整了才算可用() {
+        String okScript = "# 60秒短视频脚本\n\n"
+                + "| 镜号 | 时长 | 画面描述 | 台词 |\n|:---:|:---:|---|---|\n"
+                + "| 1 | 0-8秒 | 特写：上班族揉眼睛 | 盯了一天屏幕，眼睛真的会谢 |\n"
+                + "| 2 | 8-20秒 | 拿出眼镜戴上 | 换了这副之后完全不同 |\n"
+                + "| 3 | 20-40秒 | 展示镜架细节 | 15克，戴一天也不压鼻梁 |\n"
+                + "| 4 | 40-60秒 | 对着镜头笑 | 需要的姐妹可以来店里试试 |\n";
+        assertEquals(Verdict.OK, PipelineCompleteness.judgeStep(6, "APPROVED", okScript, 4));
+    }
+
+    @Test
+    void 还没跑到第4步的不算残缺() {
+        assertEquals(Verdict.NOT_REACHED, PipelineCompleteness.judgeStep(1, "PENDING", "", 4));
+        assertEquals(Verdict.NOT_REACHED, PipelineCompleteness.judgeStep(3, "PENDING", null, 4));
+        assertFalse(PipelineCompleteness.broken(Verdict.NOT_REACHED));
+    }
+
+    @Test
+    void 措辞随步骤变化而不是永远说正文() {
+        assertEquals("视频脚本", PipelineCompleteness.stepName(4));
+        assertEquals("正文", PipelineCompleteness.stepName(3));
+        String d4 = PipelineCompleteness.describe(Verdict.STUB, 4);
+        assertTrue(d4.contains("视频脚本"), d4);
+        assertFalse(d4.contains("正文"), d4);
+        assertTrue(PipelineCompleteness.describe(Verdict.STUB, 3).contains("正文"));
+    }
+
+    @Test
+    void 超出支持范围的步骤直接报错而不是默认为合格() {
+        assertThrows(IllegalArgumentException.class,
+                () -> PipelineCompleteness.judgeStep(6, "APPROVED", "", 6));
+        assertThrows(IllegalArgumentException.class,
+                () -> PipelineCompleteness.judgeStep(6, "APPROVED", "", 1));
+    }
+
 }

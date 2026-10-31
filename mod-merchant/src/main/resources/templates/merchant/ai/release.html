@@ -142,7 +142,7 @@ function gradeBadge(g) {
     if (g === 'yellow') return '<span class="badge b-yellow"><span class="dot" style="background:#d97706;"></span>黄</span>';
     return '<span class="badge b-green"><span class="dot" style="background:#16a34a;"></span>绿</span>';
 }
-function kindName(k) { return k === 'content' ? '内容' : (k === 'shipment' ? '发货' : (k === 'video' ? '视频' : k)); }
+function kindName(k) { return k === 'content' ? '内容' : (k === 'shipment' ? '发货' : (k === 'video' ? '视频' : (k === 'script' ? '视频脚本' : k))); }
 function reasonList(rs) {
     if (!rs || !rs.length) return '<span style="color:var(--text-3);">—</span>';
     return '<ul class="rk" style="margin:0;padding-left:16px;">' +
@@ -304,12 +304,13 @@ function renderBroken(rows) {
     }
     var maxN = (DATA && DATA.healMaxAttempts) || 2;
     var h = '<div class="note" style="padding:12px 18px;border-bottom:1px solid var(--border);">' +
-        '这些条目<b>没有可评分的内容</b>（正文残缺 / 订单无明细），所以既不占用你的放行队列，' +
+        '这些条目<b>没有可评分的内容</b>（正文残缺 / 视频脚本残缺 / 订单无明细），所以既不占用你的放行队列，' +
         '也不会被机器判成不合格。<br>' +
         '正文残缺的系统会<b>自动补全</b>（重跑第 3 步，补在原位置，不清理第 4/5 步的产物），' +
         '每条最多 ' + maxN + ' 次；你也可以点「立即修复」当场触发一次 —— 那会<b>真实调用一次大模型</b>。' +
         '补完状态是「待复核」，仍要你放行才发出去。<br>' +
         '点「作废」= 驳回并写理由，它就不再出现；' +
+        '视频脚本残缺的不会被自动补 —— 它不影响图文放行，只在你要发视频时才需要。点「重做脚本」按需补。<br>' +
         '修好之后（比如补齐订单明细、流水线重跑第 3 步）会自动重回队列。</div>' +
         '<table class="tbl"><thead><tr>' +
         '<th style="width:56px;">产线</th><th>条目</th><th>问题</th>' +
@@ -324,7 +325,9 @@ function renderBroken(rows) {
             '<td class="note" style="font-size:12px;">' + esc(b.todo || '') + '</td>' +
             '<td>' + (b.kind === 'content'
                 ? '<button class="btn-ok" onclick="healNow(\'' + esc(b.id) + '\')">立即修复</button> '
-                : '') +
+                : (b.kind === 'script'
+                    ? '<button class="btn-ok" onclick="healScriptNow(\'' + esc(b.id) + '\')">重做脚本</button> '
+                    : '')) +
             '<button class="btn-no" onclick="voidBroken(\'' + esc(b.id) + '\')">作废</button>' +
             '</td></tr>';
     });
@@ -360,6 +363,24 @@ function healNow(id) {
               '· 同一条累计最多自动补 ' + ((DATA && DATA.healMaxAttempts) || 2) + ' 次\n\n继续？';
     if (!confirm(tip)) return;
     fetch('/merchant/api/ai/release/heal?pipelineId=' + encodeURIComponent(pid),
+          {method: 'POST', credentials: 'same-origin'})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (j && j.success) { toast(j.message || '已触发'); load(); }
+            else { toast('未触发：' + ((j && j.message) || '未知结果'), true); }
+        })
+        .catch(function (e) { toast('请求失败：' + e, true); });
+}
+
+function healScriptNow(id) {
+    var pid = String(id).split(':')[1];
+    var tip = '要重做这条的视频脚本（第 4 步）吗？\n\n' +
+              '· 会让流水线重跑第 4 步，真实调用一次大模型（花 token）\n' +
+              '· 只覆盖第 4 步自己，不动第 3/5 步已经产出的内容\n' +
+              '· 同一条累计最多自动补 ' + ((DATA && DATA.healMaxAttempts) || 2) + ' 次\n' +
+              '· 脚本补好后，视频仍要回到流水线页面点「重跑视频」才会真的生成\n\n继续？';
+    if (!confirm(tip)) return;
+    fetch('/merchant/api/ai/release/heal-step?pipelineId=' + encodeURIComponent(pid) + '&step=4',
           {method: 'POST', credentials: 'same-origin'})
         .then(function (r) { return r.json(); })
         .then(function (j) {
