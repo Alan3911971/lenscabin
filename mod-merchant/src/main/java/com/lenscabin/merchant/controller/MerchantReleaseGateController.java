@@ -4,10 +4,12 @@ import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.AgentTaskRunService;
 import com.lenscabin.merchant.service.AgentTaskScheduler;
 import com.lenscabin.saas.agentcore.Mp4DurationReader;
+import com.lenscabin.saas.agentcore.ReleaseDecisionStore;
 import com.lenscabin.saas.agentcore.ReleaseGateService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -22,9 +24,13 @@ import java.util.*;
  * 判定逻辑全部在 {@link ReleaseGateService}（与 _tools/release_review_gate.py 逐条对齐的 Java 版），
  * 本类只负责「把真实库里的待放行条目翻译成闸门认识的 items」，不做任何打分。
  *
- * <p><b>本阶段（段 4）只读</b>：不写库、不改任何业务表状态，也不提供「通过/驳回」按钮。
- * 决策落库（谁在什么时候放行了哪一条）需要独立建表，属下一段独立变更，
- * 遵守《运维接入与发版规范》§1.2「一次只做一件事」。
+ * <p><b>本阶段（T2/T3 起可签字）</b>：新增「放行 / 驳回」写接口，落 {@code lc_release_decision}
+ * 台账（谁 / 何时 / 放行哪条 / 理由 / 勾过的必核字段）。<b>签字不等于发出</b> ——
+ * 本接口不触发任何发布动作，只是把人拍板的结论留成可审计的证据；
+ * 已放行的条目从人队列里摘掉，未放行的继续留着，驳回的留着等产线返工。
+ *
+ * <p>发货行的四项必核字段（商品 / 规格 / 数量 / 收件人）必须由人逐项勾选才允许放行，
+ * 勾选结果随签字一起落库 —— 否则按钮就是在替人签字（规矩 250 ②）。
  *
  * <p><b>视频线自 T1 起纳入评分</b>：时长由 {@link Mp4DurationReader} 直接解析 mp4 的
  * moov/mvhd，不需要 ffmpeg（生产那个是 Playwright 定制构建，只含 webm/matroska，打不开 mp4）。
@@ -40,9 +46,13 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
 
     private final ReleaseGateService gate = new ReleaseGateService();
 
+    /** 签字台账。表由独立 DDL 变更创建，本类不建表 */
+    private final ReleaseDecisionStore decisions;
+
     public MerchantReleaseGateController(JdbcTemplate jdbc, AgentTaskRunService runner,
                                         ObjectProvider<AgentTaskScheduler> schedulerProvider) {
         super(jdbc, runner, schedulerProvider);
+        this.decisions = new ReleaseDecisionStore(jdbc);
     }
 
     /**
@@ -76,9 +86,19 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         Map<String, Object> scope = new LinkedHashMap<>();
         StringBuilder warn = new StringBuilder();
 
+        // 已签过字的条目从队列里摘掉。读不到台账时返回空集合 ⇒ 退回「全都还在」的只读形态，
+        // 不会因为读失败就把未放行的当成已放行。
+        Set<String> relContent = decisions.releasedIds(storeId, "content");
+        Set<String> relShipment = decisions.releasedIds(storeId, "shipment");
+        Set<String> relVideo = decisions.releasedIds(storeId, "video");
+        Map<String, Integer> released = new LinkedHashMap<>();
+        released.put("content", 0);
+        released.put("shipment", 0);
+        released.put("video", 0);
+
         // ── 产线 1：内容 ────────────────────────────────────────────────
         try {
-            int n = collectContent(storeId, cap, items, display, warn);
+            int n = collectContent(storeId, cap, items, display, warn, relContent, released);
             scope.put("content", n);
         } catch (Exception e) {
             scope.put("content", 0);
@@ -87,7 +107,7 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
 
         // ── 产线 2：发货 ────────────────────────────────────────────────
         try {
-            int n = collectShipment(storeId, cap, items, display, warn);
+            int n = collectShipment(storeId, cap, items, display, warn, relShipment, released);
             scope.put("shipment", n);
         } catch (Exception e) {
             scope.put("shipment", 0);
@@ -96,7 +116,7 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
 
         // ── 产线 3：视频（T1 起纳入评分，时长直接解 mp4 头）──────────────
         try {
-            Map<String, Object> vs = collectVideo(storeId, cap, items, display, warn);
+            Map<String, Object> vs = collectVideo(storeId, cap, items, display, warn, relVideo, released);
             scope.put("video", vs.get("scored"));
             scope.put("videoPending", vs.get("total"));
             scope.put("videoUnparsed", vs.get("unparsed"));
@@ -112,6 +132,9 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         }
 
         // ── 判定 ────────────────────────────────────────────────────────
+        scope.put("releasedContent", released.get("content"));
+        scope.put("releasedShipment", released.get("shipment"));
+        scope.put("releasedVideo", released.get("video"));
         ReleaseGateService.BatchResult br = gate.review(items, seed, rate);
 
         List<Map<String, Object>> rows = new ArrayList<>();
@@ -141,7 +164,108 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         r.put("rows", rows);
         r.put("humanQueue", human);
         r.put("warnings", warn.length() == 0 ? "" : warn.toString());
-        r.put("readonly", true);
+        // 已签过字、被摘出队列的条数（规矩 253：排除的每一类都要单独报数，不许静默丢）
+        r.put("released", released);
+        // 台账可用才允许签字；不可用时页面退回只读，并说明原因
+        boolean canDecide = decisions.available();
+        r.put("canDecide", canDecide);
+        r.put("reviewer", MerchantSessionUtils.currentUsername());
+        r.put("shipmentRequiredFields", ReleaseDecisionStore.SHIPMENT_REQUIRED);
+        r.put("readonly", !canDecide);
+        return r;
+    }
+
+    /**
+     * 签字：放行或驳回一条。
+     *
+     * <p>参数用表单而非 JSON —— 前端不需要序列化，服务端也不会因为字段类型漂移而 400。
+     *
+     * <p>五道校验，任何一道不过就拒绝落库：
+     * <ol>
+     *   <li>已登录（无会话不签字，防止匿名放行）</li>
+     *   <li>kind 在三条产线内，itemId 必须带 `kind:` 前缀（防止把 video:3 当成 content:3）</li>
+     *   <li>decision 只能是 RELEASE / REJECT</li>
+     *   <li>驳回必须写理由 —— 没理由的驳回，产线不知道该修什么</li>
+     *   <li>发货放行必须四项勾满，且勾的必须就是那四项（不许自己编字段名充数）</li>
+     * </ol>
+     *
+     * <p>放行时 `score` / `grade` 必须带 —— 那是「当时按什么分数拍的板」，
+     * 事后回看阈值合不合理全靠它。缺失就拒绝，不拿 null 充证据。
+     */
+    @PostMapping("/decide")
+    public Map<String, Object> decide(
+            @RequestParam("kind") String kind,
+            @RequestParam("itemId") String itemId,
+            @RequestParam("decision") String decision,
+            @RequestParam(value = "reason", required = false) String reason,
+            @RequestParam(value = "checkedFields", required = false) String checkedFields,
+            @RequestParam(value = "seed", required = false) String seed,
+            @RequestParam(value = "score", required = false) Integer score,
+            @RequestParam(value = "grade", required = false) String grade) {
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        Long factoryId = requireLogin(r);
+        if (factoryId == null) return r;
+
+        String k = kind == null ? "" : kind.trim().toLowerCase();
+        String iid = itemId == null ? "" : itemId.trim();
+        String dec = decision == null ? "" : decision.trim().toUpperCase();
+
+        List<String> fields = new ArrayList<>();
+        if (checkedFields != null && !checkedFields.trim().isEmpty()) {
+            for (String f : checkedFields.split(",")) {
+                String t = f.trim();
+                if (!t.isEmpty()) fields.add(t);
+            }
+        }
+
+        String invalid = ReleaseDecisionStore.validate(k, iid, dec, reason, fields, score, grade);
+        if (invalid != null) {
+            return fail(r, invalid);
+        }
+
+        String reasonV = reason == null ? "" : reason.trim();
+
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        if (storeId == null) storeId = 1L;
+
+        String reviewer = MerchantSessionUtils.currentUsername();
+        if (reviewer == null || reviewer.trim().isEmpty()) reviewer = "factory-" + factoryId;
+
+        ReleaseDecisionStore.RecordResult rr = decisions.record(storeId, k, iid, dec, reviewer,
+                ReleaseDecisionStore.REJECT.equals(dec) ? reasonV : null,
+                fields, seed, score, ReleaseDecisionStore.RELEASE.equals(dec) ? grade.trim().toUpperCase() : null);
+
+        if (!rr.isOk()) {
+            r.put("success", false);
+            r.put("code", rr.getCode());
+            r.put("error", rr.getMessage());
+            return r;
+        }
+        r.put("success", true);
+        r.put("message", (ReleaseDecisionStore.RELEASE.equals(dec) ? "已放行 " : "已驳回 ") + iid);
+        r.put("reviewer", reviewer);
+        // 说清楚边界：签字只留证据，不触发发布
+        r.put("note", "签字已留档。本条不会自动发出 —— 真正发布由发布链路执行，此处只记人拍板的结论。");
+        return r;
+    }
+
+    /** 最近签字台账，供页面上「最近放行」区与事后回溯 */
+    @GetMapping("/decisions")
+    public Map<String, Object> decisions(@RequestParam(value = "limit", required = false, defaultValue = "20") int limit) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        if (storeId == null) storeId = 1L;
+        r.put("success", true);
+        r.put("canDecide", decisions.available());
+        r.put("storeId", storeId);
+        r.put("rows", decisions.recent(storeId, limit));
+        return r;
+    }
+
+    private static Map<String, Object> fail(Map<String, Object> r, String msg) {
+        r.put("success", false);
+        r.put("error", msg);
         return r;
     }
 
@@ -176,7 +300,8 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
      * 属于保守方向（宁可让人多看一眼）。等 step2_output 的溯源结构定下来再接。
      */
     private int collectContent(Long storeId, int cap, List<Map<String, Object>> items,
-                               Map<String, Map<String, Object>> display, StringBuilder warn) {
+                               Map<String, Map<String, Object>> display, StringBuilder warn,
+                               Set<String> released, Map<String, Integer> relCount) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT id, title, final_content, selected_topic, publish_status, status"
                         + " FROM lc_ai_content_pipeline"
@@ -187,11 +312,15 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         for (Map<String, Object> row : rows) {
             String ps = str(row.get("publish_status"));
             if ("PUBLISHED".equalsIgnoreCase(ps)) continue;   // 已出去的不用再放行
+            String id = "content:" + row.get("id");
+            if (released.contains(id)) {                      // 人已签过字，别再来一次
+                relCount.merge("content", 1, Integer::sum);
+                continue;
+            }
             String body = str(row.get("final_content"));
             if (body.isEmpty()) body = str(row.get("selected_topic"));
             if (body.isEmpty()) noBody++;
 
-            String id = "content:" + row.get("id");
             Map<String, Object> it = new LinkedHashMap<>();
             it.put("id", id);
             it.put("kind", "content");
@@ -221,7 +350,8 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
      * 否则放行台会「看起来没单」。这是数据现状，不是设计。
      */
     private int collectShipment(Long storeId, int cap, List<Map<String, Object>> items,
-                                Map<String, Map<String, Object>> display, StringBuilder warn) {
+                                Map<String, Map<String, Object>> display, StringBuilder warn,
+                                Set<String> released, Map<String, Integer> relCount) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT o.id, o.status, o.processing_status, o.shipping_address, o.receiver_name,"
                         + " (SELECT COALESCE(SUM(i.quantity), 0) FROM lc_order_item i WHERE i.order_id = o.id) qty,"
@@ -243,6 +373,10 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             if (itemCnt == 0) noItem++;
 
             String id = "shipment:" + row.get("id");
+            if (released.contains(id)) {      // 已签字，别让人重复核同一单
+                relCount.merge("shipment", 1, Integer::sum);
+                continue;
+            }
             Map<String, Object> it = new LinkedHashMap<>();
             it.put("id", id);
             it.put("kind", "shipment");
@@ -303,7 +437,8 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
     private Map<String, Object> collectVideo(Long storeId, int cap,
                                              List<Map<String, Object>> items,
                                              Map<String, Map<String, Object>> display,
-                                             StringBuilder warn) {
+                                             StringBuilder warn,
+                                             Set<String> released, Map<String, Integer> relCount) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT id, platform, title, status, video_url, created_at FROM lc_ai_publish_task"
                         + " WHERE video_url IS NOT NULL AND video_url <> ''"
@@ -326,6 +461,11 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                 unsupported++;
                 continue;
             }
+            String vid = "video:" + row.get("id");
+            if (released.contains(vid)) {     // 人已签过字，别再评一次
+                relCount.merge("video", 1, Integer::sum);
+                continue;
+            }
             String url = str(row.get("video_url"));
             double sec = localVideoSeconds(url);
             if (sec <= 0) {
@@ -333,7 +473,7 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                 if (firstUnparsed == null) firstUnparsed = url;
                 continue;
             }
-            String id = "video:" + row.get("id");
+            String id = vid;
             Map<String, Object> it = new LinkedHashMap<>();
             it.put("id", id);
             it.put("kind", "video");

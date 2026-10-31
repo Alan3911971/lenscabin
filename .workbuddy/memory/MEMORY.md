@@ -21,7 +21,7 @@
 - Key 在 `/opt/lenscabin-ai-publisher/llm_keys.json`（不进 git），`llm_config.py` 读。火山必须用 `ep-xxxx` 接入点。MiniMax 走 `ai.omniroute.*`，model 必带前缀 `minimax-cn/MiniMax-Text-01`，**通道不可并发（poolSize=1，>15s 504）**，串行限速 + `max_tokens=512`，失败不扣费。
 
 ## 3. 架构/运维
-- 四服务 systemd unit（Restart=always）：8081 site-api / 8090 merchant / 8092 tryon / 8089 admin。日志 `lenscabin-merchant/spring.log`（**不是** mod-merchant.log）、admin 走 `admin.log`。
+- 四服务 systemd unit（Restart=always）：8081 site-api / 8090 merchant / 8092 tryon / 8089 admin。应用日志统一在 **`/opt/lenscabin/logs/lenscabin-<服务>/spring.log`**（按天轮转 `.gz`；merchant 的 `logs/` 这层不能漏，漏了就是 `/opt/lenscabin/lenscabin-merchant/` 不存在）。`/opt/lenscabin/logs/merchant.log` 与根目录 `mod-merchant.log` **都是历史遗留、早已停写**，别用。journald 也在但 `/var/log/journal` 不存在（volatile，重启即丢）⇒ 查历史用文件日志，查刚才那次 restart 的原始 stdout 用 `journalctl -u lenscabin-<服务>`。坑 #146。
 - 新域名 SSL 必加 ACME location（`location ^~ /.well-known/acme-challenge/ { root /www/wwwroot/<域名>; }`），否则服务挂时续签死循环。续签靠 crontab `0 3 * * * certbot-renew.sh`，无 systemd timer。
 - **接入（2026-10-29 改版）**：SSH `ssh tycloud`（root@121.229.160.2:**8036** + `~/.ssh/tycloud-deploy.key`）；旧 5366 与旧密钥已废；宝塔面板 5368（**本机不通，云安全组拦**）。SSH 必带 `-o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa -o KexAlgorithms=+diffie-hellman-group1-sha1`。scp 不可用 → `ssh ... "cat > /tmp/x" < 本地文件`。Windows 写的 .sh 传前转 LF。
 - MySQL：用户 `lenscabin_com`（**非 root**），库同名；密码取 `ssh ... "cat /root/mysql_pw_20261022.txt"`。同名账号有 `@localhost` 与 `@127.0.0.1` 两个，轮换需改两处。MySQL 5.7：无 REGEXP_REPLACE / ADD COLUMN IF NOT EXISTS。

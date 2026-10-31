@@ -31,6 +31,22 @@
   border-radius:8px; padding:7px 10px; font-size:13px; }
 .note { font-size:12px; color:var(--text-3); line-height:1.8; }
 .empty { padding:36px 12px; text-align:center; color:var(--text-3); font-size:13px; }
+.btn-ok, .btn-no { border-radius:7px; padding:5px 12px; font-size:12px; font-weight:600;
+  cursor:pointer; border:1px solid transparent; white-space:nowrap; }
+.btn-ok { background:rgba(22,163,74,.12); color:#15803d; border-color:rgba(22,163,74,.3); }
+.btn-ok:hover:enabled { background:rgba(22,163,74,.2); }
+.btn-ok:disabled { opacity:.4; cursor:not-allowed; }
+.btn-no { background:transparent; color:var(--text-3); border-color:var(--border); }
+.btn-no:hover { color:#dc2626; border-color:rgba(220,38,38,.4); }
+.chk-row { display:flex; flex-wrap:wrap; gap:4px 10px; margin-bottom:6px; }
+.chk-row label { font-size:11px; color:var(--text-3); white-space:nowrap; cursor:pointer;
+  display:inline-flex; align-items:center; gap:3px; }
+.chk-row input { margin:0; cursor:pointer; }
+#toast { position:fixed; left:50%; top:24px; transform:translateX(-50%); z-index:9999;
+  background:var(--surface); border:1px solid var(--border); border-radius:10px;
+  padding:10px 18px; font-size:13px; color:var(--text); box-shadow:0 6px 24px rgba(0,0,0,.18);
+  display:none; max-width:70vw; }
+#toast.err { border-color:rgba(220,38,38,.5); color:#dc2626; }
 </style>
 
 <div class="release-wrap">
@@ -85,8 +101,19 @@
         <div id="allBody" style="display:none;"><div class="empty">加载中…</div></div>
     </div>
 
+    <!-- 最近签字（T2 台账，按人按日可回溯） -->
+    <div class="panel" style="margin-top:16px;overflow:hidden;">
+        <div style="padding:16px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;cursor:pointer;" onclick="toggleDecisions()">
+            <div style="font-size:15px;font-weight:600;color:var(--text);">最近签字 <span id="decCount" style="color:var(--text-3);font-weight:400;"></span></div>
+            <div class="note" id="decToggle">展开 <i class="fa-solid fa-chevron-down"></i></div>
+        </div>
+        <div id="decBody" style="display:none;"><div class="empty">加载中…</div></div>
+    </div>
+
     <div class="note" style="margin-top:14px;" id="footNote"></div>
 </div>
+
+<div id="toast"></div>
 
 <script>
 var DATA = null, ALL_OPEN = false;
@@ -108,12 +135,32 @@ function reasonList(rs) {
         rs.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>';
 }
 
-function renderTable(rows, withReview) {
+function actCell(r) {
+    if (!DATA || DATA.canDecide !== true) {
+        return '<span class="note" style="font-size:11px;">台账未启用<br>只读</span>';
+    }
+    var id = String(r.id), key = id.replace(/[^A-Za-z0-9]/g, '_');
+    var head = '';
+    if (r.kind === 'shipment') {
+        var fs = DATA.shipmentRequiredFields || ['商品', '规格', '数量', '收件人'];
+        head = '<div class="chk-row">' + fs.map(function (f) {
+            return '<label><input type="checkbox" class="chk" data-item="' + key + '" data-f="' + esc(f) +
+                '" onchange="syncBtn(\'' + key + '\')">' + esc(f) + '</label>';
+        }).join('') + '</div>';
+    }
+    var dis = r.kind === 'shipment' ? ' disabled' : '';
+    return head +
+        '<button class="btn-ok" id="ok_' + key + '"' + dis + ' onclick="decide(\'' + id + '\')">放行</button> ' +
+        '<button class="btn-no" onclick="reject(\'' + id + '\')">驳回</button>';
+}
+
+function renderTable(rows, withReview, withAction) {
     if (!rows || !rows.length) return '<div class="empty">这一档没有条目</div>';
     var h = '<table class="tbl"><thead><tr>' +
         '<th style="width:56px;">等级</th><th style="width:56px;">产线</th>' +
         '<th>条目</th><th>来源</th><th style="width:56px;">分值</th><th style="width:34%;">判定理由</th>' +
         (withReview ? '<th style="width:64px;">进人队列</th>' : '') +
+        (withAction ? '<th style="width:132px;">签字</th>' : '') +
         '</tr></thead><tbody>';
     rows.forEach(function (r) {
         h += '<tr>' +
@@ -125,6 +172,7 @@ function renderTable(rows, withReview) {
             '<td style="font-variant-numeric:tabular-nums;">' + (r.score == null ? '—' : r.score) + '</td>' +
             '<td>' + reasonList(r.reasons) + '</td>' +
             (withReview ? '<td>' + (r.needReview ? '<span style="color:#7c3aed;">是</span>' : '<span style="color:var(--text-3);">否</span>') + '</td>' : '') +
+            (withAction ? '<td>' + actCell(r) + '</td>' : '') +
             '</tr>';
     });
     return h + '</tbody></table>';
@@ -167,15 +215,25 @@ function load() {
                 ((sc.videoUnparsed || 0) > 0
                     ? '，<span style="color:#b45309;">' + sc.videoUnparsed + ' 条解析不出时长未纳入</span>'
                     : '') +
-                '（时长直接读 mp4 文件头，不依赖 ffmpeg）<br>' +
-                '<b style="color:#b45309;">本页只读</b>　不发、不批、不改任何单据；放行/驳回的落库签字在下一段单独开。' +
+                '（时长直接读 mp4 文件头，不依赖 ffmpeg）' +
+                (sc.releasedContent || sc.releasedShipment || sc.releasedVideo
+                    ? '<br><b style="color:#15803d;">已签字</b>　已从队列摘除：内容 ' + (sc.releasedContent || 0) +
+                      ' · 发货 ' + (sc.releasedShipment || 0) + ' · 视频 ' + (sc.releasedVideo || 0) + ' 条'
+                    : '') +
+                '<br><b style="color:' + (j.canDecide ? '#15803d' : '#b45309') + ';">' +
+                (j.canDecide
+                    ? '可签字</b>　放行 / 驳回都会落台账（谁、何时、哪条、理由、勾过的必核字段）。' +
+                      '<b>签字不等于已发出</b>：真正发布仍由发布链路执行，这里只记你拍板的结论。'
+                    : '只读</b>　签字台账 lc_release_decision 不可用（DDL 未执行或连接异常），本页不发、不批、不写。') +
                 (j.warnings ? '<br><b style="color:#b45309;">数据提示</b>　' + esc(j.warnings) : '');
 
-            document.getElementById('humanBody').innerHTML = renderTable(j.humanQueue, false);
-            document.getElementById('allBody').innerHTML = renderTable(j.rows, true);
+            document.getElementById('humanBody').innerHTML = renderTable(j.humanQueue, false, true);
+            document.getElementById('allBody').innerHTML = renderTable(j.rows, true, false);
+            loadDecisions();
             document.getElementById('footNote').innerHTML =
                 '判定口径：硬拦截（医疗功效宣称 / 绕过审核指令 / 视频时长缺失 / 库存不足）100 分直接退回产线；' +
-                '≥60 红、≥20 黄；发货必须人工核 商品 / 规格 / 数量 / 收件人，本页无权代签。' +
+                '≥60 红、≥20 黄；发货必须人工逐项勾选 商品 / 规格 / 数量 / 收件人，勾满才允许放行。' +
+                '放行只写台账、不触发发布；驳回必须写理由；同一条只能放行一次。' +
                 '生成时间 ' + esc(j.generatedAt) + '。';
         })
         .catch(function (e) {
@@ -187,6 +245,132 @@ function toggleAll() {
     ALL_OPEN = !ALL_OPEN;
     document.getElementById('allBody').style.display = ALL_OPEN ? 'block' : 'none';
     document.getElementById('allToggle').innerHTML = ALL_OPEN ? '收起 <i class="fa-solid fa-chevron-up"></i>' : '展开 <i class="fa-solid fa-chevron-down"></i>';
+}
+
+// ───────── 签字（T2/T3）：落台账，不触发发布 ─────────
+function toast(msg, isErr) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = isErr ? 'err' : '';
+    t.style.display = 'block';
+    clearTimeout(window.__toastT);
+    window.__toastT = setTimeout(function () { t.style.display = 'none'; }, 4500);
+}
+
+function findRow(id) {
+    var a = (DATA && DATA.humanQueue) || [];
+    for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i];
+    return null;
+}
+function keyOf(id) { return String(id).replace(/[^A-Za-z0-9]/g, '_'); }
+
+function checkedOf(id) {
+    var k = keyOf(id), out = [];
+    var els = document.querySelectorAll('.chk[data-item="' + k + '"]');
+    for (var i = 0; i < els.length; i++) if (els[i].checked) out.push(els[i].getAttribute('data-f'));
+    return out;
+}
+
+function syncBtn(k) {
+    var btn = document.getElementById('ok_' + k);
+    if (!btn) return;
+    var els = document.querySelectorAll('.chk[data-item="' + k + '"]');
+    var need = els.length, n = 0;
+    for (var i = 0; i < els.length; i++) if (els[i].checked) n++;
+    btn.disabled = n < need;
+}
+
+function postDecide(form, done) {
+    var body = new URLSearchParams();
+    for (var k in form) if (form.hasOwnProperty(k) && form[k] != null && form[k] !== '') body.append(k, form[k]);
+    fetch('/merchant/api/ai/release/decide', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+        body: body
+    }).then(function (r) { return r.json(); })
+      .then(done)
+      .catch(function (e) { toast('请求失败：' + e, true); });
+}
+
+function decide(id) {
+    var r = findRow(id);
+    if (!r) { toast('找不到这一条，刷新后再试', true); return; }
+    var fields = checkedOf(id);
+    if (r.kind === 'shipment') {
+        var need = (DATA.shipmentRequiredFields || ['商品', '规格', '数量', '收件人']);
+        var miss = need.filter(function (f) { return fields.indexOf(f) < 0; });
+        if (miss.length) { toast('还差：' + miss.join(' / '), true); return; }
+    }
+    var tip = r.kind === 'shipment'
+        ? '确认放行「' + (r.title || id) + '」？\n\n四项必核字段已勾：' + fields.join(' / ')
+        : '确认放行「' + (r.title || id) + '」？\n\n签字只留档，不会自动发出。';
+    if (!confirm(tip)) return;
+    postDecide({
+        kind: r.kind, itemId: id, decision: 'RELEASE', seed: (DATA && DATA.seed) || '',
+        score: r.score, grade: r.grade, checkedFields: fields.join(',')
+    }, function (j) {
+        if (j && j.success) { toast(j.message + '　' + (j.note || '')); load(); }
+        else { toast('未通过：' + ((j && j.error) || '未知错误'), true); }
+    });
+}
+
+function reject(id) {
+    var r = findRow(id);
+    if (!r) { toast('找不到这一条，刷新后再试', true); return; }
+    var reason = prompt('驳回「' + (r.title || id) + '」的理由（产线据此返工，至少 2 个字）');
+    if (reason == null) return;
+    reason = reason.trim();
+    if (reason.length < 2) { toast('理由太短，写清楚要改什么', true); return; }
+    postDecide({
+        kind: r.kind, itemId: id, decision: 'REJECT', seed: (DATA && DATA.seed) || '',
+        reason: reason, score: r.score, grade: r.grade
+    }, function (j) {
+        if (j && j.success) { toast(j.message); load(); }
+        else { toast('未通过：' + ((j && j.error) || '未知错误'), true); }
+    });
+}
+
+// ───────── 最近签字 ─────────
+var DEC_OPEN = false;
+function toggleDecisions() {
+    DEC_OPEN = !DEC_OPEN;
+    document.getElementById('decBody').style.display = DEC_OPEN ? 'block' : 'none';
+    document.getElementById('decToggle').innerHTML = DEC_OPEN
+        ? '收起 <i class="fa-solid fa-chevron-up"></i>' : '展开 <i class="fa-solid fa-chevron-down"></i>';
+}
+
+function loadDecisions() {
+    fetch('/merchant/api/ai/release/decisions?limit=30', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            var rows = (j && j.rows) || [];
+            document.getElementById('decCount').textContent = '（最近 ' + rows.length + ' 条）';
+            if (!rows.length) {
+                document.getElementById('decBody').innerHTML = '<div class="empty">还没有签字记录</div>';
+                return;
+            }
+            var h = '<table class="tbl"><thead><tr><th style="width:132px;">时间</th><th style="width:52px;">产线</th>' +
+                '<th>条目</th><th style="width:60px;">决定</th><th style="width:86px;">签字人</th>' +
+                '<th style="width:52px;">分值</th><th>理由 / 勾选</th></tr></thead><tbody>';
+            rows.forEach(function (d) {
+                var isRel = d.decision === 'RELEASE';
+                h += '<tr><td class="note" style="font-size:11px;">' + esc(d.at) + '</td>' +
+                    '<td>' + esc(kindName(d.kind)) + '</td>' +
+                    '<td class="note">' + esc(d.itemId) + '</td>' +
+                    '<td><span class="badge ' + (isRel ? 'b-green' : 'b-red') + '">' + (isRel ? '放行' : '驳回') + '</span></td>' +
+                    '<td class="note">' + esc(d.reviewer) + '</td>' +
+                    '<td class="note">' + (d.score == null ? '—' : d.score) + '</td>' +
+                    '<td class="note" style="font-size:12px;">' +
+                    (d.reason ? esc(d.reason) + '<br>' : '') +
+                    (d.checkedFields ? '<span style="color:var(--text-3);">勾选：' + esc(d.checkedFields) + '</span>' : '') +
+                    ((d.reason || d.checkedFields) ? '' : '—') +
+                    '</td></tr>';
+            });
+            document.getElementById('decBody').innerHTML = h + '</tbody></table>';
+        })
+        .catch(function () {
+            document.getElementById('decBody').innerHTML = '<div class="empty">台账读取失败</div>';
+        });
 }
 
 (function init() {

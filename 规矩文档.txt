@@ -2593,6 +2593,42 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
       已发出的、判不了的）不属于这个队列。
    相关：规矩 **250**、坑 **#144**、`MerchantReleaseGateController.collectVideo`。
 
+254.**【签字是唯一改状态的入口，它的宽松度 = 系统替人签字的程度】**（2026-10-31 / T2·T3）
+   起因：放行台上线后要加「放行 / 驳回」。这东西写下的每一行都会被当成「人已经看过并同意」的证据，
+   校验松一格，出问题就没人能追溯。故把判据固化成可测的纯函数 `ReleaseDecisionStore.validate()`，
+   18 条单测覆盖正常 / 边界 / 对抗，而不是靠点页面试出来。
+   ① **幂等靠数据库，不靠应用层**。`released_key` 是生成列（只有 RELEASE 有值）+ 唯一索引 ⇒
+      「同一条只能放行一次，可多次驳回」由 DB 保证。应用层「先查再插」在并发双击下不可靠。
+   ② **必须留证才准放行**：放行要带当时的 `score` / `grade`（事后判断阈值合不合理全靠它），
+      驳回要带理由（没理由产线不知道修什么）。缺了就拒绝，不许拿 null 充证据。
+   ③ **前端禁用不算校验**。按钮 disabled 只是提示，服务端必须再判一次
+      （发货四项勾选就是这么做的：前端 disabled + 服务端二次比对，且拒绝自编字段名凑数）。
+   ④ **读不到台账时退回只读，不许当成「无记录」**。`releasedIds()` 异常时返回空集合，
+      后果是条目多留一次；反过来若把读失败当成「已放行」，就是替人签字。
+   ⑤ **签字 ≠ 发出**。接口不触发任何发布动作，页面与接口返回里都要写这句话 ——
+      否则三个月后没人分得清「签了」和「发了」。
+   相关：`ReleaseDecisionStore`、`ReleaseDecisionStoreTest`、规矩 250。
+
+255.**【日志路径先看 mtime，再下结论；「换两种搜法」必须互不共享盲区】**（2026-10-31 / 本条初版写错，已更正）
+   正确事实：merchant 的应用日志在 **`/opt/lenscabin/logs/lenscabin-merchant/spring.log`**（活的，按天轮转
+   `spring.log.YYYY-MM-DD.0.gz`）；site-api / admin / frontend 同构，各在 `logs/lenscabin-*/spring.log`。
+   起因：我把它拼成 `/opt/lenscabin/lenscabin-merchant/spring.log`（**漏了 `logs/` 一层**），tail 报不存在；
+   随后用 `find -maxdepth 2` 复查 —— 目标深度是 3，被自己的深度限制挡住，于是得出
+   「日志在 journald、没有持久化」的**错误结论**，还写进了本条初版与发版记录。
+   ① **判「文件不存在」前，先 `ls -la --time-style=+%F\ %T` 打精确路径看 mtime**；比 find 快且不会骗人。
+   ② 用 find 时**至少一种搜法不许设 `-maxdepth` / 路径前缀**。两次都带浅深度的搜索 = 一次搜索跑两遍，
+      这不叫"换了两种搜法"（这条是对规矩 252 的补丁：252 只说"换两种"，没说"不许共享盲区"）。
+   ③ 列出候选时按 mtime 倒序（`find … -printf "%T+ %p\n" | sort -r`），第一行就是答案。
+   ④ **merchant 排查双通道**：文件 `/opt/lenscabin/logs/lenscabin-merchant/spring.log`（持久，按天轮转）
+      + `journalctl -u lenscabin-merchant`（volatile，`/var/log/journal` 不存在，重启即丢）。
+      查历史事故用文件日志；查"刚才那次 systemctl restart 的原始 stdout"用 journalctl。
+   ⑤ **换 jar 后重启，旧进程会在 shutdown hook 报 `NoClassDefFoundError: …ThrowableProxy`**。
+      这是 jar 被替换导致的固有现象，不是新进程故障。判据：**看 PID** —— 新 PID 出现
+      `Started MerchantApplication in … seconds` 且端口 LISTEN 才算成功。
+   ⑥ 同类结论短期错两次以上，说明**判据本身有洞**，不是措辞不准。此时停止修补措辞，
+      把每次错误留在文件里，重新取原始证据（本次做法：坑 #146 原文 + 更正段都保留）。
+   相关：坑 **#146**（含更正）、规矩 72、规矩 **252**、`docs/发版记录_20261031_t2_t3_signoff.md`。
+
 ================================================================================
 【待办任务清单】放行台 → 无人化闭环　T1~T5
 立单：2026-10-31 09:05（用户指令「把要做的放到规矩文档任务中，按步骤执行，按步骤推进」）
@@ -2626,21 +2662,33 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
         Controller 加写接口，页面加按钮。表只新增、不改老表，旧代码不读即无害。
   验收：一条黄单放行后 ① 库里有决策行 ② 放行台不再出现该条 ③ 可按人按日回溯审计。
   窗口：DDL ⇒ **工作日 22:00-23:00**；与 T3 的代码**分两次**发（先 DDL，后代码）。
-  状态：待执行（等窗口）
+  状态：**DONE 2026-10-31 10:04 DDL + 10:17 代码**（越窗，用户当面批准）
+  结果：`lc_release_decision` 13 列 5 索引；`/decide` 五道校验、`/decisions` 台账回溯；
+        放行后从人队列摘除（实测 total 29→28），重复放行被唯一索引拦（code=1），
+        同一条可多次驳回。自测签字按 `batch_seed='selftest'` 精确清除，表内 0 行。
+        详见 `docs/发版记录_20261031_t2_t3_signoff.md`
 
 ■ T3　发货勾选交互（填 checkedFields）
   做法：发货行加「商品 / 规格 / 数量 / 收件人」四项勾选，勾满才允许放行；
         未勾保持进人工。**勾选动作必须落库**，否则等于替人签字（规矩 250 ②）。
   验收：勾选后 score 变化可解释；未勾满按钮禁用；提交写入 T2 的表。
   窗口：仅代码。
-  状态：待执行（依赖 T2 的表）
+  状态：**DONE 2026-10-31 10:17（与 T2 代码同批发）**
+  结果：发货行四项勾选，勾不满按钮 disabled；服务端二次校验（前端禁用可被绕过，
+        服务端不认前端）；勾选结果落 `checked_fields`。实测只勾两项被拒并指名缺项。
 
 ■ T4　内容 facts 溯源
   做法：解析流水线 `step2_output` 的 facts，正文含数字必须能指到来源，
         指不到维持 +20（现状即如此，属「诚实的严格」）。
   验收：至少一条内容能从「含数字无来源」变成「有来源可查」，且改动前后名单差异可解释。
   窗口：仅代码。
-  状态：待执行
+  状态：**前置不成立，暂缓（2026-10-31 10:19 实测结论）**
+  实测：`SELECT … SUM(step2_output LIKE '%facts%') …` 在 store 1 的 10 条上
+        `has_facts=0`、`has_source=0`；样例内容是「5 个爆款标题推荐」这类 Markdown 纯文本；
+        表 60 列里**没有任何来源列**。
+  结论：没有来源可溯。此时去解析「facts」，只能解析出我自己编的结构 —— 那不是溯源，是造假。
+  前置：流水线 step2 先产出带来源的结构化输出（需产品资料库/验光知识库做检索源）。
+  判据补充：**「做不了」也是结论**，但必须给出实测证据 + 前置条件，不许用「等以后再说」搪塞。
 
 ■ T5　CHIEF 总管家编排 + 第 2 批 Bot
   做法：`parent_id` 派单树 + CHIEF 拆单/汇总，一次只上一个 Bot，先过评测再上。
@@ -2649,6 +2697,11 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
   状态：待执行（T1~T4 完成后再动，否则编排层只会放大空转）
 
 ■ 进度记录（每段一行，倒序追加）
+  2026-10-31 10:19　**T2 + T3 DONE**（越窗，用户当面批准）。DDL 10:04 建表四项校验全过；jar `d16f3d13…806144b9`
+                    10:17 落位重启（11.4s 起，NRestarts=0）。生产实测：五道校验按预期拒绝 / 放行落库
+                    `released_key=1:shipment:shipment:98` / 重复放行 code=1 / 队列 29→28 摘除 / 自测清理后回 29。
+                    单测 18 条（签字校验）+ 存量 16 条 = 34/34。**T4 经实测判定前置不成立**（step2_output 无 facts/来源列），
+                    改为暂缓并写明前置条件。新规矩 254、255；坑 #146。
   2026-10-31 09:21　**T1 DONE**。Mp4DurationReader 上线（纯 Java 读 mvhd），61 条视频台账拆成 9 评分 + 26 已发布 + 26 平台不支持；
                     单测 11/11、编译 5 模块 SUCCESS、真渲染 total=29/humanRows=29/ERRS []。新规矩 252、253。
   2026-10-31 09:05　立单。T1 开工：先更正坑 #144 的两次错误成因（文件不存在 / 无 ffmpeg 均为误判）。
