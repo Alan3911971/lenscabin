@@ -61,6 +61,9 @@
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
             <input type="date" id="seedDate" class="seed-input" onchange="load()">
+            <button class="btn-ok" id="batchGreenBtn" style="display:none;padding:7px 14px;font-size:13px;" onclick="releaseGreen()">
+                <i class="fa-solid fa-check-double"></i> 批量放行绿色 <span id="batchGreenN">0</span> 条
+            </button>
             <button class="btn-ghost" onclick="load()"><i class="fa-solid fa-rotate"></i> 重新判定</button>
             <a class="btn-ghost" href="/merchant/ai/pipeline" style="text-decoration:none;">返回创作</a>
         </div>
@@ -69,7 +72,7 @@
     <!-- 概览 -->
     <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px;" id="stats">
         <div class="stat-card"><div class="stat-num" id="sTotal" style="color:var(--text);">—</div><div class="stat-lbl">待放行条目</div></div>
-        <div class="stat-card"><div class="stat-num" id="sGreen" style="color:#15803d;">—</div><div class="stat-lbl">绿 · 抽核</div></div>
+        <div class="stat-card"><div class="stat-num" id="sGreen" style="color:#15803d;">—</div><div class="stat-lbl">绿 · 无内容问题</div></div>
         <div class="stat-card"><div class="stat-num" id="sYellow" style="color:#b45309;">—</div><div class="stat-lbl">黄 · 全量人看</div></div>
         <div class="stat-card"><div class="stat-num" id="sRed" style="color:#dc2626;">—</div><div class="stat-lbl">红 · 硬拦/退回</div></div>
         <div class="stat-card"><div class="stat-num" id="sHuman" style="color:#7c3aed;">—</div><div class="stat-lbl">实际要人处理</div></div>
@@ -197,6 +200,11 @@ function load() {
             document.getElementById('sRed').textContent    = c.red || 0;
             document.getElementById('sHuman').textContent  = j.humanQueueSize;
             document.getElementById('sAuto').textContent   = Math.round((j.automationRate || 0) * 100) + '%';
+            // 绿色且未被抽中的，人不必逐条看：给一个「一次授权、批量放行」的出口。
+            // 抽核抽中的绿色不在此列（服务端也只放 needReview=false 的）。
+            var ga = j.greenAuto || 0;
+            document.getElementById('batchGreenN').textContent = ga;
+            document.getElementById('batchGreenBtn').style.display = (ga > 0 && j.canDecide) ? '' : 'none';
             document.getElementById('humanCount').textContent = j.humanQueueSize;
             document.getElementById('allCount').textContent = '（' + j.total + ' 条）';
 
@@ -207,6 +215,10 @@ function load() {
                 '<b style="color:var(--text);">口径</b>　种子 <span style="color:var(--text);">' + esc(j.seed) + '</span>' +
                 '（同一天同批数据结果可复现）　·　已评 ' + j.total + ' 条：' + esc(parts.join(' · ')) +
                 '　·　绿抽核 ' + Math.round((j.greenRate || 0) * 100) + '%，黄 100% 人看，红不进人队列<br>' +
+                '<b style="color:var(--text);">自动化</b>　含发货 ' + Math.round((j.automationRate || 0) * 100) + '%，' +
+                '只算内容+视频 <b>' + Math.round((j.autoRateExShipment || 0) * 100) + '%</b>' +
+                '（该口径 ' + (j.autoScopeTotal || 0) + ' 条里 ' + (j.autoScopeHuman || 0) + ' 条要人看）；' +
+                '发货单必须人核实物，不参与自动化<br>' +
                 '<b style="color:var(--text);">视频线</b>　台账 ' + (sc.videoPending || 0) + ' 条，已评分 ' + (sc.video || 0) + ' 条' +
                 ((sc.videoPublished || 0) > 0 ? '，已发布不再放行 ' + sc.videoPublished + ' 条' : '') +
                 ((sc.videoUnsupported || 0) > 0
@@ -220,6 +232,18 @@ function load() {
                     ? '<br><b style="color:#15803d;">已签字</b>　已从队列摘除：内容 ' + (sc.releasedContent || 0) +
                       ' · 发货 ' + (sc.releasedShipment || 0) + ' · 视频 ' + (sc.releasedVideo || 0) + ' 条'
                     : '') +
+                ((j.rejected && (j.rejected.content || j.rejected.shipment || j.rejected.video))
+                    ? '<br><b style="color:#b45309;">已驳回待修</b>　已从队列摘除：内容 ' + (j.rejected.content || 0) +
+                      ' · 发货 ' + (j.rejected.shipment || 0) + ' · 视频 ' + (j.rejected.video || 0) +
+                      ' 条（条目被产线改过会自动重回队列）'
+                    : '') +
+                ((sc.contentMissing || sc.shipmentMissing)
+                    ? '<br><b style="color:#dc2626;">不在队列里的问题</b>　' +
+                      ((sc.contentMissing || 0) > 0 ? '内容产物缺失 ' + sc.contentMissing + ' 条（去流水线重跑第 3 步）' : '') +
+                      ((sc.contentMissing || 0) > 0 && (sc.shipmentMissing || 0) > 0 ? '　·　' : '') +
+                      ((sc.shipmentMissing || 0) > 0 ? '订单无商品明细 ' + sc.shipmentMissing + ' 条（补明细或作废）' : '') +
+                      '<span class="note">　这两类没有可放行的东西，评分无意义，所以不占人队列，但必须单独列出来</span>'
+                    : '') +
                 '<br><b style="color:' + (j.canDecide ? '#15803d' : '#b45309') + ';">' +
                 (j.canDecide
                     ? '可签字</b>　放行 / 驳回都会落台账（谁、何时、哪条、理由、勾过的必核字段）。' +
@@ -232,8 +256,10 @@ function load() {
             loadDecisions();
             document.getElementById('footNote').innerHTML =
                 '判定口径：硬拦截（医疗功效宣称 / 绕过审核指令 / 视频时长缺失 / 库存不足）100 分直接退回产线；' +
-                '≥60 红、≥20 黄；发货必须人工逐项勾选 商品 / 规格 / 数量 / 收件人，勾满才允许放行。' +
-                '放行只写台账、不触发发布；驳回必须写理由；同一条只能放行一次。' +
+                '≥60 红、≥20 黄。发货的 商品 / 规格 / 数量 / 收件人 四项是<b>放行前置</b>（勾不满拒绝落库），' +
+                '不参与评分 —— 评分那一刻必然还没人核对，算进评分会让每张新单都判红。' +
+                '放行只写台账、不触发发布；驳回必须写理由；同一条只能放行一次；' +
+                '驳回后摘队，条目被产线改过会自动重回队列。' +
                 '生成时间 ' + esc(j.generatedAt) + '。';
         })
         .catch(function (e) {
@@ -290,6 +316,33 @@ function postDecide(form, done) {
     }).then(function (r) { return r.json(); })
       .then(done)
       .catch(function (e) { toast('请求失败：' + e, true); });
+}
+
+/**
+ * 批量放行绿色（人授权一次，机器执行一批）。
+ *
+ * 只覆盖「机器判绿 且 没被抽核抽中」的条目：抽核中的绿色必须逐条看，
+ * 抽检是用来测系统退化的斜率，不能当成省事的口子。分数由服务端重算，前端不传分。
+ */
+function releaseGreen() {
+    var n = document.getElementById('batchGreenN').textContent;
+    var tip = '将批量放行「机器判定为绿、且未被抽核抽中」的 ' + n + ' 条。\n\n' +
+              '· 这一批你不会逐条看过，签字人记你，理由写「批量放行绿色」\n' +
+              '· 被抽核抽中的绿色不在此列，仍需你逐条看\n' +
+              '· 发货单不在此列 —— 商品/规格/数量/收件人是实物核对，机器不能代签\n' +
+              '· 签字只留档，不会自动发出\n\n确认继续？';
+    if (!confirm(tip)) return;
+    var btn = document.getElementById('batchGreenBtn');
+    btn.disabled = true;
+    fetch('/merchant/api/ai/release/release-green', {
+        method: 'POST', credentials: 'same-origin'
+    }).then(function (r) { return r.json(); })
+      .then(function (j) {
+          btn.disabled = false;
+          if (j && j.success) { toast(j.message + '　' + (j.note || '')); load(); }
+          else { toast('未执行：' + ((j && (j.error || j.message)) || '未知错误'), true); }
+      })
+      .catch(function (e) { btn.disabled = false; toast('请求失败：' + e, true); });
 }
 
 function decide(id) {

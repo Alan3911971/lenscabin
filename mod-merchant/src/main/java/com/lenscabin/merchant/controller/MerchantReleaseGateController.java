@@ -91,14 +91,25 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         Set<String> relContent = decisions.releasedIds(storeId, "content");
         Set<String> relShipment = decisions.releasedIds(storeId, "shipment");
         Set<String> relVideo = decisions.releasedIds(storeId, "video");
+        // 被驳回的条目也摘掉（2026-10-31 修正）：否则驳回第二天又出现，人会被同一条反复打扰。
+        // 但摘除有前提 —— 驳回时间必须不早于条目 updated_at；产线改过（updated_at 变新）
+        // 说明修完了，自动重回队列让人复核。
+        Map<String, java.sql.Timestamp> rejContent = decisions.lastRejectAt(storeId, "content");
+        Map<String, java.sql.Timestamp> rejShipment = decisions.lastRejectAt(storeId, "shipment");
+        Map<String, java.sql.Timestamp> rejVideo = decisions.lastRejectAt(storeId, "video");
         Map<String, Integer> released = new LinkedHashMap<>();
         released.put("content", 0);
         released.put("shipment", 0);
         released.put("video", 0);
+        Map<String, Integer> rejected = new LinkedHashMap<>();
+        rejected.put("content", 0);
+        rejected.put("shipment", 0);
+        rejected.put("video", 0);
 
         // ── 产线 1：内容 ────────────────────────────────────────────────
         try {
-            int n = collectContent(storeId, cap, items, display, warn, relContent, released);
+            int n = collectContent(storeId, cap, items, display, warn, relContent, released,
+                    rejContent, rejected, scope);
             scope.put("content", n);
         } catch (Exception e) {
             scope.put("content", 0);
@@ -107,7 +118,8 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
 
         // ── 产线 2：发货 ────────────────────────────────────────────────
         try {
-            int n = collectShipment(storeId, cap, items, display, warn, relShipment, released);
+            int n = collectShipment(storeId, cap, items, display, warn, relShipment, released,
+                    rejShipment, rejected, scope);
             scope.put("shipment", n);
         } catch (Exception e) {
             scope.put("shipment", 0);
@@ -116,7 +128,8 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
 
         // ── 产线 3：视频（T1 起纳入评分，时长直接解 mp4 头）──────────────
         try {
-            Map<String, Object> vs = collectVideo(storeId, cap, items, display, warn, relVideo, released);
+            Map<String, Object> vs = collectVideo(storeId, cap, items, display, warn, relVideo, released,
+                    rejVideo, rejected);
             scope.put("video", vs.get("scored"));
             scope.put("videoPending", vs.get("total"));
             scope.put("videoUnparsed", vs.get("unparsed"));
@@ -141,6 +154,23 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         for (ReleaseGateService.Verdict v : br.rows) {
             rows.add(merge(v, display));
         }
+        // 「机器判绿且没被抽中」的条数 —— 这一批人不必逐条看，页面上给一个批量放行出口。
+        // 抽核名单里的绿色**不能**被批量吞掉：抽检是用来测系统退化的斜率，不是省事的口子。
+        // 发货单不会出现在这里（它被强制 needReview）。
+        int greenAuto = 0;
+        for (ReleaseGateService.Verdict v : br.rows) {
+            if (v.grade == ReleaseGateService.Grade.GREEN && !v.needReview) greenAuto++;
+        }
+        // 自动化率的「可行口径」：把发货线排除在分母外。
+        // 发货单永远要人核实物（商品/规格/数量/收件人），把它算进分母只会让自动化率
+        // 永远上不去，看不出内容/视频两条线到底有没有在进步。
+        int autoTotal = 0;
+        int autoHuman = 0;
+        for (ReleaseGateService.Verdict v : br.rows) {
+            if ("shipment".equals(v.kind)) continue;
+            autoTotal++;
+            if (v.needReview) autoHuman++;
+        }
         List<Map<String, Object>> human = new ArrayList<>();
         for (ReleaseGateService.Verdict v : br.humanQueue()) {
             human.add(merge(v, display));
@@ -163,9 +193,18 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         r.put("automationRate", br.automationRate);
         r.put("rows", rows);
         r.put("humanQueue", human);
+        r.put("greenAuto", greenAuto);
+        r.put("autoScopeTotal", autoTotal);
+        r.put("autoScopeHuman", autoHuman);
+        r.put("autoRateExShipment", autoTotal == 0 ? 0.0
+                : Math.round((1.0 - (double) autoHuman / autoTotal) * 1000.0) / 1000.0);
+        r.put("autoScopeNote", "发货单按业务规则必须人核实物（商品/规格/数量/收件人），"
+                + "不参与自动化；上面的 automationRate 含发货，autoRateExShipment 只算内容+视频。");
         r.put("warnings", warn.length() == 0 ? "" : warn.toString());
         // 已签过字、被摘出队列的条数（规矩 253：排除的每一类都要单独报数，不许静默丢）
         r.put("released", released);
+        // 已驳回、等产线修的条数（同样单独报数；修好后 updated_at 变新会自动重回队列）
+        r.put("rejected", rejected);
         // 台账可用才允许签字；不可用时页面退回只读，并说明原因
         boolean canDecide = decisions.available();
         r.put("canDecide", canDecide);
@@ -250,6 +289,91 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         return r;
     }
 
+    /** 单次批量放行最多多少条：拦住一次误点把整批放飞的极端情况 */
+    private static final int MAX_BATCH = 50;
+
+    /**
+     * 批量放行绿色条目 —— 「人授权一次，机器执行一批」。
+     *
+     * <p><b>为什么需要它</b>：机器判绿、又没被抽中的条目，人本来就不必逐条看；
+     * 但「放行」是唯一能改变状态的动作，没人签字它们就永远停在队列里。
+     * 结果是人被迫对着一堆"没问题"的条目点确认键 —— 这正是要把人从 O(条数) 降到
+     * O(问题数) 要消灭的那个动作。
+     *
+     * <p><b>边界（改这段前必须读）</b>：
+     * <ol>
+     *   <li>只放 {@code grade=green} **且 {@code needReview=false}** 的条目。
+     *       被抽核抽中的绿色必须逐条看 —— 抽检是用来测系统退化的斜率，
+     *       允许批量吞掉就等于取消抽检。</li>
+     *   <li>分数由服务端**重新算**，不信任前端传来的分数与等级（重新跑一遍 queue 的取数与判定）。</li>
+     *   <li>签字人仍然是当前登录账号，理由里写明「批量放行绿色·种子 x」，
+     *       事后能区分「逐条看过」与「整批授权」。</li>
+     *   <li>**签字不等于发出**，本接口同样不触发任何发布动作。</li>
+     * </ol>
+     */
+    @PostMapping("/release-green")
+    public Map<String, Object> releaseGreen(
+            @RequestParam(value = "limit", required = false, defaultValue = "200") int limit) {
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        Long factoryId = requireLogin(r);
+        if (factoryId == null) return r;
+        if (!decisions.available()) {
+            return fail(r, "签字台账 lc_release_decision 不可用，当前不能放行");
+        }
+
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        if (storeId == null) storeId = 1L;
+
+        String reviewer = MerchantSessionUtils.currentUsername();
+        if (reviewer == null || reviewer.trim().isEmpty()) reviewer = "factory-" + factoryId;
+
+        // 重新跑一遍取数与判定：批量放行依据的分数必须是服务端算的，不能来自请求参数
+        Map<String, Object> q = queue(null, limit, ReleaseGateService.DEFAULT_GREEN_RATE);
+        String seed = str(q.get("seed"));
+        Object rowsObj = q.get("rows");
+        if (!(rowsObj instanceof List)) {
+            return fail(r, "队列读取失败，未做任何放行");
+        }
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) rowsObj;
+
+        int tried = 0;
+        int ok = 0;
+        int skipped = 0;
+        for (Map<String, Object> row : rows) {
+            if (tried >= MAX_BATCH) break;
+            if (!"green".equals(str(row.get("grade")))) continue;
+            if (Boolean.TRUE.equals(row.get("needReview"))) continue;   // 抽核中的必须逐条看
+            tried++;
+
+            String itemId = str(row.get("id"));
+            String kind = str(row.get("kind"));
+            int score = row.get("score") instanceof Number ? ((Number) row.get("score")).intValue() : 0;
+
+            ReleaseDecisionStore.RecordResult rr = decisions.record(storeId, kind, itemId,
+                    ReleaseDecisionStore.RELEASE, reviewer,
+                    "批量放行绿色·种子 " + seed, null, seed, score, "GREEN");
+            if (rr.isOk()) ok++;
+            else skipped++;
+        }
+
+        r.put("success", true);
+        r.put("released", ok);
+        r.put("skipped", skipped);
+        r.put("reviewer", reviewer);
+        r.put("seed", seed);
+        if (ok == 0) {
+            r.put("message", "没有可批量放行的绿色条目（绿色被抽核抽中的必须逐条看，黄的红的更不能批量）");
+        } else {
+            r.put("message", "已批量放行 " + ok + " 条绿色"
+                    + (skipped > 0 ? "，" + skipped + " 条已被放行过或落库失败" : ""));
+        }
+        r.put("note", "这一批你没有逐条看过，授权的是「机器判定为绿且未被抽核」的条目；"
+                + "签字只留档，不会自动发出。");
+        return r;
+    }
+
     /** 最近签字台账，供页面上「最近放行」区与事后回溯 */
     @GetMapping("/decisions")
     public Map<String, Object> decisions(@RequestParam(value = "limit", required = false, defaultValue = "20") int limit) {
@@ -295,15 +419,30 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
     /**
      * 内容线：取未发布的流水线产物。
      *
-     * <p>facts 目前恒为空清单 —— 流水线没有结构化的「事实点-来源」列，
-     * 这里传空是为了让「正文含数字但无溯源」按设计 +20 分进人工，
-     * 属于保守方向（宁可让人多看一眼）。等 step2_output 的溯源结构定下来再接。
+     * <p><b>评分对象必须是「要发出去的东西」，不是「内部需求描述」</b>（2026-10-31 修正）：
+     * <ul>
+     *   <li>正文 = {@code step3_output}（正文创作）。**不是** {@code final_content} ——
+     *       后者存的是 {@code step5_output} 的「发布优化建议」（几点发、发哪个平台），
+     *       那是给运营看的策略文档，拿它评分会得出「含数字无来源」这种驴头不对马嘴的结论。
+     *       发布侧（ContentPipelineService.finalApprove）本身用的就是 step3，本处与它对齐。</li>
+     *   <li>标题 = {@code step2_output} 的第一条候选。**不是** {@code title} 字段 ——
+     *       那是运营填的需求描述（「价格300-500元，面向年轻上班族」），把内部价格写进
+     *       合规评分会凭空判出「含数字无来源」。</li>
+     * </ul>
+     *
+     * <p>step3 为空的条目属「产物缺失」，不进评分也不占人队列，单独计数并提示去产线重跑
+     * —— 空的东西没有可放行的内容，让它进队列只会训练人闭眼点。
+     *
+     * <p>facts 目前恒为空清单：流水线没有结构化的「事实点-来源」列（T4 经实测前置不成立），
+     * 传空是为了让「正文含数字但无溯源」按设计 +20 分进人工，属保守方向。
      */
     private int collectContent(Long storeId, int cap, List<Map<String, Object>> items,
                                Map<String, Map<String, Object>> display, StringBuilder warn,
-                               Set<String> released, Map<String, Integer> relCount) {
+                               Set<String> released, Map<String, Integer> relCount,
+                               Map<String, java.sql.Timestamp> rejected, Map<String, Integer> rejCount,
+                               Map<String, Object> scope) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, title, final_content, selected_topic, publish_status, status"
+                "SELECT id, title, step2_output, step3_output, publish_status, status, updated_at"
                         + " FROM lc_ai_content_pipeline"
                         + " WHERE deleted = 0 AND store_id = ? ORDER BY id DESC LIMIT ?",
                 storeId, cap);
@@ -317,28 +456,39 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                 relCount.merge("content", 1, Integer::sum);
                 continue;
             }
-            String body = str(row.get("final_content"));
-            if (body.isEmpty()) body = str(row.get("selected_topic"));
-            if (body.isEmpty()) noBody++;
+            if (rejectedAndUnchanged(rejected.get(id), row.get("updated_at"))) {
+                rejCount.merge("content", 1, Integer::sum);
+                continue;
+            }
+            String body = str(row.get("step3_output")).trim();
+            if (body.isEmpty()) {
+                noBody++;                                     // 产物缺失，不评不占队列
+                continue;
+            }
+            String pubTitle = firstTitle(str(row.get("step2_output")));
+            String need = str(row.get("title"));              // 运营写的需求描述，只作展示
 
             Map<String, Object> it = new LinkedHashMap<>();
             it.put("id", id);
             it.put("kind", "content");
-            it.put("title", str(row.get("title")));
+            it.put("title", pubTitle);                        // 评分只看要发出去的标题
             it.put("body", body);
             it.put("facts", new ArrayList<Map<String, Object>>());
             items.add(it);
 
             Map<String, Object> d = new LinkedHashMap<>();
-            d.put("title", clip(str(row.get("title")), 40));
+            d.put("title", clip(pubTitle.isEmpty() ? need : pubTitle, 40));
             d.put("snippet", clip(body.replaceAll("\\s+", " ").trim(), 60));
             d.put("source", "内容流水线 #" + row.get("id")
                     + (ps.isEmpty() ? "" : " · " + ps));
+            if (!need.isEmpty() && !need.equals(pubTitle)) d.put("note", clip(need, 60));
             display.put(id, d);
             n++;
         }
         if (noBody > 0) {
-            appendWarn(warn, "有 " + noBody + " 条内容产物正文为空（最终稿与选题都空），已按空转产物判黄");
+            scope.put("contentMissing", noBody);
+            appendWarn(warn, "有 " + noBody + " 条流水线正文（step3）为空，属产物缺失："
+                    + "没有内容可放行，已移出队列。请到内容流水线重跑第 3 步。");
         }
         return n;
     }
@@ -348,12 +498,20 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
      *
      * <p>历史订单 store_id 大量为 NULL（实测 81/83），故这里放宽为 store_id=? OR IS NULL，
      * 否则放行台会「看起来没单」。这是数据现状，不是设计。
+     *
+     * <p><b>没有明细的订单不进放行队列</b>（2026-10-31 修正）：{@code lc_order_item} 为空的单
+     * 说不出「发什么、几个」，机器判红也只是把它钉在红色里天天让人看同一张。
+     * 这类属**数据待修**，单独计数并提示「补明细或作废」，与「内容不合格」区分开
+     * —— 红色队列必须只剩真需要人拍板的东西，否则红就失去筛选意义。
      */
     private int collectShipment(Long storeId, int cap, List<Map<String, Object>> items,
                                 Map<String, Map<String, Object>> display, StringBuilder warn,
-                                Set<String> released, Map<String, Integer> relCount) {
+                                Set<String> released, Map<String, Integer> relCount,
+                                Map<String, java.sql.Timestamp> rejected, Map<String, Integer> rejCount,
+                                Map<String, Object> scope) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT o.id, o.status, o.processing_status, o.shipping_address, o.receiver_name,"
+                        + " o.updated_at,"
                         + " (SELECT COALESCE(SUM(i.quantity), 0) FROM lc_order_item i WHERE i.order_id = o.id) qty,"
                         + " (SELECT COUNT(*) FROM lc_order_item i WHERE i.order_id = o.id) item_cnt"
                         + " FROM lc_order o"
@@ -370,11 +528,18 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             int qty = qtyObj instanceof Number ? ((Number) qtyObj).intValue() : 0;
             Object cntObj = row.get("item_cnt");
             int itemCnt = cntObj instanceof Number ? ((Number) cntObj).intValue() : 0;
-            if (itemCnt == 0) noItem++;
 
             String id = "shipment:" + row.get("id");
             if (released.contains(id)) {      // 已签字，别让人重复核同一单
                 relCount.merge("shipment", 1, Integer::sum);
+                continue;
+            }
+            if (rejectedAndUnchanged(rejected.get(id), row.get("updated_at"))) {
+                rejCount.merge("shipment", 1, Integer::sum);
+                continue;
+            }
+            if (itemCnt == 0 || qty <= 0) {   // 数据待修，不是内容不合格
+                noItem++;
                 continue;
             }
             Map<String, Object> it = new LinkedHashMap<>();
@@ -384,9 +549,6 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             // 库存没核过就传 null，不传 true —— 传 true 等于替仓管签字
             it.put("stockOk", null);
             it.put("addr", str(row.get("shipping_address")));
-            // 必核字段（商品/规格/数量/收件人）必须由人在放行台上逐项确认，
-            // 本接口只读，无从得知「核过没有」，故一律为空 ⇒ 必然进人工。
-            it.put("checkedFields", new ArrayList<String>());
             items.add(it);
 
             Map<String, Object> d = new LinkedHashMap<>();
@@ -400,7 +562,9 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             n++;
         }
         if (noItem > 0) {
-            appendWarn(warn, "有 " + noItem + " 张订单没有明细（lc_order_item 为空），数量按 0 判红，需人工核");
+            scope.put("shipmentMissing", noItem);
+            appendWarn(warn, "有 " + noItem + " 张订单没有商品明细（lc_order_item 为空），"
+                    + "说不出发什么、发几个，已移出放行队列：请补明细或作废该单。");
         }
         return n;
     }
@@ -438,9 +602,12 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                                              List<Map<String, Object>> items,
                                              Map<String, Map<String, Object>> display,
                                              StringBuilder warn,
-                                             Set<String> released, Map<String, Integer> relCount) {
+                                             Set<String> released, Map<String, Integer> relCount,
+                                             Map<String, java.sql.Timestamp> rejected,
+                                             Map<String, Integer> rejCount) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, platform, title, status, video_url, created_at FROM lc_ai_publish_task"
+                "SELECT id, platform, title, status, video_url, created_at, updated_at"
+                        + " FROM lc_ai_publish_task"
                         + " WHERE video_url IS NOT NULL AND video_url <> ''"
                         + "   AND (store_id = ? OR store_id IS NULL)"
                         + " ORDER BY id DESC LIMIT ?",
@@ -464,6 +631,10 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             String vid = "video:" + row.get("id");
             if (released.contains(vid)) {     // 人已签过字，别再评一次
                 relCount.merge("video", 1, Integer::sum);
+                continue;
+            }
+            if (rejectedAndUnchanged(rejected.get(vid), row.get("updated_at"))) {
+                rejCount.merge("video", 1, Integer::sum);
                 continue;
             }
             String url = str(row.get("video_url"));
@@ -555,5 +726,49 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         if (s == null) return "";
         String t = s.trim();
         return t.length() <= n ? t : t.substring(0, n) + "…";
+    }
+
+    /**
+     * 从 step2（标题生成）的产物里取第一条标题。
+     *
+     * <p>产物形如「1. 眼睛干了一整天？戴上它瞬间舒服了\n2. …\n3. …」，
+     * 去掉序号前缀取第一行。取不到就返回空串 —— 返回空不要紧，
+     * 评分会因为它为空少一处检查，但正文本身仍会被评，不会静默放过。
+     */
+    private static String firstTitle(String step2) {
+        if (step2 == null) return "";
+        for (String line : step2.split("\\r?\\n")) {
+            String t = line.trim();
+            if (t.isEmpty()) continue;
+            t = t.replaceFirst("^\\s*(选题|标题)?\\s*\\d+\\s*[.、．:：)]\\s*", "").trim();
+            t = t.replaceFirst("^[-*•]\\s*", "").trim();
+            if (!t.isEmpty()) return t.length() <= 120 ? t : t.substring(0, 120);
+        }
+        return "";
+    }
+
+    /**
+     * 该条目是否「已驳回且此后没被改过」—— 是则从队列摘除。
+     *
+     * <p>驳回后不摘队会让同一条天天出现，人最后会闭眼点；但无条件摘除又会让
+     * 产线改好了也永远没人复核。所以判据是时间先后：驳回时间不早于条目 updated_at
+     * ⇒ 驳回之后没人动过 ⇒ 摘；updated_at 更新 ⇒ 修过了 ⇒ 留在队列让人复核。
+     *
+     * <p>updated_at 取不到时**不摘**（宁可多留一次，也不替人放过）。
+     */
+    private static boolean rejectedAndUnchanged(java.sql.Timestamp rejectedAt, Object updatedAt) {
+        if (rejectedAt == null) return false;
+        java.sql.Timestamp up = toTimestamp(updatedAt);
+        if (up == null) return false;
+        return !rejectedAt.before(up);
+    }
+
+    private static java.sql.Timestamp toTimestamp(Object o) {
+        if (o instanceof java.sql.Timestamp) return (java.sql.Timestamp) o;
+        if (o instanceof java.util.Date) return new java.sql.Timestamp(((java.util.Date) o).getTime());
+        if (o instanceof java.time.LocalDateTime) {
+            return java.sql.Timestamp.valueOf((java.time.LocalDateTime) o);
+        }
+        return null;
     }
 }

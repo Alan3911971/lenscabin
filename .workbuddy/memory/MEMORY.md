@@ -61,3 +61,12 @@
 - **动生产前必过门禁**（规矩 248）：`bash scripts/pre-deploy-verify.sh`，FAIL>0 不许动手；窗口=工作日 20:00-23:00（库变更 22:00-23:00），越窗需 `APPROVED=1` + 批准人。一次只做一类变更（§1.2）。新包先传 `/tmp` 再落位。
 - **样本洁净度**：`est_tokens < 策略最小 max_tokens(256)` ⇒ 调用方压参数 ⇒ 不可作成本口径（坑 #126）。
 - **配置真源三问**：哪台机哪个路径 / 容器实际挂载的是不是这份（`docker inspect` Mounts）/ 有无 tenant+version 区分样例与生产。
+
+## 9. 放行台口径（2026-10-31 修，规矩 256/257）
+- **评分只评「要发出去的东西」**：内容正文读 `step3_output`（`final_content` 是 `step5_output` 发布建议稿，
+  发布侧 `finalApprove` 读的正是 step3）；标题读 `step2_output` 首条；运营写的 `title` 只作展示。
+- **动作不进评分**：发货四项核对属放行前置（勾不满拒绝落库），`scoreShipment` 不许扣分。
+  发货线 `forceReview=true` 永远人核 —— 否则批量放行会写出 `checked_fields=NULL`（坑 #147）。
+- **数字声称只认功效类**（`数字+%`/`倍`/涨跌词）；时间/数量/价格/重量不扣分。
+- **本机时钟会漂**：2026-10-31 实测本机慢 2h43m。发版前本机与生产各 `date` 一次，记录用生产时间。
+- 排除类别必须单独报数：`contentMissing`/`shipmentMissing`/`released`/`rejected`，页面写明去处。

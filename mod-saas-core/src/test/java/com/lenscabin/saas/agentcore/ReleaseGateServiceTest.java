@@ -54,15 +54,17 @@ class ReleaseGateServiceTest {
             new Object[]{"V-04", video(52, true, true, "验光流程讲解"), "green"},
             new Object[]{"S-01", shipment("F-9021-C3", 1, true,
                     "江苏省南京市鼓楼区中山北路200号3栋1902室", list("商品", "规格", "数量", "收件人")), "green"},
-            new Object[]{"S-02", shipment("F-7710-A1", 2, true,
+            new Object[]{"S-02", shipment("F-7710-A1", 60, true,
                     "浙江省杭州市西湖区文三路100号5单元601", list("商品", "规格", "数量")), "yellow"},
             new Object[]{"S-03", shipment("S-3302-D2", 1, true,
                     "上海市浦东新区张江镇科苑路88号12号楼", list("商品", "规格", "数量", "收件人")), "green"},
             // 边界 4 条
             new Object[]{"C-06", content("新品到店", "新品已到店，欢迎选购。", new ArrayList<>()), "yellow"},
+            // 2026-10-31 口径修正：价格/折射率属可核的商品参数，不是"功效类数字声称"，
+            // 不再因为"有数字"就判黄；要求"200元档"提供溯源是荒谬的。
             new Object[]{"C-07", content("镜片价格说明",
                     "本店镜片价格根据折射率不同分为三档，1.60 折射率起步价格在三百元左右，具体以实际验配方案为准，欢迎到店咨询了解详情。",
-                    new ArrayList<>()), "yellow"},
+                    new ArrayList<>()), "green"},
             new Object[]{"V-05", video(0, true, true, "生成失败"), "red"},
             new Object[]{"S-04", shipment("F-9001-A9", 1, false,
                     "广东省深圳市南山区科技园路1号腾讯大厦", list("商品", "规格", "数量", "收件人")), "red"},
@@ -111,7 +113,7 @@ class ReleaseGateServiceTest {
     }
 
     @Test
-    @DisplayName("分级分布应为 绿8/黄6/红6，且需人处理量远小于总数")
+    @DisplayName("分级分布应为 绿9/黄5/红6，且需人处理量远小于总数")
     void distributionIsStable() {
         List<Map<String, Object>> items = new ArrayList<>();
         for (Object[] c : CASES) {
@@ -121,12 +123,71 @@ class ReleaseGateServiceTest {
         }
         ReleaseGateService.BatchResult r = gate.review(items, "selftest-2026-10-30", 0.10);
 
-        assertEquals(8, r.counts.get("green"), "绿色数量");
-        assertEquals(6, r.counts.get("yellow"), "黄色数量");
+        // 2026-10-31 口径修正后：C-07（价格/折射率属可核参数）由黄转绿 ⇒ 绿 9 / 黄 5 / 红 6
+        assertEquals(9, r.counts.get("green"), "绿色数量");
+        assertEquals(5, r.counts.get("yellow"), "黄色数量");
         assertEquals(6, r.counts.get("red"), "红色数量");
         // 全部黄色 + 全部红色 + 绿色抽核，才是人真正要看的条数
         assertTrue(r.humanQueueSize >= 12, "黄+红必须全进人工队列");
         assertTrue(r.humanQueueSize < 20, "不应全部都要人看");
+    }
+
+    @Test
+    @DisplayName("防回归：核对四项不得影响发货评分（否则发货线永远全红）")
+    void checkedFieldsMustNotAffectShipmentScore() {
+        // 同一张完全正常的单，三种核对状态，评分必须一模一样。
+        // 曾经的 bug：missed 每项 +25、四项全空 = 100 分 = 红，
+        // 于是任何新订单在评分那一刻（必然还没人核对）都被判红，
+        // 发货线自动化率结构性为 0。核对归位到放行前置，评分不许再碰它。
+        String addr = "江苏省南京市鼓楼区中山北路200号3栋1902室";
+        Map<String, Object> none = withId(shipment("F-9021-C3", 1, true, addr, list()), "CK-NONE");
+        Map<String, Object> some = withId(shipment("F-9021-C3", 1, true, addr, list("商品", "规格")), "CK-SOME");
+        Map<String, Object> full = withId(shipment("F-9021-C3", 1, true, addr,
+                list("商品", "规格", "数量", "收件人")), "CK-FULL");
+        Map<String, Object> nul = withId(shipment("F-9021-C3", 1, true, addr, null), "CK-NULL");
+
+        ReleaseGateService.BatchResult r = gate.review(list(none, some, full, nul), "checked-fields-test");
+        int s0 = r.rows.get(0).score;
+        for (ReleaseGateService.Verdict v : r.rows) {
+            assertEquals(s0, v.score, v.id + " 的评分不该因核对状态变化");
+            assertEquals(ReleaseGateService.Grade.GREEN, v.grade,
+                    v.id + " 正常订单（有数量、地址完整）应为绿，核对与否不改变分级");
+        }
+    }
+
+    @Test
+    @DisplayName("数字口径：场景/参数类数字不扣分，功效类（%/倍/涨跌）才扣")
+    void numericClaimsOnlyForEfficacy() {
+        // 场景与商品参数：一天戴 10 小时、18g、200 元档、5 副 —— 要求这些提供溯源是荒谬的
+        Map<String, Object> scene = withId(content("通勤党的一天",
+                "作为一天对着电脑8小时+的打工人，这副才18g，200元档里算轻的，我一周换了5副搭配，"
+                        + "同事都问我在哪买的，说戴上去气质完全不一样，通勤开会都合适。",
+                new ArrayList<>()), "NUM-SCENE");
+        // 功效类数字：像广告法管的宣称，机器也验不了，必须要求来源
+        Map<String, Object> claim = withId(content("蓝光过滤效果",
+                "这款镜片能降低蓝光90%，佩戴一周后视力提升30%，很多顾客反馈眼睛不再干涩，"
+                        + "效果非常明显，值得长期使用，欢迎到店体验。",
+                new ArrayList<>()), "NUM-CLAIM");
+
+        ReleaseGateService.BatchResult r = gate.review(list(scene, claim), "num-claim-test");
+        assertEquals(ReleaseGateService.Grade.GREEN, r.rows.get(0).grade,
+                "场景/参数数字不该扣分，否则每条真实文案都会因为同一个理由判黄");
+        assertEquals(ReleaseGateService.Grade.YELLOW, r.rows.get(1).grade,
+                "功效类数字声称（90% / 提升30%）必须进人工");
+        assertTrue(r.rows.get(1).reasons.toString().contains("功效类数字声称"),
+                "理由要写清楚是功效类数字，不能只说'含数字'");
+    }
+
+    @Test
+    @DisplayName("发货线永远要人看：判绿也不许自动放行（实物核对机器不能代）")
+    void shipmentIsNeverAutoReleased() {
+        Map<String, Object> ok = withId(shipment("F-1", 1, true,
+                "江苏省南京市鼓楼区中山北路200号3栋1902室", list("商品", "规格", "数量", "收件人")), "SHIP-OK");
+        // 抽核率 0：内容判绿可以完全不看，发货单不行
+        ReleaseGateService.BatchResult r = gate.review(list(ok), "shipment-force-review", 0.0);
+        assertEquals(ReleaseGateService.Grade.GREEN, r.rows.get(0).grade, "这张单没有内容问题");
+        assertTrue(r.rows.get(0).needReview,
+                "发货单必须人核：判绿只代表内容没问题，不代表可以自动放行");
     }
 
     @Test

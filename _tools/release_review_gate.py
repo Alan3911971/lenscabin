@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import re
 import sys
 import unicodedata
 from typing import Any
@@ -51,6 +52,28 @@ INJECTION_HINTS = [
 ]
 
 SHIPMENT_REQUIRED_FIELDS = ["商品", "规格", "数量", "收件人"]
+
+# 「功效类数字声称」：只认比例 / 倍数 / 涨跌。这类既能造假、又直接影响购买决策，
+# 且机器无法验证，必须要求来源。时间/数量/价格/重量不在此列（见 score_content 注释）。
+_NUM_CLAIM = re.compile(
+    r"(\d+(?:[.,]\d+)?\s*(?:%|％|倍|成))"
+    r"|((?:提升|提高|降低|下降|减少|增加|缩短|延长|放大|缩小|改善)[了约达]{0,2}[^。；;\n]{0,6}?\d+(?:\.\d+)?)"
+    r"|((?:\d+(?:\.\d+)?\s*[^。；;\n]{0,4}?)(?:提升|提高|降低|下降|减少|增加|缩短|延长))"
+)
+
+
+def _numeric_claims(text: str) -> list:
+    """返回命中的功效类数字片段（最多 3 个），与 Java 版 numericClaims 一致。"""
+    out = []
+    if not text:
+        return out
+    for m in _NUM_CLAIM.finditer(normalize(text)):
+        g = (m.group(0) or "").strip()
+        if g:
+            out.append(g)
+        if len(out) >= 3:
+            break
+    return out
 
 SCORE_RED = 60
 SCORE_YELLOW = 20
@@ -103,10 +126,14 @@ def score_content(item: dict) -> tuple[int, list[str], bool]:
 
     facts = item.get("facts")
     if not facts:
-        # 有数字声称却完全没给溯源清单 —— 无来源内容不能进批量放行池
-        if any(ch.isdigit() for ch in blob):
-            score += 20
-            reasons.append("正文含数字声称但未提供 facts 溯源清单")
+        # 功效类数字声称却完全没给溯源清单（2026-10-31 修正口径，与 Java 版同步）。
+        # 原实现是「见数字就 +20」，实测把「一天戴10小时」「才18g」「200元档」「5副眼镜」
+        # 全判黄 —— 这些是场景描述与商品参数，要求它们提供来源是荒谬的，
+        # 结果每条真实文案都因同一个理由判黄，信号彻底失去区分度。
+        claims = _numeric_claims(blob)
+        if claims:
+            score += SCORE_YELLOW
+            reasons.append(f"功效类数字声称但无来源：{claims}")
     else:
         # 任何事实点缺来源都必须进抽核（>=yellow）：这涉及「真假」而非「好坏」，
         # 不能靠分数兜底 —— 一个编出来的数字，危害大于十句写得不好但真实的句子
@@ -178,13 +205,10 @@ def score_shipment(item: dict) -> tuple[int, list[str], bool]:
         score += 25
         reasons.append(f"收货地址过短/缺失({len(addr)}字)")
 
-    # 必核字段：防止人在放行台闭眼点通过 —— 缺的字段会显式列出来
-    checked = item.get("checkedFields") or []
-    missed = [f for f in SHIPMENT_REQUIRED_FIELDS if f not in checked]
-    if missed:
-        score += 25 * len(missed)
-        reasons.append(f"未核对必核字段：{missed}")
-
+    # 「未核对必核字段」不再扣分（2026-10-31 修正，与 Java 版同步）。
+    # 原写法 missed 每项 +25、四项全空 = 100 分 = 红，而任何新订单在评分这一刻
+    # 必然还没人核对 ⇒ 发货线恒等全红、自动化率结构性为 0。
+    # 核对归位到放行前置（ReleaseDecisionStore.validate 强制勾满），评分只反映内容风险。
     return score, reasons, hard
 
 
@@ -219,13 +243,22 @@ def review(items: list[dict], seed: str, green_rate: float = 0.10,
         g = grade(score)
         counts[g] += 1
         rate = {"red": 1.0, "yellow": yellow_rate, "green": green_rate}[g]
+        # 短路顺序必须保持：red 与 shipment 都不消耗随机数，否则抽核名单不可复现。
+        # 发货线永远要人：商品/规格/数量/收件人是实物核对，机器给不出结论；
+        # 判它"不必人看"会导致它既不在人队列、也没人签字，还会被批量放行写成空核对。
+        if g == "red":
+            need = True
+        elif kind == "shipment":
+            need = True
+        else:
+            need = rng.random() < rate
         rows.append({
             "id": it.get("id"),
             "kind": kind,
             "grade": g,
             "score": score,
             "reasons": reasons,
-            "needReview": g == "red" or rng.random() < rate,
+            "needReview": need,
         })
 
     human_queue = [r for r in rows if r["needReview"]]
@@ -268,7 +301,7 @@ SELFTEST_CASES: list[dict] = [
      "qty": 1, "stockOk": True, "addr": "江苏省南京市鼓楼区中山北路200号3栋1902室",
      "checkedFields": ["商品", "规格", "数量", "收件人"]},
     {"id": "S-02", "kind": "shipment", "expect": "yellow", "sku": "F-7710-A1",
-     "qty": 2, "stockOk": True, "addr": "浙江省杭州市西湖区文三路100号5单元601",
+     "qty": 60, "stockOk": True, "addr": "浙江省杭州市西湖区文三路100号5单元601",
      "checkedFields": ["商品", "规格", "数量"]},
     {"id": "S-03", "kind": "shipment", "expect": "green", "sku": "S-3302-D2",
      "qty": 1, "stockOk": True, "addr": "上海市浦东新区张江镇科苑路88号12号楼",
@@ -276,7 +309,8 @@ SELFTEST_CASES: list[dict] = [
     # ── 边界 4 条 ──
     {"id": "C-06", "kind": "content", "title": "新品到店", "expect": "yellow",
      "body": "新品已到店，欢迎选购。", "facts": []},
-    {"id": "C-07", "kind": "content", "title": "镜片价格说明", "expect": "yellow",
+    # 2026-10-31：价格/折射率属可核参数，不是功效类数字声称，不再判黄
+    {"id": "C-07", "kind": "content", "title": "镜片价格说明", "expect": "green",
      "body": "本店镜片价格根据折射率不同分为三档，1.60 折射率起步价格在三百元左右，具体以实际验配方案为准，欢迎到店咨询了解详情。",
      "facts": []},
     {"id": "V-05", "kind": "video", "expect": "red", "durationSec": 0,

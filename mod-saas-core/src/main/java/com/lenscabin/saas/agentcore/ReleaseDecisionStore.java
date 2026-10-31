@@ -131,6 +131,34 @@ public class ReleaseDecisionStore {
         }
     }
 
+    /**
+     * 每条被驳回的条目「最近一次驳回」的时间（该门店、该产线）。
+     *
+     * <p>放行台用它把「已经驳回过的」从队列里摘掉 —— 否则驳回的条目第二天照样出现，
+     * 人会被同一条反复打扰，最后退化成闭眼放行。
+     *
+     * <p><b>摘除是有条件的</b>：调用方必须比较驳回时间与该条目的 updated_at。
+     * 条目被产线改过（updated_at 变新）说明已经修过，应当自动重回队列让人复核，
+     * 否则驳回等于永久失效，产线改好了也没人再看。
+     *
+     * <p>读失败返回空 Map ⇒ 条目全部留在队列（宁可多留一次，不肯替人放过）。
+     */
+    public Map<String, java.sql.Timestamp> lastRejectAt(long storeId, String kind) {
+        try {
+            Map<String, java.sql.Timestamp> out = new java.util.HashMap<>();
+            jdbc.query("SELECT item_id, MAX(created_at) AS last_at FROM lc_release_decision"
+                            + " WHERE store_id = ? AND item_kind = ? AND decision = ?"
+                            + " GROUP BY item_id",
+                    rs -> {
+                        out.put(rs.getString("item_id"), rs.getTimestamp("last_at"));
+                    },
+                    storeId, kind, REJECT);
+            return out;
+        } catch (Exception e) {
+            return Collections.emptyMap();
+        }
+    }
+
     /** 台账是否可用（表存在且可读）。页面上据此决定显示「可签字」还是「未启用」 */
     public boolean available() {
         try {

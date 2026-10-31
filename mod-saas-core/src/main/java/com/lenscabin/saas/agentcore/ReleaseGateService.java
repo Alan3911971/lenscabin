@@ -26,8 +26,11 @@ import java.util.Random;
  * 3. **抽核用确定性随机（seed=审核日期）**：同一批次保证结果一致、可复盘。
  *    抽核率放缩为绿 20%→10%→5%，但**黄色永远 100% 逐条看，抽检永不为 0%**
  *    —— 抽检的意义不是抓单篇，是测系统退化的斜率。
- * 4. **发货必核字段**：商品/规格/数量/收件人，缺一项显式列出缺了哪项。
- *    不保证人对，但保证人的注意力被强制落在关键字段上一次，防止「闭眼点通过」。
+ * 4. **发货必核字段走「放行前置」，不走进「评分」**：商品/规格/数量/收件人四项由
+ *    `ReleaseDecisionStore` 在签字时强制勾满，勾不满拒绝落库。
+ *    **不要把它做成扣分项** —— 评分那一刻必然"未核对"，四项 +25 会算出 100 分红，
+ *    等于把"动作还没发生"当成"内容不合格"，发货线就会永远全红、人队列恒等于全部订单。
+ *    （2026-10-31 修正过一次，注释留在 scoreShipment 里防止加回。）
  *
  * 规则口径与 `_tools/release_review_gate.py` 严格一致，本类是它的 Java 移植。
  * Python 版用于离线核对与快速实验，Java 版用于后台集成，**两边的词表与分值必须同步改**。
@@ -166,9 +169,18 @@ public class ReleaseGateService {
             Grade g = grade(score);
             counts.put(g.name().toLowerCase(), counts.get(g.name().toLowerCase()) + 1);
 
+            // 发货线**永远**需要人：商品/规格/数量/收件人是实物核对，机器给不出结论。
+            // 它的 green 只表示「内容上没发现问题」，不等于可以自动放行 ——
+            // 若把发货单判成「不必人看」，它就会既不在人队列里、也没人签字，永远卡住；
+            // 更糟的是批量放行会写出 checked_fields=NULL 的签字，等于替人签"四项已核"。
+            boolean forceReview = "shipment".equals(kind);
+
             double rate = g == Grade.RED ? 1.0 : (g == Grade.YELLOW ? YELLOW_RATE : greenRate);
-            // 短路顺序必须保持：red 时不消耗随机数，否则抽核名单不可复现
-            boolean needReview = g == Grade.RED || rng.nextDouble() < rate;
+            // 短路顺序必须保持：red 与 forceReview 时不消耗随机数，否则抽核名单不可复现
+            boolean needReview;
+            if (g == Grade.RED) needReview = true;
+            else if (forceReview) needReview = true;
+            else needReview = rng.nextDouble() < rate;
 
             rows.add(new Verdict(str(it.get("id")), kind, g, score, s.reasons, needReview));
         }
@@ -226,9 +238,10 @@ public class ReleaseGateService {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> facts = (List<Map<String, Object>>) it.get("facts");
         if (facts == null || facts.isEmpty()) {
-            if (hasDigit(blob)) {
-                s.score += 20;
-                s.reasons.add("正文含数字声称但未提供 facts 溯源清单");
+            List<String> claims = numericClaims(blob);
+            if (!claims.isEmpty()) {
+                s.score += SCORE_YELLOW;
+                s.reasons.add("功效类数字声称但无来源：" + claims);
             }
         } else {
             // 任何事实点缺来源都必须进抽核（>= yellow）：这涉及「真假」而非「好坏」，
@@ -317,15 +330,14 @@ public class ReleaseGateService {
             s.score += 25;
             s.reasons.add("收货地址过短/缺失(" + addr.length() + "字)");
         }
-        // 必核字段：防人在放行台闭眼点通过，缺的字段会显式列出来
-        List<String> missed = new ArrayList<>();
-        for (String f : SHIPMENT_REQUIRED_FIELDS) {
-            if (!checkedFields(it).contains(f)) missed.add(f);
-        }
-        if (!missed.isEmpty()) {
-            s.score += 25 * missed.size();
-            s.reasons.add("未核对必核字段：" + missed);
-        }
+        // ── 「未核对必核字段」不再扣分（2026-10-31 修正）─────────────────────
+        // 原来的写法是 missed 每项 +25，四项全空 ⇒ 100 分 ⇒ 红。
+        // 问题在于：任何新订单在评分这一刻都**必然**处于「还没人核对」状态，
+        // 于是发货线 100% 判红，红失去了筛选功能，人队列恒等于全部订单，
+        // 自动化率对发货线结构性为 0 —— 这是口径错，不是内容有问题。
+        // 归位：「核对四项」是**放行前置条件**，由 ReleaseDecisionStore.validate()
+        // 在签字时强制（勾不满直接拒绝落库）。评分只该反映内容本身的风险。
+        // 刻意保留下面这段注释，防止后来者又把它加回评分。
         return s;
     }
 
@@ -373,6 +385,34 @@ public class ReleaseGateService {
         return r;
     }
 
+    /**
+     * 「功效类数字声称」识别：只认**比例 / 倍数 / 涨跌**这类既能造假、又直接影响购买决策的数字。
+     *
+     * <p>为什么不能见数字就扣分（2026-10-31 修正）：原来的实现是 {@code hasDigit} 一律 +20，
+     * 结果实测 6 条真实文案全判黄，理由都是「戴眼镜连轴转10小时」「才18g」「200元档」「5副眼镜」
+     * —— 这些是场景描述与商品参数，要求「我一天戴 10 小时」提供溯源是荒谬的。
+     * 见数字必扣分等于把所有文案按同一个理由判黄，那这个信号就没有任何区分度了。
+     *
+     * <p>真正该管的是「降低蓝光 90%」「提升 3 倍」这种：它长得像功效宣称，可能踩广告法，
+     * 且机器无法验证。命中即黄，要求产线给出检测报告或改成不带数字的表达。
+     */
+    private static final java.util.regex.Pattern NUM_CLAIM = java.util.regex.Pattern.compile(
+            "(\\d+(?:[.,]\\d+)?\\s*(?:%|％|倍|成))"
+                    + "|((?:提升|提高|降低|下降|减少|增加|缩短|延长|放大|缩小|改善)[了约达]{0,2}[^。；;\\n]{0,6}?\\d+(?:\\.\\d+)?)"
+                    + "|((?:\\d+(?:\\.\\d+)?\\s*[^。；;\\n]{0,4}?)(?:提升|提高|降低|下降|减少|增加|缩短|延长))");
+
+    /** 命中片段，最多给 3 个（再多理由栏也放不下） */
+    static List<String> numericClaims(String text) {
+        List<String> out = new ArrayList<>();
+        if (text == null || text.isEmpty()) return out;
+        java.util.regex.Matcher m = NUM_CLAIM.matcher(normalize(text));
+        while (m.find() && out.size() < 3) {
+            String g = m.group();
+            if (g != null && !g.trim().isEmpty()) out.add(g.trim());
+        }
+        return out;
+    }
+
     private static Grade grade(int score) {
         if (score >= SCORE_RED) return Grade.RED;
         if (score >= SCORE_YELLOW) return Grade.YELLOW;
@@ -389,13 +429,6 @@ public class ReleaseGateService {
             return r;
         }
         return new ArrayList<>();
-    }
-
-    private static boolean hasDigit(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            if (Character.isDigit(s.charAt(i))) return true;
-        }
-        return false;
     }
 
     private static String str(Object o) {
