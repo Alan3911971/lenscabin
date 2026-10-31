@@ -3,6 +3,7 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.AgentTaskRunService;
 import com.lenscabin.merchant.service.AgentTaskScheduler;
+import com.lenscabin.saas.agentcore.Mp4DurationReader;
 import com.lenscabin.saas.agentcore.ReleaseGateService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,9 +26,10 @@ import java.util.*;
  * 决策落库（谁在什么时候放行了哪一条）需要独立建表，属下一段独立变更，
  * 遵守《运维接入与发版规范》§1.2「一次只做一件事」。
  *
- * <p><b>视频线暂不纳入</b>：闸门判视频依赖 durationSec，而生产没有 ffmpeg（坑 #144），
- * 拿不到时长就只能喂 null，会被判「未成功生成」而全量标红 —— 那是假警报，
- * 比不评更坏。故本接口只统计其条数并明确告知未纳入的原因。
+ * <p><b>视频线自 T1 起纳入评分</b>：时长由 {@link Mp4DurationReader} 直接解析 mp4 的
+ * moov/mvhd，不需要 ffmpeg（生产那个是 Playwright 定制构建，只含 webm/matroska，打不开 mp4）。
+ * 解析不出时长的行**不进评分**，单独计数并写明原因 —— 喂 null 会被判「未成功生成」而全量标红，
+ * 那是假警报（规矩 250）。
  */
 @RestController
 @RequestMapping("/merchant/api/ai/release")
@@ -92,20 +94,22 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             appendWarn(warn, "发货线读取失败：" + e.getMessage());
         }
 
-        // ── 产线 3：视频（只报数，不评分）────────────────────────────────
-        long videoCount = 0;
+        // ── 产线 3：视频（T1 起纳入评分，时长直接解 mp4 头）──────────────
         try {
-            Long v = jdbc.queryForObject(
-                    "SELECT COUNT(*) FROM lc_ai_publish_task WHERE video_url IS NOT NULL AND video_url <> ''"
-                            + " AND (store_id = ? OR store_id IS NULL)", Long.class, storeId);
-            videoCount = v == null ? 0 : v;
+            Map<String, Object> vs = collectVideo(storeId, cap, items, display, warn);
+            scope.put("video", vs.get("scored"));
+            scope.put("videoPending", vs.get("total"));
+            scope.put("videoUnparsed", vs.get("unparsed"));
+            scope.put("videoUnsupported", vs.get("unsupported"));
+            scope.put("videoPublished", vs.get("published"));
         } catch (Exception e) {
-            appendWarn(warn, "视频线计数失败：" + e.getMessage());
+            scope.put("video", 0);
+            scope.put("videoPending", 0);
+            scope.put("videoUnparsed", 0);
+            scope.put("videoUnsupported", 0);
+            scope.put("videoPublished", 0);
+            appendWarn(warn, "视频线读取失败：" + e.getMessage());
         }
-        scope.put("video", 0);
-        scope.put("videoPending", videoCount);
-        scope.put("videoSkipReason", "未纳入评分：闸门判视频依赖视频时长，生产环境无 ffmpeg 取不到时长，"
-                + "喂空值会被一律判红（假警报）。补上时长来源后再纳入。");
 
         // ── 判定 ────────────────────────────────────────────────────────
         ReleaseGateService.BatchResult br = gate.review(items, seed, rate);
@@ -156,6 +160,8 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
                 "视频时长缺失",
                 "库存不足 / 数量异常"));
         r.put("shipmentRequiredFields", Arrays.asList("商品", "规格", "数量", "收件人"));
+        r.put("videoDurationSource", "直接解析 mp4 的 moov/mvhd（Mp4DurationReader），不依赖 ffmpeg；"
+                + "解析不出的行不进评分，单独计数并写明原因");
         r.put("note", "硬拦截不进人队列（不是人工能拍板的），直接退回产线。");
         return r;
     }
@@ -263,6 +269,123 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             appendWarn(warn, "有 " + noItem + " 张订单没有明细（lc_order_item 为空），数量按 0 判红，需人工核");
         }
         return n;
+    }
+
+    /** URL 前缀 /merchant/ai-files/ 对应磁盘 /opt/lenscabin/uploads/ai/（见 MerchantWebConfig 静态映射） */
+    private static final String URL_PREFIX = "/merchant/ai-files/";
+    private static final String LOCAL_ROOT = "/opt/lenscabin/uploads/ai/";
+
+    /**
+     * 本平台真正支持的发布渠道。台账里混着大量历史灌入的其它平台
+     * （Soul / 掘金 / 贴吧 / 飞书 / 钉钉 / CSDN / 闲鱼 / 淘宝直播…每个 1 条），
+     * 这些平台**我们压根发不出去**，摆到人面前也拍不了板 —— 人会问「这平台哪来的」。
+     * 它们不进评分，单独计数并在页面上说明。
+     */
+    private static final Set<String> SUPPORTED_PLATFORMS = new HashSet<>(Arrays.asList(
+            "抖音", "快手", "小红书", "B站", "哔哩哔哩", "头条号", "视频号",
+            "DOUYIN", "KUAISHOU", "XIAOHONGSHU", "BILIBILI", "TOUTIAO", "CHANNELS"));
+
+    /**
+     * 视频线：取发布台账里带视频、尚未发布、且平台在支持范围内的任务，时长直接读 mp4 头。
+     *
+     * <p>不走 ffmpeg —— 生产内那个是 Playwright 定制构建
+     * （`--disable-everything`，只编了 webm/matroska + mjpeg），对 .mp4 一律报
+     * `Invalid data found when processing input`。而 mp4 的时长本来就写在 mvhd 里，
+     * 读 8 个字节即可，不需要解码、不需要子进程、不需要装软件。
+     *
+     * <p>三类不进评分，都要**单独报数 + 说明原因**（规矩 250：不喂 null，也不静默丢弃）：
+     * <ul>
+     *   <li>已 PUBLISHED：已经发出去了，不需要放行（放进人队列就是浪费人的注意力）</li>
+     *   <li>平台不在支持范围：发不出去，人也拍不了板</li>
+     *   <li>时长解析不出：喂 null 会被判「未成功生成」而全量标红，那是假警报</li>
+     * </ul>
+     */
+    private Map<String, Object> collectVideo(Long storeId, int cap,
+                                             List<Map<String, Object>> items,
+                                             Map<String, Map<String, Object>> display,
+                                             StringBuilder warn) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id, platform, title, status, video_url, created_at FROM lc_ai_publish_task"
+                        + " WHERE video_url IS NOT NULL AND video_url <> ''"
+                        + "   AND (store_id = ? OR store_id IS NULL)"
+                        + " ORDER BY id DESC LIMIT ?",
+                storeId, cap);
+        int scored = 0;
+        int unparsed = 0;
+        int published = 0;
+        int unsupported = 0;
+        String firstUnparsed = null;
+        for (Map<String, Object> row : rows) {
+            String status = str(row.get("status")).toUpperCase();
+            if ("PUBLISHED".equals(status)) {
+                published++;
+                continue;
+            }
+            String platform = str(row.get("platform"));
+            if (!SUPPORTED_PLATFORMS.contains(platform)) {
+                unsupported++;
+                continue;
+            }
+            String url = str(row.get("video_url"));
+            double sec = localVideoSeconds(url);
+            if (sec <= 0) {
+                unparsed++;
+                if (firstUnparsed == null) firstUnparsed = url;
+                continue;
+            }
+            String id = "video:" + row.get("id");
+            Map<String, Object> it = new LinkedHashMap<>();
+            it.put("id", id);
+            it.put("kind", "video");
+            it.put("title", str(row.get("title")));
+            it.put("durationSec", sec);
+            // subtitleText / hasSubtitle / framesOk 暂无检测来源，一律不传：
+            // hasSubtitle 不传 → 按「无字幕」+10，保守方向；
+            // framesOk 不传 → 不加分，因为「没检出问题」与「没检测过」不是一回事（规矩 250 ②）。
+            items.add(it);
+
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("title", clip(str(row.get("title")), 40));
+            d.put("snippet", "时长 " + String.format("%.1f", sec) + "s · "
+                    + platform + " · " + status);
+            d.put("source", "发布任务 #" + row.get("id"));
+            display.put(id, d);
+            scored++;
+        }
+        if (unparsed > 0) {
+            appendWarn(warn, "有 " + unparsed + " 条视频解析不出时长（文件缺失或非 mp4 格式），未纳入评分；首条："
+                    + clip(firstUnparsed == null ? "" : firstUnparsed, 80));
+        }
+        if (unsupported > 0) {
+            appendWarn(warn, "有 " + unsupported + " 条视频的平台不在本平台支持范围（抖音/快手/小红书/B站/头条号/视频号），"
+                    + "发不出去故不进人队列");
+        }
+        if (published > 0) {
+            appendWarn(warn, "有 " + published + " 条视频已 PUBLISHED，不再放行");
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("scored", scored);
+        m.put("unparsed", unparsed);
+        m.put("unsupported", unsupported);
+        m.put("published", published);
+        m.put("total", rows.size());
+        return m;
+    }
+
+    /** URL → 本地文件 → 时长。判不了返回 -1，绝不猜。 */
+    private static double localVideoSeconds(String url) {
+        if (url == null || url.isEmpty()) return -1;
+        String rel;
+        if (url.startsWith(URL_PREFIX)) {
+            rel = url.substring(URL_PREFIX.length());
+        } else if (url.startsWith("http://") || url.startsWith("https://")) {
+            return -1;   // 外网地址不下载：拿不到就是拿不到，不用猜的时长充数
+        } else if (url.startsWith("/")) {
+            return -1;   // 其它本地前缀本服务没有静态映射，别乱猜路径
+        } else {
+            rel = url;
+        }
+        return Mp4DurationReader.readSeconds(LOCAL_ROOT + rel);
     }
 
     // ────────────────────────── 小工具 ──────────────────────────

@@ -1,8 +1,9 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-10-31 08:55",
+  "updated_at": "2026-10-31 09:21",
   "hermes_wake": true,
   "notes": [
+    "[2026-10-31 09:21 by workbuddy-agent] LC-RELEASE-T1-VIDEO done 100%：视频线纳入评分，Mp4DurationReader 上线（零依赖读 mvhd），人队列 20→29，52 条不可决策条目显式排除。",
     "[2026-10-31 08:55 by workbuddy-agent] LC-RELEASE-GATE-1031 done 100%：放行台上线（只读），真数据 20 条判定（8 黄/12 红），部署走门禁 java+APPROVED=1，发版记录已写。",
     "[2026-10-31 08:15 by workbuddy-agent] **LC-AGENT-FOUNDATION-1031 完成（100%）：Agent 地基已上生产**。段2 DDL（lc_agent_state 建好 + lc_agent_task.parent_id 加好）+ 段3 部署（jar sha256 381576e0…，旧 jar 已备份，NRestarts=0）。冒烟：profiles 3 个员工含 CONCIERGE；CONCIERGE 真跑 taskId=16 COMPLETED 87s，真调 query_members。**per-run 归因首次生效**（ref_id=16 两行 4171 token），顺带暴露 tokens_used 只记 99（低估 42.1×，坑 #141）。下一段：放行闸接 API+页面（段4）、CHIEF 编排（段5）；用户待办：平台账号重授权（可发 3/6，微信客服 0 在线）。",
     "[2026-10-30 10:08 by workbuddy-agent] LC-DE-WORKBENCH-1030 90%→95%：生产真实跑通任务（taskId=15，真调 query_sales 工具并出结论）。GUI 界面演示因内置浏览器工具失效未做到，需装扩展补做。",
@@ -1519,6 +1520,121 @@
         "下一段（未做）：① 放行/驳回签字落库（需独立建表，另一次 DDL 变更）② 放行台勾选交互填 checkedFields ③ 视频时长来源 ④ 内容 facts 溯源解析。",
         "记账：坑 #144/#145、规矩 250/251、知识图谱 44、共享记忆「放行台上线」节、docs/发版记录_20261031_release_gate.md。"
       ]
+    },
+    {
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "created_at": "2026-10-31 09:05",
+      "updated_at": "2026-10-31 09:21",
+      "blocked_by": [],
+      "id": "LC-RELEASE-T1-VIDEO",
+      "title": "T1 视频线纳入放行评分（纯 Java 读 mp4 mvhd，零依赖）",
+      "status": "done",
+      "progress": 100,
+      "tags": [
+        "放行台",
+        "视频线",
+        "Mp4DurationReader",
+        "单测11/11",
+        "已上线",
+        "两次发版",
+        "规矩252",
+        "规矩253"
+      ],
+      "summary": "视频线已纳入评分：61 条台账拆为 9 条评分（全 35 分黄）+ 26 条已发布排除 + 26 条平台不支持排除；人队列 20→29",
+      "notes": [
+        "坑 #144 连错两次的成因已更正：①「文件不存在」错——真实目录是 /opt/lenscabin/uploads/ai/videos/（我搜的是 URL 前缀 ai-files）；②「无 ffmpeg」不准——有一个 ffmpeg，但它是 Playwright 定制构建（--disable-everything，只含 webm/matroska），打不开 mp4。",
+        "做法：Mp4DurationReader 顺序扫描顶层 box 找 moov，再找 mvhd，取 duration/timescale；支持 v0/v1、moov 在 mdat 之后、size==0、64 位长度；损坏/不存在/非 mp4 一律返回 -1 不抛异常。",
+        "单测 11 条覆盖正常 4 条 + 降级 7 条（无 moov、timescale=0、duration=0xFFFFFFFF、box 越界、webm、纯文本、文件不存在）。",
+        "控制器改为 collectVideo：解析出的行进评分，解析不出的单独计 videoUnparsed 并写原因（规矩 250，不喂 null 也不静默丢弃）。",
+        "待办：发版后确认真实 grade（预期每条 35 分=黄：10s<15s +15、无字幕 +10、无字幕文本 +10）。",
+        "上线：09:14:14 首版（6c14f5f8…），09:21:11 修正版（592a3a89…），jar 98,062,121B；两次都是纯代码，未混 DDL。",
+        "首版缺陷当场发现并修：只做了「解析时长」，61 条全进人队列（total 81）；查平台分布发现 21 条已 PUBLISHED、26 条平台不支持（Soul/掘金/贴吧/飞书/钉钉/CSDN/闲鱼/淘宝直播…各 1 条，同秒批量灌入），真待放行仅 9 条。",
+        "验收（真数据）：total 29 / counts 17黄12红 / human 29 / scope video=9 videoUnparsed=0 videoUnsupported=26 videoPublished=26；9 条视频全 35 分黄（10.1s<15s +15、无字幕 +10、无字幕文本 +10）。",
+        "真渲染：total=29, humanRows=29, allRows=29, ERRS []；页面 200，既有页面回归 200，四服务 active，NRestarts=0，Started 11.766s，ERROR 0。",
+        "部署核对：顶层 142→142；内层 saas-core 新增 Mp4DurationReader+$Box；控制器 CRC d6fdd8b0→5988480c；ReleaseGateService CRC 未变（本次没动评分逻辑）。",
+        "回滚：backup/mod-merchant.jar.pre-t1video-20261031-091414（无库变更，回滚不丢数据）。",
+        "新规矩 252（找不到要换两种以上搜法 / URL 前缀≠磁盘目录 / 工具不可用分三态）、253（放行台只摆人能拍板的条目）。",
+        "遗留：9 条视频「无字幕」是缺字幕检测来源，不是真没字幕；补 OCR/ASR 属另一段。"
+      ]
+    },
+    {
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "created_at": "2026-10-31 09:05",
+      "updated_at": "2026-10-31 09:15",
+      "blocked_by": [],
+      "id": "LC-RELEASE-T2-DECISION",
+      "title": "T2 放行/驳回签字落库（lc_release_decision）",
+      "status": "pending",
+      "progress": 10,
+      "tags": [
+        "放行台",
+        "签字",
+        "DDL待窗口",
+        "脚本已入库",
+        "生成列唯一索引"
+      ],
+      "summary": "变更脚本已入库 _ops/sql/change-20261031-t2-release-decision.sql，未执行；DDL 需工作日 22:00-23:00",
+      "notes": [
+        "表设计：released_key 生成列（仅 RELEASE 有值）+ 唯一索引 ⇒ 同一条只能放行一次，同时允许多次驳回。",
+        "脚本含前置备份、四条执行后校验（含重复 RELEASE 必被拦、多次 REJECT 必成功）、回滚段（先导出再删）。"
+      ]
+    },
+    {
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "created_at": "2026-10-31 09:05",
+      "updated_at": "2026-10-31 09:15",
+      "blocked_by": [],
+      "id": "LC-RELEASE-T3-CHECKED",
+      "title": "T3 发货勾选交互（填 checkedFields 并落库）",
+      "status": "pending",
+      "progress": 0,
+      "tags": [
+        "放行台",
+        "勾选",
+        "依赖T2表"
+      ],
+      "summary": "未开始；勾选必须落库，否则等于替人签字（规矩 250②）",
+      "notes": []
+    },
+    {
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "created_at": "2026-10-31 09:05",
+      "updated_at": "2026-10-31 09:15",
+      "blocked_by": [],
+      "id": "LC-RELEASE-T4-FACTS",
+      "title": "T4 内容 facts 溯源（step2_output 结构化）",
+      "status": "pending",
+      "progress": 0,
+      "tags": [
+        "放行台",
+        "内容线",
+        "溯源"
+      ],
+      "summary": "未开始；现状 facts 恒空 ⇒ 含数字 +20 进人工（诚实的严格）",
+      "notes": []
+    },
+    {
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "created_at": "2026-10-31 09:05",
+      "updated_at": "2026-10-31 09:15",
+      "blocked_by": [],
+      "id": "LC-RELEASE-T5-CHIEF",
+      "title": "T5 CHIEF 总管家编排 + 第 2 批 Bot",
+      "status": "pending",
+      "progress": 0,
+      "tags": [
+        "Agent",
+        "CHIEF",
+        "编排",
+        "依赖T1-T4"
+      ],
+      "summary": "未开始；T1~T4 完成后再动，否则编排层只会放大空转",
+      "notes": []
     }
   ]
 }
