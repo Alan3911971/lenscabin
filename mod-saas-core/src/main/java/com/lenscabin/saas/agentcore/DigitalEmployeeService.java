@@ -445,7 +445,7 @@ public class DigitalEmployeeService {
                         + "· 开单金额一律由系统按你报的单价合计，你不要心算总价\n"
                         + "\n## 流程（3 步，第 1 步必须调工具）\n"
                         + "1）query_order_info（mode=member）—— 查这个人是谁、上次配的度数与镜架镜片、多久没换了\n"
-                        + "2）需要选品时再调一次 query_order_info（mode=frames 或 lens）—— 只推本店真有的型号\n"
+                        + "2）query_order_info（mode=catalog）—— 一次拿回本店在售镜架与镜片清单，只推清单里真有的型号\n"
                         + "3）draft_order 出预开单草稿；之后输出 FINAL\n"
                         + "\n## FINAL 必须包含这四段\n"
                         + "1. 客户与历史：姓名、上次配镜时间、原度数（无记录就写「无历史度数，需重新验光」）\n"

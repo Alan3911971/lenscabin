@@ -565,11 +565,20 @@ public class AgentEngine {
      * 假价格当成真实价格写进草稿（与 MARKETING 同源教训）。
      */
     private void seedOrderFewShot(List<ModelRouterService.ChatMessage> history) {
-        history.add(ModelRouterService.ChatMessage.user("目标：老客张伟想配第二副眼镜"));
+        // 示例里绝不能出现具体姓名：实测过，示例写「张伟」后，
+        // 店长明明说的是「王芳」，模型照样去查「张伟」（2026-11-01 生产实测）。
+        // 开单抄错客户是会损失钱的，所以这里一律用描述性占位符。
+        history.add(ModelRouterService.ChatMessage.user("目标：老客想配第二副眼镜"));
         history.add(ModelRouterService.ChatMessage.assistant(
-                "ACTION: {\"tool\":\"query_order_info\",\"args\":{\"mode\":\"member\",\"keyword\":\"张伟\"}}"));
+                "ACTION: {\"tool\":\"query_order_info\",\"args\":{\"mode\":\"member\","
+                        + "\"keyword\":\"店长给的真实姓名或手机号原值\"}}"));
         history.add(ModelRouterService.ChatMessage.user(
                 "工具「query_order_info」返回：\n（真实的会员资料与历史配镜记录，全部以这里返回的原值为准）\n\n"
+                        + "继续：还需要别的工具就输出 ACTION，信息够了就输出 FINAL。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"query_order_info\",\"args\":{\"mode\":\"catalog\"}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「query_order_info」返回：\n（本店在售镜架与镜片清单，只从这里挑，清单没有的就说需要调货）\n\n"
                         + "继续：还需要别的工具就输出 ACTION，信息够了就输出 FINAL。"));
         history.add(ModelRouterService.ChatMessage.assistant(
                 "ACTION: {\"tool\":\"draft_order\",\"args\":{"

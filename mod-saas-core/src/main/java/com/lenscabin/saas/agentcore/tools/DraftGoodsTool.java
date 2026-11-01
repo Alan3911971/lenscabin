@@ -41,11 +41,11 @@ public class DraftGoodsTool implements AgentTool {
 
     @Override
     public String argsExample() {
-        return "{\"batchName\":\"2026秋季钛架到货\",\"sourceType\":\"到货清单\","
-                + "\"items\":[{\"productName\":\"纯钛镜架 TR-8801\",\"spec\":\"54□18-145\",\"material\":\"纯钛\","
-                + "\"color\":\"枪色\",\"brand\":\"川久\",\"suggestedPrice\":680,\"quantity\":10},"
-                + "{\"productName\":\"1.67非球面镜片\",\"spec\":\"1.67\",\"material\":\"树脂\","
-                + "\"brand\":\"明月\",\"suggestedPrice\":980,\"quantity\":20}]}";
+        // 不写具体商品名与价格：模型会把示例里的假价格当成真实价格抄进草稿
+        return "{\"batchName\":\"本批到货的名称\",\"sourceType\":\"到货清单\","
+                + "\"items\":[{\"productName\":\"商品原名\",\"spec\":\"规格如 54□18-145\","
+                + "\"material\":\"材质\",\"color\":\"颜色\",\"brand\":\"品牌\","
+                + "\"suggestedPrice\":\"建议零售价，未知就省略该字段\",\"quantity\":\"数量\"}]}";
     }
 
     @Override

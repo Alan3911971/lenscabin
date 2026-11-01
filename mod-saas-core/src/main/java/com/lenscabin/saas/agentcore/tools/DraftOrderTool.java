@@ -42,10 +42,14 @@ public class DraftOrderTool implements AgentTool {
 
     @Override
     public String argsExample() {
-        return "{\"customerName\":\"张伟\",\"customerPhone\":\"13800138000\",\"frameName\":\"钛架 TR-8801\","
-                + "\"framePrice\":680,\"lensName\":\"1.67 非球面防蓝光\",\"lensPrice\":980,"
-                + "\"processingFee\":80,\"discountAmount\":100,\"discountReason\":\"老客回头\","
-                + "\"recommendReason\":\"上次 1.60 镜片已戴 2 年，本次升级 1.67 更薄，防蓝光对应长期看屏\","
+        // 示例里不写具体姓名与价格：实测模型会把示例中的假价格当成真实价格抄进草稿，
+        // 开单场景下那就是直接报错价。一律用描述性占位符。
+        return "{\"customerName\":\"会员真实姓名\",\"customerPhone\":\"会员真实手机号\","
+                + "\"frameName\":\"在售清单里的镜架原名\",\"framePrice\":\"清单里该镜架的零售价\","
+                + "\"lensName\":\"在售清单里的镜片原名\",\"lensPrice\":\"清单里该镜片的零售价\","
+                + "\"processingFee\":\"加工费，没有就填 0\",\"discountAmount\":\"折扣金额，没打折就填 0\","
+                + "\"discountReason\":\"给折扣才填理由，没打折留空\","
+                + "\"recommendReason\":\"结合历史配镜记录说明为什么推荐这一套\","
                 + "\"pickupMethod\":\"到店自提\"}";
     }
 

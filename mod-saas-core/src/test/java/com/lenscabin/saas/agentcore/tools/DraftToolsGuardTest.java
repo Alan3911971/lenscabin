@@ -275,6 +275,30 @@ class DraftToolsGuardTest {
         }
     }
 
+    /**
+     * 示例里不许出现具体客户与具体价格。
+     *
+     * 2026-11-01 生产实测：few-shot 与 argsExample 里写了「张伟」「680」之后，
+     * 店长明明说的是「王芳」，模型照样去查「张伟」，并把示例价格当成真实价格。
+     * 开单场景抄错客户或报错价，都是直接损失钱。
+     * 这条测试就是防止以后有人图省事把具体值写回示例里。
+     */
+    @Test
+    void examples_shouldNotContainConcreteFakeValues() {
+        String[] blocklist = {"张伟", "13800138000", "TR-8801", "川久", "明月", "SO20261031001"};
+        List<String> examples = Arrays.asList(
+                new OrderQueryTool().argsExample(),
+                new DraftOrderTool().argsExample(),
+                new DraftGoodsTool().argsExample(),
+                new DraftRefundTool().argsExample());
+        for (String ex : examples) {
+            for (String bad : blocklist) {
+                assertFalse(ex.contains(bad),
+                        "示例里出现了具体值「" + bad + "」，模型会把它当成真实数据照抄：" + ex);
+            }
+        }
+    }
+
     /** 这三个工具是「只起草不执行」，绝不能被标成 dangerous 混进真写操作 */
     @Test
     void draftTools_shouldNeverBeDangerous() {

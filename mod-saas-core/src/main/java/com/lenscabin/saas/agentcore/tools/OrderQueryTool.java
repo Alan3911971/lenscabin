@@ -29,13 +29,15 @@ public class OrderQueryTool implements AgentTool {
     public String description() {
         return "开单查询：①按姓名/手机号查会员与其历史配镜记录（度数、配过的镜架镜片、实付、距上次配镜天数）；"
                 + "②查本店在售镜架/镜片（名称、库存、价格）；③查本店近期成交单。"
+                + "开单前查历史用 mode=member，查在售清单用 mode=catalog（一次拿回镜架+镜片，比分两次省一轮）。"
                 + "要开单、要给老客配第二副、要判断该不该提醒换镜时用；"
                 + "查销量和经营分析不要用这个（用 query_sales）。";
     }
 
     @Override
     public String argsExample() {
-        return "{\"mode\":\"member\",\"keyword\":\"张伟\"}";
+        // 示例一律用描述性占位符：写具体姓名会被模型当成真实客户照抄（2026-11-01 实测）
+        return "{\"mode\":\"member\",\"keyword\":\"会员姓名或手机号\"}";
     }
 
     @Override
@@ -51,6 +53,11 @@ public class OrderQueryTool implements AgentTool {
         String keyword = val(args, "keyword");
         int limit = Math.min(intArg(args, "limit", 10), 30);
 
+        // catalog 一次拿回镜架 + 镜片：分两次查要多烧一轮，
+        // 而 4 轮预算里每一轮都很贵（2026-11-01 实测跳过程序清单后手上没货可推）
+        if ("catalog".equalsIgnoreCase(mode)) {
+            return catalog(ctx, "FRAME", limit) + "\n" + catalog(ctx, "LENS", limit);
+        }
         if ("frames".equalsIgnoreCase(mode)) {
             return catalog(ctx, "FRAME", limit);
         }

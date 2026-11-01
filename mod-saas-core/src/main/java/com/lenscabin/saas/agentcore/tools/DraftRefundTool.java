@@ -41,10 +41,12 @@ public class DraftRefundTool implements AgentTool {
 
     @Override
     public String argsExample() {
-        return "{\"orderNo\":\"SO20261031001\",\"customerName\":\"张伟\",\"customerPhone\":\"13800138000\","
-                + "\"refundType\":\"RETURN\",\"amount\":680,\"compensationType\":\"免费返工\","
-                + "\"problemType\":\"加工失误\",\"reason\":\"镜片装配偏位导致佩戴视物变形，属本店加工环节问题\","
-                + "\"solution\":\"免费重新加工并顺丰包邮寄回，工期 3 天，另附赠护理液一瓶作为等待补偿\"}";
+        // 不写具体姓名与金额：模型会把示例里的假金额当成真实退款额抄进方案
+        return "{\"orderNo\":\"单据号，没有就留空\",\"customerName\":\"客户真实姓名\","
+                + "\"customerPhone\":\"客户真实手机号\",\"refundType\":\"退货退款\",\"amount\":\"单据上的真实金额\","
+                + "\"compensationType\":\"补偿方式，没有就留空\",\"problemType\":\"加工失误\","
+                + "\"reason\":\"依据工具返回的原因，说清问题出在哪一步\","
+                + "\"solution\":\"怎么处理、多久能好、谁承担费用\"}";
     }
 
     @Override
