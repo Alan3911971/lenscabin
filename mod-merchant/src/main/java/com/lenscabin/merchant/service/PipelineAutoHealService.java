@@ -338,8 +338,9 @@ public class PipelineAutoHealService {
     /**
      * 触发一次视频脚本补全（异步，立即返回）。
      *
-     * <p>补完会顺手清掉 {@code video_status} 里残留的 FAILED —— 脚本刚修好时视频还没重跑，
-     * 留着上一次的失败结论会让人以为新脚本也没用。视频本身要另外点「重跑视频」才会真生成。
+     * <p>补好的是脚本，不是视频。{@code video_status} 里残留的 FAILED 会<b>原样保留</b>：
+     * 它记录的是「上一次出片失败了」，脚本补好并不会让视频自动出现。
+     * 视频要另外点「重跑视频」才会真生成，放行台会把这类记录报成待重跑。
      */
     public Plan healScript(Long pipelineId, String taskId, Long storeId, boolean force, LocalDateTime now) {
         if (storeId == null) return Plan.no(0, "取不到当前门店，拒绝触发补全");
@@ -390,15 +391,13 @@ public class PipelineAutoHealService {
                 }
                 ContentPipeline cp = svc.healStep4(taskId);
                 int chars = PipelineCompleteness.effectiveChars(cp.getStep4Output());
-                try {
-                    jdbc.update("UPDATE lc_ai_content_pipeline SET video_status = NULL WHERE id = ?"
-                            + " AND IFNULL(video_status,'') = 'FAILED'", pipelineId);
-                } catch (Exception ignore) {
-                    // 视频状态清不掉不影响脚本本身已经补好的事实，记一笔就够了
-                    log.warn("[autoheal] 流水线#{} 清理 video_status 失败: {}", pipelineId, ignore.getMessage());
-                }
+                // 这里曾经把 video_status 的 FAILED 擦成 NULL，理由是「留着上一次的失败结论
+                // 会让人以为新脚本也没用」。代价是：这条记录变成「从没生成过视频」的普通内容，
+                // 放行台上既不是脚本残缺也不是待出片，于是彻底隐形，永远没人去点重跑。
+                // 现在保留 FAILED，由放行台把「脚本已补好 + 视频失败」作为待重跑项报出来：
+                // 怕被误解就写清楚原因，不该把事实抹掉。
                 appendNote(pipelineId, noteScript(attemptNo, "第" + attemptNo + "次补全视频脚本成功，"
-                        + "有效字符 " + chars + "，需人工复核后重跑视频"));
+                        + "有效字符 " + chars + "；视频尚未重跑，上次失败结论保留中，需人工复核后重跑视频"));
                 log.info("[autoheal] 流水线#{} 第{}次补全视频脚本成功，有效字符 {}", pipelineId, attemptNo, chars);
             } catch (Exception e) {
                 String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();

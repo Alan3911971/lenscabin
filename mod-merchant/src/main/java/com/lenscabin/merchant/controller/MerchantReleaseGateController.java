@@ -523,8 +523,36 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         if (v4 == PipelineCompleteness.Verdict.OK && VIDEO_PENDING.contains(vStatus)) {
             // 脚本是好的，视频还没到终态。不是缺陷，但必须让人看见「这条还没产出视频」，
             // 否则人和脚本残缺的那批混在一起，都只看到「生成中」。
-            scope.put("videoPending", ((Number) scope.getOrDefault("videoPending", 0)).intValue() + 1);
+            // key 必须带 content 前缀：视频文件台账那条产线也往 scope 写 videoPending，
+            // 同名会被它在后面整条覆盖掉，内容线这条就永远显示 0。
+            scope.put("contentVideoPending",
+                    ((Number) scope.getOrDefault("contentVideoPending", 0)).intValue() + 1);
+            return;
         }
+
+        // 脚本是好的、视频却是 FAILED：这条既进不了「脚本残缺」也进不了「还没生成」，
+        // 于是在放行台上彻底隐形 —— 人看到的就是一条没有异常的普通内容，
+        // 直到发布时才发现它根本没有视频。失败必须留痕，才知道要去点重跑。
+        if (v4 == PipelineCompleteness.Verdict.OK && "FAILED".equals(vStatus)) {
+            scope.put("contentVideoFailed",
+                    ((Number) scope.getOrDefault("contentVideoFailed", 0)).intValue() + 1);
+            Map<String, Object> b = new LinkedHashMap<>();
+            b.put("id", "videofail:" + pid);
+            b.put("kind", "videoFailed");
+            b.put("title", title.isEmpty() ? ("流水线 #" + pid) : title);
+            b.put("snippet", "视频生成失败"
+                    + (lastErrOf(row).isEmpty() ? "" : "：" + clip(lastErrOf(row), 120)));
+            b.put("source", "内容流水线 #" + pid + (taskId.isEmpty() ? "" : " · " + taskId));
+            b.put("todo", "到流水线页点「重跑视频」（原因已记在流水线的最后一条记录里）");
+            b.put("pipelineId", pid);
+            b.put("canHeal", false);
+            broken.add(b);
+        }
+    }
+
+    private static String lastErrOf(Map<String, Object> row) {
+        Object v = row.get("last_error");
+        return v == null ? "" : v.toString().trim();
     }
 
     private int collectContent(Long storeId, int cap, List<Map<String, Object>> items,

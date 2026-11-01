@@ -199,9 +199,14 @@ public class ContentPipelineService {
                 pipeline.setFinalContent(getStepOutput(pipeline, 5));
             }
         } catch (Exception e) {
-            log.error("流水线任务[{}]视频生成触发失败: {}", pipeline.getTaskId(), e.getMessage());
+            String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            log.error("流水线任务[{}]视频生成触发失败: {}", pipeline.getTaskId(), msg);
             pipeline.setVideoStatus("FAILED");
             pipeline.setStatus("COMPLETED");
+            // 提交阶段的失败（401 鉴权被拒、key 失效、端点不通）以前只进日志，
+            // 界面上就只显示 FAILED，看不出是配置问题还是内容问题。
+            pipeline.setLastError(appendTag(pipeline.getLastError(),
+                    "[VG] 视频提交失败：" + msg));
             pipeline.setFinalContent(getStepOutput(pipeline, 5));
         }
     }
@@ -232,6 +237,10 @@ public class ContentPipelineService {
                 case "FAILED":
                     pipeline.setVideoStatus("FAILED");
                     pipeline.setStatus("COMPLETED");
+                    // 原因必须落到库里：HTTP 401 这类问题只进日志的话，
+                    // 人看到的就只有一个 "FAILED"，要自己去抓包才知道是 key 失效还是查询端点写错。
+                    pipeline.setLastError(appendTag(pipeline.getLastError(),
+                            "[VG] 视频生成失败：" + result.getError()));
                     log.warn("流水线任务[{}]视频生成失败: {}", taskId, result.getError());
                     break;
                 default:
@@ -1054,6 +1063,19 @@ public class ContentPipelineService {
             case 5: return pipeline.getStep5Output();
             default: return null;
         }
+    }
+
+    /**
+     * 往 last_error 尾部追加一条记录，超长保留最近的。
+     *
+     * <p>列宽 500，旧内容会被新的顶掉 —— 这是有意的：这一列是「最近一次发生了什么」，
+     * 不是审计流水，留着三个月前的失败原因只会把真正要看的那条挤出屏幕。
+     */
+    static String appendTag(String current, String tag) {
+        String t = tag == null ? "" : tag.trim();
+        if (t.isEmpty()) return current;
+        String merged = (current == null || current.isEmpty()) ? t : current + " " + t;
+        return merged.length() > 500 ? merged.substring(merged.length() - 500) : merged;
     }
 
     /**

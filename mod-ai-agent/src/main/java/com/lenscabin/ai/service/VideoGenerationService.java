@@ -51,9 +51,20 @@ public class VideoGenerationService {
 
     // 配置 key（SaaS后台配置）
     private static final String CONFIG_API_URL = "ai.video.api_url";
+    private static final String CONFIG_QUERY_URL = "ai.video.query_url";
     private static final String CONFIG_MODEL = "ai.video.model";
     private static final String CONFIG_API_KEY = "ai.video.api_key";
     private static final String CONFIG_TIMEOUT = "ai.video.timeout";
+
+    /**
+     * 创建任务的 OpenAI 风格路径 → 查询任务状态的方舟原生路径。
+     * 智云网关只给 POST /v1/videos/generations 放行，GET 同一前缀一律 401；
+     * 状态查询走的是另一套 /api/v3/contents/generations/tasks/{id}。
+     */
+    private static final String[] QUERY_PATH_TRANSLATIONS = {
+            "/v1/videos/generations", "/api/v3/contents/generations/tasks",
+            "/v1/contents/generations", "/api/v3/contents/generations/tasks",
+    };
 
     private final HttpClient httpClient;
     private final SaasConfigRepository configRepo;
@@ -77,6 +88,42 @@ public class VideoGenerationService {
     // ========== 配置读取 ==========
 
     public String getApiUrl() { return getConfigValue(CONFIG_API_URL, DEFAULT_API_URL); }
+
+    /**
+     * 查询任务状态用的 URL 前缀。
+     *
+     * <p>不能直接用「创建 URL + /{taskId}」：智云网关的 Key Auth 只放行
+     * POST /v1/videos/generations，对 GET /v1/videos/generations/{id} 一律 401，
+     * 状态查询得走 /api/v3/contents/generations/tasks/{id}。
+     * 结果：任务提交成功、视频在服务端也真的生成好了，平台却永远查不到，
+     * 只能卡在 VIDEO_GENERATING 直到被自动愈合按超时判失败（坑 #170）。
+     */
+    public String getQueryUrl() {
+        String explicit = getConfigValue(CONFIG_QUERY_URL, "");
+        if (!explicit.isEmpty()) {
+            return trimSlash(explicit);
+        }
+        return translateToQueryUrl(getApiUrl());
+    }
+
+    /** 纯函数，不碰配置和数据库，方便直接验证：创建 URL → 查询 URL */
+    static String translateToQueryUrl(String apiUrl) {
+        String api = trimSlash(apiUrl);
+        for (int i = 0; i < QUERY_PATH_TRANSLATIONS.length; i += 2) {
+            if (api.endsWith(QUERY_PATH_TRANSLATIONS[i])) {
+                return api.substring(0, api.length() - QUERY_PATH_TRANSLATIONS[i].length())
+                        + QUERY_PATH_TRANSLATIONS[i + 1];
+            }
+        }
+        return api;
+    }
+
+    private static String trimSlash(String s) {
+        String v = s == null ? "" : s.trim();
+        while (v.endsWith("/")) v = v.substring(0, v.length() - 1);
+        return v;
+    }
+
     public String getModel() { return getConfigValue(CONFIG_MODEL, DEFAULT_MODEL); }
     public String getApiKey() { return getConfigValue(CONFIG_API_KEY, ""); }
     public int getTimeoutSeconds() {
@@ -196,7 +243,6 @@ public class VideoGenerationService {
      * @return VideoGenResult{status: QUEUED/RUNNING/SUCCESS/FAILED, videoUrl, error}
      */
     public VideoGenResult pollGeneration(String taskId) {
-        String apiUrl = getApiUrl();
         String apiKey = getApiKey();
 
         if (apiKey.isEmpty()) {
@@ -204,17 +250,28 @@ public class VideoGenerationService {
         }
 
         try {
+            String queryUrl = getQueryUrl() + "/" + taskId;
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(apiUrl + "/" + taskId))
+                    .uri(URI.create(queryUrl))
                     .timeout(Duration.ofSeconds(getTimeoutSeconds()))
                     .header("Authorization", "Bearer " + apiKey)
                     .GET()
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 300) {
-                log.error("视频生成任务查询失败: status={}, body={}", response.statusCode(), response.body());
-                return VideoGenResult.failed("查询失败: HTTP " + response.statusCode());
+            int code = response.statusCode();
+            if (code >= 300) {
+                // 401/403 是鉴权或查询路径不对，重试一万次也是同样的结果，必须当场判死；
+                // 429/5xx 是对方临时扛不住，让任务继续等，别把能出片的单子误杀成失败。
+                if (code == 429 || code >= 500) {
+                    log.warn("视频状态查询暂时不可用: status={}, taskId={}", code, taskId);
+                    return VideoGenResult.queued("查询暂时不可用: HTTP " + code);
+                }
+                String hint = (code == 401 || code == 403)
+                        ? "（鉴权被拒：查 ai.video.api_key 是否有效、ai.video.query_url 是否指向正确的查询端点）"
+                        : "";
+                log.error("视频生成任务查询失败: status={}, url={}, body={}", code, queryUrl, response.body());
+                return VideoGenResult.failed("查询失败: HTTP " + code + " " + hint);
             }
 
             JsonNode json = JSON.readTree(response.body());
