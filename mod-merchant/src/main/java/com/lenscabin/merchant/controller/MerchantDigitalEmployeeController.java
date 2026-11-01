@@ -324,7 +324,20 @@ public class MerchantDigitalEmployeeController {
             int approved = row.get("approved") == null ? 0 : ((Number) row.get("approved")).intValue();
             int oldest = row.get("oldestPending") == null ? 0 : ((Number) row.get("oldestPending")).intValue();
 
+            // 累计任务也要报：只数草稿会让「跑了但本次没产出草稿」看起来像「没在干活」。
+            // 实测 SERVICE 查完 8 单全是测试数据，判断无需处理、没出草稿 ——
+            // 那是正确行为，不该被显示成没工作。
+            int runs = 0;
+            try {
+                runs = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM lc_agent_task WHERE agent_type = ? AND store_id = ?",
+                        Integer.class, code, sid);
+            } catch (Exception ignore) {
+                // 任务表查不到时不拖垮整张卡，只少一个数字
+            }
+
             List<Map<String, Object>> metrics = new ArrayList<>();
+            metrics.add(mv("累计任务", runs));
             metrics.add(mv("累计草稿", total));
             metrics.add(mv("待审核", pending));
             metrics.add(mv("已通过", approved));
@@ -345,9 +358,9 @@ public class MerchantDigitalEmployeeController {
             }
             a.put("stuck", stuck);
 
-            if (total == 0) {
+            if (total == 0 && runs == 0) {
                 a.put("tone", "gray");
-                a.put("statusText", "○ 还没产出草稿");
+                a.put("statusText", "○ 还没跑过任务");
             } else if (!stuck.isEmpty()) {
                 a.put("tone", "red");
                 a.put("statusText", "● " + pending + " 条草稿压了 " + oldest + " 天未审");
