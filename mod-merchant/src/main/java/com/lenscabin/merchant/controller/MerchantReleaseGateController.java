@@ -541,7 +541,8 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             b.put("kind", "videoFailed");
             b.put("title", title.isEmpty() ? ("流水线 #" + pid) : title);
             b.put("snippet", "视频生成失败"
-                    + (lastErrOf(row).isEmpty() ? "" : "：" + clip(lastErrOf(row), 120)));
+                    + (lastVideoError(lastErrOf(row)).isEmpty()
+                            ? "" : "：" + clip(lastVideoError(lastErrOf(row)), 120)));
             b.put("source", "内容流水线 #" + pid + (taskId.isEmpty() ? "" : " · " + taskId));
             b.put("todo", "到流水线页点「重跑视频」（原因已记在流水线的最后一条记录里）");
             b.put("pipelineId", pid);
@@ -550,9 +551,22 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         }
     }
 
-    private static String lastErrOf(Map<String, Object> row) {
+    static String lastErrOf(Map<String, Object> row) {
         Object v = row.get("last_error");
         return v == null ? "" : v.toString().trim();
+    }
+
+    /**
+     * 取最后一条 [VG] 记录。
+     *
+     * <p>last_error 里还叠着自动愈合的补全记录（[AH#…]），整段贴出来的话
+     * 人要在「第 1 次补全成功，正文有效字符 681」后面才能找到真正的失败原因。
+     * 只取最近一条 [VG]：看的人要的是「为什么失败」，不是这条流水线的全部历史。
+     */
+    static String lastVideoError(String lastError) {
+        if (lastError == null || lastError.isEmpty()) return "";
+        int i = lastError.lastIndexOf("[VG]");
+        return i < 0 ? "" : lastError.substring(i).trim();
     }
 
     private int collectContent(Long storeId, int cap, List<Map<String, Object>> items,
