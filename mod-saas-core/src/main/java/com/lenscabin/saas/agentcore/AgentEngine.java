@@ -165,14 +165,17 @@ public class AgentEngine {
                 if (turn >= Math.max(2, budget.maxTurns() - 2)) {
                     String undone = undoneDeliveryTool(req, calledTools);
                     if (undone != null) {
-                        userMsg = "【活还没干完】你查了 " + turn + " 轮，但还没调用过「" + undone + "」。\n"
+                        // 不写「你查了 N 轮」：实测模型会把这个数字当成事实写进结论
+                        // （GOODS 只查了 1 次，结论里写成「连续三轮 query_goods 结果均为…」）。
+                        // 轮数是引擎内部计数，不是门店事实，不该进结论。
+                        userMsg = "【活还没干完】你还没调用过「" + undone + "」。\n"
                                 + "本轮二选一，不许直接 FINAL：\n"
                                 + "  · 确实该建档 → ACTION: {\"tool\":\"" + undone + "\",\"args\":{...}}\n"
                                 + "  · 查完判断不该建档 → FINAL 里必须写出「本次不建档：」并给真实原因\n"
                                 + "（只查不建档、又不说明为什么不建，等于白跑一趟。）\n" + userMsg;
                     } else {
-                        userMsg = "【必须收尾】你已经查了 " + turn + " 轮，数据够了。"
-                                + "这一轮只允许输出「FINAL: 结论」，再调工具视为失败。\n" + userMsg;
+                        userMsg = "【必须收尾】数据够了，这一轮只允许输出「FINAL: 结论」，"
+                                + "再调工具视为失败。\n" + userMsg;
                     }
                 }
 
