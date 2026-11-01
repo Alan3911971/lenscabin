@@ -115,6 +115,8 @@ public class OrderQueryTool implements AgentTool {
                 sb.append("  标签：").append(nvl(m.get("tags"))).append('\n');
             }
 
+            // 历史只取最近 5 单：10 单会把上下文撑大到第三轮生成超时（2026-11-01 实测 70s 熔断）
+            int historyLimit = Math.min(limit, 5);
             List<Map<String, Object>> orders = ctx.jdbc.queryForList(
                     "SELECT order_no, status, total_amount, actual_pay_amount, frame_name, lens_name,"
                             + " left_sph, left_cyl, left_axis, left_pd, right_sph, right_cyl, right_axis,"
@@ -122,12 +124,13 @@ public class OrderQueryTool implements AgentTool {
                             + " TIMESTAMPDIFF(DAY, created_at, NOW()) days "
                             + "FROM lc_spectacle_order WHERE store_id=? AND member_id=? "
                             + "ORDER BY created_at DESC LIMIT ?",
-                    ctx.storeId, m.get("id"), limit);
+                    ctx.storeId, m.get("id"), historyLimit);
             if (orders.isEmpty()) {
                 sb.append("  历史配镜：无（新客尚未在本店配过）\n");
                 continue;
             }
             sb.append("  历史配镜 ").append(orders.size()).append(" 单：\n");
+            int withRx = 0;
             for (Map<String, Object> o : orders) {
                 sb.append("    · ").append(nvl(o.get("d"))).append("（").append(nvl(o.get("days"))).append(" 天前）")
                   .append(" ").append(nvl(o.get("order_no")))
@@ -138,8 +141,14 @@ public class OrderQueryTool implements AgentTool {
                   .append('\n');
                 String rx = rx(o);
                 if (!rx.isEmpty()) {
+                    withRx++;
                     sb.append("      验光：").append(rx).append('\n');
                 }
+            }
+            // 一条度数都没有时，汇总成一句话，而不是让模型自己从满屏「—」里猜
+            if (withRx == 0) {
+                sb.append("  注意：这 ").append(orders.size())
+                  .append(" 单都没有记录验光度数，配镜前必须重新验光，不要沿用旧度数。\n");
             }
         }
         return sb.toString();
@@ -204,16 +213,31 @@ public class OrderQueryTool implements AgentTool {
 
     private static String rx(Map<String, Object> o) {
         String l = side(o, "left"), r = side(o, "right");
-        if (l.isEmpty() && r.isEmpty()) return "";
-        String pd = nvl(o.get("pd"));
+        String pd = raw(o.get("left_pd"));
+        if (pd.isEmpty()) pd = raw(o.get("right_pd"));
+        // 三个都没有就整行不输出。
+        // 2026-11-01 实测：这里原先判空用的是 nvl()，而 nvl 把 null 显示成「—」，
+        // 于是 isEmpty() 永远为假 —— 一条度数都没记的单子照样吐 7 行
+        // 「R — / — × — / L — / — × — PD —」，纯噪声还撑爆上下文（坑 #162 的第二次发作）。
+        if (l.isEmpty() && r.isEmpty() && pd.isEmpty()) return "";
         return "R " + (r.isEmpty() ? "未记录" : r) + " / L " + (l.isEmpty() ? "未记录" : l)
                 + (pd.isEmpty() ? "" : " PD " + pd);
     }
 
     private static String side(Map<String, Object> o, String p) {
-        String sph = nvl(o.get(p + "_sph"));
+        String sph = raw(o.get(p + "_sph"));
         if (sph.isEmpty()) return "";
-        return sph + " / " + nvl(o.get(p + "_cyl")) + " × " + nvl(o.get(p + "_axis"));
+        return sph + " / " + raw(o.get(p + "_cyl")) + " × " + raw(o.get(p + "_axis"));
+    }
+
+    /**
+     * 取原始值判空：null 与空白一律空串，不做任何显示美化。
+     * nvl() 是给「显示」用的（null → 「—」），拿它判空等于把占位符当成有值。
+     */
+    private static String raw(Object v) {
+        if (v == null) return "";
+        String s = String.valueOf(v).trim();
+        return s.isEmpty() || "—".equals(s) || "-".equals(s) ? "" : s;
     }
 
     /** 空串显示成占位，避免模型把「没记录」当成「0」 */

@@ -11,9 +11,11 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -139,6 +141,10 @@ public class AgentEngine {
 
         int formatErrors = 0;
         Map<String, Integer> callCounter = new HashMap<>();
+        // 按工具名记录「这个岗位实际干过哪些动作」。
+        // callCounter 的键是「工具名|参数」签名，查不到「有没有建档」这回事；
+        // 而交付完整性必须按工具名判断（2026-11-01：凭答案文字判断会读到模型编的「草稿已生成」）。
+        Set<String> calledTools = new HashSet<>();
         result.trace.stopReason = "ERROR";
 
         try {
@@ -150,9 +156,24 @@ public class AgentEngine {
                 long t0 = System.currentTimeMillis();
 
                 // 进入后段：明确要求收尾。模型没有「还剩几轮」的概念，不催它就会一直查下去。
+                //
+                // 但「一律不许再调工具」会把交付动作也一起禁掉（2026-11-01 实测）：
+                // maxTurns=4 时这句从第 2 轮就生效，而 ORDER 的流程是「查询 → 建档 → 汇报」，
+                // 于是 draft_order 永远被挡在门外，草稿一条没建出来；
+                // 模型为了交差，就在 FINAL 里直接写「草稿已生成，待店长审核」——库里空的。
+                // 收尾催办必须分情况：活没干完就催它干活，活干完了才催它收尾。
                 if (turn >= Math.max(2, budget.maxTurns() - 2)) {
-                    userMsg = "【必须收尾】你已经查了 " + turn + " 轮，数据够了。"
-                            + "这一轮只允许输出「FINAL: 结论」，再调工具视为失败。\n" + userMsg;
+                    String undone = undoneDeliveryTool(req, calledTools);
+                    if (undone != null) {
+                        userMsg = "【活还没干完】你查了 " + turn + " 轮，但还没调用过「" + undone + "」。\n"
+                                + "本轮二选一，不许直接 FINAL：\n"
+                                + "  · 确实该建档 → ACTION: {\"tool\":\"" + undone + "\",\"args\":{...}}\n"
+                                + "  · 查完判断不该建档 → FINAL 里必须写出「本次不建档：」并给真实原因\n"
+                                + "（只查不建档、又不说明为什么不建，等于白跑一趟。）\n" + userMsg;
+                    } else {
+                        userMsg = "【必须收尾】你已经查了 " + turn + " 轮，数据够了。"
+                                + "这一轮只允许输出「FINAL: 结论」，再调工具视为失败。\n" + userMsg;
+                    }
                 }
 
                 String reply = callModel(req.storeId, req.agentType, system, userMsg, history, req.taskId);
@@ -188,7 +209,7 @@ public class AgentEngine {
                                 + "可用工具：" + String.join("、", toolMap.keySet());
                         continue;
                     }
-                    result.answer = fm.group(1).trim();
+                    result.answer = fm.group(1).trim() + deliveryNote(req, calledTools, turn);
                     result.trace.finalAnswer = result.answer;
                     result.trace.stopReason = "FINAL";
                     result.status = AgentResult.Status.SUCCESS;
@@ -233,6 +254,10 @@ public class AgentEngine {
                 Map<String, Object> args = toMap(call.path("args"));
                 step.tool = toolName;
                 step.args = abbr(toJson(args), 300);
+                // 只记真实走到工具分发这一步的调用：工具名写错的不算干过活
+                if (toolMap.containsKey(toolName)) {
+                    calledTools.add(toolName);
+                }
 
                 AgentTool tool = toolMap.get(toolName);
                 if (tool == null) {
@@ -464,6 +489,42 @@ public class AgentEngine {
      * 只在 system 里描述格式，实测有多轮完全不遵循（2026-10-28 A1/A3 评测证据）。
      * 用真实对话样例注入 history 开头，模型照抄的成功率明显更高。
      */
+    // ── 交付完整性：这个岗位的产出是「一张单据」，不是「一段话」 ──────────────
+    //
+    // 只读工具（query_*）查得再多也不产生门店可执行的任何东西。
+    // 所以判断「活干完没有」只看建档工具（draft_*）有没有被真正调用过，
+    // 绝不看模型在 FINAL 里怎么描述自己干了什么 ——
+    // 2026-11-01 实测：模型在草稿表 0 行的情况下照样写出
+    // 「草稿需店长审核后才会转成正式单」，读答案文字判断会直接被骗。
+
+    /** 该岗位的建档工具名；不产出单据的岗位（DATA/TECH 等）返回 null */
+    static String draftToolOf(RunRequest req) {
+        if (req.tools == null) return null;
+        for (AgentTool t : req.tools) {
+            if (t.name().startsWith("draft_")) return t.name();
+        }
+        return null;
+    }
+
+    /** 还没做的交付动作；已做过、或本岗位不产出单据 → null */
+    static String undoneDeliveryTool(RunRequest req, Set<String> calledTools) {
+        String draft = draftToolOf(req);
+        if (draft == null) return null;
+        return calledTools.contains(draft) ? null : draft;
+    }
+
+    /** 结论后面补一条按事实算出来的交付说明，不采信模型自述 */
+    static String deliveryNote(RunRequest req, Set<String> calledTools, int turn) {
+        String draft = draftToolOf(req);
+        if (draft == null) return "";
+        if (calledTools.contains(draft)) {
+            return "\n\n—— 已生成 1 条草稿，等店长在待审列表里确认后才会生效。";
+        }
+        return "\n\n—— ⚠ 本次没有生成任何草稿（" + draft + " 在 " + turn
+                + " 轮内一次都没被调用，草稿表无新增记录）。\n"
+                + "上面只是分析和建议，不是已建档的单据，不要拿它当草稿去找。";
+    }
+
     private void seedFewShot(List<ModelRouterService.ChatMessage> history, List<AgentTool> tools, String kind) {
         if ("MARKETING".equalsIgnoreCase(kind)) {
             seedMarketingFewShot(history);
