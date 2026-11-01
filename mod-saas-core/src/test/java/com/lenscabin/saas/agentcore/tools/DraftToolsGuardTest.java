@@ -50,6 +50,9 @@ class DraftToolsGuardTest {
 
         @Override
         public List<Map<String, Object>> queryForList(String sql, Object... args) {
+            // 查询也要记录：只读工具「查了几次、传了什么参数」同样是契约的一部分
+            sqls.add(sql);
+            calls.add(args == null ? new Object[0] : args);
             return new ArrayList<>();
         }
     }
@@ -273,6 +276,36 @@ class DraftToolsGuardTest {
         for (String n : names) {
             assertTrue(n.matches("[a-z_]+"), "工具名必须是小写下划线，收到：" + n);
         }
+    }
+
+    /** all 模式下关键词为空会变成 LIKE '%%'，把全店会员都捞出来 —— 必须挡住 */
+    @Test
+    void orderQuery_allMode_emptyKeyword_shouldRefuse() throws Exception {
+        RecordingJdbc jdbc = new RecordingJdbc();
+        String out = new OrderQueryTool().execute(args("mode", "all"), ctx(jdbc));
+        assertTrue(out.contains("keyword 为空"), out);
+        assertTrue(out.contains("all"), "拒答要指明是哪个模式的要求，否则模型不知道该补哪个参数");
+        jdbc.sqls.clear();
+    }
+
+    /** all 模式拿到关键词时才允许查（这里只验证它不会把空关键词透传到 SQL） */
+    @Test
+    void orderQuery_allMode_withKeyword_shouldQueryOnce() throws Exception {
+        RecordingJdbc jdbc = new RecordingJdbc();
+        new OrderQueryTool().execute(args("mode", "all", "keyword", "王芳"), ctx(jdbc));
+        // 一次 all 调用 = 会员 + 镜架 + 镜片 三条查询，不该更多
+        assertEquals(3, jdbc.calls.size(), "all 模式应该只发三条查询，多了说明在重复查");
+        // 关键词必须作为绑定参数传入（形如 %王芳%），不能拼进 SQL 字符串，否则就是注入口子
+        for (String sql : jdbc.sqls) {
+            assertFalse(sql.contains("王芳"), "关键词拼进 SQL 了，必须改成绑定参数");
+        }
+        boolean bound = false;
+        for (Object[] a : jdbc.calls) {
+            for (Object v : a) {
+                if (v instanceof String && String.valueOf(v).contains("王芳")) bound = true;
+            }
+        }
+        assertTrue(bound, "关键词应当作为绑定参数出现在入参里");
     }
 
     /**

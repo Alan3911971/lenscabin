@@ -53,6 +53,20 @@ public class OrderQueryTool implements AgentTool {
         String keyword = val(args, "keyword");
         int limit = Math.min(intArg(args, "limit", 10), 30);
 
+        // 一次拿回客户 + 清单。
+        // 拆成两步时实测出问题了（2026-11-01）：模型在第 3、4 轮把两个查询各重复一遍，
+        // 4 轮预算全烧在查同上，永远走不到 draft_order。
+        // 客户与清单互不依赖，本来就该一次给全。
+        if ("all".equalsIgnoreCase(mode)) {
+            // 空关键词会变成 LIKE '%%'，把全店会员都捞出来（且查得没意义）
+            if (keyword.isEmpty()) {
+                return "✗ keyword 为空。用 all 模式时必须给客户姓名或手机号，"
+                        + "例如 {\"mode\":\"all\",\"keyword\":\"会员姓名或手机号\"}";
+            }
+            return "=== 客户与历史 ===\n" + member(ctx, keyword, limit)
+                    + "\n=== 本店在售清单 ===\n"
+                    + catalog(ctx, "FRAME", limit) + "\n" + catalog(ctx, "LENS", limit);
+        }
         // catalog 一次拿回镜架 + 镜片：分两次查要多烧一轮，
         // 而 4 轮预算里每一轮都很贵（2026-11-01 实测跳过程序清单后手上没货可推）
         if ("catalog".equalsIgnoreCase(mode)) {
