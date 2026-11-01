@@ -58,4 +58,31 @@ class ReleaseGateVideoNoteTest {
         assertTrue(v.contains("HTTP 401"), "HTTP 状态码丢了，看记录还是不知道该去查 key 还是查内容: " + v);
         assertTrue(v.contains("[VG]"), "来源标记丢了，分不清是提交阶段还是轮询阶段: " + v);
     }
+
+    @Test
+    void 剥壳后只剩原因_不把同一句话说三遍() {
+        assertEquals("查询失败: HTTP 401",
+                MerchantReleaseGateController.videoFailReason(
+                        "[AH#1] 补全成功 [VG] 视频生成失败：查询失败: HTTP 401"));
+    }
+
+    @Test
+    void 提交阶段的原因同样能剥出来() {
+        assertEquals("提交异常: HTTP 403 ...",
+                MerchantReleaseGateController.videoFailReason("[VG] 视频提交失败：提交异常: HTTP 403 ..."));
+    }
+
+    @Test
+    void 没有视频记录时剥壳不出东西() {
+        assertEquals("", MerchantReleaseGateController.videoFailReason("[AH#1] 补全成功，正文有效字符 681"));
+        assertEquals("", MerchantReleaseGateController.videoFailReason(null));
+    }
+
+    @Test
+    void 剥壳结果里不能残留标记和事件名() {
+        String r = MerchantReleaseGateController.videoFailReason(
+                "[VG] 视频生成失败：查询失败: HTTP 401");
+        assertTrue(!r.contains("[VG]") && !r.contains("视频生成失败") && !r.contains("："),
+                "剥壳没剥干净，外面那行已经写过「出片失败」了: " + r);
+    }
 }

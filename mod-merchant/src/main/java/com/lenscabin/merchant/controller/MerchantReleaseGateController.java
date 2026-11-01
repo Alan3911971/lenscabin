@@ -540,9 +540,9 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             b.put("id", "videofail:" + pid);
             b.put("kind", "videoFailed");
             b.put("title", title.isEmpty() ? ("流水线 #" + pid) : title);
-            b.put("snippet", "视频生成失败"
-                    + (lastVideoError(lastErrOf(row)).isEmpty()
-                            ? "" : "：" + clip(lastVideoError(lastErrOf(row)), 120)));
+            String reason = videoFailReason(lastErrOf(row));
+            b.put("snippet", "出片失败"
+                    + (reason.isEmpty() ? "" : "：" + clip(reason, 120)));
             b.put("source", "内容流水线 #" + pid + (taskId.isEmpty() ? "" : " · " + taskId));
             b.put("todo", "到流水线页点「重跑视频」（原因已记在流水线的最后一条记录里）");
             b.put("pipelineId", pid);
@@ -567,6 +567,20 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         if (lastError == null || lastError.isEmpty()) return "";
         int i = lastError.lastIndexOf("[VG]");
         return i < 0 ? "" : lastError.substring(i).trim();
+    }
+
+    /**
+     * 从 [VG] 记录里剥出原因本身。
+     *
+     * <p>记录长这样 {@code [VG] 视频生成失败：查询失败: HTTP 401}，而外面那行已经写了
+     * 「出片失败」，不剥掉就显示成「出片失败：[VG] 视频生成失败：查询失败: HTTP 401」——
+     * 同一句话说三遍。
+     */
+    static String videoFailReason(String lastError) {
+        String v = lastVideoError(lastError);
+        if (v.isEmpty()) return "";
+        int c = v.indexOf("：");
+        return (c < 0 ? v : v.substring(c + 1)).trim();
     }
 
     private int collectContent(Long storeId, int cap, List<Map<String, Object>> items,
