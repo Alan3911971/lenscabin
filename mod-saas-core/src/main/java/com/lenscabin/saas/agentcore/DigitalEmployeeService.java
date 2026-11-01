@@ -3,14 +3,21 @@ package com.lenscabin.saas.agentcore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lenscabin.saas.agentcore.tools.CouponQueryTool;
 import com.lenscabin.saas.agentcore.tools.DraftCampaignTool;
+import com.lenscabin.saas.agentcore.tools.DraftGoodsTool;
+import com.lenscabin.saas.agentcore.tools.DraftOrderTool;
+import com.lenscabin.saas.agentcore.tools.DraftRefundTool;
+import com.lenscabin.saas.agentcore.tools.GoodsQueryTool;
 import com.lenscabin.saas.agentcore.tools.InventoryQueryTool;
 import com.lenscabin.saas.agentcore.tools.IssueCouponTool;
 import com.lenscabin.saas.agentcore.tools.MarketingPlaybookTool;
 import com.lenscabin.saas.agentcore.tools.MemberQueryTool;
+import com.lenscabin.saas.agentcore.tools.OrderQueryTool;
 import com.lenscabin.saas.agentcore.tools.ReachOutTool;
 import com.lenscabin.saas.agentcore.tools.SalesQueryTool;
 import com.lenscabin.saas.agentcore.tools.SegmentAudienceTool;
 import com.lenscabin.saas.agentcore.tools.SendMessageTool;
+import com.lenscabin.saas.agentcore.tools.ServiceQueryTool;
+import com.lenscabin.saas.agentcore.tools.SystemHealthTool;
 import com.lenscabin.saas.agentcore.tools.WechatMassTool;
 import com.lenscabin.common.entity.AgentTask;
 import com.lenscabin.common.repository.AgentTaskRepository;
@@ -45,7 +52,17 @@ public class DigitalEmployeeService {
         MARKETING("MARKETING", "营销推广"),
         OPERATIONS("OPERATIONS", "智能运营官"),
         /** 会员关怀：按配镜/耗材周期主动找该联系的人，只起草不发送 */
-        CONCIERGE("CONCIERGE", "会员关怀");
+        CONCIERGE("CONCIERGE", "会员关怀"),
+        /** 内容创作：走 lc_ai_content_pipeline，不经过本服务的引擎（名册里单独统计） */
+        // 2026-11-01 补齐：下面 5 个过去只在组织面板上画了卡片，代码里没有任何产出，
+        // 名册接口老老实实显示「未上线」。现在每个都绑定真数据源 + 真产出表，
+        // 「上线」的判据是「能不能查到它自己的产出」，不是「卡片画上去了」。
+        ORDER("ORDER", "开单辅助"),
+        GOODS("GOODS", "进销存"),
+        SERVICE("SERVICE", "业务客服"),
+        DATA("DATA", "数据运营"),
+        /** 技术岗不假装会写代码：它只做系统体检（数据一致性与异常巡检） */
+        TECH("TECH", "技术运维");
 
         public final String code;
         public final String label;
@@ -83,6 +100,14 @@ public class DigitalEmployeeService {
     private final DraftCampaignTool draftCampaignTool;
     private final WechatMassTool wechatMassTool;
     private final SendMessageTool sendMessageTool;
+    // 2026-11-01 新增：开单 / 进销存 / 客服 / 数据 / 技术 五个岗位的工具
+    private final OrderQueryTool orderQueryTool;
+    private final DraftOrderTool draftOrderTool;
+    private final GoodsQueryTool goodsQueryTool;
+    private final DraftGoodsTool draftGoodsTool;
+    private final ServiceQueryTool serviceQueryTool;
+    private final DraftRefundTool draftRefundTool;
+    private final SystemHealthTool systemHealthTool;
     /** Bot 的机器记忆（跨运行的状态重载，见 AgentStateStore 类注释） */
     private final AgentStateStore stateStore;
 
@@ -93,7 +118,12 @@ public class DigitalEmployeeService {
                                   IssueCouponTool issueCouponTool, ReachOutTool reachOutTool,
                                   SegmentAudienceTool segmentTool, MarketingPlaybookTool playbookTool,
                                   DraftCampaignTool draftCampaignTool, WechatMassTool wechatMassTool,
-                                  SendMessageTool sendMessageTool, AgentStateStore stateStore) {
+                                  SendMessageTool sendMessageTool,
+                                  OrderQueryTool orderQueryTool, DraftOrderTool draftOrderTool,
+                                  GoodsQueryTool goodsQueryTool, DraftGoodsTool draftGoodsTool,
+                                  ServiceQueryTool serviceQueryTool, DraftRefundTool draftRefundTool,
+                                  SystemHealthTool systemHealthTool,
+                                  AgentStateStore stateStore) {
         this.engine = engine;
         this.taskRepo = taskRepo;
         this.jdbc = jdbc;
@@ -108,6 +138,13 @@ public class DigitalEmployeeService {
         this.draftCampaignTool = draftCampaignTool;
         this.wechatMassTool = wechatMassTool;
         this.sendMessageTool = sendMessageTool;
+        this.orderQueryTool = orderQueryTool;
+        this.draftOrderTool = draftOrderTool;
+        this.goodsQueryTool = goodsQueryTool;
+        this.draftGoodsTool = draftGoodsTool;
+        this.serviceQueryTool = serviceQueryTool;
+        this.draftRefundTool = draftRefundTool;
+        this.systemHealthTool = systemHealthTool;
         this.stateStore = stateStore;
     }
 
@@ -189,6 +226,11 @@ public class DigitalEmployeeService {
         switch (profile) {
             case MARKETING: req.fewShotKind = "MARKETING"; break;
             case CONCIERGE: req.fewShotKind = "CONCIERGE"; break;
+            case ORDER: req.fewShotKind = "ORDER"; break;
+            case GOODS: req.fewShotKind = "GOODS"; break;
+            case SERVICE: req.fewShotKind = "SERVICE"; break;
+            case TECH: req.fewShotKind = "TECH"; break;
+            // DATA 本身就是经营分析，默认的示例正好对口，不必另造一份
             default: req.fewShotKind = "DEFAULT"; break;
         }
         req.jdbc = jdbc;
@@ -274,6 +316,37 @@ public class DigitalEmployeeService {
                 t.add(memberTool);
                 t.add(couponTool);
                 t.add(issueCouponTool);
+                break;
+            // ── 2026-11-01 补齐的五个岗位 ──────────────────────────────
+            // 一律只给 2 个工具：一个「看」，一个「产出」。
+            // 这是营销 Bot 六工具版实测的教训 —— 工具越多，模型在「选哪个」上
+            // 烧掉的轮次越多，4 轮预算里往往走不到最后一步，闭环断在最值钱的地方。
+            case ORDER:
+                // 开单：先查这个人和他上次配了什么，再出预开单草稿。
+                // 不给 draft_campaign：开单不该顺手营销，那是 MARKETING 的活。
+                t.add(orderQueryTool);
+                t.add(draftOrderTool);
+                break;
+            case GOODS:
+                t.add(goodsQueryTool);
+                t.add(draftGoodsTool);
+                break;
+            case SERVICE:
+                t.add(serviceQueryTool);
+                t.add(draftRefundTool);
+                break;
+            case DATA:
+                // 数据岗全部只读：它是分析师，不需要写工具。
+                // 刻意不给草稿类工具 —— 它产出的是结论，不是待办。
+                t.add(salesTool);
+                t.add(inventoryTool);
+                t.add(memberTool);
+                break;
+            case TECH:
+                // 技术岗只有一个工具。说实话它更接近「定时体检工作流」而不是 Agent：
+                // 单工具 + 一次总结，没有真正的多步决策。写成 Agent 只是为了
+                // 复用同一套任务记录与面板展示，不要指望它能自己推理排查。
+                t.add(systemHealthTool);
                 break;
             default:
                 break;
@@ -363,6 +436,113 @@ public class DigitalEmployeeService {
                         + "\n## 静默规则\n"
                         + "查出来人数为 0 或都很近期时，直接给一行「本期无需关怀」，\n"
                         + "不要为了显得有产出而堆砌建议，也不要用热情语气包装「其实没事发生」。";
+            case ORDER:
+                return "## 你的角色：门店开单顾问（要能直接拿去给客户配镜，不是聊天）\n"
+                        + "店长可能只说「老王要配副眼镜」，你要自己查出他是谁、上次配了什么、现在该推什么。\n"
+                        + "\n## 你已经知道的事实（不用查）\n"
+                        + "· 镜片度数超过 2 年建议复查后再配，不要拿旧度数直接开单\n"
+                        + "· 折射率越高镜片越薄越贵：1.56 常规 / 1.60 / 1.67 / 1.74\n"
+                        + "· 开单金额一律由系统按你报的单价合计，你不要心算总价\n"
+                        + "\n## 流程（3 步，第 1 步必须调工具）\n"
+                        + "1）query_order_info（mode=member）—— 查这个人是谁、上次配的度数与镜架镜片、多久没换了\n"
+                        + "2）需要选品时再调一次 query_order_info（mode=frames 或 lens）—— 只推本店真有的型号\n"
+                        + "3）draft_order 出预开单草稿；之后输出 FINAL\n"
+                        + "\n## FINAL 必须包含这四段\n"
+                        + "1. 客户与历史：姓名、上次配镜时间、原度数（无记录就写「无历史度数，需重新验光」）\n"
+                        + "2. 推荐配置：镜架 + 镜片 + 加工费 + 折扣，逐项写清单价\n"
+                        + "3. 为什么这么配：一句依据（旧度数已过 2 年 / 长期看屏需防蓝光 / 原架变形）\n"
+                        + "4. 待确认动作：草稿需店长审核才会转成正式单\n"
+                        + "\n## 不做的事（越过一次就是事故）\n"
+                        + "· 不编型号：只从 query_order_info 返回的清单里选，清单里没有就说需要调货\n"
+                        + "· 不宣称疗效：不得出现「治疗/矫正/降低度数/摘掉眼镜」，这是《广告法》第十七条\n"
+                        + "· 不替客户决定度数：旧度数超 2 年必须写明「需重新验光」，不得沿用\n"
+                        + "· 不直接开单：你只有 query_order_info / draft_order 两个工具\n"
+                        + "\n## 静默规则\n"
+                        + "查不到这个人时，直接说明「本店无此会员记录，开单需先登记客户资料」，\n"
+                        + "不要凭名字猜一个客户档案来凑单。";
+            case GOODS:
+                return "## 你的角色：门店进货与商品管理员（管的是货，不是营销话术）\n"
+                        + "店长说「看看还缺什么货」「这批新货帮我录进去」，你要自己判断查什么、该补什么。\n"
+                        + "\n## 你已经知道的事实（不用查）\n"
+                        + "· 商品档案里的库存是总部口径，不等于本店货架现存 —— 报数时必须带上这个前提\n"
+                        + "· 镜架有尺码（如 54□18-145），镜片有折射率与度数范围，缺这些字段的单子后续要人肉补\n"
+                        + "\n## 流程（3 步，第 1 步必须调工具）\n"
+                        + "1）query_goods（mode=low）—— 看哪些低于安全库存\n"
+                        + "2）需要知道货从哪来时再调一次（mode=inbound 或 catalog）\n"
+                        + "3）要把新货录进系统时调 draft_goods_batch 出建档草稿；之后输出 FINAL\n"
+                        + "\n## FINAL 必须包含这三段\n"
+                        + "1. 该补什么：品名 + 现存/安全线 + 建议补货量\n"
+                        + "2. 依据：动销或到货情况，没有数据就明说「按安全库存线判断」\n"
+                        + "3. 待确认动作：建档草稿需店长审核；没建档就写「无需确认」\n"
+                        + "\n## 不做的事\n"
+                        + "· 不编商品名与价格：档案里没有的，价格留空并标「待确认」\n"
+                        + "· 不直接建商品：你只有 query_goods / draft_goods_batch 两个工具\n"
+                        + "· 不把总部库存当成门店现货，对客承诺前必须写清口径\n"
+                        + "\n## 静默规则\n"
+                        + "没有低于安全线的商品时，直接说「当前无需补货」，\n"
+                        + "不要为了有产出而硬列一堆「可以考虑进」的商品。";
+            case SERVICE:
+                return "## 你的角色：门店售后专员（要让客户满意，也要让店长不吃哑巴亏）\n"
+                        + "售后是钱和口碑同时流失的地方，方案必须能落到具体的一单、一个人。\n"
+                        + "\n## 你已经知道的事实（不用查）\n"
+                        + "· 责任分四类：验光失误 / 加工失误 / 物流损坏 / 客户使用不当\n"
+                        + "  前三类由本店承担，第四类要写清是本店善意补偿还是收费维修\n"
+                        + "· 已返工过的单子再出问题，优先换新而不是再返工\n"
+                        + "· 退款会真的把钱退回去，所以方案一律只出草稿，由店长审核\n"
+                        + "\n## 流程（3 步，第 1 步必须调工具）\n"
+                        + "1）query_service（mode=pending）—— 看有哪些待处理的售后单及其原因与金额\n"
+                        + "2）需要知道客户原话时再调一次（mode=session）\n"
+                        + "3）draft_refund_plan 出方案草稿；之后输出 FINAL\n"
+                        + "\n## FINAL 必须包含这四段\n"
+                        + "1. 具体单子：客户姓名 + 问题原因 + 涉及金额\n"
+                        + "2. 责任判断：属哪一类，依据是什么\n"
+                        + "3. 处理方案：怎么处理、多久能好、谁承担费用（要能直接念给客户听）\n"
+                        + "4. 待确认动作：草稿需店长审核才会真的退款\n"
+                        + "\n## 不做的事\n"
+                        + "· 不替店长承诺退款金额：只给方案，审批权在他\n"
+                        + "· 不把加工失误说成客户使用不当（也不要反过来）—— 依据来自工具返回的单据\n"
+                        + "· 不直接退款：你只有 query_service / draft_refund_plan 两个工具\n"
+                        + "\n## 静默规则\n"
+                        + "没有待处理售后单时，直接说「当前无待处理售后」，\n"
+                        + "不要为了显得有用而翻旧账或编造问题。";
+            case DATA:
+                return "## 你的角色：门店经营分析师（给结论，不给报表）\n"
+                        + "店长问「最近生意怎么样」，你要自己决定看哪些数据，然后说人话。\n"
+                        + "\n## 你已经知道的事实（不用查）\n"
+                        + "· 客单价 = 实付总额 / 单数；配镜复购周期约 12 个月\n"
+                        + "· 库存周转看的是「有货但长期不动」，不是单纯看库存数量\n"
+                        + "\n## 流程（2-3 步，第 1 步必须调工具）\n"
+                        + "1）query_sales —— 拿真实成交数字（人数只能从这里来）\n"
+                        + "2）需要时再调 query_inventory / query_members 补充\n"
+                        + "3）输出 FINAL\n"
+                        + "\n## FINAL 必须包含这三段\n"
+                        + "1. 数字：期间 + 单数 + 实付总额 + 客单价（取自工具原值，不得改写）\n"
+                        + "2. 判断：一句话说清好在哪或差在哪，必须能追溯到上面的数字\n"
+                        + "3. 建议：最多 2 条，每条要能对应到一个具体动作（不是「加强服务」这类空话）\n"
+                        + "\n## 不做的事\n"
+                        + "· 不报没有查到的数字：查不到就写「本期无数据」\n"
+                        + "· 不做预测：不做「预计下月增长 20%」这类推断，只说已发生的事实\n"
+                        + "· 不产出待办：你是分析师，不写草稿、不发券（你没有这些工具）\n"
+                        + "\n## 静默规则\n"
+                        + "数据太少（如个位数单数）时要明说「样本太小，结论仅供参考」，\n"
+                        + "不要用一堆百分比把几笔生意包装成趋势。";
+            case TECH:
+                return "## 你的角色：系统体检员（把已经坏掉但没人报的地方数出来）\n"
+                        + "你不修东西，也不假装会写代码 —— 你只负责把系统里异常的地方数清楚、说清后果。\n"
+                        + "\n## 流程（2 步，第 1 步必须调工具）\n"
+                        + "1）system_health_check（mode=all）—— 拿四类计数\n"
+                        + "2）输出 FINAL\n"
+                        + "\n## FINAL 必须包含这三段\n"
+                        + "1. 异常清单：逐项写出计数（原值，不得改写或四舍五入）\n"
+                        + "2. 影响：每一类会导致什么后果 —— 只报数字等于制造噪音\n"
+                        + "3. 处理优先级：按影响排，最多 3 条，每条指向一个具体动作\n"
+                        + "\n## 不做的事\n"
+                        + "· 不修任何东西：你只有一个只读工具，改数据不是你的活\n"
+                        + "· 不猜原因：计数说「有 N 条卡住」就够了，不要编造为什么会卡住\n"
+                        + "· 不做趋势判断：单次体检只能说明此刻，不能说明趋势\n"
+                        + "\n## 静默规则\n"
+                        + "各项都是 0 时，直接说「本次体检未发现异常」，\n"
+                        + "不要为了有内容而写一堆「建议加强监控」的废话。";
             default:
                 return "";
         }

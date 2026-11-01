@@ -133,12 +133,14 @@ public class MerchantDigitalEmployeeController {
         agents.add(taskAgent("OPERATIONS", "智能运营官", sid));
         agents.add(taskAgent("CONCIERGE", "会员关怀", sid));
         agents.add(geoAgent());
-        // 下面这些在产品蓝图里画了，但代码里没有任何一行产出 —— 老实标出来
-        agents.add(notRealized("ORDER", "开单辅助 Agent", "客户资料 → 预开单草稿"));
-        agents.add(notRealized("GOODS", "进销存 Agent", "商品录入 · 出入库 / 调拨 / 盘点"));
-        agents.add(notRealized("SERVICE", "业务客服 Agent", "咨询 / 投诉 / 退款方案"));
-        agents.add(notRealized("DATA", "数据运营 Agent", "经营数据分析与运营报表"));
-        agents.add(notRealized("TECH", "技术 Agent", "系统开发维护"));
+        // 2026-11-01：这五个过去只在组织面板上画了卡片，代码里没有任何一行产出，
+        // 名册只能老老实实显示「未上线」。现在每个都绑定了真数据源 + 真产出表，
+        // 判据没变 —— 仍然由「能不能查到它自己的产出」决定 realized，不是改标签。
+        agents.add(draftAgent("ORDER", "开单辅助 Agent", "ai_sales_agent_order_draft", sid));
+        agents.add(draftAgent("GOODS", "进销存 Agent", "ai_batch_goods_draft", sid));
+        agents.add(draftAgent("SERVICE", "业务客服 Agent", "ai_refund_compensate_draft", sid));
+        agents.add(taskAgent("DATA", "数据运营 Agent", sid));
+        agents.add(taskAgent("TECH", "技术运维 Agent", sid));
 
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true);
@@ -293,6 +295,66 @@ public class MerchantDigitalEmployeeController {
             a.put("stuck", new ArrayList<>());
             a.put("tone", runs > 0 ? "green" : "gray");
             a.put("statusText", runs > 0 ? "● 运作中" : "○ 还没跑过巡检");
+        } catch (Exception e) {
+            return broken(a, e);
+        }
+        return a;
+    }
+
+    /**
+     * 产出落在「草稿表」的三个岗位：开单 / 进销存 / 客服。
+     *
+     * 它们共同的特点：**不直接改真实单据**，只写 PENDING 草稿等店长审核。
+     * 所以名册除了数产出，还要盯「草稿压了多久没审」——
+     * 产出了但没人审，和没产出一样让客户等着，这笔账必须算进来。
+     *
+     * @param table 草稿表名（代码内固定常量，不接受外部输入，无注入风险）
+     */
+    private Map<String, Object> draftAgent(String code, String label, String table, Long sid) {
+        Map<String, Object> a = agent(code, label, true, table);
+        try {
+            Map<String, Object> row = jdbc.queryForMap(
+                    "SELECT COUNT(*) total, SUM(draft_status='PENDING') pending,"
+                            + " SUM(draft_status='APPROVED') approved,"
+                            + " TIMESTAMPDIFF(DAY, MIN(IF(draft_status='PENDING', created_at, NULL)), NOW()) oldestPending,"
+                            + " MAX(DATE_FORMAT(created_at,'%Y-%m-%d %H:%i')) lastAt FROM " + table
+                            + " WHERE store_id = ?", sid);
+            int total = ((Number) row.get("total")).intValue();
+            int pending = row.get("pending") == null ? 0 : ((Number) row.get("pending")).intValue();
+            int approved = row.get("approved") == null ? 0 : ((Number) row.get("approved")).intValue();
+            int oldest = row.get("oldestPending") == null ? 0 : ((Number) row.get("oldestPending")).intValue();
+
+            List<Map<String, Object>> metrics = new ArrayList<>();
+            metrics.add(mv("累计草稿", total));
+            metrics.add(mv("待审核", pending));
+            metrics.add(mv("已通过", approved));
+            a.put("metrics", metrics);
+            a.put("lastRunAt", str(row.get("lastAt")));
+            a.put("failures", new ArrayList<>());
+
+            // 积压超过 3 天要变红：草稿不审就永远不会生效，客户在等
+            List<Map<String, Object>> stuck = new ArrayList<>();
+            if (pending > 0 && oldest >= 3) {
+                Map<String, Object> s = new LinkedHashMap<>();
+                s.put("id", 0);
+                s.put("title", "草稿未审核");
+                s.put("hours", oldest * 24);
+                s.put("stuckText", oldest + " 天");
+                s.put("reason", pending + " 条草稿压着未审核，不审就不会生效");
+                stuck.add(s);
+            }
+            a.put("stuck", stuck);
+
+            if (total == 0) {
+                a.put("tone", "gray");
+                a.put("statusText", "○ 还没产出草稿");
+            } else if (!stuck.isEmpty()) {
+                a.put("tone", "red");
+                a.put("statusText", "● " + pending + " 条草稿压了 " + oldest + " 天未审");
+            } else {
+                a.put("tone", "green");
+                a.put("statusText", "● 运作中");
+            }
         } catch (Exception e) {
             return broken(a, e);
         }

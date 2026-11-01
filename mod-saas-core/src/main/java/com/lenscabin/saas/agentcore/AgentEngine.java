@@ -473,6 +473,25 @@ public class AgentEngine {
             seedConciergeFewShot(history);
             return;
         }
+        // 2026-11-01：开单/进销存/客服/技术 四个岗位必须有自己的示例。
+        // 通用的「看看本店经营得怎么样」会带偏它们 —— 关怀 Bot 曾因此把
+        // 「联系老客」答成「无法完成经营分析」。DATA 本身就是经营分析，走默认即可。
+        if ("ORDER".equalsIgnoreCase(kind)) {
+            seedOrderFewShot(history);
+            return;
+        }
+        if ("GOODS".equalsIgnoreCase(kind)) {
+            seedGoodsFewShot(history);
+            return;
+        }
+        if ("SERVICE".equalsIgnoreCase(kind)) {
+            seedServiceFewShot(history);
+            return;
+        }
+        if ("TECH".equalsIgnoreCase(kind)) {
+            seedTechFewShot(history);
+            return;
+        }
         String firstTool = tools.isEmpty() ? "query_sales" : tools.get(0).name();
         history.add(ModelRouterService.ChatMessage.user("目标：看看本店最近经营得怎么样"));
         history.add(ModelRouterService.ChatMessage.assistant(
@@ -540,6 +559,103 @@ public class AgentEngine {
      * 2. 示例必须一两步收敛。写长了模型会执着地走完，然后在中途把轮数烧光，
      *    最后一步的待确认动作出不来 —— 闭环断在最值钱的一步。
      */
+    /**
+     * 开单：先查这个人，再出草稿。
+     * 示例里的参数一律用「描述性占位符」而不是具体数字 —— 实测模型会照抄示例中的
+     * 假价格当成真实价格写进草稿（与 MARKETING 同源教训）。
+     */
+    private void seedOrderFewShot(List<ModelRouterService.ChatMessage> history) {
+        history.add(ModelRouterService.ChatMessage.user("目标：老客张伟想配第二副眼镜"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"query_order_info\",\"args\":{\"mode\":\"member\",\"keyword\":\"张伟\"}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「query_order_info」返回：\n（真实的会员资料与历史配镜记录，全部以这里返回的原值为准）\n\n"
+                        + "继续：还需要别的工具就输出 ACTION，信息够了就输出 FINAL。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"draft_order\",\"args\":{"
+                        + "\"customerName\":\"工具返回的真实姓名\","
+                        + "\"customerPhone\":\"工具返回的真实手机号\","
+                        + "\"frameName\":\"在售清单里的型号原名，清单没有就说需要调货\","
+                        + "\"framePrice\":\"清单里该型号的零售价原值\","
+                        + "\"lensName\":\"在售清单里的镜片原名\","
+                        + "\"lensPrice\":\"清单里该镜片的价格原值\","
+                        + "\"processingFee\":\"加工费，没有就填 0\","
+                        + "\"discountAmount\":\"折扣金额，没打折就填 0\","
+                        + "\"discountReason\":\"给折扣才填理由，没打折留空\","
+                        + "\"recommendReason\":\"结合历史配镜记录说明为什么推荐这一套\","
+                        + "\"pickupMethod\":\"到店自提\"}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「draft_order」返回：\n（草稿号 + 系统按你报的单价算出的应收合计）\n\n"
+                        + "继续：信息够了就输出 FINAL，不要再调工具。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "FINAL: 开单方案\n"
+                        + "1. 客户与历史：姓名、上次配镜时间、原度数（无记录就写需重新验光）\n"
+                        + "2. 推荐配置：镜架 + 镜片 + 加工费 + 折扣，逐项写清单价\n"
+                        + "3. 为什么这么配：依据历史记录说一句\n"
+                        + "4. 待确认动作：草稿需店长审核才会转成正式单"));
+    }
+
+    /** 进销存：默认产出是补货建议，建档只在有新货时才做 */
+    private void seedGoodsFewShot(List<ModelRouterService.ChatMessage> history) {
+        history.add(ModelRouterService.ChatMessage.user("目标：看看有哪些货该补了"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"query_goods\",\"args\":{\"mode\":\"low\"}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「query_goods」返回：\n（真实的低库存清单与入库记录，全部以这里返回的原值为准）\n\n"
+                        + "继续：还需要别的工具就输出 ACTION，信息够了就输出 FINAL。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "FINAL: 补货建议\n"
+                        + "1. 该补什么：品名 + 现存/安全线 + 建议补货量\n"
+                        + "2. 依据：库存或到货情况，没有数据就明说「按安全库存线判断」\n"
+                        + "3. 待确认动作：本次没建档就写「无需确认」；要把新货录进系统时再调 draft_goods_batch"));
+    }
+
+    /** 客服：产出就是方案草稿，示例必须走到 draft_refund_plan */
+    private void seedServiceFewShot(List<ModelRouterService.ChatMessage> history) {
+        history.add(ModelRouterService.ChatMessage.user("目标：有哪些售后单还没处理"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"query_service\",\"args\":{\"mode\":\"pending\"}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「query_service」返回：\n（真实的待处理售后单：客户、原因、金额、类型）\n\n"
+                        + "继续：还需要别的工具就输出 ACTION，信息够了就输出 FINAL。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"draft_refund_plan\",\"args\":{"
+                        + "\"orderNo\":\"工具返回的单号，没有就留空\","
+                        + "\"customerName\":\"工具返回的真实客户姓名\","
+                        + "\"customerPhone\":\"工具返回的真实手机号\","
+                        + "\"refundType\":\"仅退款 或 退货退款 或 换货\","
+                        + "\"amount\":\"工具返回的原金额\","
+                        + "\"compensationType\":\"补偿方式，没有就留空\","
+                        + "\"problemType\":\"验光失误 或 加工失误 或 物流损坏 或 使用不当\","
+                        + "\"reason\":\"依据工具返回的原因，说清问题出在哪一步\","
+                        + "\"solution\":\"怎么处理、多久能好、谁承担费用\"}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「draft_refund_plan」返回：\n（草稿号 + 方案原文）\n\n"
+                        + "继续：信息够了就输出 FINAL，不要再调工具。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "FINAL: 售后处理方案\n"
+                        + "1. 具体单子：客户姓名 + 问题原因 + 涉及金额\n"
+                        + "2. 责任判断：属哪一类，依据是什么\n"
+                        + "3. 处理方案：怎么处理、多久能好、谁承担费用\n"
+                        + "4. 待确认动作：草稿需店长审核才会真的退款"));
+    }
+
+    /** 技术岗：只有一个工具，示例也只走一步 —— 它本来就接近工作流而不是 Agent */
+    private void seedTechFewShot(List<ModelRouterService.ChatMessage> history) {
+        history.add(ModelRouterService.ChatMessage.user("目标：做个系统体检"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"system_health_check\",\"args\":{\"mode\":\"all\"}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「system_health_check」返回：\n（真实的四类计数：卡住的流水线 / 未审草稿 / 数据完整度 / 24 小时新增）\n\n"
+                        + "继续：信息够了就输出 FINAL，不要再调工具。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "FINAL: 系统体检报告\n"
+                        + "1. 异常清单：逐项写出工具返回的计数原值\n"
+                        + "2. 影响：每一类会导致什么后果\n"
+                        + "3. 处理优先级：按影响排，最多 3 条\n"
+                        + "4. 待确认动作：我只报数不修东西，写「无需确认」"));
+    }
+
     private void seedConciergeFewShot(List<ModelRouterService.ChatMessage> history) {
         history.add(ModelRouterService.ChatMessage.user("目标：看看有没有该联系的老客"));
         history.add(ModelRouterService.ChatMessage.assistant(
