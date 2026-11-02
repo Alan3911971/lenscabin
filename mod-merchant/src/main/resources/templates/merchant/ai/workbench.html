@@ -74,6 +74,7 @@
                     <span id="empMeta" style="font-size:12px;color:#64748b;"></span>
                 </div>
                 <div id="empTrace" style="display:none; background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:12px; font-size:12px; font-family:ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; max-height:240px; overflow:auto; color:var(--text-2);"></div>
+                <div id="empChildren" style="display:none; margin-top:12px;"></div>
                 <div id="empAnswer" style="display:none; margin-top:12px; font-size:14px; line-height:1.7; color:#0f172a; white-space:pre-wrap;"></div>
                 <div id="empPending" style="display:none; margin-top:12px;"></div>
                 <div id="empError" style="display:none; margin-top:12px; font-size:13px; color:#ef4444;"></div>
@@ -301,6 +302,7 @@
         $('empStatus').style.color = '#eab308';
         $('empMeta').textContent = '';
         $('empTrace').style.display = 'none';
+        $('empChildren').style.display = 'none';
         $('empAnswer').style.display = 'none';
         $('empPending').style.display = 'none';
         $('empError').style.display = 'none';
@@ -355,6 +357,7 @@
                     stopPoll();
                     if (d.error) { $('empError').style.display='block'; $('empError').textContent = d.error; }
                     if (d.answer) { $('empAnswer').style.display='block'; $('empAnswer').textContent = d.answer; }
+                    renderChildren(d.children);
                     renderPending(d.pending, taskId);
                     return;
                 }
@@ -369,6 +372,31 @@
                 $('empError').style.display='block';
                 $('empError').textContent = '轮询失败：' + e.message;
             });
+    }
+
+    /* 总管家的派单树：每个子任务是自己的任务号，点进去能看到那位同事的完整结论与轨迹。
+       这里只做索引 —— 结论内容一律取自子任务自身，不在这里复述一遍（复述就会失真）。 */
+    function renderChildren(children) {
+        var box = $('empChildren');
+        if (!children || !children.length) { box.style.display = 'none'; return; }
+        var html = '<div style="font-size:13px;font-weight:600;color:#334155;margin-bottom:8px;">'
+                 + '<i class="fas fa-sitemap me-1"></i>本次派出去的子任务 ' + children.length + ' 个</div>';
+        children.forEach(function (c) {
+            var color = c.status === 'COMPLETED' ? '#22c55e' : '#ef4444';
+            html += '<div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:6px;'
+                  + 'display:flex;align-items:center;gap:10px;font-size:13px;">'
+                  + '<span style="width:8px;height:8px;border-radius:50%;background:' + color + ';flex:none;"></span>'
+                  + '<span style="font-weight:600;color:#0f172a;">#' + c.taskId + ' ' + esc(c.agentType) + '</span>'
+                  + '<span style="color:#64748b;">' + esc(c.status) + ' · ' + (c.tokens||0) + ' token · '
+                  + (c.elapsedSec||0) + 's</span>'
+                  + '<span style="margin-left:auto;color:' + (c.delivered ? '#22c55e' : '#94a3b8') + ';font-size:12px;">'
+                  + (c.delivered ? '产出了待审单据' : '本次无单据') + '</span>'
+                  + '</div>';
+        });
+        html += '<div style="font-size:12px;color:#64748b;">子任务自己的结论请在「最近任务」里按任务号查看，'
+              + '这里的数字由服务端按任务表统计，不代表汇总里那一段的说法。</div>';
+        box.innerHTML = html;
+        box.style.display = 'block';
     }
 
     function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }

@@ -2694,9 +2694,21 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
   做法：`parent_id` 派单树 + CHIEF 拆单/汇总，一次只上一个 Bot，先过评测再上。
   验收：一个真实目标能被 CHIEF 拆成 ≥2 个子单，子单结果能汇总回一份可审结论。
   窗口：仅代码。
-  状态：待执行（T1~T4 完成后再动，否则编排层只会放大空转）
+  状态：**已落地并生产实证（2026-11-02）**。派单树真落库、子任务真跑真出结论。
+  ⚠ 残留一项不属我方代码范围：omniroute `auto` 廉价档**间歇性退化**
+  （任务 41 成功派单，39/40/44 退化成空参数），需用户在模型档位上做选型决策
+  —— 见任务板 `LC-AGENT-MODEL-TIER`，规矩 278。
 
 ■ 进度记录（每段一行，倒序追加）
+  2026-11-02 09:18　**T5 主体 DONE**（越禁止时段 09:00-11:00，用户 09:05 当面批准）。
+                    jar `45896881…c1b8fb1`。落地：CHIEF 岗位 + `delegate_to_bots`（白名单、
+                    禁自我递归、≤3 子单、墙钟上限）+ parent_id 派单树 + 收尾台账由代码拼。
+                    生产实证：任务 **41 拆成 42(DATA,COMPLETED,122tok)、43(MARKETING)**，
+                    DATA 拿回真实数据（近 30 天 2 单 ¥297.01，并自注样本太小）。
+                    修掉三处真缺陷：① 调用过 ≠ 办成了（曾把「没派出」写成「已按台账派出」）；
+                    ② 派单墙钟 240s > 父任务预算 150s，子任务跑完父任务却撞墙记 FAILED（坑 #175）；
+                    ③ 兼容写法只加在解析里、模型根本看不见（坑 #174）。
+                    守卫 26+14 条，变异验证 3 条变红。新规矩 276/277/278；坑 #173~#177。
   2026-10-31 10:19　**T2 + T3 DONE**（越窗，用户当面批准）。DDL 10:04 建表四项校验全过；jar `d16f3d13…806144b9`
                     10:17 落位重启（11.4s 起，NRestarts=0）。生产实测：五道校验按预期拒绝 / 放行落库
                     `released_key=1:shipment:shipment:98` / 重复放行 code=1 / 队列 29→28 摘除 / 自测清理后回 29。
@@ -2992,3 +3004,85 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
 - 跨模块往同一个 scope Map 写统计口径时，key 必须带来源前缀。
   两个语义不同的来源共用一个 key 不会报错，只会让其中一个永远显示成对方的数字 ——
   特征是永远不红、只是一直不对。
+
+【规矩 276】兼容模型的写法要写在模型看得见的地方——2026-11-02 立（坑 #173 / #174 实证）
+- 「我支持某种写法」和「模型知道有这种写法」是两件事。
+  模型只看得见 system prompt 里的**工具描述、参数示例、角色说明**，
+  解析代码里多一条分支，它一个字都看不到。
+- 加任何兼容写法，必须同时改三处：解析代码 + `description()` + `argsExample()`，
+  角色提示词里再写一遍（双保险）。只改解析 = 埋一条没人会走的路。
+- 模型参数写错时，先判断它**能不能改**：trace 里连续几轮的 args 逐字相同 ⇒ 它改不了，
+  再写十遍格式要求也没用；此时正确做法是**给它一条写得出的路**（如允许一行文本），
+  并在报错里回显「你这次传的是 X」+ 给出**可整段照抄**的模板。
+- 引擎要记住「不可重试」的参数签名，第二次原样提交直接终止。
+  实测：加这条之前同一个空参数被重发 3 次烧掉 53 秒，之后第二轮就被拦下（25 秒）。
+
+规矩 277：编排类任务必须层层对齐预算——2026-11-02 立（坑 #175 实证）
+- 子任务总墙钟 + 汇总轮时间 ≤ 父任务预算 ≤ 前端轮询上限，三层必须一起算。
+  总管家曾设成「派单墙钟 240s / 父任务预算 150s」，
+  结果两个子任务跑满（39s+89s）后汇总轮根本没机会执行，
+  父任务记 FAILED —— 而两个子任务的真实结论其实都拿到了。
+- 判据：**「活干完了却报失败」比真失败更糟**。用户会以为是子任务挂了，
+  实际挂的只是收尾那一步，排查方向整个偏掉。
+- 具体配比（当前值，改任一层都要重算另外两层）：
+  派单墙钟 170s + 汇总与写库 70s = 父任务 240s < 前端轮询上限 300s（2.5s × 120）。
+
+规矩 278：模型「不听话」时先做对照实测，别急着换模型或改架构——2026-11-02 立（坑 #173）
+- 症状（参数写错、不调工具、提前收尾）出现时，先做一个**脱离引擎的对照实测**：
+  把同样的提示词单独喂给同一个模型，看它能不能做对。
+  能做对 ⇒ 问题在引擎灌进去的上下文长度/结构，不在模型能力；
+  做不对 ⇒ 才是模型档位问题，该走配置选型而不是改代码。
+- 我这次差点把结论写成「模型不支持派单」，实测证明它在干净提示词下写得很好 ——
+  差点为错误的根因去改架构。
+- 廉价档（如 omniroute `auto`）会**间歇性退化**：同一份代码，
+  任务 41 成功派单、任务 39/40/44 退化成空串。
+  判断模型问题要看**多次样本的成功率**，不要用一次失败下结论，也不要用一次成功宣告修好。
+
+规矩 279：换电脑 / 新环境的交接清单——2026-11-02 立（用户"我要换电脑"）
+换机不是把仓库 clone 下来就完事。下面每一项都在真实排查里卡过人，
+**新机器上逐条核对，缺一项就补，不要凭印象跳**。
+
+① 本机工具链
+  · JDK 只有 `D:/devtools/jdk` 这一个（系统里可能另有 JDK，版本不对会编译失败）。
+    构建命令：`JAVA_HOME="D:/devtools/jdk" PATH="D:/devtools/jdk/bin:$PATH" mvn -B -Pprod -pl mod-merchant -am package -DskipTests`
+  · `-am` 不能省：少了它会用陈旧的 mod-common（曾因此缺 QuotaTopup 类）。
+  · Maven 输出是 GBK，直接读是乱码：`iconv -f GBK -t UTF-8 日志 2>/dev/null | grep …`
+  · 编译锁 `%TEMP%\lenscabin_build.lock`，用完必删。
+  · Windows 的 Python venv 在 `Scripts/` 不是 `bin/`。
+
+② 生产 SSH（最易错，见规矩 240）
+  · 只用 `ssh tycloud`（`~/.ssh/config` 里已配好 HostName 121.229.160.2 / Port **8036** /
+    User root / IdentityFile ~/.ssh/tycloud-deploy.key / IdentitiesOnly yes / HostKeyAlgorithms +ssh-rsa）。
+    **禁止显式加 `-i`** —— `-i` 会覆盖 config，曾用个人钥登上去（坑 #143）。
+  · 命令行另需两个兼容参数（老服务器）：
+    `-o PubkeyAcceptedAlgorithms=+ssh-rsa -o KexAlgorithms=+diffie-hellman-group1-sha1`
+  · 私钥指纹核对：`tycloud-deploy.key` = `jdqfsrQOH4t…pZyl3c`（✅ 附录 D）；
+    `fastadmin_deploy_key`、`id_ed25519` 都不是这把，注释都写 root@ecm-171f 但不是同一把。
+  · Windows 下 chmod 无效，收权限用 `icacls /inheritance:r /grant:r "$env:USERNAME:F"`。
+  · **scp 不可用**，传文件用 `ssh tycloud "cat > /tmp/x" < 本地文件`。
+
+③ 生产路径（记错一层就是"文件不存在"）
+  · jar：`/opt/lenscabin/mod-merchant.jar`（**不是** lenscabin-merchant.jar）
+  · 备份：`/opt/lenscabin/backup/mod-merchant.jar.bak-<时间戳>`，每次发版前 cp 一份
+  · 部署：`bash /opt/lenscabin/deploy_merchant.sh`
+  · 日志：`/opt/lenscabin/logs/lenscabin-<服务>/spring.log`（**merchant 的 logs/ 这层不能漏**）。
+    `/opt/lenscabin/logs/merchant.log` 和根目录 `mod-merchant.log` 都是历史遗留、早已停写。
+  · MySQL：`mysql --defaults-file=/root/.my.cnf`（口令文件路径会变，不要写死），
+    账号 `lenscabin_com` 非 root，且 `@localhost` 与 `@127.0.0.1` 是两个账号，轮换要改两处。
+  · 浏览器实测：生产内 Playwright `/root/.cache/ms-playwright/chromium-1223` + `DISPLAY=:55` + `--no-zygote`。
+  · **临时脚本别放 /tmp 跑**：/tmp 下有历史遗留的 `bisect.py` 等文件会遮蔽 Python 标准库（坑 #176）。
+
+④ 发版纪律
+  · 门禁：`CHANGE_TYPE=java APPROVED=1 bash scripts/pre-deploy-verify.sh`，FAIL>0 不许动手。
+    注意 **FAIL 与 WARN 不同**：窗口外只是 WARN（APPROVED=1 可覆盖，须记批准人），
+    而「工作日 09:00-11:00 业务高峰」是**硬 FAIL，APPROVED 覆盖不了**，只能等或请用户明确批准。
+  · 部署前比对 class 清单：`unzip -l | awk '{print $4}' | grep '\.class$' | LC_ALL=C sort` + `comm -13 new old`，
+    LOST 必须为 0。
+  · 新包先传 `/tmp` 再落位；发版后必须带会话 curl 一遍关键页面 HTTP 码。
+
+⑤ 开工与收尾
+  · 开工先读项目根五件套 + 工作面板：`共享记忆.md` `规矩文档.txt` `踩坑日志.md`
+    `知识图谱.md` `工作面板.md`（要真读：wc -l + sha256sum 比指纹）。
+  · git 双推：`git push origin <分支>` + `git push nas <分支>`（两个远端，origin=GitHub / nas=群晖）。
+  · 任务板真源是 `task_board.lenscabin.json`，改完重跑 `python _tools/gen_task_board_md.py` 生成面板，
+    **不要手改工作面板.md**。

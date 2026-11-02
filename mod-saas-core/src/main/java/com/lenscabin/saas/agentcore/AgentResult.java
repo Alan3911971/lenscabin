@@ -1,6 +1,7 @@
 package com.lenscabin.saas.agentcore;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 一次 agent 运行的产出。
@@ -25,6 +26,21 @@ public class AgentResult {
     public final AgentTrace trace = new AgentTrace();
     public List<AgentToolContext.PendingAction> pending;
     public Long taskId;
+
+    /**
+     * 本次有没有真的走到交付动作（产出单据 / 派出子任务）。
+     *
+     * 由引擎按「工具有没有被调用」赋值，绝不由答案文本推断 ——
+     * 模型在被禁掉写动作之后照样会写「草稿已生成」，读文本判断等于把生成器的话当观测。
+     */
+    public boolean delivered = false;
+    /** 本岗位的交付动作名；只读岗位为 null */
+    public String deliveryTool;
+    /**
+     * 总管家派出去的子任务清单（工具调用层拼好后交给上层落库展示）。
+     * 每条是「子任务 ID / 岗位 / 状态 / token / 耗时 / 是否产出单据」，全部取自任务表。
+     */
+    public List<Map<String, Object>> children;
 
     public boolean ok() {
         return status == Status.SUCCESS;

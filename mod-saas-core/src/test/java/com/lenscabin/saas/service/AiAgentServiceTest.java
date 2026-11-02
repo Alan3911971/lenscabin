@@ -116,7 +116,14 @@ class AiAgentServiceTest {
         assertTrue(result.isSuccess());
         String content = result.getContent();
         assertTrue(content.contains("message"));
-        assertTrue(content.contains("input"));
+        // 2026-11-01 更正：这里原本断言 content 含字面量 "input"，
+        // 而 AiAgentService.simulateResult 的兜底分支返回的是
+        // {"message":"Agent <type> 已处理您的请求"} —— 从来不带 input 字段。
+        // 说明这条断言从写下那天起就没绿过，只因为过去都按类名过滤跑单测才没暴露。
+        // 未知 Agent 真正要保证的是「不抛异常、回一句结构合法的 JSON，
+        // 并把用户点名的那个类型如实带回来」，断言改成这三条。
+        assertTrue(content.contains("UNKNOWN"), "兜底文案必须回显用户点名的类型，便于排查拼写错误");
+        assertTrue(content.trim().startsWith("{"), "兜底返回必须是可解析的 JSON，前端直接按 JSON 渲染");
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.lenscabin.saas.agentcore;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lenscabin.saas.agentcore.tools.ChiefDispatchTool;
 import com.lenscabin.saas.service.ModelRouterService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -141,10 +142,19 @@ public class AgentEngine {
 
         int formatErrors = 0;
         Map<String, Integer> callCounter = new HashMap<>();
+        // 已被判「不可重试」的参数签名。第二次原样提交就直接终止（见下方死循环检测）
+        Set<String> nonRetryableSigs = new HashSet<>();
         // 按工具名记录「这个岗位实际干过哪些动作」。
         // callCounter 的键是「工具名|参数」签名，查不到「有没有建档」这回事；
         // 而交付完整性必须按工具名判断（2026-11-01：凭答案文字判断会读到模型编的「草稿已生成」）。
         Set<String> calledTools = new HashSet<>();
+        // 「调用过」和「跑成了」是两件事 —— 这一步的教训是 2026-11-01 生产实测挣来的：
+        // 总管家把 delegate_to_bots 的参数写错（tasks 写成空字符串），工具抛不可重试错误，
+        // 子任务一个没派出去；但因为 calledTools 里有它，结论末尾照样拼上
+        // 「子任务已按台账真实派出」—— 而台账是空的。把「点名了」当成「办成了」，
+        // 跟之前读答案文字判断产出（坑 #167/#168）是同一个错误，只是换了个地方。
+        // 交付判定只认成功返回的那一次。
+        Set<String> okTools = new HashSet<>();
         result.trace.stopReason = "ERROR";
 
         try {
@@ -163,12 +173,18 @@ public class AgentEngine {
                 // 模型为了交差，就在 FINAL 里直接写「草稿已生成，待店长审核」——库里空的。
                 // 收尾催办必须分情况：活没干完就催它干活，活干完了才催它收尾。
                 if (turn >= Math.max(2, budget.maxTurns() - 2)) {
-                    String undone = undoneDeliveryTool(req, calledTools);
+                    String undone = undoneDeliveryTool(req, okTools);
                     if (undone != null) {
+                        // 调用过但没跑成：别让它以为自己做过了，明确要求重来一次
+                        boolean tried = calledTools.contains(undone);
                         // 不写「你查了 N 轮」：实测模型会把这个数字当成事实写进结论
                         // （GOODS 只查了 1 次，结论里写成「连续三轮 query_goods 结果均为…」）。
                         // 轮数是引擎内部计数，不是门店事实，不该进结论。
-                        userMsg = "【活还没干完】你还没调用过「" + undone + "」。\n"
+                        String prefix = tried
+                                ? "【上次的调用没成功】「" + undone + "」上一次调用报错退出了，"
+                                  + "等于这件事一次都没办成。按报错改好参数后重新调用一次\n"
+                                : "【活还没干完】你还没调用过「" + undone + "」。\n";
+                        userMsg = prefix
                                 + "本轮二选一，不许直接 FINAL：\n"
                                 + "  · 确实该建档 → ACTION: {\"tool\":\"" + undone + "\",\"args\":{...}}\n"
                                 + "  · 查完判断不该建档 → FINAL 里必须写出「本次不建档：」并给真实原因\n"
@@ -212,7 +228,7 @@ public class AgentEngine {
                                 + "可用工具：" + String.join("、", toolMap.keySet());
                         continue;
                     }
-                    result.answer = fm.group(1).trim() + deliveryNote(req, calledTools, turn);
+                    result.answer = fm.group(1).trim() + deliveryNote(req, calledTools, okTools, turn);
                     result.trace.finalAnswer = result.answer;
                     result.trace.stopReason = "FINAL";
                     result.status = AgentResult.Status.SUCCESS;
@@ -275,6 +291,19 @@ public class AgentEngine {
                 String sig = toolName + "|" + toJson(args);
                 int n = callCounter.getOrDefault(sig, 0) + 1;
                 callCounter.put(sig, n);
+                // 「不可重试」的错被原样重试一次就终止：2026-11-02 总管家实证
+                // 连续 3 轮传同一个空参数、每轮 4~22 秒，全在重复一个已经知道答案的动作。
+                // 报错里已经写清正确写法了，它没改就是改不了，再给一轮也只是再烧一次钱。
+                if (nonRetryableSigs.contains(sig)) {
+                    step.observation = "[强制收尾] 同一参数在上一次已判为不可重试，终止";
+                    result.answer = "模型对「" + toolName + "」重复提交了同一个无法执行的参数，引擎已终止。\n"
+                            + "以下是它实际查到的真实数据：\n" + collectedFacts(result.trace);
+                    result.trace.finalAnswer = result.answer;
+                    result.trace.stopReason = "LOOP_GUARD";
+                    result.status = AgentResult.Status.BUDGET_EXCEEDED;
+                    result.errorMsg = "同一不可重试参数被重复提交，已强制收尾";
+                    break;
+                }
                 if (n > SAME_CALL_LIMIT) {
                     // 硬终止：实测模型会无视「请输出 FINAL」的文字提醒，反复调同一工具直到轮数耗尽
                     // （2026-10-28 A1/A3 评测：6 轮里有 4 轮是重复调用）。
@@ -301,18 +330,22 @@ public class AgentEngine {
                 }
 
                 // 执行只读工具
-                try {
-                    String obs = tool.execute(args, ctx);
-                    if (obs == null || obs.trim().isEmpty()) {
-                        obs = "[工具返回空]";
-                    }
+                    try {
+                        String obs = tool.execute(args, ctx);
+                        // 只有真正返回结果的这一次才算「这个动作做过了」
+                        okTools.add(toolName);
+                        if (obs == null || obs.trim().isEmpty()) {
+                            obs = "[工具返回空]";
+                        }
                     step.observation = abbr(obs, OBSERVATION_MAX_CHARS);
                     userMsg = "工具「" + toolName + "」返回：\n" + clip(obs, OBSERVATION_MAX_CHARS)
                             + "\n\n继续：还需要别的工具就输出 ACTION，信息够了就输出 FINAL。";
                 } catch (AgentTool.NonRetryable e) {
+                    nonRetryableSigs.add(sig);
                     step.observation = "[不可重试] " + e.getMessage();
                     userMsg = "工具「" + toolName + "」失败且重试无意义：" + e.getMessage()
-                            + "\n请改用其它工具或基于已有信息输出 FINAL。";
+                            + "\n请改用其它工具或基于已有信息输出 FINAL。\n"
+                            + "注意：原样再调一次这个工具会被直接终止 —— 要么改参数，要么改别的路。";
                 } catch (Exception e) {
                     log.warn("[AgentEngine] 工具执行异常 tool={} storeId={}", toolName, req.storeId, e);
                     step.observation = "[异常] " + e.getMessage();
@@ -352,6 +385,12 @@ public class AgentEngine {
 
         result.trace.totalTokens = budget.usedTokens();
         result.trace.elapsedMs = budget.elapsedMs();
+        // 交付事实从工具调用集合里算，不从答案文本里读（规矩 273）。
+        // 放在最后统一赋值，LOOP_GUARD / FORMAT_FALLBACK / 熔断这些提前收尾的路径也能拿到，
+        // 否则「走了兜底」就等于「没有产出」，泳道里又是一片空白。
+        String dtl = draftToolOf(req);
+        result.delivered = hasDelivered(dtl, okTools);
+        result.deliveryTool = dtl;
         result.pending = ctx.pending;
         return result;
     }
@@ -500,37 +539,78 @@ public class AgentEngine {
     // 2026-11-01 实测：模型在草稿表 0 行的情况下照样写出
     // 「草稿需店长审核后才会转成正式单」，读答案文字判断会直接被骗。
 
-    /** 该岗位的建档工具名；不产出单据的岗位（DATA/TECH 等）返回 null */
+    /**
+     * 该岗位的交付动作名；只说话不落东西的岗位（大部分只读岗）返回 null。
+     *
+     * 两类动作算交付：
+     *  · draft_* —— 产出待审单据
+     *  · delegate_to_bots —— 总管家把活真的派下去（子任务会各自建任务行）
+     */
     static String draftToolOf(RunRequest req) {
         if (req.tools == null) return null;
         for (AgentTool t : req.tools) {
-            if (t.name().startsWith("draft_")) return t.name();
+            String n = t.name();
+            if (n.startsWith("draft_") || ChiefDispatchTool.NAME.equals(n)) return n;
         }
         return null;
     }
 
-    /** 还没做的交付动作；已做过、或本岗位不产出单据 → null */
-    static String undoneDeliveryTool(RunRequest req, Set<String> calledTools) {
+    /**
+     * 本次有没有真的交付。判据只有一条：交付动作**成功返回过**。
+     *
+     * 抽成独立方法是为了让它能被单测直接按住 —— 写在 run() 里时，
+     * 有人把它退回「调用过就算」，也是从绿变绿、看不出来的（2026-11-01 变异验证实测）。
+     *
+     * @param okTools 成功返回的调用集合，不是「点过名」的集合
+     */
+    static boolean hasDelivered(String deliveryTool, Set<String> okTools) {
+        return deliveryTool != null && okTools.contains(deliveryTool);
+    }
+
+    /**
+     * 还没做的交付动作；已成功、或本岗位不产出单据 → null。
+     *
+     * @param okTools 真正跑成功的工具集。「调用报错」不算做过 —— 见本文件 run() 里那段注释。
+     */
+    static String undoneDeliveryTool(RunRequest req, Set<String> okTools) {
         String draft = draftToolOf(req);
         if (draft == null) return null;
-        return calledTools.contains(draft) ? null : draft;
+        return okTools.contains(draft) ? null : draft;
     }
 
     /** 结论后面补一条按事实算出来的交付说明，不采信模型自述 */
-    static String deliveryNote(RunRequest req, Set<String> calledTools, int turn) {
+    static String deliveryNote(RunRequest req, Set<String> calledTools, Set<String> okTools, int turn) {
         String draft = draftToolOf(req);
         if (draft == null) return "";
-        if (calledTools.contains(draft)) {
+        if (okTools.contains(draft)) {
+            // 总管家不产出自己的草稿，它的交付是「子任务真的派出去了」；
+            // 这句话必须与下面由代码拼的派单台账一致，所以只指路不说数量。
+            if (ChiefDispatchTool.NAME.equals(draft)) {
+                return "\n\n—— 子任务已按下面的派单台账真实派出（台账由代码按子任务执行结果生成）。";
+            }
             return "\n\n—— 已生成 1 条草稿，等店长在待审列表里确认后才会生效。";
         }
-        return "\n\n—— ⚠ 本次没有生成任何草稿（" + draft + " 在 " + turn
-                + " 轮内一次都没被调用，草稿表无新增记录）。\n"
+        // 点名过但报错退出：必须说「没办成」，不许说「已派出 / 已生成」
+        String tail = calledTools.contains(draft)
+                ? "它被点了名，但上一次调用报错退出，等于这次什么都没落成"
+                : "它一次都没被调用";
+        if (ChiefDispatchTool.NAME.equals(draft)) {
+            return "\n\n—— ⚠ 本次没有派出任何子任务（" + draft + " 在 " + turn + " 轮内" + tail
+                    + "，没有产生任何子任务记录）。\n"
+                    + "上面这段是我自己的分析，不是任何同事真的干了活。";
+        }
+        return "\n\n—— ⚠ 本次没有生成任何草稿（" + draft + " 在 " + turn + " 轮内" + tail
+                + "，草稿表无新增记录）。\n"
                 + "上面只是分析和建议，不是已建档的单据，不要拿它当草稿去找。";
     }
 
     private void seedFewShot(List<ModelRouterService.ChatMessage> history, List<AgentTool> tools, String kind) {
         if ("MARKETING".equalsIgnoreCase(kind)) {
             seedMarketingFewShot(history);
+            return;
+        }
+        if ("CHIEF".equalsIgnoreCase(kind)) {
+            seedChiefFewShot(history);
             return;
         }
         if ("CONCIERGE".equalsIgnoreCase(kind)) {
@@ -725,6 +805,30 @@ public class AgentEngine {
                         + "2. 影响：每一类会导致什么后果\n"
                         + "3. 处理优先级：按影响排，最多 3 条\n"
                         + "4. 待确认动作：我只报数不修东西，写「无需确认」"));
+    }
+
+    /**
+     * 总管家专用示例：派单 → 汇总。必须两步。
+     *
+     * 红线与别处一样（示例里不许有具体数字），这里还有一条特有的：
+     * 第 2 步必须走到汇总，不许派完单就把话收住 —— 派出四个同事而没人告诉店长结论，
+     * 等于让他自己去翻任务记录。
+     */
+    private void seedChiefFewShot(List<ModelRouterService.ChatMessage> history) {
+        history.add(ModelRouterService.ChatMessage.user("目标：把最近没人来的会员拉回来看看"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"delegate_to_bots\",\"args\":{\"tasks\":["
+                        + "{\"agent\":\"DATA\",\"goal\":\"看一下近 30 天的成交单数、实付总额和客单价\"},"
+                        + "{\"agent\":\"MARKETING\",\"goal\":\"按这批沉睡会员出一份邀约到店的方案\"}"
+                        + "]}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「delegate_to_bots」返回：\n（每个子任务的真实状态、耗时、以及它们各自的结论原文，"
+                        + "全部以这里返回的原值为准）\n\n继续：信息够了就输出 FINAL，不要再调工具。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "FINAL: 汇总\n"
+                        + "1. 数据同事看到什么：照抄上一步返回的 DATA 结论原值\n"
+                        + "2. 营销同事给了什么方案：照抄 MARKETING 结论里的方案要点\n"
+                        + "3. 下一步：哪张草稿需要店长审核；哪个子任务失败或没派出要点名"));
     }
 
     private void seedConciergeFewShot(List<ModelRouterService.ChatMessage> history) {

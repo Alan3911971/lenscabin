@@ -1,6 +1,7 @@
 package com.lenscabin.saas.agentcore;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lenscabin.saas.agentcore.tools.ChiefDispatchTool;
 import com.lenscabin.saas.agentcore.tools.CouponQueryTool;
 import com.lenscabin.saas.agentcore.tools.DraftCampaignTool;
 import com.lenscabin.saas.agentcore.tools.DraftGoodsTool;
@@ -49,6 +50,13 @@ public class DigitalEmployeeService {
 
     /** 数字员工档案：哪些 agent 装配哪些工具、人设是什么 */
     public enum Profile {
+        /**
+         * 总管家：不自己干活，只负责把店长一句话拆给专业同事、再把结果汇总回来。
+         *
+         * 上线判据与其他岗位完全一致 —— 必须有 parent_id 指向它的子任务行才算 realized；
+         * 「挂了个名字」不算上线。
+         */
+        CHIEF("CHIEF", "总管家"),
         MARKETING("MARKETING", "营销推广"),
         OPERATIONS("OPERATIONS", "智能运营官"),
         /** 会员关怀：按配镜/耗材周期主动找该联系的人，只起草不发送 */
@@ -84,6 +92,8 @@ public class DigitalEmployeeService {
     private final AgentTaskRepository taskRepo;
     private final JdbcTemplate jdbc;
     private final ObjectMapper json = new ObjectMapper();
+    /** deliveredFromJson 是静态方法、拿不到实例字段，这里挂一个解析器给它用 */
+    private static final ObjectMapper JSON_STATIC = new ObjectMapper();
 
     /** 任务线程池。刻意只开 2 个：模型网关并发能力有限（池子 6 且排队会超时），
      *  开多了只会互相排队，不如串行稳定。 */
@@ -108,6 +118,8 @@ public class DigitalEmployeeService {
     private final ServiceQueryTool serviceQueryTool;
     private final DraftRefundTool draftRefundTool;
     private final SystemHealthTool systemHealthTool;
+    /** 总管家的派单工具：它唯一的工具，也是唯一能让别的 Bot 真干活的入口 */
+    private final ChiefDispatchTool chiefDispatchTool;
     /** Bot 的机器记忆（跨运行的状态重载，见 AgentStateStore 类注释） */
     private final AgentStateStore stateStore;
 
@@ -123,6 +135,7 @@ public class DigitalEmployeeService {
                                   GoodsQueryTool goodsQueryTool, DraftGoodsTool draftGoodsTool,
                                   ServiceQueryTool serviceQueryTool, DraftRefundTool draftRefundTool,
                                   SystemHealthTool systemHealthTool,
+                                  ChiefDispatchTool chiefDispatchTool,
                                   AgentStateStore stateStore) {
         this.engine = engine;
         this.taskRepo = taskRepo;
@@ -145,7 +158,11 @@ public class DigitalEmployeeService {
         this.serviceQueryTool = serviceQueryTool;
         this.draftRefundTool = draftRefundTool;
         this.systemHealthTool = systemHealthTool;
+        this.chiefDispatchTool = chiefDispatchTool;
         this.stateStore = stateStore;
+        // 派单工具本身不认识 Spring：真正跑子任务的实现在这里接进去。
+        // 反过来让工具依赖 Service 会形成构造环，而且单测就离不开容器了。
+        chiefDispatchTool.setRunner(this::runChild);
     }
 
     /**
@@ -212,7 +229,157 @@ public class DigitalEmployeeService {
         Profile profile = Profile.of(agentCode);
         AgentTask task = taskRepo.findById(taskId).orElse(null);
         if (task == null || profile == null) return;
+        RunOutcome out = executeInternal(task, profile, userId, username, goal,
+                profile == Profile.CHIEF ? chiefBudget() : defaultBudget());
+        log.info("[数字员工] 任务完成 taskId={} status={} tokens={} elapsed={}ms",
+                taskId, out.task.getStatus(), out.result.trace.totalTokens, out.result.trace.elapsedMs);
+    }
 
+    // ══════════════════════════════════════════════════════════════════════
+    //  总管家派单：子任务同步跑 + parent_id 派单树 + 收尾台账
+    // ══════════════════════════════════════════════════════════════════════
+
+    /**
+     * 跑一个总管家派下来的子任务（由 {@link ChiefDispatchTool} 调用）。
+     *
+     * 为什么同步跑：总管家要拿到子任务的真实结论才能汇总，异步就得引入
+     * 「父任务等子任务」的状态机；而一层派单的深度是封死的（子任务没有派单工具），
+     * 同步不会形成等待环 —— 线程占用最坏 240 秒，在线程池里是可接受的。
+     *
+     * @param ctx  总管家本次运行的上下文（storeId 决定数据归属，taskId 当 parent_id）
+     */
+    public ChiefDispatchTool.ChildResult runChild(AgentToolContext ctx, String agentCode, String goal) {
+        Profile p = Profile.of(agentCode);
+        if (p == null || p == Profile.CHIEF) {
+            return ChiefDispatchTool.ChildResult.fail(agentCode, agentCode, "不可派单的员工：" + agentCode);
+        }
+        ChiefDispatchTool.ChildResult cr = new ChiefDispatchTool.ChildResult();
+        cr.agentCode = p.code;
+        cr.label = p.label;
+
+        AgentTask task = new AgentTask();
+        task.setStoreId(ctx.storeId);
+        task.setAgentType(p.code);
+        task.setTitle(p.label + "：" + clip(goal, 60));
+        task.setInputContent(goal);
+        task.setStatus("PROCESSING");
+        task.setTriggeredBy(ctx.username);
+        task.setParentId(ctx.taskId);
+        task.setStartedAt(LocalDateTime.now());
+        task.setCreatedAt(LocalDateTime.now());
+        taskRepo.save(task);
+
+        RunOutcome out;
+        try {
+            out = executeInternal(task, p, ctx.userId, ctx.username, goal, childBudget());
+        } catch (Exception e) {
+            log.error("[数字员工] 子任务异常 parentId={} agent={}", ctx.taskId, p.code, e);
+            return ChiefDispatchTool.ChildResult.fail(p.code, p.label,
+                    "子任务执行异常：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        }
+        cr.taskId = task.getId();
+        cr.status = out.task.getStatus();
+        cr.tokens = out.result.trace.totalTokens;
+        cr.elapsedMs = out.result.trace.elapsedMs;
+        cr.answer = out.result.answer;
+        cr.error = out.result.errorMsg;
+        cr.delivered = out.result.delivered;
+        cr.deliveryTool = out.result.deliveryTool;
+        return cr;
+    }
+
+    /**
+     * 父任务收尾时，按 lc_agent_task 的真实行拼一段派单台账追加到答案末尾。
+     *
+     * 为什么必须代码拼：子任务「跑没跑成」「花了多少」「出没出单据」都在表里的
+     * status/tokens_used/output_content 字段上，是观测事实；让模型在总结里复述一遍，
+     * 等于让它替自己的上级汇报，开头那句「已安排两位同事」写得再漂亮也不能信。
+     */
+    private void attachDispatchLedger(Long parentTaskId, AgentResult result) {
+        if (parentTaskId == null) return;
+        try {
+            List<Map<String, Object>> kids = jdbc.queryForList(
+                    "SELECT id, agent_type, status, tokens_used, output_content, "
+                            + "TIMESTAMPDIFF(SECOND, started_at, completed_at) secs "
+                            + "FROM lc_agent_task WHERE parent_id = ? ORDER BY id", parentTaskId);
+            if (kids.isEmpty()) return;
+
+            StringBuilder sb = new StringBuilder("\n\n—— 派单台账（本段由代码按任务表真实记录生成；"
+                    + "上面总结里凡是和这里冲突的，以本段为准）：");
+            List<Map<String, Object>> children = new ArrayList<>();
+            long tokens = 0;
+            long secs = 0;
+            int ok = 0;
+            int bad = 0;
+            int drafts = 0;
+            for (Map<String, Object> k : kids) {
+                String code = String.valueOf(k.get("agent_type"));
+                String status = String.valueOf(k.get("status"));
+                long tk = k.get("tokens_used") == null ? 0 : ((Number) k.get("tokens_used")).longValue();
+                long sc = k.get("secs") == null ? 0 : ((Number) k.get("secs")).longValue();
+                Object rawOut = k.get("output_content");
+                boolean delivered = deliveredFromJson(rawOut == null ? null : String.valueOf(rawOut));
+                tokens += tk;
+                secs += sc;
+                if ("COMPLETED".equals(status)) ok++;
+                else bad++;
+                if (delivered) drafts++;
+                Profile p = Profile.of(code);
+                sb.append("\n · #").append(k.get("id")).append(' ').append(code)
+                  .append('（').append(p == null ? code : p.label).append("）").append(status)
+                  .append(" · ").append(tk).append(" token · ").append(sc).append('s')
+                  .append(" · ").append(delivered ? "已产出待审单据" : "本次无单据产出");
+
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("taskId", k.get("id"));
+                m.put("agentType", code);
+                m.put("status", status);
+                m.put("tokens", tk);
+                m.put("elapsedSec", sc);
+                m.put("delivered", delivered);
+                children.add(m);
+            }
+            sb.append("\n · 合计 ").append(kids.size()).append(" 个子任务：成功 ").append(ok)
+              .append(" / 失败 ").append(bad).append(" · ").append(tokens).append(" token · ")
+              .append(secs).append('s');
+            if (drafts > 0) {
+                sb.append(" · ").append(drafts).append(" 个子任务产出了待审单据，需店长审核才会生效");
+            }
+            result.answer = (result.answer == null ? "" : result.answer) + sb;
+            result.children = children;
+        } catch (Exception e) {
+            // 台账拼不出来不许假装派单正常 —— 明确写一行，让模型也没法替它遮掩
+            result.answer = (result.answer == null ? "" : result.answer)
+                    + "\n\n—— ⚠ 派单台账读取失败（" + e.getMessage() + "），"
+                    + "子任务实际执行结果请在任务历史里按本次任务号查看，不要采信上面的总结。";
+            log.warn("[数字员工] 派单台账读取失败 parentTaskId={}: {}", parentTaskId, e.getMessage());
+        }
+    }
+
+    private static boolean deliveredFromJson(String outputContent) {
+        if (outputContent == null || !outputContent.startsWith("{")) return false;
+        try {
+            return JSON_STATIC.readTree(outputContent).path("delivered").asBoolean(false);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 一次引擎运行的结果组：任务行 + 引擎产出 */
+    private static class RunOutcome {
+        final AgentTask task;
+        final AgentResult result;
+
+        RunOutcome(AgentTask task, AgentResult result) {
+            this.task = task;
+            this.result = result;
+        }
+    }
+
+    private RunOutcome executeInternal(AgentTask task, Profile profile, Long userId,
+                                       String username, String goal, AgentBudget budget) {
+        Long taskId = task.getId();
+        Long storeId = task.getStoreId();
         AgentEngine.RunRequest req = new AgentEngine.RunRequest();
         req.storeId = storeId;
         req.userId = userId;
@@ -224,6 +391,7 @@ public class DigitalEmployeeService {
         // few-shot 严重决定 Bot 行为：配上什么示例，它就照着演那种场景。
         // 通用「看经营数据」的示例会让关怀 Bot 把「联系老客」答成「无法完成经营分析」。
         switch (profile) {
+            case CHIEF: req.fewShotKind = "CHIEF"; break;
             case MARKETING: req.fewShotKind = "MARKETING"; break;
             case CONCIERGE: req.fewShotKind = "CONCIERGE"; break;
             case ORDER: req.fewShotKind = "ORDER"; break;
@@ -243,7 +411,10 @@ public class DigitalEmployeeService {
         // 4 轮 / 150s。150s 的依据：接口是异步的（submit 立即返回 taskId），
         // 不受 nginx 60s 读超时约束；前端轮询上限 225s，150s 留有余量。
         // 单轮硬超时 70s，最坏情况是两轮各卡满 + 收尾，仍在 150s 内收敛。
-        req.budget = new AgentBudget(4, 150_000L, AgentBudget.DEFAULT_MAX_TOKENS);
+        //
+        // 子任务另有更小的预算（见 CHILD_BUDGET）：一次派单最多 3 个串行跑，
+        // 每个都给满 150s 的话总时长会冲到 450s，超出前端轮询上限。
+        req.budget = budget;
 
         AgentResult result;
         try {
@@ -251,6 +422,11 @@ public class DigitalEmployeeService {
         } catch (Exception e) {
             result = AgentResult.error(e.getMessage());
             log.error("[数字员工] 运行异常 profile={} storeId={} taskId={}", profile.code, storeId, taskId, e);
+        }
+
+        // 总管家的产出是「子任务真派出去了」，台账必须在写库之前拼好
+        if (profile == Profile.CHIEF) {
+            attachDispatchLedger(taskId, result);
         }
 
         task.setStatus(result.ok() ? "COMPLETED" : "FAILED");
@@ -263,6 +439,12 @@ public class DigitalEmployeeService {
             out.put("stopReason", result.trace.stopReason);
             out.put("trace", result.trace.toCompactText());
             out.put("elapsedMs", result.trace.elapsedMs);
+            // 「有没有交付」是工具有没有被调用的结论，写进 JSON 便于派单台账按事实统计，
+            // 不必反向去解析答案文本（规矩 273）。
+            out.put("delivered", result.delivered);
+            if (result.children != null && !result.children.isEmpty()) {
+                out.put("children", result.children);
+            }
             List<Map<String, Object>> pend = new ArrayList<>();
             if (result.pending != null) {
                 for (AgentToolContext.PendingAction p : result.pending) {
@@ -279,13 +461,52 @@ public class DigitalEmployeeService {
             task.setOutputContent(result.answer);
         }
         taskRepo.save(task);
-        log.info("[数字员工] 任务完成 taskId={} status={} tokens={} elapsed={}ms",
-                taskId, task.getStatus(), result.trace.totalTokens, result.trace.elapsedMs);
+        return new RunOutcome(task, result);
+    }
+
+    /**
+     * 常规预算：4 轮 / 150 秒。
+     * 每次现 new —— AgentBudget 记录 startedAt 与已用轮数，是**一次性**的，
+     * 做成常量共享会让第二个任务「一出生就已经耗尽预算」。
+     */
+    private static AgentBudget defaultBudget() {
+        return new AgentBudget(4, 150_000L, AgentBudget.DEFAULT_MAX_TOKENS);
+    }
+
+    /**
+     * 总管家派给子任务的预算：3 轮 / 90 秒。
+     * 一次派单最多 3 个子任务串行跑，每个给满 150s 会冲到 450s，
+     * 远超前端 300 秒的轮询上限；子任务本来也只需「查询 → 建档 → 收尾」三步。
+     */
+    private static AgentBudget childBudget() {
+        return new AgentBudget(3, 90_000L, AgentBudget.DEFAULT_MAX_TOKENS);
+    }
+
+    /**
+     * 总管家（父任务）自己的预算：4 轮 / 240 秒。
+     *
+     * 不能沿用常规的 150 秒 —— 2026-11-02 实证：父任务 150s 而派单墙钟 170s+，
+     * 子任务跑满之后汇总那一轮直接撞墙，任务记成 FAILED，
+     * 但库里两个子任务一个 COMPLETED、一个也有真实结论。
+     * 「派出去了并且拿到结果，却显示失败」比不派更让人困惑。
+     * 配比：派单 170s（见 ChiefDispatchTool.TOTAL_BUDGET_MS）+ 汇总与写库 70s = 240s，
+     * 前端轮询上限 300s，仍有余量。
+     */
+    private static AgentBudget chiefBudget() {
+        return new AgentBudget(4, 240_000L, AgentBudget.DEFAULT_MAX_TOKENS);
     }
 
     private List<AgentTool> toolsFor(Profile p) {
         List<AgentTool> t = new ArrayList<>();
         switch (p) {
+            case CHIEF:
+                // 总管家只有一个工具。
+                //
+                // 刻意不给它任何 query_*：总管家一旦能自己查数据，就会绕过同事直接答题
+                // （「我已经查到了，不必再派人」），派单树永远只有一条 —— 编排就白做了。
+                // 同理不给 draft_*：它不该替同事写单据，它产出的是任务与汇总。
+                t.add(chiefDispatchTool);
+                break;
             case MARKETING:
                 // 营销闭环：圈人 → 出方案（内含合规检查 + 直接生成发送单）
                 //
@@ -356,6 +577,38 @@ public class DigitalEmployeeService {
 
     private String systemExtraFor(Profile p) {
         switch (p) {
+            case CHIEF:
+                // 人设刻意短：实测 system + few-shot 每轮全量重发，是单次运行成本的主导项
+                // （MARKETING 人设约 837 token/轮）。总管家要跑两轮以上（派单 + 汇总），
+                // 固定段越长越亏。
+                return "## 你的角色：门店总管家\n"
+                        + "你不亲自动手查数据、不写单据 —— 你把活派给专业同事，再把他们的结论汇总给店长。\n"
+                        + "\n## 你手下的人（代号必须原样写，不许自己编）\n"
+                        + "· DATA 数据运营 —— 看成交/客单价/会员，给结论，不产出单据\n"
+                        + "· OPERATIONS 智能运营官 —— 看经营问题给建议\n"
+                        + "· MARKETING 营销推广 —— 圈人 + 出方案 + 生成待确认发送单\n"
+                        + "· CONCIERGE 会员关怀 —— 找该联系的老客，起草话术\n"
+                        + "· ORDER 开单辅助 —— 查客户与该配什么，出预开单草稿\n"
+                        + "· GOODS 进销存 —— 查库存/补货，出建档草稿\n"
+                        + "· SERVICE 业务客服 —— 查售后单，出处理方案草稿\n"
+                        + "· TECH 技术运维 —— 系统体检，只报数不修东西\n"
+                        + "\n## 流程（2 步）\n"
+                        + "1）delegate_to_bots 一次派完所有需要的人（1~3 个）。每件事写清让这个人做什么，"
+                        + "别把一件事拆给两个人，也别派不需要的人。\n"
+                        // 2026-11-02 实证：长上下文里它会把 tasks 写成空字符串（连续三轮原样重发）。
+                        // 与其指望它写出嵌套结构，不如明确告诉它有一条更省事的写法。
+                        + "   写不出嵌套 JSON 时，tasks 直接写成一行文字就行："
+                        + "{\"tasks\":\"DATA: 看近 30 天成交; MARKETING: 出老客邀约方案\"}。"
+                        + "tasks 写成空字符串等于一个都没派，那是最糟的结果。\n"
+                        + "2）FINAL —— 只引用工具返回里各子任务的真实结论做汇总。\n"
+                        + "\n## FINAL 必须包含这三段\n"
+                        + "1. 每人干了什么：同事代号 + 他的结论要点（照抄工具返回，不许改写数字）\n"
+                        + "2. 一句话总账：这次解决了什么、哪些子任务失败或没派出必须点名\n"
+                        + "3. 下一步：需要店长做什么（审核草稿 / 补充资料 / 不用管）\n"
+                        + "\n## 不做的事\n"
+                        + "· 不许编子任务的结论：没派人就是没派人，不许写「已安排同事跟进」\n"
+                        + "· 不许替同事补数字：工具返回里没有的数字一律写「未查到」\n"
+                        + "· 一件事一个人能干完时不要拆：派单要花时间和钱\n";
             case MARKETING:
                 return "## 你的角色：门店营销专员（要真能把人拉进店，不是写广告）\n"
                         + "店长说的话通常很粗（「帮我推广一下」「最近没人来」），你要自己判断该打哪个人群、用哪种打法。\n"

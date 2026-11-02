@@ -100,6 +100,7 @@ class AgentEngineDeliveryTest {
     @Test
     void deliveryNote_没调建档工具_结论必须自己承认没建档() {
         String note = AgentEngine.deliveryNote(req("query_order_info", "draft_order"),
+                called("query_order_info"),
                 called("query_order_info"), 2);
         assertTrue(note.contains("没有生成任何草稿"), note);
         assertTrue(note.contains("draft_order"), note);
@@ -110,6 +111,7 @@ class AgentEngineDeliveryTest {
     @Test
     void deliveryNote_建档过_就报已生成并说明还要人工审核() {
         String note = AgentEngine.deliveryNote(req("query_order_info", "draft_order"),
+                called("query_order_info", "draft_order"),
                 called("query_order_info", "draft_order"), 3);
         assertTrue(note.contains("已生成 1 条草稿"), note);
         assertTrue(note.contains("待审"), note);
@@ -118,7 +120,7 @@ class AgentEngineDeliveryTest {
 
     @Test
     void deliveryNote_只读岗位结论后面不追加交付说明() {
-        assertEquals("", AgentEngine.deliveryNote(req("query_sales"), called("query_sales"), 3));
+        assertEquals("", AgentEngine.deliveryNote(req("query_sales"), called("query_sales"), called("query_sales"), 3));
     }
 
     /**
@@ -131,7 +133,53 @@ class AgentEngineDeliveryTest {
         String modelAnswer = "草稿 #1 已生成，需店长审核后才会转成正式单。";
         assertTrue(modelAnswer.contains("草稿"));
         String note = AgentEngine.deliveryNote(req("query_order_info", "draft_order"),
+                called("query_order_info"),
                 called("query_order_info"), 4);
         assertTrue(note.contains("没有生成任何草稿"), note);
+    }
+
+    /**
+     * 2026-11-01 生产实测的第三类骗术：工具**被点了名**，但参数写错、调用跑错退出。
+     *
+     * 当时总管家把 tasks 写成空字符串，delegate_to_bots 抛不可重试错误、一个子任务没派出，
+     * 结论末尾却拼上「子任务已按台账真实派出」—— 因为判定只看「工具有没有被调用」，
+     * 不看成没成。把「点名了」当成「办成了」，和之前读答案文字判断产出是同一个错误。
+     */
+    @Test
+    void deliveryNote_调用报错的工具不算交付过() {
+        Set<String> tried = called("draft_order");
+        Set<String> ok = called("query_order_info");
+        String note = AgentEngine.deliveryNote(req("query_order_info", "draft_order"), tried, ok, 2);
+        assertTrue(note.contains("没有生成任何草稿"), note);
+        assertTrue(note.contains("上一次调用报错退出"), "必须写明是报错退出，不许写成已生成");
+        assertFalse(note.contains("已生成 1 条草稿"), note);
+    }
+
+    @Test
+    void undoneDeliveryTool_调用报错过_仍然要催它重做() {
+        // 否则这一趟就永久停在「它说它做了」的假象上，再没有第二次机会
+        assertEquals("draft_order",
+                AgentEngine.undoneDeliveryTool(req("query_order_info", "draft_order"),
+                        called("query_order_info")));
+    }
+
+    // ── 4. 落在 AgentResult 上的那个布尔值也必须同一口径 ──────────────────
+
+    @Test
+    void hasDelivered_只看成功返回的调用() {
+        assertFalse(AgentEngine.hasDelivered("draft_order", called("query_order_info")));
+        assertFalse(AgentEngine.hasDelivered("draft_order", called()));
+        assertFalse(AgentEngine.hasDelivered(null, called("draft_order")), "只读岗位没有交付动作");
+        assertTrue(AgentEngine.hasDelivered("draft_order", called("draft_order")));
+        assertTrue(AgentEngine.hasDelivered("delegate_to_bots", called("delegate_to_bots")));
+    }
+
+    @Test
+    void deliveryNote_总管家调用失败不许说已派出() {
+        Set<String> tried = called("delegate_to_bots");
+        Set<String> ok = called();
+        String note = AgentEngine.deliveryNote(req("delegate_to_bots"), tried, ok, 2);
+        assertTrue(note.contains("本次没有派出任何子任务"), note);
+        assertFalse(note.contains("已按下面的派单台账真实派出"), note);
     }
 }

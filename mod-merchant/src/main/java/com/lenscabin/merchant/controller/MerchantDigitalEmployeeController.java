@@ -100,6 +100,9 @@ public class MerchantDigitalEmployeeController {
 
     private String descOf(DigitalEmployeeService.Profile p) {
         switch (p) {
+            case CHIEF:
+                return "把一件事拆给专业同事去做（数据/运营/营销/关怀/开单/进销存/客服/技术），"
+                        + "子任务各自留下任务记录，最后由它汇总成一份台账";
             case MARKETING:
                 return "圈人 → 出方案 → 生成待确认发送单（涉及真发送的动作只登记、不自动执行）";
             case OPERATIONS:
@@ -128,6 +131,10 @@ public class MerchantDigitalEmployeeController {
     public Map<String, Object> roster(HttpSession session) {
         Long sid = storeId(session);
         List<Map<String, Object>> agents = new ArrayList<>();
+        // 总管家排在第一个：它是唯一「不自己动手」的岗位，
+        // 判据也和别人不一样 —— 累计任务之外必须看**有没有子任务挂在它名下**。
+        // 一次都没派出去过的总管家，任务数可以是 100，仍然等于没上线。
+        agents.add(chiefAgent(sid));
         agents.add(contentAgent(sid));
         agents.add(taskAgent("MARKETING", "营销推广 Agent", sid));
         agents.add(taskAgent("OPERATIONS", "智能运营官", sid));
@@ -161,6 +168,79 @@ public class MerchantDigitalEmployeeController {
     }
 
     @SuppressWarnings("rawtypes")
+    /**
+     * 总管家：realized 的判据是「有没有真派出过子任务」。
+     *
+     * 为什么不能只看自己的任务数：总管家的产出就是派单。它跑一百次、
+     * 每次都在总结里写「已安排同事跟进」却一条 parent_id 都没有，
+     * 和别的岗写着「已上线」却查不到产出是同一回事。
+     */
+    private Map<String, Object> chiefAgent(Long sid) {
+        Map<String, Object> a = agent("CHIEF", "总管家 Agent", true, "lc_agent_task(parent_id)");
+        try {
+            int runs = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM lc_agent_task WHERE agent_type = 'CHIEF' AND store_id = ?",
+                    Integer.class, sid);
+            int kids = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM lc_agent_task c JOIN lc_agent_task p ON c.parent_id = p.id"
+                            + " WHERE p.agent_type = 'CHIEF' AND p.store_id = ?",
+                    Integer.class, sid);
+            // 最近一次派单带出去几个子任务：这条数字能直接看出「昨天那句话到底拆了几件事」
+            Integer lastKids = null;
+            try {
+                lastKids = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM lc_agent_task c JOIN lc_agent_task p ON c.parent_id = p.id"
+                                + " WHERE p.agent_type = 'CHIEF' AND p.store_id = ?"
+                                + " AND p.id = (SELECT MAX(id) FROM lc_agent_task"
+                                + "    WHERE agent_type = 'CHIEF' AND store_id = ?)",
+                        Integer.class, sid, sid);
+            } catch (Exception ignore) {
+                // 子查询取不到不拖累整张卡
+            }
+            List<Map<String, Object>> metrics = new ArrayList<>();
+            metrics.add(mv("累计任务", runs));
+            metrics.add(mv("派出子任务", kids));
+            if (lastKids != null) metrics.add(mv("最近一次拆单", lastKids));
+            a.put("metrics", metrics);
+            a.put("lastRunAt", str(jdbc.queryForObject(
+                    "SELECT DATE_FORMAT(MAX(IFNULL(completed_at, started_at)),'%Y-%m-%d %H:%i')"
+                            + " FROM lc_agent_task WHERE agent_type = 'CHIEF' AND store_id = ?",
+                    String.class, sid)));
+
+            List<Map<String, Object>> failures = new ArrayList<>();
+            List<Map<String, Object>> bad = jdbc.queryForList(
+                    "SELECT id, LEFT(IFNULL(error_message,''),90) err,"
+                            + " DATE_FORMAT(created_at,'%Y-%m-%d %H:%i') at FROM lc_agent_task"
+                            + " WHERE agent_type = 'CHIEF' AND store_id = ? AND status = 'FAILED'"
+                            + " ORDER BY id DESC LIMIT 5", sid);
+            for (Map<String, Object> b : bad) {
+                Map<String, Object> f = new LinkedHashMap<>();
+                f.put("id", b.get("id"));
+                f.put("at", str(b.get("at")));
+                f.put("error", str(b.get("err")));
+                failures.add(f);
+            }
+            a.put("failures", failures);
+            a.put("stuck", new ArrayList<>());
+
+            if (runs == 0) {
+                a.put("tone", "gray");
+                a.put("statusText", "○ 还没跑过任务");
+            } else if (kids == 0) {
+                // 跑了却一个子任务都没派出 —— 这不是「灰」，这是红灯：
+                // 意味着它在自己答题，编排层空转。
+                a.put("tone", "red");
+                a.put("statusText", "● 跑了 " + runs + " 次，一次都没派出子任务");
+            } else {
+                a.put("tone", "green");
+                a.put("statusText", "● 运作中（累计派出 " + kids + " 个子任务）");
+            }
+        } catch (Exception e) {
+            return broken(a, e);
+        }
+        return a;
+    }
+
     private static int count(Object list) {
         return list instanceof List ? ((List) list).size() : 0;
     }
@@ -469,6 +549,25 @@ public class MerchantDigitalEmployeeController {
                 if (node.has("trace")) m.put("trace", node.get("trace").asText());
                 if (node.has("elapsedMs")) m.put("elapsedMs", node.get("elapsedMs").asLong());
                 if (node.has("stopReason")) m.put("stopReason", node.get("stopReason").asText());
+                if (node.has("delivered")) m.put("delivered", node.get("delivered").asBoolean());
+                // 总管家派出去的子任务树：让人能一路点到每个同事自己的结论，
+                // 而不是只在汇总里听说「已安排」。子节点本身也是标准任务，
+                // 复用本接口再查一次即可（/task/{子任务id}），这里只给索引。
+                JsonNode kids = node.path("children");
+                if (kids.isArray() && kids.size() > 0) {
+                    List<Map<String, Object>> children = new ArrayList<>();
+                    for (JsonNode k : kids) {
+                        Map<String, Object> cm = new LinkedHashMap<>();
+                        cm.put("taskId", k.path("taskId").asLong());
+                        cm.put("agentType", k.path("agentType").asText());
+                        cm.put("status", k.path("status").asText());
+                        cm.put("tokens", k.path("tokens").asLong());
+                        cm.put("elapsedSec", k.path("elapsedSec").asLong());
+                        cm.put("delivered", k.path("delivered").asBoolean());
+                        children.add(cm);
+                    }
+                    m.put("children", children);
+                }
                 List<Map<String, Object>> pending = new ArrayList<>();
                 JsonNode arr = node.path("pending");
                 if (arr.isArray()) {
