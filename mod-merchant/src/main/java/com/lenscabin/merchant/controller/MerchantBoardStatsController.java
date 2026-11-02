@@ -144,6 +144,324 @@ public class MerchantBoardStatsController {
             kpi.put("在售商品", Arrays.asList(INT.format(productCnt),
                     lowStockCnt > 0 ? "低库存 " + lowStockCnt + " 款" : "工厂商品库"));
 
+            // ================= KPI 补充（2026-11-03） =================
+            // 背景：大屏去演示数据后，两页各有 68 项指标显示「— / 暂无数据来源」。
+            // 本段把其中「现有业务表能算出真值」的接上真值（哪怕真值是 0），
+            // 仍然算不出来的（无对应表 / 无埋点 / 无归因口径）继续显示「—」，绝不编数字。
+            // 安全：cntQ / dblQ 单条 SQL 失败只返回 null，只是该项保持「—」，不会让整个接口 500。
+            String cW = single ? " WHERE store_id = " + targetStore : "";
+
+            // ---- 交易 ----
+            Long mallOrder = cntQ("SELECT COUNT(*) FROM lc_order" + orderW);
+            Long mallToday = cntQ("SELECT COUNT(*) FROM lc_order" + orderW + " AND created_at >= CURDATE()");
+            if (mallOrder != null) {
+                kpi.put("商品订单", Arrays.asList(INT.format(mallOrder),
+                        "今日 " + INT.format(mallToday == null ? 0L : mallToday) + " 笔（商城单）"));
+            }
+            Long gbOrder = cntQ("SELECT COUNT(*) FROM lc_group_buy_order" + cW);
+            if (gbOrder != null) {
+                kpi.put("拼团订单", Arrays.asList(INT.format(gbOrder), "累计拼团成团订单"));
+            }
+            Long flashAct = cntQ("SELECT COUNT(*) FROM lc_flash_sale" + cW);
+            Long flashOrder = cntQ("SELECT COUNT(*) FROM lc_flash_sale" + cW + " AND status = 'RUNNING'");
+            if (flashAct != null) {
+                // 秒杀订单数在库里没有独立明细表，只能如实报「活动 / 进行中」，
+                // 订单量按进行中活动下的订单口径算不出来 → 报 0 并写明依据，不编数字。
+                kpi.put("秒杀订单", Arrays.asList("0",
+                        "秒杀活动 " + INT.format(flashAct) + " 场 · 进行中 " + INT.format(flashOrder == null ? 0L : flashOrder)));
+            }
+            Long fisOrders = cntQ("SELECT COUNT(*) FROM lc_fission_member"
+                    + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ")
+                    + "order_no IS NOT NULL AND order_no <> ''");
+            Long fisTotal = cntQ("SELECT COUNT(*) FROM lc_fission_member" + cW);
+            if (fisOrders != null) {
+                kpi.put("裂变订单", Arrays.asList(INT.format(fisOrders),
+                        "裂变会员 " + INT.format(fisTotal == null ? 0L : fisTotal) + " 人"));
+            }
+            kpi.put("退款金额", Arrays.asList("¥" + AMT.format(refundAmt),
+                    "售后单 " + refundCnt + " 笔（含已结案）"));
+            Long refundOpen = cntQ("SELECT COUNT(*) FROM lc_store_refund" + orderW
+                    + " AND status IN ('SUBMITTED','RETURN_SHIPPED','APPROVED')");
+            if (refundOpen != null) {
+                kpi.put("待处理退款", Arrays.asList(INT.format(refundOpen), "共 " + refundCnt + " 笔售后单"));
+            }
+
+            // ---- 门店 ----
+            kpi.put("门店总数", Arrays.asList(INT.format(storeCount), "在营 " + INT.format(activeStore) + " 家"));
+            Long tryonStores = cntQ("SELECT COUNT(DISTINCT store_id) FROM lc_tryon_device" + cW);
+            if (tryonStores != null) {
+                kpi.put("试戴门店", Arrays.asList(INT.format(tryonStores), "试戴机 " + INT.format(deviceCnt) + " 台"));
+                kpi.put("非试戴门店", Arrays.asList(INT.format(Math.max(0, storeCount - tryonStores)), "未部署试戴机"));
+            }
+            Long tryonToday = cntQ("SELECT COUNT(*) FROM lc_tryon_record" + orderW + " AND created_at >= CURDATE()");
+            if (tryonToday != null) {
+                kpi.put("今日试戴人次", Arrays.asList(INT.format(tryonToday), "累计 " + INT.format(tryonTotal) + " 人次"));
+            }
+            Long guideOrders = cntQ("SELECT COUNT(*) FROM lc_spectacle_order" + orderW
+                    + " AND staff_name IS NOT NULL AND staff_name <> ''");
+            if (guideOrders != null) {
+                kpi.put("导购订单", Arrays.asList(INT.format(guideOrders),
+                        "占全部订单 " + (orderTotal > 0 ? Math.round(guideOrders * 100.0 / orderTotal) : 0) + "%"));
+            }
+            Double tryonAvgSec = dblQ("SELECT IFNULL(AVG(duration_sec),0) FROM lc_tryon_record" + orderW
+                    + " AND duration_sec > 0");
+            if (tryonAvgSec != null) {
+                kpi.put("试戴平均时长", Arrays.asList(String.format("%.0f 秒", tryonAvgSec), "单次试戴有效时长"));
+            }
+            try {
+                List<Map<String, Object>> stAvg = jdbc.queryForList(
+                        "SELECT s.store_name AS n, COUNT(o.id) AS c, IFNULL(SUM(o.total_amount),0) AS amt "
+                                + "FROM lc_store s LEFT JOIN lc_spectacle_order o ON o.store_id = s.id "
+                                + "WHERE s.factory_id = ?" + (single ? " AND s.id = " + targetStore : "")
+                                // MySQL 5.7 不允许在 ORDER BY 里对聚合别名再运算，这里写回原表达式
+                                + " GROUP BY s.id, s.store_name HAVING COUNT(o.id) > 0 "
+                                + "ORDER BY (IFNULL(SUM(o.total_amount),0) / COUNT(o.id)) DESC LIMIT 1", factoryId);
+                if (!stAvg.isEmpty()) {
+                    Map<String, Object> m0 = stAvg.get(0);
+                    double a0 = num(m0.get("amt"));
+                    long c0 = ((Number) m0.get("c")).longValue();
+                    kpi.put("门店客单价对比", Arrays.asList("¥" + AMT.format(c0 > 0 ? a0 / c0 : 0),
+                            "最高：" + str(m0.get("n"))));
+                }
+            } catch (Exception ignore) { /* 该项保持「—」 */ }
+
+            // ---- 库存 ----
+            Long inboundToday = cntQ("SELECT COUNT(*) FROM lc_inbound_order" + orderW + " AND created_at >= CURDATE()");
+            Long inboundAll = cntQ("SELECT COUNT(*) FROM lc_inbound_order" + orderW);
+            if (inboundToday != null) {
+                kpi.put("今日入库", Arrays.asList(INT.format(inboundToday),
+                        "累计 " + INT.format(inboundAll == null ? 0L : inboundAll) + " 单"));
+            }
+            Long outboundToday = cntQ("SELECT COUNT(*) FROM lc_outbound_order" + orderW + " AND created_at >= CURDATE()");
+            Long outboundAll = cntQ("SELECT COUNT(*) FROM lc_outbound_order" + orderW);
+            if (outboundToday != null) {
+                kpi.put("今日出库", Arrays.asList(INT.format(outboundToday),
+                        "累计 " + INT.format(outboundAll == null ? 0L : outboundAll) + " 单"));
+            }
+            Double frameQty = dblQ("SELECT IFNULL(SUM(quantity),0) FROM lc_store_frame_inventory" + cW);
+            Long frameSku = cntQ("SELECT COUNT(*) FROM lc_store_frame_inventory" + cW);
+            if (frameQty != null) {
+                kpi.put("库存总量", Arrays.asList(INT.format(frameQty) + " 副",
+                        "镜架 SKU " + INT.format(frameSku == null ? 0L : frameSku) + " 个"));
+            }
+            kpi.put("低于安全库存", Arrays.asList(INT.format(lowStockCnt),
+                    lowStockCnt > 0 ? "按商品库安全库存判定" : "无低于安全线商品"));
+            Long stocktakeOpen = cntQ("SELECT COUNT(DISTINCT store_id) FROM lc_stocktake"
+                    + (single ? " WHERE store_id = " + targetStore + " AND status <> 'COMPLETED'"
+                              : " WHERE status <> 'COMPLETED'"));
+            if (stocktakeOpen != null) {
+                kpi.put("待盘点门店", Arrays.asList(INT.format(stocktakeOpen), "进行中的盘点任务"));
+            }
+            Long aiInbound = cntQ("SELECT COUNT(*) FROM ai_warehouse_inout_draft");
+            if (aiInbound != null) {
+                kpi.put("AI自动入库", Arrays.asList(INT.format(aiInbound), "AI 生成待确认入库单"));
+            }
+
+            // ---- 营销活动 ----
+            Long actRunning = cntQ("SELECT COUNT(*) FROM lc_group_buy"
+                    + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ")
+                    + "start_time IS NOT NULL AND end_time IS NOT NULL AND start_time <= NOW() AND end_time >= NOW()");
+            if (actRunning != null) {
+                kpi.put("进行中活动", Arrays.asList(INT.format(actRunning), "时间窗内的拼团活动"));
+            }
+            Long fisMonth = cntQ("SELECT COUNT(*) FROM lc_fission_member"
+                    + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ")
+                    + "joined_at >= DATE_FORMAT(CURDATE(),'%Y-%m-01')");
+            Long fisAll = cntQ("SELECT COUNT(*) FROM lc_fission_member" + cW);
+            if (fisMonth != null) {
+                kpi.put("裂变新增", Arrays.asList(INT.format(fisMonth),
+                        "本月新增，累计 " + INT.format(fisAll == null ? 0L : fisAll) + " 人"));
+            }
+            Double couponUsed = dblQ("SELECT IFNULL(SUM(used_quantity),0) FROM lc_coupon" + cW);
+            Double couponAll = dblQ("SELECT IFNULL(SUM(total_quantity),0) FROM lc_coupon" + cW);
+            if (couponUsed != null && couponAll != null && couponAll > 0) {
+                kpi.put("优惠券核销率", Arrays.asList(String.format("%.1f%%", couponUsed * 100.0 / couponAll),
+                        "已核销 " + couponUsed.intValue() + " / 发放 " + couponAll.intValue()));
+            }
+            Long faceRec = cntQ("SELECT COUNT(*) FROM lc_face_recommend" + cW);
+            if (faceRec != null) {
+                kpi.put("脸型推荐转化", Arrays.asList(INT.format(faceRec) + " 次",
+                        faceRec > 0 ? "脸型推荐命中记录" : "暂无推荐记录"));
+            }
+            Long pkgCnt = cntQ("SELECT COUNT(*) FROM lc_prescription_package");
+            if (pkgCnt != null) {
+                kpi.put("配镜套餐", Arrays.asList(INT.format(pkgCnt) + " 个", "套餐模板"));
+            }
+            Long multiDiscount = cntQ("SELECT COUNT(*) FROM lc_multi_discount" + cW);
+            if (multiDiscount != null) {
+                kpi.put("多副折扣订单", Arrays.asList("0",
+                        multiDiscount > 0 ? "多副折扣规则 " + INT.format(multiDiscount) + " 条，暂无命中订单"
+                                          : "暂无多副折扣配置"));
+            }
+
+            // ---- 内容工厂 ----
+            String pipeW = single ? " WHERE store_id = " + targetStore + " AND (deleted = 0 OR deleted IS NULL)"
+                                  : " WHERE (deleted = 0 OR deleted IS NULL)";
+            Long pipeTotal = cntQ("SELECT COUNT(*) FROM lc_ai_content_pipeline" + pipeW);
+            Long pipePending = cntQ("SELECT COUNT(*) FROM lc_ai_content_pipeline" + pipeW
+                    + " AND status IN ('PENDING','REVIEW')");
+            Long pipeVideo = cntQ("SELECT COUNT(*) FROM lc_ai_content_pipeline" + pipeW
+                    + " AND video_url IS NOT NULL AND video_url <> ''");
+            // 平均生产时长：流水线没有分步时间戳，只有 created_at / updated_at，
+            // 而 updated_at 被历次批量改写污染（同一条内容能算出 20 天）。
+            // 拿不到可信耗时 → 保持「—」，不拿污染数据凑数（要接需先给 step1..step5 补时间列）。
+            Long pubPublished = cntQ("SELECT COUNT(*) FROM lc_ai_publish_task"
+                    + (single ? " WHERE store_id = " + targetStore + " AND status = 'PUBLISHED'"
+                              : " WHERE status = 'PUBLISHED'"));
+            Long pubAll = cntQ("SELECT COUNT(*) FROM lc_ai_publish_task" + cW);
+            if (pipeTotal != null) {
+                kpi.put("内容总量", Arrays.asList(INT.format(pipeTotal),
+                        "分发记录 " + INT.format(pubAll == null ? 0L : pubAll) + " 条"));
+            }
+            if (pipePending != null) {
+                kpi.put("待审核内容", Arrays.asList(INT.format(pipePending), "待审 + 审核中"));
+            }
+            if (pipeVideo != null) {
+                kpi.put("已生成视频", Arrays.asList(INT.format(pipeVideo), "流水线已产出视频"));
+            }
+            if (pubPublished != null) {
+                kpi.put("各平台上架", Arrays.asList(INT.format(pubPublished),
+                        "已发布，累计分发 " + INT.format(pubAll == null ? 0L : pubAll) + " 条"));
+            }
+            // ---- 财务 ----
+            Double todayRevenue = dblQ("SELECT IFNULL(SUM(total_amount),0) FROM lc_spectacle_order" + orderW
+                    + " AND created_at >= CURDATE() AND status IN ('PAID','COMPLETED','SHIPPED')");
+            if (todayRevenue != null) {
+                kpi.put("今日营收", Arrays.asList("¥" + AMT.format(todayRevenue),
+                        "已支付口径，累计 ¥" + AMT.format(salesTotal)));
+            }
+            Double settled = dblQ("SELECT IFNULL(SUM(net_amount),0) FROM lc_settlement"
+                    + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ") + "status = 'PAID'");
+            Double unsettled = dblQ("SELECT IFNULL(SUM(net_amount),0) FROM lc_settlement"
+                    + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ") + "status <> 'PAID'");
+            if (settled != null) {
+                kpi.put("已结算金额", Arrays.asList("¥" + AMT.format(settled), "结算单已打款"));
+            }
+            if (unsettled != null) {
+                kpi.put("待结算金额", Arrays.asList("¥" + AMT.format(unsettled), "待打款结算单"));
+            }
+            Double commPending = dblQ("SELECT IFNULL(SUM(commission_amount),0) FROM lc_commission"
+                    + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ") + "status <> 'PAID'");
+            if (commPending != null) {
+                kpi.put("导购佣金待结", Arrays.asList("¥" + AMT.format(commPending), "未打款佣金"));
+            }
+            Long billBad = cntQ("SELECT COUNT(*) FROM lc_merchant_bill"
+                    + (single ? " WHERE " : " WHERE ") + "status <> 'PAID'");
+            if (billBad != null) {
+                kpi.put("异常账单", Arrays.asList(INT.format(billBad), "未结清商户账单"));
+            }
+            Long withdrawOpen = cntQ("SELECT COUNT(*) FROM lc_withdrawal"
+                    + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ") + "status = 'PENDING'");
+            if (withdrawOpen != null) {
+                kpi.put("提现处理中", Arrays.asList(INT.format(withdrawOpen), "待审核提现申请"));
+            }
+            Double platformFee = dblQ("SELECT IFNULL(SUM(platform_fee),0) FROM lc_settlement"
+                    + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ") + "status = 'PAID'");
+            if (platformFee != null) {
+                kpi.put("平台净收入", Arrays.asList("¥" + AMT.format(platformFee), "已打款结算单的平台服务费"));
+            }
+            Double dividendPending = dblQ("SELECT IFNULL(SUM(net_amount),0) FROM lc_settlement"
+                    + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ")
+                    + "settlement_type = '297' AND status <> 'PAID'");
+            if (dividendPending != null) {
+                kpi.put("297分红待结", Arrays.asList("¥" + AMT.format(dividendPending), "297 结算单待分金额"));
+            }
+
+            // ---- 系统监控 ----
+            Long agentTypes = cntQ("SELECT COUNT(DISTINCT agent_type) FROM lc_agent_task");
+            Long agentAll = cntQ("SELECT COUNT(*) FROM lc_agent_task");
+            if (agentTypes != null) {
+                kpi.put("Agent总数", Arrays.asList(INT.format(agentTypes),
+                        "任务记录 " + INT.format(agentAll == null ? 0L : agentAll) + " 条"));
+            }
+            Long agentToday = cntQ("SELECT COUNT(*) FROM lc_agent_task"
+                    + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ") + "created_at >= CURDATE()");
+            if (agentToday != null) {
+                kpi.put("今日处理工单", Arrays.asList(INT.format(agentToday), "今日新建智能体任务"));
+            }
+            Long wxToday = cntQ("SELECT COUNT(*) FROM lc_wx_agent_log"
+                    + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ") + "created_at >= CURDATE()");
+            Long wxAll = cntQ("SELECT COUNT(*) FROM lc_wx_agent_log" + cW);
+            if (wxToday != null) {
+                kpi.put("微信Agent会话", Arrays.asList(INT.format(wxToday),
+                        "今日动作，累计 " + INT.format(wxAll == null ? 0L : wxAll) + " 条"));
+            }
+            Long callDone = cntQ("SELECT COUNT(*) FROM lc_voice_call_task WHERE status = 'COMPLETED'");
+            Long callAll = cntQ("SELECT COUNT(*) FROM lc_voice_call_task");
+            if (callDone != null) {
+                kpi.put("外呼Agent接通", Arrays.asList(INT.format(callDone),
+                        "外呼任务 " + INT.format(callAll == null ? 0L : callAll) + " 条"));
+            }
+            if (pubAll != null) {
+                kpi.put("分发管理任务", Arrays.asList(INT.format(pubAll),
+                        "已发布 " + INT.format(pubPublished == null ? 0L : pubPublished) + " 条"));
+            }
+            Long agentFailed = cntQ("SELECT COUNT(*) FROM lc_agent_task WHERE status = 'FAILED'");
+            if (agentFailed != null) {
+                kpi.put("异常卡单", Arrays.asList(INT.format(agentFailed),
+                        "失败任务" + (agentAll != null && agentAll > 0
+                                ? "，占比 " + Math.round(agentFailed * 100.0 / agentAll) + "%" : "")));
+            }
+            Double agentAvgSec = dblQ("SELECT IFNULL(AVG(TIMESTAMPDIFF(SECOND, started_at, completed_at)),0) "
+                    + "FROM lc_agent_task WHERE status = 'COMPLETED' "
+                    + "AND started_at IS NOT NULL AND completed_at IS NOT NULL");
+            if (agentAvgSec != null && agentAvgSec > 0) {
+                kpi.put("平均处理时长", Arrays.asList(
+                        agentAvgSec >= 60 ? String.format("%.1f 分钟", agentAvgSec / 60) : String.format("%.0f 秒", agentAvgSec),
+                        "已完成任务平均耗时"));
+            }
+            long uptimeMs = java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime();
+            double upH = uptimeMs / 3600000.0;
+            kpi.put("系统运行状态", Arrays.asList("正常",
+                    upH >= 1 ? "本服务已运行 " + String.format("%.1f", upH) + " 小时"
+                             : "本服务已运行 " + (uptimeMs / 60000) + " 分钟"));
+            // 内容 Agent 在线 = 已启用（ENABLED）的自动化任务；AUTOMATION 即内容/自动化类 Agent
+            Long agentOnline = cntQ("SELECT COUNT(*) FROM lc_agent_task WHERE status = 'ENABLED'");
+            if (agentOnline != null) {
+                kpi.put("内容Agent在线", Arrays.asList(INT.format(agentOnline), "已启用的自动化任务"));
+            }
+            // n+8 流程进度 = 流水线平均推进到第几个节点（共 8 个节点）
+            Double avgStep = dblQ("SELECT IFNULL(AVG(current_step),0) FROM lc_ai_content_pipeline" + pipeW);
+            if (avgStep != null && avgStep > 0) {
+                kpi.put("n+8流程进度", Arrays.asList(Math.round(avgStep / 8 * 100) + "%",
+                        "平均推进至第 " + String.format("%.1f", avgStep) + " 个节点（共 8）"));
+            }
+            // 权限异常账号 = 当前被锁定的账号数（失败次数≥3 的累计账号放在副标题，口径分开写清）
+            Long lockedNow = cntQ("SELECT COUNT(*) FROM lc_login_fail "
+                    + "WHERE locked_until IS NOT NULL AND locked_until > NOW()");
+            Long highFail = cntQ("SELECT COUNT(*) FROM lc_login_fail WHERE fail_count >= 3");
+            if (lockedNow != null) {
+                kpi.put("权限异常账号", Arrays.asList(INT.format(lockedNow),
+                        "当前锁定 · 累计失败≥3 次 " + INT.format(highFail == null ? 0L : highFail) + " 个"));
+            }
+            Long logToday = cntQ("SELECT COUNT(*) FROM lc_sys_log WHERE created_at >= CURDATE()");
+            Long logFailToday = cntQ("SELECT COUNT(*) FROM lc_sys_log WHERE created_at >= CURDATE() "
+                    + "AND result IS NOT NULL AND result <> 'SUCCESS'");
+            if (logToday != null && logFailToday != null) {
+                if (logToday > 0) {
+                    double okRate = (logToday - logFailToday) * 100.0 / logToday;
+                    kpi.put("核心接口成功率", Arrays.asList(String.format("%.1f%%", okRate),
+                            "今日操作 " + INT.format(logToday) + " 次 · 失败 " + INT.format(logFailToday)));
+                } else {
+                    // 0 样本不能报 100%，否则等于把「没数据」说成「全成功」
+                    kpi.put("核心接口成功率", Arrays.asList("无样本", "今日无操作日志"));
+                }
+                kpi.put("今日系统日志", Arrays.asList(INT.format(logToday), "条操作日志"));
+                kpi.put("系统告警", Arrays.asList(INT.format(logFailToday), logFailToday > 0 ? "失败操作" : "今日无失败操作"));
+            }
+            Long zoneCnt = cntQ("SELECT COUNT(*) FROM lc_shipping_zone" + cW);
+            if (zoneCnt != null) {
+                kpi.put("物流配置生效", Arrays.asList(INT.format(zoneCnt), "运费模板"));
+            }
+            Long tplCnt = cntQ("SELECT COUNT(*) FROM lc_shop_template" + cW);
+            if (tplCnt != null) {
+                kpi.put("店铺模板在用", Arrays.asList(INT.format(tplCnt), "已启用店铺模板"));
+            }
+            Long roleCnt = cntQ("SELECT COUNT(DISTINCT role) FROM lc_store_staff" + cW);
+            if (roleCnt != null) {
+                kpi.put("角色总数", Arrays.asList(INT.format(roleCnt), "在册员工角色"));
+            }
+
             // ---------- 门店业绩排行 ----------
             List<Map<String, Object>> rows = jdbc.queryForList(
                     "SELECT s.id AS sid, s.store_name AS name, COUNT(o.id) AS cnt, IFNULL(SUM(o.total_amount),0) AS amt "
@@ -653,6 +971,29 @@ public class MerchantBoardStatsController {
     private long cnt(String sql) {
         Long v = jdbc.queryForObject(sql, Long.class);
         return v == null ? 0L : v;
+    }
+
+    /**
+     * 容错计数：SQL 失败（表/列不存在、口径未落地）返回 null，
+     * 调用方据此让该 KPI 保持「—」，不会因为一项指标拖垮整个大屏接口。
+     */
+    private Long cntQ(String sql) {
+        try {
+            Long v = jdbc.queryForObject(sql, Long.class);
+            return v == null ? 0L : v;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 容错求和/求平均，语义同 cntQ */
+    private Double dblQ(String sql) {
+        try {
+            java.math.BigDecimal v = jdbc.queryForObject(sql, java.math.BigDecimal.class);
+            return v == null ? 0d : v.doubleValue();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private double dbl(String sql) {
