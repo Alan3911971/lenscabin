@@ -274,6 +274,10 @@
 .wf-gate { font-size:11px; line-height:1.65; color:var(--t-yellow); }
 .wf-gate::before { content:'! '; }
 .wf-note { font-size:10px; color:var(--t-green-dim); margin-top:8px; line-height:1.6; }
+.wf-actions { margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; }
+.wf-actions a { display:inline-block; font-size:10px; padding:5px 10px; border:1px solid var(--t-green-line);
+    color:var(--t-cyan); text-decoration:none; letter-spacing:.3px; }
+.wf-actions a:hover, .wf-actions a:focus-visible { border-color:var(--t-cyan); background:rgba(34,211,238,.08); }
 @media (max-width:1180px) { .wf-grid { grid-template-columns:1fr; } }
 
 /* ═══ 流水线 ═══ */
@@ -543,6 +547,7 @@
                         </div>
                     </div>
                     <div class="wf-note" id="wfNote"></div>
+                    <div class="wf-actions" id="wfActions"></div>
                 </div>
             </section>
 
@@ -1210,6 +1215,25 @@
         });
 
         $('wfNote').textContent = w.note || '';
+
+        /* 直达入口：通道岗的「绑定/上线」、开单类岗的「待审草稿」——
+           原来只能看状态，发现号掉了还得自己找菜单，这里直接给路。 */
+        var ACTIONS = {
+            WECHAT: [{ href: '/merchant/wx-binding', text: '扫码绑定 / 管理微信号 →' }],
+            QQ: [{ href: '/merchant/platform-accounts', text: '绑定 / 管理平台账号 →' }],
+            ORDER: [{ href: '/merchant/ai/drafts', text: '去审核开单草稿 →' }],
+            GOODS: [{ href: '/merchant/ai/drafts', text: '去审核建档草稿 →' }],
+            SERVICE: [{ href: '/merchant/ai/drafts', text: '去审核处理方案 →' }],
+            CONTENT: [{ href: '/merchant/ai/pipeline', text: '进内容流水线 →' }],
+            GEO: [{ href: '/merchant/ai/geo', text: '进 GEO 巡检 →' }]
+        };
+        var ab = $('wfActions'); ab.innerHTML = '';
+        (ACTIONS[code] || []).forEach(function (a) {
+            var link = document.createElement('a');
+            link.href = a.href;
+            link.textContent = a.text;
+            ab.appendChild(link);
+        });
         $('wfPanel').style.display = 'block';
         renderCap(code);
     }
