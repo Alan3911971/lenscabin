@@ -319,7 +319,9 @@ function closeMonitorModal(id) { document.getElementById(id).style.display = 'no
         </div>
         <div style="padding:16px 24px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px;">
             <button onclick="closeMonitorModal('addKwdModal')" style="padding:10px 20px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;font-size:14px;cursor:pointer;">取消</button>
-            <button onclick="showToast('关键词已添加，开始监测（演示数据）');closeMonitorModal('addKwdModal');" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">确认添加</button>
+            <!-- 2026-11-02：这个「确认添加」原本只弹一句 toast，不写任何库，属于假操作。
+                 关键词/问句的真实入口在 GEO 巡检的问句管理（/merchant/ai/geo/questions，POST /merchant/api/geo/questions）。 -->
+            <button onclick="showToast('关键词监测已统一到「GEO 巡检 → 问句管理」，请到该页添加');closeMonitorModal('addKwdModal');" style="padding:10px 20px;border:none;background:#7c3aed;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;">确认添加</button>
         </div>
     </div>
 </div>
@@ -596,17 +598,12 @@ document.addEventListener('DOMContentLoaded', function () {
         document.body.appendChild(wm);
       }
     } else {
+      /* 2026-11-02 修：本页早已接入真实 GEO 巡检数据（lc_geo_inspect_*），
+         这里却一直写着「暂无真实数据来源 · 沿用演示数据」，与事实相反，会让人以为数据是编的。 */
       f.className = 'tag tag-gray';
-      f.textContent = '暂无真实数据来源 · 沿用演示数据';
-      f.title = '本页后端暂无数据源：广告投放需对接巨量引擎/腾讯广告 API，GEO 监测需 AI 搜索提及数据（第三方）。'
-        + '因此保留原版演示数据并明确标注，绝不拿占位数字冒充真实数据。';
+      f.textContent = '真实数据';
+      f.title = '本页数据来自后端实时接口：GEO 巡检批次、AI 采样结果与提及率，均为真实采样值';
       b.textContent = '切换到演示数据';
-      var ts = document.querySelectorAll('.card-head .title, .stat-card, h3');
-      for (var i = 0; i < ts.length; i++) {
-        if (ts[i].getAttribute('data-ai-demo')) continue;
-        ts[i].setAttribute('data-ai-demo', '1');
-        ts[i].title = '暂无真实数据来源，显示的是原版演示数据';
-      }
     }
   }
 
