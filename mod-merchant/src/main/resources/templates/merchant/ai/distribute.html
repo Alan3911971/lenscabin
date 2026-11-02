@@ -344,7 +344,15 @@ function dsEsc(s) {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 function dsShort(s, n) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.substring(0, n) + '…' : s; }
-function dsFmt(v) { if (!v) return ''; return String(v).replace('T', ' ').substring(0, 16); }
+function dsFmt(v) {
+    if (!v) return '';
+    /* 2026-11-02 修：同 platform-accounts.html，LocalDateTime 数组不能直接 String() */
+    if (Object.prototype.toString.call(v) === '[object Array]') {
+        var p = function (n) { return (n < 10 ? '0' : '') + n; };
+        return v[0] + '-' + p(v[1]) + '-' + p(v[2]) + ' ' + p(v[3] || 0) + ':' + p(v[4] || 0);
+    }
+    return String(v).replace('T', ' ').substring(0, 16);
+}
 function dsStatusMeta(st) {
     if (st === 'PUBLISHED') return { label: '已发布', cls: 'tag-green' };
     if (st === 'FAILED') return { label: '发布失败', cls: 'tag-red' };
