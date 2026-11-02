@@ -456,8 +456,8 @@
                 </div>
                 <div class="bus-bar" id="busBar" aria-hidden="true"></div>
                 <div class="roster-grid" id="rosterGrid" role="list"></div>
-                <div class="roster-legend">// 绿=有真实产出 ｜ 红=告警 ｜ 灰=未上线/查不到 ｜ 青框=此刻在忙。<b style="color:var(--t-cyan);">点任一节点 → 右侧展开它怎么干活</b>（工具 / 步骤 / 产出表 / 卡点）。<br>
-                    // <b style="color:var(--t-cyan);">WX/QQ</b>=通道型岗位：远程桌面+扫码登录+模拟人操作，不被总管家派单。名册接口暂未覆盖它们，故显示 NO API。</div>
+                <div class="roster-legend">// 绿=有真实产出 ｜ 红=告警 ｜ 灰=未上线/查不到 ｜ 青框=此刻在忙（lc_agent_task 挂着 PROCESSING，或通道岗有执行中的发送单）。<b style="color:var(--t-cyan);">点任一节点 → 右侧展开它怎么干活</b>（工具 / 步骤 / 产出表 / 卡点）。<br>
+                    // <b style="color:var(--t-cyan);">WX/QQ</b>=通道型岗位：远程桌面+扫码登录+模拟人操作，不被总管家派单，真源 lc_wx_agent_account（platform 列区分）+ lc_wx_send_task。</div>
             </section>
 
             <section class="panel">
@@ -825,14 +825,15 @@
             steps:['扫码登录 → 账号置 ONLINE','圈好友池 / 群 → 组发送单','店长确认后才发','7 天频控：同批不重发'],
             output:'lc_wx_agent_account + lc_wx_send_task',
             gates:['好友池 phone 全空 → 只能按备注名泛触达，写不了个人化内容','没有 ONLINE 号 → 一条也发不出去','同批 7 天内不重发'],
-            note:'⚠ /roster 接口目前只覆盖 11 个 Agent，WECHAT 不在其中 —— 页面这块状态需另接 lc_wx_* 查询，先按「未覆盖」显示。' },
+            note:'' },
 
-        QQ:{ kind:'CHANNEL · 未接入', dispatch:'不被总管家派单', budget:'—',
-            role:'通道岗，与微信营销同一套远程桌面机制。当前没有绑定账号，所以「未上线」是事实，不是状态未知。',
-            tools:[],
-            steps:['待接入：扫码绑定一个 QQ 号','绑定后才有号可查、可发'],
-            output:'—（暂无账号，无产出表）',
-            gates:['没有绑定账号 = 没有任何产出可查，名册只能显示未上线','名册接口不覆盖，卡片数据需另接'],
+        QQ:{ kind:'CHANNEL · 远程桌面模拟人', dispatch:'不被总管家派单', budget:'不走 agentcore',
+            role:'与微信营销同一套远程桌面机制（lc_wx_agent_account.platform=qq）。扫码上线 → 圈群/好友 → 组发送单 → 店长确认后模拟人发送。',
+            tools:[{n:'lc_wx_agent_account', t:'pipe', d:'号状态 ONLINE / WAIT_SCAN'},
+                   {n:'lc_wx_send_task', t:'gate', d:'群发单，需店长确认'}],
+            steps:['扫码上线 QQ 号','圈群/好友 → 组发送单','店长确认后才发'],
+            output:'lc_wx_agent_account + lc_wx_send_task',
+            gates:['没有在线号 = 一条也发不出去，名册如实红灯/灰灯'],
             note:'' }
     };
     function firstTool(code) {
@@ -847,11 +848,15 @@
             .then(function (d) {
                 if (!d.success || !d.agents) { badgeErr('名册加载失败'); return; }
                 ROSTER = d.agents.map(norm);
-                // 通道岗不在 roster 接口里 —— 如实补两张卡，标 NO API，不假装有健康度
-                ROSTER.push({ code:'WECHAT', label:'微信营销', tone:'gray', st:'NO API', ch:'WX',
-                    detail:'名册接口未覆盖；号状态见 lc_wx_agent_account', lastRunAt:'—', metrics:[] });
-                ROSTER.push({ code:'QQ', label:'QQ 营销', tone:'gray', st:'NO API', ch:'QQ',
-                    detail:'未绑定账号；名册接口未覆盖', lastRunAt:'—', metrics:[] });
+                // 兜底：后端尚未返回通道岗时（旧包），如实补两张卡标 NO API，不假装有健康度
+                if (!ROSTER.some(function (x) { return x.code === 'WECHAT'; })) {
+                    ROSTER.push({ code:'WECHAT', label:'微信营销', tone:'gray', st:'NO API', ch:'WX',
+                        detail:'名册接口未覆盖；号状态见 lc_wx_agent_account', lastRunAt:'—', metrics:[] });
+                }
+                if (!ROSTER.some(function (x) { return x.code === 'QQ'; })) {
+                    ROSTER.push({ code:'QQ', label:'QQ 营销', tone:'gray', st:'NO API', ch:'QQ',
+                        detail:'未绑定账号；名册接口未覆盖', lastRunAt:'—', metrics:[] });
+                }
                 renderRoster(); renderGraph();
                 $('bRealized').textContent = (d.realizedCount != null ? d.realizedCount : '—') + '/' + d.agents.length;
                 $('bFailed').textContent = d.failedCount != null ? d.failedCount : '—';
@@ -882,7 +887,8 @@
     function norm(a) {
         return { code:a.code, label:a.label, tone:a.tone || 'gray', realized:!!a.realized,
                  detail:a.statusText || '', note:a.note || '', lastRunAt:a.lastRunAt || '—',
-                 metrics:a.metrics || [], failures:a.failures || [], stuck:a.stuck || [], source:a.source || '' };
+                 metrics:a.metrics || [], failures:a.failures || [], stuck:a.stuck || [], source:a.source || '',
+                 busy:!!a.busy, busyCount:a.busyCount || 0, ch:(a.code === 'WECHAT' ? 'WX' : a.code === 'QQ' ? 'QQ' : '') };
     }
     function badgeErr(msg) {
         var b = $('empBadge'); b.className = 'corner-badge corner-badge--err'; b.textContent = msg;
@@ -917,7 +923,7 @@
         ROSTER.forEach(function (r) {
             var cls = r.tone === 'green' ? 'rn-ok' : r.tone === 'red' ? 'rn-warn' : 'rn-unknown';
             var node = document.createElement('div');
-            node.className = 'roster-node ' + cls;
+            node.className = 'roster-node ' + cls + (r.busy ? ' rn-busy' : '');
             node.setAttribute('role', 'listitem');
             node.tabIndex = 0;
             node.dataset.code = r.code;
@@ -926,6 +932,7 @@
             (r.metrics || []).forEach(function (m) { tip.push(m.label + ' ' + m.value); });
             (r.failures || []).forEach(function (f) { tip.push('失败 #' + f.id + ' ' + f.at + ' ' + f.error); });
             (r.stuck || []).forEach(function (s) { tip.push('卡住 ' + s.title + ' ' + s.stuckText); });
+            if (r.busy) tip.push('此刻有 ' + r.busyCount + ' 个任务正在执行');
             tip.push('最近 ' + r.lastRunAt);
             tip.push('点击看它怎么干活');
             node.title = tip.filter(Boolean).join('\n');
@@ -995,10 +1002,10 @@
         svg.innerHTML = edges + nodes;
         $('hEdges').textContent = Object.keys(GPOS).length - 1;
         $('graphTag').textContent = 'CHIEF → 8 岗（CONTENT/GEO/通道岗不派单）';
-        // 首次渲染后把名册真实状态刷到节点上
+        // 首次渲染后把名册真实状态刷到节点上（busy=后端 PROCESSING，优先于红/绿）
         ROSTER.forEach(function (r) {
             if (!GPOS[r.code] || r.code === 'CHIEF') return;
-            graphState(r.code, r.tone === 'red' ? 'fail' : 'ok');
+            graphState(r.code, r.busy ? 'busy' : r.tone === 'red' ? 'fail' : 'ok');
         });
     }
     function graphState(code, st) {

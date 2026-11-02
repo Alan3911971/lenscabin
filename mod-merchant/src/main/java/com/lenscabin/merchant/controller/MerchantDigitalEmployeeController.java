@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -148,6 +149,34 @@ public class MerchantDigitalEmployeeController {
         agents.add(draftAgent("SERVICE", "业务客服 Agent", "ai_refund_compensate_draft", sid));
         agents.add(taskAgent("DATA", "数据运营 Agent", sid));
         agents.add(taskAgent("TECH", "技术运维 Agent", sid));
+        // 2026-11-02：通道岗进名册。微信/QQ 营销不走 agentcore，真源是
+        // lc_wx_agent_account（platform 区分 wechat/qq）+ lc_wx_send_task。
+        // 此前前端只能补两张写死的 NO API 卡 —— 现在给真数。
+        agents.add(channelAgent("WECHAT", "微信营销", "wechat", sid));
+        agents.add(channelAgent("QQ", "QQ 营销", "qq", sid));
+
+        // 真实忙碌态：lc_agent_task 里还挂着 PROCESSING 的岗 = 此刻真有活没跑完。
+        // 定时任务行的 store_id 可能为空（历史口径本就不按门店过滤），一并算进来。
+        Map<String, Integer> busyMap = new HashMap<>();
+        try {
+            for (Map<String, Object> row : jdbc.queryForList(
+                    "SELECT agent_type, COUNT(*) c FROM lc_agent_task"
+                            + " WHERE status = 'PROCESSING' AND (store_id = ? OR store_id IS NULL)"
+                            + " GROUP BY agent_type", sid)) {
+                busyMap.put(str(row.get("agent_type")), ((Number) row.get("c")).intValue());
+            }
+        } catch (Exception e) {
+            log.warn("[数字员工名册] 忙碌态统计失败: {}", e.getMessage());
+        }
+        int busyTotal = 0;
+        for (Map<String, Object> a : agents) {
+            int bn = busyMap.getOrDefault(str(a.get("code")), 0);
+            if (bn > 0) {
+                a.put("busy", true);
+                a.put("busyCount", bn);
+                busyTotal += bn;
+            }
+        }
 
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true);
@@ -164,6 +193,7 @@ public class MerchantDigitalEmployeeController {
         r.put("pendingCount", agents.size() - realized);
         r.put("failedCount", failed);
         r.put("stuckCount", stuck);
+        r.put("busyCount", busyTotal);
         return r;
     }
 
@@ -472,6 +502,65 @@ public class MerchantDigitalEmployeeController {
         m.put("realized", realized);
         m.put("source", source == null ? "" : source);
         return m;
+    }
+
+    /**
+     * 通道岗（微信营销 / QQ 营销）：不走 agentcore，远程桌面模拟人操作。
+     * 真源：lc_wx_agent_account（platform 列区分 wechat / qq）+ lc_wx_send_task。
+     * realized 判据与全局一致 —— 查得到自己的产出（绑过账号或有发送单）即 true。
+     * 「有号但全不在线」是红灯不是灰灯：号掉线时一条也发不出去，这是业务事实。
+     */
+    private Map<String, Object> channelAgent(String code, String label, String platform, Long sid) {
+        Map<String, Object> a = agent(code, label, false, "lc_wx_agent_account");
+        try {
+            Map<String, Object> acct = jdbc.queryForMap(
+                    "SELECT COUNT(*) total, IFNULL(SUM(status = 'ONLINE'), 0) online,"
+                            + " MAX(DATE_FORMAT(last_active_at, '%Y-%m-%d %H:%i')) lastActive"
+                            + " FROM lc_wx_agent_account WHERE store_id = ? AND platform = ?", sid, platform);
+            int total = ((Number) acct.get("total")).intValue();
+            int online = ((Number) acct.get("online")).intValue();
+
+            Map<String, Object> task = jdbc.queryForMap(
+                    "SELECT COUNT(*) total, IFNULL(SUM(t.status = 'DONE'), 0) done,"
+                            + " IFNULL(SUM(t.status = 'PROCESSING'), 0) run,"
+                            + " MAX(DATE_FORMAT(t.updated_at, '%Y-%m-%d %H:%i')) lastAt"
+                            + " FROM lc_wx_send_task t JOIN lc_wx_agent_account acc ON acc.id = t.account_id"
+                            + " WHERE t.store_id = ? AND acc.platform = ?", sid, platform);
+            int tTotal = ((Number) task.get("total")).intValue();
+            int tDone = ((Number) task.get("done")).intValue();
+            int tRun = ((Number) task.get("run")).intValue();
+
+            List<Map<String, Object>> metrics = new ArrayList<>();
+            metrics.add(mv("绑定账号", total));
+            metrics.add(mv("在线账号", online));
+            metrics.add(mv("群发单", tTotal));
+            metrics.add(mv("已发送", tDone));
+            a.put("metrics", metrics);
+
+            // lastRunAt 优先看发送单，没有发送单再看账号活跃
+            String lastAt = str(task.get("lastAt"));
+            a.put("lastRunAt", lastAt.isEmpty() ? str(acct.get("lastActive")) : lastAt);
+
+            if (total == 0) {
+                a.put("tone", "gray");
+                a.put("statusText", "○ 未绑定账号");
+            } else if (online == 0) {
+                // 号全掉线/待扫码 —— 发送通道是断的，必须红灯亮出来
+                a.put("tone", "red");
+                a.put("statusText", "● " + total + " 个号全不在线（待扫码/掉线），一条也发不出去");
+            } else {
+                a.put("realized", true);
+                a.put("tone", "green");
+                a.put("statusText", "● 运作中（在线 " + online + "/" + total + "，累计已发 " + tDone + " 单）");
+            }
+            if (tRun > 0) {
+                a.put("busy", true);
+                a.put("busyCount", tRun);
+            }
+        } catch (Exception e) {
+            return broken(a, e);
+        }
+        return a;
     }
 
     /** 查询本身出错时：宁可显示「查不到」也不要退回写死的「运作中」 */
