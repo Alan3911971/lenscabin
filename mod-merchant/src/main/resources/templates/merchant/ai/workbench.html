@@ -234,6 +234,18 @@
 .roster-node.rn-sel .rn-name { color:var(--t-text); }
 .roster-node.rn-sel::after { content:'▸'; margin-left:2px; color:var(--t-cyan); font-size:10px; }
 .roster-legend { font-size:9px; color:var(--t-green-dim); padding:0 10px 8px; line-height:1.65; }
+/* ═══ SCHEDULE 排班 ═══ */
+.sched-list { margin-top:6px; border-top:1px dashed var(--t-green-line); }
+.sched-row { display:grid; grid-template-columns:1fr auto; gap:2px 8px; padding:5px 0; border-bottom:1px solid rgba(63,107,79,.25); font-size:11px; }
+.sched-row .sn { color:var(--t-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sched-row .sf { color:var(--t-green-dim); font-size:10px; }
+.sched-row .ss { font-size:9px; letter-spacing:.5px; }
+.sched-row .ss.on { color:var(--t-green); }
+.sched-row .ss.off { color:var(--t-dim); }
+.sched-row .sl { color:var(--t-dim); font-size:9px; grid-column:1 / -1; }
+.sched-foot { margin-top:7px; font-size:9px; color:var(--t-green-dim); line-height:1.6; }
+.sched-link { color:var(--t-cyan); text-decoration:none; }
+.sched-link:hover, .sched-link:focus-visible { text-decoration:underline; }
 
 /* ═══ 岗位工作流面板 ═══ */
 .wf-body { padding:10px; }
@@ -399,7 +411,8 @@
         <span class="hstat">NODES <b id="hNodes">—</b></span>
         <span class="hstat">EDGES <b id="hEdges">—</b></span>
         <span class="hstat">BUSY <b id="hBusy" class="live">0</b></span>
-        <span class="sim-clock">CLOCK <b id="hSim">00:00:00</b></span>
+        <span class="sim-clock">CLOCK <b id="hSim">--:--:--</b></span>
+        <span class="hstat">NEXT <b id="hNext">—</b></span>
         <span class="hstat">SCAN <b id="hScan">0</b></span>
         <span style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <button type="button" id="autoToggle" class="tbtn" aria-pressed="false"
@@ -439,7 +452,7 @@
         </div>
         <div id="empDesc" class="emp-desc"></div>
         <div class="form-hint">// 页面打开即每 <b>5s</b> 扫一次真名册（只读，不花钱）：谁在岗、谁有告警、谁的草稿压着没人审。<br>
-            // 想看完整执行过程就派一单 —— 真实调用模型，实测每次 ¥0.21~0.31、20~48s。日常自动跑请到「自动化」页配定时任务。</div>
+            // 想看完整执行过程就派一单 —— 真实调用模型，实测每次 ¥0.21~0.31、20~48s。无人值守请去 <a href="/merchant/ai/automation" class="sched-link">自动化</a> 配排班（后端调度器每分钟扫一次 lc_agent_task，日上限可配）。</div>
     </section>
 
     <!-- 主区 -->
@@ -481,6 +494,17 @@
                     <div class="constraint-line">总管家最多拆 3 个子任务，不二层拆</div>
                     <div class="constraint-line">危险动作（发券/群发/建单）只登记待确认</div>
                     <div class="constraint-line">失败如实报错不扣费，不假装成功</div>
+                </div>
+            </section>
+
+            <section class="panel" aria-label="排班与定时">
+                <div class="panel-h"><span>SCHEDULE · 排班 <span class="pid" id="schedId">R:7216</span></span>
+                    <span class="panel-tag c-dim" id="schedTag">—</span></div>
+                <div class="panel-b">
+                    <div class="kv"><span class="k">NEXT RUN</span><span class="v" id="schedNext">—</span></div>
+                    <div id="scheduleList" class="sched-list"></div>
+                    <div class="sched-foot">// 真源 /merchant/api/ai/automation（lc_agent_task status=SCHEDULED）。
+                        <a href="/merchant/ai/automation" class="sched-link">去配排班 →</a></div>
                 </div>
             </section>
         </div>
@@ -620,7 +644,7 @@
     var AUTO_MAX = 10;           // AUTO 连跑上限，防止挂着页面一直烧钱
 
     var PROFILES = [], ROSTER = [], LAST_RUN = {};
-    var pollTimer = null, pollCount = 0, scanTimer = null, clockTimer = null, autoTimer = null;
+    var pollTimer = null, pollCount = 0, scanTimer = null, clockTimer = null, autoTimer = null, schTimer = null;
     var scanNo = 0, delegCount = 0, errCount = 0, autoRound = 0, autoOn = false;
     var curTaskId = null, curStart = 0, curChildren = [], wfCur = null, busySeq = 0;
 
@@ -916,6 +940,80 @@
         var bad = ROSTER.filter(function (x) { return x.tone === 'red'; }).length;
         setTicker('scan #' + scanNo + ' <span class="t-sep">|</span> ' + ok + ' ok / ' + bad + ' alert'
             + ' <span class="t-sep">|</span> ' + (curTaskId ? 'tracking #' + curTaskId : 'idle'));
+    }
+
+    /* ═══════ 排班：真接口 /merchant/api/ai/automation ═══════
+       真源是 lc_agent_task 里 status=SCHEDULED 的定义行（freq/time 存在 input_content kv），
+       执行由后端 AgentTaskScheduler 每分钟扫一次触发。这里只读、只展示，不下发。 */
+    var NEXT_AT = null;
+    function parseFreq(freqStr) {
+        var s = freqStr || '';
+        var m = /(\d{1,2}):(\d{2})/.exec(s);
+        var hh = m ? parseInt(m[1], 10) : 9, mm = m ? parseInt(m[2], 10) : 0;
+        if (/每周/.test(s)) {
+            var map = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 0, '天': 0 };
+            var c = /每周([一二三四五六日天])/.exec(s);
+            return { kind: 'weekly', hh: hh, mm: mm, wd: c ? map[c[1]] : 1 };
+        }
+        if (/工作日/.test(s)) return { kind: 'workday', hh: hh, mm: mm };
+        return { kind: 'daily', hh: hh, mm: mm };
+    }
+    function nextDue(freqStr) {
+        var f = parseFreq(freqStr), now = new Date();
+        var t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), f.hh, f.mm, 0, 0);
+        if (f.kind === 'weekly') {
+            t.setDate(t.getDate() + ((f.wd - t.getDay() + 7) % 7));
+            if (t <= now) t.setDate(t.getDate() + 7);
+        } else if (f.kind === 'workday') {
+            if (t <= now) t.setDate(t.getDate() + 1);
+            while (t.getDay() === 0 || t.getDay() === 6) t.setDate(t.getDate() + 1);
+        } else if (t <= now) {
+            t.setDate(t.getDate() + 1);
+        }
+        return t;
+    }
+    function fmtDue(d) {
+        var now = new Date(), pad = function (n) { return ('0' + n).slice(-2); };
+        var hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+        var sameDay = d.toDateString() === now.toDateString();
+        var tom = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+        var pre = sameDay ? '' : (d.toDateString() === tom.toDateString() ? '明天 ' : (d.getMonth() + 1) + '/' + d.getDate() + ' ');
+        var mins = Math.round((d - now) / 60000);
+        var left = mins >= 1440 ? Math.round(mins / 1440) + '天' : mins >= 60 ? Math.floor(mins / 60) + 'h' + (mins % 60) + 'm' : mins + 'm';
+        return pre + hm + ' · ' + left;
+    }
+    function loadSchedule() {
+        return fetch('/merchant/api/ai/automation', { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d.success || !d.tasks) { $('schedTag').textContent = 'N/A'; return; }
+                var box = $('scheduleList'); box.innerHTML = '';
+                var on = 0, best = null;
+                d.tasks.forEach(function (t) {
+                    var running = t.status === 'RUNNING';
+                    if (running) on++;
+                    var row = document.createElement('div');
+                    row.className = 'sched-row';
+                    row.innerHTML = '<span class="sn" title="' + esc(t.name || '') + '">' + esc(t.name || '(未命名)') + '</span>'
+                        + '<span class="ss ' + (running ? 'on' : 'off') + '">' + (running ? 'ON' : 'PAUSED') + '</span>'
+                        + '<span class="sf">' + esc(t.freq || '—') + '</span>'
+                        + '<span class="sl">上次 ' + esc(t.lastRun || '—') + '</span>';
+                    box.appendChild(row);
+                    if (running) {
+                        var due = nextDue(t.freq || '');
+                        if (!best || due < best) best = due;
+                    }
+                });
+                NEXT_AT = best;
+                $('schedTag').textContent = d.tasks.length ? (on + ' ON / ' + d.tasks.length + ' 总') : '未配排班';
+                $('schedTag').className = 'panel-tag ' + (on > 0 ? 'c-green' : 'c-dim');
+                $('schedNext').textContent = best ? fmtDue(best) : '—（没有启用的排班）';
+                if (d.sched) {
+                    $('schedId').textContent = 'R:' + (d.sched.enabled ? 'ON' : 'OFF') + ' '
+                        + (d.sched.todayUsed != null ? d.sched.todayUsed : 0) + '/' + (d.sched.dailyLimit != null ? d.sched.dailyLimit : '—');
+                }
+            })
+            .catch(function () { $('schedTag').textContent = 'N/A'; });
     }
 
     function renderRoster() {
@@ -1430,13 +1528,16 @@
     });
 
     /* ═══════ 启动 ═══════ */
-    var startedAt = Date.now();
+    /* 顶栏时钟走真实时间（此前是「页面开了多久」，容易被当成系统时间） */
     clockTimer = setInterval(function () {
-        $('hSim').textContent = fmtHMS(Date.now() - startedAt);
+        var d = new Date(), p = function (n) { return ('0' + n).slice(-2); };
+        $('hSim').textContent = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+        $('hNext').textContent = NEXT_AT ? (p(NEXT_AT.getHours()) + ':' + p(NEXT_AT.getMinutes())) : '—';
     }, 1000);
-    $('hSim').textContent = '00:00:00';
 
     loadProfiles();
+    loadSchedule();
+    schTimer = setInterval(loadSchedule, 60000);   // 排班每分钟对一次表（只读）
     loadRoster().then(function () {
         scanTimer = setInterval(loadRoster, SCAN_MS);
         logLine('SCAN', '名册巡检启动：每 ' + (SCAN_MS / 1000) + 's 一次（只读 /roster，不产生模型调用）', 'var(--t-green)');
