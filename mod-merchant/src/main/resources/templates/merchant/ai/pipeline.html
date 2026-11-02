@@ -933,6 +933,21 @@ body .modal-mask.show .modal { display: block !important; }
         </div>
     </div>
 
+    <!-- 群发通道岗（微信 / QQ）：名册里的两个渠道岗，真源 lc_wx_agent_account + lc_wx_send_task。
+         号在不在线决定「今天到底能不能群发」，所以摆在最前面、和通道实况并列。 -->
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin-bottom:14px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+            <div style="font-size:14px;font-weight:700;color:var(--text);">群发通道岗<span style="font-size:12px;font-weight:400;color:var(--text-3);margin-left:8px;">微信 / QQ 各自的号还在不在线</span></div>
+            <div style="display:flex;gap:8px;">
+                <a href="/merchant/wx-binding" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:12px;color:var(--text-2);text-decoration:none;">扫码绑定微信 →</a>
+                <a href="/merchant/platform-accounts" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:12px;color:var(--text-2);text-decoration:none;">绑定公众号 / QQ →</a>
+            </div>
+        </div>
+        <div id="mkChannelPosts" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;">
+            <div style="color:var(--text-3);font-size:12px;">加载中…</div>
+        </div>
+    </div>
+
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin-bottom:14px;">
         <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:4px;">告诉它你要什么</div>
         <div style="font-size:12px;color:var(--text-3);margin-bottom:12px;">说人话就行。它会自己圈人、判断该用哪种打法，再出一份能直接执行的方案。</div>
@@ -1917,7 +1932,43 @@ function switchTab(tab) {
 /* ==================== 营销推广 Agent（挂在本页，非独立页） ==================== */
 function loadMarketingPage(){
     loadMarketingChannels('mkChannels');
+    loadChannelPosts();
     loadMarketingHistory();
+}
+
+/* 群发通道岗：直接读数字员工名册里的 WECHAT / QQ 两个渠道岗，
+   数据源是 lc_wx_agent_account + lc_wx_send_task，不另造接口、不写死。 */
+function loadChannelPosts(){
+    var el = document.getElementById('mkChannelPosts');
+    if(!el) return;
+    fetch('/merchant/api/ai/employee/roster', {credentials:'same-origin'})
+      .then(function(r){ return r.json(); })
+      .then(function(res){
+          var list = (res.agents || []).filter(function(a){ return a.code === 'WECHAT' || a.code === 'QQ'; });
+          if(!list.length){
+              el.innerHTML = '<div style="color:var(--text-3);font-size:12px;">名册里没有渠道岗数据</div>';
+              return;
+          }
+          var html = '';
+          for(var i=0;i<list.length;i++){
+              var a = list[i];
+              var tone = a.tone === 'green' ? 'var(--success-text)' : (a.tone === 'red' ? 'var(--danger)' : 'var(--text-3)');
+              var ms = (a.metrics || []).map(function(m){ return m.label + ' ' + m.value; }).join(' · ');
+              html += '<div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 14px;">'
+                   +  '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'
+                   +    '<div style="font-size:13px;font-weight:600;color:var(--text);">' + (a.label || a.code) + '</div>'
+                   +    '<div style="font-size:11px;color:var(--text-3);">' + (a.lastRunAt ? '上次 ' + a.lastRunAt : '还没跑过') + '</div>'
+                   +  '</div>'
+                   +  '<div style="font-size:12px;color:' + tone + ';line-height:1.6;">' + (a.statusText || '—') + '</div>'
+                   +  '<div style="font-size:11px;color:var(--text-3);margin-top:6px;">' + (ms || '暂无统计') + '</div>'
+                   +  (a.busy ? '<div style="font-size:11px;color:var(--warning-text);margin-top:4px;">正在发：' + (a.busyCount || 1) + ' 单</div>' : '')
+                   +  '</div>';
+          }
+          el.innerHTML = html;
+      })
+      .catch(function(){
+          el.innerHTML = '<div style="color:var(--text-3);font-size:12px;">通道岗读取失败（登录态或接口异常）</div>';
+      });
 }
 
 function loadMarketingChannels(targetId){
