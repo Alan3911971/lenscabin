@@ -88,7 +88,38 @@ public class MerchantAiMemberController extends AiCenterBaseController {
             stats.put("active", active);
             stats.put("bound", bound);
 
+            /* 门店名：页面原来写死「LensCabin 眼镜视光中心」，与实际门店不符，改由后端给真名 */
+            String storeName = "";
+            try {
+                storeName = jdbc.queryForObject(
+                        "SELECT IFNULL(store_name,'') FROM lc_store WHERE id=?", String.class, storeId);
+            } catch (Exception ignore) {
+                // 门店不存在时保持空串，由前端显示「—」
+            }
+
+            /* 公众号配置：页面原来写死 AppID wx9f2c1b3a4d5e6f708（库里不存在），
+               改为读 lc_store_wechat_config 的真实 mp_app_id / mp_name / status；
+               验签 token 兜底即 mp_app_id（见 MerchantWxMpService.checkSignature）。 */
+            String mpAppId = "", mpName = "", mpStatus = "";
+            List<Map<String, Object>> wc = jdbc.queryForList(
+                    "SELECT IFNULL(mp_app_id,'') AS aid, IFNULL(mp_name,'') AS nm, IFNULL(status,'') AS st "
+                            + "FROM lc_store_wechat_config WHERE store_id=? LIMIT 1", storeId);
+            if (!wc.isEmpty()) {
+                mpAppId = str(wc.get(0).get("aid"));
+                mpName = str(wc.get(0).get("nm"));
+                mpStatus = str(wc.get(0).get("st"));
+            }
+            Map<String, Object> wx = new LinkedHashMap<>();
+            wx.put("configured", !mpAppId.isEmpty());
+            wx.put("appId", mpAppId);
+            wx.put("name", mpName);
+            wx.put("status", mpStatus);
+            wx.put("token", mpAppId);
+            wx.put("callbackUrl", "https://sj.lenscabin.com/merchant/api/wx/callback?storeId=" + storeId);
+
             r.put("storeId", storeId);
+            r.put("storeName", storeName);
+            r.put("wx", wx);
             r.put("members", members);
             r.put("bindings", binds);
             r.put("stats", stats);
