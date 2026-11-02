@@ -1686,11 +1686,27 @@ function loadPlatforms() {
         }
         var groups = order.map(function (c) { return byPlat[c]; });
         var PRIORITY = { WECHAT_OA: 0, QQZONE: 1, QQ: 1 };
+        /* 排序按「用得上」而不是账号数瞎排：
+           0 群发通道（公众号/QQ空间，红线高亮）
+           1 已接入自动发布 且 有号在线
+           2 已接入自动发布（能真发内容）
+           3 有号在线（其它平台）
+           4 其余（绑过号但没发布通道 / 纯记录）靠后 */
+        var LIVE_CODES = { DOUYIN: 1, KUAISHOU: 1, CHANNELS: 1, BILIBILI: 1, TOUTIAO: 1, XIAOHONGSHU: 1 };
+        function plRank(g) {
+            if (PRIORITY[g.code] !== undefined) return 0;
+            var live = !!LIVE_CODES[g.code];
+            if (live && g.valid > 0) return 1;
+            if (live) return 2;
+            if (g.valid > 0) return 3;
+            return 4;
+        }
         groups.sort(function (x, y) {
-            var px = PRIORITY[x.code] === undefined ? 9 : PRIORITY[x.code];
-            var py = PRIORITY[y.code] === undefined ? 9 : PRIORITY[y.code];
-            if (px !== py) return px - py;
-            return y.count - x.count;
+            var rx = plRank(x), ry = plRank(y);
+            if (rx !== ry) return rx - ry;
+            if (x.valid !== y.valid) return y.valid - x.valid;
+            if (x.count !== y.count) return y.count - x.count;
+            return String(x.name).localeCompare(String(y.name), 'zh');
         });
         if (t) t.textContent = '已绑定平台（' + groups.length + '）· 共 ' + list.length + ' 个账号';
         if (!box) return;
@@ -1704,9 +1720,10 @@ function loadPlatforms() {
             var allOk = g2.valid === g2.count;
             var sub = g2.count + ' 个账号 · ' + (g2.valid > 0 ? (allOk ? '登录有效' : g2.valid + ' 个有效') : '均需重新扫码');
             if (g2.last) sub += ' · 最近 ' + g2.last;
+            var liveTag = LIVE_CODES[g2.code] ? '<span style="font-size:10px;font-weight:500;color:var(--success);border:1px solid var(--success);border-radius:4px;padding:0 3px;margin-left:4px;vertical-align:1px;">可自动发布</span>' : '';
             h += '<div style="padding:16px;background:var(--surface);border:1px solid ' + (PRIORITY[g2.code] !== undefined ? 'var(--accent)' : 'var(--border)') + ';border-radius:12px;text-align:center;">'
                 + '<div style="margin-bottom:10px;">' + plBrandIcon(g2.code, g2.name, 32) + '</div>'
-                + '<div style="font-size:14px;font-weight:600;color:var(--text);">' + plEsc(g2.name) + '</div>'
+                + '<div style="font-size:14px;font-weight:600;color:var(--text);">' + plEsc(g2.name) + liveTag + '</div>'
                 + '<div style="font-size:12px;color:' + (g2.valid > 0 ? 'var(--success)' : 'var(--warning-text)') + ';margin-top:4px;">' + plEsc(sub) + '</div>'
                 + '</div>';
         }
