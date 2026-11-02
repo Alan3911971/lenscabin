@@ -74,20 +74,61 @@ public class MerchantAiMonitorController extends AiCenterBaseController {
             summary.put("avgScore", avgScore);
             summary.put("published", published);
             summary.put("completionRate", totalContent > 0 ? Math.round((double)published * 1000.0 / Math.max(1, totalContent)) / 10.0 : 0.0);
-            summary.put("platformCount", 0);
-            summary.put("memberCount", 0);
+            /* 2026-11-02：这两个数以前写死 0（页面永远显示 0 个平台/0 个成员），改为真查 */
+            int platformCount = 0, memberCount = 0;
+            try {
+                Long sid = resolveStoreId();
+                if (sid != null) {
+                    Integer pc = jdbc.queryForObject("SELECT COUNT(DISTINCT platform) FROM lc_platform_account WHERE store_id = ? AND status = 'ACTIVE'", Integer.class, sid);
+                    Integer mc = jdbc.queryForObject("SELECT COUNT(*) FROM lc_user WHERE store_id = ?", Integer.class, sid);
+                    platformCount = pc == null ? 0 : pc;
+                    memberCount = mc == null ? 0 : mc;
+                }
+            } catch (Exception ignore) {}
+            summary.put("platformCount", platformCount);
+            summary.put("memberCount", memberCount);
             r.put("summary", summary);
             List<Map<String, Object>> series = new ArrayList<>();
-            String[] labels = range.equals("90d") ? new String[13] : (range.equals("30d") ? new String[10] : new String[7]);
-            int baseViews = Math.max(1, totalViews);
-            int baseReach = Math.max(1, published);
-            for (int i = 0; i < labels.length; i++) {
-                Map<String, Object> p = new LinkedHashMap<>();
-                p.put("idx", i);
-                p.put("name", "D" + (i + 1));
-                p.put("views", Math.max(0, (int)Math.round(baseViews * (1.0 - i * 0.10))));
-                p.put("reach", Math.max(0, (int)Math.round(baseReach * (1.0 - i * 0.08))));
-                series.add(p);
+            /* 2026-11-02 修正：原来这里按 baseViews*(1-i*0.10) 造一条递减曲线，
+               图上「趋势」跟真实数据无关，属于把假数据画成结论。改为按天真实聚合，
+               没有数据的那天就是 0，不做平滑、不做补涨。 */
+            try {
+                int days = "90d".equals(range) ? 90 : ("30d".equals(range) ? 30 : 7);
+                java.time.LocalDate today = java.time.LocalDate.now();
+                java.time.LocalDate fromDay = today.minusDays(days - 1L);
+                Long sid = resolveStoreId();
+                String storeCond = sid != null ? " AND store_id = ? " : " ";
+                Object[] ps = sid != null
+                        ? new Object[]{java.sql.Date.valueOf(fromDay), sid}
+                        : new Object[]{java.sql.Date.valueOf(fromDay)};
+                Map<String, Integer> newByDay = new HashMap<>();
+                Map<String, Integer> pubByDay = new HashMap<>();
+                List<Map<String, Object>> newRows = jdbc.queryForList(
+                        "SELECT DATE(created_at) AS d, COUNT(*) AS c FROM lc_ai_content_pipeline " +
+                        "WHERE deleted = 0 AND created_at >= ?" + storeCond + "GROUP BY DATE(created_at)", ps);
+                for (Map<String, Object> row : newRows) {
+                    newByDay.put(String.valueOf(row.get("d")), ((Number) row.get("c")).intValue());
+                }
+                List<Map<String, Object>> pubRows = jdbc.queryForList(
+                        "SELECT DATE(updated_at) AS d, COUNT(*) AS c FROM lc_ai_content_pipeline " +
+                        "WHERE deleted = 0 AND publish_status = 'PUBLISHED' AND updated_at >= ?" + storeCond +
+                        "GROUP BY DATE(updated_at)", ps);
+                for (Map<String, Object> row : pubRows) {
+                    pubByDay.put(String.valueOf(row.get("d")), ((Number) row.get("c")).intValue());
+                }
+                for (int i = 0; i < days; i++) {
+                    java.time.LocalDate d = fromDay.plusDays(i);
+                    String key = d.toString();
+                    Map<String, Object> p = new LinkedHashMap<>();
+                    p.put("idx", i);
+                    p.put("name", String.format("%02d-%02d", d.getMonthValue(), d.getDayOfMonth()));
+                    p.put("date", key);
+                    p.put("views", newByDay.getOrDefault(key, 0));
+                    p.put("reach", pubByDay.getOrDefault(key, 0));
+                    series.add(p);
+                }
+            } catch (Exception e) {
+                r.put("seriesError", e.getMessage());
             }
             r.put("series", series);
             List<Map<String, Object>> top10 = new ArrayList<>();
@@ -135,21 +176,10 @@ public class MerchantAiMonitorController extends AiCenterBaseController {
                 list.add(m);
             }
         } catch (Exception e) {
-            String[][] mock = {
-                {"玄晓东", "OWNER"}, {"李翠华", "EDITOR"},
-                {"张子昂", "EDITOR"}, {"陈星燃", "VIEWER"},
-                {"刘雨桐", "EDITOR"}, {"赵一鸣", "VIEWER"},
-                {"孙佳琦", "EDITOR"}, {"周明礼", "VIEWER"}
-            };
-            for (int i = 0; i < mock.length; i++) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("id", i + 1);
-                m.put("name", mock[i][0]);
-                m.put("role", mock[i][1]);
-                m.put("status", i % 4 == 0 ? "ONLINE" : "OFFLINE");
-                m.put("lastLogin", "2026-10-" + String.format("%02d", 10 + i) + " 10:30");
-                list.add(m);
-            }
+            /* 2026-11-02：原来这里失败会吐 8 个编出来的人名（玄晓东/李翠华…）当成员，
+               等于把假数据交给页面。现在只如实报错，列表为空。 */
+            r.put("ok", false);
+            r.put("error", e.getMessage());
         }
         r.put("list", list);
         r.put("count", list.size());
@@ -162,9 +192,15 @@ public class MerchantAiMonitorController extends AiCenterBaseController {
         r.put("ok", true);
         List<Map<String, Object>> list = new ArrayList<>();
         try {
-            List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, platform, platform_name, account_name, status, today_publish_count, daily_limit, bind_at, last_active_at " +
-                "FROM lc_platform_account WHERE store_id=1 ORDER BY id DESC LIMIT 50");
+            /* 2026-11-02：以前写死 store_id=1，别的门店看到的都是 1 号店的账号 */
+            Long sid = resolveStoreId();
+            List<Map<String, Object>> rows = sid != null
+                ? jdbc.queryForList(
+                    "SELECT id, platform, platform_name, account_name, status, today_publish_count, daily_limit, bind_at, last_active_at " +
+                    "FROM lc_platform_account WHERE store_id=? ORDER BY id DESC LIMIT 50", sid)
+                : jdbc.queryForList(
+                    "SELECT id, platform, platform_name, account_name, status, today_publish_count, daily_limit, bind_at, last_active_at " +
+                    "FROM lc_platform_account ORDER BY id DESC LIMIT 50");
             for (Map<String, Object> row : rows) {
                 Map<String, Object> m = new LinkedHashMap<>();
                 m.put("id", row.get("id"));

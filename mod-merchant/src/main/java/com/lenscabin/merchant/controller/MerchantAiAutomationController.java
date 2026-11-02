@@ -207,25 +207,10 @@ public class MerchantAiAutomationController extends AiCenterBaseController {
                 list.add(m);
             }
         } catch (Exception e) {
-            String[][] mock = {
-                {"每日后台量身体重报表","AUTOMATION","ENABLED","RUNNING"},
-                {"抖音 DOU+ 预算调节","AUTOMATION","ENABLED","IDLE"},
-                {"小红书种草补发推送","AUTOMATION","PAUSED","IDLE"},
-                {"公众号周报表生成","SCHEDULED","ENABLED","RUNNING"},
-                {"会员马流传递","AUTOMATION","DRAFT","IDLE"}
-            };
-            for (int i = 0; i < mock.length; i++) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("id", i + 1);
-                m.put("name", mock[i][0]);
-                m.put("agentType", mock[i][1]);
-                m.put("status", mock[i][2]);
-                m.put("lastRunAt", "2026-10-" + String.format("%02d", 10 + i) + " 09:30");
-                m.put("lastStatus", mock[i][3]);
-                m.put("lastError", "");
-                m.put("completedAt", "2026-10-" + String.format("%02d", 10 + i) + " 09:32");
-                list.add(m);
-            }
+            /* 2026-11-02：原来这里失败会吐 5 条编出来的任务（每日后台量身体重报表等）当真实任务列表，
+               页面看起来「有任务在跑」其实是假的。现在只报错、列表为空。 */
+            r.put("ok", false);
+            r.put("error", e.getMessage());
         }
         r.put("list", list);
         r.put("count", list.size());
