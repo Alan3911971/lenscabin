@@ -45,3 +45,11 @@
 - 部署密钥当天 11:11 被服务端轮换（坑 #178），合规新钥未到；经用户明确批准按「开发阶段正常部署」用现有可登钥执行。规矩 248 门禁的其余项（备份/回滚点/校验）全部保留执行。
 - 门禁脚本 `pre-deploy-verify.sh` 同步修复了「SSH 连不上 → 误报 jar 不存在/服务挂了」的缺陷（坑 #179），已随 `b715aae` 入库。
 - 遗留：`/roster` 接口未覆盖微信营销/QQ 通道岗（页面如实显示 NO API），后端补 `lc_wx_*` 查询属下一次改动。
+
+## 补记 16:00 · 入口热修（layout.html）
+
+- **问题**：侧边栏「数字员工中心 → AI 数字员工中心」仍指向 `/merchant/ai/pipeline`（layout.html:184），新控制台没有菜单入口，用户点进来看到的还是旧页 → 「没有按你设计的页面执行」。
+- **修复**：layout.html 该项改指 `@{/merchant/ai/workbench}`；内容流水线仍可从 AI 各页二级导航到达。
+- **方式**：生产 zip 单文件热更新 jar 内 `BOOT-INF/classes/templates/merchant/layout.html`（免重传 98MB），重启后 `Started in 11.99s`（15:59:56）。
+- **回滚点**：`mod-merchant.jar.bak-<ts>-pre-layoutfix`（热修前完整 jar）。
+- **验收**：生产 Playwright 模拟用户点击「数字员工中心 → AI 数字员工中心」→ 落地 `/merchant/ai/workbench`，控制台首屏完整渲染，0 JS 错误。
