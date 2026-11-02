@@ -965,7 +965,56 @@ var PL_STEPS = [
 ];
 var PL_ST_COLOR = { PENDING: 'var(--border)', RUNNING: 'var(--warning)', REVIEW: 'var(--accent)', APPROVED: 'var(--success)', EDITED: 'var(--success)', FAILED: 'var(--danger)' };
 var PL_ST_LABEL = { PENDING: '待生成', RUNNING: '生成中', REVIEW: '待审核', APPROVED: '已通过', EDITED: '人工改写', FAILED: '生成失败' };
-var PL_PLAT_ICON = { '抖音': '🎵', '快手': '⚡', '小红书': '📕', 'B站': '📺', '视频号': '📹', '头条号': '📰', '微信': '💬', '微博': '🌐', '知乎': '💡', '百家号': '📰' };
+/* 平台 logo：与「平台账号绑定」页同一套真图（/merchant/img/platform/，jar 内静态文件）。
+   2026-11-02：以前这里用 emoji 占位（📣🎵），和绑定页对不上，用户指出「logo 不能随便改」。
+   有 logo 文件的用 <img>（外面包白色圆角片，深色背景下任何 logo 都看得清），
+   没有文件的按绑定页同款规则兜底：品牌色块 + 名称首字。 */
+var PL_IMG_BASE = '/merchant/img/platform/';
+var PL_IMG = {
+    DOUYIN: 'douyin.png', KUAISHOU: 'kuaishou.png', CHANNELS: 'shipinhao.svg', BILIBILI: 'bilibili.png',
+    XIGUA: 'ixigua.png', TOUTIAO: 'toutiaohao.png', BAIJIAHAO: 'baijiahao.png', SOHUHAO: 'souhuhao.png',
+    WECHAT_OA: 'weixingzh.svg', JIANSHU: 'jianshu.png', ZHIHU: 'zhihu.png', CSDN: 'csdn.png',
+    XIAOHONGSHU: 'xiaohongshu.png', WEIBO: 'sinaweibo.svg', DOUBAN: 'douban.png', QQZONE: 'qqzone.png',
+    WECOM: 'wecom.png', FEISHU: 'feishu.png', TAOBAO_LIVE: 'taobao.png', MEITUAN: 'meituan.svg', WECHAT: 'weixin.svg'
+};
+var PL_BRAND = {
+    DOUYIN: '#161823', KUAISHOU: '#ff4906', CHANNELS: '#07c160', BILIBILI: '#fb7299', XIGUA: '#ff6022',
+    PEARVIDEO: '#ff6600', TOUTIAO: '#f04142', BAIJIAHAO: '#4e6ef2', QIEHAO: '#12b7f5', DAYUHAO: '#ff9500',
+    WANGYIHAO: '#e60026', SOHUHAO: '#ff3333', WECHAT_OA: '#07c160', JIANSHU: '#ea6f5a', ZHIHU: '#0066ff',
+    CSDN: '#fc5531', JUEJIN: '#1e80ff', SEGFAULT: '#009a61', OSCHINA: '#2c3e50', XIAOHONGSHU: '#ff2442',
+    WEIBO: '#e6162d', DOUBAN: '#2e963d', TIEBA: '#3b82f6', TAOBAO_LIVE: '#ff5000', JD_LIVE: '#e1251b',
+    VIPSHOP: '#f10180', DEWU: '#f04b4c', XIANYU: '#ffcc00', DIANPING: '#ff6633', MEITUAN: '#ffc300',
+    MOMO: '#4cd964', SOUL: '#e8709a', QQZONE: '#12b7f5', WECOM: '#07c160', DINGTALK: '#1677ff',
+    FEISHU: '#3370ff', WECHAT: '#07c160'
+};
+var PL_NAME2CODE = {
+    '抖音': 'DOUYIN', '快手': 'KUAISHOU', '视频号': 'CHANNELS', '哔哩哔哩': 'BILIBILI', 'B站': 'BILIBILI',
+    '西瓜视频': 'XIGUA', '头条号': 'TOUTIAO', '百家号': 'BAIJIAHAO', '搜狐号': 'SOHUHAO', '微信公众号': 'WECHAT_OA',
+    '微信': 'WECHAT_OA', '简书': 'JIANSHU', '知乎': 'ZHIHU', 'CSDN': 'CSDN', '小红书': 'XIAOHONGSHU',
+    '微博': 'WEIBO', '豆瓣': 'DOUBAN', 'QQ空间': 'QQZONE', '企业微信': 'WECOM', '钉钉': 'DINGTALK',
+    '飞书': 'FEISHU', '淘宝直播': 'TAOBAO_LIVE', '美团': 'MEITUAN', '京东直播': 'JD_LIVE', '贴吧': 'TIEBA',
+    '闲鱼': 'XIANYU', '得物': 'DEWU', '大众点评': 'DIANPING', '陌陌': 'MOMO', '企鹅号': 'QIEHAO',
+    '网易号': 'WANGYIHAO', '大鱼号': 'DAYUHAO', '开源中国': 'OSCHINA', 'SegmentFault': 'SEGFAULT'
+};
+function plIconFallback(img) {
+    var w = parseInt(img.style.width) || 32;
+    var d = document.createElement('div');
+    d.style.cssText = 'width:' + w + 'px;height:' + w + 'px;border-radius:10px;background:' + (img.getAttribute('data-c') || '#52525b') + ';color:#fff;font-size:' + Math.round(w * 0.5) + 'px;display:inline-flex;align-items:center;justify-content:center;font-weight:600;';
+    d.textContent = img.getAttribute('data-ch') || '·';
+    img.replaceWith(d);
+}
+function plBrandIcon(code, name, size) {
+    size = size || 32;
+    var nm = name || code || '';
+    var c = PL_BRAND[code] || '#52525b';
+    var ch = String(nm).replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '').charAt(0) || '·';
+    var f = PL_IMG[code] || PL_IMG[PL_NAME2CODE[String(nm).trim()]];
+    if (f) {
+        return '<span style="display:inline-flex;width:' + (size + 12) + 'px;height:' + (size + 12) + 'px;background:#fff;border-radius:10px;align-items:center;justify-content:center;vertical-align:middle;">'
+            + '<img src="' + PL_IMG_BASE + f + '" data-ch="' + plEsc(ch) + '" data-c="' + c + '" onerror="plIconFallback(this)" alt="" style="width:' + size + 'px;height:' + size + 'px;object-fit:contain;"></span>';
+    }
+    return '<span style="display:inline-flex;width:' + size + 'px;height:' + size + 'px;border-radius:10px;background:' + c + ';color:#fff;font-size:' + Math.round(size * 0.5) + 'px;align-items:center;justify-content:center;font-weight:600;vertical-align:middle;">' + plEsc(ch) + '</span>';
+}
 
 function plApi(method, url, body, cb, errCb) {
     var opts = { method: method, headers: {}, credentials: 'same-origin' };
@@ -1652,12 +1701,11 @@ function loadPlatforms() {
         var h = '';
         for (var k = 0; k < groups.length; k++) {
             var g2 = groups[k];
-            var icon = PL_PLAT_ICON[g2.name] || (g2.code === 'WECHAT_OA' ? '💬' : (g2.code === 'QQZONE' ? '🐧' : '📣'));
             var allOk = g2.valid === g2.count;
             var sub = g2.count + ' 个账号 · ' + (g2.valid > 0 ? (allOk ? '登录有效' : g2.valid + ' 个有效') : '均需重新扫码');
             if (g2.last) sub += ' · 最近 ' + g2.last;
             h += '<div style="padding:16px;background:var(--surface);border:1px solid ' + (PRIORITY[g2.code] !== undefined ? 'var(--accent)' : 'var(--border)') + ';border-radius:12px;text-align:center;">'
-                + '<div style="font-size:26px;margin-bottom:8px;">' + icon + '</div>'
+                + '<div style="margin-bottom:10px;">' + plBrandIcon(g2.code, g2.name, 32) + '</div>'
                 + '<div style="font-size:14px;font-weight:600;color:var(--text);">' + plEsc(g2.name) + '</div>'
                 + '<div style="font-size:12px;color:' + (g2.valid > 0 ? 'var(--success)' : 'var(--warning-text)') + ';margin-top:4px;">' + plEsc(sub) + '</div>'
                 + '</div>';
@@ -2460,7 +2508,7 @@ function plPublishConfirm(map) {
         var accs = plAccListOf(map[p]);
         if (!accs.length) continue;
         h += '<div style="border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;">'
-            + '<div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px;">' + (PL_PLAT_ICON[p] || '📣') + ' ' + plEsc(p) + '</div>';
+            + '<div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px;">' + plBrandIcon(PL_NAME2CODE[String(p).trim()] || '', p, 14) + ' ' + plEsc(p) + '</div>';
         for (var k = 0; k < accs.length; k++) {
             // 2026-10-10：账号 id 就是 accountKey，default = 主号；备注名才是给人看的
             var ak = String(accs[k].id || '');
