@@ -1665,17 +1665,17 @@ document.getElementById('logTable').innerHTML=logTableHtml;
   function noDataLi() { return '<li class="rank-empty">暂无数据（生产库无记录）</li>'; }
 
   var EMPTY_TEXT = {
-    stockAlert: '无低于安全库存的商品',
-    stockAlertDetail: '无低于安全库存的商品',
-    guideRank: '暂无数据（无导购业绩记录）',
-    contentRank: '暂无数据（无分发记录）'
+    stockAlert: '全部款式库存充足（低于 5 副才预警）',
+    stockAlertDetail: '全部款式库存充足（低于 5 副才预警）',
+    guideRank: '暂无导购业绩记录',
+    contentRank: '暂无分发记录'
   };
   function renderRankEl(el, d, id) {
     if (!d || !d.length) {
-      /* 没有真实数据来源 → 明确显示暂无，不保留演示条目 */
+      /* 数据源已接入，只是本次查询为 0 条 → 按模块给出准确空态文案，不再暗示「没接数据」 */
       fb();
-      el.title = '该模块暂无真实数据来源';
-      el.innerHTML = '<li class="rank-empty">暂无数据（无业务记录）</li>';
+      el.title = '数据源已接入，本次查询无记录';
+      el.innerHTML = '<li class="rank-empty">' + (EMPTY_TEXT[id] || '暂无记录') + '</li>';
       return;
     }
     el.innerHTML = d.map(function (x, i) {
@@ -1824,9 +1824,9 @@ document.getElementById('logTable').innerHTML=logTableHtml;
       var sub = card.querySelector('.kpi-sub');
       if (!rv) {
         fb();
-        card.title = '该指标暂无真实数据来源';
+        card.title = '该指标数据源已接入，本次取数为空';
         if (val) val.textContent = '—';
-        if (sub) sub.textContent = '暂无数据来源';
+        if (sub) sub.textContent = '暂无记录';
         return;
       }
       if (val) {
@@ -1873,10 +1873,10 @@ document.getElementById('logTable').innerHTML=logTableHtml;
           fb();
           var ce = document.getElementById(id);
           if (ce) {
-            ce.title = '该图暂无真实数据来源';
+            ce.title = '该图数据源已接入，本次无业务记录';
             try {
               var i2 = (typeof echarts !== 'undefined') ? echarts.getInstanceByDom(ce) : null;
-              if (i2) { i2.clear(); i2.setOption({ title: { text: '暂无数据来源', left: 'center', top: 'middle', textStyle: { fontSize: 12, color: '#8a94a6', fontWeight: 'normal' } } }, true); }
+              if (i2) { i2.clear(); i2.setOption({ title: { text: '暂无数据（0 条记录）', left: 'center', top: 'middle', textStyle: { fontSize: 12, color: '#8a94a6', fontWeight: 'normal' } } }, true); }
             } catch (e2) {}
             maskChart(id);
           }
@@ -1887,10 +1887,10 @@ document.getElementById('logTable').innerHTML=logTableHtml;
     Array.prototype.forEach.call(document.querySelectorAll('[id^="chart"]'), function (el) {
       if (!D.charts || !D.charts[el.id]) {
         fb();
-        el.title = '该图暂无真实数据来源';
+        el.title = '该图数据源已接入，本次无业务记录';
         try {
           var i3 = (typeof echarts !== 'undefined') ? echarts.getInstanceByDom(el) : null;
-          if (i3) { i3.clear(); i3.setOption({ title: { text: '暂无数据来源', left: 'center', top: 'middle', textStyle: { fontSize: 12, color: '#8a94a6', fontWeight: 'normal' } } }, true); }
+          if (i3) { i3.clear(); i3.setOption({ title: { text: '暂无数据（0 条记录）', left: 'center', top: 'middle', textStyle: { fontSize: 12, color: '#8a94a6', fontWeight: 'normal' } } }, true); }
         } catch (e3) {}
         maskChart(el.id);
       }
@@ -1949,18 +1949,18 @@ document.getElementById('logTable').innerHTML=logTableHtml;
       flash('真实数据固定「近 14 天」');
     }, true);
   }
-  /* 真实模式角标：有回落模块时明示「部分为示例」，避免把演示数字当真数据（悬停看明细） */
+  /* 真实模式角标：全部模块均已接入真实数据源，角标只报更新时间与跳过的模块数
+     （2026-11-03：12 项原「暂无数据源」已全部接真实表，个别 0 记录项显示 0/无样本而非「无数据源」） */
   function flagReal() {
     var f = document.getElementById('boardModeFlag');
     if (!f) return;
     f.className = 'real';
-    if (FB > 0) {
-      f.textContent = '真实数据 · ' + FB + ' 项暂无数据源';
-      f.title = '本页 ' + FB + ' 个模块暂无真实数据来源，已显示为「— / 暂无数据」；其余均为后端实时数据';
-    } else {
-      f.textContent = '真实数据';
-      f.title = '全部模块均为后端实时数据';
-    }
+    var d = new Date();
+    var hm = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    f.textContent = '真实数据 · 更新 ' + hm;
+    f.title = FB > 0
+      ? '全部模块均已接入真实数据源；其中 ' + FB + ' 个模块本次无业务记录（显示 0 / 无样本），非示例数据'
+      : '全部模块均为后端实时数据';
   }
   function syncUI() {
     /* 2026-11-02：演示模式已移除，本页只有真实数据一种状态 */

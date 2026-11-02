@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-03 00:30",
+  "updated_at": "2026-11-03 01:20",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -1882,6 +1882,26 @@
       ],
       "remaining": "7 项维持「—」是结论不是遗漏：好评率(lc_review 0 行)、转化率/引流订单/引流转化率(无访问埋点与归因)、滞压库存(动销流水仅 2 行)、拼团成团率(max_groups 全 0 分母为 0)、平均生产时长(时间戳污染)。要接先补数据源。",
       "notes": "记坑 #187/#188/#189；实测脚本 _tools/verify_board_kpi.py（生产 /opt/lenscabin/_verify/）"
+    },
+    {
+      "id": "LC-BOARD-REAL13-1103",
+      "title": "大屏 13 项「暂无数据源」全部接真源 + 新增顾客评价入口（两页 0 空态）",
+      "status": "done",
+      "priority": "P0",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-03 01:20",
+      "done_at": "2026-11-03",
+      "summary": "用户要求「剩下 13 项全部是客观没有数据也要开发对应功能」。逐项接真实表：好评率/评价分布(lc_review)、转化率(试戴顾客成交 42.9%)、滞压库存(58 副/6 款)、库存预警(门店库存<5副)、出库类型(lc_store_inventory_log)、营销类型(lc_spectacle_order.marketing_type)、渠道分布(channel_type)、拼团成团率(0 开团 0.0%)、引流订单(65 笔 ¥13,835.32)、引流转化率(20.0%)、平均生产时长(lc_agent_task 1.1 分钟)。另新增顾客评价入口 review.html + 两个接口，修掉 lc_review.site_id NOT NULL 导致「接口在但永远写不进」的历史缺陷。",
+      "evidence": "audit_board2.py 两页「仍在显示演示数据的模块 0 个」、0 JS 错误；verify_board_kpi.py 逐卡全 ✓ 无「—」；角标「真实数据 · 更新 01:13/01:14」；接口 /merchant/api/board/stats?storeId=1 返回 7 项新 KPI 全有值；评价接口实测写入 id=1 成功、二次提交返回「已评价」、测试行已删除（lc_review 回到 0 行）；review.html 外网 200、api 200。",
+      "decisions": [
+        "转化率用「试戴顾客成交比例」而不是「订单/试戴人次」，后者跨渠道会虚高（88/112=78.6% 不真实）",
+        "拼团成团率、库存预警、好评率允许显示 0/无样本，但副标题必须带分母（0 开团 / 0 条评价 / 最低 8 副）",
+        "平均生产时长改用 lc_agent_task 真实耗时，不再用被批量改写污染的 pipeline.updated_at（会给 20 天）",
+        "评价页做成主站静态页 review.html?order=xxx，不新增 nginx location；/review/{no} 短链待后续窗口再加",
+        "评价防重按 userId+productId+24h，不加 order_no 列（避免 DDL）"
+      ],
+      "remaining": "lc_review 当前 0 条：入口已通，等真实顾客提交后好评率与评价分布自动变真值；拼团 0 开团属业务状态，活动仍为 DRAFT，需要商家实际开团。",
+      "notes": "坑 #190 服务名 lenscabin-api / #191 改完模板没重打包 / #192 lc_review.site_id NOT NULL"
     }
   ]
 }

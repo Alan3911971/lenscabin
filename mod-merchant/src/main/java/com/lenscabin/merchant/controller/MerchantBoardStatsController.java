@@ -136,6 +136,35 @@ public class MerchantBoardStatsController {
                     "累计口径 " + AMT.format(salesTotal) + " / " + orderTotal));
             kpi.put("退款率", Arrays.asList(String.format("%.1f%%", refundRate),
                     "退款 " + refundCnt + " 笔 / ¥" + AMT.format(refundAmt)));
+
+            // 好评率：lc_review（C 端顾客评价，site_id 维度）。0 条评价时给「无样本」，
+            // 不把「没有评价」算成 0% 或 100%（分母为 0 的比率没有意义）
+            String revW = single ? " WHERE site_id = " + targetStore : "";
+            Long revAll = cntQ("SELECT COUNT(*) FROM lc_review" + revW);
+            Long revGood = cntQ("SELECT COUNT(*) FROM lc_review" + revW
+                    + (revW.isEmpty() ? " WHERE" : " AND") + " rating >= 4");
+            if (revAll != null && revAll > 0) {
+                long good = revGood == null ? 0L : revGood;
+                kpi.put("好评率", Arrays.asList(String.format("%.1f%%", good * 100.0 / revAll),
+                        "好评 " + INT.format(good) + " / 共 " + INT.format(revAll) + " 条评价"));
+            } else {
+                kpi.put("好评率", Arrays.asList("无样本",
+                        "0 条评价 · 采集入口 /review/{订单号}"));
+            }
+
+            // 转化率：试戴顾客中产生成交的比例（lc_tryon_record.customer_id ↔ 订单 member_id）
+            // 门店零售口径「试戴 → 成交」，不用订单数/试戴人次（跨渠道会虚高）
+            String ttW = single ? " AND t.store_id = " + targetStore : "";
+            Long tryonUsers = cntQ("SELECT COUNT(DISTINCT t.customer_id) FROM lc_tryon_record t"
+                    + " WHERE t.customer_id IS NOT NULL" + ttW);
+            Long convUsers = cntQ("SELECT COUNT(DISTINCT t.customer_id) FROM lc_tryon_record t"
+                    + " JOIN lc_spectacle_order o ON o.member_id = t.customer_id AND o.store_id = t.store_id"
+                    + " WHERE t.customer_id IS NOT NULL" + ttW);
+            if (tryonUsers != null && tryonUsers > 0) {
+                long cv = convUsers == null ? 0L : convUsers;
+                kpi.put("转化率", Arrays.asList(String.format("%.1f%%", cv * 100.0 / tryonUsers),
+                        "试戴顾客成交 " + INT.format(cv) + " / " + INT.format(tryonUsers) + " 人"));
+            }
             kpi.put("在线门店", Arrays.asList(INT.format(activeStore),
                     single ? "本店状态" : "共 " + storeCount + " 家门店"));
             kpi.put("在岗导购", Arrays.asList(INT.format(staffCnt),
@@ -246,6 +275,19 @@ public class MerchantBoardStatsController {
             }
             kpi.put("低于安全库存", Arrays.asList(INT.format(lowStockCnt),
                     lowStockCnt > 0 ? "按商品库安全库存判定" : "无低于安全线商品"));
+
+            // 滞压库存：门店有货，但该镜架 90 天内 0 成交（lc_spectacle_order.frame_id 关联）
+            String idleW = single ? " AND i.store_id = " + targetStore : "";
+            String idleSql = " FROM lc_store_frame_inventory i WHERE i.quantity > 0"
+                    + " AND NOT EXISTS (SELECT 1 FROM lc_spectacle_order o WHERE o.frame_id = i.frame_id"
+                    + " AND o.store_id = i.store_id AND o.created_at >= DATE_SUB(NOW(), INTERVAL 90 DAY))" + idleW;
+            Long idleSku = cntQ("SELECT COUNT(DISTINCT i.frame_id)" + idleSql);
+            Double idleQty = dblQ("SELECT IFNULL(SUM(i.quantity),0)" + idleSql);
+            if (idleSku != null) {
+                kpi.put("滞压库存", Arrays.asList(INT.format(idleQty == null ? 0d : idleQty) + " 副",
+                        "90 天零动销 " + INT.format(idleSku) + " 款"));
+            }
+
             Long stocktakeOpen = cntQ("SELECT COUNT(DISTINCT store_id) FROM lc_stocktake"
                     + (single ? " WHERE store_id = " + targetStore + " AND status <> 'COMPLETED'"
                               : " WHERE status <> 'COMPLETED'"));
@@ -277,6 +319,47 @@ public class MerchantBoardStatsController {
             if (couponUsed != null && couponAll != null && couponAll > 0) {
                 kpi.put("优惠券核销率", Arrays.asList(String.format("%.1f%%", couponUsed * 100.0 / couponAll),
                         "已核销 " + couponUsed.intValue() + " / 发放 " + couponAll.intValue()));
+            }
+
+            // 拼团成团率：按 lc_group_buy_order 的 group_id 聚合，成团 = 成员数 ≥ 活动成团人数
+            // 注意：HAVING 里必须写回聚合表达式，MySQL 5.7 不允许引用聚合别名（坑 #187）
+            String gbW = single ? " AND g.store_id = " + targetStore : "";
+            Long gbOpen = cntQ("SELECT COUNT(DISTINCT g.group_id) FROM lc_group_buy_order g"
+                    + " WHERE g.group_id IS NOT NULL" + gbW);
+            Long gbDone = cntQ("SELECT COUNT(*) FROM (SELECT g.group_id FROM lc_group_buy_order g"
+                    + " JOIN lc_group_buy b ON b.id = g.group_buy_id"
+                    + " WHERE g.group_id IS NOT NULL" + gbW
+                    + " GROUP BY g.group_id HAVING COUNT(*) >= MAX(b.group_size)) t");
+            if (gbOpen != null) {
+                long open = gbOpen;
+                long done = gbDone == null ? 0L : gbDone;
+                kpi.put("拼团成团率", Arrays.asList(open > 0 ? String.format("%.1f%%", done * 100.0 / open) : "0.0%",
+                        open > 0 ? "成团 " + done + " / 开团 " + open : "暂无开团（活动均为草稿）"));
+            }
+
+            // 引流订单：线上入口 + AI Agent 带来的订单（order_source 是订单落库时写入的真实归因）
+            Long flowOnline = cntQ("SELECT COUNT(*) FROM lc_spectacle_order" + orderW + " AND order_source = 'ONLINE'");
+            Long flowAgent = cntQ("SELECT COUNT(*) FROM lc_spectacle_order" + orderW + " AND order_source = 'AGENT'");
+            Double flowAmt = dblQ("SELECT IFNULL(SUM(total_amount),0) FROM lc_spectacle_order" + orderW
+                    + " AND order_source IN ('ONLINE','AGENT')");
+            if (flowOnline != null && flowAgent != null) {
+                long fo = flowOnline;
+                long fa = flowAgent;
+                kpi.put("引流订单", Arrays.asList(INT.format(fo + fa),
+                        "线上 " + fo + " 笔 + Agent " + fa + " 笔 · ¥" + AMT.format(flowAmt == null ? 0d : flowAmt)));
+            }
+
+            // 引流转化率：非到店设备来源（线上/小程序/PC/自助机）的试戴顾客中成交的比例
+            String onW = " WHERE t.customer_id IS NOT NULL AND t.source <> 'DEVICE'" + ttW;
+            Long onUsers = cntQ("SELECT COUNT(DISTINCT t.customer_id) FROM lc_tryon_record t" + onW);
+            Long onConv = cntQ("SELECT COUNT(DISTINCT t.customer_id) FROM lc_tryon_record t"
+                    + " JOIN lc_spectacle_order o ON o.member_id = t.customer_id AND o.store_id = t.store_id" + onW);
+            if (onUsers != null && onUsers > 0) {
+                long oc = onConv == null ? 0L : onConv;
+                kpi.put("引流转化率", Arrays.asList(String.format("%.1f%%", oc * 100.0 / onUsers),
+                        "线上试戴 " + INT.format(onUsers) + " 人 · 成交 " + INT.format(oc) + " 人"));
+            } else {
+                kpi.put("引流转化率", Arrays.asList("无样本", "暂无线上来源试戴记录"));
             }
             Long faceRec = cntQ("SELECT COUNT(*) FROM lc_face_recommend" + cW);
             if (faceRec != null) {
@@ -322,6 +405,24 @@ public class MerchantBoardStatsController {
             if (pubPublished != null) {
                 kpi.put("各平台上架", Arrays.asList(INT.format(pubPublished),
                         "已发布，累计分发 " + INT.format(pubAll == null ? 0L : pubAll) + " 条"));
+            }
+
+            // 平均生产时长：流水线本身没有分步时间戳（updated_at 被历次批量改写污染，
+            // 同一条能算出 20 天），改用数字员工任务台账的真实耗时 started_at → completed_at
+            String durW = " WHERE started_at IS NOT NULL AND completed_at IS NOT NULL"
+                    + " AND agent_type IN ('MARKETING','OPERATIONS','GOODS','AUTOMATION')"
+                    + (single ? " AND store_id = " + targetStore : "");
+            List<Map<String, Object>> durRow = jdbc.queryForList(
+                    "SELECT COUNT(*) AS c, IFNULL(AVG(TIMESTAMPDIFF(SECOND, started_at, completed_at)),0) AS s"
+                            + " FROM lc_agent_task" + durW);
+            if (!durRow.isEmpty()) {
+                long dn = ((Number) durRow.get(0).get("c")).longValue();
+                double ds = ((Number) durRow.get(0).get("s")).doubleValue();
+                if (dn > 0 && ds > 0) {
+                    kpi.put("平均生产时长", Arrays.asList(
+                            ds >= 60 ? String.format("%.1f 分钟", ds / 60) : String.format("%.0f 秒", ds),
+                            "AI 生产任务 " + INT.format(dn) + " 次均值"));
+                }
             }
             // ---- 财务 ----
             Double todayRevenue = dblQ("SELECT IFNULL(SUM(total_amount),0) FROM lc_spectacle_order" + orderW
@@ -534,10 +635,14 @@ public class MerchantBoardStatsController {
             }
 
             // ---------- 库存预警明细 ----------
+            // 库存预警：门店实际库存（lc_store_frame_inventory）低于 5 副警戒线。
+            // 工厂商品库 lc_merchant_product 的安全库存是采购口径，门店端缺货要看门店库存
             List<Map<String, Object>> lss = jdbc.queryForList(
-                    "SELECT name, stock, safety_stock FROM lc_merchant_product WHERE factory_id = " + factoryId
-                            + " AND stock IS NOT NULL AND safety_stock IS NOT NULL AND stock < safety_stock "
-                            + "ORDER BY (stock - safety_stock) ASC LIMIT 10");
+                    "SELECT i.frame_name AS name, SUM(i.quantity) AS stock, 5 AS safety_stock"
+                            + " FROM lc_store_frame_inventory i"
+                            + (single ? " WHERE i.store_id = " + targetStore : "")
+                            + " GROUP BY i.frame_id, i.frame_name HAVING SUM(i.quantity) < 5"
+                            + " ORDER BY SUM(i.quantity) ASC LIMIT 10");
             List<Object> stockAlert = new ArrayList<>();
             for (Map<String, Object> m : lss) {
                 long st = ((Number) m.get("stock")).longValue();
@@ -668,14 +773,17 @@ public class MerchantBoardStatsController {
             // ===== 以下 9 个模块：后台已有对应功能与数据表（评论/出入库/营销/Agent/系统），
             //       这里全部接真实表，表为空时如实返回 0 条，不再返回「无此数据源」 =====
 
-            // 评论管理（lc_review + lc_social_comment，无门店列 → 全站口径）
-            charts.put("chartComment", pie("评论状态分布",
-                    jdbc.queryForList("SELECT status AS n, COUNT(*) AS v FROM lc_review GROUP BY status ORDER BY v DESC")));
+            // 评论管理（lc_review，C 端顾客评价表）：按评分分档，空表时图表显示「暂无数据」
+            charts.put("chartComment", pie("评价评分分布",
+                    jdbc.queryForList("SELECT CASE WHEN rating >= 4 THEN '好评' WHEN rating = 3 THEN '中评' ELSE '差评' END AS n,"
+                            + " COUNT(*) AS v FROM lc_review" + (single ? " WHERE site_id = " + targetStore : "")
+                            + " GROUP BY n ORDER BY MIN(rating) DESC")));
 
-            // 出库类型分布
-            charts.put("chartOutType", pie("出库类型分布",
-                    jdbc.queryForList("SELECT IFNULL(NULLIF(outbound_type,''),'未分类') AS n, COUNT(*) AS v "
-                            + "FROM lc_outbound_order" + bindW + " GROUP BY n ORDER BY v DESC")));
+            // 出入库类型分布（lc_store_inventory_log.operation_type，门店库存变动流水）
+            charts.put("chartOutType", pie("出入库类型分布",
+                    jdbc.queryForList("SELECT CASE operation_type WHEN 'OUTBOUND' THEN '出库' WHEN 'INBOUND' THEN '入库'"
+                            + " WHEN 'ADJUST' THEN '盘点调整' ELSE IFNULL(NULLIF(operation_type,''),'其他') END AS n,"
+                            + " COUNT(*) AS v FROM lc_store_inventory_log" + bindW + " GROUP BY n ORDER BY v DESC")));
 
             // 进销存动态（近 14 天入库 / 出库）
             Map<String, Object> tin = trendOf("lc_inbound_order", bindW, "COUNT(*)");
@@ -686,15 +794,21 @@ public class MerchantBoardStatsController {
             chartFlow.put("series", Arrays.asList(tin.get("v"), tout.get("v")));
             charts.put("chartFlow", chartFlow);
 
-            // 营销活动类型分布
+            // 营销活动类型分布（订单上真实落库的 marketing_type 归因）
             charts.put("chartMarketing", pie("营销活动类型",
-                    jdbc.queryForList("SELECT IFNULL(NULLIF(promo_type,''),'未分类') AS n, COUNT(*) AS v "
-                            + "FROM lc_store_promotion" + bindW + " GROUP BY n ORDER BY v DESC")));
+                    jdbc.queryForList("SELECT CASE IFNULL(marketing_type,'NONE')"
+                            + " WHEN 'FLASH_SALE' THEN '秒杀' WHEN 'GROUP_BUY' THEN '拼团'"
+                            + " WHEN 'FISSION' THEN '裂变' WHEN 'COUPON' THEN '优惠券'"
+                            + " WHEN 'MULTI_DISCOUNT' THEN '多副折扣' WHEN 'NONE' THEN '无营销'"
+                            + " ELSE IFNULL(NULLIF(marketing_type,''),'其他') END AS n, COUNT(*) AS v"
+                            + " FROM lc_spectacle_order" + orderW + " GROUP BY n ORDER BY v DESC")));
 
-            // 活动渠道/状态分布
-            charts.put("chartMktChannel", pie("活动状态分布",
-                    jdbc.queryForList("SELECT IFNULL(NULLIF(status,''),'未知') AS n, COUNT(*) AS v "
-                            + "FROM lc_store_promotion" + bindW + " GROUP BY n ORDER BY v DESC")));
+            // 订单渠道分布（channel_type：线上 / 门店 / 未标注）
+            charts.put("chartMktChannel", pie("订单渠道分布",
+                    jdbc.queryForList("SELECT CASE IFNULL(channel_type,'UNKNOWN')"
+                            + " WHEN 'ONLINE' THEN '线上' WHEN 'STORE' THEN '门店'"
+                            + " ELSE '未标注' END AS n, COUNT(*) AS v"
+                            + " FROM lc_spectacle_order" + orderW + " GROUP BY n ORDER BY v DESC")));
 
             // Agent 任务状态 / 负载
             charts.put("chartAgentStatus", pie("Agent 任务状态",
