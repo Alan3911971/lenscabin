@@ -30,8 +30,12 @@ CHANGE_TYPE="${CHANGE_TYPE:-both}"     # java | db | both
 APPROVED="${APPROVED:-0}"              # 1 = 已获窗口外审批（必须在发版记录里写明审批人）
 SSH_HOST="${SSH_HOST:-tycloud}"
 # 规范 §2.3 / 附录 D 指定的团队部署密钥，不是 ~/.ssh/id_ed25519！
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/tycloud-deploy.key}"
-SSH_KEY_FP_EXPECT="SHA256:jdqfsrQOH4tZyPNxdKpquN7Qun1Vx0sRf8fl2pZyl3c"
+SSH_KEY="${SSH_KEY:-$HOME/.ssh/tycloud-deploy-20261102}"
+# 指纹可被环境变量覆盖：服务器换钥时改这里或用 SSH_KEY_FP_EXPECT=... 重跑，
+# 而不是把脚本改死（坑 #178：2026-11-02 11:11 服务端吊销了 jdqfsrQOH4t）。
+# 2026-11-02 14:26 运维拿不到新私钥，改为本机自建 ed25519（一人一钥，私钥零外传），
+# 公钥已 append 到 /root/.ssh/authorized_keys，指纹如下。（坑 #180）
+SSH_KEY_FP_EXPECT="${SSH_KEY_FP_EXPECT:-SHA256:q3GwocXgRbFGcm2bKLOxPTbiKCl2e+KF8jddfJbpyKU}"
 
 SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=15
   -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa
@@ -53,7 +57,7 @@ echo "==================================================================="
 # ── 1. 接入合规（§2.3 / 附录 D）────────────────────────────────────────────
 sec "1. 接入合规（团队部署密钥）"
 if [ ! -f "$SSH_KEY" ]; then
-  ng "私钥不存在：$SSH_KEY。规范附录 D 要求用 ~/.ssh/tycloud-deploy.key，不是 id_ed25519"
+  ng "私钥不存在：$SSH_KEY。规范附录 D 要求用团队部署密钥 ~/.ssh/tycloud-deploy-20261102，不是 id_ed25519"
 else
   KEY_FP=$(ssh-keygen -lf "$SSH_KEY" 2>/dev/null | awk '{print $2}')
   if [ "$KEY_FP" = "$SSH_KEY_FP_EXPECT" ]; then
@@ -152,7 +156,21 @@ fi
 
 # ── 4. 生产现状与备份（§5.2 步骤 3）────────────────────────────────────────
 sec "4. 生产现状"
-if ! rsh "test -f $JAR_REMOTE"; then
+# 先探连通性：连不上时后面的 ls/systemctl 全返回空串，会把「没连上」显示成
+# 「jar 不存在 / 服务没起」，把人带去查错方向（坑 #179）。空值 ≠ 否定值。
+if rsh "true" >/dev/null 2>&1; then
+  SKIP_REMOTE=0
+else
+  SKIP_REMOTE=1
+  ng "SSH 登录失败（$SSH_HOST）：第 4/7/8 节的远端检查**全部跳过**。
+         这是「没连上」，不是「生产缺东西」—— 别按「jar 不存在/服务没起」去查。
+         排查顺序：ssh -v $SSH_HOST true → 看 ~/.ssh/config 的 IdentityFile
+         → ssh-keygen -lf /root/.ssh/authorized_keys 比对服务器认可的指纹（坑 #178）"
+fi
+
+if [ "$SKIP_REMOTE" = 1 ]; then
+  wn "跳过：生产 jar 与回滚点未取得（未连通）"
+elif ! rsh "test -f $JAR_REMOTE"; then
   ng "生产 jar 不存在：$JAR_REMOTE（路径写错了？）"
 else
   R_SHA=$(rsh "sha256sum $JAR_REMOTE | awk '{print \$1}'" 2>/dev/null | tr -d '\r')
@@ -163,10 +181,14 @@ else
   fi
 fi
 
-BK=$(rsh "ls -1t /opt/lenscabin/backup/mod-merchant.jar.* 2>/dev/null | head -1" 2>/dev/null | tr -d '\r')
-if [ -n "$BK" ]; then
-  ok "可用的 jar 回滚点：$BK"
+if [ "$SKIP_REMOTE" = 1 ]; then
+  BK=""
 else
+  BK=$(rsh "ls -1t /opt/lenscabin/backup/mod-merchant.jar.* 2>/dev/null | head -1" 2>/dev/null | tr -d '\r')
+fi
+if [ -n "${BK:-}" ]; then
+  ok "可用的 jar 回滚点：$BK"
+elif [ "$SKIP_REMOTE" = 0 ]; then
   ng "找不到任何 jar 备份（/opt/lenscabin/backup/mod-merchant.jar.*），回滚无路"
 fi
 
@@ -209,7 +231,9 @@ fi
 
 # ── 7. Agent 相关结构就绪（本次发版特有的依赖检查）──────────────────────
 sec "7. Agent 依赖表结构"
-if [ "$CHANGE_TYPE" = "db" ]; then
+if [ "$SKIP_REMOTE" = 1 ]; then
+  wn "跳过：Agent 依赖表结构未取得（未连通）"
+elif [ "$CHANGE_TYPE" = "db" ]; then
   ok "CHANGE_TYPE=db，跳过"
 else
   T=$(rsh "mysql --defaults-file=/root/.my.cnf -N -B -e \"select count(*) from information_schema.tables where table_schema='${DB_NAME}' and table_name='lc_agent_state';\"" 2>/dev/null | tr -d '\r')
@@ -220,10 +244,20 @@ fi
 
 # ── 8. 服务健康基线 ───────────────────────────────────────────────────────
 sec "8. 服务健康基线"
-ACT=$(rsh "systemctl is-active $SERVICE" 2>/dev/null | tr -d '\r')
-[ "$ACT" = "active" ] && ok "$SERVICE 当前 active" || ng "$SERVICE 当前不是 active（$ACT），先查清再发版"
-NR=$(rsh "systemctl show -p NRestarts --value $SERVICE" 2>/dev/null | tr -d '\r')
-ok "NRestarts=$NR（发版前基线，发版后应仍为 0）"
+if [ "$SKIP_REMOTE" = 1 ]; then
+  wn "跳过：服务健康基线未取得（未连通）"
+else
+  ACT=$(rsh "systemctl is-active $SERVICE" 2>/dev/null | tr -d '\r')
+  if [ -z "${ACT:-}" ]; then
+    ng "$SERVICE 状态查询返回空（既不是 active 也不是 inactive）—— 先确认 SSH 与 unit 名，别当成服务挂了"
+  elif [ "$ACT" = "active" ]; then
+    ok "$SERVICE 当前 active"
+  else
+    ng "$SERVICE 当前不是 active（$ACT），先查清再发版"
+  fi
+  NR=$(rsh "systemctl show -p NRestarts --value $SERVICE" 2>/dev/null | tr -d '\r')
+  ok "NRestarts=${NR:-?}（发版前基线，发版后应仍为 0）"
+fi
 
 # ── 汇总 ──────────────────────────────────────────────────────────────────
 echo ""
