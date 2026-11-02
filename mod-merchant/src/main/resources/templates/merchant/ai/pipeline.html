@@ -747,9 +747,12 @@ body .modal-mask.show .modal { display: block !important; }
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin-bottom:14px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
             <div style="font-size:14px;font-weight:700;color:var(--text);">群发通道岗<span style="font-size:12px;font-weight:400;color:var(--text-3);margin-left:8px;">微信 / QQ 各自的号还在不在线</span></div>
-            <div style="display:flex;gap:8px;">
-                <a href="/merchant/wx-binding" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:12px;color:var(--text-2);text-decoration:none;">扫码绑定微信 →</a>
-                <a href="/merchant/platform-accounts" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:12px;color:var(--text-2);text-decoration:none;">绑定公众号 / QQ →</a>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button onclick="openWxCreate('wechat')" style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:12px;color:var(--text-2);cursor:pointer;">＋ 新增微信号（扫码）</button>
+                <button onclick="openWxManage('wechat')" style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:12px;color:var(--text-2);cursor:pointer;">管理微信号 →</button>
+                <button onclick="openWxCreate('qq')" style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:12px;color:var(--text-2);cursor:pointer;">＋ 新增 QQ 号（扫码）</button>
+                <button onclick="openWxManage('qq')" style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:12px;color:var(--text-2);cursor:pointer;">管理 QQ 号 →</button>
+                <button onclick="switchTab('platform')" style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 12px;font-size:12px;color:var(--text-2);cursor:pointer;">公众号 / QQ 平台账号 →</button>
             </div>
         </div>
         <div id="mkChannelPosts" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;">
@@ -797,9 +800,10 @@ body .modal-mask.show .modal { display: block !important; }
             <div id="platGrid" class="plat-grid" style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:16px;">
                 <div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;grid-column:1/-1;">加载中…</div>
             </div>
-            <div style="padding:14px 16px;background:var(--surface-2);border-radius:10px;font-size:13px;color:var(--text-3);margin-bottom:16px;">这里的平台来自「AI 发布配置」里的账号映射；新增授权请到平台绑定页，或在发布配置中补充账号 ID。</div>
+            <div style="padding:14px 16px;background:var(--surface-2);border-radius:10px;font-size:13px;color:var(--text-3);margin-bottom:16px;">这里的平台和「平台账号绑定」页是同一份数据（已按平台聚合去重，公众号 / QQ 排最前）。扫码新增或解绑请去平台账号绑定页；群发号（微信 / QQ 个人号）在营销推广页绑定。</div>
             <div style="display:flex;gap:8px;">
-                <button onclick="location.href='/merchant/platform-accounts'" style="padding:10px 24px;border:none;background:var(--accent);color:var(--text-inv);border-radius:8px;font-size:14px;cursor:pointer;">去平台绑定页管理</button>
+                <button onclick="location.href='/merchant/platform-accounts'" style="padding:10px 24px;border:none;background:var(--accent);color:var(--text-inv);border-radius:8px;font-size:14px;cursor:pointer;">扫码新增 / 解绑账号 →</button>
+                <button onclick="switchTab('marketing')" style="padding:10px 24px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;font-size:14px;cursor:pointer;">去绑定微信 / QQ 群发号 →</button>
             </div>
         </div>
     </div>
@@ -1600,31 +1604,70 @@ function loadPipeline() {
         renderAll(); renderGroupSelect();
     });
 }
+/* 后端 LocalDateTime 序列化成 [2026,10,12,7,41,56] 数组，直接 String() 会变成怪字符串 */
+function plFmtDate(v){
+    if(!v) return '';
+    if(Object.prototype.toString.call(v) === '[object Array]'){
+        var p = function(n){ return (n<10?'0':'')+n; };
+        return v[0] + '-' + p(v[1]) + '-' + p(v[2]) + ' ' + p(v[3]||0) + ':' + p(v[4]||0);
+    }
+    return String(v).replace('T',' ').slice(0,16);
+}
 function loadPlatforms() {
-    plApi('GET', PL_API + '/publish-config', null, function (data) {
-        var accs = (data && data.accounts) ? data.accounts : {};
-        var names = Object.keys(accs);
+    /* 真源：/merchant/api/platform-accounts（lc_platform_account，与「平台账号绑定」页同一份数据）。
+       注意这个接口直接返回 {list:[...]}，没有 success/data 包装，走不了 plApi，所以单独 fetch。
+       以前这里读「AI 发布配置」的账号映射，只显示 6 个平台、和绑定页对不上，看着像平台重复。 */
+    fetch('/merchant/api/platform-accounts', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
         var t = document.getElementById('platTitle');
         var box = document.getElementById('platGrid');
-        if (t) t.textContent = '已绑定平台（' + names.length + '）';
+        var all = (res && res.list) ? res.list : [];
+        var list = all.filter(function (a) { return a.status === 'ACTIVE'; });
+        var byPlat = {}, order = [];
+        for (var i = 0; i < list.length; i++) {
+            var a = list[i];
+            var code = a.platform || 'OTHER';
+            if (!byPlat[code]) { byPlat[code] = { code: code, name: a.platformName || code, count: 0, valid: 0, last: '' }; order.push(code); }
+            var g = byPlat[code];
+            g.count++;
+            if (a.loginState === 'VALID') g.valid++;
+            var la = plFmtDate(a.lastActiveAt);
+            if (la > g.last) g.last = la;
+        }
+        var groups = order.map(function (c) { return byPlat[c]; });
+        var PRIORITY = { WECHAT_OA: 0, QQZONE: 1, QQ: 1 };
+        groups.sort(function (x, y) {
+            var px = PRIORITY[x.code] === undefined ? 9 : PRIORITY[x.code];
+            var py = PRIORITY[y.code] === undefined ? 9 : PRIORITY[y.code];
+            if (px !== py) return px - py;
+            return y.count - x.count;
+        });
+        if (t) t.textContent = '已绑定平台（' + groups.length + '）· 共 ' + list.length + ' 个账号';
         if (!box) return;
-        if (names.length === 0) {
-            box.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;grid-column:1/-1;">还没有配置任何发布账号。到「发布配置」里填写平台账号 ID 后这里会显示。</div>';
+        if (!groups.length) {
+            box.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;grid-column:1/-1;">还没有绑定任何平台账号。去「平台账号绑定」页扫码绑定后这里会显示。</div>';
             return;
         }
         var h = '';
-        for (var i = 0; i < names.length; i++) {
-            var nm = names[i];
-            var list = plAccListOf(accs[nm]);
-            var sub = list.length ? (list.length + ' 个账号' + (list[0].name ? '：' + list[0].name + (list.length > 1 ? ' 等' : '') : '')) : '未配置';
-            h += '<div style="padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;text-align:center;">'
-                + '<div style="font-size:26px;margin-bottom:8px;">' + (PL_PLAT_ICON[nm] || '📣') + '</div>'
-                + '<div style="font-size:14px;font-weight:600;color:var(--text);">' + plEsc(nm) + '</div>'
-                + '<div style="font-size:12px;color:' + (list.length ? 'var(--success)' : 'var(--text-3)') + ';margin-top:4px;">' + (list.length ? '✓ ' : '') + plEsc(sub) + '</div>'
+        for (var k = 0; k < groups.length; k++) {
+            var g2 = groups[k];
+            var icon = PL_PLAT_ICON[g2.name] || (g2.code === 'WECHAT_OA' ? '💬' : (g2.code === 'QQZONE' ? '🐧' : '📣'));
+            var allOk = g2.valid === g2.count;
+            var sub = g2.count + ' 个账号 · ' + (g2.valid > 0 ? (allOk ? '登录有效' : g2.valid + ' 个有效') : '均需重新扫码');
+            if (g2.last) sub += ' · 最近 ' + g2.last;
+            h += '<div style="padding:16px;background:var(--surface);border:1px solid ' + (PRIORITY[g2.code] !== undefined ? 'var(--accent)' : 'var(--border)') + ';border-radius:12px;text-align:center;">'
+                + '<div style="font-size:26px;margin-bottom:8px;">' + icon + '</div>'
+                + '<div style="font-size:14px;font-weight:600;color:var(--text);">' + plEsc(g2.name) + '</div>'
+                + '<div style="font-size:12px;color:' + (g2.valid > 0 ? 'var(--success)' : 'var(--warning-text)') + ';margin-top:4px;">' + plEsc(sub) + '</div>'
                 + '</div>';
         }
         box.innerHTML = h;
-    });
+      })
+      .catch(function () {
+        var box = document.getElementById('platGrid');
+        if (box) box.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-3);font-size:13px;grid-column:1/-1;">读取失败，请刷新重试或重新登录。</div>';
+      });
 }
 function plPickGroup(key) { PL_GROUP = key; renderGroups(); renderKwds(); }
 function plPickTask(taskId) {
@@ -3133,6 +3176,20 @@ function openWxCreate(platform){
         pollWxQr(platform, d.id);
     });
 }
+/* 号管理（列表 / 解绑 / 好友池 / 群发）：原来只能从组织架构卡片进，
+   卡片删掉后这套 UI 就没了入口，营销管理页的「管理微信号 / 管理 QQ 号」补上。 */
+function openWxManage(platform){
+    wxApiGet('/merchant/api/wx/accounts?platform=' + platform, function(d){
+        if(wxIsUnauthorized(d)){ showToast('登录已过期，请重新登录'); return; }
+        WX_PLAT[platform].accounts = (d && d.list) ? d.list : [];
+        document.getElementById('modalMask').classList.add('show');
+        renderWxManage(platform);
+    });
+}
+function closeWxModal(){
+    var m = document.getElementById('modalMask');
+    if(m) m.classList.remove('show');
+}
 function showWxScanMask(platform, d){
     var mask = document.getElementById('wxScanMask');
     if(!mask) return;
@@ -4263,6 +4320,18 @@ function closePerson(){ document.getElementById('personMask').style.display = 'n
     </div>
 </div>
 <!-- 微信/QQ 扫码登录弹窗 -->
+<!-- 微信群发号管理弹窗（营销管理页「管理微信号 / 管理 QQ 号」入口）
+     原来这个容器挂在组织架构卡片详情里，卡片删掉后容器跟着没了，号管理就点不开。 -->
+<div id="modalMask" class="modal-mask">
+    <div class="modal" style="display:block;height:auto;position:static;width:1100px;max-width:96vw;max-height:88vh;overflow:auto;">
+        <div class="modal-head">
+            <div style="flex:1;min-width:0;"><div class="modal-title" id="mTitle">微信营销 Agent</div><div class="modal-sub" id="mSub"></div></div>
+            <button class="modal-close" onclick="closeWxModal()">✕</button>
+        </div>
+        <div id="mMembers" style="margin-top:12px;"></div>
+    </div>
+</div>
+
 <div id="wxScanMask" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.45);z-index:1200;align-items:center;justify-content:center;">
     <div style="background:var(--surface);border-radius:16px;width:460px;padding:20px 24px;box-shadow:0 20px 60px rgba(0,0,0,0.15);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
