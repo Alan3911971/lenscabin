@@ -183,6 +183,8 @@
 | D14/D15 | 内存态、文本/事件留痕、不加列 | 禁止提前引入缓存中间件/建表 |
 | D17 | 保守初值；样本不足不调参 | 禁止凭单次故障改阈值 |
 
+> **本期工程实现默认（2026-11-03 采纳稿内保守推荐 · provisional，非财务最终拍板）**：D5/D16 应急切备本期关闭、欠费只告警并引导充值、不自动跨钱包替付；D10 视频本期不扣账、不新增表/列、不预埋扣减代码；D11 参数化挂起至二期，D12/D15 维持零 DDL、文本/事件留痕；D13 视频备块 `enabled=false`，提交→轮询→转存实测闭环前不点亮；D14 单实例内存态、不引缓存；D7 主默认 `high-availability`、组合名全集待网关实测；D9 方向为 D9-a 薄门面，但本期不迁移 `AgentController`/`AiOrderNlpService` 真实调用方。以上为**实现层保守默认**（默认关闭 / 不动作、线上行为不变）；其中 D5/D6/D8/D10/D16 等财务语义项转产前仍须按 §3 顺序给出正式拍板结论，不得以 provisional 长期替代上线口径。代码侧对应：Governor `autoFailbackEnabled=false`、`authFailDegrade=false`；`TryonCallCoordinator.conservativeDefault()` fallback 关闭、欠费拒绝、跨钱包不替付。
+
 ## 6. 拍板记录（评审会回填；追加行以编号排序）
 
 | 编号 | 结论（✅推荐/🔄备选/➖转产前） | 选定方案与关键参数 | 拍板人 | 日期 | 备注/外部核实编号 |
@@ -190,15 +192,15 @@
 | D2 | ✅ 推荐（D2-A） | 扣0行不交付成功图、不写 TRYON 成功流水、返回失败并引导充值；storeId==null 不限制放行；临时图清理/对账补偿留 S6 | 用户拍板 | 2026-11-03 | P1.1 已在 HuoshanTryonService 落地：chargeTryonQuota 返回 false 时 CV×2/ZY/Ark 四处拦截；离线编译 SUCCESS、单测 10/10 通过 |
 | D3 | ✅ 推荐（onceFallback=false） | 主未达 faildownThreshold 当次直接失败；达阈转 DEGRADED_STANDBY、后续请求走备；单请求主→备至多一次、禁止横跳；开关保留可配置 | 用户拍板 | 2026-11-03 | Governor 初版 `TryonRouteGovernor` 已落地（内存态、单测覆盖状态迁移）；协调层接线待后续，当前不改变线上行为 |
 | D4 | ✅ 推荐（手动回主为主） | 自动 failback 框架就位（连续成功 streak 可计算、默认不自动回切）；手动回主为主要手段；不伪造主成功数、不发计费探测；非计费健康源留 S6 | 用户拍板 | 2026-11-03 | `shouldAutoRecover()` 默认关闭、`manualRecover()` 为回主入口；Governor 不发探测请求 |
-| D5 |  |  |  |  |  |
+| D5 | ➖ 本期按推荐（provisional） | 应急切备关闭、不自动替付、欠费告警并引导充值；开放须先定 D16 成本归属且仅限手动单次留痕 | 工程默认（待转产确认） | 2026-11-03 | 对应 coordinator：QUOTA_EXHAUSTED 恒 DENY、不跨钱包 |
 | D6 |  |  |  |  |  |
 | D7 |  |  |  |  |  |
 | D8 |  |  |  |  |  |
 | D9 |  |  |  |  |  |
-| D10 |  |  |  |  |  |
+| D10 | ➖ 本期按推荐（provisional） | 视频本期不扣账、不新增表/列、不预埋扣减；转产前结合供应商计费单位（任务/秒/分辨率）书面确认 | 工程默认（待转产确认） | 2026-11-03 | 维持 VideoGenerationService 零扣费现状，仅任务状态/事件留痕 |
 | D11 |  |  |  |  |  |
 | D12 |  |  |  |  |  |
-| D13 |  |  |  |  |  |
+| D13 | ➖ 门禁关闭（provisional） | volc.video 备块 enabled=false；取得真实提交/查询端点、model、独立 key 并完成提交→轮询→转存实测闭环前不点亮，不沿用代码默认方舟模型臆断 | 工程默认（待实测解锁） | 2026-11-03 | 外部实测 §9.B 第 3 项 |
 | D14 |  |  |  |  |  |
 | D15 |  |  |  |  |  |
 | D16 |  |  |  |  |  |
