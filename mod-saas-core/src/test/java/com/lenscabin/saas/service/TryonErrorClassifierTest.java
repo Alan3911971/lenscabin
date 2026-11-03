@@ -95,4 +95,13 @@ class TryonErrorClassifierTest {
     void nullKind_isNotDegradable() {
         assertFalse(isDegradable(null));
     }
+
+    @Test
+    void quotaKeywordVariants_allNonDegradable() {
+        // 欠费词表完整性（阶段 1 统一判定复用同一词表）：任一词命中即阻断、恒不可降级。
+        for (String text : new String[]{"额度不足", "insufficient_quota", "no enough balance"}) {
+            assertEquals(QUOTA_EXHAUSTED, classify(null, null, text), text);
+            assertFalse(isDegradable(classify(null, null, text)), text);
+        }
+    }
 }

@@ -86,4 +86,32 @@ class TryonCallCoordinatorTest {
         assertEquals(TryonCallCoordinator.DecisionKind.EXECUTE_PRIMARY, d.kind());
         assertTrue(d.reason().contains("Governor 缺失"));
     }
+
+    @Test
+    void quotaExhaustedOutranksEmptyPrimary() {
+        // 阻断优先级：即使主块无可用候选，欠费仍先判拒绝（D5），不进入空态回落逻辑。
+        TryonCallCoordinator c = TryonCallCoordinator.conservativeDefault();
+        TryonCallCoordinator.Decision d = c.decide(ProviderBlock.ZY_TRYON, null,
+                Kind.QUOTA_EXHAUSTED, false);
+        assertEquals(TryonCallCoordinator.DecisionKind.DENY_QUOTA_EXHAUSTED, d.kind());
+    }
+
+    @Test
+    void readyGovernor_withoutStandby_isBlocked_notSubstitute() {
+        // 达降级条件但未配置备块：不替付、不臆造备块，保守回到主块决策位。
+        long[] clock = {0};
+        TryonCallCoordinator c = new TryonCallCoordinator(true, readyGovernor(clock));
+        TryonCallCoordinator.Decision d = c.decide(ProviderBlock.ZY_TRYON, null, null, true);
+        assertEquals(TryonCallCoordinator.DecisionKind.STANDBY_BLOCKED_WALLET, d.kind());
+        assertEquals(ProviderBlock.ZY_TRYON, d.block());
+    }
+
+    @Test
+    void fallbackOff_reasonSaysExecutePrimary() {
+        TryonCallCoordinator c = TryonCallCoordinator.conservativeDefault();
+        TryonCallCoordinator.Decision d = c.decide(ProviderBlock.ZY_TRYON, ProviderBlock.VOLC_TRYON,
+                Kind.TIMEOUT, true);
+        assertEquals(TryonCallCoordinator.DecisionKind.EXECUTE_PRIMARY, d.kind());
+        assertTrue(d.reason().contains("fallback 关闭"));
+    }
 }
