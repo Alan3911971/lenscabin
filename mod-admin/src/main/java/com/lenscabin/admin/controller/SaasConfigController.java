@@ -1,13 +1,17 @@
 package com.lenscabin.admin.controller;
 
+import com.lenscabin.admin.config.ConfigUpsertPolicy;
 import com.lenscabin.common.entity.SaasConfig;
 import com.lenscabin.common.repository.SaasConfigRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +22,8 @@ import java.util.Map;
 @Controller
 @RequestMapping("/admin/saas/config")
 public class SaasConfigController {
+
+    private static final Logger log = LoggerFactory.getLogger(SaasConfigController.class);
 
     private final SaasConfigRepository configRepo;
 
@@ -82,17 +88,35 @@ public class SaasConfigController {
 
     @PostMapping("/save")
     public String save(@RequestParam Map<String, String> params, RedirectAttributes ra) {
+        List<String> rejectedNewKeys = new ArrayList<>();
         for (Map.Entry<String, String> entry : params.entrySet()) {
-            if (entry.getKey().startsWith("config_")) {
-                String key = entry.getKey().substring(7);
-                String value = entry.getValue();
-                SaasConfig config = configRepo.findByConfigKey(key).orElse(null);
-                if (config != null) {
-                    config.setConfigValue(value);
-                    config.setUpdatedAt(LocalDateTime.now());
-                    configRepo.save(config);
-                }
+            if (!entry.getKey().startsWith("config_")) {
+                continue;
             }
+            String key = entry.getKey().substring(7);
+            String value = entry.getValue();
+            SaasConfig existing = configRepo.findByConfigKey(key).orElse(null);
+            ConfigUpsertPolicy.Decision decision = ConfigUpsertPolicy.decide(key, existing != null);
+            if (decision == ConfigUpsertPolicy.Decision.UPDATE_EXISTING) {
+                // G1 更新闸门：既有行一律更新，不做白名单拦截，保证既有键零回归
+                existing.setConfigValue(value);
+                existing.setUpdatedAt(LocalDateTime.now());
+                configRepo.save(existing);
+            } else if (decision == ConfigUpsertPolicy.Decision.INSERT_NEW) {
+                // G2 新建闸门：仅精确命中白名单才首次落库；description 来自策略登记，不写代码默认值
+                SaasConfig created = new SaasConfig();
+                created.setConfigKey(key);
+                created.setConfigValue(value);
+                created.setDescription(ConfigUpsertPolicy.descriptionOf(key));
+                created.setUpdatedAt(LocalDateTime.now());
+                configRepo.save(created);
+            } else {
+                // 未登记的新键：不 insert、不抛错、不中断其它键；仅记录键名（绝不记录 value，避免密钥进日志）
+                rejectedNewKeys.add(key);
+            }
+        }
+        if (!rejectedNewKeys.isEmpty()) {
+            log.warn("config.upsert.rejected unlisted new keys skipped (not inserted): {}", rejectedNewKeys);
         }
         ra.addFlashAttribute("success", "配置已保存");
         return "redirect:/admin/saas/config";
