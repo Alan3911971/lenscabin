@@ -67,9 +67,14 @@ public final class TryonRouteGovernor {
     private final Deque<GovernorEvent> events = new ArrayDeque<>();
     private long seq;
 
-    /** D17 开发期默认初值；生产校准前不得调参。 */
+    /** D17 开发期默认初值；生产校准前不得调参；默认值集中于 {@link TryonGovernorDefaults}。 */
     public TryonRouteGovernor() {
-        this(2, 180_000L, false, false, 3, System::currentTimeMillis);
+        this(TryonGovernorDefaults.Values.defaults().faildownThreshold(),
+                TryonGovernorDefaults.Values.defaults().minStandbySeconds(),
+                TryonGovernorDefaults.Values.defaults().authFailDegrade(),
+                TryonGovernorDefaults.Values.defaults().autoFailbackEnabled(),
+                TryonGovernorDefaults.Values.defaults().probeSuccessStreak(),
+                System::currentTimeMillis);
     }
 
     /**

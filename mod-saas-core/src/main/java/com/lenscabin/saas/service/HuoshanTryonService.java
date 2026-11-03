@@ -912,12 +912,6 @@ public class HuoshanTryonService {
         return "vc-" + System.currentTimeMillis();
     }
 
-    private HuoshanResult simulateTryon(String photo, String frameUrl, String frameBase64) {
-        // 未配置/降级时明确失败，禁止把用户原图当作试戴结果返回
-        log.warn("Simulated tryon is disabled and returns failure (no API key / fallback)");
-        return new HuoshanResult(false, null, null, "AI试戴服务未配置，请联系管理员");
-    }
-
     public static class HuoshanResult {
         private final boolean success; private final String resultImage;
         private final String requestId; private final String error;
