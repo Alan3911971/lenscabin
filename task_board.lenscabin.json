@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-03 08:30",
+  "updated_at": "2026-11-03 09:02",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -1921,6 +1921,25 @@
       ],
       "remaining": "P1.2 S-b/S-c（六类错误接线、Governor）由并行会话按 D3/D4 拍板继续；配置页真实保存动作为后续单独授权项。",
       "notes": "坑 #193 打包捎带未提交源码 / #194 zip 更新 fat jar CRC 警告须双校验；凭据 saas_admin 在案"
+    },
+    {
+      "id": "LC-PIPE-STEPTIME-1103",
+      "title": "流水线步骤级时间戳上线（平均生产时长真源 + T4 facts 前置之一）",
+      "status": "done",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-03 09:02",
+      "done_at": "2026-11-03",
+      "summary": "任务板唯一可自主解锁项：lc_ai_content_pipeline 加 step1..5_started_at/completed_at 共 10 列（用户越窗批准）。实体+服务写入点（executeNextStep/executeAllSteps/clearStepsFrom/clearStep）+ 大屏「平均生产时长」双层口径（内容线 AI 生成段均值优先、无样本回落 agent_task）。DDL 先行 + merchant jar 后上（生产 ddl-auto=validate 顺序不能反）。",
+      "evidence": "单测 5/5 绿；门禁全过；类清单 239 vs 239；启动 08:57 NRestarts=0 0 ERROR；真实任务 CP05B480E3 跑 step1：started 08:58:16 → completed 08:58:34 = 18 秒，真实写入验证成功（坑 #192 纪律：必须 1 条真实写入+回查）；测试任务已软删（deleted=1，时间戳随数据保留）；大屏两页回归 0 空态 0 JS 错误；stats 49ms。",
+      "decisions": [
+        "每步 2 列×5=10 列（不是 5 列）：半自动模式人工审核间隔夹在步与步之间，只有 started+completed 才能剔除审核段只算 AI 生成",
+        "存量 10 行不回填（当时未记录，回填=造数）",
+        "大屏口径不立即切换：内容线要求 step5_completed_at 非空，等真实任务跑完整链自动生效，期间回落 agent_task 口径",
+        "内容线 SQL 套 try/catch：DDL 晚于发版时静默回落，不拖垮 stats 接口"
+      ],
+      "remaining": "T4 facts 溯源的另一半（step2 产出带来源的结构化输出+资料库检索源）仍待设计，属大改造另立项。",
+      "notes": "commit df67319 双推；备份 mod-merchant.jar.bak-steptimes-0852；DDL 脚本 _tools/ddl_pipeline_step_times_20261103.sql"
     }
   ]
 }
