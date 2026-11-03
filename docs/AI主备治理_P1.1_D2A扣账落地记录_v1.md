@@ -53,7 +53,9 @@
 |---|---|---|
 | 主代码编译 | `JAVA_HOME=D:\devtools\jdk`；`mvn -o -f pom.xml -pl mod-saas-core -am compile` | **BUILD SUCCESS**（mod-common + mod-saas-core；91 源文件；22.3s；仅两条与本次无关的既有 deprecation/unchecked 提示） |
 | 既有单测 `HuoshanTryonServiceTest` | `mvn -o -pl mod-saas-core -am test -Dtest=HuoshanTryonServiceTest -Dsurefire.failIfNoSpecifiedTests=false` | **Tests run: 10, Failures: 0, Errors: 0, Skipped: 0**；BUILD SUCCESS |
-| D2-A 扣账判定单测 `HuoshanTryonServiceQuotaTest`（新增） | 同上追加 `-Dtest=HuoshanTryonServiceQuotaTest`；纯 Mockito、不发网、不触库 | **Tests run: 3, Failures: 0, Errors: 0, Skipped: 0**；覆盖：扣1行→true+写流水、扣0行→false+`save` 未调用、storeId=null→放行；两组合计 **13 tests / 0 失败 0 错误**，BUILD SUCCESS |
+| D2-A 扣账判定单测 `HuoshanTryonServiceQuotaTest`（新增） | 同上追加 `-Dtest=HuoshanTryonServiceQuotaTest`；纯 Mockito、不发网、不触库 | **Tests run: 3, Failures: 0, Errors: 0, Skipped: 0**；覆盖：扣1行→true+写流水、扣0行→false+`save` 未调用、storeId=null→放行 |
+| P1.2-S-a 错误分类器单测 `TryonErrorClassifierTest`（新增，未接生产调用） | `-Dtest=TryonErrorClassifierTest`；纯静态规则、不发网、不触库 | **Tests run: 12, Failures: 0, Errors: 0, Skipped: 0**；覆盖白名单 429/5xx/404/401/超时可降级、欠费恒不可降级、欠费文案优先于 429 |
+| 三类合计回归 | `mvn -o -pl mod-saas-core -am test -Dtest=TryonErrorClassifierTest,HuoshanTryonServiceQuotaTest,HuoshanTryonServiceTest -Dsurefire.failIfNoSpecifiedTests=false` | **Tests run: 25, Failures: 0, Errors: 0, Skipped: 0；BUILD SUCCESS**（92 源文件编译；警告仅既有 deprecation/unchecked，与本次无关）；Grep 确认分类器生产 main 零引用，仅测试调用，零运行行为变更 |
 | 视图层三份静态脚本 | `_tools/_verify_saas_config_*.py` 复跑 | 18 PASS / COVERAGE OK(51键唯一归属) / 24 PASS，FAIL=0（展示层未受影响） |
 
 - 说明：`compile` 不装配 Spring 上下文、不连库；HTTP 成功路径不发真实请求（走服务内判定 / 未配置失败路径）。D2-A 扣账判定已由 `HuoshanTryonServiceQuotaTest` 以 Mockito 覆盖；“上游已出图后扣 0 拦截不返回图”的端到端集成验证留待 P1.2 client 解耦后补充。
@@ -62,7 +64,7 @@
 
 1. **Mockito 扣账判定用例（已补齐）**：新增 `HuoshanTryonServiceQuotaTest` 3 例（扣1行成功写流水 / 扣0行 false 且不写流水 / storeId=null 放行）；纯 Mockito、离线、复用既有测试依赖，未新增 pom 依赖。尚缺“上游已出图后扣 0 拦截不返回图”的端到端集成用例，待 P1.2 client 解耦后补。
 2. **孤儿临时图**：ZY/Ark 在扣账前已 `downloadAndSaveImage` 落盘；扣 0 失败时该本地文件不向用户返回，但本轮未做删除清理，统一留 S6 对账与临时文件清理策略处理。
-3. **错误六类分桶 / 选路档案 / Governor 自动回切**：未编码，前置 D3（onceFallback）、D4（自动回切框架）、D5（欠费是否应急切备）未定稿；按“不在未决财务/策略语义上落码”暂不实现。
+3. **错误六类分桶 / 选路档案 / Governor 自动回切**：错误分桶 S-a（纯静态 `TryonErrorClassifier` + 12 例单测）已落地且**未接生产调用、零行为变更**；选路档案、Governor 自动回切（S-b 观测接线 / S-c 最小降级）仍未编码，前置 D3（onceFallback）、D4（回切方式）、D10（视频是否扣账）未定稿；D5 按“欠费不跨块、不替付、提示充值”登记为关闭跨块降级。未决策略语义上不落码。
 4. **`simulateTryon` 死代码**：无任何调用方，后续随去回落改造一并删除，本轮不单独删。
 5. **提交与部署**：本次改动与文档均未 commit、未 push、未重启、未部署；提交需按 §7 授权与指定文件清单精确执行。
 
@@ -99,7 +101,7 @@
 - **配置层（P2）**：`SaasConfigController.save` 只更新既有键、不新增行；主备块 / 候选梯队 / 组合名选择需先补后端配置读写，后台手填无法直接生效。
 
 ### 9.4 推荐安全切片（前一片离线验证通过再进下一片）
-1. **S-a 错误分类器纯函数**：枚举 `TIMEOUT / UPSTREAM_5XX / RATE_LIMIT_429 / NOT_FOUND_404 / AUTH_401 / QUOTA_EXHAUSTED / OTHER` + 纯单测；先不接生产调用，零运行行为；同时纠正 429≠余额不足。
+1. **S-a 错误分类器纯函数【已落地】**：`TryonErrorClassifier`（枚举 `TIMEOUT / UPSTREAM_5XX / RATE_LIMIT_429 / NOT_FOUND_404 / AUTH_401 / QUOTA_EXHAUSTED / OTHER`）+ `TryonErrorClassifierTest` 12 例；**未接生产调用（Grep 确认 main 零引用）、零运行行为**；规则上 429≠余额不足，欠费恒 `isDegradable=false`；三类合计 25 tests 全绿。
 2. **S-b 只观测不切换**：分类结果仅写入日志 / 结果元数据，不改重试与换号走向，先积累真实状态码分布。
 3. **S-c 拍板后接最小降级**：待 D3/D4 定稿；`QUOTA_EXHAUSTED` 永远排除在可降级集合外（D5 硬约束）。
 
