@@ -257,24 +257,26 @@ public class MerchantAppAiController {
             req.put("imageUrl", imageUrl);
             Map<String, Object> agentResp = callAgentChat(req);
 
-            // 识别完回读最新草稿（Agent 会新建一条 PENDING）
-            AiSalesAgentOrderDraft latest =
-                    draftRepo.findByStoreIdOrderByIdDesc(storeId).stream()
-                            .filter(d -> "PENDING".equals(d.getDraftStatus()))
-                            .findFirst().orElse(null);
+            // 坑 #196 修复（2026-11-03）：先看 agent 调用成没成功，再只认【本次返回的 draftId】。
+            // 修复前：只要库里存在任意 PENDING 草稿就回读最新一条当「已识别」——
+            // AI_CALL_FAILED / 模型返回非 JSON / 落库失败全被旧草稿伪装成成功（实测复现）。
+            if (!Boolean.TRUE.equals(agentResp.get("success"))) {
+                String em = str(agentResp.get("errorMessage"));
+                r.put("success", false);
+                r.put("message", "识别失败：" + (em.isEmpty() ? str(agentResp.get("message")) : em));
+                return r;
+            }
+            AiSalesAgentOrderDraft latest = draftByIdOf(agentResp);
 
             if (latest != null) {
                 r.put("draft", toDraftJson(latest));
                 r.put("summary", "已识别，草稿 #" + latest.getId()
                         + (latest.getCustomerName() != null ? " · " + latest.getCustomerName() : ""));
             } else {
-                // Agent 没落草稿（可能识别失败）——如实说，不编草稿
+                // agent 成功但本次没落新草稿（如模型只回了文本）——如实转述，不拿旧草稿顶数
                 r.put("draft", null);
-                r.put("summary", str(agentResp.get("message")));
-                if (agentResp.get("message") == null) {
-                    r.put("success", false);
-                    r.put("message", "识别完成但没生成草稿，请手动输入或重拍一张");
-                }
+                String sum = str(agentResp.get("message"));
+                r.put("summary", sum.isEmpty() ? "识别完成但没生成草稿，请手动输入或重拍一张" : sum);
             }
         } catch (Exception e) {
             r.put("success", false);
@@ -305,10 +307,15 @@ public class MerchantAppAiController {
             req.put("message", msg);
             Map<String, Object> agentResp = callAgentChat(req);
 
-            AiSalesAgentOrderDraft latest =
-                    draftRepo.findByStoreIdOrderByIdDesc(storeId).stream()
-                            .filter(d -> "PENDING".equals(d.getDraftStatus()))
-                            .findFirst().orElse(null);
+            // 坑 #196 修复（2026-11-03）：失败如实报错；只回读【本次 agentResp.draftId】的草稿。
+            // 修复前回读「最新 PENDING」，旧草稿会把理解失败伪装成成功（与 /recognize 同病同修）。
+            if (!Boolean.TRUE.equals(agentResp.get("success"))) {
+                String em = str(agentResp.get("errorMessage"));
+                r.put("success", false);
+                r.put("message", "理解失败：" + (em.isEmpty() ? str(agentResp.get("message")) : em));
+                return r;
+            }
+            AiSalesAgentOrderDraft latest = draftByIdOf(agentResp);
             if (latest != null) {
                 r.put("draft", toDraftJson(latest));
                 r.put("summary", "草稿 #" + latest.getId() + " 已更新");
@@ -1342,6 +1349,18 @@ public class MerchantAppAiController {
             out.put("message", "Agent 调用失败：" + e.getMessage());
             return out;
         }
+    }
+
+    /**
+     * 坑 #196 修复配套（2026-11-03）：只认 agentResp 里<b>本次调用返回的 draftId</b>，
+     * 拿不到就返回 null——绝不回读「最新 PENDING 草稿」顶数（那是把历史数据当本次结果的假成功）。
+     */
+    private AiSalesAgentOrderDraft draftByIdOf(Map<String, Object> agentResp) {
+        Object did = agentResp.get("draftId");
+        if (did instanceof Number) {
+            return draftRepo.findById(((Number) did).longValue()).orElse(null);
+        }
+        return null;
     }
 
     private Map<String, Object> toDraftJson(AiSalesAgentOrderDraft d) {
