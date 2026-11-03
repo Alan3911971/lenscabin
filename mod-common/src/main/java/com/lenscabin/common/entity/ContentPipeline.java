@@ -96,6 +96,31 @@ public class ContentPipeline {
     @Column(name = "step5_review_note", columnDefinition = "TEXT")
     private String step5ReviewNote;
 
+    /* ---- 各步骤真实执行时间（2026-11-03 补充，解决大屏「平均生产时长」无真源：
+     * updated_at 被历次批量改写污染（同一条算出 20 天），只有步骤级时间戳才能
+     * 剔除人工审核间隔、只统计 AI 生成段。started=该步进入执行，completed=产出落库。
+     * 失败的步骤 completed 保持 NULL；重跑会覆盖 started。存量 10 行不回填（当时未记录）。---- */
+    @Column(name = "step1_started_at")
+    private LocalDateTime step1StartedAt;
+    @Column(name = "step1_completed_at")
+    private LocalDateTime step1CompletedAt;
+    @Column(name = "step2_started_at")
+    private LocalDateTime step2StartedAt;
+    @Column(name = "step2_completed_at")
+    private LocalDateTime step2CompletedAt;
+    @Column(name = "step3_started_at")
+    private LocalDateTime step3StartedAt;
+    @Column(name = "step3_completed_at")
+    private LocalDateTime step3CompletedAt;
+    @Column(name = "step4_started_at")
+    private LocalDateTime step4StartedAt;
+    @Column(name = "step4_completed_at")
+    private LocalDateTime step4CompletedAt;
+    @Column(name = "step5_started_at")
+    private LocalDateTime step5StartedAt;
+    @Column(name = "step5_completed_at")
+    private LocalDateTime step5CompletedAt;
+
     @Column(name = "final_content", columnDefinition = "TEXT")
     private String finalContent;
 

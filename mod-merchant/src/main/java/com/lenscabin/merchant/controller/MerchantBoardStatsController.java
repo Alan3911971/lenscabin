@@ -407,21 +407,51 @@ public class MerchantBoardStatsController {
                         "已发布，累计分发 " + INT.format(pubAll == null ? 0L : pubAll) + " 条"));
             }
 
-            // 平均生产时长：流水线本身没有分步时间戳（updated_at 被历次批量改写污染，
-            // 同一条能算出 20 天），改用数字员工任务台账的真实耗时 started_at → completed_at
-            String durW = " WHERE started_at IS NOT NULL AND completed_at IS NOT NULL"
-                    + " AND agent_type IN ('MARKETING','OPERATIONS','GOODS','AUTOMATION')"
-                    + (single ? " AND store_id = " + targetStore : "");
-            List<Map<String, Object>> durRow = jdbc.queryForList(
-                    "SELECT COUNT(*) AS c, IFNULL(AVG(TIMESTAMPDIFF(SECOND, started_at, completed_at)),0) AS s"
-                            + " FROM lc_agent_task" + durW);
-            if (!durRow.isEmpty()) {
-                long dn = ((Number) durRow.get(0).get("c")).longValue();
-                double ds = ((Number) durRow.get(0).get("s")).doubleValue();
-                if (dn > 0 && ds > 0) {
+            // 平均生产时长（双层口径，2026-11-03 起内容线有分步时间戳）：
+            // ① 首选内容线：sum(每步 completed-started)，剔除人工审核间隔，只算 AI 生成段；
+            //    存量 10 行无时间戳，等新任务跑完自动有样本。
+            // ② 无样本时回落：数字员工任务台账 started_at → completed_at（真实耗时）。
+            //    流水线 created_at/updated_at 被批量改写污染（同一条能算出 20 天），两者都不用。
+            List<Map<String, Object>> pipeDur = null;
+            try {
+                pipeDur = jdbc.queryForList(
+                        "SELECT COUNT(*) AS c, IFNULL(AVG(sec),0) AS s FROM ("
+                                + " SELECT IFNULL(TIMESTAMPDIFF(SECOND,step1_started_at,step1_completed_at),0)"
+                                + " + IFNULL(TIMESTAMPDIFF(SECOND,step2_started_at,step2_completed_at),0)"
+                                + " + IFNULL(TIMESTAMPDIFF(SECOND,step3_started_at,step3_completed_at),0)"
+                                + " + IFNULL(TIMESTAMPDIFF(SECOND,step4_started_at,step4_completed_at),0)"
+                                + " + IFNULL(TIMESTAMPDIFF(SECOND,step5_started_at,step5_completed_at),0) AS sec"
+                                + " FROM lc_ai_content_pipeline" + pipeW
+                                + " AND step5_completed_at IS NOT NULL) t WHERE sec > 0");
+            } catch (Exception e) {
+                // 时间列尚未建（DDL 晚于发版）或查询异常 → 静默回落 agent_task 口径，不拖垮整个接口
+            }
+            boolean durFromPipe = false;
+            if (pipeDur != null && !pipeDur.isEmpty()) {
+                long pc = ((Number) pipeDur.get(0).get("c")).longValue();
+                double ps = ((Number) pipeDur.get(0).get("s")).doubleValue();
+                if (pc > 0 && ps > 0) {
                     kpi.put("平均生产时长", Arrays.asList(
-                            ds >= 60 ? String.format("%.1f 分钟", ds / 60) : String.format("%.0f 秒", ds),
-                            "AI 生产任务 " + INT.format(dn) + " 次均值"));
+                            ps >= 60 ? String.format("%.1f 分钟", ps / 60) : String.format("%.0f 秒", ps),
+                            "内容流水线 " + INT.format(pc) + " 条 AI 生成段均值"));
+                    durFromPipe = true;
+                }
+            }
+            if (!durFromPipe) {
+                String durW = " WHERE started_at IS NOT NULL AND completed_at IS NOT NULL"
+                        + " AND agent_type IN ('MARKETING','OPERATIONS','GOODS','AUTOMATION')"
+                        + (single ? " AND store_id = " + targetStore : "");
+                List<Map<String, Object>> durRow = jdbc.queryForList(
+                        "SELECT COUNT(*) AS c, IFNULL(AVG(TIMESTAMPDIFF(SECOND, started_at, completed_at)),0) AS s"
+                                + " FROM lc_agent_task" + durW);
+                if (!durRow.isEmpty()) {
+                    long dn = ((Number) durRow.get(0).get("c")).longValue();
+                    double ds = ((Number) durRow.get(0).get("s")).doubleValue();
+                    if (dn > 0 && ds > 0) {
+                        kpi.put("平均生产时长", Arrays.asList(
+                                ds >= 60 ? String.format("%.1f 分钟", ds / 60) : String.format("%.0f 秒", ds),
+                                "AI 生产任务 " + INT.format(dn) + " 次均值"));
+                    }
                 }
             }
             // ---- 财务 ----

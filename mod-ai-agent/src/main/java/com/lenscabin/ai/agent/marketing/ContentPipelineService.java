@@ -13,6 +13,7 @@ import com.lenscabin.common.repository.AiPublishTaskRepository;
 import com.lenscabin.common.repository.ContentPipelineRepository;
 import com.lenscabin.common.repository.PlatformAccountRepository;
 import lombok.extern.slf4j.Slf4j;
+import java.time.LocalDateTime;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -349,6 +350,7 @@ public class ContentPipelineService {
         for (int i = step; i <= 5; i++) {
             setStepOutput(pipeline, i, "");
             setStepStatus(pipeline, i, "PENDING", null);
+            clearStepTimes(pipeline, i);
         }
         pipeline.setCurrentStep(step);
         pipeline.setStatus(step == 1 ? "REVIEW" : "PENDING");
@@ -748,6 +750,7 @@ public class ContentPipelineService {
 
         pipeline.setStatus("RUNNING");
         pipeline.setCurrentStep(nextStep);
+        markStepStarted(pipeline, nextStep);
         pipelineRepository.save(pipeline);
 
         try {
@@ -763,6 +766,7 @@ public class ContentPipelineService {
             // 保存输出（setStepOutput 内部已清洗思维链）
             setStepOutput(pipeline, nextStep, output);
             setStepStatus(pipeline, nextStep, "REVIEW", null);
+            markStepCompleted(pipeline, nextStep);
             pipeline.setStatus("REVIEW");
             clearError(pipeline);
 
@@ -787,6 +791,7 @@ public class ContentPipelineService {
         try {
             for (int step = 1; step <= 5; step++) {
                 pipeline.setCurrentStep(step);
+                markStepStarted(pipeline, step);
 
                 // 构建输入
                 String input = buildStepInput(pipeline, step);
@@ -800,6 +805,7 @@ public class ContentPipelineService {
                 // 保存输出
                 setStepOutput(pipeline, step, output);
                 setStepStatus(pipeline, step, "AUTO_APPROVED", null);
+                markStepCompleted(pipeline, step);
 
                 log.info("流水线任务[{}]自动步骤{}完成: {}", pipeline.getTaskId(), step, STEPS[step - 1][1]);
                 pipelineRepository.save(pipeline);
@@ -972,6 +978,41 @@ public class ContentPipelineService {
         throw new RuntimeException("AI调用3次重试均失败: " + lastException.getMessage());
     }
 
+    /** 步骤开始执行：记录 started 时间戳（重跑会覆盖旧值） */
+    private void markStepStarted(ContentPipeline pipeline, int step) {
+        LocalDateTime now = LocalDateTime.now();
+        switch (step) {
+            case 1: pipeline.setStep1StartedAt(now); break;
+            case 2: pipeline.setStep2StartedAt(now); break;
+            case 3: pipeline.setStep3StartedAt(now); break;
+            case 4: pipeline.setStep4StartedAt(now); break;
+            case 5: pipeline.setStep5StartedAt(now); break;
+        }
+    }
+
+    /** 步骤产出落库：记录 completed 时间戳（失败时保持 NULL，不伪造完成时间） */
+    private void markStepCompleted(ContentPipeline pipeline, int step) {
+        LocalDateTime now = LocalDateTime.now();
+        switch (step) {
+            case 1: pipeline.setStep1CompletedAt(now); break;
+            case 2: pipeline.setStep2CompletedAt(now); break;
+            case 3: pipeline.setStep3CompletedAt(now); break;
+            case 4: pipeline.setStep4CompletedAt(now); break;
+            case 5: pipeline.setStep5CompletedAt(now); break;
+        }
+    }
+
+    /** 清空步骤时间戳（与清空输出/状态配套，防止重跑后残留旧耗时） */
+    private void clearStepTimes(ContentPipeline pipeline, int step) {
+        switch (step) {
+            case 1: pipeline.setStep1StartedAt(null); pipeline.setStep1CompletedAt(null); break;
+            case 2: pipeline.setStep2StartedAt(null); pipeline.setStep2CompletedAt(null); break;
+            case 3: pipeline.setStep3StartedAt(null); pipeline.setStep3CompletedAt(null); break;
+            case 4: pipeline.setStep4StartedAt(null); pipeline.setStep4CompletedAt(null); break;
+            case 5: pipeline.setStep5StartedAt(null); pipeline.setStep5CompletedAt(null); break;
+        }
+    }
+
     // 辅助方法：设置步骤状态
     private void setStepStatus(ContentPipeline pipeline, int step, String status, String reviewNote) {
         switch (step) {
@@ -1031,6 +1072,7 @@ public class ContentPipelineService {
             setStepOutput(pipeline, s, null);
             setStepInput(pipeline, s, null);
             setStepStatus(pipeline, s, "PENDING", "");
+            clearStepTimes(pipeline, s);
         }
     }
 
