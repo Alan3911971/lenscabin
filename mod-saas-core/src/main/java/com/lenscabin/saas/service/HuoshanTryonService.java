@@ -230,6 +230,17 @@ public class HuoshanTryonService {
     }
 
     /**
+     * P1.2-S-b：上游失败只读观测。用统一 {@link TryonErrorClassifier} 记录错误类别
+     * （欠费 / 限流 / 超时 / 5xx / 401 等），<b>不改变</b>既有换号、重试判定与返回值；
+     * 旧判定逻辑保持原样，待协调层（coordinator + Governor）接线后再以治理决策替换。
+     */
+    private void observeUpstreamError(String stage, String message) {
+        TryonErrorClassifier.Kind kind = TryonErrorClassifier.classify(null, null, message);
+        log.warn("[AI试戴观测] stage={} kind={} degradable={} msg={}",
+                stage, kind, TryonErrorClassifier.isDegradable(kind), message);
+    }
+
+    /**
      * 配置火山方舟 Ark Bearer Token 模式（优先于 CV AK/SK）
      */
     /**
@@ -396,6 +407,7 @@ public class HuoshanTryonService {
             if (submitRoot.get("code").asInt() != 10000) {
                 String errMsg = extractErrorMessage(submitResp, 400);
                 log.warn("Submit task failed: {}", errMsg);
+                observeUpstreamError("cv.submit", errMsg);
 
                 // 如果是余额不足错误，尝试自动切换账号并重试
                 if (isBalanceInsufficientError(errMsg)) {
@@ -458,6 +470,9 @@ public class HuoshanTryonService {
         HuoshanResult result = tryOnArk(userPhotoBase64, frameImageUrl, frameImageBase64,
                 frameName, frameColor, frameMaterial, storeId);
 
+        if (!result.isSuccess()) {
+            observeUpstreamError("ark", result.getError());
+        }
         // 如果失败且是余额不足错误，尝试自动切换账号并重试
         if (!result.isSuccess() && retryCount < MAX_SWITCH_RETRIES &&
                 isBalanceInsufficientError(result.getError())) {
@@ -482,6 +497,9 @@ public class HuoshanTryonService {
                                             Long storeId, int retryCount) {
         HuoshanResult result = tryOnZy(userPhotoBase64, frameImageUrl, frameImageBase64,
                 frameName, frameColor, frameMaterial, storeId);
+        if (!result.isSuccess()) {
+            observeUpstreamError("zy", result.getError());
+        }
         // 智云余额不足/额度不足错误：记录明确文案（智云为总账号统一额度，不切火山账号）
         if (!result.isSuccess() && retryCount < 1 && isBalanceInsufficientError(result.getError())) {
             log.warn("智云模式余额不足，不再重试（智云为总账号统一额度，请充值后重试）: {}", result.getError());
