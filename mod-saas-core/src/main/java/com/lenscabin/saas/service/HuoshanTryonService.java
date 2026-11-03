@@ -300,21 +300,22 @@ public class HuoshanTryonService {
     }
 
     /**
-     * 扣除门店试戴额度（成功后调用）
+     * D2-A：试戴成功后原子扣减门店试戴次数。
+     * @return true=扣减成功（已写消耗流水，可交付成功图）；
+     *         false=扣减影响 0 行（余额不足或无额度行），调用方不得交付成功图、不得写成功流水；
+     *         storeId 为 null 表示无门店不限制，直接放行（返回 true）。
      */
-    private void deductStoreQuota(Long storeId) {
-        if (storeId == null) return;
+    // package-private：供同包单元测试直接验证 D2-A 扣账判定；非公开对外契约
+    boolean chargeTryonQuota(Long storeId) {
+        if (storeId == null) return true;
 
-        // ⚠ 原实现是 setBalance(Math.max(0, getBalance() - 1))：
-        //   ① 非原子读-改-写，并发下丢更新；② Math.max 把「余额不足」静默抹成 0 还继续放行.
-        //   这里是业务的核心计费点，必须改为「扣不到 = 拒绝」。
+        // 原子扣减：WHERE 带余额门槛，影响 0 行 = 余额不足/无额度行；不得以扣不到仍放行
         Long b = storeQuotaRepo.readBalance(storeId);
         int cur = b == null ? 0 : b.intValue();
         int deducted = storeQuotaRepo.deductBalanceAtomic(storeId, 1);
         if (deducted == 0) {
-            log.error("[AI试戴] 试戴成功但扣费未生效（余额不足或无额度行）storeId={} balance={}，" +
-                    "本次不记消耗流水，请检查该门店额度是否存在透支", storeId, cur);
-            return;
+            log.error("[AI试戴] D2-A 扣减0行：不交付成功图、不写消耗流水 storeId={} balance={}", storeId, cur);
+            return false;
         }
 
         // 记录消耗流水
@@ -325,6 +326,7 @@ public class HuoshanTryonService {
         qc.setSource("STORE_TRYON");
         qc.setRemark("门店AI试戴消耗");
         consumptionRepo.save(qc);
+        return true;
     }
 
     /**
@@ -408,8 +410,9 @@ public class HuoshanTryonService {
                                 if (taskId != null && !taskId.isEmpty()) {
                                     log.info("Tryon task submitted after switch: {} for store {}", taskId, storeId);
                                     HuoshanResult result = pollResult(taskId);
-                                    if (result.isSuccess() && storeId != null) {
-                                        deductStoreQuota(storeId);
+                                    // D2-A：扣减0行不交付成功图、不写成功流水
+                                    if (result.isSuccess() && storeId != null && !chargeTryonQuota(storeId)) {
+                                        return new HuoshanResult(false, null, null, "门店试戴额度不足，请联系商家充值");
                                     }
                                     return result;
                                 }
@@ -432,8 +435,9 @@ public class HuoshanTryonService {
             HuoshanResult result = pollResult(taskId);
 
             // 7. 成功后扣除门店额度
-            if (result.isSuccess() && storeId != null) {
-                deductStoreQuota(storeId);
+            // D2-A：扣减0行不交付成功图、不写成功流水
+            if (result.isSuccess() && storeId != null && !chargeTryonQuota(storeId)) {
+                return new HuoshanResult(false, null, null, "门店试戴额度不足，请联系商家充值");
             }
 
             return result;
@@ -553,8 +557,11 @@ public class HuoshanTryonService {
                 }
                 if (img != null && !img.isEmpty()) {
                     String localImgUrl = downloadAndSaveImage(img);
-                    if (storeId != null) deductStoreQuota(storeId);
                     String rid = respRoot.path("id").asText("zy-" + System.currentTimeMillis());
+                    // D2-A：扣减0行不交付成功图、不写成功流水（已落盘临时图待 S6 统一清理，不向用户返回）
+                    if (storeId != null && !chargeTryonQuota(storeId)) {
+                        return new HuoshanResult(false, null, rid, "门店试戴额度不足，请联系商家充值");
+                    }
                     log.info("ZY tryon success for store {} (image len={}, localUrl={})", storeId, localImgUrl.length(), localImgUrl);
                     return new HuoshanResult(true, localImgUrl, rid, null);
                 }
@@ -649,8 +656,11 @@ public class HuoshanTryonService {
                 if (img != null && !img.isEmpty()) {
                     // 下载图片并保存到本地服务器，解决TOS签名URL过期问题
                     String localImgUrl = downloadAndSaveImage(img);
-                    if (storeId != null) deductStoreQuota(storeId);
                     String rid = respRoot.path("id").asText("ark-" + System.currentTimeMillis());
+                    // D2-A：扣减0行不交付成功图、不写成功流水（已落盘临时图待 S6 统一清理，不向用户返回）
+                    if (storeId != null && !chargeTryonQuota(storeId)) {
+                        return new HuoshanResult(false, null, rid, "门店试戴额度不足，请联系商家充值");
+                    }
                     log.info("Ark tryon success for store {} (image len={}, localUrl={})", storeId, localImgUrl.length(), localImgUrl);
                     return new HuoshanResult(true, localImgUrl, rid, null);
                 }
