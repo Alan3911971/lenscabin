@@ -90,6 +90,11 @@
 - **与原步骤的偏差（如实记录）**：①未单独建 `isRateLimited` 方法，限流生产动作本期不做；②智云限流采用「透传原始失败」而非新写「稍后重试」文案，避免新增未授权文案；③余额数值阈值换号 `checkAndSwitchAccountIfNeeded`（<5 元同池检查）保持不动。
 - **验证**：离线 `mvn -o test`，mod-saas-core 本主题 + 旧服务测试共 **67 tests / 0 失败 / BUILD SUCCESS**；新增 4 例锁定「限流不命中欠费 / 真欠费命中 / 混合文案欠费优先 / 空值不命中」。**未执行线上部署、未改生产配置、未连库。**
 - **未完成（留后续）**：限流退避一次再试主 AK、文本线重试按 Kind 分流、coordinator 主路径接线，均属阶段 2；真实 429 / 欠费响应样本仍需外部采集校准。
+- **全仓残留扫描（阶段 1 收尾，只读反证、不改代码）**：
+  - 试戴生成调用线欠费判定**唯一入口** = `HuoshanTryonService.isBalanceInsufficientError`（定义 L222；调用仅 CV L407 / Ark L472 / 智云 L498），无第二处生产定义，阶段 1 拆分覆盖完整；
+  - 其余 `429 / rate limit` 命中均属本期**刻意不动**通道：① `VolcAccountService` 火山管控面余额/费用查询（429 等待 2 秒重试一次的运维通道，非试戴生成、不触发换号、不判欠费）；② `VideoGenerationService` 轮询 429/5xx 继续等待（视频线，D10/D13 未拍板）；③ `ModelRouterService` / `AgentEngine` 文本线统一重试（阶段 2 候选，本期不按 Kind 分流）；
+  - 其余「余额不足 / insufficient」命中分属现金与会员钱包（`MemberWallet`/`BalanceService`/`OrderService` 等）、文本 token 原子扣减（`QuotaInsufficientException`）、以及试戴结果**返回文案**（非判定逻辑），一律不并入 AI 欠费词表，避免跨域误改；
+  - 收尾补测：生产入口口径 +1 例、`ProviderBlock.fromCode` 精确查表（未登记块显式落空、无模糊兜底）+2 例；离线 mod-saas-core 合计 **70 tests / 0 失败 / BUILD SUCCESS**，全量 `test-compile` 通过。
 
 ### 阶段 2 · 接入协调层（阶段 1 完成 + 观测样本足够后）
 - `coordinator.decide(...)` 输出替换内联分支选择；Governor 仅累计 `TIMEOUT/5xx/429/404/401` 等可降级类，欠费永不累计；
