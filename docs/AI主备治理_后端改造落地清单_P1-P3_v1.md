@@ -192,6 +192,8 @@
 5. 推进顺序沿用 P1（试戴显式路由+去回落+扣账）→ P2（拆 client+后台块+选择控件+受控 upsert）→ P3（实测点亮）。
 6. P2.1 受控 upsert 骨架入库 `048c410`：G1 既有键更新不拦、G2 精确白名单新建（初始仅 `ai.omniroute.api_url/model/api_key/timeout` 四键）、未登记键拒绝并 warn（仅记 key 不记 value）；`ConfigUpsertPolicy` + `ConfigUpsertPolicyTest`（5 例离线绿、BUILD SUCCESS）；未改 list 分组与三条线读取；B2–B6 与红线键未登记。
 7. secret 掩码一致性修复入库 `c55be33`：后端 `SECRET_KEYWORDS` 与片段 `config-row.html` 的 `isSecret` 并集对齐（secret_key / api_key / password / private_key / token / mch_id / mch_key）；`payment.wechat.mch_id` 改走 password 框 + hidden 原值回写，避免保存时把掩码（******末4位）当真值覆盖；离线 `test-compile` BUILD SUCCESS；不改放行白名单、分组与调用链。
+8. P1 Governor 初版入库（D3/D4 门禁已满足）：新增纯内存 `com.lenscabin.saas.ai.route.TryonRouteGovernor`（PRIMARY / DEGRADED_STANDBY；可降级失败达 faildownThreshold=2 跨请求转备；最小备用窗口 180s 内不横跳；QUOTA_EXHAUSTED 绝不累计、AUTH_401 在 authFailDegrade=false 时不累计；recordPrimarySuccess 不自动回切、manualRecover 为回主入口；shouldAutoRecover 默认关闭、不发计费探测）；`TryonRouteGovernorTest` 10 例纯 JUnit5 离线绿；协调层接线待后续，当前不改变线上行为。
+9. P1.2-S-b 错误分类器只读观测接线：`HuoshanTryonService` 在 CV 提交 / Ark / 智云三处失败分支新增 `observeUpstreamError`，调用 `TryonErrorClassifier` 记录 Kind 与 degradable 标志；不改动旧 `isBalanceInsufficientError` 判定、换号重试与返回值（429 / rate limit 口径收敛待 D3/D5 结论）；离线合计 25 tests / Failures 0 / Errors 0 / BUILD SUCCESS。
 
 ### 10.2 仍待确认 / 外部实测（未确认前不写对应行为代码）
 1. P2 白名单受控 upsert 的**批准键范围**：P2.1 已保守放行 B1 文本主块四键；B2 智云梯队、B3 智云凭证、B4 火山文本块、B5 视频参数、B6 视频备块及三条红线键是否登记仍待拍板（§3.2 命名为草案，定稿后才允许新增对应配置行）。

@@ -188,8 +188,8 @@
 | 编号 | 结论（✅推荐/🔄备选/➖转产前） | 选定方案与关键参数 | 拍板人 | 日期 | 备注/外部核实编号 |
 |---|---|---|---|---|---|
 | D2 | ✅ 推荐（D2-A） | 扣0行不交付成功图、不写 TRYON 成功流水、返回失败并引导充值；storeId==null 不限制放行；临时图清理/对账补偿留 S6 | 用户拍板 | 2026-11-03 | P1.1 已在 HuoshanTryonService 落地：chargeTryonQuota 返回 false 时 CV×2/ZY/Ark 四处拦截；离线编译 SUCCESS、单测 10/10 通过 |
-| D3 |  |  |  |  |  |
-| D4 |  |  |  |  |  |
+| D3 | ✅ 推荐（onceFallback=false） | 主未达 faildownThreshold 当次直接失败；达阈转 DEGRADED_STANDBY、后续请求走备；单请求主→备至多一次、禁止横跳；开关保留可配置 | 用户拍板 | 2026-11-03 | Governor 初版 `TryonRouteGovernor` 已落地（内存态、单测覆盖状态迁移）；协调层接线待后续，当前不改变线上行为 |
+| D4 | ✅ 推荐（手动回主为主） | 自动 failback 框架就位（连续成功 streak 可计算、默认不自动回切）；手动回主为主要手段；不伪造主成功数、不发计费探测；非计费健康源留 S6 | 用户拍板 | 2026-11-03 | `shouldAutoRecover()` 默认关闭、`manualRecover()` 为回主入口；Governor 不发探测请求 |
 | D5 |  |  |  |  |  |
 | D6 |  |  |  |  |  |
 | D7 |  |  |  |  |  |
