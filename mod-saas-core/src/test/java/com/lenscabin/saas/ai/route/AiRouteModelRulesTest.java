@@ -7,6 +7,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -42,6 +43,23 @@ class AiRouteModelRulesTest {
     void walletAndLine_nullSafety() {
         assertFalse(ProviderBlock.sharesWallet(null, ProviderBlock.ZY_TRYON));
         assertFalse(ProviderBlock.sameLine(null, null));
+    }
+
+    @Test
+    void fromCode_matchesRegisteredBlockExactly() {
+        assertEquals(ProviderBlock.ZY_TRYON, ProviderBlock.fromCode("zy_tryon"));
+        assertEquals(ProviderBlock.VOLC_TRYON, ProviderBlock.fromCode("volc_tryon"));
+        assertEquals(ProviderBlock.TEXT_OMNI, ProviderBlock.fromCode("text_omni"));
+    }
+
+    @Test
+    void fromCode_blankOrUnknown_returnsNullWithoutFuzzyFallback() {
+        assertNull(ProviderBlock.fromCode(null));
+        assertNull(ProviderBlock.fromCode(""));
+        assertNull(ProviderBlock.fromCode("  "));
+        assertNull(ProviderBlock.fromCode("volc_unknown"));
+        assertNull(ProviderBlock.fromCode("zy_tryon "), "尾随空格不做 trim 容错，避免模糊归一");
+        assertNull(ProviderBlock.fromCode("ZY_TRYON"), "区分大小写，不向大写名称静默回落");
     }
 
     // ---------- CandidateModel：点亮门槛 ----------

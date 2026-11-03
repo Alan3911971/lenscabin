@@ -65,4 +65,23 @@ public enum ProviderBlock {
     public static boolean sameLine(ProviderBlock a, ProviderBlock b) {
         return a != null && b != null && a.line == b.line;
     }
+
+    /**
+     * 按块标识（即 {@link #walletDomain()}）精确查表；刻意不忽略大小写、不 trim、不做前缀/包含模糊匹配
+     * （硬口径：无模糊兜底）。
+     *
+     * @return 登记在册的块；入参为 null、空白或未登记标识时返回 {@code null}，交由协调层判 {@code EMPTY_PRIMARY}，
+     *         禁止静默落到任何默认块或危险回落。
+     */
+    public static ProviderBlock fromCode(String code) {
+        if (code == null || code.isBlank()) {
+            return null;
+        }
+        for (ProviderBlock b : values()) {
+            if (b.walletDomain.equals(code)) {
+                return b;
+            }
+        }
+        return null;
+    }
 }
