@@ -71,7 +71,7 @@
 
 | 动作 | 落点（新增 / 修改 / 隔离） | 说明 | 依赖决策 |
 |---|---|---|---|
-| 新增配置模型与装配读取 | 新增 `com.lenscabin.saas.ai.route.*`（Profile / CandidateModel / RouteConfigRepository） | 装配主/备与候选；缺配置显式空态，不回落危险默认 | — |
+| 新增配置模型与装配读取 | 新增 `com.lenscabin.saas.ai.route.*`（Profile / CandidateModel / RouteConfigRepository） | 装配主/备与候选；缺配置显式空态，不回落危险默认。**部分已入库**：`ProviderBlock` 钱包域身份、`CandidateModel`、`CandidateLadder` 纯规则（11 例离线绿）；`Profile`/`RouteConfigRepository` 装配读取与主路径接线留 #34 | — |
 | 新增图像客户端接口与两实现 | `ImageTryonClient`、`ZyunImageClient`、`VolcArkImageClient` | 协议适配 + 六类错误归类；替代 `tryOnZy`/`tryOnArk` 内联协议细节 | — |
 | 新增试戴调用协调器 | `TryonCallCoordinator` | 主选择、Governor 状态决策、统一扣账顺序；`HuoshanTryonService` 退为门面/兼容壳 | D2 |
 | 改造扣账顺序 | 修改 `HuoshanTryonService.deductStoreQuota`（L305）及调用点 L412/L436/L556/L652 | 统一到协调点；**D2-A**：扣 0 行→不交付成功图、不写成功流水、返 `LOCAL_QUOTA_EXHAUSTED`；临时图清理；补偿留 S6 对账 | **D2 必拍** |
@@ -195,6 +195,7 @@
 8. P1 Governor 初版入库（D3/D4 门禁已满足）：新增纯内存 `com.lenscabin.saas.ai.route.TryonRouteGovernor`（PRIMARY / DEGRADED_STANDBY；可降级失败达 faildownThreshold=2 跨请求转备；最小备用窗口 180s 内不横跳；QUOTA_EXHAUSTED 绝不累计、AUTH_401 在 authFailDegrade=false 时不累计；recordPrimarySuccess 不自动回切、manualRecover 为回主入口；shouldAutoRecover 默认关闭、不发计费探测）；`TryonRouteGovernorTest` 10 例纯 JUnit5 离线绿；协调层接线待后续，当前不改变线上行为。
 9. P1.2-S-b 错误分类器只读观测接线：`HuoshanTryonService` 在 CV 提交 / Ark / 智云三处失败分支新增 `observeUpstreamError`，调用 `TryonErrorClassifier` 记录 Kind 与 degradable 标志；不改动旧 `isBalanceInsufficientError` 判定、换号重试与返回值（429 / rate limit 口径收敛待 D3/D5 结论）；离线合计 25 tests / Failures 0 / Errors 0 / BUILD SUCCESS。
 10. P1 行为不变增量：删除不可达 private `simulateTryon`（全仓无调用，消除模拟分支隐患；`HuoshanResult` 结果类型保留）；新增 `TryonGovernorDefaults`（D17 初值单一权威来源 + 非法/越界安全回落解析，6 例单测），Governor 无参构造改为复用集中默认并统一最小窗口单位为秒；本批离线 31 tests / Failures 0 / Errors 0 / BUILD SUCCESS；不改选路行为、不改旧判定、不接外部配置库；AiAgentService 因 D9 未拍板且有 AgentController/AiOrderNlpService 真实调用，本轮不改造。
+11. P1 配置模型纯规则地基（§4.1 L74，依赖标注为“—”）：新增 `ProviderBlock`（业务线 + 钱包域身份，固化智云↔火山独立钱包、火山试戴/文本/视频三线独立块、同线≠同钱包；只表达记账归属，不做路由决策）、`CandidateModel`（`enabled && verified` 才可用，密钥仅以 `keyRef` 引用、对象内不存明文）、`CandidateLadder`（同一 provider 内按 order 升序梯队，拒绝跨 provider 混入与重复 order，返回首个可用候选；对齐硬口径⑦智云内跨模型升降级，P3 实测前 `verified=false` 不可选）；`AiRouteModelRulesTest` 11 例离线绿，本批合计 42 tests / Failures 0 / Errors 0 / BUILD SUCCESS；当前不被主路径调用、不读 DB、不发网络；`Profile`/`RouteConfigRepository` 装配读取与 coordinator 接线留 #34。
 
 ### 10.2 仍待确认 / 外部实测（未确认前不写对应行为代码）
 1. P2 白名单受控 upsert 的**批准键范围**：P2.1 已保守放行 B1 文本主块四键；B2 智云梯队、B3 智云凭证、B4 火山文本块、B5 视频参数、B6 视频备块及三条红线键是否登记仍待拍板（§3.2 命名为草案，定稿后才允许新增对应配置行）。
