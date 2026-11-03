@@ -104,4 +104,31 @@ class TryonErrorClassifierTest {
             assertFalse(isDegradable(classify(null, null, text)), text);
         }
     }
+
+    @Test
+    void rateLimitText_notRecognizedAsQuota() {
+        // 阶段 1 回归锁：限流文案不得命中欠费判定（不触发换号 / 充值误导）。
+        assertFalse(TryonErrorClassifier.isQuotaExhaustedText("429 Too Many Requests, rate limit exceeded"));
+        assertFalse(TryonErrorClassifier.isQuotaExhaustedText("too many requests, 请求过于频繁"));
+    }
+
+    @Test
+    void realQuotaTextsStillMatchedAfterSplit() {
+        assertTrue(TryonErrorClassifier.isQuotaExhaustedText("余额不足，请充值"));
+        assertTrue(TryonErrorClassifier.isQuotaExhaustedText("额度不足"));
+        assertTrue(TryonErrorClassifier.isQuotaExhaustedText("insufficient balance on account"));
+        assertTrue(TryonErrorClassifier.isQuotaExhaustedText("quota exceeded"));
+    }
+
+    @Test
+    void mixedQuotaAndRateLimitText_stillQuota() {
+        // 混合文案只要含欠费词，仍按欠费阻断优先处理。
+        assertTrue(TryonErrorClassifier.isQuotaExhaustedText("余额不足 (http 429 rate limited)"));
+    }
+
+    @Test
+    void blankOrNullQuotaText_false() {
+        assertFalse(TryonErrorClassifier.isQuotaExhaustedText(null));
+        assertFalse(TryonErrorClassifier.isQuotaExhaustedText(""));
+    }
 }

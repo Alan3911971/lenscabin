@@ -213,20 +213,14 @@ public class HuoshanTryonService {
     }
 
     /**
-     * 检查API调用是否因为余额不足而失败
+     * 是否为真欠费 / 额度不足错误（阶段 1 口径拆分）：统一复用
+     * {@link TryonErrorClassifier#isQuotaExhaustedText(String)}，仅识别欠费文案。
+     * <p>刻意不再命中 {@code 429} / {@code rate limit}：限流属于可重试的临时错误，
+     * 不触发火山同池换号、不向智云分支返回"请充值"误导文案（D5：欠费不跨块、不替付）；
+     * 限流在观测层归类为 RATE_LIMIT_429，是否退避 / 降级留阶段 2。</p>
      */
     private boolean isBalanceInsufficientError(String errorMessage) {
-        if (errorMessage == null) {
-            return false;
-        }
-        String lowerMsg = errorMessage.toLowerCase();
-        return lowerMsg.contains("余额不足") ||
-               lowerMsg.contains("insufficient balance") ||
-               lowerMsg.contains("quota exceeded") ||
-               lowerMsg.contains("额度不足") ||
-               lowerMsg.contains("no enough balance") ||
-               lowerMsg.contains("429") ||
-               lowerMsg.contains("rate limit");
+        return TryonErrorClassifier.isQuotaExhaustedText(errorMessage);
     }
 
     /**

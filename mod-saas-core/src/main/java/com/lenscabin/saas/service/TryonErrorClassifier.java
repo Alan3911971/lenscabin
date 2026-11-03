@@ -92,8 +92,9 @@ public final class TryonErrorClassifier {
 
     /**
      * 欠费 / 额度不足文案识别；刻意不含 "429"、"rate limit"，避免把限流误判为欠费。
+     * 包可见：阶段 1 起供 {@code HuoshanTryonService} 生产欠费判定统一复用（限流不触发换号）。
      */
-    private static boolean isQuotaExhaustedText(String message) {
+    static boolean isQuotaExhaustedText(String message) {
         if (message == null) {
             return false;
         }
