@@ -66,7 +66,7 @@
 - [x] `TryonRouteGovernor` 默认 `authFailDegrade=false`、`autoFailbackEnabled=false`；`TryonCallCoordinator.conservativeDefault()` 恒走主。
 - **产出**：上线后采集真实 `stage × Kind × 文案片段` 分布，作为拆分与 D17 阈值校准依据。
 
-### 阶段 1 · 旧判定收敛（行为变更点，**须单独授权后执行**，不与本期混做）
+### 阶段 1 · 旧判定收敛（行为变更点；**已获授权并本地落地、离线验证，尚未部署上线**）
 1. 新增统一判定入口（复用 classifier）：
    - `isQuotaExhausted(message)` 仅识别欠费文案；`isRateLimited(status,message)` 识别 429/限流文案；删除 `isBalanceInsufficientError` 中 `429`、`rate limit` 两个分支；
 2. 逐处改造并附最小单测：
@@ -76,6 +76,20 @@
    - 429/rate limit 不再触发火山同池换号、不再触发智云充值文案；
    - 真欠费文案仍触发原提示/同池换号，D2-A 门店扣 0 拦截逻辑不受影响；
 4. 离线回归：`HuoshanTryonServiceQuotaTest`、`TryonErrorClassifierTest`、新增限流/欠费样例用例（含「429 文案不命中欠费」「欠费文案不命中限流」「混合文案优先级」）。
+
+#### 阶段 1 执行记录（2026-11-03，用户授权「接受 429 不换号」）
+
+- **实际实现（最小 diff、统一词表）**：
+  - `TryonErrorClassifier.isQuotaExhaustedText` 由 `private` 提升为包可见 `static`，作为唯一欠费文案词表；
+  - `HuoshanTryonService.isBalanceInsufficientError` 改为一行委托 `TryonErrorClassifier.isQuotaExhaustedText(...)`，**删除 `429`、`rate limit` 两个误纳分支**；三处调用点（CV、Ark、智云）签名与结构不变，仅命中集收窄为真欠费；
+  - 未新增 `isRateLimited` 生产判定、未新增限流退避/换号动作（留阶段 2）；观测层 `classify` 对 `httpStatus==429` 仍归 `RATE_LIMIT_429`。
+- **实际行为差异（已接受）**：
+  - CV / Ark：限流（429/rate limit）不再触发 `switchToAvailableAccount()` 同池换号，直接返回上游失败结果；
+  - 智云：限流不再进入「余额不足（智云）请充值」分支，透传上游原始失败结果，不新增重试文案；真欠费仍返回充值提示；
+  - 真欠费文案（余额不足 / 额度不足 / insufficient balance / quota exceeded 等）仍触发原提示或同池换号；D2-A 门店扣 0 拦截（`chargeTryonQuota`）未改动。
+- **与原步骤的偏差（如实记录）**：①未单独建 `isRateLimited` 方法，限流生产动作本期不做；②智云限流采用「透传原始失败」而非新写「稍后重试」文案，避免新增未授权文案；③余额数值阈值换号 `checkAndSwitchAccountIfNeeded`（<5 元同池检查）保持不动。
+- **验证**：离线 `mvn -o test`，mod-saas-core 本主题 + 旧服务测试共 **67 tests / 0 失败 / BUILD SUCCESS**；新增 4 例锁定「限流不命中欠费 / 真欠费命中 / 混合文案欠费优先 / 空值不命中」。**未执行线上部署、未改生产配置、未连库。**
+- **未完成（留后续）**：限流退避一次再试主 AK、文本线重试按 Kind 分流、coordinator 主路径接线，均属阶段 2；真实 429 / 欠费响应样本仍需外部采集校准。
 
 ### 阶段 2 · 接入协调层（阶段 1 完成 + 观测样本足够后）
 - `coordinator.decide(...)` 输出替换内联分支选择；Governor 仅累计 `TIMEOUT/5xx/429/404/401` 等可降级类，欠费永不累计；
@@ -95,7 +109,7 @@
 
 ## 6. 待确认（评审项，不在本期实现）
 
-1. 阶段 1 对「429 不再换号」的行为变化是否可接受（影响现网 CV/Ark/智云三条现有分支）；
+1. ~~阶段 1 对「429 不再换号」的行为变化是否可接受~~ **已获授权接受（2026-11-03），本地落地并离线验证；部署上线仍需发布窗口单独执行，本提交不产生任何线上变更。**
 2. 火山 `switchToAvailableAccount` 在限流场景是否应改为「退避一次再重试主 AK」而非换号（留阶段 2 决策）；
 3. 文本线 5 次统一退避是否按 Kind 拆分（阶段 2）；
 4. 真实上游欠费/限流响应的 HTTP 状态码与文案样本（外部采集，见《外部实测解锁清单》D 节）。
