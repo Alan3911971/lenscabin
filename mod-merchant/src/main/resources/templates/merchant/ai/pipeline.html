@@ -953,6 +953,31 @@ function renderContents() {
     }
     box.innerHTML = html;
 }
+/* T4 事实核验提示（2026-11-03，docs/T4内容facts溯源_设计稿_v1.md）：
+   facts.audit.enabled 开启后 step2/3 产出带 facts_audit JSON（三态：matched/unsourced/contradicted）。
+   只读提示、不阻断、不自动改文案；开关关闭或列空时本函数返回 ''，页面与旧版完全一致。 */
+function plFactAuditBox(t) {
+    if (!t || !t.factsAudit) return '';
+    var a = null;
+    try { a = JSON.parse(t.factsAudit); } catch (e) { return ''; }
+    if (!a || a.step !== PL_STEP) return '';
+    var m = a.matched || 0, u = (a.unsourced || []).length, c = (a.contradicted || []).length;
+    if (m === 0 && u === 0 && c === 0) return '';
+    var col = c > 0 ? 'var(--danger)' : (u > 0 ? 'var(--warning)' : 'var(--success)');
+    var h = '<div style="margin-bottom:12px;padding:10px 12px;background:' + col + '18;border:1px solid ' + col + '55;border-radius:8px;font-size:12px;">';
+    h += '<div style="font-weight:600;color:' + col + ';">🔍 事实核验（步骤' + a.step + '）：' + m + ' 项有据 / ' + u + ' 项无来源 / ' + c + ' 项与商品不符</div>';
+    var det = [];
+    (a.unsourced || []).forEach(function (w) {
+        det.push('<span style="display:inline-block;padding:2px 8px;margin:2px 4px 2px 0;background:var(--surface);border-radius:4px;">「' + plEsc(String(w)) + '」在商品/门店档案中找不到依据</span>');
+    });
+    (a.contradicted || []).forEach(function (x) {
+        det.push('<span style="display:inline-block;padding:2px 8px;margin:2px 4px 2px 0;background:var(--surface);border-radius:4px;">「' + plEsc(String(x.claim)) + '」与商品不符（档案值 ' + plEsc(String(x.actual)) + '）</span>');
+    });
+    if (det.length) h += '<div style="margin-top:6px;color:var(--text-2);line-height:2;">' + det.join('') + '</div>';
+    h += '<div style="margin-top:4px;font-size:11px;color:var(--text-3);">核验仅作提示，是否发布由你判断；「有据」= 能在商品/套餐/门店档案中找到等值记录</div>';
+    h += '</div>';
+    return h;
+}
 function renderDetail() {
     var titleEl = document.getElementById('detailTitle');
     var bodyEl = document.getElementById('detailBody');
@@ -985,7 +1010,7 @@ function renderDetail() {
             if (/^\s*(\*\*|#|【)/.test(paras[i])) { h += '<p><strong>' + line.replace(/\*\*/g, '') + '</strong></p>'; }
             else { h += '<p>' + line + '</p>'; }
         }
-        bodyEl.innerHTML = plVideoBox(PL_TASK) + h;
+        bodyEl.innerHTML = plFactAuditBox(PL_TASK) + plVideoBox(PL_TASK) + h;
     }
     if (opsEl) {
         var done = plTaskState(PL_TASK) === 'COMPLETED';
