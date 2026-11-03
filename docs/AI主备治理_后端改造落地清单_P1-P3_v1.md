@@ -89,7 +89,7 @@
 | 文本独立 client 与统一 caller | `TextOmniRouteClient`、`TextCallCoordinator`；改造 `ModelRouterService` | 去 `getConfigValue` 静默回落（L546–556）；model 走组合名白名单（D7）；缺失显式失败 | D7 主默认、D9 策略 |
 | 旧门面过渡 | `AiAgentService` 标 `@Deprecated` 薄门面委托；`MerchantAiConfigController` 入口分批迁移；删 simulate 分支 | D9-a；不直接删旧文件；`ErpAiAgentService` 单独盘点不并入 | D9 |
 | 文本内部调用记账 | 事件/AiCallLog 留痕（D6-a/D8）：不预扣、不写门店 MODEL 流水 | 与门店预扣/多退少补主链分离 | D6、D8 |
-| 控制器受控 upsert | 修改 `SaasConfigController.save`（L83–99）与 `list` 分组（L60–67） | 白名单内允许创建（带 description）；secret 脱敏与 hidden raw 回写保持；修复 `mch_id`(控制器) 与 `mch_key`(模板) 判定不一致的既有掩码回写隐患（单独小项） | — |
+| 控制器受控 upsert | `SaasConfigController.save`；`list` 分组后续扩展 | **P2.1 已落地 `048c410`**：纯静态 `ConfigUpsertPolicy` + save 三分支（G1 既有键更新不拦 / G2 精确白名单新建带 description / 未登记键拒绝并 warn 仅记 key）；初始白名单仅 B1 `ai.omniroute.*` 四键，5 例纯 JUnit5 离线单测绿。**未做**：list 分组扩展、模板结构化块、`mch_id`(控制器) 与 `mch_key`(模板) 判定统一（单独小项）、B2–B6 登记 | 骨架无外部依赖；扩展项依赖 §10.2-1 / D7 |
 | 后台结构化块 | 模板五卡后续接：试戴主/备块、候选排序与启用；文本组合名下拉选择；视频纯主块只读展示 | 组合名来自白名单（D7 全集待网关实表）；候选 `verified` 前不可启用 | D7、P3 实测 |
 | 火山三线独立块 | 试戴火山块、文本火山块（预留）、视频火山块（D13 关闭）各自配置位 | 独立钱包语义、独立 key、不与智云混用 | D13 |
 
@@ -190,9 +190,10 @@
 3. P1.2-S-a 错误分类器 `TryonErrorClassifier` + 12 例单测入库 `8d9613a`，生产 main 零引用、零行为变更；离线合计 25 例绿。
 4. 本地 `commit` 已按精确白名单执行（#22 完成）；`push`（origin/nas）始终单独授权，本轮未推送。
 5. 推进顺序沿用 P1（试戴显式路由+去回落+扣账）→ P2（拆 client+后台块+选择控件+受控 upsert）→ P3（实测点亮）。
+6. P2.1 受控 upsert 骨架入库 `048c410`：G1 既有键更新不拦、G2 精确白名单新建（初始仅 `ai.omniroute.api_url/model/api_key/timeout` 四键）、未登记键拒绝并 warn（仅记 key 不记 value）；`ConfigUpsertPolicy` + `ConfigUpsertPolicyTest`（5 例离线绿、BUILD SUCCESS）；未改 list 分组 / 模板 / secret 关键词 / 三条线读取；B2–B6 与红线键未登记。
 
 ### 10.2 仍待确认 / 外部实测（未确认前不写对应行为代码）
-1. P2 白名单受控 upsert 的**批准键范围**（§3.2 命名空间为命名草案，定稿后才允许新增配置行）。
+1. P2 白名单受控 upsert 的**批准键范围**：P2.1 已保守放行 B1 文本主块四键；B2 智云梯队、B3 智云凭证、B4 火山文本块、B5 视频参数、B6 视频备块及三条红线键是否登记仍待拍板（§3.2 命名为草案，定稿后才允许新增对应配置行）。
 2. D7：OmniRoute 组合名白名单全集与主默认（须网关实测，源码无法枚举；`high-availability` 仅现状默认值）。
 3. D10 视频本期是否扣账（推荐不扣、不扩表）；D11 duration/ratio 是否本期参数化；D12/D15 结构化留痕；D13 视频备块点亮门禁。
 4. D6/D8（文本无 storeId 调用记账归属）、D9（`AiAgentService` 旧旁线去留）、D14/D16/D17。
