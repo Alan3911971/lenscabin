@@ -31,8 +31,12 @@ public class SaasConfigController {
         this.configRepo = configRepo;
     }
 
-    /** 敏感关键字: 命中任一即脱敏(后端 list 返回时)。与 saas-config.html 模板 th:with isSecret 一致 */
-    private static final String[] SECRET_KEYWORDS = {"secret_key", "api_key", "password", "private_key", "token", "mch_id"};
+    /**
+     * 敏感关键字并集：命中任一即在 list 返回时掩码，并把原值缓存进 rawValues 供模板 hidden 回写。
+     * 必须与 fragments/config-row.html 的 isSecret 关键词完全一致；若两侧错位（后端掩码而模板按普通明文框提交），
+     * 保存时会把掩码值（******末4位）当真值写回库中，造成真实凭证被覆盖。
+     */
+    private static final String[] SECRET_KEYWORDS = {"secret_key", "api_key", "password", "private_key", "token", "mch_id", "mch_key"};
 
     /** 判断 configKey 是否需要脱敏 */
     private static boolean isSecret(String key) {
