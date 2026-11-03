@@ -51,6 +51,13 @@ public class ContentPipelineService {
     @Autowired
     private PlatformAccountRepository platformAccountRepo;
 
+    /** T4 阶段 A 事实核验开关（默认关；开=step2/3 落库前跑 FactAuditService 写 facts_audit） */
+    @org.springframework.beans.factory.annotation.Value("${facts.audit.enabled:false}")
+    private boolean factAuditEnabled;
+
+    @Autowired
+    private com.lenscabin.ai.agent.marketing.facts.FactAuditService factAuditService;
+
     // 5个步骤的配置
     private static final String[][] STEPS = {
             {"creative_ideas", "选题策划", "MARKETING_CREATIVE_IDEAS"},
@@ -1059,6 +1066,12 @@ public class ContentPipelineService {
             case 3: pipeline.setStep3Output(cleaned); break;
             case 4: pipeline.setStep4Output(cleaned); break;
             case 5: pipeline.setStep5Output(cleaned); break;
+        }
+        // T4 阶段 A（docs/T4内容facts溯源_设计稿_v1.md）：step2/step3 产出做确定性事实核验，
+        // 结果写 facts_audit（matched/unsourced/contradicted 三态 JSON）。
+        // 开关 facts.audit.enabled 默认关——上线=改配置开，回滚=改配置关，不动代码。
+        if ((step == 2 || step == 3) && factAuditEnabled) {
+            factAuditService.auditStep(pipeline, step, cleaned);
         }
     }
 

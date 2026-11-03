@@ -124,6 +124,13 @@ public class ContentPipeline {
     @Column(name = "final_content", columnDefinition = "TEXT")
     private String finalContent;
 
+    /* ---- T4 内容 facts 溯源（2026-11-03，docs/T4内容facts溯源_设计稿_v1.md）：
+     * step2/step3 产出落库后由 FactAuditService 做确定性核验（matched/unsourced/contradicted
+     * 三态 JSON），审核页据此提示「有据/无来源/与商品不符」。1 列、可空、零回填（红线：
+     * 不建知识库后台、不让模型自证、不回填历史）。核验开关 facts.audit.enabled，默认关。---- */
+    @Column(name = "facts_audit", columnDefinition = "TEXT")
+    private String factsAudit;
+
     @Column(name = "publish_status", length = 20)
     private String publishStatus = "DRAFT";
 
