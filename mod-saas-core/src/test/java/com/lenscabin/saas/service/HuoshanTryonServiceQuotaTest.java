@@ -62,4 +62,15 @@ class HuoshanTryonServiceQuotaTest {
         verifyNoInteractions(tryonRepo);
         verifyNoInteractions(consRepo);
     }
+
+    @Test
+    void balanceInsufficientError_splitQuotaFromRateLimit_afterPhase1() {
+        // 阶段1生产入口口径锁定：真欠费命中；429/rate limit 限流不命中；空值不命中。
+        assertTrue(HuoshanTryonService.isBalanceInsufficientError("余额不足，请充值"));
+        assertTrue(HuoshanTryonService.isBalanceInsufficientError("insufficient balance on account"));
+        assertTrue(HuoshanTryonService.isBalanceInsufficientError("额度不足"));
+        assertFalse(HuoshanTryonService.isBalanceInsufficientError("429 Too Many Requests, rate limit exceeded"));
+        assertFalse(HuoshanTryonService.isBalanceInsufficientError(null));
+        assertFalse(HuoshanTryonService.isBalanceInsufficientError(""));
+    }
 }

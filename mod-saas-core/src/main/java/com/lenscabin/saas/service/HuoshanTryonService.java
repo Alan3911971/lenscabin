@@ -219,7 +219,7 @@ public class HuoshanTryonService {
      * 不触发火山同池换号、不向智云分支返回"请充值"误导文案（D5：欠费不跨块、不替付）；
      * 限流在观测层归类为 RATE_LIMIT_429，是否退避 / 降级留阶段 2。</p>
      */
-    private boolean isBalanceInsufficientError(String errorMessage) {
+    static boolean isBalanceInsufficientError(String errorMessage) {
         return TryonErrorClassifier.isQuotaExhaustedText(errorMessage);
     }
 
