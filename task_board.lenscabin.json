@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-03 12:15",
+  "updated_at": "2026-11-03 11:50",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2056,23 +2056,25 @@
     },
     {
       "id": "LC-APP-AI-RECOG-FIX-1103",
-      "title": "App 拍照识别断链修复：图片 base64 自包含 + /recognize /text 假成功回读修正（待授权编译部署）",
-      "status": "pending",
-      "owner": "",
-      "updated": "2026-11-03 12:15",
-      "summary": "坑 #197：callOmniRouteApiWithImages 把相对路径 imageUrl 原样透传外部模型，拍照识别必败（绝对 URL 也失败，疑有第二断点，lc_ai_call_log 可判）。坑 #196：/recognize /text 不校验 agentResp.success，回读最新 PENDING 草稿当本次结果，失败被旧草稿伪装成功。",
+      "title": "App 拍照识别修复：#196 假成功回读已修(d44173e)；#197 多模态模型通道待 SSH 诊断+编译部署",
+      "status": "in_progress",
+      "owner": "workbuddy-agent(architect)",
+      "updated": "2026-11-03 11:50",
+      "summary": "更正诊断：绝对 URL（生产同款，公网200可达）也 AI_CALL_FAILED，且 10-21 app.js 注释证明当时 https 地址能识别→ 活跃根因是多模态模型通道（与 LC-AGENT-MODEL-TIER auto 档退化时间线吻合），非 URL；dataURL 10-21 实测失败（prescription_image 列爆），不做 base64。#196 假成功回读已修复提交（d44173e）。",
       "evidence": [
-        "复现：验光单测试图（相对+绝对URL）识别均无新草稿，返回旧草稿 #2 报「已识别」",
-        "对照：/ai/text 同配额同网关完全正常 ⇒ 断点在多模态分支",
-        "代码实证：ModelRouterService.callOmniRouteApiWithImages 原样透传 image_url.url；MerchantAppAiController.recognize/text 无 success 检查"
+        "判别实验：清空测试草稿后 /recognize 用公网绝对 URL → 裸失败 AI模型调用失败（此前被旧草稿#2顶数伪装）",
+        "10-21 在案：dataURL 失败字段全空；https 绝对地址成功 → 通道其后变更",
+        "代码修复 d44173e：/recognize /text 校验 agentResp.success + 只认本次 draftId（draftByIdOf）",
+        "复现记录与更正：坑 #196/#197（含 11:45 更正段）"
       ],
       "decisions": [
-        "修法：图片读本地 aiUploadDir 转 base64 data URL（自包含）；回读前必须校验 agentResp.success，无新草稿如实报失败",
-        "两处必须一起修，只修图片不修回读仍会被旧草稿掩盖"
+        "不做 base64 改造（10-21 实测列爆失败；前端绝对 URL 方案当时已验证可行）",
+        "修复范围收窄到 mod-merchant（坑 #196 可见性），通道诊断需 SSH 看 lc_ai_call_log.response_body + lc_saas_config ai.omniroute.*"
       ],
       "remaining": [
-        "先 SSH 查 lc_ai_call_log.response_body 定位多模态精确报错（网关/模型 vision 支持）再动手",
-        "涉及 mod-merchant/mod-saas-core 编译部署，待用户授权"
+        "SSH 查 lc_ai_call_log.response_body 定位多模态精确报错（网关/模型 vision 支持？auto 档路由？）",
+        "本会话机器无 JDK/Maven/SSH 密钥：d44173e 需在 DESKTOP-GGR22BK 上编译（mvn -Pprod -pl mod-merchant -am，注意坑 #193 工作区并行 WIP：ContentPipelineService/ContentPipeline 有未提交改动）+ 部署 + 回归",
+        "部署后回归：/recognize 失败应报「识别失败：...」而非「已识别，草稿#N」；通道修复后验光单真图识别出草稿"
       ]
     }
   ]
