@@ -3090,3 +3090,13 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
   · git 双推：`git push origin <分支>` + `git push nas <分支>`（两个远端，origin=GitHub / nas=群晖）。
   · 任务板真源是 `task_board.lenscabin.json`，改完重跑 `python _tools/gen_task_board_md.py` 生成面板，
     **不要手改工作面板.md**。
+
+规矩 280：判断「是不是最新」只能靠远端仓库与生产实机，本地 mtime / 记忆 / 文档声明都不算——2026-11-04 立（坑 #198 实证）
+  · 触发场景：换机器、重装系统、拷贝目录、隔了几天没开工、或用户说「你看到的不对」。
+  · 三重比对，缺一不可：
+    ① **仓库**：`git fetch <远端>` 后 `git rev-list --count HEAD..<远端>/main`，非 0 就是落后；
+    ② **完整性**：`git status --porcelain | grep -c '^ D'`，非 0 且含 `src/main/java` 即为残缺副本（编译必崩，而 git 不报错）；
+    ③ **生产**：`jar mtime` + 模板 md5 清单 + class 清单三件一起比，`git log` 单独一条不足以证明线上版本。
+  · 本地文件时间戳只能证明「谁最后写过它」，不能证明「它包含最新内容」；上一轮会话写在记忆里的「已更新到 X 日」同样不能当证据。
+  · 有一个以上通道不可用时（如 GitHub 直连被墙），必须先用可用通道（NAS 裸库、生产 SSH 8036）把事实拿全，再回答用户，不许用「大概是」结案。
+  · 对照完成后必须落账：文档规模变化、生产基线、差异清单写进共享记忆；失效的运维手册整篇重写而不是追加备注。
