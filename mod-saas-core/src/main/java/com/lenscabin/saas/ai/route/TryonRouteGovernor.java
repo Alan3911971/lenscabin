@@ -146,24 +146,33 @@ public final class TryonRouteGovernor {
     }
 
     /**
-     * 后续请求是否应走备块：仅当已降级且度过最小备用窗口。
+     * 后续请求是否应走备块。<b>达阈即走备</b>：时间为
+     * {@code minStandbySeconds} 的冷却门只约束「回切」（{@link #shouldAutoRecover()}），
+     * 不约束「切备」——把回切门误用到切备上，会让主已连续失败后还要再白打三分钟（S3 §2.4 / §2.5）。
      * PRIMARY 状态恒为 false（D3：不在当前请求内横跳）。
      */
     public synchronized boolean shouldUseStandby() {
-        if (state != State.DEGRADED_STANDBY) {
-            return false;
-        }
-        return nowMs.getAsLong() - degradedSinceMs >= minStandbyMs;
+        return state == State.DEGRADED_STANDBY;
     }
 
     /**
-     * 自动回切“建议”（框架就位但默认不执行）：仅在开关打开、连续真实成功达 streak 时返回 true；
-     * 本方法不改变状态，实际回切由协调层决定；D4 下默认开关关闭，因此通常应走 {@link #manualRecover(String)}。
+     * 自动回切“建议”（框架就位但默认不执行）：开关打开 + 已降级 + <b>冷却已过</b> + 连续真实成功达 streak
+     * 四条同时满足才返回 true（S3 §2.5 双门）；本方法不改变状态，实际回切由协调层决定；
+     * D4 下默认开关关闭，因此回主通常应走 {@link #manualRecover(String)}。
      */
     public synchronized boolean shouldAutoRecover() {
-        return autoFailbackEnabled
-                && state == State.DEGRADED_STANDBY
-                && successStreak >= probeSuccessStreak;
+        if (!autoFailbackEnabled || state != State.DEGRADED_STANDBY) {
+            return false;
+        }
+        if (nowMs.getAsLong() - degradedSinceMs < minStandbyMs) {
+            return false;
+        }
+        return successStreak >= probeSuccessStreak;
+    }
+
+    /** 进入 DEGRADED 的时间戳（毫秒）；未降级为 0。仅供只读面板与回切判定展示。 */
+    public synchronized long degradedSinceMs() {
+        return degradedSinceMs;
     }
 
     /** D4 主要回切手段：手动回主，清零计数与 streak。 */

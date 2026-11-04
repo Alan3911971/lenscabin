@@ -31,7 +31,32 @@ class ConfigUpsertPolicyTest {
             assertNotNull(ConfigUpsertPolicy.descriptionOf(key), "应带后台说明: " + key);
             assertFalse(ConfigUpsertPolicy.descriptionOf(key).isBlank());
         }
-        assertEquals(4, ConfigUpsertPolicy.allowedNewKeyCount(), "初始白名单应仅 B1 四键");
+        assertEquals(13, ConfigUpsertPolicy.allowedNewKeyCount(),
+                "白名单 = B1 文本主块四键 + B3 试戴主备九键（P1.2-S-b/S-c 接线后开放）");
+    }
+
+    @Test
+    void b3TryonStandbyKeys_areAllowedForInsert_whenAbsent() {
+        // P1.2-S-b/S-c：这九键都必须被 TryonRouteService / HuoshanTryonService 真实读取，
+        // 登记后后台才能在库中无行时创建它们；缺省值仍由代码回落 D17 保守初值（enabled=false）。
+        String[] b3 = {
+                "volc.tryon.ark.enabled",
+                "tryon.standby.enabled",
+                "tryon.standby.block",
+                "tryon.standby.forcePrimary",
+                "tryon.standby.faildownThreshold",
+                "tryon.standby.minStandbySeconds",
+                "tryon.standby.authFailDegrade",
+                "tryon.standby.probeSuccessStreak",
+                "tryon.standby.autoFailbackEnabled"
+        };
+        for (String key : b3) {
+            assertTrue(ConfigUpsertPolicy.allowsNew(key), "应允许新建: " + key);
+            assertEquals(ConfigUpsertPolicy.Decision.INSERT_NEW,
+                    ConfigUpsertPolicy.decide(key, false), "不存在且白名单命中应 INSERT: " + key);
+            assertNotNull(ConfigUpsertPolicy.descriptionOf(key), "应带后台说明: " + key);
+            assertFalse(ConfigUpsertPolicy.descriptionOf(key).isBlank(), "说明不得为空: " + key);
+        }
     }
 
     @Test

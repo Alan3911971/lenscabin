@@ -49,6 +49,17 @@ public final class ConfigUpsertPolicy {
         ALLOWED_NEW_KEYS.put("ai.omniroute.model", "文本对话模型/组合名(组合名强校验待 D7)");
         ALLOWED_NEW_KEYS.put("ai.omniroute.api_key", "文本对话网关密钥");
         ALLOWED_NEW_KEYS.put("ai.omniroute.timeout", "文本对话超时秒数");
+
+        // B3 试戴主备块（P1.2-S-b/S-c 接线后由 TryonRouteService 实时读取；缺省值即 D17 保守初值）
+        ALLOWED_NEW_KEYS.put("volc.tryon.ark.enabled", "试戴备块(火山ARK)启用门禁，默认 false");
+        ALLOWED_NEW_KEYS.put("tryon.standby.enabled", "试戴主备治理总开关，默认 false=恒走主");
+        ALLOWED_NEW_KEYS.put("tryon.standby.block", "试戴备块标识(当前固定 volc.tryon.ark)");
+        ALLOWED_NEW_KEYS.put("tryon.standby.forcePrimary", "试戴可用性故障人工锁主(对欠费不生效)");
+        ALLOWED_NEW_KEYS.put("tryon.standby.faildownThreshold", "试戴连续可降级失败达此数转备(初值2)");
+        ALLOWED_NEW_KEYS.put("tryon.standby.minStandbySeconds", "试戴回主冷却秒数(初值180，不约束切备)");
+        ALLOWED_NEW_KEYS.put("tryon.standby.authFailDegrade", "试戴401/403是否计入降级(初值false)");
+        ALLOWED_NEW_KEYS.put("tryon.standby.probeSuccessStreak", "试戴自动回切所需连续主成功数(初值3)");
+        ALLOWED_NEW_KEYS.put("tryon.standby.autoFailbackEnabled", "试戴自动回切开关(初值false，手动回主为主)");
     }
 
     /**

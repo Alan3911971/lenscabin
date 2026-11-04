@@ -45,21 +45,23 @@ class TryonRouteGovernorTest {
     }
 
     @Test
-    void degradableFailuresReachingThreshold_becomeDegradedButStandbyFalseBeforeMinWindow() {
+    void degradableFailuresReachingThreshold_routeToStandbyImmediately() {
         governor.recordPrimaryFailure(Kind.RATE_LIMIT_429);
         governor.recordPrimaryFailure(Kind.UPSTREAM_5XX);
 
         assertEquals(TryonRouteGovernor.State.DEGRADED_STANDBY, governor.state(), "达阈应转 DEGRADED_STANDBY");
-        assertFalse(governor.shouldUseStandby(), "最小备用窗口内不立即走备，避免抖动横跳");
+        assertTrue(governor.shouldUseStandby(),
+                "达阈后后续请求立即走备：minStandbySeconds 只约束回切，不约束切备（S3 §2.4/§2.5）");
     }
 
     @Test
-    void afterMinStandbyWindow_shouldUseStandbyTrueForSubsequentRequests() {
+    void standbyRouteDoesNotWaitForCooldown() {
         governor.recordPrimaryFailure(Kind.TIMEOUT);
         governor.recordPrimaryFailure(Kind.TIMEOUT);
-        advance(180_000L);
 
-        assertTrue(governor.shouldUseStandby(), "度过最小备用窗口后，后续请求可走备");
+        assertTrue(governor.shouldUseStandby(), "降级时刻即应可走备，无需等 180s 冷却");
+        advance(180_000L);
+        assertTrue(governor.shouldUseStandby(), "冷却过后仍在备，直到回切");
     }
 
     @Test
@@ -116,14 +118,17 @@ class TryonRouteGovernorTest {
     }
 
     @Test
-    void autoRecoverOnlySuggests_whenSwitchEnabledAndStreakReached_butDoesNotMutateState() {
+    void autoRecoverRequiresBothCooldownAndStreak() {
         TryonRouteGovernor auto = new TryonRouteGovernor(2, 180, false, true, 3, () -> clock[0]);
         auto.recordPrimaryFailure(Kind.TIMEOUT);
         auto.recordPrimaryFailure(Kind.UPSTREAM_5XX);
         for (int i = 0; i < 3; i++) {
             auto.recordPrimarySuccess();
         }
-        assertTrue(auto.shouldAutoRecover(), "开关打开且连续成功达 streak 时给出自动回切建议");
+        assertFalse(auto.shouldAutoRecover(), "冷却未过：即使 streak 达标也不建议回切（S3 §2.5 时间门）");
+
+        advance(180_000L);
+        assertTrue(auto.shouldAutoRecover(), "冷却 + streak 双门满足才给出回切建议");
         assertEquals(TryonRouteGovernor.State.DEGRADED_STANDBY, auto.state(),
                 "建议不直接执行状态迁移，回切由协调层决定（D4 手动为主）");
     }

@@ -75,6 +75,8 @@ public class HuoshanTryonService {
     private final StoreQuotaTryonRepository storeQuotaRepo;
     private final QuotaConsumptionRepository consumptionRepo;
     private VolcAccountService volcAccountService;
+    /** P1.2-S-b：试戴主备治理协调层（可选装配；缺失时行为与改造前完全一致）。 */
+    private TryonRouteService tryonRouteService;
 
     // 自动切换配置
     private static final double BALANCE_THRESHOLD = 5.0; // 余额阈值（元），低于此值自动切换
@@ -92,6 +94,30 @@ public class HuoshanTryonService {
      */
     public void setVolcAccountService(VolcAccountService volcAccountService) {
         this.volcAccountService = volcAccountService;
+    }
+
+    /**
+     * P1.2-S-b：注入主备治理协调层（可选）。用 setter 注入而非构造参数，避免与
+     * {@code HuoshanConfigLoader} 形成装配顺序耦合；缺失时所有治理分支短路，行为等价改造前。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTryonRouteService(TryonRouteService tryonRouteService) {
+        this.tryonRouteService = tryonRouteService;
+    }
+
+    /**
+     * P1.2-S-b：备块可用性门禁 —— 配置开关 {@code volc.tryon.ark.enabled} 打开 <b>且</b> ARK key 非空。
+     *
+     * <p>任一不满足即视为「无可用备块」：Governor 只累计计数与事件，不切备（灰度 G1，S3 §3.2/§6.1）。
+     * 这条门禁保证「没有真实备块凭证时绝不会把线上流量打到备」。</p>
+     *
+     * <p>public 供只读状态接口复用，避免面板另写一份判定导致口径分叉。</p>
+     */
+    public boolean isStandbyBlockUsable() {
+        if (tryonRouteService == null || !tryonRouteService.isStandbyBlockEnabled()) {
+            return false;
+        }
+        return arkApiKey != null && !arkApiKey.isBlank();
     }
 
     /**
@@ -367,8 +393,29 @@ public class HuoshanTryonService {
 
         // 智云聚合模式优先（geo.provider.active=model_seller 时由 VolcAccountService 注入）
         if (zyApiKey != null && !zyApiKey.isBlank()) {
-            return tryOnZyWithRetry(userPhotoBase64, frameImageUrl, frameImageBase64,
+            // P1.2-S-b：Governor 接管选路。
+            // 默认 tryon.standby.enabled=false → decide() 恒 PRIMARY，本段与改造前完全等价；
+            // 只有显式打开治理开关、且备块（volc.tryon.ark.enabled + ARK key）可用时才可能走备。
+            boolean standbyUsable = isStandbyBlockUsable();
+            TryonRouteService.Decision decision = tryonRouteService != null
+                    ? tryonRouteService.decide(standbyUsable) : null;
+
+            if (decision != null && decision.role() == TryonRouteService.Role.STANDBY) {
+                log.warn("[AI试戴治理] 选路=备块 reason={}（达阈后跨请求切备，单请求不横跳）", decision.reason());
+                HuoshanResult standbyResult = tryOnArkWithRetry(userPhotoBase64, frameImageUrl, frameImageBase64,
+                        frameName, frameColor, frameMaterial, storeId, 0);
+                // 备结果只留痕，不更新主失败计数 / 主成功 streak（S3 §4 补充规则 1）
+                tryonRouteService.onStandbyResult(standbyResult.isSuccess(), standbyResult.getError());
+                return standbyResult;
+            }
+
+            HuoshanResult primaryResult = tryOnZyWithRetry(userPhotoBase64, frameImageUrl, frameImageBase64,
                     frameName, frameColor, frameMaterial, storeId, 0);
+            if (tryonRouteService != null) {
+                // 主结果回写：成功清零并累计 streak，失败按六类矩阵决定是否推进降级
+                tryonRouteService.onPrimaryResult(primaryResult.isSuccess(), primaryResult.getError());
+            }
+            return primaryResult;
         }
 
         // 2. 检查当前账号余额并自动切换（如果余额不足）

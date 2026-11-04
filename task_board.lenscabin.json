@@ -1998,17 +1998,18 @@
   },
   {
    "id": "LC-AIBK-GOVERNOR-WIRE-1103",
-   "title": "AI 主备治理 P1.2 S-b/S-c：Governor 接管试戴选路（当前仅只读观测）",
-   "status": "pending",
+   "title": "AI 主备治理 P1.2 S-b/S-c：Governor 接管试戴选路（代码完成+单测全绿，待发版）",
+   "status": "in_progress",
    "priority": "P1",
    "owner": "codex-d1",
-   "updated": "2026-11-03 09:54",
+   "updated": "2026-11-04 23:40",
    "summary": "把 TryonRouteGovernor 从「只观测」推进到「按状态决定主/备」：达阈后跨请求切备、单请求不横跳、手动回主；同时补六类错误的降级矩阵执行分支。",
    "decisions": [
     "D3=onceFallback=false（主未达阈值当次直接失败；达阈后跨请求切备）",
     "D4=自动回主框架就位但以手动回主为主，不伪造样本、不发计费探测"
    ],
-   "remaining": "需备通道可用（智云备块真实 key 与端点，见 P3 实测）+ 回滚开关（配置键）就绪后才允许接管。"
+   "remaining": "需备通道可用（智云备块真实 key 与端点，见 P3 实测）+ 回滚开关（配置键）就绪后才允许接管。",
+   "notes": "[2026-11-04 23:40 by workbuddy-agent] **P1.2 S-b/S-c 代码完成，单测全绿，待发版（越窗）。** ① 新增 `TryonRouteService`（mod-saas-core）：读 tryon.standby.* 九键 → decide(standbyUsable)/onPrimaryResult/onStandbyResult/manualRecover/status；enabled=false 时 decide 恒 PRIMARY 且不写任何状态（与改造前等价）。② `HuoshanTryonService.tryOn()` 接线：智云主分支前问 Governor，STANDBY 才走火山 ARK；主结果回写六类矩阵，备结果只留痕不更新主计数；备可用门禁 = volc.tryon.ark.enabled && arkApiKey 非空。③ **修正坑 #203**：`shouldUseStandby()` 去掉时间门（达阈即切备），`shouldAutoRecover()` 补时间门（冷却+streak 双门）；原实现把回切冷却门误用到切备上，降级后还要白打 180 秒。④ ConfigUpsertPolicy 白名单 4→13 键（B1 四 + B3 试戴九）。⑤ 新增 `/api/internal/tryon/route/{status,recover}`（8081，X-Internal-Token 守卫，键 internal.api.token 未配置即拒绝）。验证：mod-saas-core 全量 311 例 + mod-admin 6 例全绿；三模块 compile SUCCESS。发版面：mod-site-api(8081) 必发；mod-admin(8089) 仅白名单（不发也能跑，键缺省回落代码默认）。"
   },
   {
    "id": "LC-AIBK-P2-UI-1103",
@@ -2016,9 +2017,10 @@
    "status": "blocked",
    "priority": "P2",
    "owner": "codex-d1",
-   "updated": "2026-11-03 09:54",
+   "updated": "2026-11-04 23:40",
    "summary": "在已上线的五卡分块基础上，把试戴主/备块、文本组合名下拉、视频纯主块做成可操作结构化块；受控 upsert 白名单从 B1（ai.omniroute.* 四键）扩到 B2–B6。",
-   "remaining": "卡 D7（组合名全集需网关实表）与 P3 实测结果；白名单未登记前新建键会被拒（By design）。"
+   "remaining": "卡 D7（组合名全集需网关实表）与 P3 实测结果；白名单未登记前新建键会被拒（By design）。",
+   "notes": " | [2026-11-04 23:40] 白名单已扩到 B3 九键（volc.tryon.ark.enabled + tryon.standby.* 八键），后台现在可首次新建这些键；但配置页仍是「三业务线键值平铺」，主/备结构化块与候选排序未做（本项仍 blocked）。"
   },
   {
    "id": "LC-AIBK-P3-VERIFY-1103",
