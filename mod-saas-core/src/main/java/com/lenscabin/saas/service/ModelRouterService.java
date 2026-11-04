@@ -57,6 +57,14 @@ public class ModelRouterService {
     private static final String CONFIG_API_KEY = "ai.omniroute.api_key";
     private static final String CONFIG_TIMEOUT = "ai.omniroute.timeout";
 
+    /**
+     * 多模态图片地址的公网基址（坑 #197）。
+     * 外部模型只接受 http(s)/base64，相对路径必须补全成公网可达地址；
+     * 生产只有 lenscabin.com 一个入口，故默认值即生产域名，可用 SaasConfig 覆盖。
+     */
+    private static final String CONFIG_IMAGE_PUBLIC_BASE = "ai.image.public_base";
+    private static final String DEFAULT_IMAGE_PUBLIC_BASE = "https://lenscabin.com";
+
     private final HttpClient httpClient;
     private final StoreQuotaModelRepository quotaRepo;
     private final QuotaConsumptionRepository consumptionRepo;
@@ -111,6 +119,15 @@ public class ModelRouterService {
 
         log.info("多模态调用: storeId={}, agentType={}, imageCount={}", storeId, agentType, imageUrls.size());
 
+        // ── 坑 #197 定因修复（2026-11-04）──────────────────────────────
+        // 生产实证：2026-11-03 19:23 那条 FAILED 的 errorMsg 是
+        //   OmniRoute API HTTP 400: {"error":{"code":"InvalidParameter.UnsupportedInput",
+        //   "message":"Only base64, http or https URLs are supported"}}
+        // 即「相对路径原样透传」确实会被网关拒绝（/ai/upload 返回的是 /merchant/ai-files/...）。
+        // 客户端本该自己拼域名（_app_v2/app.js 已拼 location.origin），但服务端不能依赖这一点：
+        // 任何一端传相对路径，整条识别链路就必败。在唯一出口统一补全，成本最低、覆盖面最大。
+        List<String> normalizedImageUrls = normalizeImageUrls(imageUrls);
+
         ensureStoreQuotaRow(storeId);
         if (quotaRepo.deductBalanceAtomic(storeId, (long) maxTokens) == 0) {
             Long cur = quotaRepo.readBalance(storeId);
@@ -124,11 +141,11 @@ public class ModelRouterService {
         String resultContent = null;
 
         try {
-            OmniRouteResult r = callOmniRouteApiWithImages(systemPrompt, userInput, imageUrls, history, maxTokens);
+            OmniRouteResult r = callOmniRouteApiWithImages(systemPrompt, userInput, normalizedImageUrls, history, maxTokens);
             long baseTokens = (r.usageTokens != null)
                     ? r.usageTokens
                     : estimateTokens(resultContent, userInput, systemPrompt);
-            actualTokens = baseTokens + imageUrls.size() * 200;
+            actualTokens = baseTokens + normalizedImageUrls.size() * 200;
             success = true;
         } catch (Exception e) {
             log.error("OmniRoute多模态API调用失败: agentType={}, storeId={}", agentType, storeId, e);
@@ -170,7 +187,11 @@ public class ModelRouterService {
         callLog.setModelName(getModel());
         callLog.setCallType("chat_multimodal_" + agentType);
         callLog.setCost(new java.math.BigDecimal(actualTokens));
-        callLog.setRequestBody(abbrev(systemPrompt + " | " + userInput + " | images:" + imageUrls.size(), 500));
+        // 坑 #197 连带修复：原写法把 "images:N" 放在 systemPrompt 之后，而这里只截前 500 字，
+        // 而 systemPrompt 本身就有 503 字 ⇒ 计数永远被截掉，日志里看不出「这次到底带没带图」。
+        // 上一轮排查正是缺了这条信息，才把「相对路径 400」误判成「网关不支持视觉」。计数必须放最前。
+        callLog.setRequestBody(abbrev("images:" + normalizedImageUrls.size()
+                + " | " + systemPrompt + " | " + userInput, 500));
         callLog.setResponseBody(abbrev(resultContent != null ? resultContent : errorMsg, 500));
         callLog.setStatus(success ? "SUCCESS" : "FAILED");
         callLog.setCreatedAt(LocalDateTime.now());
@@ -396,6 +417,10 @@ public class ModelRouterService {
         String requestBody = buildRequestBody(messages, maxTokens);
 
         log.info("多模态请求体: {}", abbrev(requestBody, 300));
+        if (!imageUrls.isEmpty()) {
+            // 只印第一条地址的头部：既能确认是 http(s)/data 还是漏网的相对路径，又不刷爆日志
+            log.info("多模态图片地址: count={}, first={}", imageUrls.size(), abbrev(imageUrls.get(0), 120));
+        }
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(getApiUrl()))
@@ -553,6 +578,50 @@ public class ModelRouterService {
             } catch (Exception ignored) {}
         }
         return defaultValue;
+    }
+
+    /**
+     * 图片地址规范化（坑 #197，2026-11-04）。
+     *
+     * <p>外部模型/网关只接受三种 {@code image_url.url}：{@code http(s)://}、{@code data:base64}、
+     * 或纯 base64；其余（尤其是 {@code /merchant/ai-files/...} 这种站点相对路径）会被直接 400：
+     * {@code InvalidParameter.UnsupportedInput: Only base64, http or https URLs are supported}。</p>
+     *
+     * <p>这里只补全相对路径，其它形态原样放过——不做 dataURL 转换：
+     * 10-21 实测把图片转 base64 塞进 draft 的 {@code prescription_image}（varchar 500）
+     * 会把列撑爆导致 DRAFT_SAVE_FAILED，那条路已判定为不可用。</p>
+     */
+    private List<String> normalizeImageUrls(List<String> imageUrls) {
+        List<String> out = new ArrayList<>();
+        if (imageUrls == null || imageUrls.isEmpty()) {
+            return out;
+        }
+        String base = getImagePublicBase();
+        for (String raw : imageUrls) {
+            String u = raw == null ? "" : raw.trim();
+            if (u.isEmpty()) {
+                continue;   // 空串会让网关报 400，直接丢掉而不是原样发出去
+            }
+            if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("data:")) {
+                out.add(u);
+            } else if (u.startsWith("/")) {
+                out.add(base + u);
+                log.info("[ModelRouter] 图片相对路径已补全为公网地址: {} -> {}/…", abbrev(u, 60), base);
+            } else {
+                out.add(u);   // 纯 base64 等未知形态：不猜，交给网关判定
+            }
+        }
+        return out;
+    }
+
+    /** 图片公网基址，去掉结尾斜杠；默认生产域名，可用 SaasConfig 的 ai.image.public_base 覆盖 */
+    private String getImagePublicBase() {
+        String v = getConfigValue(CONFIG_IMAGE_PUBLIC_BASE, DEFAULT_IMAGE_PUBLIC_BASE);
+        v = v == null ? "" : v.trim();
+        while (v.endsWith("/")) {
+            v = v.substring(0, v.length() - 1);
+        }
+        return v;
     }
 
     // ========== 工具方法 ==========

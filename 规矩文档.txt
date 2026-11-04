@@ -3100,3 +3100,11 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
   · 本地文件时间戳只能证明「谁最后写过它」，不能证明「它包含最新内容」；上一轮会话写在记忆里的「已更新到 X 日」同样不能当证据。
   · 有一个以上通道不可用时（如 GitHub 直连被墙），必须先用可用通道（NAS 裸库、生产 SSH 8036）把事实拿全，再回答用户，不许用「大概是」结案。
   · 对照完成后必须落账：文档规模变化、生产基线、差异清单写进共享记忆；失效的运维手册整篇重写而不是追加备注。
+
+【规矩 281】模板与生产比对，先定「生效树」再比，禁止把两个模块的同名模板混成一个清单
+  · 基准只能是运行期会被打包的那一份：merchant 页面在 `mod-merchant/src/main/resources/templates`；
+    `mod-ai-agent` 里同名的 4 个页面（chat / draft-review / draft-todo / workbench）是 10-02 旧版，
+    被 fat jar 遮蔽，**合并去重后会随机取到旧版**，制造「生产比仓库新」的假结论。
+  · 比对三板斧：① 路径补全 `templates/`（admin 还要补 `admin/`）；② 取到 0 字节 = 路径错，不是「仅生产有」；
+    ③ `diff --strip-trailing-cr`，或看字节差是否恰好等于行数（那就是纯 CRLF）。
+  · 「diff 有输出」不等于「内容不同」；下结论前必须能说出差异的具体字节/行，说不出来就是比法有问题。

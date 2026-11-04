@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-03 11:50",
+  "updated_at": "2026-11-04 20:50",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2056,25 +2056,28 @@
     },
     {
       "id": "LC-APP-AI-RECOG-FIX-1103",
-      "title": "App 拍照识别修复：#196 假成功回读已修(d44173e)；#197 多模态模型通道待 SSH 诊断+编译部署",
+      "title": "App 拍照识别：#196 已修(d44173e)；#197 定因为「相对路径被网关 400」+服务端补全已提交，待编译发版",
       "status": "in_progress",
       "owner": "workbuddy-agent(architect)",
-      "updated": "2026-11-03 11:50",
-      "summary": "更正诊断：绝对 URL（生产同款，公网200可达）也 AI_CALL_FAILED，且 10-21 app.js 注释证明当时 https 地址能识别→ 活跃根因是多模态模型通道（与 LC-AGENT-MODEL-TIER auto 档退化时间线吻合），非 URL；dataURL 10-21 实测失败（prescription_image 列爆），不做 base64。#196 假成功回读已修复提交（d44173e）。",
+      "updated": "2026-11-04 20:50",
+      "summary": "11-04 用生产日志定案，推翻 11-03 的「多模态通道坏了」结论：①lc_ai_call_log 里 chat_multimodal_ORDER_ASSIST 自 11-03 13:55~19:30 有 9 次 SUCCESS（doubao-seed-2-1-turbo 真读图，草稿 #7/#9/#10/#12/#15 的 prescription 已落 -3.25/-0.75/160），通道本身正常；②唯一那条 FAILED（id=213, 19:23）的 errorMsg 是 OmniRoute HTTP 400 \"Only base64, http or https URLs are supported\"——相对路径 /merchant/ai-files/... 原样透传就是死因，与坑 #197 最初判断一致，11-03 11:45 的「更正」当时撞上的是网关 lingdie:20128 Connection refused（11:40 故障），不是视觉能力问题；③日志把 images:N 写在 500 字截断之后，导致「带没带图」永远看不见，是这次误判的放大器。修复已提交源码：ModelRouterService 统一补全相对路径为公网绝对地址 + 日志计数前置，未编译未部署。",
       "evidence": [
-        "判别实验：清空测试草稿后 /recognize 用公网绝对 URL → 裸失败 AI模型调用失败（此前被旧草稿#2顶数伪装）",
-        "10-21 在案：dataURL 失败字段全空；https 绝对地址成功 → 通道其后变更",
-        "代码修复 d44173e：/recognize /text 校验 agentResp.success + 只认本次 draftId（draftByIdOf）",
-        "复现记录与更正：坑 #196/#197（含 11:45 更正段）"
+        "lc_ai_call_log：chat_multimodal_ORDER_ASSIST SUCCESS 9 条（11-03 13:55~19:30），FAILED 1 条",
+        "id=213 errorMsg：OmniRoute API HTTP 400 {\"code\":\"InvalidParameter.UnsupportedInput\",\"message\":\"Only base64, http or https URLs are supported\"}",
+        "ai_sales_agent_order_draft #7/#9/#10/#12/#15：prescription_image 有相对路径且 prescription 落真值 → 读图成功",
+        "代码实证：ModelRouterService.buildRequestBody 第 442 行 image_url.url 原样透传；MerchantAppAiController 第 1328 行 imageUrl 直接塞进 AgentRequest",
+        "连带缺陷：callLog.setRequestBody(abbrev(systemPrompt+\" | \"+userInput+\" | images:N\",500))，systemPrompt 已 503 字 → 计数必被截掉",
+        "11-03 11:45「更正」误判来源：当时 omniroute 网关 11:40 Connection refused（共享记忆在案），恢复后 13:55 起多模态即成功"
       ],
       "decisions": [
-        "不做 base64 改造（10-21 实测列爆失败；前端绝对 URL 方案当时已验证可行）",
-        "修复范围收窄到 mod-merchant（坑 #196 可见性），通道诊断需 SSH 看 lc_ai_call_log.response_body + lc_saas_config ai.omniroute.*"
+        "不做 base64/dataURL 改造（10-21 实测 prescription_image varchar(500) 被撑爆致 DRAFT_SAVE_FAILED）",
+        "修复点放 ModelRouterService（多模态唯一出口），不在控制器逐个补，客户端传相对路径也不会再必败",
+        "公网基址走 SaasConfig ai.image.public_base，缺省 https://lenscabin.com"
       ],
       "remaining": [
-        "SSH 查 lc_ai_call_log.response_body 定位多模态精确报错（网关/模型 vision 支持？auto 档路由？）",
-        "本会话机器无 JDK/Maven/SSH 密钥：d44173e 需在 DESKTOP-GGR22BK 上编译（mvn -Pprod -pl mod-merchant -am，注意坑 #193 工作区并行 WIP：ContentPipelineService/ContentPipeline 有未提交改动）+ 部署 + 回归",
-        "部署后回归：/recognize 失败应报「识别失败：...」而非「已识别，草稿#N」；通道修复后验光单真图识别出草稿"
+        "待授权编译发版：mvn -Pprod -DskipTests -pl mod-merchant -am package（本机 JDK 只用 D://devtools//jdk），部署前跑 scripts/pre-deploy-verify.sh",
+        "发版后回归：用相对路径 /merchant/ai-files/... 调 /recognize 应能出草稿（验证服务端补全生效）；再验 lc_ai_call_log.request_body 开头能看到 images:1",
+        "回归时仍需清掉测试草稿，避免假成功干扰判断（坑 #196）"
       ]
     }
   ]
