@@ -242,22 +242,52 @@ public class MerchantAppAiController {
         r.put("success", false);
         try {
             if (file == null || file.isEmpty()) { r.put("message", "文件为空"); return r; }
-            String ct = file.getContentType();
-            if (ct == null || !ct.startsWith("image/")) { r.put("message", "只支持图片"); return r; }
-            if (file.getSize() > 20L * 1024 * 1024) { r.put("message", "图片不能超过 20MB"); return r; }
+            /* 2026-11-04 从生产 jar 取回（规矩 283）：生产侧 upload 支持 图片/视频/语音 三类，
+             * 视频单独 80MB 上限并落 videos/app，语音 20MB 落 audio/app，返回体带 kind 供 App 区分渲染。
+             * 仓库侧曾退化成「只支持图片 20MB」，照那个版本发版会把 App 的录像/录音开单打断。 */
+            String ct = file.getContentType() == null ? "" : file.getContentType();
+            String kind;
+            long limitMb;
+            String subDir;
+            if (ct.startsWith("image/")) {
+                kind = "image"; limitMb = 20L; subDir = "app";
+            } else if (ct.startsWith("video/")) {
+                kind = "video"; limitMb = 80L; subDir = "videos/app";
+            } else if (ct.startsWith("audio/") || ct.equals("application/octet-stream")) {
+                kind = "audio"; limitMb = 20L; subDir = "audio/app";
+            } else {
+                r.put("message", "不支持的文件类型：" + ct + "（只支持图片 / 视频 / 语音）");
+                return r;
+            }
+            if (file.getSize() > limitMb * 1024L * 1024L) {
+                r.put("message", kind.equals("video") ? "视频不能超过 80MB，请拍短一点"
+                        : (kind.equals("audio") ? "语音不能超过 20MB" : "图片不能超过 20MB"));
+                return r;
+            }
 
             String date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
             String orig = file.getOriginalFilename();
-            String ext = (orig != null && orig.contains(".")) ? orig.substring(orig.lastIndexOf('.')) : ".jpg";
+            String ext = (orig != null && orig.contains(".")) ? orig.substring(orig.lastIndexOf('.')).toLowerCase() : "";
+            if (ext.isEmpty() || ext.length() > 6) {
+                // 微信/安卓上传经常不带扩展名或带异常名字，按 kind 兜底，否则模型侧拿不到可识别的后缀
+                if (kind.equals("video")) {
+                    ext = ".mp4";
+                } else if (kind.equals("audio")) {
+                    ext = ".m4a";
+                } else {
+                    ext = ".jpg";
+                }
+            }
             String name = UUID.randomUUID().toString().replace("-", "") + ext;
-            Path dir = Paths.get(aiUploadDir, "app", date);
+            Path dir = Paths.get(aiUploadDir, subDir, date);
             Files.createDirectories(dir);
             file.transferTo(dir.resolve(name).toFile());
 
-            String url = "/merchant/ai-files/app/" + date + "/" + name;
+            String url = "/merchant/ai-files/" + subDir + "/" + date + "/" + name;
             Map<String, Object> data = new HashMap<>();
             data.put("url", url);
             data.put("size", file.getSize());
+            data.put("kind", kind);
             r.put("success", true);
             r.put("data", data);
             r.put("message", "上传成功");
@@ -366,7 +396,7 @@ public class MerchantAppAiController {
 
             if (latest != null) {
                 r.put("draft", toDraftJson(latest));
-                String cn = str(latest.getCustomerName());
+                String cn = nz(latest.getCustomerName());
                 r.put("summary", "已识别，草稿 #" + latest.getId() + (cn.isEmpty() ? "" : " · " + cn));
             } else {
                 // agent 成功但本次没落新草稿（如模型只回了文本）——如实转述，不拿旧草稿顶数
@@ -455,7 +485,8 @@ public class MerchantAppAiController {
             r.put("asrMs", asr.costMs);
             r.put("audioSeconds", Math.round(asr.duration));
 
-            r.putAll(draftFromText(asr.text));
+            Map<String, Object> inner = draftFromText(asr.text);
+            r.putAll(inner);
             r.put("elapsedMs", System.currentTimeMillis() - t0);
             log.info("语音开单：门店={} 音频={}s 转写={}ms 文本长度={}",
                     storeId, Math.round(asr.duration), asr.costMs, asr.text.length());
@@ -1565,10 +1596,29 @@ public class MerchantAppAiController {
      * 坑 #196 修复配套（2026-11-03）：只认 agentResp 里<b>本次调用返回的 draftId</b>，
      * 拿不到就返回 null——绝不回读「最新 PENDING 草稿」顶数（那是把历史数据当本次结果的假成功）。
      */
+    /**
+     * 从 agent 返回里定位「本次新落的草稿」。
+     * 2026-11-04 从生产 jar 取回（规矩 283）：仓库侧曾只认顶层 draftId 且只认 Number，
+     * 生产侧还兼容 ① draftData.draftId（模型把 id 塞在草稿体里）② 字符串型 id。
+     * 少这两条会让「识别成功但前端拿不到草稿」，所以必须按生产逻辑补齐。
+     */
+    @SuppressWarnings("unchecked")
     private AiSalesAgentOrderDraft draftByIdOf(Map<String, Object> agentResp) {
+        if (agentResp == null) return null;
         Object did = agentResp.get("draftId");
+        if (did == null) {
+            Object dd = agentResp.get("draftData");
+            if (dd instanceof Map) did = ((Map<String, Object>) dd).get("draftId");
+        }
         if (did instanceof Number) {
             return draftRepo.findById(((Number) did).longValue()).orElse(null);
+        }
+        if (did instanceof String && !((String) did).isEmpty()) {
+            try {
+                return draftRepo.findById(Long.valueOf((String) did)).orElse(null);
+            } catch (NumberFormatException ignore) {
+                // 非数字 id 直接当「没草稿」，不把异常抛给用户
+            }
         }
         return null;
     }
@@ -1577,14 +1627,14 @@ public class MerchantAppAiController {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", d.getId());
         m.put("draftStatus", d.getDraftStatus());
-        m.put("consumerName", d.getCustomerName());
-        m.put("consumerPhone", d.getCustomerPhone());
+        m.put("consumerName", nz(d.getCustomerName()));
+        m.put("consumerPhone", nz(d.getCustomerPhone()));
         m.put("prescription", parseRx(d.getPrescription()));
         m.put("frameId", d.getFrameId());
-        m.put("frameName", d.getFrameName());
+        m.put("frameName", nz(d.getFrameName()));
         m.put("framePrice", d.getFramePrice());
         m.put("lensId", d.getLensId());
-        m.put("lensName", d.getLensName());
+        m.put("lensName", nz(d.getLensName()));
         m.put("lensPrice", d.getLensPrice());
         m.put("processingFee", d.getProcessingFee());
         m.put("discountAmount", d.getDiscountAmount());
@@ -1612,6 +1662,17 @@ public class MerchantAppAiController {
     }
 
     private String str(Object v) { return v == null ? "" : String.valueOf(v); }
+
+    /**
+     * 前台展示用的字符串清洗：null → ""，字面量 "null"（历史脏数据/模型回填空值）→ ""。
+     * 2026-11-04 从生产 jar 取回（规矩 283）：仓库侧一度只有 str()，
+     * 结果 App 草稿里会把 null 显示成 "null"。
+     */
+    private static String nz(String s) {
+        if (s == null) return "";
+        String t = s.trim();
+        return "null".equalsIgnoreCase(t) ? "" : t;
+    }
 
     private BigDecimal nvl(BigDecimal v) { return v == null ? BigDecimal.ZERO : v; }
 
