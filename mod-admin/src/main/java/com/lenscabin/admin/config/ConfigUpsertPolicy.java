@@ -17,8 +17,11 @@ import java.util.Map;
  * <p>安全约束：
  * <ul>
  *   <li>白名单为「精确键集合」，禁止前缀通配（不得用 startsWith("ai.") 之类整体放行）。</li>
- *   <li>初始仅登记 B1 文本主块四键；该四键 ModelRouterService 已读，空值仍由服务层回落代码默认，建档空行不改变运行行为。</li>
- *   <li>B2 智云候选梯队、B3 智云试戴凭证、B4 火山文本独立块、B5 视频参数、B6 视频备块，以及自动 failback / 欠费替付 / 视频扣费开关，
+ *   <li>已登记：B1 文本主块四键（{@code ai.omniroute.*}）+ B3 试戴主备九键
+ *       （{@code volc.tryon.ark.enabled} 与 {@code tryon.standby.*}）。B3 自 P1.2-S-b/S-c 接线后
+ *       由 {@code TryonRouteService} 每次调用实时读取，缺省值即 D17 保守初值（{@code enabled=false}），
+ *       因此「建档空行」不改变线上行为；页面渲染时以「未初始化」标识区分「未建档」与「已建档但留空」。</li>
+ *   <li>B2 智云候选梯队、B4 火山文本独立块、B5 视频参数、B6 视频备块，以及自动 failback / 欠费替付 / 视频扣费开关，
  *       在对应决策（S2、P3 实测、D7/D9、D11、D13、D4/D5/D10）拍板前一律不登记；新增键必须先改本类并补单测。</li>
  *   <li>本类不持有、不生成任何密钥值；insert 时只写 description，value 由表单传入且可为空。</li>
  * </ul>
@@ -97,5 +100,15 @@ public final class ConfigUpsertPolicy {
     /** 调试/日志用：当前允许新建的精确键数量（不含 G1 既有键）。 */
     public static int allowedNewKeyCount() {
         return ALLOWED_NEW_KEYS.size();
+    }
+
+    /**
+     * 只读键视图（保持登记顺序）：供配置页把「白名单已登记但库中尚无行」的键渲染成
+     * 「未初始化」草稿行，保存时走 G2 首次建档。
+     *
+     * <p>返回不可变集合，调用方无法增删；本方法不返回也不生成任何值。</p>
+     */
+    public static java.util.Set<String> allowedNewKeys() {
+        return java.util.Collections.unmodifiableSet(ALLOWED_NEW_KEYS.keySet());
     }
 }

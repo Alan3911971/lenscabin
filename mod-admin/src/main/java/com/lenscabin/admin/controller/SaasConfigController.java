@@ -55,6 +55,26 @@ public class SaasConfigController {
         return "******" + v.substring(v.length() - 4);
     }
 
+    /**
+     * 展示分组：库中已存在的键按前缀归组；P2 起把试戴主备治理（{@code tryon.*} / {@code volc.tryon.*}）
+     * 单独成组，使「主块/备块/降级参数」与火山静态凭证分开展示。
+     *
+     * <p>package-private 以便离线单测直接断言归组结果（不启 Spring、不连库）。</p>
+     */
+    static String groupOf(String key) {
+        if (key == null) return "其他";
+        if (key.startsWith("quota.")) return "额度配置";
+        // 必须早于 huoshan./volcengine. 判断：volc.tryon.* 与 volcengine.* 是不同前缀，但顺序写错会误归组
+        if (key.startsWith("tryon.") || key.startsWith("volc.tryon.")) return "试戴主备治理";
+        if (key.startsWith("huoshan.")) return "火山引擎";
+        if (key.startsWith("volcengine.")) return "火山引擎";
+        if (key.startsWith("payment.")) return "支付配置";
+        if (key.startsWith("mail.")) return "邮件配置";
+        if (key.startsWith("aliyun.")) return "阿里云配置";
+        if (key.startsWith("ai.")) return "AI配置";
+        return "其他";
+    }
+
     @GetMapping
     public String list(Model model) {
         List<SaasConfig> configs = configRepo.findAll();
@@ -67,15 +87,7 @@ public class SaasConfigController {
         // MASK-002: 原始值缓存,供模板 hidden 字段回写 (key -> raw value)
         Map<String, String> rawValues = new LinkedHashMap<>();
         for (SaasConfig c : configs) {
-            String group = "其他";
-            if (c.getConfigKey().startsWith("quota.")) group = "额度配置";
-            else if (c.getConfigKey().startsWith("huoshan.")) group = "火山引擎";
-            else if (c.getConfigKey().startsWith("volcengine.")) group = "火山引擎";
-            else if (c.getConfigKey().startsWith("payment.")) group = "支付配置";
-            else if (c.getConfigKey().startsWith("mail.")) group = "邮件配置";
-            else if (c.getConfigKey().startsWith("aliyun.")) group = "阿里云配置";
-            else if (c.getConfigKey().startsWith("ai.")) group = "AI配置";
-
+            String group = groupOf(c.getConfigKey());
             groups.computeIfAbsent(group, k -> new LinkedHashMap<>());
             // MASK-002: 敏感字段 configValue 脱敏, 原始值缓存到 rawValues
             if (isSecret(c.getConfigKey())) {
@@ -84,8 +96,25 @@ public class SaasConfigController {
             }
             groups.get(group).put(c.getConfigKey(), c);
         }
+
+        // P2：白名单已登记但库中尚无行的键 → 渲染为「未初始化」草稿行。
+        // 这样运维不必先手工 SQL 建档：保存时 ConfigUpsertPolicy 走 G2 精确命中白名单首次 insert。
+        // 只补登记键，不做前缀通配；草稿行的值恒为空串（不伪造任何默认值，缺省语义仍由服务层代码决定）。
+        java.util.Set<String> draftKeys = new java.util.LinkedHashSet<>();
+        for (String k : ConfigUpsertPolicy.allowedNewKeys()) {
+            boolean exists = groups.values().stream().anyMatch(m -> m.containsKey(k));
+            if (exists) continue;
+            SaasConfig draft = new SaasConfig();
+            draft.setConfigKey(k);
+            draft.setConfigValue("");
+            draft.setDescription(ConfigUpsertPolicy.descriptionOf(k));
+            groups.computeIfAbsent(groupOf(k), x -> new LinkedHashMap<>()).put(k, draft);
+            draftKeys.add(k);
+        }
+
         model.addAttribute("groups", groups);
         model.addAttribute("rawValues", rawValues);
+        model.addAttribute("draftKeys", draftKeys);
         model.addAttribute("pageTitle", "系统配置");
         return "admin/saas-config";
     }

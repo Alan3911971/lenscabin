@@ -1998,39 +1998,40 @@
   },
   {
    "id": "LC-AIBK-GOVERNOR-WIRE-1103",
-   "title": "AI 主备治理 P1.2 S-b/S-c：Governor 接管试戴选路（代码完成+单测全绿，待发版）",
-   "status": "in_progress",
+   "title": "AI 主备治理 P1.2 S-b/S-c：Governor 接管试戴选路 —— 已上线并生产验证（8081）",
+   "status": "done",
    "priority": "P1",
    "owner": "codex-d1",
-   "updated": "2026-11-04 23:40",
+   "updated": "2026-11-04 23:35",
    "summary": "把 TryonRouteGovernor 从「只观测」推进到「按状态决定主/备」：达阈后跨请求切备、单请求不横跳、手动回主；同时补六类错误的降级矩阵执行分支。",
    "decisions": [
     "D3=onceFallback=false（主未达阈值当次直接失败；达阈后跨请求切备）",
     "D4=自动回主框架就位但以手动回主为主，不伪造样本、不发计费探测"
    ],
    "remaining": "需备通道可用（智云备块真实 key 与端点，见 P3 实测）+ 回滚开关（配置键）就绪后才允许接管。",
-   "notes": "[2026-11-04 23:40 by workbuddy-agent] **P1.2 S-b/S-c 代码完成，单测全绿，待发版（越窗）。** ① 新增 `TryonRouteService`（mod-saas-core）：读 tryon.standby.* 九键 → decide(standbyUsable)/onPrimaryResult/onStandbyResult/manualRecover/status；enabled=false 时 decide 恒 PRIMARY 且不写任何状态（与改造前等价）。② `HuoshanTryonService.tryOn()` 接线：智云主分支前问 Governor，STANDBY 才走火山 ARK；主结果回写六类矩阵，备结果只留痕不更新主计数；备可用门禁 = volc.tryon.ark.enabled && arkApiKey 非空。③ **修正坑 #203**：`shouldUseStandby()` 去掉时间门（达阈即切备），`shouldAutoRecover()` 补时间门（冷却+streak 双门）；原实现把回切冷却门误用到切备上，降级后还要白打 180 秒。④ ConfigUpsertPolicy 白名单 4→13 键（B1 四 + B3 试戴九）。⑤ 新增 `/api/internal/tryon/route/{status,recover}`（8081，X-Internal-Token 守卫，键 internal.api.token 未配置即拒绝）。验证：mod-saas-core 全量 311 例 + mod-admin 6 例全绿；三模块 compile SUCCESS。发版面：mod-site-api(8081) 必发；mod-admin(8089) 仅白名单（不发也能跑，键缺省回落代码默认）。"
+   "notes": "[2026-11-04 23:25-23:35 已完成并上线] site-api(8081) 发布 49acf19f…（68,444,121B），备份 bak-20261104-232514；启动 11.457s、ERROR 0。生产验证：status 接口无/错 token 均 403、正确 token 200 （state=PRIMARY, governanceEnabled=false, faildown 2, minStandby 180, streak 3, standbyAvailable=false）；真实试戴一次 HTTP 200/18.6s 出图，四方账目对齐（balance 616→615 / consumed 84→85 / 流水 285 / 记录 129），测试痕迹已清零并回补。发版前按规矩 204 重取 site-api 线上 jar 基线，仅生产有=0。"
   },
   {
    "id": "LC-AIBK-P2-UI-1103",
-   "title": "AI 主备治理 P2：后台结构化块（主/备块、候选排序启用、B2–B6 键位登记）",
-   "status": "blocked",
+   "title": "AI 主备治理 P2：配置页主备结构化块已完成上线；候选排序/B2 键位登记待外部开通后做",
+   "status": "in_progress",
    "priority": "P2",
    "owner": "codex-d1",
-   "updated": "2026-11-04 23:40",
+   "updated": "2026-11-05 00:00",
    "summary": "在已上线的五卡分块基础上，把试戴主/备块、文本组合名下拉、视频纯主块做成可操作结构化块；受控 upsert 白名单从 B1（ai.omniroute.* 四键）扩到 B2–B6。",
    "remaining": "卡 D7（组合名全集需网关实表）与 P3 实测结果；白名单未登记前新建键会被拒（By design）。",
-   "notes": " | [2026-11-04 23:40] 白名单已扩到 B3 九键（volc.tryon.ark.enabled + tryon.standby.* 八键），后台现在可首次新建这些键；但配置页仍是「三业务线键值平铺」，主/备结构化块与候选排序未做（本项仍 blocked）。"
+   "notes": "[2026-11-04 23:40-00:00 部分完成并上线] admin(8089) 发布 c4fc51cd…，① 白名单 4→13 键（B1 四 + B3 试戴九）随 ae4c1656… 先行上线，线上字节码确认 13 键；② 配置页新增「试戴主备治理」结构化卡（备块门禁 / 降级与回主参数 / 运行时状态说明），未入库键渲染「未初始化」草稿行、保存走 G2 首次建档（端到端实测：ABSENT→PRESENT 带策略 description→删除 CLEANED）；③ 三级渲染证据：离线 15,162 字符 6 断言 → 生产 200/66,202 字符 → 生产保存建档。**未完成**：候选排序启用 + B2 智云候选梯队键位登记 —— 依赖 ≥2 个可用候选，P3 实测仅 1 个可用，现在登记 B2 等于给未开通模型开后门，故留在 blocked 状态等外部开通。"
   },
   {
    "id": "LC-AIBK-P3-VERIFY-1103",
-   "title": "AI 主备治理 P3：候选模型实测点亮（只改启用态，不改结构）",
-   "status": "blocked",
+   "title": "AI 主备治理 P3：候选模型实测 —— 8 个候选未授权不可点亮，I3 即现状主块，备块 ARK 可用",
+   "status": "done",
    "priority": "P2",
    "owner": "codex-d1",
-   "updated": "2026-11-03 09:54",
+   "updated": "2026-11-05 00:05",
    "summary": "按《智云平台候选模型清单_P3外部实测待办_v1.md》§2.1/§3.1 逐项实测真实 code、端点、双图参考、专属 key、错误码、计费限流；仅 verified=true 且 enabled=true 的候选进梯队。",
-   "remaining": "需外部实测（智云账号/专属 key/额度），未实测一律保持关闭；视频备块 D13 另需「提交→轮询→转存」闭环。"
+   "remaining": "需外部实测（智云账号/专属 key/额度），未实测一律保持关闭；视频备块 D13 另需「提交→轮询→转存」闭环。",
+   "notes": "[2026-11-04 23:50 实测完成，结论=不可点亮] 主块智云 Doubao-seedream-4.5 + 正确 key + 2048x2048 → 200/7.9s；1024x1024 → 400「尺寸至少 3,686,400 像素」。8 个候选（Wan2.6-Image / seedream-4.0 / 5.0-lite / 5.0-pro-0724 / qwen-image-edit-plus / edit / 2.0-pro / edit-max）全部 401 Key Auth；对照实验（编造码、空 key、跨模型 key）证明该网关对「模型不存在」与「未授权」返回同一个 401 ⇒ 候选可用性无法靠探测得出，唯一前置是平台开通并签发 key。备块火山 ARK doubao-seedream-4-0-250828 → 200/16.9s，凭证真实可用。回填表见 docs/智云平台候选模型清单_P3外部实测待办_v1.md §8。坑 #206 / 规矩 290。"
   },
   {
    "id": "LC-APP-AIORDER-ACCEPT-1103",
