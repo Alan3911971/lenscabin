@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-04 20:50",
+  "updated_at": "2026-11-04 21:25",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2056,28 +2056,30 @@
     },
     {
       "id": "LC-APP-AI-RECOG-FIX-1103",
-      "title": "App 拍照识别：#196 已修(d44173e)；#197 定因为「相对路径被网关 400」+服务端补全已提交，待编译发版",
-      "status": "in_progress",
+      "title": "App 拍照识别：#197 定因完成（相对路径 400）；发版失败已回滚；阻塞：生产 jar 有 7 个类未入库",
+      "status": "blocked",
       "owner": "workbuddy-agent(architect)",
-      "updated": "2026-11-04 20:50",
-      "summary": "11-04 用生产日志定案，推翻 11-03 的「多模态通道坏了」结论：①lc_ai_call_log 里 chat_multimodal_ORDER_ASSIST 自 11-03 13:55~19:30 有 9 次 SUCCESS（doubao-seed-2-1-turbo 真读图，草稿 #7/#9/#10/#12/#15 的 prescription 已落 -3.25/-0.75/160），通道本身正常；②唯一那条 FAILED（id=213, 19:23）的 errorMsg 是 OmniRoute HTTP 400 \"Only base64, http or https URLs are supported\"——相对路径 /merchant/ai-files/... 原样透传就是死因，与坑 #197 最初判断一致，11-03 11:45 的「更正」当时撞上的是网关 lingdie:20128 Connection refused（11:40 故障），不是视觉能力问题；③日志把 images:N 写在 500 字截断之后，导致「带没带图」永远看不见，是这次误判的放大器。修复已提交源码：ModelRouterService 统一补全相对路径为公网绝对地址 + 日志计数前置，未编译未部署。",
+      "updated": "2026-11-04 21:25",
+      "summary": "11-04 21:05 按 git HEAD 构建发版，把「能用的拍照识别」发坏了：两次 /ai/recognize 报 AI模型调用失败，而 lc_ai_call_log 显示 SUCCESS + cost 4688/6406 + response_body 空。直接根因是 git 版 ModelRouterService.chatCompletionWithImages() 缺 `resultContent = r.content;`（文本分支有），多模态永远返回 null。21:14 已回滚到 11-03 19:24 那版（jar 46707b8b），启动正常、ERROR 0，验光单绝对 URL 8.7s 出草稿 #16、读数正确，测试草稿已清理。更深的问题：生产 jar 领先 git —— MediaProcessor(+2)/TextRetryPolicy(+2)/AiCallLogWriter 三个类 git 完全没有，application.yml 缺 80MB 上传上限，OrderAssistAgent 多 jstr()，MerchantAppAiController 也不同；11-03 那次发版来自未入库的工作副本，源码在本机/NAS/服务器三处都不存在。",
       "evidence": [
-        "lc_ai_call_log：chat_multimodal_ORDER_ASSIST SUCCESS 9 条（11-03 13:55~19:30），FAILED 1 条",
-        "id=213 errorMsg：OmniRoute API HTTP 400 {\"code\":\"InvalidParameter.UnsupportedInput\",\"message\":\"Only base64, http or https URLs are supported\"}",
-        "ai_sales_agent_order_draft #7/#9/#10/#12/#15：prescription_image 有相对路径且 prescription 落真值 → 读图成功",
-        "代码实证：ModelRouterService.buildRequestBody 第 442 行 image_url.url 原样透传；MerchantAppAiController 第 1328 行 imageUrl 直接塞进 AgentRequest",
-        "连带缺陷：callLog.setRequestBody(abbrev(systemPrompt+\" | \"+userInput+\" | images:N\",500))，systemPrompt 已 503 字 → 计数必被截掉",
-        "11-03 11:45「更正」误判来源：当时 omniroute 网关 11:40 Connection refused（共享记忆在案），恢复后 13:55 起多模态即成功"
+        "发版 jar=46f4310c（120 类名全同、模板 149=149），回滚 jar=46707b8b（11-03 19:24）",
+        "lc_ai_call_log 217/218：status=SUCCESS、cost=4688/6406、response_body 长度 0 → 正文丢失",
+        "javap 证据：旧生产 chatCompletionWithImages 含 getfield content 1 次，git 构建版 0 次",
+        "条目级 CRC 差异 5 条：application.yml + MerchantAppAiController.class + mod-ai-agent/mod-common/mod-saas-core 三个嵌套 jar",
+        "仅旧生产包存在的 7 个条目：MediaProcessor(+2)、TextRetryPolicy(+2)、AiCallLogWriter",
+        "回滚后复测：绝对 URL → 草稿 #16，leftSph -3.25/leftCyl -0.75/leftAxis 160, rightSph -3.5/rightCyl -1.0/rightAxis 175, PD 62（8.7s）",
+        "模型侧对照：同一 prompt+图，max_tokens 2000/4096 均正常返回 JSON（reasoning 2137~3592 token），证伪「max_tokens 太小」"
       ],
       "decisions": [
-        "不做 base64/dataURL 改造（10-21 实测 prescription_image varchar(500) 被撑爆致 DRAFT_SAVE_FAILED）",
-        "修复点放 ModelRouterService（多模态唯一出口），不在控制器逐个补，客户端传相对路径也不会再必败",
-        "公网基址走 SaasConfig ai.image.public_base，缺省 https://lenscabin.com"
+        "不做 base64/dataURL 改造（prescription_image varchar(500) 会撑爆）",
+        "禁止再从 git HEAD 直接构建发版，直到那 7 个类与 2 处改动补回仓库",
+        "相对路径补全的改动保留在 git（normalizeImageUrls），但必须与 resultContent 赋值一起发"
       ],
       "remaining": [
-        "待授权编译发版：mvn -Pprod -DskipTests -pl mod-merchant -am package（本机 JDK 只用 D://devtools//jdk），部署前跑 scripts/pre-deploy-verify.sh",
-        "发版后回归：用相对路径 /merchant/ai-files/... 调 /recognize 应能出草稿（验证服务端补全生效）；再验 lc_ai_call_log.request_body 开头能看到 images:1",
-        "回归时仍需清掉测试草稿，避免假成功干扰判断（坑 #196）"
+        "反编译生产 jar 取回 MediaProcessor/TextRetryPolicy/AiCallLogWriter 源码 + application.yml 上传上限 + OrderAssistAgent.jstr + MerchantAppAiController 差异，入库评审",
+        "在补齐后的代码上补 ModelRouterService 的 resultContent 赋值，连同 normalizeImageUrls 一起发版",
+        "发版前置新增条目级 CRC 比对（规矩 282），「仅生产有」条目必须为 0",
+        "回归：相对路径 /merchant/ai-files/... 调 /recognize 应出草稿；lc_ai_call_log.request_body 开头应为 images:1"
       ]
     }
   ]

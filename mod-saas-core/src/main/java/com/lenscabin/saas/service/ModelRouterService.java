@@ -142,6 +142,12 @@ public class ModelRouterService {
 
         try {
             OmniRouteResult r = callOmniRouteApiWithImages(systemPrompt, userInput, normalizedImageUrls, history, maxTokens);
+            // ── 坑 #200（2026-11-04）：这行曾经缺失，导致多模态永远返回 null ──────────
+            // 文本分支（本文件 chatCompletion 里）一直有 `resultContent = r.content;`，
+            // 多模态分支漏了 ⇒ 模型明明调用成功（lc_ai_call_log 是 SUCCESS + cost>0），
+            // 但 response_body 为空、上层 OrderAssistAgent 报「AI模型调用失败」。
+            // 生产 11-03 那版是有这行的（javap 可证 getfield content），是 git 侧丢失。
+            resultContent = r.content;
             long baseTokens = (r.usageTokens != null)
                     ? r.usageTokens
                     : estimateTokens(resultContent, userInput, systemPrompt);
