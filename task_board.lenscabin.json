@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-04 21:25",
+  "updated_at": "2026-11-04 21:40",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2056,30 +2056,28 @@
     },
     {
       "id": "LC-APP-AI-RECOG-FIX-1103",
-      "title": "App 拍照识别：#197 定因完成（相对路径 400）；发版失败已回滚；阻塞：生产 jar 有 7 个类未入库",
-      "status": "blocked",
+      "title": "App 拍照识别：#197 已闭环——生产 11-03 19:24 就修好了；缺的是 git 代码，已反编译取回入库",
+      "status": "done",
       "owner": "workbuddy-agent(architect)",
-      "updated": "2026-11-04 21:25",
-      "summary": "11-04 21:05 按 git HEAD 构建发版，把「能用的拍照识别」发坏了：两次 /ai/recognize 报 AI模型调用失败，而 lc_ai_call_log 显示 SUCCESS + cost 4688/6406 + response_body 空。直接根因是 git 版 ModelRouterService.chatCompletionWithImages() 缺 `resultContent = r.content;`（文本分支有），多模态永远返回 null。21:14 已回滚到 11-03 19:24 那版（jar 46707b8b），启动正常、ERROR 0，验光单绝对 URL 8.7s 出草稿 #16、读数正确，测试草稿已清理。更深的问题：生产 jar 领先 git —— MediaProcessor(+2)/TextRetryPolicy(+2)/AiCallLogWriter 三个类 git 完全没有，application.yml 缺 80MB 上传上限，OrderAssistAgent 多 jstr()，MerchantAppAiController 也不同；11-03 那次发版来自未入库的工作副本，源码在本机/NAS/服务器三处都不存在。",
+      "updated": "2026-11-04 21:40",
+      "summary": "最终结论（推翻前一日的两次判断）：① 生产 recognize() 本来就有相对路径补全（publicBase + u，app.public.base=https://lenscabin.com），11-04 21:24 实测相对路径 HTTP 200 / 8.57s / 草稿 #17、读数正确，11-03 19:23 那条 400 来自 19:24 发布之前的包；② 真正的问题是生产 jar 领先 git —— MediaProcessor(+2)、TextRetryPolicy(+2)、AiCallLogWriter 三个类 git 根本没有，另有 ModelRouterService / MerchantAppAiController / OrderAssistAgent / application.yml 四处改动也未入库；③ 已用 procyon-decompiler 全部取回、整理成带注释源码入库，服务器 /tmp 构建 BUILD SUCCESS，条目级 CRC 外层 620=620 且「仅生产有 = 0」，嵌套 jar mod-saas-core 179=179 / mod-ai-agent 99=99 / mod-common 317=317，剩余差异只剩三处有意改动。",
       "evidence": [
-        "发版 jar=46f4310c（120 类名全同、模板 149=149），回滚 jar=46707b8b（11-03 19:24）",
-        "lc_ai_call_log 217/218：status=SUCCESS、cost=4688/6406、response_body 长度 0 → 正文丢失",
-        "javap 证据：旧生产 chatCompletionWithImages 含 getfield content 1 次，git 构建版 0 次",
-        "条目级 CRC 差异 5 条：application.yml + MerchantAppAiController.class + mod-ai-agent/mod-common/mod-saas-core 三个嵌套 jar",
-        "仅旧生产包存在的 7 个条目：MediaProcessor(+2)、TextRetryPolicy(+2)、AiCallLogWriter",
-        "回滚后复测：绝对 URL → 草稿 #16，leftSph -3.25/leftCyl -0.75/leftAxis 160, rightSph -3.5/rightCyl -1.0/rightAxis 175, PD 62（8.7s）",
-        "模型侧对照：同一 prompt+图，max_tokens 2000/4096 均正常返回 JSON（reasoning 2137~3592 token），证伪「max_tokens 太小」"
+        "生产相对路径实测 2026-11-04 21:24：HTTP 200, 8.57s, 草稿 #17, leftSph -3.25/leftCyl -0.75/leftAxis 160, rightSph -3.5/rightCyl -1.0/rightAxis 175, PD 62（测试草稿已删，PENDING=0）",
+        "反编译取回清单：MediaProcessor(+FramesResult+AsrResult)、TextRetryPolicy(+RetryDecision+$1)、AiCallLogWriter、ModelRouterService(aiCallLogWriter/thinking:disabled/分类重试/响应日志)、MerchantAppAiController(/audio、media()、localPathOfAiUrl、draftFromText、videoUrl 抽帧、publicBase)、OrderAssistAgent.jstr",
+        "构建验收：服务器 /tmp/lcbuild2 BUILD SUCCESS；外层 CRC 620=620「仅生产有=0」；mod-saas-core 179=179、mod-ai-agent 99=99、mod-common 317=317（零类差异）",
+        "恢复类 javap -p 方法签名与生产完全一致；关键常量 /opt/lenscabin/tools/app_media.py、python3 一致",
+        "生产 11-03 19:23 的 400 是发布前包（19:24 才上线）所致，非当前缺陷"
       ],
       "decisions": [
         "不做 base64/dataURL 改造（prescription_image varchar(500) 会撑爆）",
-        "禁止再从 git HEAD 直接构建发版，直到那 7 个类与 2 处改动补回仓库",
-        "相对路径补全的改动保留在 git（normalizeImageUrls），但必须与 resultContent 赋值一起发"
+        "相对路径补全保留两道：控制器 publicBase（生产已有）+ ModelRouterService.normalizeImageUrls（本轮加固，兜住新端）",
+        "thinking:disabled 只对 doubao-seed* 前缀生效，避免其他模型 400",
+        "本轮只入库不发版（用户选择 A 方案），发版另议"
       ],
       "remaining": [
-        "反编译生产 jar 取回 MediaProcessor/TextRetryPolicy/AiCallLogWriter 源码 + application.yml 上传上限 + OrderAssistAgent.jstr + MerchantAppAiController 差异，入库评审",
-        "在补齐后的代码上补 ModelRouterService 的 resultContent 赋值，连同 normalizeImageUrls 一起发版",
-        "发版前置新增条目级 CRC 比对（规矩 282），「仅生产有」条目必须为 0",
-        "回归：相对路径 /merchant/ai-files/... 调 /recognize 应出草稿；lc_ai_call_log.request_body 开头应为 images:1"
+        "可选：发版把 normalizeImageUrls 与日志加固带上（属加固，非修 bug）；发版前必须跑条目级 CRC 验收（规矩 282/283）",
+        "建议给生产 11-03 版打 tag/分支（如 prod-20261103-1924），避免再次出现「不知道哪个提交对应生产」",
+        "本机建构建环境（JDK17+Maven），避免每次借生产机 /tmp 编译"
       ]
     }
   ]

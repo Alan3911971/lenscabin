@@ -2,11 +2,11 @@ package com.lenscabin.saas.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lenscabin.saas.ai.route.TextRetryPolicy;
 import com.lenscabin.common.entity.AiCallLog;
 import com.lenscabin.common.entity.QuotaConsumption;
 import com.lenscabin.common.entity.SaasConfig;
 import com.lenscabin.common.entity.StoreQuotaModel;
-import com.lenscabin.common.repository.AiCallLogRepository;
 import com.lenscabin.common.repository.QuotaConsumptionRepository;
 import com.lenscabin.common.repository.SaasConfigRepository;
 import com.lenscabin.common.repository.StoreQuotaModelRepository;
@@ -68,17 +68,22 @@ public class ModelRouterService {
     private final HttpClient httpClient;
     private final StoreQuotaModelRepository quotaRepo;
     private final QuotaConsumptionRepository consumptionRepo;
-    private final AiCallLogRepository aiCallLogRepo;
+    /**
+     * 日志走独立事务写入（{@link AiCallLogWriter}），不再是直接 save。
+     * 原因：本类方法是 {@code @Transactional}，调用失败会抛异常导致事务回滚，
+     * 直接 save 的 FAILED 日志会被一起滚掉——「报错了但日志查不到」正是这么来的。
+     */
+    private final AiCallLogWriter aiCallLogWriter;
     private final SaasConfigRepository configRepo;
 
     @Autowired
     public ModelRouterService(StoreQuotaModelRepository quotaRepo,
                                QuotaConsumptionRepository consumptionRepo,
-                               AiCallLogRepository aiCallLogRepo,
+                               AiCallLogWriter aiCallLogWriter,
                                SaasConfigRepository configRepo) {
         this.quotaRepo = quotaRepo;
         this.consumptionRepo = consumptionRepo;
-        this.aiCallLogRepo = aiCallLogRepo;
+        this.aiCallLogWriter = aiCallLogWriter;
         this.configRepo = configRepo;
         this.httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -201,7 +206,13 @@ public class ModelRouterService {
         callLog.setResponseBody(abbrev(resultContent != null ? resultContent : errorMsg, 500));
         callLog.setStatus(success ? "SUCCESS" : "FAILED");
         callLog.setCreatedAt(LocalDateTime.now());
-        aiCallLogRepo.save(callLog);
+        // 独立事务写日志：失败日志不能被主事务回滚掉，但写日志失败也绝不能拖垮业务
+        try {
+            aiCallLogWriter.saveIndependent(callLog);
+        } catch (Exception logEx) {
+            log.error("[ModelRouter] AI调用日志独立事务写入失败(不影响业务) callType={}",
+                    callLog.getCallType(), logEx);
+        }
 
         if (!success) {
             throw new ModelCallException("模型调用失败: " + errorMsg);
@@ -323,7 +334,13 @@ public class ModelRouterService {
         callLog.setResponseBody(abbrev(resultContent != null ? resultContent : errorMsg, 500));
         callLog.setStatus(success ? "SUCCESS" : "FAILED");
         callLog.setCreatedAt(LocalDateTime.now());
-        aiCallLogRepo.save(callLog);
+        // 独立事务写日志：失败日志不能被主事务回滚掉，但写日志失败也绝不能拖垮业务
+        try {
+            aiCallLogWriter.saveIndependent(callLog);
+        } catch (Exception logEx) {
+            log.error("[ModelRouter] AI调用日志独立事务写入失败(不影响业务) callType={}",
+                    callLog.getCallType(), logEx);
+        }
 
         if (!success) {
             throw new ModelCallException("模型调用失败: " + errorMsg);
@@ -374,31 +391,56 @@ public class ModelRouterService {
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                 .build();
 
-        // 最多重试5次，指数退避（2s, 4s, 8s, 16s）
+        // ── 重试策略（2026-11-04 从生产包取回，此前 git 丢失）──────────────────
+        // 默认（开关关）保持老行为：最多 5 次，指数退避 2/4/8/16s。
+        // 开关 `ai.omniroute.retry.classified.enabled` 打开后改为「按错误类别决定」：
+        // 只有 429/5xx/超时重试 2 次，欠费、401、404、未知错误一律快速失败。
+        // 为什么不是直接改掉老行为：重试次数变少会改变线上失败响应的时间分布，
+        // 属于影响面较大且难以回滚的变更，必须先用配置灰度观测。
         Exception lastException = null;
-        int maxAttempts = 5;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+        boolean classifiedRetry = retryFlagEnabled(
+                getConfigValue("ai.omniroute.retry.classified.enabled", "false"));
+        int maxAttempts = classifiedRetry ? 3 : 5;
+        Integer lastStatus = null;
+        int attempt = 1;
+        while (attempt <= maxAttempts) {
+            lastStatus = null;
             try {
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                lastStatus = response.statusCode();
 
-                if (response.statusCode() == 200) {
+                if (lastStatus == 200) {
                     log.info("OmniRoute API调用成功, attempt={}", attempt);
                     return parseResponse(response.body());
-                } else {
-                    log.error("OmniRoute API返回错误: attempt={}, status={}, body={}",
-                            attempt, response.statusCode(), abbrev(response.body(), 200));
-                    throw new RuntimeException("OmniRoute API HTTP " + response.statusCode() + ": "
-                            + abbrev(response.body(), 200));
                 }
+                log.error("OmniRoute API返回错误: attempt={}, status={}, body={}",
+                        attempt, lastStatus, abbrev(response.body(), 200));
+                throw new RuntimeException("OmniRoute API HTTP " + lastStatus + ": "
+                        + abbrev(response.body(), 200));
             } catch (Exception e) {
                 lastException = e;
                 log.warn("OmniRoute API调用失败(attempt={}/{}): {}", attempt, maxAttempts, e.getMessage());
-                if (attempt < maxAttempts) {
-                    // 指数退避：2s, 4s, 8s, 16s
-                    long waitMs = (long) Math.pow(2, attempt) * 1000;
-                    log.info("等待{}ms后重试...", waitMs);
-                    Thread.sleep(waitMs);
+
+                if (!classifiedRetry) {
+                    if (attempt < maxAttempts) {
+                        long waitMs = legacyBackoffMs(attempt);
+                        log.info("等待{}ms后重试...", waitMs);
+                        Thread.sleep(waitMs);
+                    }
+                } else {
+                    TryonErrorClassifier.Kind kind = TryonErrorClassifier.classify(lastStatus, e, e.getMessage());
+                    TextRetryPolicy.RetryDecision decision = TextRetryPolicy.decide(kind, attempt);
+                    if (!decision.retry()) {
+                        log.info("[分类重试] 放弃重试 kind={}, attempt={}, reason={}",
+                                kind, attempt, decision.reason());
+                        break;
+                    }
+                    log.info("[分类重试] kind={}, attempt={}, waitMs={}, reason={}",
+                            kind, attempt, decision.backoffMs(), decision.reason());
+                    Thread.sleep(decision.backoffMs());
                 }
+                attempt++;
+                continue;
             }
         }
         throw lastException;
@@ -437,6 +479,12 @@ public class ModelRouterService {
                 .build();
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        // 响应日志（2026-11-04 从生产包取回）：排查「SUCCESS 但正文为空」时必须看得到
+        // status 与 body 长度，否则只能靠猜。
+        log.info("多模态响应: status={}, len={}, body={}",
+                response.statusCode(),
+                response.body() == null ? 0 : response.body().length(),
+                abbrev(response.body(), 240));
 
         if (response.statusCode() == 200) {
             return parseResponse(response.body());
@@ -482,6 +530,15 @@ public class ModelRouterService {
             sb.append("],");
             sb.append("\"max_tokens\":").append(maxTokens).append(",");
             sb.append("\"temperature\":0.7,");
+            // ── 火山方舟推理模型必须显式关思考（2026-11-04 从生产包取回，此前 git 丢失）──
+            // doubao-seed 系列默认带 thinking，实测单次调用 reasoning_tokens 2137~3592，
+            // 两个后果：① 门店开单要等 30s+；② 预扣的 max_tokens 被思考吃光，正文可能空返回。
+            // 关掉后同一张验光单 8.5s 出结果、读数一致（生产实测）。
+            // 只对 doubao-seed 前缀生效：其他模型（如 MiniMax）不认识该字段，带上会被拒。
+            String modelName = (getModel() == null) ? "" : getModel();
+            if (modelName.startsWith("doubao-seed")) {
+                sb.append("\"thinking\":{\"type\":\"disabled\"},");
+            }
             sb.append("\"stream\":false}");
             return sb.toString();
         } catch (Exception e) {
@@ -574,11 +631,27 @@ public class ModelRouterService {
         }
     }
 
+    /**
+     * 布尔配置判定。配置值写成 1/on/yes 也算开——运维手填配置时格式并不统一，
+     * 只认 "true" 会让开关在线上「填了但不生效」，那种问题排查起来极费时间。
+     */
+    static boolean retryFlagEnabled(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        String v = raw.trim().toLowerCase();
+        return v.equals("true") || v.equals("1") || v.equals("on") || v.equals("yes");
+    }
+
+    /** 老版重试退避：2^attempt 秒（2s, 4s, 8s, 16s）。开关关闭时沿用，保持线上行为不变。 */
+    static long legacyBackoffMs(int attempt) {
+        return (long) Math.pow(2, attempt) * 1000L;
+    }
+
     private String getConfigValue(String key, String defaultValue) {
         if (configRepo != null) {
             try {
-                SaasConfig cfg = configRepo.findByConfigKey(key).orElse(null);
-                if (cfg != null && cfg.getConfigValue() != null && !cfg.getConfigValue().isEmpty()) {
+                SaasConfig cfg = configRepo.findByConfigKey(key).orElse(null);                if (cfg != null && cfg.getConfigValue() != null && !cfg.getConfigValue().isEmpty()) {
                     return cfg.getConfigValue();
                 }
             } catch (Exception ignored) {}

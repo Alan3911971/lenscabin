@@ -302,6 +302,22 @@ public class OrderAssistAgent extends BaseAgentPlugin {
         return v.isEmpty() ? null : v;
     }
 
+    /**
+     * 取 JSON 文本字段（2026-11-04 从生产包取回，此前 git 丢失）。
+     *
+     * <p>为什么不能用 {@code json.get(f).asText()}：模型经常把没识别到的字段写成
+     * {@code "customerName": null}，Jackson 对 NullNode 调 {@code asText()} 返回的是
+     * <b>字符串 "null"</b>，于是草稿里客户名真的存成了「null」，确认页会把「null」当名字打印出来。
+     * 这里把 null 节点与 "null" 字符串都归一成空串。
+     */
+    private static String jstr(com.fasterxml.jackson.databind.JsonNode json, String field) {
+        if (json == null || !json.has(field)) return "";
+        com.fasterxml.jackson.databind.JsonNode n = json.get(field);
+        if (n == null || n.isNull()) return "";
+        String s = n.asText();
+        return "null".equals(s) ? "" : s;
+    }
+
     /** JSON 字符串转义：商品名可能含引号/反斜杠，手拼 items JSON 必须转，否则落库是坏 JSON */
     private String escJson(String s) {
         if (s == null) return "";
@@ -328,14 +344,14 @@ public class OrderAssistAgent extends BaseAgentPlugin {
 
         // 3. 构建草稿数据
         Map<String, Object> draftData = new HashMap<>();
-        draftData.put("customerName", json.has("customerName") ? json.get("customerName").asText() : "");
-        draftData.put("customerPhone", json.has("customerPhone") ? json.get("customerPhone").asText() : "");
+        draftData.put("customerName", jstr(json, "customerName"));
+        draftData.put("customerPhone", jstr(json, "customerPhone"));
         draftData.put("prescription", json.has("prescription") ? json.get("prescription").toString() : "{}");
-        draftData.put("frameName", json.has("frameName") ? json.get("frameName").asText() : "");
-        draftData.put("lensName", json.has("lensName") ? json.get("lensName").asText() : "");
+        draftData.put("frameName", jstr(json, "frameName"));
+        draftData.put("lensName", jstr(json, "lensName"));
         draftData.put("actualAmount", json.has("actualAmount") ? json.get("actualAmount").asDouble() : 0);
         draftData.put("processingFee", json.has("processingFee") ? json.get("processingFee").asDouble() : 0);
-        draftData.put("notes", json.has("notes") ? json.get("notes").asText() : "");
+        draftData.put("notes", jstr(json, "notes"));
         draftData.put("missingInfo", json.has("missingInfo") ? json.get("missingInfo").toString() : "[]");
         // 商品数组（2026-10-22 拍照按编码开单）：优先 items[{code,qty}]（AI 从商品标签/小票认编码）；
         // 旧格式只有 frameName/lensName 两个名称时，合成 items（code 位放名称）——confirm() 侧

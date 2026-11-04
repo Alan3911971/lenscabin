@@ -29,6 +29,7 @@ import com.lenscabin.common.repository.CouponRecordRepository;
 import com.lenscabin.common.entity.WalletTransaction;
 import com.lenscabin.common.repository.WalletTransactionRepository;
 import com.lenscabin.saas.service.MemberWalletService;
+import com.lenscabin.saas.agentcore.MediaProcessor;
 import com.lenscabin.merchant.service.GuideOrderPricingService;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.lenscabin.merchant.service.MerchantWechatPayService;
@@ -146,6 +147,40 @@ public class MerchantAppAiController {
     @org.springframework.beans.factory.annotation.Value("${ai.upload.dir:/opt/lenscabin/uploads/ai}")
     private String aiUploadDir;
 
+    /* ===== 2026-11-03 视频/语音开单（2026-11-04 从生产包取回，此前 git 丢失） =====
+     * 现场开单有两种比拍照更常见的输入：一段拍验光单/镜架的短视频，或直接口述。
+     * 两者都靠 /opt/lenscabin/tools/app_media.py（cv2 抽帧 + 云端 ASR）实现，
+     * Java 侧只做「起进程 + 超时兜底 + 结果转成草稿」。 */
+    /** 抽帧/转写脚本路径，生产实际文件为 /opt/lenscabin/tools/app_media.py */
+    @org.springframework.beans.factory.annotation.Value("${ai.media.script:/opt/lenscabin/tools/app_media.py}")
+    private String mediaScript;
+
+    /**
+     * 对外访问基址。模型侧只接受 http(s) 地址，而 /ai/upload 返回的是
+     * {@code /merchant/ai-files/...} 相对路径——必须在这里补全成绝对地址，
+     * 否则网关直接 400「Only base64, http or https URLs are supported」（坑 #197）。
+     */
+    @org.springframework.beans.factory.annotation.Value("${app.public.base:https://lenscabin.com}")
+    private String publicBase;
+
+    /** MediaProcessor 无状态，双检锁懒加载一次即可；它本身不做连接池，重建成本也低。 */
+    private volatile MediaProcessor mediaProcessor;
+
+    private MediaProcessor media() {
+        MediaProcessor m = mediaProcessor;
+        if (m == null) {
+            synchronized (this) {
+                m = mediaProcessor;
+                if (m == null) {
+                    // 抽帧 45s、转写 150s：门店网络上传 30s 录音 + 云端 ASR 常要 20~40s
+                    m = new MediaProcessor(mediaScript, "python3", 45_000L, 150_000L);
+                    mediaProcessor = m;
+                }
+            }
+        }
+        return m;
+    }
+
     public MerchantAppAiController(AiSalesAgentOrderDraftRepository draftRepo,
                                    SpectacleOrderRepository orderRepo,
                                    GuideOrderPricingService pricing,
@@ -244,18 +279,79 @@ public class MerchantAppAiController {
 
             String imageUrl = str(body.get("imageUrl"));
             String imageName = str(body.get("imageName"));
-            if (imageUrl.isEmpty()) {
-                r.put("success", false);
-                r.put("message", "没有收到图片（imageUrl 为空）");
-                return r;
+            /* 2026-11-03 新增（11-04 取回）：
+             * ① imageUrls 数组 —— 多张验光单/处方同一次识别，不必来回切页面；
+             * ② videoUrl        —— 现场录的视频先抽帧，再把帧当图片交给模型。 */
+            String videoUrl = str(body.get("videoUrl"));
+
+            List<String> imageUrls = new ArrayList<>();
+            Object multi = body.get("imageUrls");
+            if (multi instanceof List) {
+                for (Object o : (List<?>) multi) {
+                    String u = str(o);
+                    if (!u.isEmpty()) imageUrls.add(u);
+                }
+            }
+            if (!imageUrl.isEmpty() && !imageUrls.contains(imageUrl)) {
+                imageUrls.add(0, imageUrl);
+            }
+            // 相对路径必须补全：/ai/upload 返回的是 /merchant/ai-files/...，模型抓不到（坑 #197）
+            for (int i = 0; i < imageUrls.size(); i++) {
+                String u = imageUrls.get(i);
+                if (u.startsWith("/")) imageUrls.set(i, publicBase + u);
+            }
+
+            List<String> frameUrls = new ArrayList<>();
+            String message;
+            if (!videoUrl.isEmpty()) {
+                String abs = localPathOfAiUrl(videoUrl);
+                if (abs == null) {
+                    r.put("success", false);
+                    r.put("message", "视频地址不合法：" + videoUrl);
+                    return r;
+                }
+                String date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+                String base = abs.substring(abs.lastIndexOf('/') + 1);
+                int dot = base.lastIndexOf('.');
+                if (dot > 0) base = base.substring(0, dot);
+
+                Path outDir = Paths.get(aiUploadDir, "frames/app", date, base);
+                MediaProcessor.FramesResult fr = media().extractFrames(abs, outDir.toString(), 4);
+                if (!fr.ok) {
+                    r.put("success", false);
+                    r.put("message", "视频抽帧失败：" + fr.error);
+                    return r;
+                }
+                for (String p : fr.frames) {
+                    // 帧落在 aiUploadDir 下，对外地址走 /merchant/ai-files/**（已放行的静态映射）
+                    String rel = Paths.get(aiUploadDir).relativize(Paths.get(p))
+                            .toString().replace('\\', '/');
+                    frameUrls.add(publicBase + "/merchant/ai-files/" + rel);
+                }
+                imageUrls.addAll(frameUrls);
+                message = "这是一段开单现场视频，我按时间均匀抽了 " + frameUrls.size()
+                        + " 帧（视频时长约 " + Math.round(fr.duration)
+                        + " 秒）。请逐帧读取其中的验光单/处方手写内容与镜架镜片信息，汇总成一张开单草稿。";
+                log.info("视频识别：video={} 帧数={} 时长={}s", videoUrl, frameUrls.size(), fr.duration);
+            } else {
+                if (imageUrls.isEmpty()) {
+                    r.put("success", false);
+                    r.put("message", "没有收到图片（imageUrl 为空）");
+                    return r;
+                }
+                message = "识别这张验光单：" + (imageName.isEmpty() ? imageUrls.get(0) : imageName);
             }
 
             // 复用 mod-ai-agent 已有的 chat 链路做识别（它内部会落草稿表）
             Map<String, Object> req = new HashMap<>();
             req.put("agentType", "ORDER_ASSIST");
-            req.put("message", "识别这张验光单：" + (imageName.isEmpty() ? imageUrl : imageName));
-            req.put("imageUrl", imageUrl);
+            req.put("message", message);
+            req.put("imageUrls", imageUrls);
+            if (!imageUrls.isEmpty()) req.put("imageUrl", imageUrls.get(0));
             Map<String, Object> agentResp = callAgentChat(req);
+
+            // 抽帧成功但识别失败时，把帧地址带回去——前台可据此判断「是拍糊了还是模型没读懂」
+            if (!frameUrls.isEmpty()) r.put("frames", frameUrls);
 
             // 坑 #196 修复（2026-11-03）：先看 agent 调用成没成功，再只认【本次返回的 draftId】。
             // 修复前：只要库里存在任意 PENDING 草稿就回读最新一条当「已识别」——
@@ -270,8 +366,8 @@ public class MerchantAppAiController {
 
             if (latest != null) {
                 r.put("draft", toDraftJson(latest));
-                r.put("summary", "已识别，草稿 #" + latest.getId()
-                        + (latest.getCustomerName() != null ? " · " + latest.getCustomerName() : ""));
+                String cn = str(latest.getCustomerName());
+                r.put("summary", "已识别，草稿 #" + latest.getId() + (cn.isEmpty() ? "" : " · " + cn));
             } else {
                 // agent 成功但本次没落新草稿（如模型只回了文本）——如实转述，不拿旧草稿顶数
                 r.put("draft", null);
@@ -302,30 +398,101 @@ public class MerchantAppAiController {
                 r.put("message", "内容为空");
                 return r;
             }
-            Map<String, Object> req = new HashMap<>();
-            req.put("agentType", "ORDER_ASSIST");
-            req.put("message", msg);
-            Map<String, Object> agentResp = callAgentChat(req);
-
-            // 坑 #196 修复（2026-11-03）：失败如实报错；只回读【本次 agentResp.draftId】的草稿。
-            // 修复前回读「最新 PENDING」，旧草稿会把理解失败伪装成成功（与 /recognize 同病同修）。
-            if (!Boolean.TRUE.equals(agentResp.get("success"))) {
-                String em = str(agentResp.get("errorMessage"));
-                r.put("success", false);
-                r.put("message", "理解失败：" + (em.isEmpty() ? str(agentResp.get("message")) : em));
-                return r;
-            }
-            AiSalesAgentOrderDraft latest = draftByIdOf(agentResp);
-            if (latest != null) {
-                r.put("draft", toDraftJson(latest));
-                r.put("summary", "草稿 #" + latest.getId() + " 已更新");
-            } else {
-                r.put("draft", null);
-                r.put("summary", str(agentResp.get("message")));
-            }
+            // 与 /audio 共用同一段落草稿逻辑（2026-11-03 抽出，11-04 从生产包取回）
+            r.putAll(draftFromText(msg));
         } catch (Exception e) {
             r.put("success", false);
             r.put("message", "处理失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /**
+     * 语音开单（2026-11-03 新增，11-04 从生产包取回，此前 git 丢失）。
+     *
+     * <p>现场最常见的场景是店员一边量一边说「王女士 13912345678，右眼 350 度散光 100，
+     * 左眼 325 散光 75」，比打字快得多。链路：录音落地 → app_media.py 转写 → 与 /text 同一条理解链。
+     *
+     * <p>三处刻意的取舍：
+     * <ul>
+     *   <li><b>20MB 上限</b>：60 秒内的 m4a 通常 &lt; 2MB，超过 20MB 基本是误传了长录音，
+     *       早点拒绝比跑 150 秒超时体验好；</li>
+     *   <li><b>转写失败要回显 transcript 之前的错误原因</b>，不能让前台只看到「处理失败」；</li>
+     *   <li><b>音频按 app/日期 分目录落盘并保留</b>：出问题时要能复查「当时到底说了什么」，
+     *       这是唯一能复现的凭证。</li>
+     * </ul>
+     */
+    @PostMapping("/audio")
+    @ResponseBody
+    public Map<String, Object> audio(@RequestParam("file") MultipartFile file) {
+        Map<String, Object> r = new HashMap<>();
+        r.put("success", false);
+        long t0 = System.currentTimeMillis();
+        try {
+            Long storeId = MerchantAppContext.currentStoreId();
+            if (storeId == null) { r.put("message", "登录态缺失门店"); return r; }
+            if (file == null || file.isEmpty()) { r.put("message", "语音文件为空"); return r; }
+            if (file.getSize() > 20L * 1024 * 1024) { r.put("message", "语音不能超过 20MB"); return r; }
+
+            String date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
+            String orig = file.getOriginalFilename();
+            String ext = (orig != null && orig.contains("."))
+                    ? orig.substring(orig.lastIndexOf('.')).toLowerCase() : ".m4a";
+            if (ext.length() > 6) ext = ".m4a";
+            String name = UUID.randomUUID().toString().replace("-", "") + ext;
+
+            Path dir = Paths.get(aiUploadDir, "audio/app", date);
+            Files.createDirectories(dir);
+            Path saved = dir.resolve(name);
+            file.transferTo(saved.toFile());
+
+            MediaProcessor.AsrResult asr = media().transcribe(saved.toString());
+            if (!asr.ok) {
+                r.put("message", "语音转写失败：" + asr.error);
+                return r;
+            }
+            r.put("transcript", asr.text);
+            r.put("asrMs", asr.costMs);
+            r.put("audioSeconds", Math.round(asr.duration));
+
+            r.putAll(draftFromText(asr.text));
+            r.put("elapsedMs", System.currentTimeMillis() - t0);
+            log.info("语音开单：门店={} 音频={}s 转写={}ms 文本长度={}",
+                    storeId, Math.round(asr.duration), asr.costMs, asr.text.length());
+        } catch (Exception e) {
+            r.put("success", false);
+            r.put("message", "语音处理失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /**
+     * 把一段自然语言交给开单助手并回读本次生成的草稿。
+     *
+     * <p>坑 #196 口径（2026-11-03）：失败如实报错；只回读【本次 agentResp.draftId】的草稿。
+     * 修复前回读「最新 PENDING」，旧草稿会把理解失败伪装成成功（/recognize 同病同修）。
+     */
+    private Map<String, Object> draftFromText(String msg) {
+        Map<String, Object> r = new HashMap<>();
+        Map<String, Object> req = new HashMap<>();
+        req.put("agentType", "ORDER_ASSIST");
+        req.put("message", msg);
+        Map<String, Object> agentResp = callAgentChat(req);
+
+        if (!Boolean.TRUE.equals(agentResp.get("success"))) {
+            String em = str(agentResp.get("errorMessage"));
+            r.put("success", false);
+            r.put("message", "理解失败：" + (em.isEmpty() ? str(agentResp.get("message")) : em));
+            return r;
+        }
+        AiSalesAgentOrderDraft latest = draftByIdOf(agentResp);
+        r.put("success", true);
+        if (latest != null) {
+            r.put("draft", toDraftJson(latest));
+            r.put("summary", "草稿 #" + latest.getId() + " 已更新");
+        } else {
+            r.put("draft", null);
+            r.put("summary", str(agentResp.get("message")));
         }
         return r;
     }
@@ -1303,6 +1470,38 @@ public class MerchantAppAiController {
      *       {@code userInput} —— 即使鉴权通过，消息也会是空串。这里做兼容映射。</li>
      * </ol>
      */
+    /**
+     * 把「AI 文件对外地址」还原成服务器本地绝对路径（2026-11-03 新增，11-04 取回）。
+     *
+     * <p>抽帧必须读本地文件，而 App 传来的是 {@code /merchant/ai-files/...} 或
+     * {@code https://lenscabin.com/merchant/ai-files/...}。这里统一成
+     * {@code <aiUploadDir>/...} 并做<b>三重防穿越</b>：
+     * 剥协议与主机 → 剥 /merchant/ai-files 前缀 → normalize 后必须仍在根目录下。
+     * 只要出现 {@code ..} 或最终路径跳出根目录，一律返回 null（调用方按「地址不合法」报错）。
+     *
+     * <p>这段是安全边界，不是格式转换：放行了就等于把整个服务器文件系统暴露给抽帧进程。
+     */
+    private String localPathOfAiUrl(String url) {
+        try {
+            String u = url == null ? "" : url.trim();
+            if (u.isEmpty()) return null;
+            if (u.startsWith("http://") || u.startsWith("https://")) {
+                int idx = u.indexOf('/', u.indexOf("//") + 2);
+                u = idx > 0 ? u.substring(idx) : "";
+            }
+            String prefix = "/merchant/ai-files/";
+            if (u.startsWith(prefix)) u = u.substring(prefix.length());
+            u = u.replaceAll("^/+", "");
+            if (u.isEmpty() || u.contains("..")) return null;
+            Path root = Paths.get(aiUploadDir).toAbsolutePath().normalize();
+            Path target = root.resolve(u).normalize();
+            if (!target.startsWith(root)) return null;
+            return target.toString();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> callAgentChat(Map<String, Object> req) {
         Map<String, Object> out = new HashMap<>();
@@ -1328,6 +1527,17 @@ public class MerchantAppAiController {
             Object img = req.get("imageUrl");
             if (img != null && !String.valueOf(img).trim().isEmpty()) {
                 ar.getImageUrls().add(String.valueOf(img).trim());
+            }
+            // 多图（2026-11-03 新增，11-04 取回）：验光单/处方多张、或视频抽出的多帧。
+            // 去重是因为 recognize 会把 imageUrl 也塞进 imageUrls[0]，不去重模型会读到重复图、白烧 token。
+            Object imgs = req.get("imageUrls");
+            if (imgs instanceof List) {
+                for (Object o : (List<?>) imgs) {
+                    String u = o == null ? "" : String.valueOf(o).trim();
+                    if (!u.isEmpty() && !ar.getImageUrls().contains(u)) {
+                        ar.getImageUrls().add(u);
+                    }
+                }
             }
             Object ctx = req.get("context");
             if (ctx instanceof Map) ar.getContext().putAll((Map<String, Object>) ctx);
