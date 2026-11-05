@@ -78,4 +78,69 @@ class TryonLadderChannelTest {
         assertTrue(out.get(0).isVolc(), "order=1 是火山直连");
         assertFalse(out.get(1).isVolc(), "order=2 是智云网关");
     }
+
+    // ── 2026-11-05 14:06 用户口径：默认哪家就按哪家的配置放行 ──────────────────────
+
+    @Test
+    void missingProvider_shouldFollowDefaultVendor() {
+        assertEquals(HuoshanTryonService.LadderChannel.VOLC,
+                HuoshanTryonService.ladderChannel(null, "ark", true),
+                "默认火山时，未标注 provider 的候选按火山直连走");
+        assertEquals(HuoshanTryonService.LadderChannel.ZY_ARK,
+                HuoshanTryonService.ladderChannel("", "ark", false),
+                "默认智云时，未标注 provider 的候选按智云网关走");
+        assertEquals(HuoshanTryonService.LadderChannel.ZY_QWEN_CHAT,
+                HuoshanTryonService.ladderChannel(null, "qwen_chat", false));
+    }
+
+    @Test
+    void explicitProvider_shouldWinOverDefaultVendor() {
+        assertEquals(HuoshanTryonService.LadderChannel.ZY_ARK,
+                HuoshanTryonService.ladderChannel("zhiyun", "ark", true),
+                "显式 provider 优先于默认供应商（过滤层会把跨家候选挡掉）");
+        assertEquals(HuoshanTryonService.LadderChannel.VOLC,
+                HuoshanTryonService.ladderChannel("volc", "ark", false));
+    }
+
+    @Test
+    void candidateFitsVendor_shouldRejectCrossVendorOnly() {
+        assertTrue(HuoshanTryonService.candidateFitsVendor(null, false), "未标注 → 跟随默认，总是适配");
+        assertTrue(HuoshanTryonService.candidateFitsVendor("  ", true), "空白 → 跟随默认");
+        assertTrue(HuoshanTryonService.candidateFitsVendor("zhiyun", false));
+        assertTrue(HuoshanTryonService.candidateFitsVendor("volc", true));
+        assertFalse(HuoshanTryonService.candidateFitsVendor("volc", false), "默认智云时火山候选必须跳过（D5 不跨钱包）");
+        assertFalse(HuoshanTryonService.candidateFitsVendor("huoshan", false));
+        assertFalse(HuoshanTryonService.candidateFitsVendor("zhiyun", true), "默认火山时智云候选必须跳过");
+    }
+
+    @Test
+    void pickLadderKey_shouldPreferProviderConfigOverCandidateKey() {
+        assertEquals("cfg-key", HuoshanTryonService.pickLadderKey("cfg-key", "cand-key", "vendor-key"),
+                "后台给该模型配了 key → 用配置（「全部根据智云的配置放行」）");
+        assertEquals("cand-key", HuoshanTryonService.pickLadderKey("", "cand-key", "vendor-key"),
+                "配置里没这个模型 → 用候选独立 key");
+        assertEquals("vendor-key", HuoshanTryonService.pickLadderKey(null, "  ", "vendor-key"),
+                "都没有 → 回落该供应商默认 key");
+        assertEquals("", HuoshanTryonService.pickLadderKey(null, null, null), "全空 → 空串（调用方跳过候选）");
+        assertEquals("trimmed", HuoshanTryonService.pickLadderKey("  trimmed  ", "x", "y"));
+    }
+
+    @Test
+    void parse_shouldAllowMissingKeyRef_asProviderConfigPlaceholder() {
+        String raw = "[{\"order\":1,\"code\":\"Doubao-seedream-4.5\",\"enabled\":true,\"verified\":true}]";
+        var out = TryonCandidateLadder.parse(raw, keyRef -> {
+            fail("keyRef 缺省时不应去解析 key");
+            return null;
+        });
+        assertEquals(1, out.size(), "keyRef 缺省 = 按 provider 配置放行，不应被排除");
+        assertEquals("", out.get(0).key());
+        assertFalse(out.get(0).hasProvider(), "provider 缺省 → 跟随默认供应商");
+    }
+
+    @Test
+    void parse_shouldStillDropCandidateWhoseExplicitKeyRefIsMissing() {
+        String raw = "[{\"order\":1,\"provider\":\"zhiyun\",\"code\":\"X\",\"keyRef\":\"tryon.zy.gone.key\",\"enabled\":true,\"verified\":true}]";
+        var out = TryonCandidateLadder.parse(raw, keyRef -> null);
+        assertTrue(out.isEmpty(), "显式写了 keyRef 却取不到 key → 配置错，排除该候选");
+    }
 }

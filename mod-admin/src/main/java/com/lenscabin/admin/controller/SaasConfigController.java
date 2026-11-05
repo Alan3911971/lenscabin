@@ -150,26 +150,44 @@ public class SaasConfigController {
             com.fasterxml.jackson.databind.JsonNode arr =
                     new com.fasterxml.jackson.databind.ObjectMapper().readTree(raw);
             if (!arr.isArray()) return rows;
+            // 后台供应商模型清单：默认智云 → model_seller 下的 apiKey；默认火山 → volc 下的 apiKey
+            Map<String, Map<String, String>> providerModels = parseProviderModels(rawAll.get("geo.provider.list"));
+            boolean volcDefault = !"model_seller".equals(rawAll.getOrDefault("geo.provider.active", "").trim());
+            Map<String, String> defaultVendorModels = providerModels.getOrDefault(
+                    volcDefault ? "volc" : "model_seller", Map.of());
             for (com.fasterxml.jackson.databind.JsonNode n : arr) {
                 Map<String, Object> row = new LinkedHashMap<>();
                 int order = n.path("order").asInt(0);
                 String code = n.path("code").asText("");
                 String keyRef = n.path("keyRef").asText("");
+                String provider = n.path("provider").asText("");
                 boolean enabled = n.path("enabled").asBoolean(false);
                 boolean verified = n.path("verified").asBoolean(false);
-                String keyVal = rawAll.get(keyRef);
-                boolean keyPresent = keyVal != null && !keyVal.isBlank();
-                boolean usable = enabled && verified && !code.isBlank() && keyPresent;
+                boolean volc = isVolcProvider(provider);
+                // 凭证三级回落（与 8081 运行期一致）：本家后台配置 → 候选独立 keyRef → 缺
+                String cfgKey = providerModels.getOrDefault(volc ? "volc" : "model_seller", Map.of())
+                        .get(code.trim().toLowerCase(java.util.Locale.ROOT));
+                String candKey = keyRef.isBlank() ? null : rawAll.get(keyRef);
+                String effKey = !isBlank(cfgKey) ? cfgKey : (!isBlank(candKey) ? candKey : null);
+                boolean keyPresent = !isBlank(effKey);
+                String keySource = !isBlank(cfgKey) ? "后台供应商配置"
+                        : (!isBlank(candKey) ? "候选独立 key" : "缺凭证");
+                // 与默认供应商不同家的候选，运行期会被直接跳过（D5 不跨钱包）
+                boolean crossVendor = !provider.isBlank() && volc != volcDefault;
+                boolean usable = enabled && verified && !code.isBlank() && keyPresent && !crossVendor;
                 String reason = "";
                 if (!enabled) reason = "enabled=false";
                 else if (!verified) reason = "verified=false（未实测）";
                 else if (code.isBlank()) reason = "code 为空";
-                else if (!keyPresent) reason = "keyRef 无对应 key 行";
+                else if (!keyPresent) reason = "无凭证（后台未配该模型且无 keyRef）";
+                else if (crossVendor) reason = "与当前默认供应商不同家，运行期跳过";
                 row.put("order", order);
                 row.put("code", code);
+                row.put("provider", provider.isBlank() ? (volcDefault ? "volc(跟随默认)" : "zhiyun(跟随默认)") : provider);
                 row.put("protocol", n.path("protocol").asText("ark"));
                 row.put("keyRef", keyRef);
-                row.put("keyTail", keyPresent ? "尾号 " + keyVal.substring(Math.max(0, keyVal.length() - 4)) : "未配置");
+                row.put("keySource", keySource);
+                row.put("keyTail", keyPresent ? "尾号 " + effKey.substring(Math.max(0, effKey.length() - 4)) : "未配置");
                 row.put("usable", usable);
                 row.put("reason", reason);
                 rows.add(row);
@@ -178,6 +196,43 @@ public class SaasConfigController {
             log.warn("tryonLadder render parse failed: {}", e.getMessage());
         }
         return rows;
+    }
+
+    /** {@code geo.provider.list} → providerKey → (小写 code → apiKey)。非法/缺失返回空表，不抛错。 */
+    private Map<String, Map<String, String>> parseProviderModels(String raw) {
+        Map<String, Map<String, String>> out = new LinkedHashMap<>();
+        if (raw == null || raw.isBlank()) return out;
+        try {
+            com.fasterxml.jackson.databind.JsonNode arr =
+                    new com.fasterxml.jackson.databind.ObjectMapper().readTree(raw);
+            if (!arr.isArray()) return out;
+            for (com.fasterxml.jackson.databind.JsonNode p : arr) {
+                String pk = p.path("key").asText("");
+                if (pk.isBlank()) continue;
+                Map<String, String> models = new LinkedHashMap<>();
+                for (com.fasterxml.jackson.databind.JsonNode m : p.path("models")) {
+                    String code = m.path("code").asText("");
+                    String key = m.path("apiKey").asText("");
+                    if (!code.isBlank() && !key.isBlank()) {
+                        models.put(code.trim().toLowerCase(java.util.Locale.ROOT), key.trim());
+                    }
+                }
+                out.put(pk.trim().toLowerCase(java.util.Locale.ROOT), models);
+            }
+        } catch (Exception e) {
+            log.warn("geo.provider.list render parse failed: {}", e.getMessage());
+        }
+        return out;
+    }
+
+    private static boolean isVolcProvider(String provider) {
+        if (provider == null) return false;
+        String p = provider.trim().toLowerCase(java.util.Locale.ROOT);
+        return "volc".equals(p) || "ark".equals(p) || "huoshan".equals(p) || "volcengine".equals(p);
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
     }
 
     @PostMapping("/save")

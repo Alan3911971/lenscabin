@@ -401,6 +401,25 @@ public class HuoshanTryonService {
             }
         }
 
+        // 火山默认时的候选梯队：按火山配置（huoshan.ark_api_key + 后台 volc 模型清单）逐模型降级。
+        // 失败不改写原有单模型路径（下面 arkApiKey 分支），仅在其前多给一次多模型机会。
+        if (isVolcDefault() && tryonCandidateLadder != null) {
+            java.util.List<TryonCandidateLadder.Candidate> volcLadder = tryonCandidateLadder.usable();
+            if (!volcLadder.isEmpty()) {
+                HuoshanResult ladderResult = tryOnLadder(volcLadder, userPhotoBase64, frameImageUrl,
+                        frameImageBase64, frameName, frameColor, frameMaterial, storeId);
+                if (ladderResult != null) {
+                    if (ladderResult.isSuccess()) {
+                        return ladderResult;
+                    }
+                    if (ladderStepDecision(ladderResult.getError()) != StepDecision.NEXT) {
+                        return ladderResult; // 门店额度不足 / 供应商欠费：回落也无益，直接返回
+                    }
+                }
+                log.warn("[AI试戴梯队] 火山默认模式梯队未出图，回落单模型路径（arkModel={}）", arkModel);
+            }
+        }
+
         // 智云聚合模式优先（geo.provider.active=model_seller 时由 VolcAccountService 注入）
         if (zyApiKey != null && !zyApiKey.isBlank()) {
             // P1.2-S-b：Governor 接管选路。
@@ -427,8 +446,13 @@ public class HuoshanTryonService {
                 primaryResult = tryOnZyWithRetry(userPhotoBase64, frameImageUrl, frameImageBase64,
                         frameName, frameColor, frameMaterial, storeId, 0);
             } else {
+                // 梯队可能因「与当前默认供应商不同家 / 缺供应商配置」而一个候选都跑不了 → null 表示回落单模型
                 primaryResult = tryOnLadder(ladder, userPhotoBase64, frameImageUrl, frameImageBase64,
                         frameName, frameColor, frameMaterial, storeId);
+                if (primaryResult == null) {
+                    primaryResult = tryOnZyWithRetry(userPhotoBase64, frameImageUrl, frameImageBase64,
+                            frameName, frameColor, frameMaterial, storeId, 0);
+                }
             }
             if (tryonRouteService != null) {
                 // 主结果回写：成功清零并累计 streak，失败按六类矩阵决定是否推进降级
@@ -569,34 +593,56 @@ public class HuoshanTryonService {
     }
 
     /**
-     * S2 §6：候选梯队按序尝试。块内顺序调用（同一智云网关），仅对超时 / 5xx / 429 / 404 / 401
+     * S2 §6：候选梯队按序尝试。块内顺序调用，仅对超时 / 5xx / 429 / 404 / 401
      * 等可降级错误尝试下一候选；供应商欠费即停（D5：不跨钱包替付）；门店本地额度不足即停
      * （用户侧问题，与供应商无关）。全部失败返回最后一个错误。
+     *
+     * <p><b>2026-11-05 14:06 用户口径</b>：默认智云 → 梯队全部候选按<b>智云的配置</b>放行
+     * （{@code geo.provider.list} → model_seller 下该模型的 apiKey）；默认火山 → 按<b>火山配置</b>放行
+     * （{@code huoshan.ark_api_key}）。两家互斥，<b>非同家候选直接跳过</b>，绝不跨钱包替付。</p>
+     *
+     * @return 最后一个失败结果；<b>没有任何候选可跑时返回 {@code null}</b>，由调用方回落单模型路径
      */
     private HuoshanResult tryOnLadder(java.util.List<TryonCandidateLadder.Candidate> ladder,
                                        String userPhotoBase64, String frameImageUrl, String frameImageBase64,
                                        String frameName, String frameColor, String frameMaterial, Long storeId) {
+        boolean volcDefault = isVolcDefault();
+        String vendor = volcDefault ? "volc" : "zhiyun";
         HuoshanResult last = null;
+        int skippedVendor = 0;
+        int skippedNoKey = 0;
         for (TryonCandidateLadder.Candidate c : ladder) {
-            long t0 = System.currentTimeMillis();
+            // 按默认供应商过滤：智云默认只跑智云候选，火山默认只跑火山候选（未标注 provider = 跟随默认）
+            if (!candidateFitsVendor(c.provider(), volcDefault)) {
+                skippedVendor++;
+                continue;
+            }
             // 通道派发：provider 决定打哪家上游（火山直连 / 智云网关），protocol 决定请求体形状。
-            // 2026-11-05 修正：此前只按 protocol 分流、两家都打智云，provider 字段被忽略（火山在梯队里不可用）。
-            LadderChannel channel = ladderChannel(c.provider(), c.protocol());
+            LadderChannel channel = ladderChannel(c.provider(), c.protocol(), volcDefault);
+            // 凭证按供应商配置放行：后台配置 > 候选独立 key > 供应商默认 key
+            String key = resolveLadderKey(c, channel);
+            if (key.isBlank()) {
+                skippedNoKey++;
+                log.warn("[AI试戴梯队] rank={} provider={} code={} 无可用凭证，跳过（默认供应商={} 未给该模型配置 key）",
+                        c.order(), c.provider(), c.code(), vendor);
+                continue;
+            }
+            long t0 = System.currentTimeMillis();
             HuoshanResult r;
             if (channel == LadderChannel.VOLC) {
-                r = tryOnArkModel(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
+                r = tryOnArkModel(c.code(), key, userPhotoBase64, frameImageUrl, frameImageBase64,
                         frameName, frameColor, frameMaterial, storeId, false);
             } else if (channel == LadderChannel.ZY_QWEN_CHAT) {
-                r = tryOnZyQwenChat(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
+                r = tryOnZyQwenChat(c.code(), key, userPhotoBase64, frameImageUrl, frameImageBase64,
                         frameName, frameColor, frameMaterial, storeId);
             } else {
-                r = tryOnZy(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
+                r = tryOnZy(c.code(), key, userPhotoBase64, frameImageUrl, frameImageBase64,
                         frameName, frameColor, frameMaterial, storeId);
             }
             long ms = System.currentTimeMillis() - t0;
             if (r.isSuccess()) {
-                log.info("[AI试戴梯队] rank={} provider={} code={} proto={} 成功 {}ms",
-                        c.order(), c.provider(), c.code(), c.protocol(), ms);
+                log.info("[AI试戴梯队] rank={} provider={} code={} proto={} keySource={} 成功 {}ms",
+                        c.order(), c.provider(), c.code(), c.protocol(), keySource(c, channel), ms);
                 return r;
             }
             StepDecision d = ladderStepDecision(r.getError());
@@ -608,27 +654,113 @@ public class HuoshanTryonService {
                 break;
             }
         }
-        return last != null ? last : new HuoshanResult(false, null, null, "试戴服务异常，请稍后重试");
+        if (last == null) {
+            log.warn("[AI试戴梯队] 无可执行候选（默认供应商={} 跨家跳过={} 缺凭证跳过={}），回落单模型路径",
+                    vendor, skippedVendor, skippedNoKey);
+            return null;
+        }
+        return last;
+    }
+
+    /** 当前默认供应商是否为火山（智云 key 未注入 = 火山默认）。 */
+    boolean isVolcDefault() {
+        return zyApiKey == null || zyApiKey.isBlank();
+    }
+
+    /**
+     * 候选是否属于当前默认供应商（纯函数，供单测）。
+     * <p>未标注 provider 的候选跟随默认；显式标注的必须与默认同家 ——
+     * 两家是互斥二选一（{@code geo.provider.active}），跨家调用等于拿别家的钱包付钱（D5）。</p>
+     */
+    static boolean candidateFitsVendor(String provider, boolean volcDefault) {
+        if (provider == null || provider.isBlank()) {
+            return true;
+        }
+        return isVolcProvider(provider) == volcDefault;
+    }
+
+    /** provider 是否火山直连（volc/ark/huoshan/volcengine，不区分大小写）。 */
+    static boolean isVolcProvider(String provider) {
+        if (provider == null) {
+            return false;
+        }
+        String p = provider.trim().toLowerCase(java.util.Locale.ROOT);
+        return "volc".equals(p) || "ark".equals(p) || "huoshan".equals(p) || "volcengine".equals(p);
+    }
+
+    /**
+     * 梯队凭证三级回落（纯函数，供单测）：后台供应商配置 → 候选独立 key → 供应商默认 key。
+     *
+     * <p>「默认智云的全部根据智云的配置放行」的落点：只要运营在 SaaS 后台给该模型配了 apiKey，
+     * 就用那把 key，不必再维护 {@code tryon.zy.candN.key} 这类独立行；配置里没有该模型时才用独立 key。</p>
+     */
+    static String pickLadderKey(String configuredKey, String candidateKey, String vendorDefaultKey) {
+        if (configuredKey != null && !configuredKey.isBlank()) {
+            return configuredKey.trim();
+        }
+        if (candidateKey != null && !candidateKey.isBlank()) {
+            return candidateKey.trim();
+        }
+        return vendorDefaultKey == null ? "" : vendorDefaultKey.trim();
+    }
+
+    /** 该候选最终用的凭证来自哪一层（仅用于日志与排查）。 */
+    private String keySource(TryonCandidateLadder.Candidate c, LadderChannel channel) {
+        String configured = ladderConfiguredKey(c, channel);
+        if (!configured.isBlank()) {
+            return "provider-config";
+        }
+        if (c.key() != null && !c.key().isBlank()) {
+            return "candidate-keyRef";
+        }
+        return "vendor-default";
+    }
+
+    /** 解析候选用哪个凭证（见 {@link #pickLadderKey} 的三级回落）。 */
+    private String resolveLadderKey(TryonCandidateLadder.Candidate c, LadderChannel channel) {
+        String vendorDefault = channel == LadderChannel.VOLC
+                ? (arkApiKey == null ? "" : arkApiKey)
+                : (zyApiKey == null ? "" : zyApiKey);
+        return pickLadderKey(ladderConfiguredKey(c, channel), c.key(), vendorDefault);
+    }
+
+    /** 后台供应商配置里为该模型配的 apiKey（无则空串）。 */
+    private String ladderConfiguredKey(TryonCandidateLadder.Candidate c, LadderChannel channel) {
+        if (tryonCandidateLadder == null) {
+            return "";
+        }
+        String providerKey = channel == LadderChannel.VOLC
+                ? TryonCandidateLadder.PK_VOLC : TryonCandidateLadder.PK_ZY;
+        return tryonCandidateLadder.configuredKey(providerKey, c.code());
     }
 
     /** 梯队的上游通道。 */
     enum LadderChannel { VOLC, ZY_QWEN_CHAT, ZY_ARK }
 
     /**
-     * provider + protocol → 上游通道（纯函数，供单测）。
+     * provider + protocol + 默认供应商 → 上游通道（纯函数，供单测）。
      * <p>provider 为 volc/ark/huoshan/volcengine（不区分大小写）走火山方舟直连；
-     * 其余（含缺省 zhiyun）走智云网关，再按 protocol 区分 qwen_chat 异构协议。</p>
+     * 其余（含 zhiyun）走智云网关，再按 protocol 区分 qwen_chat 异构协议。
+     * <b>provider 缺省时跟随 SaaS 后台默认供应商</b>（{@code volcDefault=true} → 火山，否则智云）。</p>
      */
-    static LadderChannel ladderChannel(String provider, String protocol) {
-        if (provider != null) {
-            String p = provider.trim().toLowerCase(java.util.Locale.ROOT);
-            if ("volc".equals(p) || "ark".equals(p) || "huoshan".equals(p) || "volcengine".equals(p)) {
-                return LadderChannel.VOLC;
-            }
+    static LadderChannel ladderChannel(String provider, String protocol, boolean volcDefault) {
+        if (isVolcProvider(provider)) {
+            return LadderChannel.VOLC;
+        }
+        if (provider == null || provider.isBlank()) {
+            return volcDefault ? LadderChannel.VOLC
+                    : (TryonCandidateLadder.Candidate.P_QWEN_CHAT.equalsIgnoreCase(
+                            protocol == null ? "" : protocol.trim())
+                        ? LadderChannel.ZY_QWEN_CHAT : LadderChannel.ZY_ARK);
         }
         String proto = protocol == null ? "" : protocol.trim();
         return TryonCandidateLadder.Candidate.P_QWEN_CHAT.equalsIgnoreCase(proto)
                 ? LadderChannel.ZY_QWEN_CHAT : LadderChannel.ZY_ARK;
+    }
+
+    /** 缺省默认供应商=智云（兼容旧调用：老候选表未声明 provider 时按智云网关）。 */
+    static LadderChannel ladderChannel(String provider, String protocol) {
+        return ladderChannel(provider, protocol, false);
     }
 
     /** 梯队步进判定。 */

@@ -65,7 +65,7 @@
                             仅超时 / 5xx / 429 / 404 / 401 计入降级；欠费不跨块、不替付。备块无真实凭证时不会把流量打到备。
                         </p>
                         <!-- ===== S2 §6：主块候选梯队（只读视图；数据源 tryon.candidates.json，tryOn 按序尝试）===== -->
-                        <div class="fw-bold small mb-2">主块候选梯队（智云内按序尝试）</div>
+                        <div class="fw-bold small mb-2">主块候选梯队（按默认供应商选通道，按该供应商配置放行）</div>
                         <div th:if="${#lists.isEmpty(tryonLadder)}" class="border rounded p-3 bg-light small text-muted mb-3">
                             未配置（<code>tryon.candidates.json</code> 缺失或为空）—— 试戴走单模型路径。
                         </div>
@@ -74,21 +74,28 @@
                                 <thead class="table-light">
                                 <tr>
                                     <th style="width:56px">rank</th>
+                                    <th style="width:110px">供应商</th>
                                     <th>模型 code</th>
-                                    <th style="width:120px">协议</th>
-                                    <th style="width:220px">key（keyRef → 尾号）</th>
+                                    <th style="width:100px">协议</th>
+                                    <th style="width:240px">凭证（来源 → 尾号）</th>
                                     <th style="width:110px">状态</th>
-                                    <th style="width:200px">备注</th>
+                                    <th style="width:180px">备注</th>
                                 </tr>
                                 </thead>
                                 <tbody>
                                 <tr th:each="row : ${tryonLadder}">
                                     <td th:text="${row.order}">1</td>
+                                    <td>
+                                        <span class="badge" th:classappend="${#strings.startsWith(row.provider,'volc')} ? 'bg-warning text-dark' : 'bg-primary'"
+                                              th:text="${row.provider}">zhiyun</span>
+                                    </td>
                                     <td><code th:text="${row.code}">Doubao-seedream-4.5</code></td>
                                     <td><span class="badge" th:classappend="${row.protocol == 'qwen_chat'} ? 'bg-info text-dark' : 'bg-light text-dark border'"
                                               th:text="${row.protocol}">ark</span></td>
                                     <td>
-                                        <span class="small text-muted" th:text="${row.keyRef}">tryon.zy.cand1.key</span><br/>
+                                        <span class="small" th:text="${row.keySource}">后台供应商配置</span>
+                                        <span class="small text-muted" th:if="${!#strings.isEmpty(row.keyRef)}"
+                                              th:text="|（keyRef ${row.keyRef}）|"></span><br/>
                                         <span class="small" th:text="${row.keyTail}">尾号 xxxx</span>
                                     </td>
                                     <td>
@@ -101,10 +108,13 @@
                             </table>
                         </div>
                         <div class="border rounded p-2 bg-light small text-muted mb-3">
-                            梯队来源 <code>tryon.candidates.json</code>（在下方编辑框中维护 JSON，保存后即时生效）；
-                            块内仅对超时 / 5xx / 429 / 404 / 401 顺序尝试下一候选；欠费即停（不跨钱包替付，含网关「in arrears」报文）；
-                            <code>verified=false</code> 或 keyRef 无对应 key 行的候选自动排除；
-                            <code>protocol=qwen_chat</code> 走 chat 式 input.messages 适配器，缺省为 ark 同构。
+                            梯队来源 <code>tryon.candidates.json</code>（在下方编辑框中维护 JSON，保存后即时生效）。
+                            <b>放行口径</b>：默认智云（<code>geo.provider.active=model_seller</code>）时，全部候选按
+                            <code>geo.provider.list</code> 里该模型的 apiKey 放行；默认火山时，全部候选按
+                            <code>huoshan.ark_api_key</code> 放行。凭证三级回落：后台供应商配置 → 候选 keyRef → 供应商默认 key；
+                            与默认供应商<b>不同家</b>的候选运行期跳过（不跨钱包替付）。
+                            块内仅对超时 / 5xx / 429 / 404 / 401 顺序尝试下一候选；欠费即停；
+                            <code>verified=false</code> 自动排除；<code>protocol=qwen_chat</code> 走 chat 式 input.messages 适配器。
                         </div>
                         <div th:each="entry : ${groups['试戴主备治理']}"
                              th:if="${entry.key == 'tryon.candidates.json'}"

@@ -1,6 +1,6 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-11-05 14:08",
+ "updated_at": "2026-11-05 14:25",
  "hermes_wake": true,
  "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
  "tasks": [
@@ -12,7 +12,7 @@
    "owner": "workbuddy-agent",
    "updated": "2026-11-05 14:08",
    "summary": "缺口：tryOnLadder 只按 protocol 分流、两家都打智云，provider 字段解析后从未使用；tryOnArk 写死全局 arkModel/arkApiKey。修复：新增 tryOnArkModel(model,key,...,withImageWeight) 参数化方法；tryOnLadder 先按 provider 选通道再按 protocol 选协议；新增纯函数 ladderChannel() + 7 例单测；日志增加 provider 维度。mod-saas-core 339/339 绿；mod-site-api 生产包已编译就绪（6af48b10…，未部署）。",
-   "remaining": "发版待用户正式通知（规矩 292）。部署后执行 _ops/sql/change-20261105-ladder-provider-split.sql（10 候选：火山 4.5 主 + 智云 4.5 备 + 速度递降；网关拒绝 4 个 verified=false），再跑端到端验证。",
+   "remaining": "已被 LC-AIBK-VENDORCFG-1105 取代（用户口径改为按默认供应商配置放行，跨家候选不再混跑）。代码仍在，无需重复实现。",
    "notes": "[14:08] 双通道实测：火山 4.0/4.5/5.0/5.0-pro 全部 200（7.4/10.3/23.2/31.6s，4.5 比智云快 1.6s），5.0-flash 404 ModelNotOpen；智云 4.5/5.0-pro 200，其余 401。两家命名体系与 key 均不通用；qwen/Wan2.6 属阿里系只能走智云。"
   },
   {
@@ -2179,6 +2179,17 @@
     "tag",
     "App视频语音开单"
    ]
+  },
+  {
+   "id": "LC-AIBK-VENDORCFG-1105",
+   "title": "试戴梯队改「按默认供应商的配置放行」：智云走 geo.provider.list 逐模型 apiKey、火山走 ark key —— 代码+单测完成，待正式通知发版",
+   "status": "blocked",
+   "priority": "P1",
+   "owner": "workbuddy-agent",
+   "updated": "2026-11-05 14:25",
+   "summary": "用户口径「默认智云的全部根据智云的配置放行，默认是火山的，按火山配置的放行」。对账发现智云配置真源是 geo.provider.list（model_seller 下 7 个模型各有 apiKey，其中 Doubao-seedream-4.5 那把 == tryon.zy.cand1.key），而代码此前把 tryon.zy.candN.key 当唯一依据。改动：configuredKey() 读后台清单；pickLadderKey 三级回落（后台配置→候选 keyRef→供应商默认 key）；candidateFitsVendor 跨家跳过（D5 不跨钱包）；ladderChannel 缺省 provider 跟随默认供应商；默认火山时梯队也先跑、全失败回落单模型；keyRef 由必填改可选（写了但解不到仍排除）。后台 saas-config 增「供应商 / 凭证来源」列并标注跨家跳过。mod-saas-core 345/345 绿，mod-admin 8/8 绿。",
+   "remaining": "待用户正式通知后编译部署 site-api 8081 + admin 8089（admin 需一起发，后台可视化才同步），再执行 _ops/sql/change-20261105-ladder-provider-split.sql（已重排为智云 6 条在前、火山 4 条在后），最后看日志 keySource=provider-config 证明「按配置放行」真的生效。",
+   "notes": "[14:25] 生产只比指纹不落明文：model_seller 7 模型各一把 apiKey；volc 的 models 为空 ⇒ 火山凭证只有 huoshan.ark_api_key(f904…421a)。坑 #214 / 规矩 293。"
   }
  ]
 }
