@@ -44,11 +44,10 @@
                              th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
 
                         <div class="border rounded p-3 bg-light">
-                            <div class="fw-bold small mb-1">智云试戴通道 <span class="badge bg-secondary">待补键 · 当前不可保存</span></div>
+                            <div class="fw-bold small mb-1">智云试戴通道 <span class="badge bg-success">S2 已接线 · 见下方「试戴主备治理」卡</span></div>
                             <ul class="small text-muted mb-0 ps-3">
-                                <li>现状端点 <code>https://aigw.telecomjs.com/v1/images/generations</code>，默认模型 <code>Doubao-seedream-4.5</code>（服务内常量，当前无独立后台配置键）。</li>
-                                <li>目标态（S2）：按 rank 维护智云候选梯队（展示名 / 真实 code / 独立 key）；块内仅对超时、5xx、429、404、401 顺序尝试；欠费不跨钱包、不替付，提示充值。</li>
-                                <li>本阶段不放输入框：后端保存仅更新已存在键，新键未入库前提交会被静默跳过，故先以只读说明占位。</li>
+                                <li>端点 <code>https://aigw.telecomjs.com/v1/images/generations</code>；候选梯队已生效：按 rank 顺序尝试 <code>tryon.candidates.json</code> 中的 verified 候选，块内仅对超时、5xx、429、404、401 顺序尝试；欠费不跨钱包、不替付，提示充值。</li>
+                                <li>梯队与各候选 key 的维护入口在下方「试戴主备治理」卡片（候选梯队表 + tryon.zy.candN.key 凭证行）。</li>
                             </ul>
                         </div>
                     </div>
@@ -65,6 +64,47 @@
                             打开后按「连续可降级失败达阈值 → 转备」；回主需冷却期满<b>且</b>主连续真实成功达阈值，或调用手动回主。
                             仅超时 / 5xx / 429 / 404 / 401 计入降级；欠费不跨块、不替付。备块无真实凭证时不会把流量打到备。
                         </p>
+                        <!-- ===== S2 §6：主块候选梯队（只读视图；数据源 tryon.candidates.json，tryOn 按序尝试）===== -->
+                        <div class="fw-bold small mb-2">主块候选梯队（智云内按序尝试）</div>
+                        <div th:if="${#lists.isEmpty(tryonLadder)}" class="border rounded p-3 bg-light small text-muted mb-3">
+                            未配置（<code>tryon.candidates.json</code> 缺失或为空）—— 试戴走单模型路径。
+                        </div>
+                        <div th:if="${!#lists.isEmpty(tryonLadder)}" class="table-responsive mb-3">
+                            <table class="table table-sm table-bordered align-middle mb-0 small">
+                                <thead class="table-light">
+                                <tr>
+                                    <th style="width:56px">rank</th>
+                                    <th>模型 code</th>
+                                    <th style="width:220px">key（keyRef → 尾号）</th>
+                                    <th style="width:110px">状态</th>
+                                    <th style="width:200px">备注</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr th:each="row : ${tryonLadder}">
+                                    <td th:text="${row.order}">1</td>
+                                    <td><code th:text="${row.code}">Doubao-seedream-4.5</code></td>
+                                    <td>
+                                        <span class="small text-muted" th:text="${row.keyRef}">tryon.zy.cand1.key</span><br/>
+                                        <span class="small" th:text="${row.keyTail}">尾号 xxxx</span>
+                                    </td>
+                                    <td>
+                                        <span th:if="${row.usable}" class="badge bg-success">启用</span>
+                                        <span th:if="${!row.usable}" class="badge bg-secondary">排除</span>
+                                    </td>
+                                    <td class="text-muted" th:text="${row.reason}"></td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="border rounded p-2 bg-light small text-muted mb-3">
+                            梯队来源 <code>tryon.candidates.json</code>（在下方编辑框中维护 JSON，保存后即时生效）；
+                            块内仅对超时 / 5xx / 429 / 404 / 401 顺序尝试下一候选；欠费即停（不跨钱包替付）；
+                            <code>verified=false</code> 或 keyRef 无对应 key 行的候选自动排除。
+                        </div>
+                        <div th:each="entry : ${groups['试戴主备治理']}"
+                             th:if="${entry.key == 'tryon.candidates.json'}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
                         <div class="fw-bold small mb-2">备块门禁</div>
                         <div th:each="entry : ${groups['试戴主备治理']}"
                              th:if="${#strings.startsWith(entry.key,'volc.tryon.')}"
@@ -74,6 +114,12 @@
                         </div>
                         <div th:each="entry : ${groups['试戴主备治理']}"
                              th:if="${#strings.startsWith(entry.key,'tryon.standby.')}"
+                             th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
+                        <div class="border-top pt-3 mt-1 mb-2">
+                            <div class="fw-bold small mb-2">候选 key 凭证（tryon.zy.candN.key，供梯队 keyRef 解引用）</div>
+                        </div>
+                        <div th:each="entry : ${groups['试戴主备治理']}"
+                             th:if="${#strings.startsWith(entry.key,'tryon.zy.')}"
                              th:insert="~{admin/fragments/config-row :: cfgRow(entry)}"></div>
                         <div class="border rounded p-3 bg-light small text-muted">
                             <div class="fw-bold mb-1">运行时状态不在此页</div>

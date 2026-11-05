@@ -55,6 +55,11 @@ public class RenderCheck {
         Map<String, Map<String, SaasConfig>> groups = new LinkedHashMap<>();
 
         Map<String, SaasConfig> gov = new LinkedHashMap<>();
+        gov.put("tryon.candidates.json", cfg("tryon.candidates.json",
+                "[{\"order\":1,\"provider\":\"zhiyun\",\"code\":\"Doubao-seedream-4.5\",\"keyRef\":\"tryon.zy.cand1.key\",\"enabled\":true,\"verified\":true},{\"order\":2,\"provider\":\"zhiyun\",\"code\":\"Doubao-seedream-4.0\",\"keyRef\":\"tryon.zy.cand2.key\",\"enabled\":true,\"verified\":true}]",
+                "B2 智云试戴候选梯队（P3 双图实测 verified=true；S2 接读前存而不生效）"));
+        gov.put("tryon.zy.cand1.key", cfg("tryon.zy.cand1.key", "******Xp9pC", "智云试戴候选1 key"));
+        gov.put("tryon.zy.cand2.key", cfg("tryon.zy.cand2.key", "******NdOKm", "智云试戴候选2 key"));
         gov.put("volc.tryon.ark.enabled", cfg("volc.tryon.ark.enabled", "false", "试戴备块(火山ARK)启用门禁，默认 false"));
         gov.put("tryon.standby.enabled", cfg("tryon.standby.enabled", "", "试戴主备治理总开关，默认 false=恒走主"));
         gov.put("tryon.standby.faildownThreshold", cfg("tryon.standby.faildownThreshold", "", "试戴连续可降级失败达此数转备(初值2)"));
@@ -85,9 +90,28 @@ public class RenderCheck {
         c.setVariable("success", null);
         c.setVariable("pageTitle", "系统配置");
 
+        // S2：候选梯队展示行（与 SaasConfigController.buildTryonLadder 同构的手工构造）
+        java.util.List<Map<String, Object>> ladder = new java.util.ArrayList<>();
+        java.util.Map<String, Object> r1 = new HashMap<>();
+        r1.put("order", 1); r1.put("code", "Doubao-seedream-4.5");
+        r1.put("keyRef", "tryon.zy.cand1.key"); r1.put("keyTail", "尾号 Xp9pC");
+        r1.put("usable", true); r1.put("reason", "");
+        ladder.add(r1);
+        java.util.Map<String, Object> r2 = new HashMap<>();
+        r2.put("order", 2); r2.put("code", "Doubao-seedream-4.0");
+        r2.put("keyRef", "tryon.zy.cand2.key"); r2.put("keyTail", "未配置");
+        r2.put("usable", false); r2.put("reason", "keyRef 无对应 key 行");
+        ladder.add(r2);
+        c.setVariable("tryonLadder", ladder);
+
         String html = e.process("admin/saas-config", c);
 
         System.out.println("LEN=" + html.length());
+        System.out.println("HAS_GOV_CARD=" + html.contains("试戴主备治理"));
+        System.out.println("HAS_LADDER_TABLE=" + html.contains("主块候选梯队"));
+        System.out.println("HAS_LADDER_CODE40=" + html.contains("Doubao-seedream-4.0"));
+        System.out.println("HAS_LADDER_EXCLUDED=" + html.contains("keyRef 无对应 key 行"));
+        System.out.println("HAS_CAND_KEY_ROW=" + html.contains("候选 key 凭证"));
         System.out.println("HAS_GOV_CARD=" + html.contains("试戴主备治理"));
         System.out.println("HAS_VOLC_GATE=" + html.contains("备块门禁"));
         System.out.println("HAS_PARAM_BLOCK=" + html.contains("降级与回主参数"));

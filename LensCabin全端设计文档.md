@@ -126,6 +126,8 @@ lenscabin-platform/
 - **API**：GET /api/v1/kiosk/session（生成小程序码+16 位 sessionId）→ GET /api/v1/kiosk/session/{id}（轮询 CONFIRMED）→ POST …/confirm（code 换 openid+userToken）。
 - **试戴参数**：GET /api/v1/store/tryon-options（gender/age/type），Admin POST /admin/store/tryon-options/save 配置。
 - **AI 试戴**：site-api 调 `HuoshanTryonService`（火山/智云 images/generations，Doubao-seedream-4.5 主块），**成功才扣费**（删前置扣费），`tryon.standby.enabled=false` 时恒走主（规矩 288 灰度等价）；备块可用性独立门禁（volc.tryon.ark.enabled + 真 key）。
+- **S2 候选梯队（2026-11-05 上线）**：`TryonCandidateLadder` 读 `tryon.candidates.json`（B2 键）+ keyRef 解引用 `tryon.zy.candN.key`；只收 `enabled && verified` 候选，智云块内按 rank 顺序尝试（超时/5xx/429/404/401 试下一候选，欠费即停不跨钱包，门店额度不足即停）；梯队空/解析失败回落单模型路径（零行为变化）。当前梯队：4.5（主）→ 4.0 → 5.0-pro-0724。qwen-image-2.0-pro 为异构 chat 协议，未接入。
+- **SaaS 配置页（admin :8089 `/admin/saas/config`）**：「试戴主备治理」卡含主块候选梯队只读表 + `tryon.candidates.json` 可编辑行 + 候选 key 凭证行；脱敏词表含裸 `.key` 后缀与 `geo.provider.list`（坑 #208）。
 
 ### 4.5 商家后台（mod-merchant，:8090，149 模板）
 
@@ -239,3 +241,4 @@ lenscabin-platform/
 | 日期 | 端/模块 | 变更 | 执行者 |
 |---|---|---|---|
 | 2026-11-05 | 全端 | 文档建立（基线：2026-11-04 生产拓扑校准 + git 实况） | workbuddy-agent |
+| 2026-11-05 | site-api/admin | S2 候选梯队接读 + 配置页候选梯队可视化 + 配置页脱敏补漏（坑 #208）；api `5b2f0608`、admin `9e559add` | workbuddy-agent |

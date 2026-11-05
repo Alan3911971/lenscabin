@@ -77,6 +77,8 @@ public class HuoshanTryonService {
     private VolcAccountService volcAccountService;
     /** P1.2-S-b：试戴主备治理协调层（可选装配；缺失时行为与改造前完全一致）。 */
     private TryonRouteService tryonRouteService;
+    /** S2 §6：智云候选梯队（可选装配；空表时行为与单模型路径完全一致）。 */
+    private TryonCandidateLadder tryonCandidateLadder;
 
     // 自动切换配置
     private static final double BALANCE_THRESHOLD = 5.0; // 余额阈值（元），低于此值自动切换
@@ -103,6 +105,14 @@ public class HuoshanTryonService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setTryonRouteService(TryonRouteService tryonRouteService) {
         this.tryonRouteService = tryonRouteService;
+    }
+
+    /**
+     * S2 §6：注入候选梯队读取器（可选）。空表/异常时试戴链回落单模型路径，默认零行为变化。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTryonCandidateLadder(TryonCandidateLadder tryonCandidateLadder) {
+        this.tryonCandidateLadder = tryonCandidateLadder;
     }
 
     /**
@@ -409,8 +419,17 @@ public class HuoshanTryonService {
                 return standbyResult;
             }
 
-            HuoshanResult primaryResult = tryOnZyWithRetry(userPhotoBase64, frameImageUrl, frameImageBase64,
-                    frameName, frameColor, frameMaterial, storeId, 0);
+            // S2 §6：候选梯队非空时按序尝试（块内顺序调用，欠费即停）；空表回落单模型路径（默认零行为变化）
+            java.util.List<TryonCandidateLadder.Candidate> ladder = tryonCandidateLadder != null
+                    ? tryonCandidateLadder.usable() : java.util.List.of();
+            HuoshanResult primaryResult;
+            if (ladder.isEmpty()) {
+                primaryResult = tryOnZyWithRetry(userPhotoBase64, frameImageUrl, frameImageBase64,
+                        frameName, frameColor, frameMaterial, storeId, 0);
+            } else {
+                primaryResult = tryOnLadder(ladder, userPhotoBase64, frameImageUrl, frameImageBase64,
+                        frameName, frameColor, frameMaterial, storeId);
+            }
             if (tryonRouteService != null) {
                 // 主结果回写：成功清零并累计 streak，失败按六类矩阵决定是否推进降级
                 tryonRouteService.onPrimaryResult(primaryResult.isSuccess(), primaryResult.getError());
@@ -536,7 +555,7 @@ public class HuoshanTryonService {
                                             String frameImageBase64, String frameName,
                                             String frameColor, String frameMaterial,
                                             Long storeId, int retryCount) {
-        HuoshanResult result = tryOnZy(userPhotoBase64, frameImageUrl, frameImageBase64,
+        HuoshanResult result = tryOnZy(zyModel, zyApiKey, userPhotoBase64, frameImageUrl, frameImageBase64,
                 frameName, frameColor, frameMaterial, storeId);
         if (!result.isSuccess()) {
             observeUpstreamError("zy", result.getError());
@@ -549,7 +568,62 @@ public class HuoshanTryonService {
         return result;
     }
 
-    private HuoshanResult tryOnZy(String userPhotoBase64, String frameImageUrl, String frameImageBase64,
+    /**
+     * S2 §6：候选梯队按序尝试。块内顺序调用（同一智云网关），仅对超时 / 5xx / 429 / 404 / 401
+     * 等可降级错误尝试下一候选；供应商欠费即停（D5：不跨钱包替付）；门店本地额度不足即停
+     * （用户侧问题，与供应商无关）。全部失败返回最后一个错误。
+     */
+    private HuoshanResult tryOnLadder(java.util.List<TryonCandidateLadder.Candidate> ladder,
+                                       String userPhotoBase64, String frameImageUrl, String frameImageBase64,
+                                       String frameName, String frameColor, String frameMaterial, Long storeId) {
+        HuoshanResult last = null;
+        for (TryonCandidateLadder.Candidate c : ladder) {
+            long t0 = System.currentTimeMillis();
+            HuoshanResult r = tryOnZy(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
+                    frameName, frameColor, frameMaterial, storeId);
+            long ms = System.currentTimeMillis() - t0;
+            if (r.isSuccess()) {
+                log.info("[AI试戴梯队] rank={} code={} 成功 {}ms", c.order(), c.code(), ms);
+                return r;
+            }
+            StepDecision d = ladderStepDecision(r.getError());
+            observeUpstreamError("zy-ladder#" + c.order(), r.getError());
+            log.warn("[AI试戴梯队] rank={} code={} 失败 decision={} {}ms msg={}",
+                    c.order(), c.code(), d, ms, r.getError());
+            last = r;
+            if (d != StepDecision.NEXT) {
+                break;
+            }
+        }
+        return last != null ? last : new HuoshanResult(false, null, null, "试戴服务异常，请稍后重试");
+    }
+
+    /** 梯队步进判定。 */
+    enum StepDecision {
+        /** 尝试下一候选。 */
+        NEXT,
+        /** 门店本地额度不足：终止（用户侧问题）。 */
+        STOP_LOCAL_QUOTA,
+        /** 供应商欠费：终止（D5 不跨钱包替付）。 */
+        STOP_PROVIDER_QUOTA
+    }
+
+    /**
+     * 梯队步进判定（package-private 供单测）：
+     * 门店本地额度不足 → 终止；供应商欠费/额度耗尽 → 终止（D5）；其余（超时/5xx/429/404/401/未知）→ 下一候选。
+     */
+    static StepDecision ladderStepDecision(String errorMessage) {
+        String msg = errorMessage == null ? "" : errorMessage;
+        if (msg.contains("门店试戴额度不足")) {
+            return StepDecision.STOP_LOCAL_QUOTA;
+        }
+        if (isBalanceInsufficientError(msg)) {
+            return StepDecision.STOP_PROVIDER_QUOTA;
+        }
+        return StepDecision.NEXT;
+    }
+
+    private HuoshanResult tryOnZy(String model, String apiKey, String userPhotoBase64, String frameImageUrl, String frameImageBase64,
                                   String frameName, String frameColor, String frameMaterial, Long storeId) {
         try {
             // 镜框图：优先 base64，其次 URL 转 base64（保证网关收到图片数据）
@@ -579,7 +653,7 @@ public class HuoshanTryonService {
                 photoField = "data:image/jpeg;base64," + photoField;
             }
             var root = JSON.createObjectNode();
-            root.put("model", zyModel);
+            root.put("model", model);
             root.put("prompt", prompt);
             if (frameField != null) {
                 var imgs = JSON.createArrayNode();
@@ -596,7 +670,7 @@ public class HuoshanTryonService {
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(ZY_API_URL))
                     .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + zyApiKey)
+                    .header("Authorization", "Bearer " + apiKey)
                     .timeout(Duration.ofSeconds(120))
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();

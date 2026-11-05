@@ -41,6 +41,10 @@ public class SaasConfigController {
     /** 判断 configKey 是否需要脱敏 */
     private static boolean isSecret(String key) {
         if (key == null) return false;
+        // `.key` 后缀（如 tryon.zy.candN.key）同样是密钥行；必须与 fragments/config-row.html 的 isSecret 保持一致
+        if (key.endsWith(".key")) return true;
+        // geo.provider.list 是内嵌多把模型 apiKey 的 JSON，整体按密钥行处理（坑：曾以明文渲染 7 把 key）
+        if (key.contains("geo.provider.list")) return true;
         for (String k : SECRET_KEYWORDS) {
             if (key.contains(k)) return true;
         }
@@ -82,6 +86,13 @@ public class SaasConfigController {
             initDefaultConfig();
             configs = configRepo.findAll();
         }
+        // S2 §6：先用未脱敏原值解析候选梯队（keyRef 解引用），再进入掩码循环
+        Map<String, String> rawAll = new LinkedHashMap<>();
+        for (SaasConfig c : configs) {
+            rawAll.put(c.getConfigKey(), c.getConfigValue() == null ? "" : c.getConfigValue());
+        }
+        model.addAttribute("tryonLadder", buildTryonLadder(rawAll));
+
         // 按分组整理
         Map<String, Map<String, SaasConfig>> groups = new LinkedHashMap<>();
         // MASK-002: 原始值缓存,供模板 hidden 字段回写 (key -> raw value)
@@ -117,6 +128,55 @@ public class SaasConfigController {
         model.addAttribute("draftKeys", draftKeys);
         model.addAttribute("pageTitle", "系统配置");
         return "admin/saas-config";
+    }
+
+    /**
+     * S2 §6：解析 {@code tryon.candidates.json} 为候选梯队展示行（只读，不改库）。
+     * keyRef 解引用用未脱敏原值；对外只暴露 key 尾号 4 位与存在性，绝不回传明文。
+     * 展示全部行（含被排除的，标注排除原因），键缺失 / JSON 非法 → 空表（页面显示「未配置」），不抛错。
+     */
+    private List<Map<String, Object>> buildTryonLadder(Map<String, String> rawAll) {
+        String raw = rawAll.get("tryon.candidates.json");
+        if (raw == null || raw.isBlank()) {
+            return new ArrayList<>();
+        }
+        return toLadderRows(raw, rawAll);
+    }
+
+    /** 解析全部行（含被排除的），标注 usable 与排除原因。 */
+    private List<Map<String, Object>> toLadderRows(String raw, Map<String, String> rawAll) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        try {
+            com.fasterxml.jackson.databind.JsonNode arr =
+                    new com.fasterxml.jackson.databind.ObjectMapper().readTree(raw);
+            if (!arr.isArray()) return rows;
+            for (com.fasterxml.jackson.databind.JsonNode n : arr) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                int order = n.path("order").asInt(0);
+                String code = n.path("code").asText("");
+                String keyRef = n.path("keyRef").asText("");
+                boolean enabled = n.path("enabled").asBoolean(false);
+                boolean verified = n.path("verified").asBoolean(false);
+                String keyVal = rawAll.get(keyRef);
+                boolean keyPresent = keyVal != null && !keyVal.isBlank();
+                boolean usable = enabled && verified && !code.isBlank() && keyPresent;
+                String reason = "";
+                if (!enabled) reason = "enabled=false";
+                else if (!verified) reason = "verified=false（未实测）";
+                else if (code.isBlank()) reason = "code 为空";
+                else if (!keyPresent) reason = "keyRef 无对应 key 行";
+                row.put("order", order);
+                row.put("code", code);
+                row.put("keyRef", keyRef);
+                row.put("keyTail", keyPresent ? "尾号 " + keyVal.substring(Math.max(0, keyVal.length() - 4)) : "未配置");
+                row.put("usable", usable);
+                row.put("reason", reason);
+                rows.add(row);
+            }
+        } catch (Exception e) {
+            log.warn("tryonLadder render parse failed: {}", e.getMessage());
+        }
+        return rows;
     }
 
     @PostMapping("/save")
