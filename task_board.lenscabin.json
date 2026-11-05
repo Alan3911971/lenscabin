@@ -1,19 +1,30 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-11-05 13:52",
+ "updated_at": "2026-11-05 14:00",
  "hermes_wake": true,
  "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
  "tasks": [
+  {
+   "id": "LC-AIBK-TEST-1105",
+   "title": "试戴候选全量实测 + 切换端到端验证（用户指令「可以全部上线，并测试是否成功」）",
+   "status": "done",
+   "priority": "P1",
+   "owner": "workbuddy-agent",
+   "updated": "2026-11-05 14:00",
+   "summary": "6 候选逐个真实生成实测：4.5 ✅200/11.9s、5.0-pro ✅200/31.4s，4.0/qwen/5.0-lite/Wan2.6 全 401（网关拒绝）。B 组交叉验证：可用 key 打其它模型也 401 ⇒ key 按模型绑定（坑 #212），不可绕行。切换验证：5.0-pro 临时置顶 → 生产 E2E 200/32.2s 且日志 rank=1 → 恢复 4.5 主 → E2E 200/26.0s。出图 2048×2048 JPEG（390KB/664KB），5.0-pro 图经视觉核验佩戴自然。",
+   "remaining": "已闭环。4 个被拒候选等智云控制台放行（坑 #210 修正所述核查项），放行后翻 verified=true 即生效，无需改代码。",
+   "notes": "[14:00] 测试走 POST /api/v1/tryon/studio/generate 不传 storeId ⇒ 未扣门店额度。变更脚本 _ops/sql/change-20261105-ladder-order-verified.sql；备份 lc_saas_config_bak_20261105_ladder2。正式顺序 rank1 4.5 → rank2 5.0-pro。附带发现：5.0-pro 出图带「AI生成」水印（网关注入）。"
+  },
   {
    "id": "LC-AIBK-KEYS-1105",
    "title": "智云密钥矩阵落库（8 行就位且与截图逐字符一致）—— 剩 5 把网关侧不放行，待控制台查生效状态",
    "status": "done",
    "priority": "P1",
    "owner": "workbuddy-agent",
-   "updated": "2026-11-05 13:52",
+   "updated": "2026-11-05 14:00",
    "summary": "备份表 lc_saas_config_bak_20261105_keys；cand2 从聚合 key 切 4.0 独立 key；新增 tryon.zy.omniroute.key/cand4/cand5/cand6/seedance-a.key；candidates.json 扩 6 候选（rank5 5.0-lite、rank6 Wan2.6，verified=false）。脚本 _ops/sql/change-20261105-zy-keys-screenshot.sql。",
    "remaining": "外部阻塞（结论已修正，不再是转录问题）：4.0/qwen/5.0-lite/Wan2.6/seedance 五把 key 库值与截图逐字符一致，但 aigw.telecomjs.com Key Auth 层 401。用户确认控制台正常 ⇒ 待用户在控制台核查：①是否已启用/生效 ②接入点 base URL 是否与成功三把相同 ③IP 白名单 ④有效期 ⑤产品线订阅。OmniRoute 聚合账号欠费待充值。",
-   "notes": "[11:50] 免费验 key 判据=GET /v1/models（坑 #210：空 body 400 在鉴权前，假 key 也 400，不能验 key）。4.5✅/5.0-pro✅/聚合✅鉴权有效（欠费挡生成）。 [13:52] 结论修正（坑 #210 追记）：五把 401 非转录失真——两轮独立转录逐字符一致 + 成功组反向验证方法 + 4 种鉴权样式全 401。「等 key 原文」待办作废。"
+   "notes": "[11:50] 免费验 key 判据=GET /v1/models（坑 #210：空 body 400 在鉴权前，假 key 也 400，不能验 key）。4.5✅/5.0-pro✅/聚合✅鉴权有效（欠费挡生成）。 [13:52] 结论修正（坑 #210 追记）：五把 401 非转录失真——两轮独立转录逐字符一致 + 成功组反向验证方法 + 4 种鉴权样式全 401。「等 key 原文」待办作废。 [14:00] 全量实测补充：即便放行也仅限各自模型——独立 key 按模型绑定（坑 #212），5.0-pro key 打其它模型 401，不存在单 key 绕行。"
   },
   {
    "id": "LC-AIBK-GATE-1105",
