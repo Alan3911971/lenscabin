@@ -33,7 +33,6 @@ public class AiAgentService {
     static final String DEFAULT_API_URL = "http://192.168.31.228:20128/v1/chat/completions";
     static final String DEFAULT_MODEL = "priority-fallback";
     static final int DEFAULT_TIMEOUT_SECONDS = 60;
-    private static final String NO_KEY_PLACEHOLDER = "omniroute";
 
     private final HttpClient httpClient;
     private final int timeoutSeconds;
@@ -64,12 +63,14 @@ public class AiAgentService {
         String apiUrl = getApiUrl();
         String model = getModel();
         String apiKey = getApiKey();
-        if (apiKey == null || apiKey.isEmpty()) {
-            if (!DEFAULT_API_URL.equals(apiUrl)) {
-                return new AgentResult(false, null, 0,
-                        "no api key configured (set DB ai.api_key or env OPENAI_API_KEY/AI_API_KEY)");
-            }
-            apiKey = NO_KEY_PLACEHOLDER;
+        // ── 未配置门禁（2026-11-05，规矩：没配置不许直接调用模型网关）──
+        // 旧行为：key 为空时若 URL 也是默认值，则用占位 key "omniroute" 静默直连 192.168.31.228
+        // （dev 时期遗留）。生产库无配置时应明确报错，而不是拿着占位 key 去打一个大概率不通的地址。
+        // api_url / api_key 任一未配置（DB 与环境变量都取不到）→ 直接拒绝，不回落硬编码默认值。
+        if (apiUrl == null || apiUrl.isBlank() || apiKey == null || apiKey.isBlank()) {
+            log.warn("[AiAgent] 拒绝调用：模型网关未配置（api_url 或 api_key 缺失），agentType={}", agentType);
+            return new AgentResult(false, null, 0,
+                    "AI 调用未配置：请在 SaaS 后台「AI配置」填写 ai.api_url 与 ai.api_key（未配置禁止直接调用模型网关）");
         }
 
         try {
@@ -166,6 +167,7 @@ public class AiAgentService {
         return (m != null && !m.isEmpty()) ? m : DEFAULT_MODEL;
     }
 
+    /** 未配置时返回 null（门禁拦截），不再回落硬编码 dev 地址。 */
     private String getApiUrl() {
         if (configRepo != null) {
             try {
@@ -175,7 +177,7 @@ public class AiAgentService {
                 }
             } catch (Exception ignored) {}
         }
-        return DEFAULT_API_URL;
+        return null;
     }
 
     private String extractContent(String responseBody) {

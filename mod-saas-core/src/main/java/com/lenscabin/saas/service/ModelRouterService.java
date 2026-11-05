@@ -46,10 +46,11 @@ public class ModelRouterService {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     // 默认配置（可被 SaasConfig 覆盖）
-    private static final String DEFAULT_API_URL = "http://lingdie.com:20128/v1/chat/completions";
+    // 注意：api_url / api_key 不设硬编码默认值——2026-11-05 门禁改造（规矩：没配置不许直接调用模型网关）。
+    // 旧版库无配置时会静默用 lingdie.com:20128 + 占位 key "omniroute" 直连，已删除；
+    // 现在未配置会在入口抛 AiNotConfiguredException 明确报错。
     private static final String DEFAULT_MODEL = "high-availability";
     private static final int DEFAULT_TIMEOUT_SECONDS = 60;
-    private static final String DEFAULT_API_KEY = "omniroute";
 
     // 配置 key
     private static final String CONFIG_API_URL = "ai.omniroute.api_url";
@@ -121,6 +122,9 @@ public class ModelRouterService {
         if (imageUrls == null || imageUrls.isEmpty()) {
             return chatCompletion(storeId, agentType, systemPrompt, userInput, history, maxTokens);
         }
+
+        // 未配置门禁：在预扣配额之前拦截（不产生任何额度变动）
+        ensureAiConfigured();
 
         log.info("多模态调用: storeId={}, agentType={}, imageCount={}", storeId, agentType, imageUrls.size());
 
@@ -254,8 +258,11 @@ public class ModelRouterService {
      */
     @Transactional
     public String chatCompletion(Long storeId, String agentType, String systemPrompt,
-                                  String userInput, List<ChatMessage> history, int maxTokens,
+                                  String userInput,                                   List<ChatMessage> history, int maxTokens,
                                   Long refId) {
+        // 未配置门禁（2026-11-05）：在预扣配额之前拦截，未配置不许直接调用模型网关
+        ensureAiConfigured();
+
         // 1. 预扣配额（原子 UPDATE，禁止「读-改-写」）
         ensureStoreQuotaRow(storeId);
         if (quotaRepo.deductBalanceAtomic(storeId, (long) maxTokens) == 0) {
@@ -354,6 +361,8 @@ public class ModelRouterService {
      */
     public String chatCompletionNoQuota(String systemPrompt, String userInput,
                                           List<ChatMessage> history, int maxTokens) throws Exception {
+        // 未配置门禁（2026-11-05）：系统内部调用同样不许在未配置时直连网关
+        ensureAiConfigured();
         try {
             OmniRouteResult r = callOmniRouteApi(systemPrompt, userInput, history, maxTokens);
             return r.content;
@@ -610,16 +619,41 @@ public class ModelRouterService {
 
     // ========== 配置读取 ==========
 
+    /** 读原始配置值：DB 无值返回 null，不回落任何默认（门禁判据用）。 */
+    private String rawConfig(String key) {
+        if (configRepo != null) {
+            try {
+                SaasConfig cfg = configRepo.findByConfigKey(key).orElse(null);
+                if (cfg != null && cfg.getConfigValue() != null && !cfg.getConfigValue().isEmpty()) {
+                    return cfg.getConfigValue();
+                }
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    /**
+     * 未配置门禁（2026-11-05）：api_url 或 api_key 任一未在库中配置 → 抛 {@link AiNotConfiguredException}，
+     * 禁止带着硬编码/占位值直接调用模型网关。必须在预扣配额之前调用（不产生任何额度变动）。
+     */
+    private void ensureAiConfigured() {
+        if (rawConfig(CONFIG_API_URL) == null || rawConfig(CONFIG_API_KEY) == null) {
+            log.error("[ModelRouter] 拒绝调用：模型网关未配置（ai.omniroute.api_url 或 ai.omniroute.api_key 缺失）");
+            throw new AiNotConfiguredException("AI 模型调用未配置：请在 SaaS 后台「AI配置」填写 "
+                    + CONFIG_API_URL + " 与 " + CONFIG_API_KEY + "（未配置禁止直接调用模型网关）");
+        }
+    }
+
     private String getApiUrl() {
-        return getConfigValue(CONFIG_API_URL, DEFAULT_API_URL);
+        return rawConfig(CONFIG_API_URL);
     }
 
     private String getModel() {
-        return getConfigValue(CONFIG_MODEL, DEFAULT_MODEL);
+        return rawConfig(CONFIG_MODEL) != null ? rawConfig(CONFIG_MODEL) : DEFAULT_MODEL;
     }
 
     private String getApiKey() {
-        return getConfigValue(CONFIG_API_KEY, DEFAULT_API_KEY);
+        return rawConfig(CONFIG_API_KEY);
     }
 
     private int getTimeout() {
@@ -649,14 +683,8 @@ public class ModelRouterService {
     }
 
     private String getConfigValue(String key, String defaultValue) {
-        if (configRepo != null) {
-            try {
-                SaasConfig cfg = configRepo.findByConfigKey(key).orElse(null);                if (cfg != null && cfg.getConfigValue() != null && !cfg.getConfigValue().isEmpty()) {
-                    return cfg.getConfigValue();
-                }
-            } catch (Exception ignored) {}
-        }
-        return defaultValue;
+        String v = rawConfig(key);
+        return v != null ? v : defaultValue;
     }
 
     /**
@@ -723,6 +751,13 @@ public class ModelRouterService {
 
     public static class QuotaInsufficientException extends RuntimeException {
         public QuotaInsufficientException(String message) {
+            super(message);
+        }
+    }
+
+    /** AI 网关未配置（api_url / api_key 缺失）：拒绝调用，不回落硬编码默认值。 */
+    public static class AiNotConfiguredException extends RuntimeException {
+        public AiNotConfiguredException(String message) {
             super(message);
         }
     }
