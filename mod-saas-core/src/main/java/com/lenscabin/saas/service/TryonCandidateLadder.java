@@ -43,7 +43,18 @@ public class TryonCandidateLadder {
 
     /** 梯队候选（key 已解引用；key 值只在本进程内使用，不落日志）。 */
     public record Candidate(int order, String provider, String code, String keyRef,
-                            String key, boolean enabled, boolean verified) {
+                            String key, boolean enabled, boolean verified, String protocol) {
+
+        /** ark：智云网关 OpenAI-images 同构协议（默认，兜底值）。 */
+        public static final String P_ARK = "ark";
+        /** qwen_chat：智云网关上 qwen-image 系列的 chat 式 input.messages 协议（异构）。 */
+        public static final String P_QWEN_CHAT = "qwen_chat";
+
+        public Candidate {
+            if (protocol == null || protocol.isBlank()) {
+                protocol = P_ARK;
+            }
+        }
     }
 
     /**
@@ -100,7 +111,8 @@ public class TryonCandidateLadder {
                     continue;
                 }
                 out.add(new Candidate(n.path("order").asInt(999), n.path("provider").asText("zhiyun"),
-                        code, keyRef, key, true, true));
+                        code, keyRef, key, true, true,
+                        n.path("protocol").asText(Candidate.P_ARK)));
             }
         } catch (Exception e) {
             log.warn("[AI试戴梯队] JSON 解析失败，按空表处理: {}", e.getMessage());

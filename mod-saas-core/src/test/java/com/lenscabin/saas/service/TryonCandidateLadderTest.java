@@ -29,6 +29,22 @@ class TryonCandidateLadderTest {
         assertEquals("Doubao-seedream-4.0", out.get(1).code(), "order=2 在后");
         assertEquals("sk-key-tryon.zy.cand1.key", out.get(0).key(), "keyRef 应解引用为 key 值");
         assertTrue(out.get(0).verified());
+        assertEquals(TryonCandidateLadder.Candidate.P_ARK, out.get(0).protocol(),
+                "未写 protocol 字段的候选默认 ark 同构协议");
+    }
+
+    @Test
+    void parse_shouldCarryProtocol() {
+        String json = "[" +
+                "{\"order\":1,\"code\":\"A\",\"keyRef\":\"k1\",\"enabled\":true,\"verified\":true,\"protocol\":\"qwen_chat\"}," +
+                "{\"order\":2,\"code\":\"B\",\"keyRef\":\"k2\",\"enabled\":true,\"verified\":true,\"protocol\":\"ark\"}," +
+                "{\"order\":3,\"code\":\"C\",\"keyRef\":\"k3\",\"enabled\":true,\"verified\":true,\"protocol\":\"\"}" +
+                "]";
+        List<TryonCandidateLadder.Candidate> out = TryonCandidateLadder.parse(json, k -> "sk-x");
+        assertEquals(3, out.size());
+        assertEquals(TryonCandidateLadder.Candidate.P_QWEN_CHAT, out.get(0).protocol());
+        assertEquals(TryonCandidateLadder.Candidate.P_ARK, out.get(1).protocol());
+        assertEquals(TryonCandidateLadder.Candidate.P_ARK, out.get(2).protocol(), "空 protocol 兜底 ark");
     }
 
     @Test
@@ -83,5 +99,60 @@ class TryonCandidateLadderTest {
     void ladderStepDecision_nullOrEmpty_shouldTryNext() {
         assertEquals(HuoshanTryonService.StepDecision.NEXT, HuoshanTryonService.ladderStepDecision(null));
         assertEquals(HuoshanTryonService.StepDecision.NEXT, HuoshanTryonService.ladderStepDecision(""));
+    }
+
+    @Test
+    void ladderStepDecision_gatewayArrears_shouldStop() {
+        // 智云网关欠费报文（2026-11-05 生产实测，纯文本 401）：归入供应商欠费，终止不替付（坑 #209）
+        assertEquals(HuoshanTryonService.StepDecision.STOP_PROVIDER_QUOTA,
+                HuoshanTryonService.ladderStepDecision(
+                        "Request denied by Key Auth check. Consumer account is in arrears"));
+    }
+
+    @Test
+    void qwenChatImage_shouldExtractUrlFromRealResponseShape() {
+        // 2026-11-05 生产实测响应结构（截断）：output.choices[0].message.content[].image
+        String body = "{\"output\":{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":[" +
+                "{\"image\":\"https://dashscope-0484.oss-accelerate.aliyuncs.com/7d/52/x.jpg\"}" +
+                "]}}]},\"usage\":{},\"request_id\":\"abc-123\"}";
+        com.fasterxml.jackson.databind.JsonNode root =
+                TryonCandidateLadderTestJson.parse(body);
+        assertEquals("https://dashscope-0484.oss-accelerate.aliyuncs.com/7d/52/x.jpg",
+                HuoshanTryonService.qwenChatImage(root));
+    }
+
+    @Test
+    void qwenChatImage_shouldHandleDataUriAndSkipTextItems() {
+        String body = "{\"output\":{\"choices\":[{\"message\":{\"content\":[" +
+                "{\"text\":\"正在生成\"},{\"image\":\"data:image/png;base64,AAAA\"}]}}]}}";
+        assertEquals("data:image/png;base64,AAAA",
+                HuoshanTryonService.qwenChatImage(TryonCandidateLadderTestJson.parse(body)));
+    }
+
+    @Test
+    void qwenChatImage_missingOrMalformed_shouldReturnNull() {
+        assertNull(HuoshanTryonService.qwenChatImage(TryonCandidateLadderTestJson.parse("{}")));
+        assertNull(HuoshanTryonService.qwenChatImage(
+                TryonCandidateLadderTestJson.parse("{\"output\":{\"choices\":[{\"message\":{\"content\":[]}}]}}")));
+        assertNull(HuoshanTryonService.qwenChatImage(
+                TryonCandidateLadderTestJson.parse("{\"output\":{\"choices\":[{\"message\":{\"content\":[" +
+                        "{\"text\":\"只有文字\"}]}}]}}")));
+    }
+}
+
+/** 测试内 JSON 小工具（避免每个用例各建 ObjectMapper）。 */
+final class TryonCandidateLadderTestJson {
+    private static final com.fasterxml.jackson.databind.ObjectMapper M =
+            new com.fasterxml.jackson.databind.ObjectMapper();
+
+    private TryonCandidateLadderTestJson() {
+    }
+
+    static com.fasterxml.jackson.databind.JsonNode parse(String s) {
+        try {
+            return M.readTree(s);
+        } catch (Exception e) {
+            throw new IllegalArgumentException(e);
+        }
     }
 }

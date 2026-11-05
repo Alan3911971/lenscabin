@@ -167,6 +167,7 @@ public class SaasConfigController {
                 else if (!keyPresent) reason = "keyRef 无对应 key 行";
                 row.put("order", order);
                 row.put("code", code);
+                row.put("protocol", n.path("protocol").asText("ark"));
                 row.put("keyRef", keyRef);
                 row.put("keyTail", keyPresent ? "尾号 " + keyVal.substring(Math.max(0, keyVal.length() - 4)) : "未配置");
                 row.put("usable", usable);

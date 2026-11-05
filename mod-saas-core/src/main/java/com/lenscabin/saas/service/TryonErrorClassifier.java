@@ -105,6 +105,9 @@ public final class TryonErrorClassifier {
                 || lower.contains("insufficient balance")
                 || lower.contains("insufficient_quota")
                 || lower.contains("quota exceeded")
-                || lower.contains("no enough balance");
+                || lower.contains("no enough balance")
+                // 智云网关欠费报文（2026-11-05 实测，纯文本 401）：
+                // "Request denied by Key Auth check. Consumer account is in arrears"
+                || lower.contains("in arrears");
     }
 }

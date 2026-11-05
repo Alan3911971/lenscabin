@@ -579,17 +579,21 @@ public class HuoshanTryonService {
         HuoshanResult last = null;
         for (TryonCandidateLadder.Candidate c : ladder) {
             long t0 = System.currentTimeMillis();
-            HuoshanResult r = tryOnZy(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
-                    frameName, frameColor, frameMaterial, storeId);
+            // 协议派发：qwen_chat（input.messages 异构协议）走专用适配器，其余（含缺省）走 ark 同构路径
+            HuoshanResult r = TryonCandidateLadder.Candidate.P_QWEN_CHAT.equals(c.protocol())
+                    ? tryOnZyQwenChat(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
+                            frameName, frameColor, frameMaterial, storeId)
+                    : tryOnZy(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
+                            frameName, frameColor, frameMaterial, storeId);
             long ms = System.currentTimeMillis() - t0;
             if (r.isSuccess()) {
-                log.info("[AI试戴梯队] rank={} code={} 成功 {}ms", c.order(), c.code(), ms);
+                log.info("[AI试戴梯队] rank={} code={} proto={} 成功 {}ms", c.order(), c.code(), c.protocol(), ms);
                 return r;
             }
             StepDecision d = ladderStepDecision(r.getError());
             observeUpstreamError("zy-ladder#" + c.order(), r.getError());
-            log.warn("[AI试戴梯队] rank={} code={} 失败 decision={} {}ms msg={}",
-                    c.order(), c.code(), d, ms, r.getError());
+            log.warn("[AI试戴梯队] rank={} code={} proto={} 失败 decision={} {}ms msg={}",
+                    c.order(), c.code(), c.protocol(), d, ms, r.getError());
             last = r;
             if (d != StepDecision.NEXT) {
                 break;
@@ -714,6 +718,120 @@ public class HuoshanTryonService {
     public HuoshanResult tryOn(String userPhotoBase64, String frameImageUrl,
                                 String frameImageBase64, Long storeId) {
         return tryOn(userPhotoBase64, frameImageUrl, frameImageBase64, storeId, null, null, null);
+    }
+
+    /**
+     * qwen_chat 协议适配器：智云网关上 qwen-image 系列不走 OpenAI-images 同构参数
+     * （传 {@code prompt/image/size} 会 400 {@code Field required: input}），而是 chat 式
+     * {@code input.messages[].content[]}（{@code {image:...}} / {@code {text:...}} 混排）。
+     * 响应结构（2026-11-05 生产实测）：{@code output.choices[0].message.content[].image}（URL）。
+     * 图片字段兼容 URL 与 data URI（DashScope 多模态两种都收，与 ark 路径同形）。
+     */
+    private HuoshanResult tryOnZyQwenChat(String model, String apiKey, String userPhotoBase64, String frameImageUrl,
+                                          String frameImageBase64, String frameName, String frameColor,
+                                          String frameMaterial, Long storeId) {
+        try {
+            // 镜框图：优先 base64，其次 URL 转 base64（与 tryOnZy 同口径）
+            String frameField = null;
+            if (frameImageBase64 != null && !frameImageBase64.isBlank()) {
+                frameField = frameImageBase64;
+                if (!frameField.startsWith("data:")) {
+                    frameField = "data:image/png;base64," + frameField;
+                }
+            } else if (frameImageUrl != null && !frameImageUrl.isBlank()) {
+                String b64 = urlToBase64(frameImageUrl);
+                frameField = b64 != null ? b64 : frameImageUrl;
+            }
+            String prompt;
+            if (frameField != null) {
+                prompt = "图1是人物自拍，图2是眼镜产品图。" +
+                    "核心规则：眼镜的镜框形状、颜色、材质、镜框粗细、镜片颜色、镜片透明度必须与图2完全一致，逐像素复制图2中的镜框和镜片，" +
+                    "禁止创造新的眼镜形状，禁止简化，禁止变形，禁止重新设计，禁止替换为其他款式，禁止改变镜片颜色。" +
+                    "将图2中的眼镜精确佩戴到图1人物脸上：镜框对齐眼眶，鼻托落在鼻梁，透视角度与脸型匹配。" +
+                    "保持人物五官、脸型、发型、衣服、背景、光线不变。镜片颜色和透明度与图2完全一致：墨镜保留深色镜片，普通眼镜保留透明镜片。" +
+                    "眼镜整体贴合面部，有真实阴影和光影融合。原生照片质感，看不出合成痕迹。";
+            } else {
+                prompt = buildPrompt(frameName, frameColor, frameMaterial);
+            }
+            String photoField = userPhotoBase64;
+            if (!photoField.startsWith("data:")) {
+                photoField = "data:image/jpeg;base64," + photoField;
+            }
+            var content = JSON.createArrayNode();
+            var img1 = JSON.createObjectNode();
+            img1.put("image", photoField);
+            content.add(img1);
+            if (frameField != null) {
+                var img2 = JSON.createObjectNode();
+                img2.put("image", frameField);
+                content.add(img2);
+            }
+            var txt = JSON.createObjectNode();
+            txt.put("text", prompt);
+            content.add(txt);
+            var message = JSON.createObjectNode();
+            message.put("role", "user");
+            message.set("content", content);
+            var messages = JSON.createArrayNode();
+            messages.add(message);
+            var input = JSON.createObjectNode();
+            input.set("messages", messages);
+            var root = JSON.createObjectNode();
+            root.put("model", model);
+            root.set("input", input);
+            String body = JSON.writeValueAsString(root);
+
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(ZY_API_URL))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + apiKey)
+                    .timeout(Duration.ofSeconds(120))
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build();
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() != 200) {
+                String errMsg = extractErrorMessage(resp.body(), resp.statusCode());
+                log.warn("ZY qwen_chat tryon failed HTTP {}: {}", resp.statusCode(), errMsg);
+                return new HuoshanResult(false, null, null, errMsg);
+            }
+            JsonNode respRoot = JSON.readTree(resp.body());
+            String img = qwenChatImage(respRoot);
+            if (img != null && !img.isEmpty()) {
+                String localImgUrl = downloadAndSaveImage(img);
+                String rid = respRoot.path("request_id").asText("zyq-" + System.currentTimeMillis());
+                // D2-A：扣减0行不交付成功图、不写成功流水（与 ark 路径同口径）
+                if (storeId != null && !chargeTryonQuota(storeId)) {
+                    return new HuoshanResult(false, null, rid, "门店试戴额度不足，请联系商家充值");
+                }
+                log.info("ZY qwen_chat tryon success for store {} (image len={}, localUrl={})",
+                        storeId, localImgUrl.length(), localImgUrl);
+                return new HuoshanResult(true, localImgUrl, rid, null);
+            }
+            String errMsg = respRoot.path("message").asText(resp.body());
+            log.warn("ZY qwen_chat: no image in response: {}", errMsg.length() > 300 ? errMsg.substring(0, 300) : errMsg);
+            return new HuoshanResult(false, null, null, "生成完成但未返回图片");
+        } catch (Exception e) {
+            log.error("ZY qwen_chat tryon failed", e);
+            return new HuoshanResult(false, null, null, "试戴服务异常，请稍后重试");
+        }
+    }
+
+    /**
+     * qwen_chat 响应取图（package-private 供单测）：
+     * {@code output.choices[0].message.content[]} 数组中第一个非空 {@code image} 字段
+     * （URL 或 data URI）。无内容 / 结构不符返回 null。
+     */
+    static String qwenChatImage(JsonNode respRoot) {
+        JsonNode content = respRoot.at("/output/choices/0/message/content");
+        if (content.isArray()) {
+            for (JsonNode item : content) {
+                String img = item.path("image").asText("");
+                if (!img.isEmpty()) {
+                    return img;
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -1002,6 +1120,12 @@ public class HuoshanTryonService {
             msg = root.at("/error/message");
             if (!msg.isMissingNode()) return msg.asText();
         } catch (Exception ignored) {}
+        // 智云网关部分错误（如欠费）是纯文本 body，不是 JSON —— 兜底带原文片段，
+        // 供 ladderStepDecision 的欠费/额度语义判定使用（坑 #209）。
+        if (body != null && !body.isBlank()) {
+            String s = body.trim();
+            return s.length() > 200 ? s.substring(0, 200) : s;
+        }
         return "API " + statusCode;
     }
 

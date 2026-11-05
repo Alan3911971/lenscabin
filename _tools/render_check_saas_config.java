@@ -93,15 +93,20 @@ public class RenderCheck {
         // S2：候选梯队展示行（与 SaasConfigController.buildTryonLadder 同构的手工构造）
         java.util.List<Map<String, Object>> ladder = new java.util.ArrayList<>();
         java.util.Map<String, Object> r1 = new HashMap<>();
-        r1.put("order", 1); r1.put("code", "Doubao-seedream-4.5");
+        r1.put("order", 1); r1.put("code", "Doubao-seedream-4.5"); r1.put("protocol", "ark");
         r1.put("keyRef", "tryon.zy.cand1.key"); r1.put("keyTail", "尾号 Xp9pC");
         r1.put("usable", true); r1.put("reason", "");
         ladder.add(r1);
         java.util.Map<String, Object> r2 = new HashMap<>();
-        r2.put("order", 2); r2.put("code", "Doubao-seedream-4.0");
+        r2.put("order", 2); r2.put("code", "Doubao-seedream-4.0"); r2.put("protocol", "ark");
         r2.put("keyRef", "tryon.zy.cand2.key"); r2.put("keyTail", "未配置");
         r2.put("usable", false); r2.put("reason", "keyRef 无对应 key 行");
         ladder.add(r2);
+        java.util.Map<String, Object> r4 = new HashMap<>();
+        r4.put("order", 4); r4.put("code", "qwen-image-2.0-pro"); r4.put("protocol", "qwen_chat");
+        r4.put("keyRef", "tryon.zy.cand2.key"); r4.put("keyTail", "尾号 NdOKm");
+        r4.put("usable", false); r4.put("reason", "verified=false（未实测）");
+        ladder.add(r4);
         c.setVariable("tryonLadder", ladder);
 
         String html = e.process("admin/saas-config", c);
@@ -120,6 +125,10 @@ public class RenderCheck {
         System.out.println("HAS_HUOSHAN_BLOCK=" + html.contains("火山 ARK 静态凭证"));
         System.out.println("HAS_QUOTA_CARD=" + html.contains("额度配置"));
         System.out.println("HAS_SECRET_RAW=" + html.contains("secret-raw"));
+        // qwen_chat 协议列（2026-11-05 S2 扩展）
+        System.out.println("HAS_PROTO_HEADER=" + html.contains(">协议<"));
+        System.out.println("HAS_QWEN_CHAT_BADGE=" + html.contains("qwen_chat"));
+        System.out.println("HAS_QWEN_NOTE=" + html.contains("input.messages"));
         // 草稿键应只在「试戴主备治理」卡渲染一次，不能被通用卡重复渲染
         System.out.println("OCC_faildownThreshold=" + (html.split("tryon.standby.faildownThreshold", -1).length - 1));
         // 密钥原文必须只出现在 hidden 里（脱敏框显示掩码）
