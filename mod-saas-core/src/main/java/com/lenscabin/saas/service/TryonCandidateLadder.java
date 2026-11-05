@@ -49,6 +49,17 @@ public class TryonCandidateLadder {
         public static final String P_ARK = "ark";
         /** qwen_chat：智云网关上 qwen-image 系列的 chat 式 input.messages 协议（异构）。 */
         public static final String P_QWEN_CHAT = "qwen_chat";
+        /** volc：火山方舟直连 provider（ark.cn-beijing.volces.com，用原生模型 ID 与 ARK key）。 */
+        public static final String P_VOLC = "volc";
+
+        /** provider 是否为火山直连（volc/ark/huoshan/volcengine 视为同一家，不区分大小写）。 */
+        public boolean isVolc() {
+            if (provider == null) {
+                return false;
+            }
+            String p = provider.trim().toLowerCase(java.util.Locale.ROOT);
+            return P_VOLC.equals(p) || "ark".equals(p) || "huoshan".equals(p) || "volcengine".equals(p);
+        }
 
         public Candidate {
             if (protocol == null || protocol.isBlank()) {

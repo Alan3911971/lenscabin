@@ -579,27 +579,56 @@ public class HuoshanTryonService {
         HuoshanResult last = null;
         for (TryonCandidateLadder.Candidate c : ladder) {
             long t0 = System.currentTimeMillis();
-            // 协议派发：qwen_chat（input.messages 异构协议）走专用适配器，其余（含缺省）走 ark 同构路径
-            HuoshanResult r = TryonCandidateLadder.Candidate.P_QWEN_CHAT.equals(c.protocol())
-                    ? tryOnZyQwenChat(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
-                            frameName, frameColor, frameMaterial, storeId)
-                    : tryOnZy(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
-                            frameName, frameColor, frameMaterial, storeId);
+            // 通道派发：provider 决定打哪家上游（火山直连 / 智云网关），protocol 决定请求体形状。
+            // 2026-11-05 修正：此前只按 protocol 分流、两家都打智云，provider 字段被忽略（火山在梯队里不可用）。
+            LadderChannel channel = ladderChannel(c.provider(), c.protocol());
+            HuoshanResult r;
+            if (channel == LadderChannel.VOLC) {
+                r = tryOnArkModel(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
+                        frameName, frameColor, frameMaterial, storeId, false);
+            } else if (channel == LadderChannel.ZY_QWEN_CHAT) {
+                r = tryOnZyQwenChat(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
+                        frameName, frameColor, frameMaterial, storeId);
+            } else {
+                r = tryOnZy(c.code(), c.key(), userPhotoBase64, frameImageUrl, frameImageBase64,
+                        frameName, frameColor, frameMaterial, storeId);
+            }
             long ms = System.currentTimeMillis() - t0;
             if (r.isSuccess()) {
-                log.info("[AI试戴梯队] rank={} code={} proto={} 成功 {}ms", c.order(), c.code(), c.protocol(), ms);
+                log.info("[AI试戴梯队] rank={} provider={} code={} proto={} 成功 {}ms",
+                        c.order(), c.provider(), c.code(), c.protocol(), ms);
                 return r;
             }
             StepDecision d = ladderStepDecision(r.getError());
-            observeUpstreamError("zy-ladder#" + c.order(), r.getError());
-            log.warn("[AI试戴梯队] rank={} code={} proto={} 失败 decision={} {}ms msg={}",
-                    c.order(), c.code(), c.protocol(), d, ms, r.getError());
+            observeUpstreamError("ladder#" + c.order(), r.getError());
+            log.warn("[AI试戴梯队] rank={} provider={} code={} proto={} 失败 decision={} {}ms msg={}",
+                    c.order(), c.provider(), c.code(), c.protocol(), d, ms, r.getError());
             last = r;
             if (d != StepDecision.NEXT) {
                 break;
             }
         }
         return last != null ? last : new HuoshanResult(false, null, null, "试戴服务异常，请稍后重试");
+    }
+
+    /** 梯队的上游通道。 */
+    enum LadderChannel { VOLC, ZY_QWEN_CHAT, ZY_ARK }
+
+    /**
+     * provider + protocol → 上游通道（纯函数，供单测）。
+     * <p>provider 为 volc/ark/huoshan/volcengine（不区分大小写）走火山方舟直连；
+     * 其余（含缺省 zhiyun）走智云网关，再按 protocol 区分 qwen_chat 异构协议。</p>
+     */
+    static LadderChannel ladderChannel(String provider, String protocol) {
+        if (provider != null) {
+            String p = provider.trim().toLowerCase(java.util.Locale.ROOT);
+            if ("volc".equals(p) || "ark".equals(p) || "huoshan".equals(p) || "volcengine".equals(p)) {
+                return LadderChannel.VOLC;
+            }
+        }
+        String proto = protocol == null ? "" : protocol.trim();
+        return TryonCandidateLadder.Candidate.P_QWEN_CHAT.equalsIgnoreCase(proto)
+                ? LadderChannel.ZY_QWEN_CHAT : LadderChannel.ZY_ARK;
     }
 
     /** 梯队步进判定。 */
@@ -838,6 +867,20 @@ public class HuoshanTryonService {
      * Ark 同步试戴：POST https://ark.cn-beijing.volces.com/api/v3/images/generations (Bearer Token)
      */
     private HuoshanResult tryOnArk(String userPhotoBase64, String frameImageUrl, String frameImageBase64, String frameName, String frameColor, String frameMaterial, Long storeId) {
+        // 单模型/备块链路沿用配置的 arkModel + arkApiKey，保留既有 image_weight=0.95 调参
+        return tryOnArkModel(arkModel, arkApiKey, userPhotoBase64, frameImageUrl, frameImageBase64,
+                frameName, frameColor, frameMaterial, storeId, true);
+    }
+
+    /**
+     * 火山方舟直连·指定模型与 key（梯队候选专用）。
+     * <p>与 {@link #tryOnArk} 的差别：①model/key 由候选提供，不再读全局配置；
+     * ②梯队路径不传 {@code image_weight}——实测 4.0/4.5/5.0/5.0-pro 在不传该参数时均 200 出图，
+     * 避免新模型对未知参数报错。</p>
+     */
+    private HuoshanResult tryOnArkModel(String model, String apiKey, String userPhotoBase64, String frameImageUrl,
+                                        String frameImageBase64, String frameName, String frameColor,
+                                        String frameMaterial, Long storeId, boolean withImageWeight) {
         try {
             String frameField = null;
             if (frameImageBase64 != null && !frameImageBase64.isBlank()) {
@@ -866,7 +909,7 @@ public class HuoshanTryonService {
                 photoField = "data:image/jpeg;base64," + photoField;
             }
             var root = JSON.createObjectNode();
-            root.put("model", arkModel);
+            root.put("model", model);
             root.put("prompt", prompt);
             if (frameField != null) {
                 var imgs = JSON.createArrayNode();
@@ -880,14 +923,16 @@ public class HuoshanTryonService {
             root.put("size", "2048x2048");
             root.put("response_format", "url");
             root.put("watermark", false);
-            root.put("image_weight", 0.95);
+            if (withImageWeight) {
+                root.put("image_weight", 0.95);
+            }
             String body = JSON.writeValueAsString(root);
 
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(ARK_API_URL))
                     .header("Content-Type", "application/json")
-                    .header("Authorization", "Bearer " + arkApiKey)
-                    .timeout(Duration.ofSeconds(60))
+                    .header("Authorization", "Bearer " + apiKey)
+                    .timeout(Duration.ofSeconds(90))
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
