@@ -1,6 +1,6 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-11-05 18:36",
+ "updated_at": "2026-11-05 21:52",
  "hermes_wake": true,
  "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
  "tasks": [
@@ -2190,6 +2190,17 @@
    "summary": "用户口径「默认智云的全部根据智云的配置放行，默认是火山的，按火山配置的放行」。对账发现智云配置真源是 geo.provider.list（model_seller 下 7 个模型各有 apiKey，其中 Doubao-seedream-4.5 那把 == tryon.zy.cand1.key），而代码此前把 tryon.zy.candN.key 当唯一依据。改动：configuredKey() 读后台清单；pickLadderKey 三级回落（后台配置→候选 keyRef→供应商默认 key）；candidateFitsVendor 跨家跳过（D5 不跨钱包）；ladderChannel 缺省 provider 跟随默认供应商；默认火山时梯队也先跑、全失败回落单模型；keyRef 由必填改可选（写了但解不到仍排除）。后台 saas-config 增「供应商 / 凭证来源」列并标注跨家跳过。mod-saas-core 346/346 绿，mod-admin 8/8 绿。",
    "remaining": "待用户正式通知后编译部署 site-api 8081 + admin 8089（admin 需一起发，后台可视化才同步），再执行 _ops/sql/change-20261105-ladder-provider-split.sql（已重排为智云 6 条在前、火山 4 条在后），最后看日志 keySource=provider-config 证明「按配置放行」真的生效。",
    "notes": "[14:25] 生产只比指纹不落明文：model_seller 7 模型各一把 apiKey；volc 的 models 为空 ⇒ 火山凭证只有 huoshan.ark_api_key(f904…421a)。坑 #214 / 规矩 293。 [18:36 用户裁决] 混跑取消，各跑各的——跨家跳过为最终口径，不做跨钱包备份；火山默认也先跑梯队予以保留。"
+  },
+  {
+   "id": "LC-SITE-LOGIN-SMSCODE-1105",
+   "title": "修 login.html「获取验证码」假实现（只弹 alert 不打接口，导致验证码登录必失败）—— 页面已改，待授权替换生产静态文件",
+   "status": "blocked",
+   "priority": "P0",
+   "owner": "workbuddy-agent",
+   "updated": "2026-11-05 21:52",
+   "summary": "用户报 https://lenscabin.com/login.html 输 13851918986 + 123456 登不上。根因：页面 sendCode() 整段无 fetch，只 alert；服务端 sms/login 要求 smsCodeStore 有条目（123456 是发送时写入的固定值，无免发送分支）→ 必报「请先获取验证码」。生产实测三连坐实：直接 login 失败 / 调 sms/send 成功 / 再 login 成功（token=site_32_…，nickname=alan）。已改 _build_v2/out/login.html（与线上逐字节一致的基线）：sendCode 真调 /api/v1/auth/sms/send、60s 倒计时、错误走行内提示；diff 仅 2 个 hunk，node 语法检查通过。",
+   "remaining": "待用户授权后替换 /www/wwwroot/lenscabin.com/login.html（先备份，回滚=cp 回原文件），再浏览器实测一次发送+登录。另：生产未接真实短信通道、sms/send 无鉴权且响应体回显验证码 ⇒ 知道手机号即可登录任意账号，需裁决是否上真实短信/加频控。",
+   "notes": "[21:52] 坑 #215。全站仅 login.html 有此缺陷；tryon.html 第 3385/3522 行真调 sms/send，正常。改静态文件不涉及编译，但仍是生产变更，按规矩 292 等用户正式通知。"
   }
  ]
 }

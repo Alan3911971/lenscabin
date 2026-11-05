@@ -97,7 +97,7 @@ button{cursor:pointer;border:none;background:none;font-family:inherit}
         </div>
         <div class="form-group" style="display:flex;gap:12px;">
           <input type="tel" id="code" placeholder="请输入验证码" maxlength="6" style="flex:1;padding:13px 16px;border:1.5px solid #e5e5e5;border-radius:8px;font-size:15px;outline:none;" />
-          <button onclick="sendCode()" style="width:120px;padding:13px;background:#f5f5f5;border:none;border-radius:8px;font-size:14px;cursor:pointer;">获取验证码</button>
+          <button id="sendCodeBtn" onclick="sendCode()" style="width:120px;padding:13px;background:#f5f5f5;border:none;border-radius:8px;font-size:14px;cursor:pointer;">获取验证码</button>
         </div>
         <div class="error-msg" id="codeErrorMsg"></div>
         <button class="login-btn" onclick="handleCodeLogin()">登录</button>
@@ -190,11 +190,31 @@ function handleLogin(){
   .finally(function(){btn.disabled=false;btn.textContent='登录'});
 }
 
-// 发送验证码
+// 发送验证码（2026-11-05 修复：原实现只弹 alert 不打接口，
+// 服务端 smsCodeStore 无记录 → 登录必报「请先获取验证码」）
+var codeTimer = null;
 function sendCode(){
   var mobile=document.getElementById('codeMobile').value.trim();
-  if(!mobile||mobile.length!==11){alert('请输入正确的手机号');return}
-  alert('验证码已发送：123456');
+  var errEl=document.getElementById('codeErrorMsg');
+  var btn=document.getElementById('sendCodeBtn');
+  if(!mobile||!/^1[3-9]\d{9}$/.test(mobile)){errEl.textContent='请输入正确的手机号';errEl.style.display='block';return}
+  if(codeTimer){return}
+  errEl.style.display='none';
+  btn.disabled=true;btn.textContent='发送中…';
+  fetch('/api/v1/auth/sms/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:mobile})})
+  .then(function(r){return r.json()})
+  .then(function(data){
+    if(!data.success){btn.disabled=false;btn.textContent='获取验证码';errEl.textContent=(data.message||data.error||'验证码发送失败');errEl.style.display='block';return}
+    errEl.style.display='none';
+    var tick=60;
+    btn.textContent=tick+'s';
+    codeTimer=setInterval(function(){
+      tick--;
+      if(tick<=0){clearInterval(codeTimer);codeTimer=null;btn.disabled=false;btn.textContent='获取验证码'}
+      else{btn.textContent=tick+'s'}
+    },1000);
+  })
+  .catch(function(){btn.disabled=false;btn.textContent='获取验证码';errEl.textContent='网络异常，请重试';errEl.style.display='block'});
 }
 
 // 验证码登录
