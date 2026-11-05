@@ -201,6 +201,12 @@ function loadOrders(token){
   .then(function(r){return r.json()})
   .then(function(d){
     var orders=d.orders||d.data||d.items||d.list||d||[];
+    // 2026-11-05：会员订单（order_type=MEMBER）不发实体货，支付后直接按已完成展示，不进待发货流程
+    if(Array.isArray(orders))orders.forEach(function(o){
+      var ot=(o.orderType||o.order_type||'').toUpperCase();
+      var st=(o.status||'').toLowerCase();
+      if(ot==='MEMBER'&&(st==='paid'||st==='shipped')){o.status='completed';}
+    });
     // 更新订单总数统计
     if(d.total!=null){
       document.getElementById('orderCount').textContent=d.total;

@@ -480,6 +480,12 @@ function loadOrders(){
     console.log('loadOrders response:', d);
     allOrders=d.orders||d.data||d.items||d.list||d||[];
     if(!Array.isArray(allOrders))allOrders=[];
+    // 2026-11-05：会员订单（order_type=MEMBER）不发实体货，支付后直接按已完成展示，不进待发货/加工流程
+    allOrders.forEach(function(o){
+      var ot=(o.orderType||o.order_type||'').toUpperCase();
+      var st=(o.status||'').toLowerCase();
+      if(ot==='MEMBER'&&(st==='paid'||st==='shipped')){o.status='completed';}
+    });
     loading.style.display='none';
     renderOrders();
   })
