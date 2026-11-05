@@ -480,11 +480,21 @@ function loadOrders(){
     console.log('loadOrders response:', d);
     allOrders=d.orders||d.data||d.items||d.list||d||[];
     if(!Array.isArray(allOrders))allOrders=[];
-    // 2026-11-05：会员订单（order_type=MEMBER）不发实体货，支付后直接按已完成展示，不进待发货/加工流程
+    // 2026-11-05：会员订单（order_type=MEMBER）不发实体货，支付后直接按已完成展示，不进待发货/加工流程。
+    // 只改 status 不够：processingStatus=PENDING 仍会渲染成「待加工」、fulfillmentType 仍渲染成「快递配送」，
+    // 所以这里同时清掉物流/加工两个维度，并打 __member 标记供渲染层走会员分支。
+    // __member 对未支付的会员单也要打——它同样没有物流环节，只是状态停在待付款。
     allOrders.forEach(function(o){
       var ot=(o.orderType||o.order_type||'').toUpperCase();
       var st=(o.status||'').toLowerCase();
-      if(ot==='MEMBER'&&(st==='paid'||st==='shipped')){o.status='completed';}
+      if(ot==='MEMBER'){
+        o.__member=true;
+        o.fulfillmentType='none';
+        if(st==='paid'||st==='shipped'){
+          o.status='completed';
+          o.processingStatus='DONE';
+        }
+      }
     });
     loading.style.display='none';
     renderOrders();
@@ -527,9 +537,9 @@ function renderOrders(){
     var label=statusMap[o.status]||statusMap[s]||s;
     var total=Number(o.totalAmount||o.total_amount||o.total||0);
     var totalStr='¥'+(total%1?total.toFixed(2):total);
-    var ft=o.fulfillmentType==='self_pickup'?'🏪 到店自提':'📦 快递配送';
+    var ft=o.__member?'🎫 会员权益':(o.fulfillmentType==='self_pickup'?'🏪 到店自提':'📦 快递配送');
     var psMap={'PENDING':'待加工','PROCESSING':'加工中','QC':'质检中','SHIPPED':'已发货','DONE':'已完成','WAIT_PICKUP':'待自提','PICKED':'已自提'};
-    var proc=psMap[o.processingStatus]||(s==='refunded'?'已退款':(s==='shipped'||s==='done'?'已发货':(s==='paid'?'待加工':'')));
+    var proc=o.__member?(s==='pending'?'待支付':'已生效'):(psMap[o.processingStatus]||(s==='refunded'?'已退款':(s==='shipped'||s==='done'?'已发货':(s==='paid'?'待加工':''))));
     var items=o.items||[];
     var first=items[0]||{};
     var img=first.frameImage||first.image||'';
@@ -551,7 +561,7 @@ function renderOrders(){
     var expNo=o.expressNo||o.express_no||'';
     if(expNo){expHtml='<div class="oi-exp">📦 '+(o.expressCompany||o.express_company||'快递')+' '+expNo+'</div>';tagsHtml+='<span class="tag">'+expNo+'</span>';}
     var flowHtml='';
-    if((o.status||'').toUpperCase()!=='CANCELLED'&&(o.status||'').toUpperCase()!=='REFUNDED'){
+    if(!o.__member&&(o.status||'').toUpperCase()!=='CANCELLED'&&(o.status||'').toUpperCase()!=='REFUNDED'){
       var isSelf=o.fulfillmentType==='self_pickup';
       var steps=[{n:'待付款',c:'#f59e0b'},{n:'待加工',c:'#3b82f6'},{n:'加工中',c:'#8b5cf6'},{n:'质检',c:'#06b6d4'}];
       if(isSelf){steps.push({n:'待自提',c:'#22c55e'},{n:'已自提',c:'#16a34a'});}else{steps.push({n:'已发货',c:'#22c55e'},{n:'已完成',c:'#16a34a'});}
