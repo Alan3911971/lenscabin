@@ -194,8 +194,21 @@ public class TryonCandidateLadder {
         return "";
     }
 
-    /** 后台供应商配置里登记且带 key 的模型编码集合（诊断用，不参与放行判定）。 */
-    public List<String> configuredCodes(String providerKey) {
+    /**
+     * 当前默认供应商（{@code geo.provider.active}）：{@code model_seller}=智云，其余=火山；未配置返回空串。
+     * <p>这是「默认智云 / 默认火山」的唯一配置真源，业务侧不得自行猜。</p>
+     */
+    public String activeProvider() {
+        try {
+            String v = config.get("geo.provider.active", "");
+            return v == null ? "" : v.trim();
+        } catch (Exception e) {
+            log.warn("[AI试戴梯队] 读取 geo.provider.active 失败: {}", e.getMessage());
+            return "";
+        }
+    }
+
+    /** 后台供应商配置里登记且带 key 的模型编码集合（诊断用，不参与放行判定）。 */    public List<String> configuredCodes(String providerKey) {
         List<String> out = new ArrayList<>();
         try {
             String raw = config.get(K_PROVIDER_LIST, "");

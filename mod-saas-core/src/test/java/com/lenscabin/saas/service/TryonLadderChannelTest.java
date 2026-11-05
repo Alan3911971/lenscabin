@@ -143,4 +143,13 @@ class TryonLadderChannelTest {
         var out = TryonCandidateLadder.parse(raw, keyRef -> null);
         assertTrue(out.isEmpty(), "显式写了 keyRef 却取不到 key → 配置错，排除该候选");
     }
+
+    @Test
+    void isVolcDefault_shouldTrustActiveProviderOverKeyPresence() {
+        assertFalse(HuoshanTryonService.isVolcDefault("model_seller", "zy-key"), "active=model_seller 即智云");
+        assertFalse(HuoshanTryonService.isVolcDefault(" Model_Seller ", null), "大小写/空格不敏感，且优先于 key 是否存在");
+        assertTrue(HuoshanTryonService.isVolcDefault("volc", "zy-key"), "active=volc 即火山，哪怕智云 key 还在");
+        assertFalse(HuoshanTryonService.isVolcDefault("", "zy-key"), "active 未配置时按 zyApiKey 是否注入兜底");
+        assertTrue(HuoshanTryonService.isVolcDefault(null, ""), "都空 → 火山");
+    }
 }

@@ -662,9 +662,22 @@ public class HuoshanTryonService {
         return last;
     }
 
-    /** 当前默认供应商是否为火山（智云 key 未注入 = 火山默认）。 */
+    /** 当前默认供应商是否为火山（以 {@code geo.provider.active} 为准；未配置时按智云 key 是否注入兜底）。 */
     boolean isVolcDefault() {
-        return zyApiKey == null || zyApiKey.isBlank();
+        String active = tryonCandidateLadder != null ? tryonCandidateLadder.activeProvider() : "";
+        return isVolcDefault(active, zyApiKey);
+    }
+
+    /**
+     * 纯函数（供单测）：默认供应商是否火山。
+     * <p>配置了 {@code geo.provider.active} 就只认它 —— 这样后台展示与运行期口径一致；
+     * 未配置（空）时才用「智云 key 是否注入」兜底，保持改造前的行为。</p>
+     */
+    static boolean isVolcDefault(String activeProvider, String zyKey) {
+        if (activeProvider != null && !activeProvider.isBlank()) {
+            return !TryonCandidateLadder.PK_ZY.equalsIgnoreCase(activeProvider.trim());
+        }
+        return zyKey == null || zyKey.isBlank();
     }
 
     /**
