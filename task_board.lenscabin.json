@@ -1,6 +1,6 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-11-05 22:00",
+ "updated_at": "2026-11-05 22:15",
  "hermes_wake": true,
  "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
  "tasks": [
@@ -2212,6 +2212,28 @@
    "summary": "用户报「购买会员是不要发货的」。lc_spectacle_order 里 order_type=MEMBER 的知遇会员订单支付后 status=PAID，C 端状态映射只认 status，PAID→待发货。会员权益即时到账（礼包走核销码），无物流环节。修复：member.html + orders.html 数组装载后归一化 MEMBER+paid/shipped → completed，tab/徽标/进度条全落已完成分支。生产接口实测返回 orderType 字段；node 语法校验通过。坑 #216。",
    "remaining": "与 login.html 一起待授权替换生产静态文件（/www/wwwroot/lenscabin.com/，3 个文件，先备份）。另：MB1792069826571（297 未支付会员重复单）要不要置 CANCELLED 待用户裁决。",
    "notes": "[22:00] 不动数据库、不动后端。已支付会员单（0.01）会员资格在 lc_fission_member 已 ACTIVE，只是显示问题。"
+  },
+  {
+   "id": "LC-SITE-TRYON-RECORDS-1105",
+   "title": "修「AI试戴记录」空白：登录态补 id + 试戴上报兜底（login/member/tryon 三页）",
+   "status": "blocked",
+   "priority": "P0",
+   "owner": "workbuddy-agent",
+   "updated": "2026-11-05 22:15",
+   "summary": "根因：login.html 只存 nickname/phone 没 id → member.html 不发请求直接显示暂无；tryon.html 直接 skip 不上报 → lc_tryon_record.customer_id 近 60 条为 NULL。修复：login 整份存 userInfo；member loadUser 始终 /auth/me 合并补 id；loadTryonRecords 拆 fetchTryon/renderTryon 并支持 id/memberId 双口径；tryon recordTryon 缺 id 先换 id 再上报。实测 records?customerId=32 total=19。",
+   "remaining": "待授权替换生产静态文件（login/member/tryon）。历史 60 条 NULL 记录无归属信息，无法回填。",
+   "notes": "[22:15] 坑 #217。后端零改动。"
+  },
+  {
+   "id": "LC-SITE-FISSION-PARITY-1105",
+   "title": "知遇会员网页端与小程序对齐：已入会直接进专区 + 专区指标口径统一（团队x/7、直推x/9、累计收益）+ 提现手续费 1.3%",
+   "status": "blocked",
+   "priority": "P1",
+   "owner": "workbuddy-agent",
+   "updated": "2026-11-05 22:15",
+   "summary": "用户：点知遇会员进去，功能和内容应该和小程序一样。现状：fission.html 是营销页，已入会还要再点一次「进入我的专区」；专区 4 卡是余额/直推/成团次数/分红状态，与小程序（余额/团队x7/直推x9/累计收益）不一致；提现文案写「无手续费」与后端 WITHDRAW_FEE_RATE=1.3% 矛盾。已改：fission.html 识别会员后 location.replace 到专区（?intro=1 例外）；专区统计卡改为小程序口径 + 分红状态/等级小标签；提现文案改 1.3%。",
+   "remaining": "待授权替换 fission.html + fission-member.html。未做项：提现记录的「确认收款」按钮（小程序走微信 JSAPI，H5 无法拉起）；团队成员显示昵称（/fission/teams 只回 memberIds，需后端补字段）。",
+   "notes": "[22:15] 接口与小程序同源：/fission/my|teams|rewards|withdraws|promo-qrcode。"
   }
  ]
 }

@@ -178,7 +178,11 @@ function handleLogin(){
     // 2026-10-21 G3：token 只认后端签发，禁止前端自拼假 token（规矩 108）
     if(!data.success||!data.token){document.getElementById('errorMsg').textContent=(data.error||'登录失败，请重试');document.getElementById('errorMsg').style.display='block';return}
     var token=data.token;
-    var user={nickname:data.username||mobile.slice(0,3)+'***'+mobile.slice(-4),phone:mobile};
+    // 2026-11-05：登录态必须落 id（试戴记录/订单查询都靠它）。后端给了 userInfo 就整份存，不再自造两个字段
+    var ui=data.userInfo||{};
+    var user={id:ui.id||data.userId||null,memberId:ui.memberId||null,
+              nickname:ui.nickname||data.username||mobile.slice(0,3)+'***'+mobile.slice(-4),
+              phone:ui.phone||mobile,avatar:ui.avatar||''};
     localStorage.setItem('lenscabin_token',token);
     localStorage.setItem('lenscabin_user',JSON.stringify(user));
     var redirect=new URLSearchParams(window.location.search).get('redirect');if(redirect&&!redirect.startsWith('/'))redirect='/'+redirect;var target=redirect?redirect:'/member.html';target += (target.indexOf('?')>=0?'&':'?') + 'v=' + Date.now();window.location.href=target;
@@ -230,7 +234,10 @@ function handleCodeLogin(){
   .then(function(r){return r.json()})
   .then(function(data){
     if(!data.success||!data.token){errEl.textContent=(data.message||data.error||'登录失败，请重试');errEl.style.display='block';return}
-    var user={nickname:mobile.slice(0,3)+'***'+mobile.slice(-4),phone:mobile};
+    // 2026-11-05：整份 userInfo 落库（含 id/memberId），自造对象会导致试戴记录上报 skip=no-customer
+    var user=data.userInfo||{};
+    user.phone=user.phone||mobile;
+    if(!user.nickname)user.nickname=mobile.slice(0,3)+'***'+mobile.slice(-4);
     localStorage.setItem('lenscabin_token',data.token);
     localStorage.setItem('lenscabin_user',JSON.stringify(user));
     var redirect=new URLSearchParams(window.location.search).get('redirect');if(redirect&&!redirect.startsWith('/'))redirect='/'+redirect;var target=redirect?redirect:'/member.html';target += (target.indexOf('?')>=0?'&':'?') + 'v=' + Date.now();window.location.href=target;

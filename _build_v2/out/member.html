@@ -156,17 +156,21 @@ function loadUser(){
   var userStr=localStorage.getItem('lenscabin_user');
   var user=null;
   try{user=JSON.parse(userStr)}catch(e){}
-  if(!user){
-    // Try to fetch from API
-    fetch('/api/v1/auth/me',{headers:{'Authorization':'Bearer '+token}})
-    .then(function(r){return r.json()})
-    .then(function(d){var u=d.data||d;localStorage.setItem('lenscabin_user',JSON.stringify(u));renderUser(u)})
-    .catch(function(){window.location.href='/login.html'});
-    return;
-  }
-  renderUser(user);
-  loadOrders(token);
-  loadTryonRecords();
+  if(user){renderUser(user);loadOrders(token);loadTryonRecords();}
+  // 2026-11-05：始终用 /auth/me 校正一次——老登录态里只有 nickname/phone 没有 id，
+  // 不补 id 会导致「AI试戴记录」直接判定无 customerId 而显示暂无记录。
+  fetch('/api/v1/auth/me',{headers:{'Authorization':'Bearer '+token}})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    var u=d.data||d;
+    if(!u||!u.id){if(!user)window.location.href='/login.html';return}
+    var merged={};
+    if(user)for(var k in user)merged[k]=user[k];
+    for(var k2 in u)if(u[k2]!==undefined&&u[k2]!==null)merged[k2]=u[k2];
+    localStorage.setItem('lenscabin_user',JSON.stringify(merged));
+    renderUser(merged);loadOrders(token);loadTryonRecords();
+  })
+  .catch(function(){if(!user)window.location.href='/login.html'});
 }
 
 // 昵称三级优先（与小程序 pages/user/user.js resolveDisplayName 完全一致）：
@@ -257,15 +261,36 @@ function goOrderDetail(orderNo){
 function fmtTryonTime(s){if(!s)return '';var d=new Date(s);if(isNaN(d.getTime()))return s;function p(n){return n<10?'0'+n:''+n}return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())}
 function loadTryonRecords(){
   var user=JSON.parse(localStorage.getItem('lenscabin_user')||'{}');
-  var customerId=user.id||user.memberId||null;
+  var idA=user.id||null;          // lc_user.id（试戴记录 customer_id 的主口径）
+  var idB=user.memberId||null;    // lc_store_member.id（部分历史记录落的是这个）
+  var customerId=idA||idB;
   if(!customerId){
-    document.getElementById('tryonRecords').innerHTML='<div style="text-align:center;padding:16px;color:var(--text-secondary);font-size:13px">暂无试戴记录</div>';
+    document.getElementById('tryonRecords').innerHTML='<div style="text-align:center;padding:16px;color:var(--text-secondary);font-size:13px">暂无试戴记录，<a href="/tryon.html?v=20260907" style="color:var(--text);text-decoration:underline">去试戴</a></div>';
     return;
   }
+  fetchTryon(customerId,function(records){
+    // 2026-11-05：两套 id 口径都试一次，避免历史记录落到 memberId 上时查不到
+    if((!records||!records.length)&&idA&&idB&&idA!==idB){
+      fetchTryon(idB,renderTryon);
+    }else{
+      renderTryon(records);
+    }
+  });
+}
+
+function fetchTryon(customerId,cb){
   fetch('/api/v1/tryon/studio/records?customerId='+customerId+'&page=0&size=5')
   .then(function(r){return r.json()})
-  .then(function(d){
-    var records=d.data||[];
+  .then(function(d){cb((d&&(d.data||d.records))||[])})
+  .catch(function(){cb(null)});
+}
+
+function renderTryon(records){
+  try{
+    if(records===null){
+      document.getElementById('tryonRecords').innerHTML='<div style="text-align:center;padding:16px;color:var(--text-secondary);font-size:13px">加载失败</div>';
+      return;
+    }
     if(!records.length){
       document.getElementById('tryonRecords').innerHTML='<div style="text-align:center;padding:16px;color:var(--text-secondary);font-size:13px">暂无试戴记录，<a href="/tryon.html?v=20260907" style="color:var(--text);text-decoration:underline">去试戴</a></div>';
       return;
@@ -287,10 +312,9 @@ function loadTryonRecords(){
       html+='</div></div></div>';
     });
     document.getElementById('tryonRecords').innerHTML=html;
-  })
-  .catch(function(){
+  }catch(e){
     document.getElementById('tryonRecords').innerHTML='<div style="text-align:center;padding:16px;color:var(--text-secondary);font-size:13px">加载失败</div>';
-  });
+  }
 }
 function openCustomerService(){
   if(window.CustomerService&&window.CustomerService.open){

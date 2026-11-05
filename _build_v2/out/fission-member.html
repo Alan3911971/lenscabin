@@ -105,14 +105,18 @@ input,select{font-family:inherit}
       <div class="t">知遇会员专区<span class="tag">知遇会员</span></div>
       <div class="m" id="memberMeta">加载中...</div>
     </div>
-    <a href="/fission.html" style="font-size:13px;color:#c8a95a;flex-shrink:0">活动介绍 →</a>
+    <a href="/fission.html?intro=1" style="font-size:13px;color:#c8a95a;flex-shrink:0">活动介绍 →</a>
   </div>
 
   <div class="zone-stats">
     <div class="zs-card"><div class="num gold" id="statBalance">0.00</div><div class="label">可提现余额（元）</div></div>
-    <div class="zs-card"><div class="num" id="statDirects">0</div><div class="label">直推人数</div></div>
-    <div class="zs-card"><div class="num" id="statTeams">0</div><div class="label">成团次数</div></div>
-    <div class="zs-card"><div class="num" id="statDividend">未解锁</div><div class="label">分红状态</div></div>
+    <div class="zs-card"><div class="num" id="statTeams">0<small style="font-size:14px;color:var(--text-secondary)">/7</small></div><div class="label">团队人数 · 7人成团</div></div>
+    <div class="zs-card"><div class="num" id="statDirects">0<small style="font-size:14px;color:var(--text-secondary)">/9</small></div><div class="label">直推人数 · 9人分红</div></div>
+    <div class="zs-card"><div class="num" id="statEarned">0.00</div><div class="label">累计收益（元）</div></div>
+  </div>
+  <div style="margin:-12px 0 22px;display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--text-secondary)">
+    <span id="statDividend" style="border:1px solid var(--border);border-radius:99px;padding:4px 10px">分红未解锁</span>
+    <span id="statLevel" style="border:1px solid var(--border);border-radius:99px;padding:4px 10px">分红等级 1</span>
   </div>
 
   <div class="tabs">
@@ -139,7 +143,7 @@ input,select{font-family:inherit}
 
   <div class="panel" id="panel-withdraw">
     <div class="card">
-      <div class="card-title">申请提现 <span style="font-size:12px;color:var(--text-tertiary)">最低100元 · T+1到账 · 无手续费</span></div>
+      <div class="card-title">申请提现 <span style="font-size:12px;color:var(--text-tertiary)">最低100元 · 手续费1.3% · 实际到账=申请额×98.7%</span></div>
       <div class="form-row">
         <input type="number" id="wdAmount" placeholder="提现金额（元）" min="100" step="0.01">
         <select id="wdMethod">
@@ -225,14 +229,17 @@ function checkLogin(){
 function loadMember(){
   if(!checkLogin())return;
   api('/fission/my?planId='+planId).then(function(d){
-    if(!d.success){document.getElementById('memberMeta').textContent='您还不是知遇会员';document.getElementById('joinLink').style.display='inline';return}
+    if(!d.success){document.getElementById('memberMeta').textContent='您还不是知遇会员，先入会再进入专区';var jl=document.getElementById('joinLink');if(jl)jl.style.display='inline';return}
     member=d.member;
-    document.getElementById('memberMeta').textContent='加入时间：'+(member.joinedAt||'').substring(0,10)+' · 累计收益 ¥'+(member.totalEarned||0);
+    document.getElementById('memberMeta').textContent='加入时间：'+(member.joinedAt||'').substring(0,10)+' · 状态：'+(member.status||'ACTIVE');
     document.getElementById('statBalance').textContent=member.balance||'0.00';
-    document.getElementById('statDirects').textContent=member.directCount||0;
-    document.getElementById('statTeams').textContent=member.teamCount||0;
-    document.getElementById('statDividend').textContent=member.dividendUnlocked?'已解锁':'未解锁';
-    if(member.dividendUnlocked)document.getElementById('statDividend').style.color='#8a7540';
+    document.getElementById('statEarned').textContent=member.totalEarned||'0.00';
+    document.getElementById('statTeams').innerHTML=(member.teamCount||0)+'<small style="font-size:14px;color:var(--text-secondary)">/7</small>';
+    document.getElementById('statDirects').innerHTML=(member.directCount||0)+'<small style="font-size:14px;color:var(--text-secondary)">/9</small>';
+    var dv=document.getElementById('statDividend');
+    dv.textContent=member.dividendUnlocked?'分红已解锁':'分红未解锁';
+    if(member.dividendUnlocked){dv.style.color='#8a7540';dv.style.borderColor='#c8a95a'}
+    document.getElementById('statLevel').textContent='分红等级 '+(member.dividendLevel||1);
     loadTeams();loadRewards();loadWithdraws();loadCodes();
   }).catch(function(){});
 }
