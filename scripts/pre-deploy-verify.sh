@@ -184,12 +184,14 @@ fi
 if [ "$SKIP_REMOTE" = 1 ]; then
   BK=""
 else
-  BK=$(rsh "ls -1t /opt/lenscabin/backup/mod-merchant.jar.* 2>/dev/null | head -1" 2>/dev/null | tr -d '\r')
+  # 回滚点必须按实际发布的 jar 推导（坑 #211：曾硬编码 mod-merchant，发 admin 时显示错备份）
+  JAR_BASE=$(basename "$JAR_REMOTE")
+  BK=$(rsh "ls -1t /opt/lenscabin/backup/${JAR_BASE}.* 2>/dev/null | head -1" 2>/dev/null | tr -d '\r')
 fi
 if [ -n "${BK:-}" ]; then
   ok "可用的 jar 回滚点：$BK"
 elif [ "$SKIP_REMOTE" = 0 ]; then
-  ng "找不到任何 jar 备份（/opt/lenscabin/backup/mod-merchant.jar.*），回滚无路"
+  ng "找不到任何 jar 备份（/opt/lenscabin/backup/$(basename "$JAR_REMOTE").*），回滚无路"
 fi
 
 # ── 5. 数据库强制备份（§6.2 步骤 1）────────────────────────────────────────
