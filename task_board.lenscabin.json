@@ -1,9 +1,20 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-11-09 01:10",
+ "updated_at": "2026-11-09 01:20",
  "hermes_wake": true,
  "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
  "tasks": [
+  {
+   "id": "LC-PAGE-DEBT-1109",
+   "title": "后台假分页技术债：审计定性完成（12 处→8 处真问题），裂变订单已改真分页，剩 7 处待逐处改",
+   "status": "in_progress",
+   "priority": "P2",
+   "owner": "workbuddy-agent",
+   "updated": "2026-11-09 01:20",
+   "summary": "用 _tools/audit_pagination.py 把 mod-merchant 全部 subList 定性（判据：handler 有无 page/size 参数，int 与 Integer 都算；签名跨多行要先拼到 { 为止）。结论：12 处 subList = 3 处死代码（@GetMapping 已注释：闪购/拼团已并进统一订单页、评论与 MerchantCommentController 冲突）+ 1 处不是分页（Geo diagnose 用 subList 拼文案）+ 8 处真假分页。8 处中 5 处在同一批 list 上算金额/计数统计（订单 6 项、商品 5 项、退款 5 项、加工 4 项、会员 1 项），改真分页必须同时把聚合改成 SQL，否则统计只在当前页上算、静默算错。已改：MerchantFissionOrderController（原来 orderRepo.findAll() 读全表订单再 filter FISSION，最严重的一处），全条件下推 Specification + PageRequest，排序固定 createdAt desc,id desc（原 findAll 无排序）。编译通过。",
+   "remaining": "剩 7 个 handler，建议顺序（先无统计耦合、后有聚合）：① MerchantTryonSessionController.list（6 项统计：total/today/week/month/withMember/device）；② MerchantStoreController.stores 消费流水（size 固定 10、有越界回落逻辑，改 Page 后要保留回落）；③ MerchantMemberController.storeCustomers（1 项 totalTryonCount）；④ MerchantProcessingController.processing（PENDING/PROCESSING/QC/READY 四项分状态计数）；⑤ MerchantProductController.products（在售/下架/总库存/低库存/分类数 五项）；⑥ MerchantRefundController.refunds（五状态计数 + 退款金额 sum）；⑦ MerchantOrderController.orders（今日/本周/本月 单量与金额 六项，最复杂，且 filterOrders 被多处复用，改它前先查调用点）。3 处死代码可择机删除（flash-sale-orders / group-buy-orders / comments 三个 handler 及其模板）。每处改完都要能在后台页面实测：筛选、翻页、统计数字与改前一致。",
+   "notes": "[2026-11-09 01:20] 提交 de05417e。工具与判据写进 _tools/audit_pagination.py，重跑即可复现分类。为什么不一锅端：后台页面是生产核心且我无法本机验证（无后台登录态/数据），且 5 处带内存统计的改动必须重写聚合，一次只改一类、逐处回归才符合规矩 248。"
+  },
   {
    "id": "LC-APP-P13-1109",
    "title": "店员端 App P1-3 假分页改真分页——三处 subList 下推 SQL，顺带修试戴统计口径；代码已提交，随 P0 批次一起发版",
@@ -28,14 +39,14 @@
   },
   {
    "id": "LC-APP-P0SEC-1109",
-   "title": "店员端 App 首批工单：2 个 P0 安全缺陷 + 2 个 P1 已改完代码，待用户正式通知发版",
+   "title": "店员端 App 首批工单：2 个 P0 安全缺陷 + 2 个 P1 + quick-create 权限补项，代码全部完成，待用户正式通知发版",
    "status": "blocked",
    "priority": "P0",
    "owner": "workbuddy-agent",
-   "updated": "2026-11-09 01:05",
-   "summary": "四条全部落地（未编译未部署）：① MerchantAppTokenService 删除固定兜底密钥，改 @PostConstruct 校验，prod profile 缺/短/仍用历史兜底串即启动失败，非 prod 用进程内随机密钥；② 新增 @RequireAppRole 注解 + AppRoleGuard，在 MerchantAppAuthInterceptor 统一 403，refund/audit、outsource、processing/params、fission withdraws pay/reject 仅 MANAGER，ship、processing/assign 为 OPERATOR（含 STAFF、不含 GUIDE）；③ MainActivity.setWebContentsDebuggingEnabled 加 BuildConfig.DEBUG；④ app.js 补 AppAuth.onUnauthorized（401 清 token 跳 login.html?ret=，并发去重、登录页自保护），login.html 支持回跳且只接受同目录 .html 防开放重定向。",
-   "remaining": "发版三步：① 先在 /opt/lenscabin/config/application-factory-prod.yml 加 lenscabin.app.token-secret（openssl rand -base64 32），再放 jar，顺序反了服务起不来；② 换密钥会让所有已登录店员掉线，选闭店后做并提前通知；③ 静态文件 app.js/login.html 单独发，改了 APK 要重打包。未纳本轮：/products/quick-create 仍对全体开放（业务口径待定）；P1-3 分页仍为 subList 全量拉取。",
-   "notes": "[2026-11-09 01:05] 代码完成，js 已 node --check 通过；Java 未编译未部署（按规矩不自行编译部署）。验证待发版后做：伪造 token（用旧兜底串签）应得 401；普通店员调 refund/audit 应得 403；token 失效时 App 应跳登录页并能回到原页。"
+   "updated": "2026-11-09 01:20",
+   "summary": "四条全部落地（未编译未部署）：① MerchantAppTokenService 删除固定兜底密钥，改 @PostConstruct 校验，prod profile 缺/短/仍用历史兜底串即启动失败，非 prod 用进程内随机密钥；② 新增 @RequireAppRole 注解 + AppRoleGuard，在 MerchantAppAuthInterceptor 统一 403，refund/audit、outsource、processing/params、fission withdraws pay/reject 仅 MANAGER，ship、processing/assign 为 OPERATOR（含 STAFF、不含 GUIDE）；③ MainActivity.setWebContentsDebuggingEnabled 加 BuildConfig.DEBUG；④ /products/quick-create 补 @RequireAppRole(OPERATOR，不含 GUIDE)（2026-11-09 补，321bdfb6）；⑤ app.js 补 AppAuth.onUnauthorized（401 清 token 跳 login.html?ret=，并发去重、登录页自保护），login.html 支持回跳且只接受同目录 .html 防开放重定向。",
+   "remaining": "发版三步不变：① 先在 /opt/lenscabin/config/application-factory-prod.yml 加 lenscabin.app.token-secret（openssl rand -base64 32），再放 jar，顺序反了服务起不来；② 换密钥会让所有已登录店员掉线，选闭店后做并提前通知；③ 静态文件 app.js/login.html 单独发，MainActivity 改动须重打 APK。两个挂起项已闭环：quick-create 已定档 OPERATOR（321bdfb6）、P1-3 假分页已改真分页（873ad1be）。发版后回归清单见 LC-APP-P13-1109。",
+   "notes": "[2026-11-09 01:20] 两个原本「悬而未决」的项已闭环：① /products/quick-create 加 @RequireAppRole(RequireAppRole.Level.OPERATOR)——建档是新增可售 SKU、影响开单结算价，导购建框走既有商品搜索，故不含 GUIDE；与门店流程冲突时改 Level.ANY 一行即可回退（编译通过）。② P1-3 三处假分页改真分页（873ad1be）。本任务现在只剩「等用户正式通知发版」这一个外部条件。[2026-11-09 01:05] 代码完成，js 已 node --check 通过；Java 未编译未部署（按规矩不自行编译部署）。验证待发版后做：伪造 token（用旧兜底串签）应得 401；普通店员调 refund/audit 应得 403；token 失效时 App 应跳登录页并能回到原页。"
   },
   {
    "id": "LC-APP-HANDOVER-1109",
