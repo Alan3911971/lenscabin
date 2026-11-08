@@ -3,6 +3,11 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -33,40 +38,56 @@ public class MerchantFissionOrderController {
                        @RequestParam(defaultValue = "10") int size,
                        Model model) {
         Long siteId = MerchantSessionUtils.currentSiteId();
-        List<SpectacleOrder> list = orderRepo.findAll().stream()
-                .filter(o -> "FISSION".equals(o.getMarketingType()))
-                .filter(o -> siteId == null || Objects.equals(siteId, o.getStoreId()))
-                .collect(Collectors.toList());
 
-        if (status != null && !status.isEmpty()) list = list.stream().filter(o -> status.equals(o.getStatus())).collect(Collectors.toList());
-        if (fissionLevel != null && !fissionLevel.isEmpty()) list = list.stream().filter(o -> fissionLevel.equals(o.getFissionLevel())).collect(Collectors.toList());
-        if (channelType != null && !channelType.isEmpty()) list = list.stream().filter(o -> channelType.equals(o.getChannelType())).collect(Collectors.toList());
-        if (keyword != null && !keyword.isEmpty()) {
-            String kw = keyword.trim().toLowerCase();
-            list = list.stream().filter(o ->
-                    (o.getOrderNo() != null && o.getOrderNo().toLowerCase().contains(kw)) ||
-                            (o.getConsumerName() != null && o.getConsumerName().toLowerCase().contains(kw)) ||
-                            (o.getMarketingName() != null && o.getMarketingName().toLowerCase().contains(kw))
-            ).collect(Collectors.toList());
-        }
-        if (startDate != null && !startDate.isEmpty()) {
-            LocalDateTime s = LocalDateTime.parse(startDate + "T00:00:00");
-            list = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(s)).collect(Collectors.toList());
-        }
-        if (endDate != null && !endDate.isEmpty()) {
-            LocalDateTime e = LocalDateTime.parse(endDate + "T23:59:59");
-            list = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isAfter(e)).collect(Collectors.toList());
-        }
+        // ---- 2026-11-09 改真分页 ----
+        // 原来第一行是 orderRepo.findAll() —— 把**全表订单**（不分门店、不分营销类型）
+        // 拉进内存再 filter 出 FISSION 单，最后 subList 切片。订单表是全库最大的一张表，
+        // 这等于每次打开裂变订单页都要把整张表读一遍（还是实体级加载）。
+        // 现在 marketingType=FISSION / 门店 / 各筛选全部下推 SQL，只取当前页。
+        final String fStatus = (status != null && !status.isEmpty()) ? status : null;
+        final String fLevel = (fissionLevel != null && !fissionLevel.isEmpty()) ? fissionLevel : null;
+        final String fChannel = (channelType != null && !channelType.isEmpty()) ? channelType : null;
+        final String fKw = (keyword != null && !keyword.isEmpty()) ? keyword.trim().toLowerCase() : null;
+        final LocalDateTime fStart = (startDate != null && !startDate.isEmpty())
+                ? LocalDateTime.parse(startDate + "T00:00:00") : null;
+        final LocalDateTime fEnd = (endDate != null && !endDate.isEmpty())
+                ? LocalDateTime.parse(endDate + "T23:59:59") : null;
 
-        int total = list.size();
-        int startIdx = (page - 1) * size;
-        List<SpectacleOrder> pageList = startIdx >= total ? Collections.emptyList() : list.subList(startIdx, Math.min(startIdx + size, total));
+        Specification<SpectacleOrder> spec = (root, q, cb) -> {
+            List<Predicate> conds = new ArrayList<>();
+            conds.add(cb.equal(root.get("marketingType"), "FISSION"));
+            if (siteId != null) conds.add(cb.equal(root.get("storeId"), siteId));
+            if (fStatus != null) conds.add(cb.equal(root.get("status"), fStatus));
+            if (fLevel != null) conds.add(cb.equal(root.get("fissionLevel"), fLevel));
+            if (fChannel != null) conds.add(cb.equal(root.get("channelType"), fChannel));
+            if (fStart != null) conds.add(cb.greaterThanOrEqualTo(root.get("createdAt"), fStart));
+            if (fEnd != null) conds.add(cb.lessThanOrEqualTo(root.get("createdAt"), fEnd));
+            if (fKw != null) {
+                // 原实现是 toLowerCase().contains()，用 LOWER(col) LIKE 显式复刻（不依赖表 collation）；
+                // % _ 必须转义，否则搜「_」会变成通配符。
+                String like = "%" + fKw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+                conds.add(cb.or(
+                        cb.like(cb.lower(root.get("orderNo").as(String.class)), like, '\\'),
+                        cb.like(cb.lower(root.get("consumerName").as(String.class)), like, '\\'),
+                        cb.like(cb.lower(root.get("marketingName").as(String.class)), like, '\\')));
+            }
+            return cb.and(conds.toArray(new Predicate[0]));
+        };
+
+        int sz = size <= 0 ? 10 : Math.min(size, 200);
+        int pg = Math.max(1, page);
+        // 原 findAll() 根本没有排序，翻页顺序本来就不稳定；这里固定 createdAt desc, id desc
+        Page<SpectacleOrder> result = orderRepo.findAll(spec, PageRequest.of(pg - 1, sz,
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))));
+
+        long total = result.getTotalElements();
+        List<SpectacleOrder> pageList = result.getContent();
 
         model.addAttribute("orders", pageList);
         model.addAttribute("total", total);
-        model.addAttribute("page", page);
-        model.addAttribute("size", size);
-        model.addAttribute("pages", (int) Math.ceil((double) total / size));
+        model.addAttribute("page", pg);
+        model.addAttribute("size", sz);
+        model.addAttribute("pages", result.getTotalPages());
         model.addAttribute("status", status);
         model.addAttribute("fissionLevel", fissionLevel);
         model.addAttribute("channelType", channelType);

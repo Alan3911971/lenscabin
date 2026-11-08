@@ -196,12 +196,18 @@ md5sum _app_v2/chat.html _app_v2/app.js /tmp/p_chat.html /tmp/p_app.js
 | `goods.html` | `goods` / `scan` / `erp` / `aierp` / `erpnew` | 商品与进销存 |
 | `ai.html` | `aipick` / `chat` / `airoster` / `aiconf` / `agenttask` / `monitor` / `aimember` / `wxagent` / `wxwork` / `ai`(GEO) / `techop` | AI 入口 + 数字员工管理 |
 | `orders.html` | `orders` / `detail` / `pipe` / `pipenew` / `pipeone` / `gate` | 单据 + 内容流水线 |
-| `biz.html` | `biz` / `bizana` / `mkt` / `coupon` / `seckill` / `groupbuy` / `discount` / `pricezone` / `mktc` / `mktnew` / `mktaudit` / `mktpub` / `mktbuy` / `mktgap` / `box` / `boxdraw` / `fin` / `rec` / `paylist` / `bills` / `cash` / `revdetail` / `revcust` / `recdetail` / `deco` / `all` / `charge` | 经营，最大的一页，可再拆 `biz-mkt.html` / `biz-fin.html` |
+| `biz.html` | `biz` / `bizana` / `mkt` / `mktflow` / `coupon` / `seckill` / `groupbuy` / `discount` / `pricezone` / `mktc` / `mktnew` / `mktaudit` / `mktpub` / `mktbuy` / `mktgap` / `box` / `boxdraw` / `fin` / `rec` / `paylist` / `bills` / `cash` / `revdetail` / `revcust` / `recdetail` / `deco` / `all` / `charge` | 经营，最大的一页（28 屏），可再拆 `biz-mkt.html` / `biz-fin.html` |
 | `c-*.html` | `cact` / `cgroup` / `corder` / `cpaid` | C 端承接页，是「另一套产品」，独立目录，不走 App 鉴权 |
 
 **共享资源**：`app.css`（组件）+ `native.css`（骨架）+ `app.js`（Token/请求/接口表）+ 新增 `screens.js`（屏切换与路由）。**每页只引自己需要的渲染函数**，不要把所有渲染逻辑塞进一个大 js。
 
 **路由**：URL 加 `#s-xxx` 支持页内深链与刷新还原；跨页跳转用 `AppGo('goods.html#s-scan')`。
+
+**屏归属的唯一真源**：`_app_v2/_nav_map.json`（由 `_tools/gen_nav_map.py` 生成）。
+该脚本会读 `_app_full_preview.html` 里全部 `id="s-*"` 与映射的 64 条逐一对账，输出
+「重复归属 / 原型有但未归属 / 映射有但原型没有 / 覆盖率」，有差异直接退出码 1。
+**改归属只改脚本里的 `TABS` 再重跑，不要手改 JSON。**
+（对账首跑就抓到一个真漏项：`s-mktflow` 原先没被归入任何一页，64 屏只覆盖了 63 屏，上表已补。）
 
 ---
 
