@@ -77,15 +77,25 @@ public class MerchantMemberController {
         Map<Long, LocalDateTime> lastTryonMap = new HashMap<>();
         Map<Long, String> tryonSourceMap = new HashMap<>();
         Map<Long, String> deviceSnMap = new HashMap<>();
-        List<Long> userIds = members.stream().map(StoreMember::getUserId).filter(Objects::nonNull).toList();
+        List<Long> userIds = members.stream().map(StoreMember::getUserId).filter(Objects::nonNull).distinct().toList();
         if (!userIds.isEmpty()) {
-            for (TryonRecord tr : tryonRepo.findByCustomerIdInOrderByCreatedAtDesc(userIds)) {
-                tryonCountMap.merge(tr.getCustomerId(), 1L, Long::sum);
-                lastTryonMap.putIfAbsent(tr.getCustomerId(), tr.getCreatedAt());
-                if (!tryonSourceMap.containsKey(tr.getCustomerId())) {
-                    tryonSourceMap.put(tr.getCustomerId(), tr.getSource());
-                    if (tr.getDeviceSn() != null) deviceSnMap.put(tr.getCustomerId(), tr.getDeviceSn());
+            // 库内聚合（2026-11-09）：原来把 membership 对应的试戴记录整实体拉回内存累加。
+            // 计数一条 SQL；「最近一次来源/设备」另一条 SQL，同秒按 id 倒序取最新，结果稳定。
+            for (Object[] row : tryonRepo.countGroupByCustomerIds(userIds)) {
+                Long cid = ((Number) row[0]).longValue();
+                tryonCountMap.put(cid, ((Number) row[1]).longValue());
+                Object last = row[2];
+                if (last instanceof java.time.LocalDateTime ldt) {
+                    lastTryonMap.put(cid, ldt);
+                } else if (last instanceof java.sql.Timestamp ts) {
+                    lastTryonMap.put(cid, ts.toLocalDateTime());
                 }
+            }
+            for (Object[] row : tryonRepo.latestSourceGroupByCustomerIds(userIds)) {
+                Long cid = ((Number) row[0]).longValue();
+                if (tryonSourceMap.containsKey(cid)) continue;   // 同秒多条时只认 id 最大的那条
+                tryonSourceMap.put(cid, (String) row[1]);
+                if (row[2] != null) deviceSnMap.put(cid, (String) row[2]);
             }
         }
         List<Map<String, Object>> rows = new ArrayList<>();

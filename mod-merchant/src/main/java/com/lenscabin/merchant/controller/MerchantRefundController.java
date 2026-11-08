@@ -65,6 +65,39 @@ public class MerchantRefundController {
                 .flatMap(o -> spectacleOrderRepo.findByOrderNo(o.getOrderNo()));
     }
 
+    /**
+     * 批量回填退款单的关联订单号（P0-3：优先 lc_spectacle_order）。
+     *
+     * <p>2026-11-09：原来是「每张退款单查一次」，列表页还在筛选之前把全店退款单跑了一遍；
+     * 现在按 ID 一次 IN 查回，列表页只对本页回填。兼容路径（lc_order.id → orderNo → spectacle）
+     * 只对没命中的少量 ID 生效，正常数据下一次查询就够。
+     */
+    private void fillOrderNos(List<StoreRefund> rows) {
+        List<Long> ids = rows.stream()
+                .map(StoreRefund::getOrderId)
+                .filter(java.util.Objects::nonNull)
+                .distinct().toList();
+        if (ids.isEmpty()) return;
+
+        Map<Long, String> noById = new java.util.HashMap<>();
+        spectacleOrderRepo.findAllById(ids).forEach(o -> noById.put(o.getId(), o.getOrderNo()));
+
+        List<Long> missing = ids.stream().filter(id -> !noById.containsKey(id)).toList();
+        if (!missing.isEmpty()) {
+            Map<Long, String> lcOrderNo = new java.util.HashMap<>();
+            orderRepo.findAllById(missing).forEach(o -> lcOrderNo.put(o.getId(), o.getOrderNo()));
+            for (Long id : missing) {
+                String no = lcOrderNo.get(id);
+                if (no == null) continue;
+                spectacleOrderRepo.findByOrderNo(no).ifPresent(o -> noById.put(id, o.getOrderNo()));
+            }
+        }
+        for (StoreRefund r : rows) {
+            String no = noById.get(r.getOrderId());
+            if (no != null) r.setOrderNo(no);
+        }
+    }
+
     @GetMapping({"", "/"})
     public String refunds(@RequestParam(required = false) String orderSource,
                           @RequestParam(required = false) String afterSaleType,
@@ -74,13 +107,6 @@ public class MerchantRefundController {
                           Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
         List<StoreRefund> list = storeId != null ? refundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
-
-        // 填充关联订单号（P0-3：优先 lc_spectacle_order）
-        for (StoreRefund r : list) {
-            if (r.getOrderId() != null) {
-                resolveSpectacleOrder(r.getOrderId()).ifPresent(o -> r.setOrderNo(o.getOrderNo()));
-            }
-        }
 
         if (orderSource != null && !orderSource.isEmpty()) {
             list = list.stream().filter(r -> orderSource.equals(r.getOrderSource())).collect(Collectors.toList());
@@ -112,6 +138,9 @@ public class MerchantRefundController {
         int fromIndex = (page - 1) * size;
         int toIndex = Math.min(fromIndex + size, total);
         List<StoreRefund> pageList = fromIndex >= total ? List.of() : list.subList(fromIndex, toIndex);
+
+        // 订单号只回填当前页（2026-11-09）：原来在筛选前对全店退款单逐条查库，翻一页等于几百次查询
+        fillOrderNos(pageList);
 
         model.addAttribute("refunds", pageList);
         model.addAttribute("total", total);
@@ -169,12 +198,8 @@ public class MerchantRefundController {
         Long storeId = MerchantSessionUtils.currentStoreId();
         List<StoreRefund> list = storeId != null ? refundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
 
-        // 填充关联订单号（P0-3：优先 lc_spectacle_order）
-        for (StoreRefund r : list) {
-            if (r.getOrderId() != null) {
-                resolveSpectacleOrder(r.getOrderId()).ifPresent(o -> r.setOrderNo(o.getOrderNo()));
-            }
-        }
+        // 填充关联订单号（P0-3：优先 lc_spectacle_order）—— 导出要全量，但同样走批量，不逐条查
+        fillOrderNos(list);
 
         if (orderSource != null && !orderSource.isEmpty()) {
             list = list.stream().filter(r -> orderSource.equals(r.getOrderSource())).collect(Collectors.toList());

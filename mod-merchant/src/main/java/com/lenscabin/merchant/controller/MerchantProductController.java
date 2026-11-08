@@ -114,23 +114,6 @@ public class MerchantProductController {
                 .collect(java.util.stream.Collectors.toList());
         }
 
-        // 补充门店二级库库存
-        if (storeId != null) {
-            for (MerchantProduct p : products) {
-                java.util.Optional<com.lenscabin.common.entity.StoreProduct> spOpt = storeProductRepo.findByStoreIdAndMerchantProductId(storeId, p.getId());
-                if (spOpt.isPresent()) {
-                    com.lenscabin.common.entity.StoreProduct sp = spOpt.get();
-                    p.setStoreTotalStock(sp.getTotalStock());
-                    p.setStoreAvailableStock(sp.getAvailableStock());
-                    p.setStoreLockedStock(sp.getLockedStock());
-                } else {
-                    p.setStoreTotalStock(0);
-                    p.setStoreAvailableStock(0);
-                    p.setStoreLockedStock(0);
-                }
-            }
-        }
-
         // pagination
         int total = products.size();
 
@@ -158,7 +141,36 @@ public class MerchantProductController {
         int fromIndex = (page - 1) * pageSize;
         int toIndex = Math.min(fromIndex + pageSize, total);
         if (fromIndex < total) {
-            products = products.subList(fromIndex, toIndex);
+            // 复制一份：subList 是视图，后面还要逐条 set 库存字段
+            products = new java.util.ArrayList<>(products.subList(fromIndex, toIndex));
+        } else {
+            products = new java.util.ArrayList<>();
+        }
+
+        // 补充门店二级库库存 —— 只补当前页
+        // 2026-11-09：原来在分页之前对「过滤后的全部商品」逐个查一次，工厂 300 个商品就是 300 次查询。
+        // 现在只对本页 ID 做一次 IN 查询，库存字段口径不变（无记录则三项清零）。
+        if (storeId != null) {
+            Map<Long, com.lenscabin.common.entity.StoreProduct> spMap = products.isEmpty()
+                    ? Map.of()
+                    : storeProductRepo.findByStoreIdAndMerchantProductIdIn(
+                            storeId, products.stream().map(MerchantProduct::getId).toList())
+                            .stream()
+                            .collect(java.util.stream.Collectors.toMap(
+                                    com.lenscabin.common.entity.StoreProduct::getMerchantProductId,
+                                    sp -> sp, (a, b) -> a));
+            for (MerchantProduct p : products) {
+                com.lenscabin.common.entity.StoreProduct sp = spMap.get(p.getId());
+                if (sp != null) {
+                    p.setStoreTotalStock(sp.getTotalStock());
+                    p.setStoreAvailableStock(sp.getAvailableStock());
+                    p.setStoreLockedStock(sp.getLockedStock());
+                } else {
+                    p.setStoreTotalStock(0);
+                    p.setStoreAvailableStock(0);
+                    p.setStoreLockedStock(0);
+                }
+            }
         }
 
         model.addAttribute("size", size);

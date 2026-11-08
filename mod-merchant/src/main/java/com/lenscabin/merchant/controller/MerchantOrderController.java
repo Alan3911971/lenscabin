@@ -16,6 +16,10 @@ import com.lenscabin.common.repository.FissionMemberRepository;
 import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.OrderService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -60,48 +64,142 @@ public class MerchantOrderController {
         this.userRepo = userRepo;
         this.orderService = orderService;
     }
+
+    /** 聚合统计用（订单页今日/本周/本月单量与成交额），只读查询，不参与实体写回 */
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
     /**
-     * Shared filter logic for order list (used by orders() and exportOrders())
+     * 当前后台账号可见的门店集合（工厂管理员看本厂全部门店）。
+     *
+     * <p>2026-11-09：原来这里配 {@code orderRepo.findAll()} 把整张订单表读进内存再按门店过滤，
+     * 是本后台最重的一处假分页——订单表只会越来越大，全表扫描迟早把页面拖死。
+     * 现在门店范围与其余筛选条件一起下推成 {@link Specification}，列表走数据库分页，
+     * 统计走同一份条件的聚合查询（口径与原来「在过滤结果上统计」完全一致）。
      */
-    private List<SpectacleOrder> filterOrders(String orderType, String orderSource, String status,
-            String channelType, String keyword, String startDate, String endDate) {
+    static Set<Long> visibleStoreIds(StoreRepository storeRepo) {
         Long factoryId = MerchantSessionUtils.currentFactoryId();
-        Set<Long> storeIds = factoryId != null
+        return factoryId != null
                 ? storeRepo.findByFactoryId(factoryId).stream().map(Store::getId).collect(Collectors.toSet())
                 : Collections.emptySet();
-        List<SpectacleOrder> list = orderRepo.findAll().stream()
-                .filter(o -> o.getStoreId() != null && storeIds.contains(o.getStoreId()))
-                .collect(Collectors.toList());
+    }
 
-        if (orderType != null && !orderType.isEmpty() && !"ALL".equals(orderType)) {
-            list = list.stream().filter(o -> orderType.equals(o.getMarketingType())).collect(Collectors.toList());
-        }
-        if (orderSource != null && !orderSource.isEmpty()) {
-            list = list.stream().filter(o -> orderSource.equals(o.getOrderSource())).collect(Collectors.toList());
-        }
-        if (status != null && !status.isEmpty()) {
-            list = list.stream().filter(o -> status.equals(o.getStatus())).collect(Collectors.toList());
-        }
-        if (channelType != null && !channelType.isEmpty()) {
-            list = list.stream().filter(o -> channelType.equals(o.getChannelType())).collect(Collectors.toList());
-        }
-        if (keyword != null && !keyword.isEmpty()) {
-            String kw = keyword.trim().toLowerCase();
-            list = list.stream().filter(o ->
-                    (o.getOrderNo() != null && o.getOrderNo().toLowerCase().contains(kw)) ||
-                    (o.getConsumerName() != null && o.getConsumerName().toLowerCase().contains(kw)) ||
-                    (o.getConsumerPhone() != null && o.getConsumerPhone().toLowerCase().contains(kw)))
-                    .collect(Collectors.toList());
-        }
-        if (startDate != null && !startDate.isEmpty()) {
-            java.time.LocalDateTime s = java.time.LocalDateTime.parse(startDate + "T00:00:00");
-            list = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(s)).collect(Collectors.toList());
-        }
-        if (endDate != null && !endDate.isEmpty()) {
-            java.time.LocalDateTime e = java.time.LocalDateTime.parse(endDate + "T23:59:59");
-            list = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isAfter(e)).collect(Collectors.toList());
-        }
-        return list;
+
+    /**
+     * 订单列表/导出/统计共用的筛选条件。
+     *
+     * <p>三个可变筛选项（subOrderType / processingStatus / hasPrescriptionService / groupStatus）
+     * 原来只作用于列表、不作用于导出，所以这里做成可选参数，导出侧传 null 即保持原行为。
+     */
+    static Specification<SpectacleOrder> orderSpec(Set<Long> storeIds,
+            String orderType, String orderSource, String status, String channelType,
+            String keyword, String startDate, String endDate,
+            String subOrderType, String processingStatus, String hasPrescriptionService, String groupStatus) {
+        return (root, q, cb) -> {
+            List<jakarta.persistence.criteria.Predicate> ps = new ArrayList<>();
+            // 无可见门店时必须是空集，不能省掉这个条件（省掉等于全表）
+            ps.add(storeIds.isEmpty() ? cb.disjunction() : root.get("storeId").in(storeIds));
+
+            if (orderType != null && !orderType.isEmpty() && !"ALL".equals(orderType)) {
+                ps.add(cb.equal(root.get("marketingType"), orderType));
+            }
+            if (orderSource != null && !orderSource.isEmpty()) {
+                ps.add(cb.equal(root.get("orderSource"), orderSource));
+            }
+            if (status != null && !status.isEmpty()) {
+                ps.add(cb.equal(root.get("status"), status));
+            }
+            if (channelType != null && !channelType.isEmpty()) {
+                ps.add(cb.equal(root.get("channelType"), channelType));
+            }
+            if (subOrderType != null && !subOrderType.isEmpty()) {
+                ps.add(cb.equal(root.get("subOrderType"), subOrderType));
+            }
+            if (processingStatus != null && !processingStatus.isEmpty()) {
+                ps.add(cb.equal(root.get("processingStatus"), processingStatus));
+            }
+            if (hasPrescriptionService != null && !hasPrescriptionService.isEmpty()) {
+                ps.add(cb.equal(root.get("hasPrescriptionService"), hasPrescriptionService));
+            }
+            if (groupStatus != null && !groupStatus.isEmpty()) {
+                ps.add(cb.equal(root.get("groupStatus"), groupStatus));
+            }
+            if (keyword != null && !keyword.isEmpty()) {
+                // 订单号 / 顾客名 / 手机号 任一命中。原实现是 Java 侧 toLowerCase().contains()，
+                // 这里显式 LOWER(col) LIKE 复刻（不依赖表排序规则），% 和 _ 已转义成字面量。
+                String like = "%" + escapeLike(keyword.trim().toLowerCase()) + "%";
+                ps.add(cb.or(
+                        cb.like(cb.lower(root.get("orderNo")), like, '\\'),
+                        cb.like(cb.lower(root.get("consumerName")), like, '\\'),
+                        cb.like(cb.lower(root.get("consumerPhone")), like, '\\')));
+            }
+            if (startDate != null && !startDate.isEmpty()) {
+                ps.add(cb.greaterThanOrEqualTo(root.<LocalDateTime>get("createdAt"),
+                        LocalDateTime.parse(startDate + "T00:00:00")));
+            }
+            if (endDate != null && !endDate.isEmpty()) {
+                ps.add(cb.lessThanOrEqualTo(root.<LocalDateTime>get("createdAt"),
+                        LocalDateTime.parse(endDate + "T23:59:59")));
+            }
+            return cb.and(ps.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+    }
+
+    /** LIKE 里的 % 与 _ 必须转义，否则搜「_」会变成通配符（原 contains 是字面匹配） */
+    private static String escapeLike(String s) {
+        return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    /**
+     * 今日/本周/本月的单量与成交额，在「当前筛选结果」上统计（与原口径一致）。
+     *
+     * <p>用 {@link jakarta.persistence.criteria.CriteriaBuilder} 的 CASE 聚合一次查三组，
+     * 避免过去那种把全部订单实体拉回 JVM 再 stream 过滤三次的写法。
+     * 返回 6 个值：今日单量、今日金额、本周单量、本周金额、本月单量、本月金额。
+     */
+    static Object[] orderPeriodStats(jakarta.persistence.EntityManager em, Specification<SpectacleOrder> spec,
+            LocalDateTime todayStart, LocalDateTime weekStart, LocalDateTime monthStart) {
+        jakarta.persistence.criteria.CriteriaBuilder cb = em.getCriteriaBuilder();
+        jakarta.persistence.criteria.CriteriaQuery<Object[]> cq = cb.createQuery(Object[].class);
+        jakarta.persistence.criteria.Root<SpectacleOrder> root = cq.from(SpectacleOrder.class);
+        jakarta.persistence.criteria.Predicate p = spec.toPredicate(root, cq, cb);
+        if (p != null) cq.where(p);
+
+        jakarta.persistence.criteria.Expression<LocalDateTime> createdAt = root.get("createdAt");
+        jakarta.persistence.criteria.Expression<java.math.BigDecimal> amount = root.get("actualPayAmount");
+
+        cq.multiselect(
+                cb.sum(periodCount(cb, createdAt, todayStart)),
+                cb.sum(periodAmount(cb, createdAt, amount, todayStart)),
+                cb.sum(periodCount(cb, createdAt, weekStart)),
+                cb.sum(periodAmount(cb, createdAt, amount, weekStart)),
+                cb.sum(periodCount(cb, createdAt, monthStart)),
+                cb.sum(periodAmount(cb, createdAt, amount, monthStart)));
+        return em.createQuery(cq).getSingleResult();
+    }
+
+    private static jakarta.persistence.criteria.Expression<Long> periodCount(
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            jakarta.persistence.criteria.Expression<LocalDateTime> createdAt, LocalDateTime from) {
+        return cb.<Long>selectCase().when(cb.greaterThanOrEqualTo(createdAt, from), 1L).otherwise(0L);
+    }
+
+    private static jakarta.persistence.criteria.Expression<java.math.BigDecimal> periodAmount(
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            jakarta.persistence.criteria.Expression<LocalDateTime> createdAt,
+            jakarta.persistence.criteria.Expression<java.math.BigDecimal> amount, LocalDateTime from) {
+        return cb.<java.math.BigDecimal>selectCase()
+                .when(cb.greaterThanOrEqualTo(createdAt, from), amount)
+                .otherwise(java.math.BigDecimal.ZERO);
+    }
+
+    private static long asLong(Object v) {
+        return v instanceof Number n ? n.longValue() : 0L;
+    }
+
+    private static java.math.BigDecimal asAmount(Object v) {
+        if (v instanceof java.math.BigDecimal b) return b;
+        if (v instanceof Number n) return java.math.BigDecimal.valueOf(n.doubleValue());
+        return java.math.BigDecimal.ZERO;
     }
 
 
@@ -123,52 +221,42 @@ public class MerchantOrderController {
                          @RequestParam(defaultValue = "1") int page,
                          @RequestParam(defaultValue = "10") int size,
                          Model model) {
-        List<SpectacleOrder> list = filterOrders(orderType, orderSource, status, channelType, keyword, startDate, endDate);
-        // Extended filters not in shared method
-        if (subOrderType != null && !subOrderType.isEmpty()) {
-            list = list.stream().filter(o -> subOrderType.equals(o.getSubOrderType())).collect(Collectors.toList());
-        }
-        if (processingStatus != null && !processingStatus.isEmpty()) {
-            list = list.stream().filter(o -> processingStatus.equals(o.getProcessingStatus())).collect(Collectors.toList());
-        }
-        if (hasPrescriptionService != null && !hasPrescriptionService.isEmpty()) {
-            list = list.stream().filter(o -> hasPrescriptionService.equals(o.getHasPrescriptionService())).collect(Collectors.toList());
-        }
-        if (groupStatus != null && !groupStatus.isEmpty()) {
-            list = list.stream().filter(o -> groupStatus.equals(o.getGroupStatus())).collect(Collectors.toList());
-        }
+        Set<Long> storeIds = visibleStoreIds(storeRepo);
+        Specification<SpectacleOrder> spec = orderSpec(storeIds, orderType, orderSource, status, channelType,
+                keyword, startDate, endDate, subOrderType, processingStatus, hasPrescriptionService, groupStatus);
 
-        long total = list.size();
-        int fromIndex = (page - 1) * size;
-        if (fromIndex < 0) fromIndex = 0;
-        List<SpectacleOrder> pageList = fromIndex >= list.size() ? Collections.emptyList() : list.subList(fromIndex, Math.min(fromIndex + size, list.size()));
+        int pageSize = size <= 0 ? 10 : Math.min(size, 500);
+        int curPage = page < 1 ? 1 : page;
 
-        // 销售统计数据
+        // 排序按主键升序：原来的 findAll() 没有 ORDER BY，MySQL 实际按主键返回；
+        // 这里显式写死，避免过滤条件走不同索引后翻页顺序漂移（同一条出现在两页/漏条）。
+        Page<SpectacleOrder> pg = orderRepo.findAll(spec,
+                PageRequest.of(curPage - 1, pageSize, Sort.by(Sort.Direction.ASC, "id")));
+        List<SpectacleOrder> pageList = pg.getContent();
+        long total = pg.getTotalElements();
+        int totalPages = pg.getTotalPages();
+
+        // 销售统计数据（在「当前筛选结果」上统计，与原口径一致）
         LocalDateTime todayStart = LocalDateTime.now().toLocalDate().atStartOfDay();
         LocalDateTime weekStart = todayStart.minusDays(todayStart.getDayOfWeek().getValue() - 1);
         LocalDateTime monthStart = todayStart.withDayOfMonth(1);
-
-        long todayCount = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(todayStart)).count();
-        java.math.BigDecimal todayAmount = list.stream()
-                .filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(todayStart) && o.getActualPayAmount() != null)
-                .map(SpectacleOrder::getActualPayAmount)
-                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-
-        long weekCount = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(weekStart)).count();
-        java.math.BigDecimal weekAmount = list.stream()
-                .filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(weekStart) && o.getActualPayAmount() != null)
-                .map(SpectacleOrder::getActualPayAmount)
-                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-
-        long monthCount = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(monthStart)).count();
-        java.math.BigDecimal monthAmount = list.stream()
-                .filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(monthStart) && o.getActualPayAmount() != null)
-                .map(SpectacleOrder::getActualPayAmount)
-                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        Object[] stats = orderPeriodStats(em, spec, todayStart, weekStart, monthStart);
+        long todayCount = asLong(stats[0]);
+        java.math.BigDecimal todayAmount = asAmount(stats[1]);
+        long weekCount = asLong(stats[2]);
+        java.math.BigDecimal weekAmount = asAmount(stats[3]);
+        long monthCount = asLong(stats[4]);
+        java.math.BigDecimal monthAmount = asAmount(stats[5]);
 
         // Compute receiveStatus for each order
+        // 一次 IN 查回本页所有订单的支付流水，避免每行一次查询（原来一页 10 行 = 10 次）
+        List<Long> pageOrderIds = pageList.stream().map(SpectacleOrder::getId).toList();
+        Map<Long, List<PaymentRecord>> paymentsByOrder = pageOrderIds.isEmpty()
+                ? Collections.emptyMap()
+                : paymentRepo.findByOrderIdInOrderByCreatedAtDesc(pageOrderIds).stream()
+                        .collect(Collectors.groupingBy(PaymentRecord::getOrderId));
         for (SpectacleOrder o : pageList) {
-            List<PaymentRecord> payments = paymentRepo.findByOrderIdOrderByCreatedAtDesc(o.getId());
+            List<PaymentRecord> payments = paymentsByOrder.getOrDefault(o.getId(), List.of());
             java.math.BigDecimal totalPaid = java.math.BigDecimal.ZERO;
             java.math.BigDecimal totalRefund = java.math.BigDecimal.ZERO;
             for (PaymentRecord p : payments) {
@@ -196,9 +284,9 @@ public class MerchantOrderController {
         model.addAttribute("weekAmount", weekAmount);
         model.addAttribute("monthCount", monthCount);
         model.addAttribute("monthAmount", monthAmount);
-        model.addAttribute("page", page);
-        model.addAttribute("size", size);
-        model.addAttribute("totalPages", (int) Math.ceil((double) total / size));
+        model.addAttribute("page", curPage);
+        model.addAttribute("size", pageSize);
+        model.addAttribute("totalPages", Math.max(1, totalPages));
         model.addAttribute("orderType", orderType);
         model.addAttribute("orderSource", orderSource);
         model.addAttribute("status", status);
@@ -299,7 +387,10 @@ public class MerchantOrderController {
         writer.write("\uFEFF");
         writer.write("订单号,订单类型,订单来源,渠道,用户,手机号,商品,金额,状态,加工进度,试戴会话ID,试戴来源,操作员工,下单时间\n");
 
-        List<SpectacleOrder> list = filterOrders(orderType, null, status, channelType, keyword, startDate, endDate);
+        List<SpectacleOrder> list = orderRepo.findAll(
+                orderSpec(visibleStoreIds(storeRepo), orderType, null, status, channelType, keyword, startDate, endDate,
+                        null, null, null, null),
+                Sort.by(Sort.Direction.ASC, "id"));
 
         for (SpectacleOrder o : list) {
             String mt = o.getMarketingType();

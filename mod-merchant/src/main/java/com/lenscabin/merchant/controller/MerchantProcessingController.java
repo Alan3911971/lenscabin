@@ -7,6 +7,10 @@ import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.PrintWriter;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.ui.Model;
@@ -33,6 +37,134 @@ public class MerchantProcessingController {
         this.storeRepo = storeRepo;
     }
 
+    /** 聚合统计用（只读） */
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
+    /**
+     * 当前后台账号可见的门店集合（工厂管理员看本厂全部门店）。
+     *
+     * <p>2026-11-09：加工台原来用 {@code orderRepo.findAll()} 把整张订单表读进内存再过滤，
+     * 与订单管理页同属最重的假分页。现在改为条件下推 + 数据库分页。
+     */
+    static Set<Long> visibleStoreIds(StoreRepository storeRepo) {
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        return factoryId != null
+                ? storeRepo.findByFactoryId(factoryId).stream().map(Store::getId).collect(Collectors.toSet())
+                : Collections.emptySet();
+    }
+
+    /** LIKE 里的 % 与 _ 要转义，否则搜「_」会变成通配符（原 contains 是字面匹配） */
+    private static String escapeLike(String s) {
+        return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    /**
+     * 加工台筛选条件：列表、导出、统计三处共用，避免各写一遍内存过滤导致口径漂移。
+     */
+    static Specification<SpectacleOrder> processingSpec(Set<Long> storeIds,
+            String processingStatus, String status, String keyword, String startDate, String endDate) {
+        return (root, q, cb) -> {
+            List<jakarta.persistence.criteria.Predicate> ps = new ArrayList<>();
+            ps.add(storeIds.isEmpty() ? cb.disjunction() : root.get("storeId").in(storeIds));
+            if (processingStatus != null && !processingStatus.isEmpty() && !"ALL".equals(processingStatus)) {
+                ps.add(cb.equal(root.get("processingStatus"), processingStatus));
+            }
+            if (status != null && !status.isEmpty() && !"ALL".equals(status)) {
+                ps.add(cb.equal(root.get("status"), status));
+            }
+            if (keyword != null && !keyword.isEmpty()) {
+                String like = "%" + escapeLike(keyword.trim().toLowerCase()) + "%";
+                ps.add(cb.or(
+                        cb.like(cb.lower(root.get("orderNo")), like, '\\'),
+                        cb.like(cb.lower(root.get("consumerName")), like, '\\'),
+                        cb.like(cb.lower(root.get("consumerPhone")), like, '\\'),
+                        cb.like(cb.lower(root.get("frameName")), like, '\\'),
+                        cb.like(cb.lower(root.get("lensName")), like, '\\')));
+            }
+            if (startDate != null && !startDate.isEmpty()) {
+                ps.add(cb.greaterThanOrEqualTo(root.<LocalDateTime>get("createdAt"),
+                        LocalDateTime.parse(startDate + "T00:00:00")));
+            }
+            if (endDate != null && !endDate.isEmpty()) {
+                ps.add(cb.lessThanOrEqualTo(root.<LocalDateTime>get("createdAt"),
+                        LocalDateTime.parse(endDate + "T23:59:59")));
+            }
+            return cb.and(ps.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+    }
+
+    /** 投影列的时间类型兜底：不同方言/驱动下可能是 LocalDateTime 或 Timestamp */
+    private static LocalDateTime toLocalDateTime(Object v) {
+        if (v instanceof LocalDateTime ldt) return ldt;
+        if (v instanceof java.sql.Timestamp ts) return ts.toLocalDateTime();
+        throw new IllegalStateException("无法转换为 LocalDateTime: " + (v == null ? "null" : v.getClass()));
+    }
+
+    /** 加工台统计结果（状态计数在库内聚合，工时按窄投影回算） */
+    static final class ProcessingStats {
+        final Map<String, Long> statusCounts = new HashMap<>();
+        long completedCount;
+        long totalMinutes;
+        final Map<String, Long> minutesMap = new LinkedHashMap<>();
+        List<Map.Entry<String, Long>> ranking = List.of();
+    }
+
+    /**
+     * 统计加工台顶部数据。
+     *
+     * <p>状态计数（待加工/加工中/质检/待取货）压成一条 {@code GROUP BY processing_status}，
+     * 不再把订单实体整表拉回 JVM。
+     *
+     * <p>工时为什么仍回到 Java 算：MySQL 里是 {@code TIMESTAMPDIFF(MINUTE, a, b)}，
+     * 但 Criteria 的 {@code function()} 只能把单位写成字符串字面量（{@code 'MINUTE'}），
+     * 实测在 MySQL 5.7 上直接报 1064 语法错误（单位必须是关键字，不能带引号）。
+     * 因此只投影三列（开始/结束/加工师）再按原来的 {@code Duration.toMinutes()} 累加，
+     * 保证与旧口径逐行一致（每行先截断到分钟再求和，与 SUM(秒)/60 结果并不等价）。
+     */
+    static ProcessingStats processingStats(jakarta.persistence.EntityManager em, Specification<SpectacleOrder> spec) {
+        jakarta.persistence.criteria.CriteriaBuilder cb = em.getCriteriaBuilder();
+        ProcessingStats out = new ProcessingStats();
+
+        // ① 加工状态分布
+        jakarta.persistence.criteria.CriteriaQuery<Object[]> cq = cb.createQuery(Object[].class);
+        jakarta.persistence.criteria.Root<SpectacleOrder> root = cq.from(SpectacleOrder.class);
+        jakarta.persistence.criteria.Predicate p = spec.toPredicate(root, cq, cb);
+        cq.multiselect(root.get("processingStatus"), cb.count(root));
+        if (p != null) cq.where(p);
+        cq.groupBy(root.get("processingStatus"));
+        for (Object[] row : em.createQuery(cq).getResultList()) {
+            if (row[0] != null) out.statusCounts.put((String) row[0], ((Number) row[1]).longValue());
+        }
+
+        // ② 已完成加工的工时（窄投影，只有这两列非空的单才参与）
+        jakarta.persistence.criteria.CriteriaQuery<Object[]> cq2 = cb.createQuery(Object[].class);
+        jakarta.persistence.criteria.Root<SpectacleOrder> root2 = cq2.from(SpectacleOrder.class);
+        jakarta.persistence.criteria.Predicate p2 = spec.toPredicate(root2, cq2, cb);
+        jakarta.persistence.criteria.Predicate completed = cb.and(
+                cb.isNotNull(root2.get("processingStartAt")),
+                cb.isNotNull(root2.get("processingEndAt")));
+        cq2.multiselect(root2.get("processingStartAt"), root2.get("processingEndAt"), root2.get("processorName"));
+        cq2.where(p2 == null ? completed : cb.and(p2, completed));
+
+        Map<String, Long> processorCountMap = new HashMap<>();
+        for (Object[] row : em.createQuery(cq2).getResultList()) {
+            LocalDateTime startAt = toLocalDateTime(row[0]);
+            LocalDateTime endAt = toLocalDateTime(row[1]);
+            String processor = row[2] != null ? (String) row[2] : "未分配";
+            long minutes = java.time.Duration.between(startAt, endAt).toMinutes();
+            out.totalMinutes += minutes;
+            out.completedCount++;
+            processorCountMap.merge(processor, 1L, Long::sum);
+            out.minutesMap.merge(processor, minutes, Long::sum);
+        }
+        // 按加工数量排序（与原实现一致：数量相同保持插入顺序）
+        out.ranking = processorCountMap.entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                .collect(Collectors.toList());
+        return out;
+    }
+
     /**
      * 加工状态枚举与进度映射
      */
@@ -57,94 +189,32 @@ public class MerchantProcessingController {
                             @RequestParam(defaultValue = "1") int page,
                             @RequestParam(defaultValue = "20") int size,
                             Model model) {
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        Set<Long> storeIds = factoryId != null
-                ? storeRepo.findByFactoryId(factoryId).stream().map(Store::getId).collect(Collectors.toSet())
-                : Collections.emptySet();
+        Set<Long> storeIds = visibleStoreIds(storeRepo);
+        Specification<SpectacleOrder> spec = processingSpec(storeIds, processingStatus, status, keyword, startDate, endDate);
 
-        // 查询所有订单，在内存中过滤（数据量大时需改为数据库查询）
-        List<SpectacleOrder> list = orderRepo.findAll().stream()
-                .filter(o -> o.getStoreId() != null && storeIds.contains(o.getStoreId()))
-                .collect(Collectors.toList());
-
-        // 按加工状态筛选
-        if (processingStatus != null && !processingStatus.isEmpty() && !"ALL".equals(processingStatus)) {
-            list = list.stream().filter(o -> processingStatus.equals(o.getProcessingStatus())).collect(Collectors.toList());
-        }
-
-        // 按订单状态筛选
-        if (status != null && !status.isEmpty() && !"ALL".equals(status)) {
-            list = list.stream().filter(o -> status.equals(o.getStatus())).collect(Collectors.toList());
-        }
-
-        // 关键词搜索
-        if (keyword != null && !keyword.isEmpty()) {
-            String kw = keyword.trim().toLowerCase();
-            list = list.stream().filter(o ->
-                    (o.getOrderNo() != null && o.getOrderNo().toLowerCase().contains(kw)) ||
-                    (o.getConsumerName() != null && o.getConsumerName().toLowerCase().contains(kw)) ||
-                    (o.getConsumerPhone() != null && o.getConsumerPhone().toLowerCase().contains(kw)) ||
-                    (o.getFrameName() != null && o.getFrameName().toLowerCase().contains(kw)) ||
-                    (o.getLensName() != null && o.getLensName().toLowerCase().contains(kw)))
-                    .collect(Collectors.toList());
-        }
-
-        // 日期范围筛选
-        if (startDate != null && !startDate.isEmpty()) {
-            LocalDateTime s = LocalDateTime.parse(startDate + "T00:00:00");
-            list = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(s)).collect(Collectors.toList());
-        }
-        if (endDate != null && !endDate.isEmpty()) {
-            LocalDateTime e = LocalDateTime.parse(endDate + "T23:59:59");
-            list = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isAfter(e)).collect(Collectors.toList());
-        }
-
-        // 按创建时间倒序排序
-        list.sort((a, b) -> {
-            if (a.getCreatedAt() == null && b.getCreatedAt() == null) return 0;
-            if (a.getCreatedAt() == null) return 1;
-            if (b.getCreatedAt() == null) return -1;
-            return b.getCreatedAt().compareTo(a.getCreatedAt());
-        });
+        int pageSize = size <= 0 ? 20 : Math.min(size, 500);
+        int curPage = page < 1 ? 1 : page;
+        // 原实现按 createdAt 倒序（null 排最后）后切片；同秒订单顺序取主键升序，保证翻页稳定
+        Page<SpectacleOrder> pg = orderRepo.findAll(spec, PageRequest.of(curPage - 1, pageSize,
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))));
+        List<SpectacleOrder> pageList = pg.getContent();
+        long total = pg.getTotalElements();
+        int totalPages = pg.getTotalPages();
 
         // 计算统计数据
-        long pendingCount = list.stream().filter(o -> "PENDING".equals(o.getProcessingStatus())).count();
-        long processingCount = list.stream().filter(o -> "PROCESSING".equals(o.getProcessingStatus())).count();
-        long qcCount = list.stream().filter(o -> "QC".equals(o.getProcessingStatus())).count();
-        long readyCount = list.stream().filter(o -> "READY".equals(o.getProcessingStatus())).count();
+        ProcessingStats stats = processingStats(em, spec);
+        long pendingCount = stats.statusCounts.getOrDefault("PENDING", 0L);
+        long processingCount = stats.statusCounts.getOrDefault("PROCESSING", 0L);
+        long qcCount = stats.statusCounts.getOrDefault("QC", 0L);
+        long readyCount = stats.statusCounts.getOrDefault("READY", 0L);
 
-        // 加工工时统计（已完成加工的订单）
-        List<SpectacleOrder> completedProcessing = list.stream()
-                .filter(o -> o.getProcessingStartAt() != null && o.getProcessingEndAt() != null)
-                .collect(Collectors.toList());
-        long totalProcessingMinutes = 0;
-        for (SpectacleOrder o : completedProcessing) {
-            long minutes = java.time.Duration.between(o.getProcessingStartAt(), o.getProcessingEndAt()).toMinutes();
-            totalProcessingMinutes += minutes;
-        }
-        long avgProcessingMinutes = completedProcessing.isEmpty() ? 0 : totalProcessingMinutes / completedProcessing.size();
+        long totalProcessingMinutes = stats.totalMinutes;
+        long avgProcessingMinutes = stats.completedCount == 0 ? 0 : totalProcessingMinutes / stats.completedCount;
         long avgProcessingHours = avgProcessingMinutes / 60;
         long avgProcessingRemainMinutes = avgProcessingMinutes % 60;
 
-        // 加工人员绩效统计
-        Map<String, Long> processorCountMap = new HashMap<>();
-        Map<String, Long> processorMinutesMap = new HashMap<>();
-        for (SpectacleOrder o : completedProcessing) {
-            String processor = o.getProcessorName() != null ? o.getProcessorName() : "未分配";
-            processorCountMap.merge(processor, 1L, Long::sum);
-            long minutes = java.time.Duration.between(o.getProcessingStartAt(), o.getProcessingEndAt()).toMinutes();
-            processorMinutesMap.merge(processor, minutes, Long::sum);
-        }
-        // 按加工数量排序
-        List<Map.Entry<String, Long>> processorRanking = processorCountMap.entrySet().stream()
-                .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
-                .collect(Collectors.toList());
-
-        // 分页
-        long total = list.size();
-        int fromIndex = (page - 1) * size;
-        if (fromIndex < 0) fromIndex = 0;
-        List<SpectacleOrder> pageList = fromIndex >= list.size() ? Collections.emptyList() : list.subList(fromIndex, Math.min(fromIndex + size, list.size()));
+        List<Map.Entry<String, Long>> processorRanking = stats.ranking;
+        Map<String, Long> processorMinutesMap = stats.minutesMap;
 
         model.addAttribute("orders", pageList);
         model.addAttribute("total", total);
@@ -152,15 +222,15 @@ public class MerchantProcessingController {
         model.addAttribute("processingCount", processingCount);
         model.addAttribute("qcCount", qcCount);
         model.addAttribute("readyCount", readyCount);
-        model.addAttribute("completedProcessingCount", completedProcessing.size());
+        model.addAttribute("completedProcessingCount", stats.completedCount);
         model.addAttribute("totalProcessingMinutes", totalProcessingMinutes);
         model.addAttribute("avgProcessingHours", avgProcessingHours);
         model.addAttribute("avgProcessingRemainMinutes", avgProcessingRemainMinutes);
         model.addAttribute("processorRanking", processorRanking);
         model.addAttribute("processorMinutesMap", processorMinutesMap);
-        model.addAttribute("page", page);
-        model.addAttribute("size", size);
-        model.addAttribute("totalPages", (int) Math.ceil((double) total / size));
+        model.addAttribute("page", curPage);
+        model.addAttribute("size", pageSize);
+        model.addAttribute("totalPages", Math.max(1, totalPages));
         model.addAttribute("processingStatus", processingStatus);
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);
@@ -182,50 +252,10 @@ public class MerchantProcessingController {
                                  @RequestParam(required = false) String startDate,
                                  @RequestParam(required = false) String endDate,
                                  HttpServletResponse response) throws Exception {
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        Set<Long> storeIds = factoryId != null
-                ? storeRepo.findByFactoryId(factoryId).stream().map(Store::getId).collect(Collectors.toSet())
-                : Collections.emptySet();
-
-        List<SpectacleOrder> list = orderRepo.findAll().stream()
-                .filter(o -> o.getStoreId() != null && storeIds.contains(o.getStoreId()))
-                .collect(Collectors.toList());
-
-        // 按加工状态筛选
-        if (processingStatus != null && !processingStatus.isEmpty() && !"ALL".equals(processingStatus)) {
-            list = list.stream().filter(o -> processingStatus.equals(o.getProcessingStatus())).collect(Collectors.toList());
-        }
-        // 按订单状态筛选
-        if (status != null && !status.isEmpty() && !"ALL".equals(status)) {
-            list = list.stream().filter(o -> status.equals(o.getStatus())).collect(Collectors.toList());
-        }
-        // 关键词搜索
-        if (keyword != null && !keyword.isEmpty()) {
-            String kw = keyword.trim().toLowerCase();
-            list = list.stream().filter(o ->
-                    (o.getOrderNo() != null && o.getOrderNo().toLowerCase().contains(kw)) ||
-                    (o.getConsumerName() != null && o.getConsumerName().toLowerCase().contains(kw)) ||
-                    (o.getConsumerPhone() != null && o.getConsumerPhone().toLowerCase().contains(kw)) ||
-                    (o.getFrameName() != null && o.getFrameName().toLowerCase().contains(kw)) ||
-                    (o.getLensName() != null && o.getLensName().toLowerCase().contains(kw)))
-                    .collect(Collectors.toList());
-        }
-        // 日期范围筛选
-        if (startDate != null && !startDate.isEmpty()) {
-            LocalDateTime s = LocalDateTime.parse(startDate + "T00:00:00");
-            list = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isBefore(s)).collect(Collectors.toList());
-        }
-        if (endDate != null && !endDate.isEmpty()) {
-            LocalDateTime e = LocalDateTime.parse(endDate + "T23:59:59");
-            list = list.stream().filter(o -> o.getCreatedAt() != null && !o.getCreatedAt().isAfter(e)).collect(Collectors.toList());
-        }
-        // 按创建时间倒序排序
-        list.sort((a, b) -> {
-            if (a.getCreatedAt() == null && b.getCreatedAt() == null) return 0;
-            if (a.getCreatedAt() == null) return 1;
-            if (b.getCreatedAt() == null) return -1;
-            return b.getCreatedAt().compareTo(a.getCreatedAt());
-        });
+        // 与列表页共用同一份筛选条件（原来这里又抄了一遍内存过滤，两处口径容易走偏）
+        List<SpectacleOrder> list = orderRepo.findAll(
+                processingSpec(visibleStoreIds(storeRepo), processingStatus, status, keyword, startDate, endDate),
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id")));
 
         response.setContentType("text/csv; charset=UTF-8");
         response.setHeader("Content-Disposition", "attachment; filename=processing_export.csv");

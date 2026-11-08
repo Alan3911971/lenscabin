@@ -23,4 +23,10 @@ public interface PaymentRecordRepository extends JpaRepository<PaymentRecord, Lo
 
     /** 同上，带支付状态筛选（门店页的「已收款/待支付/已退款/已关闭」下拉） */
     Page<PaymentRecord> findBySiteIdAndStatus(Long siteId, String status, Pageable pageable);
+
+    /**
+     * 批量版（2026-11-09 新增）：订单列表页要按每笔订单的支付流水算「收款状态」，
+     * 原来是逐单查一次（一页 10 行 = 10 次查询）。改成一次 IN 查询后在内存分组。
+     */
+    List<PaymentRecord> findByOrderIdInOrderByCreatedAtDesc(java.util.Collection<Long> orderIds);
 }
