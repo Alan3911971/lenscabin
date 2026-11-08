@@ -1,9 +1,20 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-11-09 00:35",
+ "updated_at": "2026-11-09 01:10",
  "hermes_wake": true,
  "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
  "tasks": [
+  {
+   "id": "LC-APP-P13-1109",
+   "title": "店员端 App P1-3 假分页改真分页——三处 subList 下推 SQL，顺带修试戴统计口径；代码已提交，随 P0 批次一起发版",
+   "status": "done",
+   "priority": "P1",
+   "owner": "workbuddy-agent",
+   "updated": "2026-11-09 01:10",
+   "summary": "MerchantAppReadController 的 /orders、/tryon-records、/processing 原来是「全店数据拉进内存 → stream 过滤 → subList 切片」，/members 每搜一次还把全店订单拉一遍算最近下单时间。改为 Specification + Pageable 下推数据库分页，只取当前页。返回结构 success/total/page/size/list 一字未改，前端零改动。keyword 用 LOWER(col) LIKE 显式复刻原 toLowerCase().contains() 并转义 % _；SpectacleOrderRepository / TryonRecordRepository 加 JpaSpecificationExecutor（纯增量，既有方法未动）。分页参数统一 pageRequest()：size<=0→20、size>500→500、page<0→0，排序 createdAt desc,id desc；上限 500 是因为 order.html 用 size=500 拉本店全部历史算该客历史成交价，夹小会静默截断。顺带修掉 /tryon-records 顶部三格统计口径：原基于已按 unassignedOnly 过滤后的列表计算，勾「只看未分配」后今日/7日退化、未分配数恒等于 total，现改独立 count 走全店口径。验证：mvn -o -pl mod-merchant -am -DskipTests compile 通过（本机 JDK17），javap 确认新增方法已编入；未打包未部署。",
+   "remaining": "与 LC-APP-P0SEC-1109 同一批发版（用户正式通知才发）。发版后回归：① /orders 四组筛选（status/processingStatus/keyword/id）与翻页不重不漏；② order.html 该客历史成交价不因 size 夹紧而少（本店 88 单）；③ /tryon-records 勾「只看未分配」后今日/7日仍是全店口径；④ /processing 的 counts 与 outsourcedCount 与改前一致；⑤ /members 搜人名/手机号/昵称仍能命中，排序不变。另：后台（非 App）还有 11 处 subList 假分页（MerchantOrder/Product/Refund/Review 等），属系统性技术债，未在本次范围。",
+   "notes": "[2026-11-09 01:10] 提交 873ad1be，GitHub 已推（cbf58da1..873ad1be）；NAS 因无可用凭据未推，待补。踩坑 #229：size 上限、统计口径都是隐式契约；该文件工作区还压着 6 个「处方→验光处置单」改名 hunk，已按 hunk 拆出只含 P1-3 的 7 块用 git apply --cached 入库，提交后双向验证过（暂存无「验光处置单」，工作区仍只剩改名）。"
+  },
   {
    "id": "LC-GIT-DUALPUSH-1109",
    "title": "双推恢复：GitHub 改 HTTPS+PAT，积压 256 提交已推送；NAS 口令推送可用",
