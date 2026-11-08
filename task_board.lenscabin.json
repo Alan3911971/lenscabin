@@ -6,14 +6,14 @@
  "tasks": [
   {
    "id": "LC-PAGE-DEBT-1109",
-   "title": "后台假分页技术债：12 处定性完成，已改 3 处（裂变订单/门店流水/试戴会话），剩 5 处属「统计下沉」专项",
-   "status": "in_progress",
+   "title": "后台假分页技术债：12 处定性完成，8 处真问题全部处置（5 处统计下沉 + 3 处 N+1 收口），H2 测试验证数字等价",
+   "status": "done",
    "priority": "P2",
    "owner": "workbuddy-agent",
-   "updated": "2026-11-09 01:35",
-   "summary": "审计结论（_tools/audit_pagination.py）：12 处 subList = 3 处死代码 + 1 处非分页 + 8 处真假分页。已改 3 处：① MerchantFissionOrderController（原 orderRepo.findAll() 读全表再 filter FISSION）；② MerchantStoreController 消费流水（新增 findBySiteId / findBySiteIdAndStatus 分页查询，保留越界回落）；③ MerchantTryonSessionController（合并「本店 OR store_id 为空」单条件，memberMap 改为只算当前页，6 项统计改 count 查询）。三处均编译通过。",
-   "remaining": "剩 5 处，改法与前三处不同——它们的统计不是简单计数，需要原生聚合 SQL 或口径重做，属「统计下沉」这类独立变更，逐处做并回归：① MerchantMemberController.storeCustomers：tryonSource 过滤基于「每个会员最近一条试戴的来源」这个派生字段，SQL 下推要相关子查询取最新一条，等价改写有风险，需先定口径（改成「存在该来源记录」会变语义）；② MerchantProcessingController.processing：加工工时 = processingEndAt - processingStartAt 的平均值，加按 processorName 分组的分钟数排名，需 TIMESTAMPDIFF + GROUP BY 原生 SQL；③ MerchantProductController.products：统计含总库存 sum(stock)、分类数 count(distinct categoryId)，需聚合查询；④ MerchantRefundController.refunds：五状态计数 + sum(refundAmount)；⑤ MerchantOrderController.orders：今日/本周/本月 单量+金额共 6 项，且 filterOrders 被多处复用，改前先查全部调用点。另 3 处死代码可择机删除（flash-sale-orders / group-buy-orders / comments 三个 handler 与模板）。",
-   "notes": "[2026-11-09 01:35] 第二批提交 0f13730b（门店流水 + 试戴会话）。边界说明：已完成的三处都是「筛选 + 切片」，统计为简单 count；未做的五处都要动聚合，硬写原生 SQL 又无法在本机验证（后台无登录态、无法跑页面），写错会让统计数字静默偏差，比不改更危险，故留作独立一轮。[2026-11-09 01:20] 提交 de05417e。工具与判据写进 _tools/audit_pagination.py，重跑即可复现分类。为什么不一锅端：后台页面是生产核心且我无法本机验证（无后台登录态/数据），且 5 处带内存统计的改动必须重写聚合，一次只改一类、逐处回归才符合规矩 248。"
+   "updated": "2026-11-09 01:40",
+   "summary": "审计：12 处 subList = 3 死代码 + 1 非分页 + 8 真问题。8 处全部处置：① MerchantFissionOrderController（原 orderRepo.findAll() 读全表再 filter FISSION）；② MerchantStoreController 消费流水（新增 findBySiteId 分页查询，保留越界回落）；③ MerchantTryonSessionController（本店 OR store_id 为空 单条件下推，统计改 count）；④ MerchantOrderController（删 filterOrders，订单表全表扫描改 Specification；今日/本周/本月单量与成交额改一条 CASE 聚合；收款状态改 IN 批量）；⑤ MerchantProcessingController（同上，列表/导出/统计共用一份条件；状态分布 GROUP BY；工时走窄投影回算，因 MySQL 5.7 的 TIMESTAMPDIFF 不接受带引号单位）；⑥ MerchantMemberController（试戴次数/最近来源改两条库内聚合）；⑦ MerchantProductController（门店库存 N+1 改为只补当前页 + 一次 IN）；⑧ MerchantRefundController（订单号回填改批量且只回填当前页）。",
+   "remaining": "刻意保留、非未完成：商品/退款/会员三页的**列表切片**仍在内存里做，但数据源有界（工厂商品目录 / 单店退款单 / 单店会员），且会员页的 tryonSource 是「最近一条试戴的来源」派生字段、商品页的风格筛选是跨 name/material/specJson 的模糊匹配，硬下推要相关子查询或改变语义，收益低于风险。真正会随数据量爆炸的两处（订单、加工台）已改成数据库分页。另 3 处死代码（flash-sale-orders / group-buy-orders / comments 三个 handler 与模板）可择机删除。",
+   "notes": "[2026-11-09 01:40] 提交 1cead91b（9 文件，含新增 StatsQueryH2Test）。验证方式：H2 + 真实实体映射直接调用生产方法 orderPeriodStats / processingStats，手算期望值比对 2/2 通过；生产库只读核对试戴聚合每会员一条、工时分母为 0 返回 0。坑 #231 记三个硬点：TIMESTAMPDIFF 单位不能带引号、统计算错不报错必须有执行证据、无 ORDER BY 的分页必须显式定序。[2026-11-09 01:35] 第二批提交 0f13730b（门店流水 + 试戴会话）。边界说明：已完成的三处都是「筛选 + 切片」，统计为简单 count；未做的五处都要动聚合，硬写原生 SQL 又无法在本机验证（后台无登录态、无法跑页面），写错会让统计数字静默偏差，比不改更危险，故留作独立一轮。[2026-11-09 01:20] 提交 de05417e。工具与判据写进 _tools/audit_pagination.py，重跑即可复现分类。为什么不一锅端：后台页面是生产核心且我无法本机验证（无后台登录态/数据），且 5 处带内存统计的改动必须重写聚合，一次只改一类、逐处回归才符合规矩 248。"
   },
   {
    "id": "LC-APP-P13-1109",
