@@ -158,25 +158,34 @@ public class MerchantStoreController {
         int size = 10;
         int cur = (page == null || page < 1) ? 1 : page;
         List<PaymentRecord> flows;
-        int totalFlows = 0;
+        long totalFlows = 0;
         try {
-            List<PaymentRecord> allFlows = paymentRepo.findBySiteIdOrderByCreatedAtDesc(
-                    flowStoreId != null ? flowStoreId : (sessionStoreId != null ? sessionStoreId : 1L));
-            if (flowStatus != null && !flowStatus.isBlank() && !"ALL".equalsIgnoreCase(flowStatus)) {
-                final String st = flowStatus.trim().toUpperCase();
-                allFlows = allFlows.stream().filter(f -> st.equals(f.getStatus())).toList();
+            // 2026-11-09 改真分页：原来是 findBySiteIdOrderByCreatedAtDesc 把全部门店流水
+            // 读进内存再 subList 取 10 条。支付记录只增不减，门店开得越久这个列表越长。
+            // 现在条件下推 + PageRequest 只取当前页；越界回落逻辑保留（删数据后停在第 3 页别停在空白页）。
+            final Long targetSite = flowStoreId != null ? flowStoreId
+                    : (sessionStoreId != null ? sessionStoreId : 1L);
+            final String stFilter = (flowStatus != null && !flowStatus.isBlank()
+                    && !"ALL".equalsIgnoreCase(flowStatus)) ? flowStatus.trim().toUpperCase() : null;
+            final int pageSize = size;
+            java.util.function.IntFunction<org.springframework.data.domain.Pageable> pageableFor = p ->
+                    org.springframework.data.domain.PageRequest.of(Math.max(0, p - 1), pageSize,
+                            org.springframework.data.domain.Sort.by(
+                                    org.springframework.data.domain.Sort.Direction.DESC, "createdAt")
+                                    .and(org.springframework.data.domain.Sort.by(
+                                            org.springframework.data.domain.Sort.Direction.DESC, "id")));
+
+            org.springframework.data.domain.Page<PaymentRecord> result = stFilter != null
+                    ? paymentRepo.findBySiteIdAndStatus(targetSite, stFilter, pageableFor.apply(cur))
+                    : paymentRepo.findBySiteId(targetSite, pageableFor.apply(cur));
+            totalFlows = result.getTotalElements();
+            if (result.isEmpty() && totalFlows > 0) {
+                cur = (int) ((totalFlows - 1) / size + 1);
+                result = stFilter != null
+                        ? paymentRepo.findBySiteIdAndStatus(targetSite, stFilter, pageableFor.apply(cur))
+                        : paymentRepo.findBySiteId(targetSite, pageableFor.apply(cur));
             }
-            totalFlows = allFlows.size();
-            int from = Math.min((cur - 1) * size, totalFlows);
-            int to = Math.min(from + size, totalFlows);
-            flows = allFlows.subList(from, to);
-            // 页码越界时（比如删了数据后停在第 3 页）自动回落，别停在空白页
-            if (from >= totalFlows && totalFlows > 0) {
-                cur = (totalFlows - 1) / size + 1;
-                from = Math.min((cur - 1) * size, totalFlows);
-                to = Math.min(from + size, totalFlows);
-                flows = allFlows.subList(from, to);
-            }
+            flows = result.getContent();
         } catch (Exception e) {
             log.warn("[stores] 查询消费流水失败 err={}", e.getMessage());
             flows = List.of();
@@ -193,7 +202,7 @@ public class MerchantStoreController {
                 }
             }
         }
-        int totalPages = Math.max(1, (totalFlows + size - 1) / size);
+        int totalPages = (int) Math.max(1, (totalFlows + size - 1) / size);
         model.addAttribute("flows", flows);
         model.addAttribute("flowOrderMap", flowOrderMap);
         model.addAttribute("flowPage", cur);
