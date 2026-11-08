@@ -6,14 +6,14 @@
  "tasks": [
   {
    "id": "LC-PAGE-DEBT-1109",
-   "title": "后台假分页技术债：审计定性完成（12 处→8 处真问题），裂变订单已改真分页，剩 7 处待逐处改",
+   "title": "后台假分页技术债：12 处定性完成，已改 3 处（裂变订单/门店流水/试戴会话），剩 5 处属「统计下沉」专项",
    "status": "in_progress",
    "priority": "P2",
    "owner": "workbuddy-agent",
-   "updated": "2026-11-09 01:20",
-   "summary": "用 _tools/audit_pagination.py 把 mod-merchant 全部 subList 定性（判据：handler 有无 page/size 参数，int 与 Integer 都算；签名跨多行要先拼到 { 为止）。结论：12 处 subList = 3 处死代码（@GetMapping 已注释：闪购/拼团已并进统一订单页、评论与 MerchantCommentController 冲突）+ 1 处不是分页（Geo diagnose 用 subList 拼文案）+ 8 处真假分页。8 处中 5 处在同一批 list 上算金额/计数统计（订单 6 项、商品 5 项、退款 5 项、加工 4 项、会员 1 项），改真分页必须同时把聚合改成 SQL，否则统计只在当前页上算、静默算错。已改：MerchantFissionOrderController（原来 orderRepo.findAll() 读全表订单再 filter FISSION，最严重的一处），全条件下推 Specification + PageRequest，排序固定 createdAt desc,id desc（原 findAll 无排序）。编译通过。",
-   "remaining": "剩 7 个 handler，建议顺序（先无统计耦合、后有聚合）：① MerchantTryonSessionController.list（6 项统计：total/today/week/month/withMember/device）；② MerchantStoreController.stores 消费流水（size 固定 10、有越界回落逻辑，改 Page 后要保留回落）；③ MerchantMemberController.storeCustomers（1 项 totalTryonCount）；④ MerchantProcessingController.processing（PENDING/PROCESSING/QC/READY 四项分状态计数）；⑤ MerchantProductController.products（在售/下架/总库存/低库存/分类数 五项）；⑥ MerchantRefundController.refunds（五状态计数 + 退款金额 sum）；⑦ MerchantOrderController.orders（今日/本周/本月 单量与金额 六项，最复杂，且 filterOrders 被多处复用，改它前先查调用点）。3 处死代码可择机删除（flash-sale-orders / group-buy-orders / comments 三个 handler 及其模板）。每处改完都要能在后台页面实测：筛选、翻页、统计数字与改前一致。",
-   "notes": "[2026-11-09 01:20] 提交 de05417e。工具与判据写进 _tools/audit_pagination.py，重跑即可复现分类。为什么不一锅端：后台页面是生产核心且我无法本机验证（无后台登录态/数据），且 5 处带内存统计的改动必须重写聚合，一次只改一类、逐处回归才符合规矩 248。"
+   "updated": "2026-11-09 01:35",
+   "summary": "审计结论（_tools/audit_pagination.py）：12 处 subList = 3 处死代码 + 1 处非分页 + 8 处真假分页。已改 3 处：① MerchantFissionOrderController（原 orderRepo.findAll() 读全表再 filter FISSION）；② MerchantStoreController 消费流水（新增 findBySiteId / findBySiteIdAndStatus 分页查询，保留越界回落）；③ MerchantTryonSessionController（合并「本店 OR store_id 为空」单条件，memberMap 改为只算当前页，6 项统计改 count 查询）。三处均编译通过。",
+   "remaining": "剩 5 处，改法与前三处不同——它们的统计不是简单计数，需要原生聚合 SQL 或口径重做，属「统计下沉」这类独立变更，逐处做并回归：① MerchantMemberController.storeCustomers：tryonSource 过滤基于「每个会员最近一条试戴的来源」这个派生字段，SQL 下推要相关子查询取最新一条，等价改写有风险，需先定口径（改成「存在该来源记录」会变语义）；② MerchantProcessingController.processing：加工工时 = processingEndAt - processingStartAt 的平均值，加按 processorName 分组的分钟数排名，需 TIMESTAMPDIFF + GROUP BY 原生 SQL；③ MerchantProductController.products：统计含总库存 sum(stock)、分类数 count(distinct categoryId)，需聚合查询；④ MerchantRefundController.refunds：五状态计数 + sum(refundAmount)；⑤ MerchantOrderController.orders：今日/本周/本月 单量+金额共 6 项，且 filterOrders 被多处复用，改前先查全部调用点。另 3 处死代码可择机删除（flash-sale-orders / group-buy-orders / comments 三个 handler 与模板）。",
+   "notes": "[2026-11-09 01:35] 第二批提交 0f13730b（门店流水 + 试戴会话）。边界说明：已完成的三处都是「筛选 + 切片」，统计为简单 count；未做的五处都要动聚合，硬写原生 SQL 又无法在本机验证（后台无登录态、无法跑页面），写错会让统计数字静默偏差，比不改更危险，故留作独立一轮。[2026-11-09 01:20] 提交 de05417e。工具与判据写进 _tools/audit_pagination.py，重跑即可复现分类。为什么不一锅端：后台页面是生产核心且我无法本机验证（无后台登录态/数据），且 5 处带内存统计的改动必须重写聚合，一次只改一类、逐处回归才符合规矩 248。"
   },
   {
    "id": "LC-APP-P13-1109",
