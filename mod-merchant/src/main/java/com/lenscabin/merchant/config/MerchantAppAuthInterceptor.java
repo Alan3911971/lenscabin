@@ -1,10 +1,13 @@
 package com.lenscabin.merchant.config;
 
+import com.lenscabin.merchant.security.AppRoleGuard;
+import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.lenscabin.merchant.service.MerchantAppTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Component;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.util.Map;
@@ -45,9 +48,49 @@ public class MerchantAppAuthInterceptor implements HandlerInterceptor {
                     "{\"success\":false,\"code\":401,\"message\":\"登录已过期，请重新登录\"}");
             return false;
         }
+
+        // 角色闸门（2026-11-09 新增）：接口上标了 @RequireAppRole 就在此处统一拦截
+        Denied deny = checkRole(handler, info);
+        if (deny != null) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write(
+                    "{\"success\":false,\"code\":403,\"message\":\"" + deny.message + "\"}");
+            return false;
+        }
+
         // 校验通过，写入当前请求上下文
         appContext.bind(request);
         return true;
+    }
+
+    /**
+     * 角色校验。返回 null 表示放行。
+     *
+     * <p>为什么在这里而不是 Controller 里：拦截器是 {@code /merchant/api/app/**} 的
+     * 唯一入口，无论将来加多少 Controller 都绕不过去；写在方法里的 if 只要漏一处就是静默放开。
+     *
+     * <p>为什么注解优先于路径匹配：路径匹配对尾斜杠、路径变量、编码差异都敏感，
+     * 匹配不上的后果是「静默放行」——安全闸门不能有这种失败模式。
+     */
+    private Denied checkRole(Object handler, Map<String, Object> info) {
+        if (!(handler instanceof HandlerMethod hm)) return null;
+        RequireAppRole need = hm.getMethodAnnotation(RequireAppRole.class);
+        if (need == null) need = hm.getBeanType().getAnnotation(RequireAppRole.class);
+        if (need == null) return null;
+
+        Object roleObj = info.get("role");
+        String role = roleObj == null ? null : roleObj.toString();
+        if (AppRoleGuard.allows(need.value(), role)) return null;
+        return new Denied(AppRoleGuard.denyMessage(need.value()));
+    }
+
+    private static final class Denied {
+        final String message;
+
+        Denied(String message) {
+            this.message = message;
+        }
     }
 
     @Override

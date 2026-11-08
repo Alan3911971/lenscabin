@@ -20,6 +20,7 @@ import com.lenscabin.saas.service.MemberWalletService;
 import com.lenscabin.merchant.service.GuideOrderPricingService;
 import com.lenscabin.merchant.service.AfterSaleSettlementService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -589,6 +590,7 @@ public class MerchantAppWriteController {
      */
     @PostMapping("/ship")
     @Transactional
+    @RequireAppRole(RequireAppRole.Level.OPERATOR)
     public Map<String, Object> ship(@RequestBody Map<String, Object> body) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", false);
@@ -688,6 +690,7 @@ public class MerchantAppWriteController {
      */
     @PostMapping("/refund/audit")
     @Transactional
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
     public Map<String, Object> auditRefund(@RequestBody Map<String, Object> body) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", false);
@@ -813,6 +816,7 @@ public class MerchantAppWriteController {
      */
     @PostMapping("/processing/assign")
     @Transactional
+    @RequireAppRole(RequireAppRole.Level.OPERATOR)
     public Map<String, Object> assignProcessor(@RequestBody Map<String, Object> body) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", false);
@@ -899,6 +903,7 @@ public class MerchantAppWriteController {
      */
     @PostMapping("/outsource")
     @Transactional
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
     public Map<String, Object> outsource(@RequestBody Map<String, Object> body) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", false);
@@ -949,6 +954,7 @@ public class MerchantAppWriteController {
      */
     @PostMapping("/processing/params")
     @Transactional
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
     public Map<String, Object> processParams(@RequestBody Map<String, Object> body) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", false);

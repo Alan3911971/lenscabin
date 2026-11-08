@@ -50,8 +50,22 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
 
+  /* 登录后回跳（2026-11-09 新增）：401 时 app.js 会带 ?ret=<当前页> 跳过来，
+     登录成功后回原页面，而不是一律回 todo.html —— 店员在处理退款审核时掉线，
+     重登后应该回到那张单子，而不是从首页重新找一遍。
+     ★ 只接受「同目录下的 .html 文件名」，不接受以 / 开头、带协议或 ../ 的地址，
+       否则就是一个开放重定向（?ret=https://evil.com 能把人带走）。 */
+  var RET = (function () {
+    var m = /[?&]ret=([^&#]+)/.exec(location.search);
+    if (!m) return 'todo.html';
+    var v = '';
+    try { v = decodeURIComponent(m[1]); } catch (e) { return 'todo.html'; }
+    if (!/^[A-Za-z0-9_.\-]+\.html(\?[^#]*)?(#.*)?$/.test(v)) return 'todo.html';
+    return v;
+  })();
+
   // 已有 token 直接进
-  if (AppToken.get()) { AppGo('todo.html'); return; }
+  if (AppToken.get()) { AppGo(RET); return; }
 
   function showErr(msg) {
     var e = $('err');
@@ -78,7 +92,7 @@
       // 但店员手上只有手机，那条路走不通。
       // 想改密码去「我的」里点，那里一直都有。
       AppToken.set(r.token);
-      AppGo('todo.html');
+      AppGo(RET);
     });
   }
 

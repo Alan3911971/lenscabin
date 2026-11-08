@@ -8,6 +8,7 @@ import com.lenscabin.common.repository.FissionMemberRepository;
 import com.lenscabin.common.repository.FissionPlanRepository;
 import com.lenscabin.common.repository.FissionWithdrawRepository;
 import com.lenscabin.common.repository.UserRepository;
+import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.lenscabin.saas.service.FissionService;
 import com.lenscabin.saas.service.WechatTransferService;
@@ -158,6 +159,7 @@ public class MerchantFissionAppApiController {
     // 3) 打款（真调微信商家转账）
     // ============================================================
     @PostMapping("/withdraws/{id}/pay")
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
     public Map<String, Object> pay(@PathVariable Long id,
                                   @RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> r = new LinkedHashMap<>();
@@ -262,6 +264,7 @@ public class MerchantFissionAppApiController {
     // 4) 驳回（复用 FissionService，退余额逻辑不在这里重写）
     // ============================================================
     @PostMapping("/withdraws/{id}/reject")
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
     public Map<String, Object> reject(@PathVariable Long id,
                                      @RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> r = new LinkedHashMap<>();

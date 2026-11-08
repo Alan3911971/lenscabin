@@ -17,14 +17,14 @@
   },
   {
    "id": "LC-APP-P0SEC-1109",
-   "title": "店员端 App 首批工单：2 个 P0 安全缺陷（token 兜底密钥 / 角色校验 0 处）+ 补 AppAuth 401 跳转 —— 待用户正式通知发版",
+   "title": "店员端 App 首批工单：2 个 P0 安全缺陷 + 2 个 P1 已改完代码，待用户正式通知发版",
    "status": "blocked",
    "priority": "P0",
    "owner": "workbuddy-agent",
-   "updated": "2026-11-09 00:30",
-   "summary": "三条都在 docs/App开发交接文档_v1.md §16 有定位与修法：① MerchantAppTokenService:147-148 兜底密钥仍在，生产 yml 与 systemd 均未配 lenscabin.app.token-secret ⇒ 可本地算 HMAC 伪造任意门店店长 token（改 fail-closed + 注入配置）；② MerchantAppWriteController / MerchantFissionAppApiController 里 MANAGER 出现 0 次 ⇒ 伪造后可直达提现打款/退款审核/发货（写接口加角色或本人门店双条件）；③ app.js:72 调 global.AppAuth.onUnauthorized() 但 AppAuth 全项目未定义 ⇒ 401 清 token 不跳登录、页面卡空（补单例 + 跳 login.html 带 returnURL）。",
-   "remaining": "①② 要动 jar，③ 要动生产静态文件。按规矩 292 等用户正式通知，不自行排期。",
-   "notes": "[2026-11-09 00:30] 已核对源码现状：兜底密钥与 0 处角色校验都是「现在仍打开」的缺陷，不是历史遗留已修项；assignProcessor 的假成功 P0 已确认修好，不再计入。"
+   "updated": "2026-11-09 01:05",
+   "summary": "四条全部落地（未编译未部署）：① MerchantAppTokenService 删除固定兜底密钥，改 @PostConstruct 校验，prod profile 缺/短/仍用历史兜底串即启动失败，非 prod 用进程内随机密钥；② 新增 @RequireAppRole 注解 + AppRoleGuard，在 MerchantAppAuthInterceptor 统一 403，refund/audit、outsource、processing/params、fission withdraws pay/reject 仅 MANAGER，ship、processing/assign 为 OPERATOR（含 STAFF、不含 GUIDE）；③ MainActivity.setWebContentsDebuggingEnabled 加 BuildConfig.DEBUG；④ app.js 补 AppAuth.onUnauthorized（401 清 token 跳 login.html?ret=，并发去重、登录页自保护），login.html 支持回跳且只接受同目录 .html 防开放重定向。",
+   "remaining": "发版三步：① 先在 /opt/lenscabin/config/application-factory-prod.yml 加 lenscabin.app.token-secret（openssl rand -base64 32），再放 jar，顺序反了服务起不来；② 换密钥会让所有已登录店员掉线，选闭店后做并提前通知；③ 静态文件 app.js/login.html 单独发，改了 APK 要重打包。未纳本轮：/products/quick-create 仍对全体开放（业务口径待定）；P1-3 分页仍为 subList 全量拉取。",
+   "notes": "[2026-11-09 01:05] 代码完成，js 已 node --check 通过；Java 未编译未部署（按规矩不自行编译部署）。验证待发版后做：伪造 token（用旧兜底串签）应得 401；普通店员调 refund/audit 应得 403；token 失效时 App 应跳登录页并能回到原页。"
   },
   {
    "id": "LC-APP-HANDOVER-1109",

@@ -40,6 +40,27 @@ function AppGo(u) {
     }
   };
 
+  // ---------- 登录态兜底（2026-11-09 新增） ----------
+  /* 原来 request() 在 401 时调 global.AppAuth.onUnauthorized()，但 AppAuth 全项目
+     从未定义 —— 结果是「token 被清掉、页面却停在原地」，用户看到的是一张空白页，
+     既没提示也没跳转，只能杀掉 App 重进。
+     这里补上实现：清 token → 跳 login.html，并把当前页作为回跳地址带过去。 */
+  var _redirecting = false;
+  var AppAuth = {
+    isLoginPage: function () {
+      return /(^|\/)login\.html$/i.test(location.pathname);
+    },
+    /** 401 统一出口 */
+    onUnauthorized: function () {
+      Token.clear();
+      if (_redirecting) return;         // 并发请求会同时 401，只跳一次
+      if (this.isLoginPage()) return;   // 登录页自己 401 不能再跳，否则死循环
+      _redirecting = true;
+      var here = location.pathname.split('/').pop() + location.search + location.hash;
+      location.href = 'login.html?ret=' + encodeURIComponent(here) + '&v=' + Date.now();
+    }
+  };
+
   // ---------- 请求 ----------
   /**
    * 调接口。统一处理 401（token 失效 → 清 token + 跳登录）。
@@ -453,6 +474,7 @@ function AppGo(u) {
   global.AppApi = API;
   global.AppFmt = Fmt;
   global.AppToken = Token;
+  global.AppAuth = AppAuth;
   global.AppToast = toast;
   global.AppEmpty = renderEmpty;
   global.AppIcons = Icons;

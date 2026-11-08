@@ -93,7 +93,10 @@ public class MainActivity extends Activity {
         clearLegacyCacheOnce();
         // 平板适配的关键：让网页按设备宽度渲染，而不是缩放成手机小屏。
         // 配合 _app_v2/app.css 的宽屏规则，平板上字号和按钮都会变大。
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
+        // 2026-11-09 修正：原来无条件打开 WebView 调试，release 包也能在 PC 上
+        // 用 chrome://inspect 挂上去读 localStorage 里的店员 token（等于拿到账号）。
+        // 只在 debug 构建里开。
+        if (BuildConfig.DEBUG && Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
 

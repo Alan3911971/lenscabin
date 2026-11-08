@@ -826,25 +826,41 @@ cd _app_v2/android && ./gradlew assembleRelease
 
 按严重度排序。**P0 两条不修不许放量。**
 
-### P0-1 令牌签名密钥仍用源码兜底值（可伪造店长身份）
+### P0-1 令牌签名密钥仍用源码兜底值（可伪造店长身份）　→ ✅ 已修（2026-11-09，未发版）
 
 - **现状**：`MerchantAppTokenService.java:147-148` 仍是 `tokenSecret.isBlank() ? "lenscabin-app-token-fallback-secret" : tokenSecret`；生产 `/opt/lenscabin/config/application-factory-prod.yml` **没有** `lenscabin.app.token-secret`，systemd 也没传 env。
 - **危害**：任何拿到仓库的人都能本地算一个 HMAC，当店长调生产接口。叠加 P0-2（写接口无角色校验），可直达提现打款（真调微信商家转账）。
 - **修法**：① 源码删兜底值，没配置就 `fail-fast` 启动失败；② 生产配置 32 位随机串；③ 换密钥会让所有已登录店员掉线，**选闭店后做并提前通知**。
+- **已落地改动**：`MerchantAppTokenService` 删掉兜底串，新增 `@PostConstruct initSecret()`——
+  `spring.profiles.active` 含 prod 且密钥为空/少于 32 字符/等于历史兜底串时**直接抛异常让启动失败**；
+  非生产 profile 生成进程内随机密钥并告警（本地开发不受阻塞，但重启即失效）。
+- **发版前置（顺序不能错）**：先在 `/opt/lenscabin/config/application-factory-prod.yml` 加
+  `lenscabin.app.token-secret: <openssl rand -base64 32 的输出>`，**再**放 jar。反之服务起不来。
+  已知代价：新密钥生效后**所有已登录店员令牌立即失效**，需重新登录——按第 3 条，选闭店后做。
 
-### P0-2 写接口零角色校验
+### P0-2 写接口零角色校验　→ ✅ 已修（2026-11-09，未发版）
 
 - **现状**：`MerchantAppWriteController` 里 `MANAGER` 出现 **0 次**；`MerchantFissionAppApiController` **0 次**。只有 `MerchantAppReadController` 有 1 处（认领试戴时判断是否店长）。
 - **危害**：任一普通店员（甚至被伪造的 token）可调：提现打款、退款审核、发货、改加工工费。
 - **修法**：按接口定权限表——打款/退款审核/改价/改工费 → 仅 MANAGER；发货/加工推进 → MANAGER + STAFF；开单 → 全体。拦截器统一校验，返回 403 + 可读文案。
+- **已落地改动**：新增注解 `@RequireAppRole(Level)`（`com.lenscabin.merchant.security`）+ `AppRoleGuard`，
+  在 `MerchantAppAuthInterceptor` 里统一校验（403 + `{"success":false,"code":403,"message":"…"}`）。
+  分级：`MANAGER` = MANAGER / STORE_ADMIN / FACTORY_ADMIN / OWNER；`OPERATOR` = 上述 + STAFF（**不含 GUIDE 导购**）。
+  已标注：`refund/audit`、`outsource`、`processing/params`、`fission/withdraws/{id}/pay`、`fission/withdraws/{id}/reject` → MANAGER；
+  `ship`、`processing/assign` → OPERATOR；开单/验光单/改密/AI 开单 → 登录即可（不标注）。
+  选注解而非路径匹配的理由：路径匹配对尾斜杠与路径变量敏感，**匹配不上就是静默放行**，安全闸门不能有这种失败模式。
+- **未纳入本轮**：`/products/quick-create` 仍对全体开放。它不涉钱，但「谁能建商品」属业务口径，需产品确认后再定档，避免误伤导购建框流程。
 
-### P1-1 release 包仍开着 WebView 调试
+### P1-1 release 包仍开着 WebView 调试　→ ✅ 已修（2026-11-09，需重打 APK）
 
 `MainActivity` 里 `WebView.setWebContentsDebuggingEnabled(true)` 未用 `BuildConfig.DEBUG` 包裹 → release 包也能 `chrome://inspect` 读 token。改一行即可。
 
-### P1-2 `AppAuth` 未定义，401 不跳登录
+### P1-2 `AppAuth` 未定义，401 不跳登录　→ ✅ 已修（2026-11-09，需发静态文件）
 
 见 §10.3。补上即可。
+- **已落地改动**：`app.js` 新增 `AppAuth`（导出为 `window.AppAuth`）：401 → 清 token → 跳
+  `login.html?ret=<当前页>`，带并发去重（多个请求同时 401 只跳一次）与登录页自保护（避免死循环）。
+  `login.html` 支持 `?ret=` 回跳，并只接受「同目录 .html 文件名」，挡掉 `?ret=https://evil.com` 这类开放重定向。
 
 ### P1-3 分页是假的
 
