@@ -459,6 +459,9 @@ body.page-chat .scroll.stage{gap:12px!important;padding:12px!important;padding-b
             <div class="pp-item" onclick="pickAlbum(event)">
               <div class="pp-icon">🖼️</div><div class="pp-label">相册</div>
             </div>
+            <div class="pp-item" onclick="pickVideo(event)">
+              <div class="pp-icon">🎬</div><div class="pp-label">视频</div>
+            </div>
           </div>
         </div>
         <div class="input-row">
@@ -480,12 +483,12 @@ body.page-chat .scroll.stage{gap:12px!important;padding:12px!important;padding-b
           <div class="send-btn" id="send1" onclick="onSend(this)">➤</div>
           <div class="hold-hint" id="hh1">松开发送，上滑取消</div>
         </div>
-        <div class="hint" data-f="hint">点输入框直接打字，或拍照识别验光单</div>
+        <div class="hint" data-f="hint">点输入框打字，或用 📷 拍照 / 🎬 视频 / 🎤 语音开单</div>
       </div>
     </div>
 </div>
 
-<script src="app.js?v=20261022b"></script>
+<script src="app.js?v=20261103a"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script>
 
@@ -1338,6 +1341,150 @@ function paintDraftSafe(d){ try { (window.__paintDraft||function(){})(d); } catc
   function sync(){ st.classList.toggle('no-draft', !has()); }
   try{ new MutationObserver(sync).observe(no,{childList:true,characterData:true,subtree:true}); }catch(e){}
   sync();
+})();
+</script>
+
+<script>
+/* ======================================================================
+ * 2026-11-03 语音 / 视频输入补丁
+ * ----------------------------------------------------------------------
+ * 为什么是「补丁脚本」而不是改上面的原函数：
+ *   上方是设计稿定稿的交互层（手势、语音态切换、动画），一行都不该动。
+ *   这里只在 window 上重挂 voiceSupported / startRec / stopRec——上方
+ *   holdStart/holdEnd 调的是全局名，挂上去即生效，手势与动画全部复用。
+ *
+ * 语音为什么不再是「前端转文字」：
+ *   店员端 App 是 WebView 壳，壳里没有 AndroidVoice 桥（归档 APK 的 classes.dex
+ *   grep 结果为 0），WebView 自身也没有 SpeechRecognition ⇒ 原来点语音只会弹
+ *   「当前设备不支持」。现在改成录音上传 + 服务端 ASR：
+ *     ① 有 MediaRecorder 且拿到麦克风 → 直接录，松手即上传；
+ *     ② 拿不到麦克风（WebView 未授权）→ 交给【系统录音机】，
+ *        用 <input type="file" accept="audio/*" capture>，走系统 intent，
+ *        不需要 RECORD_AUDIO 权限、不需要重打 APK。
+ * ====================================================================== */
+(function () {
+  'use strict';
+
+  var hasRec = !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  var _rec = null, _chunks = [], _stream = null, _sendAfter = false, _mediaBroken = false;
+
+  function toast(msg) {
+    try { showToastIn(document.querySelector('.screen'), msg); } catch (e) { }
+  }
+  function taEl() { return document.getElementById('ta1'); }
+  function fillText(t) {
+    var el = taEl(); if (!el) return;
+    el.value = t;
+    if (window.syncRight) window.syncRight(el);
+  }
+  function paint(r) {
+    if (window.__paintDraft && r && r.draft) window.__paintDraft(r.draft);
+    if (window.__stageSay) window.__stageSay((r && r.summary) || '已按语音更新草稿');
+  }
+
+  /* ── 语音：上传 → 服务端 ASR → 草稿 ─────────────────────────────── */
+  function handleAsr(r) {
+    if (!r) { toast('语音识别失败'); return; }
+    if (r.transcript) fillText(r.transcript);      /* 先让店员看见「AI 听到了什么」 */
+    if (r.success) {
+      paint(r);
+      if (!r.draft) toast(r.summary || '没生成草稿，请改用键盘输入');
+    } else {
+      toast(r.message || '语音识别失败');
+    }
+  }
+
+  function uploadVoice(file) {
+    if (!file) return;
+    toast('正在识别语音…');
+    AppApi.aiAudio(file).then(handleAsr).catch(function () { toast('语音接口异常'); });
+  }
+
+  function startMedia() {
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      _stream = stream; _chunks = [];
+      var mime = '';
+      try {
+        if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) mime = 'audio/webm;codecs=opus';
+        else if (MediaRecorder.isTypeSupported('audio/mp4')) mime = 'audio/mp4';
+      } catch (e) { }
+      _rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      _rec.ondataavailable = function (ev) { if (ev.data && ev.data.size) _chunks.push(ev.data); };
+      _rec.onstop = function () {
+        try { _stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { }
+        var type = (_rec && _rec.mimeType) || 'audio/webm';
+        var blob = new Blob(_chunks, { type: type });
+        _rec = null; _stream = null; _chunks = [];
+        if (!_sendAfter || !blob.size) return;      /* 上滑/右滑取消：丢掉本次录音 */
+        var ext = type.indexOf('mp4') >= 0 ? '.m4a' : '.webm';
+        uploadVoice(new File([blob], 'voice' + ext, { type: type }));
+      };
+      _rec.start();
+    }).catch(function () {
+      /* 麦克风被拒（WebView 没开权限）→ 退回系统录音机 */
+      _mediaBroken = true;
+      toast('请用系统录音机录一段');
+      if (_sendAfter) pickVoiceFile();
+    });
+  }
+
+  /* 系统录音机：<input capture> 走系统 intent，零权限、零重打包 */
+  function pickVoiceFile() {
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'audio/*';
+    inp.capture = 'microphone';
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0];
+      try { document.body.removeChild(inp); } catch (e) { }
+      if (f) uploadVoice(f);
+    });
+    inp.click();
+  }
+
+  /* 覆盖上方全局实现：手势 / 动画 / 语音态切换全部照旧 */
+  window.voiceSupported = function () { return true; };   /* 永远有兜底通路（系统录音机） */
+  window.startRec = function () {
+    _sendAfter = false;
+    if (window.AndroidVoice && window.AndroidVoice.start) {
+      try { window.AndroidVoice.start(); return; } catch (e) { }
+    }
+    if (hasRec && !_mediaBroken) startMedia();
+  };
+  window.stopRec = function (send) {
+    _sendAfter = !!send;
+    if (_rec && _rec.state === 'recording') { try { _rec.stop(); } catch (e) { } return; }
+    /* 没有录音通道 / 麦克风被拒 → 松手时调系统录音机（在用户手势内，能弹出选择器） */
+    if (send && !(window.AndroidVoice && window.AndroidVoice.start) && (!hasRec || _mediaBroken)) {
+      pickVoiceFile();
+    }
+  };
+
+  /* ── 视频：选/拍 → 上传 → 服务端抽帧 → 多模态 ───────────────────── */
+  window.pickVideo = function (e) {
+    if (e) e.stopPropagation();
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'video/*';
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0];
+      try { document.body.removeChild(inp); } catch (err) { }
+      if (!f) return;
+      var bar = document.querySelector('.input-bar');
+      var p = bar && bar.querySelector('.plus-btn');
+      if (p) togglePlus(p);                       /* 选完自动收起面板（与图片一致） */
+      toast('正在抽帧识别，稍等…');
+      AppApi.aiRecognizeVideo(f).then(function (r) {
+        if (r && r.success) paint(r);
+        else toast((r && r.message) || '视频识别失败');
+      }).catch(function () { toast('视频接口异常'); });
+    });
+    inp.click();
+  };
 })();
 </script>
 

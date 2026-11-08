@@ -1,9 +1,31 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-11-05 22:56",
+ "updated_at": "2026-11-09 00:30",
  "hermes_wake": true,
  "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
  "tasks": [
+  {
+   "id": "LC-APP-P0SEC-1109",
+   "title": "店员端 App 首批工单：2 个 P0 安全缺陷（token 兜底密钥 / 角色校验 0 处）+ 补 AppAuth 401 跳转 —— 待用户正式通知发版",
+   "status": "blocked",
+   "priority": "P0",
+   "owner": "workbuddy-agent",
+   "updated": "2026-11-09 00:30",
+   "summary": "三条都在 docs/App开发交接文档_v1.md §16 有定位与修法：① MerchantAppTokenService:147-148 兜底密钥仍在，生产 yml 与 systemd 均未配 lenscabin.app.token-secret ⇒ 可本地算 HMAC 伪造任意门店店长 token（改 fail-closed + 注入配置）；② MerchantAppWriteController / MerchantFissionAppApiController 里 MANAGER 出现 0 次 ⇒ 伪造后可直达提现打款/退款审核/发货（写接口加角色或本人门店双条件）；③ app.js:72 调 global.AppAuth.onUnauthorized() 但 AppAuth 全项目未定义 ⇒ 401 清 token 不跳登录、页面卡空（补单例 + 跳 login.html 带 returnURL）。",
+   "remaining": "①② 要动 jar，③ 要动生产静态文件。按规矩 292 等用户正式通知，不自行排期。",
+   "notes": "[2026-11-09 00:30] 已核对源码现状：兜底密钥与 0 处角色校验都是「现在仍打开」的缺陷，不是历史遗留已修项；assignProcessor 的假成功 P0 已确认修好，不再计入。"
+  },
+  {
+   "id": "LC-APP-HANDOVER-1109",
+   "title": "店员端 App 开发交接：交付 App开发交接文档_v1.md + 回捞生产基线 + 技术路线定稿",
+   "status": "done",
+   "priority": "P1",
+   "owner": "workbuddy-agent",
+   "updated": "2026-11-09 00:30",
+   "summary": "产出 docs/App开发交接文档_v1.md（931 行 18 章）：64 屏设计稿逐屏核过（✅9/🟡4/❌46/—5，P0 13·P1 31·P2 20）、盘点 /merchant/api/app/* 34 个端点、列出 46 屏无接口（约 56 端点待建，每组注明照搬哪个后台 Controller）。技术路线拍板：继续 WebView 混合、按底栏拆 7 个物理页（§4 由「推荐」改「已定」）。同步回捞生产 chat.html(8c13596e) / app.js(9adfbd6f)，diff +179/-3 全是 11-03 视频/语音开单，md5 与生产逐字节一致。",
+   "remaining": "无。后续开发见 LC-APP-P0SEC-1109。",
+   "notes": "[2026-11-09 00:30] 顺带纠正三处生产基线失真：ddl-auto 残留矛盾（共享记忆 3 处 + 知识图谱 1 处 + 规矩文档 1 处就地改）、unit 名实为 lenscabin-api 非 lenscabin-site-api、源码 application-prod.yml 的 validate 在生产从未生效。坑 #226。"
+  },
   {
    "id": "LC-AIBK-PROVIDER-SPLIT-1105",
    "title": "梯队 provider 分流：火山直连 + 智云网关双通道（用户指出测试未区分两家）—— 代码+单测完成，待正式通知发版",

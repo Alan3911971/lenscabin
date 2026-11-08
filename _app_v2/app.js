@@ -179,6 +179,35 @@ function AppGo(u) {
         return { success: false, message: '上传失败：' + ((e && e.message) || '未知错误') };
       });
     },
+    /* 2026-11-03 新增 · 视频开单：上传视频 → 服务端均匀抽帧 → 多模态识别。
+       前端不做任何抽帧（WebView 里 <video>+canvas 抽帧在部分机型上会黑屏），
+       只负责把文件传上去，帧的取舍由服务端的 cv2 决定，规则统一、可复现。 */
+    aiRecognizeVideo: function (file) {
+      return uploadAiFile(file).then(function (url) {
+        return request('/merchant/api/app/ai/recognize', {
+          method: 'POST', body: { videoUrl: url, imageName: (file && file.name) || 'clip.mp4' }
+        });
+      }).catch(function (e) {
+        return { success: false, message: '视频上传失败：' + ((e && e.message) || '未知错误') };
+      });
+    },
+    /* 2026-11-03 新增 · 语音开单：录音文件 → 服务端 ASR → 直接出草稿。
+       注意返回里带 transcript（转写文本），前端要把它回填输入框，让店员看得见「AI 听到了什么」，
+       否则听错了也无从校正。 */
+    aiAudio: function (file) {
+      if (!file) return Promise.resolve({ success: false, message: '没有录音' });
+      var fd = new FormData();
+      fd.append('file', file);
+      var headers = {};
+      var token = Token.get();
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      return fetch(API_BASE + '/merchant/api/app/ai/audio', { method: 'POST', headers: headers, body: fd })
+        .then(function (res) { return res.text(); })
+        .then(function (txt) {
+          try { return JSON.parse(txt); } catch (e) { return { success: false, message: '语音接口返回异常' }; }
+        })
+        .catch(function (e) { return { success: false, message: '语音上传失败：' + ((e && e.message) || '未知错误') }; });
+    },
     aiSendText: function (text) { return request('/merchant/api/app/ai/text', { method: 'POST', body: { text: text } }); },
     // 确认开单（2026-10-22 两段式）：不带 extra = 第一段预检（只回待确认单，不建单）；
     // 带 {finalConfirm:true, pickupMethod, shippingAddress, paymentMethod, packageId} = 第二段整单确认
