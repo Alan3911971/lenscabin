@@ -3,13 +3,19 @@ package com.lenscabin.common.repository;
 import com.lenscabin.common.entity.TryonRecord;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Collection;
 
-public interface TryonRecordRepository extends JpaRepository<TryonRecord, Long> {
+/**
+ * <p><b>2026-11-09 加 {@link JpaSpecificationExecutor}</b>：店员端 App /tryon-records 原来是
+ * 全店试戴记录拉进内存再 subList 切片（P1-3 假分页），改走数据库分页。既有方法未改动。
+ */
+public interface TryonRecordRepository extends JpaRepository<TryonRecord, Long>,
+        JpaSpecificationExecutor<TryonRecord> {
     List<TryonRecord> findByCustomerIdOrderByCreatedAtDesc(Long customerId);
     long countByCustomerId(Long customerId);
     List<TryonRecord> findByStoreIdOrderByCreatedAtDesc(Long storeId);

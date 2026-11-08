@@ -862,17 +862,33 @@ cd _app_v2/android && ./gradlew assembleRelease
   `login.html?ret=<当前页>`，带并发去重（多个请求同时 401 只跳一次）与登录页自保护（避免死循环）。
   `login.html` 支持 `?ret=` 回跳，并只接受「同目录 .html 文件名」，挡掉 `?ret=https://evil.com` 这类开放重定向。
 
-### P1-3 分页是假的
+### P1-3 分页是假的　→ ✅ 已修（2026-11-09，未发版）
 
-`MerchantAppReadController` 三处 `all.subList(from, to)`——全表拉进内存再切。`/members` 每次搜索还会把全店订单再拉一遍。数据量上来后接口会拖死 App。改 `Pageable` 真分页。
+**原状**：`MerchantAppReadController` 三处 `all.subList(from, to)`——全表拉进内存再切。`/members` 每次搜索还会把全店订单再拉一遍。数据量上来后接口会拖死 App。
+
+**已落地改动**（返回结构 `success/total/page/size/list` 一字未改，前端不需要动）：
+
+| 接口 | 改法 |
+|---|---|
+| `GET /orders` | `status / processingStatus / keyword / id` 全部下推成 SQL 条件，`findAll(Specification, Pageable)` 只取当前页。keyword 用 `LOWER(col) LIKE` 显式复刻原 `toLowerCase().contains()`，并转义 `% _`（原来搜「_」是字面匹配，直接拼 LIKE 会变通配符） |
+| `GET /tryon-records` | `storeId + guideId is null` 走 Specification 分页 |
+| `GET /processing` | 基础范围（含「排除 SHIPPED/已发货」）做成 Specification；分组 counts 与 outsourcedCount 改独立 count 查询 |
+| `GET /members` | 排序用的「最近下单时间」不再拉全店订单，只查本轮匹配到的顾客手机号对应订单（>200 个手机号时退回全量） |
+
+- `SpectacleOrderRepository` / `TryonRecordRepository` 加 `JpaSpecificationExecutor`（纯增量接口，既有方法一个没动，另三个仓储早有先例）。
+- 分页参数统一走 `pageRequest(page, size, sortField)`：`size<=0 → 20`、`size>500 → 500`、`page<0 → 0`，排序固定 `createdAt desc, id desc`（只按时间排时同秒订单翻页会重复/漏条）。
+- **上限取 500 有依据**：开单页 `order.html` 用 `size=500` 一次拉本店全部历史算「该客历史成交价」，夹小会静默截断。已知遗留：门店总单量破 500 后那份历史价本身会漏，届时应改成按手机号+商品精确查，不要继续放大 size。
+- **顺带修掉一个口径 bug**：`/tryon-records` 的顶部三格统计（今日/7日/未分配）原来基于**已按 `unassignedOnly` 过滤后**的列表计算，勾了「只看未分配」后前两格会退化、未分配数恒等于 `total`。改分页后必须独立 count，顺势改成全店口径。
+
+**验证**：`mvn -o -pl mod-merchant -am -DskipTests compile` 通过（本机 JDK17）；运行时行为待发版后按 §16 验收清单回归。
 
 ### P2-1 工作台「已开发」与「设计稿」双轨
 
 线上 12 页与设计稿 64 屏是两套交互（不同底色、不同底栏、不同返回逻辑）。改造期间须明确「哪一版是正版」，不要让店员在两套之间来回跳。**建议新页面新开目录，整体切换，不做新旧混跑。**
 
-### P2-2 `records.html` 有已过时的「暂未接入」文案
+### P2-2 `records.html` 有已过时的「暂未接入」文案　→ ✅ 已修（2026-10-21，早于本文档建立）
 
-`records.html:368-373` 写「顾客档案暂未接入」，但 `/members` 早就有数据。改页面时顺手清掉。
+`records.html` 的「顾客档案暂未接入」占位文案在 2026-10-21 就已清掉，当前磁盘版本（`_app_v2/records.html`，第 335 / 469 行）已是说明注释 + 真实渲染逻辑：顾客卡按 `/members` 数据出，空结果给明确空态文案，不留白。本文档 2026-11-08 建立时把它当未修项记录属核对遗漏，现已按实际代码订正。
 
 ---
 

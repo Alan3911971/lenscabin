@@ -28,6 +28,12 @@ import com.lenscabin.common.repository.TryonRecordRepository;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.lenscabin.merchant.service.MerchantAppTokenService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
@@ -234,50 +240,58 @@ public class MerchantAppReadController {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true);
 
-        List<SpectacleOrder> all = orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        // ---- 2026-11-09 P1-3：改真分页 ----
+        // 原来是 findByStoreIdOrderByCreatedAtDesc 全店拉进内存 → stream 过滤 → subList 切片。
+        // 生产单量再涨一截就是整表扫描 + 全量实体加载，App 端直接拖死。
+        // 现在把 storeId/status/processingStatus/keyword 全下推成 SQL 条件，只取当前页。
+        // 返回结构（success/total/page/size/list）一字未改，前端不用动。
+        final String st = (status != null && !status.isEmpty() && !"ALL".equalsIgnoreCase(status)) ? status : null;
+        final String ps = (processingStatus != null && !processingStatus.isEmpty()
+                && !"ALL".equalsIgnoreCase(processingStatus)) ? processingStatus : null;
+        final String kw = (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim() : null;
+        final Long wantId = id;
 
-        // id 精确查（2026-10-18 新增）：订单详情页只拉这一笔。
-        // 为什么不能用 keyword 传 ID：keyword 只匹配订单号/顾客名/手机/镜架/镜片，
-        // **不含 id**（实测传 108 会命中 id=74 的 Alan 单），前端再 filter 就会误报"找不到"。
-        // 传了 id 就精确按主键取，同时仍按 storeId 校验 —— 不能越店查单。
-        if (id != null) {
-            final Long want = id;
-            all = all.stream().filter(o -> want.equals(o.getId())).toList();
-        }
+        Specification<SpectacleOrder> spec = (root, q, cb) -> {
+            List<Predicate> conds = new ArrayList<>();
+            conds.add(cb.equal(root.get("storeId"), storeId));
+            // id 精确查（2026-10-18 新增）：订单详情页只拉这一笔。
+            // 不能用 keyword 传 ID —— keyword 只匹配订单号/顾客名/手机/镜架/镜片、
+            // **不含 id**（实测传 108 会命中 id=74 的 Alan 单），前端再 filter 就会误报「找不到」。
+            // 传了 id 就精确按主键取，同时仍按 storeId 校验 —— 不能越店查单。
+            if (wantId != null) conds.add(cb.equal(root.get("id"), wantId));
+            if (st != null) conds.add(cb.equal(root.get("status"), st));
+            if (ps != null) conds.add(cb.equal(root.get("processingStatus"), ps));
+            if (kw != null) {
+                // 姓名 / 手机 / 订单号 / 镜架 / 镜片 任一命中即可。
+                // 原实现是 toLowerCase().contains()，这里用 LOWER(col) LIKE 显式复刻 ——
+                // 不能指望表的排序规则是 _ci：一旦上线时目录/表被建成 _bin（区分大小写），
+                // LIKE 就会突然变成敏感匹配，搜「alan」搜不到「Alan」。显式 lower 与 collation 无关。
+                // LIKE 里的 % _ 必须转义，否则搜「_」这种字符会变成通配符（原 contains 是字面匹配）。
+                String like = "%" + escapeLike(kw.toLowerCase()) + "%";
+                conds.add(cb.or(
+                        cb.like(cb.lower(root.get("orderNo").as(String.class)), like, '\\'),
+                        cb.like(cb.lower(root.get("consumerName").as(String.class)), like, '\\'),
+                        cb.like(cb.lower(root.get("consumerPhone").as(String.class)), like, '\\'),
+                        cb.like(cb.lower(root.get("frameName").as(String.class)), like, '\\'),
+                        cb.like(cb.lower(root.get("lensName").as(String.class)), like, '\\')
+                ));
+            }
+            return cb.and(conds.toArray(new Predicate[0]));
+        };
 
-        if (status != null && !status.isEmpty() && !"ALL".equalsIgnoreCase(status)) {
-            final String s = status;
-            all = all.stream().filter(o -> s.equals(o.getStatus())).toList();
-        }
-        if (processingStatus != null && !processingStatus.isEmpty() && !"ALL".equalsIgnoreCase(processingStatus)) {
-            final String ps = processingStatus;
-            all = all.stream().filter(o -> ps.equals(o.getProcessingStatus())).toList();
-        }
-        if (keyword != null && !keyword.trim().isEmpty()) {
-            final String kw = keyword.trim().toLowerCase();
-            all = all.stream().filter(o ->
-                    (o.getOrderNo() != null && o.getOrderNo().toLowerCase().contains(kw)) ||
-                    (o.getConsumerName() != null && o.getConsumerName().toLowerCase().contains(kw)) ||
-                    (o.getConsumerPhone() != null && o.getConsumerPhone().contains(kw)) ||
-                    (o.getFrameName() != null && o.getFrameName().toLowerCase().contains(kw)) ||
-                    (o.getLensName() != null && o.getLensName().toLowerCase().contains(kw))
-            ).toList();
-        }
-
-        int total = all.size();
-        int from = Math.max(0, Math.min(page * size, total));
-        int to = Math.min(from + size, total);
-        List<SpectacleOrder> pageList = all.subList(from, to);
+        Pageable pageable = pageRequest(page, size, "createdAt");
+        Page<SpectacleOrder> pg = orderRepo.findAll(spec, pageable);
 
         List<Map<String, Object>> list = new ArrayList<>();
-        for (SpectacleOrder o : pageList) {
+        for (SpectacleOrder o : pg.getContent()) {
             Map<String, Object> m = fullOrder(o);
             if (withItems) m.put("items", itemsOf(o));
             list.add(m);
         }
-        r.put("total", total);
-        r.put("page", page);
-        r.put("size", size);
+        r.put("total", pg.getTotalElements());
+        // 回传实际生效的分页参数（size 被夹紧过），前端据 total/size 算总页数才不会错
+        r.put("page", pageable.getPageNumber());
+        r.put("size", pageable.getPageSize());
         r.put("list", list);
         return r;
     }
@@ -298,17 +312,21 @@ public class MerchantAppReadController {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true);
 
-        List<TryonRecord> all = tryonRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
-        if (unassignedOnly) {
-            all = all.stream().filter(t -> t.getGuideId() == null).toList();
-        }
-
-        int total = all.size();
-        int from = Math.max(0, Math.min(page * size, total));
-        int to = Math.min(from + size, total);
+        // ---- 2026-11-09 P1-3：改真分页（原来是全店记录拉进内存再 subList 切片）----
+        final boolean onlyUnassigned = unassignedOnly;
+        Specification<TryonRecord> spec = (root, q, cb) -> {
+            List<Predicate> conds = new ArrayList<>();
+            conds.add(cb.equal(root.get("storeId"), storeId));
+            if (onlyUnassigned) conds.add(cb.isNull(root.get("guideId")));
+            return cb.and(conds.toArray(new Predicate[0]));
+        };
+        Page<TryonRecord> pg = tryonRepo.findAll(spec, pageRequest(page, size, "createdAt"));
+        int total = (int) pg.getTotalElements();
+        int effPage = pg.getNumber();
+        int effSize = pg.getSize();
 
         List<Map<String, Object>> list = new ArrayList<>();
-        for (TryonRecord t : all.subList(from, to)) {
+        for (TryonRecord t : pg.getContent()) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", t.getId());
             m.put("customerId", t.getCustomerId());
@@ -341,19 +359,26 @@ public class MerchantAppReadController {
             list.add(m);
         }
         r.put("total", total);
-        r.put("page", page);
-        r.put("size", size);
+        r.put("page", effPage);
+        r.put("size", effSize);
         r.put("list", list);
 
-        // 记录页顶部三格统计
+        // 记录页顶部三格统计（全店口径，与列表筛选条件无关）
+        // 2026-11-09：原来这三格是在已按 unassignedOnly 过滤过的 all 上算的 ——
+        // 勾「只看未分配」后今日/7日会退化成「未分配里的今日/7日」，未分配数恒等于 total。
+        // 改真分页后本来就拿不到全量列表，顺势改成独立 count，把这个口径 bug 一起修掉。
         Map<String, Object> stats = new LinkedHashMap<>();
-        LocalDateTime weekAgo = LocalDateTime.now().minusDays(7);
-        LocalDateTime todayStart = LocalDateTime.now().toLocalDate().atStartOfDay();
-        stats.put("week7", (int) all.stream()
-                .filter(t -> t.getCreatedAt() != null && t.getCreatedAt().isAfter(weekAgo)).count());
-        stats.put("today", (int) all.stream()
-                .filter(t -> t.getCreatedAt() != null && t.getCreatedAt().isAfter(todayStart)).count());
-        stats.put("unassigned", (int) all.stream().filter(t -> t.getGuideId() == null).count());
+        final LocalDateTime weekAgo = LocalDateTime.now().minusDays(7);
+        final LocalDateTime todayStart = LocalDateTime.now().toLocalDate().atStartOfDay();
+        stats.put("week7", (int) tryonRepo.count((root, q, cb) -> cb.and(
+                cb.equal(root.get("storeId"), storeId),
+                cb.greaterThan(root.get("createdAt"), weekAgo))));
+        stats.put("today", (int) tryonRepo.count((root, q, cb) -> cb.and(
+                cb.equal(root.get("storeId"), storeId),
+                cb.greaterThan(root.get("createdAt"), todayStart))));
+        stats.put("unassigned", (int) tryonRepo.count((root, q, cb) -> cb.and(
+                cb.equal(root.get("storeId"), storeId),
+                cb.isNull(root.get("guideId")))));
         stats.put("members", memberRepo.count());
         r.put("stats", stats);
         return r;
@@ -687,31 +712,42 @@ public class MerchantAppReadController {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true);
 
-        List<SpectacleOrder> all;
-        if (processingStatus != null && !processingStatus.isEmpty() && !"ALL".equalsIgnoreCase(processingStatus)) {
-            all = orderRepo.findByStoreIdAndProcessingStatusOrderByCreatedAtDesc(storeId, processingStatus);
-        } else {
-            all = orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
-            // 加工台只关心进了加工流程的单
-            all = all.stream().filter(o -> o.getProcessingStatus() != null
-                    && !"SHIPPED".equals(o.getProcessingStatus())
-                    && !"已发货".equals(o.getProcessingStatus())).toList();
-        }
+        // ---- 2026-11-09 P1-3：改真分页 ----
+        // 原来把全店订单（或该状态全部订单）拉进内存，再算分组计数 + subList 切片。
+        // 现在基础范围下沉成 Specification，计数走 count、列表走 findAll(spec, pageable)，
+        // 只取当前页 20 条。返回结构（success/counts/outsourcedCount/total/list）未变。
+        final String wanted = (processingStatus != null && !processingStatus.isEmpty()
+                && !"ALL".equalsIgnoreCase(processingStatus)) ? processingStatus : null;
 
-        // 分组计数
+        Specification<SpectacleOrder> base = (root, q, cb) -> {
+            List<Predicate> conds = new ArrayList<>();
+            conds.add(cb.equal(root.get("storeId"), storeId));
+            if (wanted != null) {
+                conds.add(cb.equal(root.get("processingStatus"), wanted));
+            } else {
+                // 加工台只关心进了加工流程的单
+                conds.add(cb.isNotNull(root.get("processingStatus")));
+                conds.add(cb.not(root.get("processingStatus").in("SHIPPED", "已发货")));
+            }
+            return cb.and(conds.toArray(new Predicate[0]));
+        };
+
+        // 分组计数（口径与列表一致：在当前筛选范围内分状态数）
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (String st : new String[]{"PENDING", "PROCESSING", "QC", "READY", "PRESCRIPTION_PENDING"}) {
-            counts.put(st, (int) all.stream().filter(o -> st.equals(o.getProcessingStatus())).count());
+            counts.put(st, (int) orderRepo.count((root, q, cb) -> cb.and(
+                    base.toPredicate(root, q, cb),
+                    cb.equal(root.get("processingStatus"), st))));
         }
         r.put("counts", counts);
-        r.put("outsourcedCount", (int) all.stream().filter(o -> o.isOutsourced()).count());
+        r.put("outsourcedCount", (int) orderRepo.count((root, q, cb) -> cb.and(
+                base.toPredicate(root, q, cb),
+                cb.isTrue(root.get("outsourced")))));
 
-        int total = all.size();
-        int from = Math.max(0, Math.min(page * size, total));
-        int to = Math.min(from + size, total);
+        Page<SpectacleOrder> pg = orderRepo.findAll(base, pageRequest(page, size, "createdAt"));
         List<Map<String, Object>> list = new ArrayList<>();
-        for (SpectacleOrder o : all.subList(from, to)) list.add(fullOrder(o));
-        r.put("total", total);
+        for (SpectacleOrder o : pg.getContent()) list.add(fullOrder(o));
+        r.put("total", pg.getTotalElements());
         r.put("list", list);
         return r;
     }
@@ -961,10 +997,27 @@ public class MerchantAppReadController {
             }
 
             // ★ 排序：下过单的排前面（按最近下单时间），没下过的排后面（按最后到店时间）。
-            //   一次 findByStoreId 拉全店单在内存里按手机号归组，店小，够用且不多打库。
+            //   2026-11-09（P1-3 配套）：原来无论搜什么词都把全店订单拉一遍归组，纯属白打库。
+            //   现在只查「本轮匹配到的顾客手机号」对应的订单；手机号集合过大（>200）时退回全量，
+            //   避免 IN 子句膨胀反而变成新的慢查询。排序语义与原来完全一致（按时间倒序，首条即最新）。
             java.util.Map<String, java.time.LocalDateTime> lastOrderAt = new java.util.HashMap<>();
-            // 用 findByStoreIdOrderByCreatedAtDesc：已经按时间倒序，首条命中即最新，不用再比较
-            for (SpectacleOrder so : orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId)) {
+            List<String> matchedPhones = matched.stream()
+                    .map(StoreMember::getPhone)
+                    .filter(ph -> ph != null && !ph.isEmpty())
+                    .distinct()
+                    .toList();
+            List<SpectacleOrder> ordersForSort;
+            if (!matchedPhones.isEmpty() && matchedPhones.size() <= 200) {
+                ordersForSort = orderRepo.findAll((root, q, cb) -> cb.and(
+                        cb.equal(root.get("storeId"), storeId),
+                        root.get("consumerPhone").in(matchedPhones)),
+                        Sort.by(Sort.Direction.DESC, "createdAt"));
+            } else if (matchedPhones.isEmpty()) {
+                ordersForSort = List.of();          // 一个带手机号的顾客都没有，查了必空
+            } else {
+                ordersForSort = orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            }
+            for (SpectacleOrder so : ordersForSort) {
                 String ph = so.getConsumerPhone();
                 if (ph == null || ph.isEmpty()) continue;
                 lastOrderAt.putIfAbsent(ph, so.getCreatedAt());
@@ -1046,6 +1099,42 @@ public class MerchantAppReadController {
             throw new IllegalStateException("未登录或门店信息缺失");
         }
         return storeId;
+    }
+
+    /**
+     * 分页参数归一化（2026-11-09 P1-3 配套）。
+     *
+     * <p>原来 subList 那套对 size=0 / 负数 / 超大值是「静默返回空或全量」，
+     * 换成 PageRequest 后会直接抛 IllegalArgumentException，所以必须在入口夹紧：
+     * <ul>
+     *   <li>{@code size <= 0} → 20（默认页大小，不能让一次误传把页面变空）</li>
+     *   <li>{@code size > 500} → 500。**上限取 500 不是随手定的**：开单页
+     *       {@code order.html} 用 {@code size=500} 一次拉本店全部历史订单，
+     *       在前端按手机号过滤算「该顾客历史成交价」，夹到更小会静默截断历史价。
+     *       （已知遗留：门店总单量超过 500 后那份历史价本身会漏，属前端设计问题，
+     *       真到那天应改成按手机号+商品精确查接口，不要继续放大 size。）</li>
+     *   <li>{@code page < 0} → 0</li>
+     * </ul>
+     * 排序恒定 {@code <field> desc, id desc}：只按时间排时同秒订单顺序不稳定，
+     * 翻页会出现「上一页最后一条 = 下一页第一条」或漏条。
+     */
+    private Pageable pageRequest(int page, int size, String sortField) {
+        int sz = size <= 0 ? 20 : Math.min(size, 500);
+        int pg = Math.max(0, page);
+        return PageRequest.of(pg, sz,
+                Sort.by(Sort.Direction.DESC, sortField).and(Sort.by(Sort.Direction.DESC, "id")));
+    }
+
+    /**
+     * LIKE 通配符转义（2026-11-09 P1-3 配套）。
+     *
+     * <p>原实现在 Java 里 {@code String.contains}，是纯字面匹配；
+     * 下推成 SQL LIKE 之后 {@code %} 和 {@code _} 会变成通配符 ——
+     * 搜「_」或「%」会命中全表。这里按 MySQL 默认转义符 {@code \} 处理，
+     * 配合 CriteriaBuilder.like(..., '\\') 使用。
+     */
+    private static String escapeLike(String kw) {
+        return kw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     /** 订单简要信息（待办卡片用） */

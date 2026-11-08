@@ -4,6 +4,7 @@ import com.lenscabin.common.entity.SpectacleOrder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,7 +12,14 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-public interface SpectacleOrderRepository extends JpaRepository<SpectacleOrder, Long> {
+/**
+ * <p><b>2026-11-09 加 {@link JpaSpecificationExecutor}</b>：店员端 App 的 /orders、/processing
+ * 原来是「全店订单拉进内存 → stream 过滤 → subList 切片」，属于假分页（P1-3）。
+ * 数据量一上来就是整表扫描 + 全量序列化，改成 Specification + Pageable 走数据库分页。
+ * 纯增量接口，既有方法一个没动。
+ */
+public interface SpectacleOrderRepository extends JpaRepository<SpectacleOrder, Long>,
+        JpaSpecificationExecutor<SpectacleOrder> {
     Optional<SpectacleOrder> findByOrderNo(String orderNo);
 
     /** 加工台队列：按门店 + 加工状态筛（2026-10-17 App 加工台用） */
