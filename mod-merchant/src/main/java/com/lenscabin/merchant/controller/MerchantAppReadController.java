@@ -25,6 +25,7 @@ import com.lenscabin.common.repository.StoreMemberRepository;
 import com.lenscabin.common.repository.StoreRefundRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.common.repository.TryonRecordRepository;
+import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.lenscabin.merchant.service.MerchantAppTokenService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -472,7 +473,14 @@ public class MerchantAppReadController {
      * </ul>
      *
      * <p>标签照是硬要求：没照片的建档一律拦住 —— 它是店长事后审价格的唯一依据。
+     *
+     * <p><b>权限（2026-11-09 补）</b>：OPERATOR 及以上（MANAGER / STORE_ADMIN / FACTORY_ADMIN /
+     * OWNER / STAFF），<b>不含 GUIDE 导购</b>。理由：建档是「往商品库新增可售 SKU」，
+     * 直接影响开单与结算价；导购建框走的是既有商品搜索（/products），不该凭空造新 SKU。
+     * 与 P0-2 的另外 7 处同属「写接口零角色校验」的补丁，之前把它留作业务口径悬而未决。
+     * 若门店确实需要导购现场建档，把这一行改成 {@code Level.ANY} 或删掉即可回退。
      */
+    @RequireAppRole(RequireAppRole.Level.OPERATOR)
     @PostMapping("/products/quick-create")
     public Map<String, Object> quickCreate(@RequestBody Map<String, Object> body) {
         Map<String, Object> r = new LinkedHashMap<>();
