@@ -64,12 +64,13 @@ check('共 64 屏（nav_map 对账口径）', all.length === 64, `实际 ${all.l
 /* ---------- 2. 横幅覆盖 36 屏（快照：每接完一屏减一，必须与 READY 白名单同步）
  * 2026-11-09 更新：s-revcust / s-recdetail 接真数据（37 有横幅 / 27 无横幅）。
  * 2026-11-09 二次更新：s-discount 接真数据（36 有横幅 / 28 无横幅）。
+ * 2026-11-09 三次更新：s-biz（经营首页，biz 页默认屏）接真数据（35 有横幅 / 29 无横幅）。
  * 本次一并修正此前未跟改的漂移：erp/scan/paylist/bills/fin/rec/staff 早已进 READY，
  * 快照却还停在 47/17 —— 快照类断言不做自动推导，靠这条注释提醒「接完一屏改一次」。 */
 const withBar = all.filter(s => s.body.includes('class="dgbar"'));
 const withoutBar = all.filter(s => !s.body.includes('class="dgbar"'));
-check('36 屏有横幅', withBar.length === 36, `实际 ${withBar.length}`);
-check('28 屏无横幅（真数据）', withoutBar.length === 28, `实际 ${withoutBar.length}`);
+check('35 屏有横幅', withBar.length === 35, `实际 ${withBar.length}`);
+check('29 屏无横幅（真数据）', withoutBar.length === 29, `实际 ${withoutBar.length}`);
 
 /* ---------- 3. 每屏最多一条横幅 ---------- */
 for (const s of withBar) {
@@ -140,13 +141,42 @@ check('READY 里的屏都没有横幅（白名单里不该有静态屏）',
 /* ---------- 7. 已被推翻的假数据屏必须仍在名单里 ---------- */
 // s-ai 那屏写着 GEO 提及率 41% / 推荐率 23% / 扣费 ¥0.86 —— 是最容易被当成真数据的一屏
 // 2026-11-09：s-bizana 已接真数据（/board/stats）→ 移出本名单
-for (const id of ['s-ai', 's-airoster', 's-aiconf', 's-biz']) {
+// 2026-11-09：s-biz 经营首页已接真数据（/todo + /board/stats + 提现列表）→ 移出本名单，
+//             并在下面补一条反向断言：它现在必须**没有**横幅（有横幅说明生成器忘了移出名单）。
+for (const id of ['s-ai', 's-airoster', 's-aiconf']) {
   check(`${id} 必须带横幅（含写死的经营/数字员工指标）`,
     withBar.some(s => s.id === id), '缺少横幅');
 }
+check('s-biz 已接真数据，不该再有设计稿横幅',
+  !withBar.some(s => s.id === 's-biz'), '仍在 STATIC_SCREEN_BATCH 里');
+check('s-bizana 已接真数据，不该再有设计稿横幅',
+  !withBar.some(s => s.id === 's-bizana'), '仍在 STATIC_SCREEN_BATCH 里');
 // s-aipick 是 AI 开单唯一入口、且无金额类假数字 ⇒ 故意不标，不能因为「统一规则」把它堵死
 check('s-aipick 故意不标横幅（AI 开单入口）',
   !withBar.some(s => s.id === 's-aipick'), '不该有横幅');
+
+/* ---------- 7b. s-biz 预览稿硬编码不得残留（机械判据，不靠肉眼） ----------
+ * 经营首页是默认屏，写死数字最容易被当成真的。接完真数据后这些串必须全部消失：
+ * 金额 / 单量 / 会员数 / 待审笔数 / 对账差异 / GEO 巡检费用 / hub 功能项数。
+ * 只认「数字 + 单位」的完整串，不误伤「6 项后台管理」这类功能描述。 */
+const bizScreen = all.find(s => s.id === 's-biz');
+check('能取到 s-biz 屏', !!bizScreen, 'split 里没有 s-biz');
+if (bizScreen) {
+  const fake = ['¥8,420', '今日 63 单', '2,140 位', '5 位在册', '待结 ¥880',
+    '今日 41 人', '2 笔待审', '297 入会', '10 页 80 项',
+    '对账差异 1 笔', '微信实收比系统多 ¥0.01', '3 篇内容待审',
+    'GEO 巡检差 1 次', '今日未跑 · 预计 ¥0.9', '门店与员工 · 12 人'];
+  for (const s of fake) {
+    check(`s-biz 不应残留预览稿写死「${s}」`, !bizScreen.body.includes(s), '仍在 HTML 里');
+  }
+  const cntLeft = (bizScreen.body.match(/<span class="cnt">\d+<\/span>/g) || []);
+  check('s-biz 七个 hub 的写死功能项数已清空', cntLeft.length === 0,
+    `还剩 ${cntLeft.length} 处`);
+  for (const id of ['bzAmt', 'bzOrd', 'bzZySub', 'bzMem', 'bzIn', 'bzDiv',
+                    'bzFis', 'bzWd', 'bzTodoN', 'bzDecide', 'bzNote', 'aibar']) {
+    check(`s-biz 有真值容器 #${id}`, bizScreen.body.includes(`id="${id}"`), '容器缺失');
+  }
+}
 
 /* ---------- 8. 样式类存在 ---------- */
 const css = fs.readFileSync(path.join(SPLIT, 'app-split.css'), 'utf8');

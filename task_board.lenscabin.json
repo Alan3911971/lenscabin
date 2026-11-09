@@ -1,18 +1,29 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-09 15:15",
+  "updated_at": "2026-11-09 16:15",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
+    {
+      "id": "LC-APP-BIZHOME-1109",
+      "title": "经营首页（s-biz）接真数据：第 2 批第 13 屏，零新增后端接口",
+      "status": "blocked",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-09 16:15",
+      "summary": "s-biz 是 biz 页默认屏（店长点底栏「经营」第一眼），拆页前整屏是预览稿硬编码：¥8,420 / 63 单 / 2,140 位会员 / 待结 ¥880 / 今日 41 人 / 2 笔待审 / 对账差异 1 笔 ¥0.01 / GEO 巡检差 1 次 ¥0.9，且 #aibar 演示脚本被剥掉后是空的。**零新增后端接口**：复用 /todo（四组待办，全角色）、/fission/withdraws（提现，全角色）、/my、**限 MANAGER 的 /board/stats**（与 s-bizana 同一个 kpi Map，门头数字必然一致）。导购进默认屏拿 403 → 服务端裁决 + 静默降级「— / 店长可见」，不弹 toast、不按 role 预判（规矩 316）。「对账差异」「GEO 巡检」两条连数据源都不存在（平台账单 T+1 未接入 / GEO 是采样值），整块删除并在页脚逐条交代。/members 空关键词只回最近 20 条不是全店总数 ⇒ 会员数显示「—」；board「裂变新增」是本月口径，页面文案改成「本月 N 人」。",
+      "remaining": "待发版（等 20:00 窗口 + 用户正式通知，规矩 292：窗口不是触发器）。**本轮纯静态层改动，jar 不必重打**：上轮 /tmp/mod-merchant-157b4ba1.jar 仍含 revcust/recdetail/discount 全部接口。只需重出静态包：_app_v2/split/ 全量打 tgz（ASSET_V 20261109f→g，新增 page-bizhome.js，biz.html 改），解到 /www/wwwroot/lenscabin.com/storeapp/（覆盖式，**不要 rm 整个目录**：线上还有 app.js 等历史文件）。本机预览包已备在 _tools/_preview_pack.tgz 前的 split 目录，等窗口再上传 /tmp。发后要测：店长 token 进门头真值、导购 token 门头「店长可见」、四格待办与工作台数字一致、点 aibar 四格带 data-seg 落 orders、页脚重读按钮、空态计数与列表 1:1。",
+      "notes": "[2026-11-09 16:10] 修掉两个真实缺陷：坑 #256（分组徽标算单数总和、列表多渲染内容待审 ⇒ 空态显示「0」下面列着一条，只有滚到底截图能看到）、坑 #257（默认屏引用限 MANAGER 接口，导购进经营页吃 403；改服务端裁决 + 静默降级 + 脚本加载时自己 load()，不等 screen:enter）。新规矩 316/317/318。验证：12 套测试 0 失败（横幅 36/28→35/29、新增 7b 机械判据 400 条断言）、门禁 3b/3c/3d/4/7/8 PASS（3d：静态 43 处全存在、前端 41 个接口全有后端映射）、本地 390×844 四场景 8 张截图 + 重读/跳转交互 0 错误（连跑 8 次稳定）。"
+    },
     {
       "id": "LC-APP-DISC-1109",
       "title": "折扣屏（s-discount）接真数据：多副折扣只读 + 首单折扣可改（第 2 批第 12 屏）",
       "status": "blocked",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 15:15",
+      "updated": "2026-11-09 16:15",
       "summary": "新增 MerchantAppDiscountController（限 MANAGER）：GET /discounts 两页签一次给全；PUT /discounts/first-order 只写首单折扣。两个页签成熟度差很远：① 多副折扣 lc_multi_discount 生产 0 行，且**开单与结算代码从不读这张表**（全仓只有实体/仓储/后台 CRUD/经营大屏数条数四处）⇒ 只读、不给写，顶栏「＋新建」与「改这一档」砍掉，「命中订单」显示「—」不是 0；② 首单折扣 lc_first_order_discount 真生效（线上商城 + 门店开单两处都读），但生产 enabled=1 而 end_time=2026-10-31 23:59 已过期 9 天，实际不打折 ⇒ 状态一律取服务端 stateText，预览稿的「生效中·截止 2026-12-31」是假数据。真实命中 0 单 / 让利 ¥0。",
-      "remaining": "待发版（20:00 窗口，用户已选「等窗口」）。**部署包已全部备在生产 /tmp，到点只需落位**：\n· jar: /tmp/mod-merchant-157b4ba1.jar（97,615,535 B, sha256 8a4ca89b…）→ 落位 /opt/lenscabin/mod-merchant.jar，再跑 /opt/lenscabin/deploy_merchant.sh（自带备份 + stop + 等 8090 释放 + start）\n· 静态层: /tmp/storeapp-157b4ba1.tgz + .md5（31 文件）→ 解到 /www/wwwroot/lenscabin.com/storeapp/（覆盖式，**不要 rm 整个目录**：线上还有 app.js 等 20 个历史文件在用）\n· 本次一次带上 3 屏：revcust / recdetail（上轮 e 版本未发）+ discount（f 版本），ASSET_V d→f\n· 发后要测：店长 token 进两页签、导购 403、目录「首单折扣」入口落 first 页签、深链 #s-discount&tab=first、保存首单折扣后徽章变化、revcust/recdetail 两屏正常",
+      "remaining": "待发版（20:00 窗口 + 用户正式通知；用户已选「等窗口」，窗口不是触发器）。**部署包已备在生产 /tmp，到点只需落位**：\n· jar: /tmp/mod-merchant-157b4ba1.jar（97,615,535 B, sha256 8a4ca89b…）→ 落位 /opt/lenscabin/mod-merchant.jar，再跑 /opt/lenscabin/deploy_merchant.sh\n· 静态层: ⚠️ **上轮 /tmp/storeapp-157b4ba1.tgz 已过期（ASSET_V=f，31 文件）**，本轮接了 s-biz 后是 g / 32 文件（新增 page-bizhome.js），发版前必须重出静态包，不能直接用上轮那个 tgz\n· 一次带上 4 屏：revcust / recdetail（e 版未发）+ discount（f 版未发）+ biz（g 版）\n· 静态解到 /www/wwwroot/lenscabin.com/storeapp/（覆盖式，**不要 rm 整个目录**：线上还有 app.js 等 20 个历史文件）\n· 发后要测：店长 token 进折扣两页签、导购 403、目录「首单折扣」落 first、深链、保存后徽章、revcust/recdetail 正常、经营首页门头与待办",
       "notes": "[2026-11-09 15:00] 目录两条入口都指向 s-discount，原挂 data-mktt（预览稿演示标记，拆页后成死属性）⇒ 点「首单折扣」落多副页签。生成器 patch_discount_entry() 换成 data-tab，5 处入口各落对页签。修三个缺陷：坑 #253（btn block 撞卡片类 .block → 按钮白底白字消失）、#255（BigDecimal 丢尾零 0.80→0.8）、.mempty span inline 两行粘连（全站）。新规矩 314/315。验证：12 套测试 0 失败、门禁 3b-3c-3d-4-7-8 PASS、本地 7 张截图 + 写操作交互验证 0 错误。"
     },
     {

@@ -31,7 +31,7 @@ OUT = ROOT / "_app_v2" / "split"
 
 # 静态资源版本号（规矩 123：改了公共 JS/CSS 必须升 ?v=，否则 WebView 与浏览器
 # 会继续用缓存里的旧文件——本项目 app.js 的 ?v= 曾写死在 12 个页面里，踩过两次）。
-ASSET_V = "20261109f"
+ASSET_V = "20261109g"
 
 MAIN_SCREEN = {"home": "home", "goods": "goods", "ai": "aipick",
                "orders": "orders", "biz": "biz"}  # 页 -> 默认屏TABBAR_GO = {"ai": "aipick"}  # tab key -> 底栏按钮 data-go（其余同名）
@@ -96,8 +96,10 @@ EXTRA_SCRIPTS = {
     # 这两屏是「人」的视角（按手机号归因），聚合键不同，混在一起改一处要通读两套口径。
     # page-discount.js：折扣屏（多副折扣只读 + 首单折扣可改）。单开文件不塞 page-biz.js ——
     # 那文件管目录/批次/待办，再加一个带表单与 PUT 的屏会彻底读不动。
+    # page-bizhome.js：经营首页（s-biz，biz 页默认屏）。四个已上线接口聚合 + 店长权限降级，
+    # 与 page-biz.js 的「目录/批次」职责完全不同，单开。
     "biz.html": ["page-biz.js", "page-fin.js", "page-bizana.js", "page-cust.js",
-                 "page-discount.js"],
+                 "page-discount.js", "page-bizhome.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
@@ -475,6 +477,58 @@ SCREEN_PATCHES = {
     # 真接口上来后：时间换成接口的 generatedAt；页脚改成「只渲染接口实际返回的块」。
     # ★ 不按预览稿的 60 块硬凑：后端没有数据来源的面板本来就不输出（规矩 302）。
     # -----------------------------------------------------------------------
+    # -----------------------------------------------------------------------
+    # 经营首页（s-biz，2026-11-09 第 2 批第 13 屏）—— biz 页的**默认屏**，
+    # 店长点底栏「经营」第一眼就是它。预览稿整屏写死：¥8,420 / 今日 63 单 /
+    # 2,140 位会员 / 待结 ¥880 / 今日 41 人 / 2 笔待审 / 对账差异 1 笔 ¥0.01 /
+    # GEO 巡检差 1 次 预计 ¥0.9。后两条连数据源都不存在（平台账单 T+1 未接入、
+    # GEO 是 API 采样值不承诺次数与费用），比数字过期更危险。
+    #
+    # 接法：四个**已上线**接口（/todo、/fission/withdraws、/board/stats、/my），
+    # 零新增后端；board/stats 限 MANAGER，导购进默认屏按「店长可见」静默降级，
+    # 不自己按 role 字符串猜权限（状态一律服务端裁决，规矩 309）。
+    # ★ 目录里的 .cnt 数字（4/10/6/9/4/3/4）是功能项数，不是经营指标，
+    #   但写死同样会过期 → 一律清空（规矩 304 同源治理）。
+    # -----------------------------------------------------------------------
+    "biz": [
+        # ① 经营分析门头：假金额 / 假单量 → 真值容器（取 board/stats kpi，
+        #    与点进去的 s-bizana 是同一个 Map，两处必然一致）
+        #    注释里「全稿口径 1,286 位会员 / 待结 ¥880 / 今日 41 人 / 2 笔待审」也一并清掉：
+        #    HTML 注释虽不渲染，但留着写死数字会让下一个人以为那是真实口径（机械判据会拦）。
+        (r'6 个口一次摊开，数字沿用全稿口径（1,286 位会员 / 待结 ¥880 / 今日 41 人 / 2 笔待审）。',
+         '6 个口一次摊开；格内数字一律由 App 接口填，取不到显示「—」。', 1),
+        (r'<small>全渠道大屏 · 10 页 80 项</small>',
+         '<small>与电脑端大屏同源 · 按接口返回渲染</small>', 1),
+        (r'<span class="be-num"><b>¥8,420</b><span>今日 63 单</span></span>',
+         '<span class="be-num"><b id="bzAmt">—</b><span id="bzOrd">今日 — 单</span></span>', 1),
+        # ② 知遇会员标题 + 六格数字 → 容器。只有分红 / 裂变 / 提现有真数据源，
+        #    会员档案与入会会员 App 无总数接口（/members 只回最近 20 条）→ 保持「—」
+        (r'<small>297 入会 · 6 项后台管理</small>',
+         '<small id="bzZySub">—</small>', 1),
+        (r'(<button data-go="members"><b>会员档案</b>)<em>2,140 位</em>',
+         r'\1<em id="bzMem">—</em>', 1),
+        (r'(<button data-go="charge" data-zt="members"><b>入会会员</b>)<em>5 位在册</em>',
+         r'\1<em id="bzIn">—</em>', 1),
+        (r'(<button data-go="charge" data-zt="settle"><b>分红结算</b>)<em>待结 ¥880</em>',
+         r'\1<em id="bzDiv">—</em>', 1),
+        (r'(<button data-go="charge" data-zt="fission"><b>会员裂变</b>)<em>今日 41 人</em>',
+         r'\1<em id="bzFis">—</em>', 1),
+        (r'(<button class="al" data-go="charge" data-zt="withdraw"><b>提现审核</b>)'
+         r'<em class="wdpend">2 笔待审</em>',
+         r'\1<em class="wdpend" id="bzWd">—</em>', 1),
+        # ③ 七个 hub 的写死功能项数清空 + 「12 人」去掉（由 page-biz.js 目录按 DOM 算的同款治理）
+        (r'<span class="cnt">\d+</span>', '<span class="cnt"></span>', 7),
+        (r'<li>门店与员工 · 12 人</li>', '<li>门店与员工</li>', 1),
+        # ④ 「今日需要你决定」三条假数据（对账差异 / 内容待审 / GEO 巡检）
+        #    → 真实待办容器 + 页脚口径说明
+        (r'<div class="grp"><b>今日需要你决定</b><em>3</em></div>\s*'
+         r'<button class="entry" data-go="rec">.*?</button>\s*'
+         r'<button class="entry" data-go="pipe">.*?</button>\s*'
+         r'<button class="entry" data-agent="GEO">.*?</button>',
+         '<div class="grp"><b>今日需要你决定</b><em id="bzTodoN">—</em></div>\n'
+         '              <div id="bzDecide"></div>\n'
+         '              <div class="gap" id="bzNote"></div>', 1),
+    ],
     "bizana": [
         (r'id="banaAt">截至 23:40</span>',
          'id="banaAt">—</span>'
@@ -652,7 +706,10 @@ STATIC_SCREEN_BATCH = {
     # GET /merchant/api/app/board/stats，与 PC「全渠道运营控制大屏」**共用同一个
     # MerchantBoardStatsController.statsFor()**，两处数字必然一致；后端没数据来源的面板
     # 不输出，前端不补 0（只读，限 MANAGER）。
-    "biz": 2,
+    # biz（经营首页）已接真数据（2026-11-09）→ 已移出本表：
+    # GET /merchant/api/app/todo + /fission/withdraws + /board/stats + /my，
+    # 四个已上线接口、零新增后端。board/stats 限 MANAGER ⇒ 导购静默降级「店长可见」。
+    # ★ 它是 biz 页默认屏（class="screen on"），脚本加载时就得拉，不能等 screen:enter。
     "cash": 2,
     # rec（财务对账）已接真数据（2026-11-09）→ 已移出本表：
     # GET /merchant/api/app/finance/recon（系统侧累计汇总 + lc_store_refund 退款申请台账，
