@@ -29,6 +29,15 @@ public class StoreWechatConfig {
     private String mpQrcode;
     @Column(length = 2000)
     private String mpMenuConfig;     // JSON: 自定义菜单
+    /**
+     * 公众号后台「服务器配置」里自己填的 Token，回调验签用（SHA-1(token,timestamp,nonce)）。
+     * 2026-11-09 新增：此前没有这个字段，验签拿 mpAppId 顶替，除非后台正好填了同样的值，否则永远验不过。
+     */
+    @Column(length = 64)
+    private String mpToken;
+    /** 公众号后台「消息加解密方式 = 安全模式」时的 EncodingAESKey（43 位）。明文模式留空 */
+    @Column(length = 64)
+    private String mpAesKey;
 
     // 小程序配置
     @Column(length = 100)
