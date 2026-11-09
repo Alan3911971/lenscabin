@@ -65,8 +65,12 @@ def extract_parts(html):
     return css, prefix, tabbar, blocks
 
 
-PAGE_OVERRIDES = """
-/* ==== 页面级覆盖（split 生成）：真实 App 全屏，替换 390px 机身演示 ==== */
+# 每页除 page-<key>.js 外额外挂的脚本（屏多、职责独立的模块单独成文件）
+EXTRA_SCRIPTS = {
+    "home.html": ["page-members.js"],   # s-members / s-member 会员列表与详情
+}
+
+PAGE_OVERRIDES = """/* ==== 页面级覆盖（split 生成）：真实 App 全屏，替换 390px 机身演示 ==== */
 html, body { height: 100%; margin: 0; background: var(--paper); }
 body { color: var(--ink); }
 .device { width: 100%; max-width: 100%; height: 100%; border-radius: 0;
@@ -215,8 +219,10 @@ def build():
         tabs = tabbar if with_chrome else ""
         core = ('<script src="app-core.js?v=20261109a"></script>\n'
                 if with_chrome else "")
-        page_script = (f'<script src="{page_js}?v=20261109a"></script>\n'
-                       if page_js else "")
+        # page_js 可为单个文件名或列表（home 页除 page-home.js 外还挂 page-members.js）
+        scripts = page_js if isinstance(page_js, (list, tuple)) else ([page_js] if page_js else [])
+        page_script = "".join(
+            f'<script src="{s}?v=20261109a"></script>\n' for s in scripts)
         return ("<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n"
                 "<meta charset=\"utf-8\">\n"
                 "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n"
@@ -262,7 +268,9 @@ def build():
             continue
         default = MAIN_SCREEN[key]
         page_blocks = [(sid, blocks[sid]) for sid in sids]
-        page_js = f"page-{key}.js"
+        # 额外脚本：home 页的会员两屏（s-members/s-member）单独成 page-members.js，
+        # 避免 page-home.js 继续膨胀（它已管身份/待办/提现三块）
+        page_js = [f"page-{key}.js"] + EXTRA_SCRIPTS.get(page, [])
         (OUT / page).write_text(page_html(t["label"], page_blocks, default, True, page_js),
                                 encoding="utf-8")
         made[page] = sids
