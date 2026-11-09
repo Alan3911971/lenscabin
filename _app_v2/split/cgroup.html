@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>cgroup · LensCabin</title>
+<link rel="stylesheet" href="app-split.css">
+</head>
+<body>
+<div class="device">
+<div class="device-inner">
+<div class="screen on" id="s-cgroup">
+            <div class="topbar"><button class="back" data-back>‹</button><h1>拼团详情</h1><span class="tag ghost" style="flex:none"><i></i>顾客端</span></div>
+            <div class="scroll">
+              <div class="chero">
+                <span class="sk">拼团</span>
+                <div style="position:relative; display:flex; gap:5px">
+                  <span class="cnote">3 人成团</span><span class="cnote">支持定制片</span><span class="cnote">仅到店</span>
+                </div>
+                <div class="k" style="margin-top:11px">学生配镜套餐 · 镜架 + 1.56 防蓝光</div>
+                <div class="p"><b><small>¥</small>399</b><s>¥699</s>
+                  <span class="tag jade" style="margin-left:auto; flex:none"><i></i>立省 300</span></div>
+                <div style="position:relative; display:flex; align-items:center; justify-content:space-between; margin-top:11px">
+                  <div class="cd" data-cd="20482" data-seed="20482"><em>距成团截止</em><i>05</i><em>:</em><i>41</i><em>:</em><i>22</i></div>
+                </div>
+              </div>
+
+              <div class="block" style="display:flex; align-items:center; gap:11px">
+                <div class="av"><span>王</span><span>李</span></div>
+                <div style="flex:1; min-width:0">
+                  <div style="font-size:12.5px; font-weight:650">王** 的团 · 还差 1 人</div>
+                  <div style="font-size:10.5px; color:var(--sub); margin-top:2px">2 / 3 人 · 24 小时内成团</div>
+                </div>
+                <span class="tag amber" style="flex:none"><i></i>待成团</span>
+              </div>
+
+              <div class="block">
+                <div class="cstep">
+                  <div class="on"><b>1</b>团长已付</div>
+                  <div class="on"><b>2</b>第二位已付</div>
+                  <div><b>3</b>满 3 人成团</div>
+                </div>
+                <div style="font-size:10.5px; color:var(--sub); margin-top:10px; line-height:1.65">
+                  成团后三笔一起进门店履约；超时没成团，三笔付款各自原路退回，<b>不退到余额、不补成券</b>。
+                </div>
+              </div>
+
+              <button class="entry" data-act="co-share"><span class="ic seal">邀</span><span class="tx"><b>邀请好友参团</b><small>分享卡片带团号，点进来直接进这个团</small></span><span class="fm fm-l">L</span><span class="chev">›</span></button>
+
+              <div class="grp"><b>参团规则</b><em>4 条</em></div>
+              <div class="block" style="padding:4px 14px">
+                <div class="item-row"><span class="nm">3 人成团，人满即成<small>第 3 人付款回调触发，不是人满后等审核</small></span><span class="tag ghost" style="flex:none"><i></i>成团</span></div>
+                <div class="item-row"><span class="nm">24 小时不成团自动散团<small>按团长开团时间算，不是按你参团时间</small></span><span class="tag ghost" style="flex:none"><i></i>时限</span></div>
+                <div class="item-row"><span class="nm">付款先冻结，不进门店余额<small>成团才结算，散团原路退</small></span><span class="tag ghost" style="flex:none"><i></i>资金</span></div>
+                <div class="item-row"><span class="nm">同一团不能重复参<small>同一会员、同一手机号都算一次</small></span><span class="tag ghost" style="flex:none"><i></i>限次</span></div>
+              </div>
+
+              <div class="gap">
+                <div class="hh"><b>这一屏最容易错的地方</b><span class="tag seal"><i></i>并发</span></div>
+                <p>两个人在同一秒点「参团」，<code>currentCount</code> 都读到 2、都写 3，结果 <b>4 个人挤进 3 人团</b>。
+                <code>joinGroup</code> 现在是先查后写、没锁没版本号（缺口 ⑥），落地要改
+                <code>UPDATE … SET current_count = current_count + 1 WHERE id = ? AND current_count &lt; target_count</code>，
+                影响行数为 0 才算「团满了」。散团退款还要回滚 <code>soldStock</code>，而 <code>lc_group_buy_order</code>
+                现在没有 <code>REFUNDED</code> 态（缺口 ⑧）。</p>
+              </div>
+
+            </div>
+            <div class="cbar">
+              <button class="btn ghost" data-act="co-solo">单独买 ¥699</button>
+              <button class="btn seal" data-co="order|GROUP">参团 ¥399</button>
+            </div>
+          </div>
+</div>
+</div>
+<script>window.__APP_DEFAULT__ = "cgroup";</script>
+<script src="screens.js"></script>
+</body>
+</html>

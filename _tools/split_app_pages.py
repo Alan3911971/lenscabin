@@ -1,0 +1,258 @@
+# -*- coding: utf-8 -*-
+"""把 _app_full_preview.html 的 64 屏拆成 7 个物理页 + 共享 screens.js + app-split.css。
+
+真源：_app_v2/_nav_map.json（屏 -> 物理页归属，由 gen_nav_map.py 生成并 64/64 对账）。
+输出：_app_v2/split/（构建产物目录，后续合入 storeapp 时再迁，不直接覆盖生产镜像页）。
+
+规则：
+  - login 页 nav_map 无屏，生成占位骨架（正式版按既有生产 login.html 增量改造，不重写）。
+  - c tab 的 4 屏每屏一页（cact/cgroup/corder/cpaid.html，C 端承接不带底栏与状态栏）。
+  - 其余 5 页（home/goods/ai/orders/biz）带状态栏 + 底栏，页内 show() 显隐 + #s-xxx 深链。
+  - 每页默认屏 = 底栏主屏（ai 页默认 aipick）；默认屏带 class "on"。
+  - 跨页跳转走 location.href = '<page>.html#s-xxx&seg=...'；页内跳转 pushState。
+  - 预览稿的演示脚本（8600 行）不带过来：骨架只做导航壳，屏内交互随"逐屏接真数据"迁移。
+
+用法：python _tools/split_app_pages.py   （重跑幂等，输出目录整体重建）
+"""
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PREVIEW = ROOT / "_app_full_preview.html"
+NAV = ROOT / "_app_v2" / "_nav_map.json"
+OUT = ROOT / "_app_v2" / "split"
+
+MAIN_SCREEN = {"home": "home", "goods": "goods", "ai": "aipick",
+               "orders": "orders", "biz": "biz"}  # 页 -> 默认屏
+TABBAR_GO = {"ai": "aipick"}  # tab key -> 底栏按钮 data-go（其余同名）
+EXTRA_ATTRS = ["data-seg", "data-ertab", "data-mktt", "data-zt",
+               "data-sft", "data-syt", "data-bnat", "data-tab"]
+
+
+def extract_parts(html):
+    css = re.search(r"<style>(.*?)</style>", html, re.S).group(1)
+    starts = [(m.start(), m.group(1), m.group(2))
+              for m in re.finditer(r'<div class="screen([^"]*)" id="s-([\w-]+)"', html)]
+    if len(starts) != 64:
+        sys.exit(f"FATAL: 屏数 {len(starts)} != 64，预览稿结构变了，先修脚本")
+    tb = html.find('<div class="tabbar" id="tabbar">')
+    tb_end = html.index("</div>", tb) + len("</div>")
+    tabbar = html[tb:tb_end]
+    di = html.find('<div class="device-inner">')
+    prefix = html[di:starts[0][0]]  # device-inner 开标签 + notch + statusbar
+
+    bounds = [s[0] for s in starts] + [tb]
+    blocks = {}
+    for i, (pos, cls, sid) in enumerate(starts):
+        blk = html[bounds[i]:bounds[i + 1]]
+        # 去掉块尾夹的注释与空白（属于下一屏的分隔注释）
+        blk = re.sub(r"(?:\s*<!--[^>]*-->)+\s*$", "", blk)
+        # 归一化 on：默认屏由生成侧决定
+        blk = blk.replace(f'<div class="screen{cls}" id="s-{sid}"',
+                          '<div class="screen" id="s-%s"' % sid, 1)
+        blocks[sid] = blk.rstrip() + "\n"
+    # 平衡性守恒校验（算错不报错，必须硬校验）
+    for sid, blk in blocks.items():
+        if len(re.findall(r"<div\b", blk)) != len(re.findall(r"</div>", blk)):
+            sys.exit(f"FATAL: s-{sid} div 不平衡")
+    return css, prefix, tabbar, blocks
+
+
+PAGE_OVERRIDES = """
+/* ==== 页面级覆盖（split 生成）：真实 App 全屏，替换 390px 机身演示 ==== */
+html, body { height: 100%; margin: 0; background: var(--paper); }
+body { color: var(--ink); }
+.device { width: 100%; max-width: 100%; height: 100%; border-radius: 0;
+  box-shadow: none; }
+.device-inner { border-radius: 0; }
+.notch { display: none; }
+.statusbar { display: none; }
+"""
+
+ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_app_pages.py 生成，勿手改；
+// 屏归属真源 _app_v2/_nav_map.json，改归属改 gen_nav_map.py 重跑两份）
+(function () {
+  var NAV_SCREENS = __NAV_JSON__;
+  var PAGE = (location.pathname.split('/').pop() || 'home.html').toLowerCase();
+  var DEFAULT = window.__APP_DEFAULT__ || null;
+  var EXTRA = __EXTRA_JSON__;
+
+  function entry(id) { return NAV_SCREENS['s-' + id]; }
+  function pageOf(id) {
+    var e = entry(id);
+    if (!e) return null;
+    if (e.tab === 'c') return id + '.html';   // C 端承接：一屏一页
+    return e.page;
+  }
+  function tabOf(id) { var e = entry(id); return e ? e.tab : null; }
+
+  function paramsFrom(el) {
+    var p = {};
+    if (!el) return p;
+    EXTRA.forEach(function (a) {
+      var v = el.getAttribute(a);
+      if (v) p[a.slice(5)] = v;
+    });
+    return p;
+  }
+  function hashFor(id, params) {
+    var h = '#s-' + id, qs = [];
+    Object.keys(params || {}).forEach(function (k) {
+      qs.push(k + '=' + encodeURIComponent(params[k]));
+    });
+    return qs.length ? h + '&' + qs.join('&') : h;
+  }
+
+  function activate(id, params, push) {
+    var target = document.getElementById('s-' + id);
+    if (!target) return false;
+    var screens = document.querySelectorAll('.screen');
+    for (var i = 0; i < screens.length; i++) screens[i].classList.remove('on');
+    target.classList.add('on');
+    var t = tabOf(id);
+    var btns = document.querySelectorAll('#tabbar button');
+    for (var j = 0; j < btns.length; j++) {
+      var go = btns[j].getAttribute('data-go');
+      btns[j].classList.toggle('on', go === (t === 'ai' ? 'aipick' : t));
+    }
+    window.__screenParams = params || {};   // 供后续屏内脚本读段位/tab 参数
+    window.__screenId = id;
+    if (push) history.pushState({ s: id, p: params || {} }, '', hashFor(id, params));
+    window.scrollTo(0, 0);
+    return true;
+  }
+
+  function parseHash() {
+    var h = location.hash;
+    if (!h || h.indexOf('#s-') !== 0) return null;
+    var parts = h.slice(3).split('&');
+    var id = parts.shift();
+    var params = {};
+    parts.forEach(function (p) {
+      var kv = p.split('=');
+      if (kv[0]) params[kv[0]] = decodeURIComponent(kv[1] || '');
+    });
+    return { id: id, params: params };
+  }
+
+  document.addEventListener('click', function (e) {
+    var back = e.target.closest ? e.target.closest('button[data-back]') : null;
+    if (back) { e.preventDefault(); history.back(); return; }
+    var el = e.target.closest ? e.target.closest('[data-go]') : null;
+    if (!el) return;
+    var id = el.getAttribute('data-go');
+    if (!id) return;
+    var page = pageOf(id);
+    if (page === null) { console.warn('[screens] 未登记的屏:', id); return; }
+    e.preventDefault();
+    var params = paramsFrom(el);
+    if (page === PAGE) {
+      if (!activate(id, params, true)) {
+        location.href = page + hashFor(id, params);  // 同页但屏缺失，兜底带参刷新
+      }
+    } else {
+      location.href = page + hashFor(id, params);
+    }
+  });
+
+  window.addEventListener('popstate', function () {
+    var h = parseHash();
+    if (h) activate(h.id, h.params, false);
+  });
+
+  var h0 = parseHash();
+  var id0 = (h0 && document.getElementById('s-' + h0.id)) ? h0.id : DEFAULT;
+  if (id0 && document.getElementById('s-' + id0)) activate(id0, h0 ? h0.params : {}, false);
+})();
+"""
+
+
+def build():
+    html = PREVIEW.read_text(encoding="utf-8")
+    nav = json.loads(NAV.read_text(encoding="utf-8"))
+    css, prefix, tabbar, blocks = extract_parts(html)
+    nav_screens = nav["screens"]
+    for sid in blocks:
+        if "s-" + sid not in nav_screens:
+            sys.exit(f"FATAL: 预览稿有屏 s-{sid} 但 nav_map 没归档")
+
+    if OUT.exists():
+        shutil.rmtree(OUT)
+    OUT.mkdir(parents=True)
+
+    (OUT / "app-split.css").write_text(css + PAGE_OVERRIDES, encoding="utf-8")
+    routes = ROUTES_JS.replace("__NAV_JSON__", json.dumps(nav_screens, ensure_ascii=False)
+                               ).replace("__EXTRA_JSON__", json.dumps(EXTRA_ATTRS))
+    (OUT / "screens.js").write_text(routes, encoding="utf-8")
+
+    def page_html(title, screen_blocks, default, with_chrome):
+        sb = []
+        for sid, blk in screen_blocks:
+            if sid == default:
+                blk = blk.replace('<div class="screen" id="s-%s"' % sid,
+                                  '<div class="screen on" id="s-%s"' % sid, 1)
+            sb.append(blk)
+        chrome = prefix if with_chrome else '<div class="device-inner">\n'
+        tabs = tabbar if with_chrome else ""
+        return ("<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n"
+                "<meta charset=\"utf-8\">\n"
+                "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n"
+                f"<title>{title} · LensCabin</title>\n"
+                "<link rel=\"stylesheet\" href=\"app-split.css\">\n</head>\n<body>\n"
+                "<div class=\"device\">\n"
+                f"{chrome}{''.join(sb)}{tabs}"
+                "</div>\n</div>\n"
+                f"<script>window.__APP_DEFAULT__ = {json.dumps(default)};</script>\n"
+                "<script src=\"screens.js\"></script>\n</body>\n</html>\n")
+
+    made = {}
+    for t in nav["tabs"]:
+        key, page = t["key"], t["page"]
+        sids = t["screens"]
+        if key == "login":
+            (OUT / "login.html").write_text(
+                "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n"
+                "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n"
+                "<title>登录 · LensCabin</title>\n<link rel=\"stylesheet\" href=\"app-split.css\">\n</head>\n"
+                "<body>\n<div class=\"device\">\n<div class=\"device-inner\">\n"
+                "<div class=\"screen on\" id=\"s-login\">\n"
+                "<div class=\"scroll\" style=\"padding:120px 24px\">\n"
+                "<h2>登录（骨架占位）</h2>\n"
+                "<p class=\"ts\">单 App 多角色：一个登录口，token 带角色。</p>\n"
+                "<p><a href=\"home.html#s-home\">→ 进工作台（演示）</a></p>\n"
+                "</div>\n</div>\n</div>\n</div>\n"
+                "<script src=\"screens.js\"></script>\n</body>\n</html>\n", encoding="utf-8")
+            made["login.html"] = []
+            continue
+        if key == "c":
+            for sid in sids:  # C 端：一屏一页，不带底栏/状态栏
+                (OUT / f"{sid}.html").write_text(
+                    page_html(sid, [(sid, blocks[sid])], sid, False), encoding="utf-8")
+                made[f"{sid}.html"] = [sid]
+            continue
+        default = MAIN_SCREEN[key]
+        page_blocks = [(sid, blocks[sid]) for sid in sids]
+        (OUT / page).write_text(page_html(t["label"], page_blocks, default, True),
+                                encoding="utf-8")
+        made[page] = sids
+
+    # ---- 对账：生成物 vs nav_map，双向 ----
+    gen_ids = sorted(i for v in made.values() for i in v)
+    nav_ids = sorted(nav_screens and [k[2:] for k in nav_screens])
+    assert gen_ids == nav_ids, f"对账失败: gen={len(gen_ids)} nav={len(nav_ids)}"
+    for fname, sids in made.items():
+        if fname.endswith(".html") and fname != "login.html":
+            for sid in sids:
+                assert nav_screens["s-" + sid]["page"] in (fname, "c-*.html"), \
+                    f"{sid} 归属 {nav_screens['s-' + sid]['page']} != {fname}"
+    total = sum(len(v) for v in made.values())
+    print(f"OK: {len(made)} 个物理页，{total} 屏对账通过（nav_map 64 屏无缺无重）")
+    for fname in sorted(made):
+        print(f"  {fname:<12} {len(made[fname]):>2} 屏  {made[fname]}")
+
+
+if __name__ == "__main__":
+    build()
