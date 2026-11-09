@@ -50,14 +50,19 @@
     /* 2026-11-09：提现审核（page-cash.js，第 2 批第 14 屏）。四个接口 10-18 就齐了，
        以前没接所以目录挂着写死的「2 笔待审」。★ pay 真发起微信商家转账：
        进屏无条件重拉、写权限服务端裁决、结果只用服务端 message 原文。 */
-    cash: 1
+    cash: 1,
+    /* 2026-11-09：第 2 批最后 3 屏接真数据 —— 判据同样是「内容由 page-*.js 在
+       screen:enter 渲染」。移出 BATCH2 后目录不再置灰、不再拦点击：
+       erpnew  手动建单（入库 / 出库 / 盘点），写 /inventory/inbound|outbound + /stocktake
+       aierp   单据文字解析（非 OCR / 非大模型）→ 草稿 → 复用 erpnew 同一落库路径
+       pricezone 专区列表 / 新建编辑 / 启停，写权限由服务端 403 裁决 */
+    erpnew: 1, aierp: 1, pricezone: 1
   };
 
-  /* 未实现屏的批次归属（照 docs/App开发计划_基于预览稿_v1.md 的批次表） */
-  var BATCH2 = {
-    aierp: 1, erpnew: 1,
-    pricezone: 1
-  };
+  /* 未实现屏的批次归属（照 docs/App开发计划_基于预览稿_v1.md 的批次表）
+     2026-11-09：aierp / erpnew / pricezone 已接真数据 → 移入 READY，本表现在为空。
+     保留空表与 batchOf 的分支，是为了以后新增未实现屏时不用再改函数结构。 */
+  var BATCH2 = {};
   var BATCH3 = {
     mkt: 1, mktc: 1, mktnew: 1, mktgap: 1, mktflow: 1, mktaudit: 1, mktpub: 1, mktbuy: 1,
     coupon: 1, seckill: 1, groupbuy: 1, box: 1, boxdraw: 1,

@@ -195,15 +195,25 @@ public class AgentEngine {
                     }
                 }
 
-                String reply = callModel(req.storeId, req.agentType, system, userMsg, history, req.taskId);
+                ModelRouterService.ChatResult modelResult =
+                        callModel(req.storeId, req.agentType, system, userMsg, history, req.taskId);
+                String reply = modelResult.content();
                 // 模型常把整段话包在 ``` 里，先剥掉再解析，否则正则全部落空
                 String parsed = stripCodeFence(reply);
 
                 step.costMs = System.currentTimeMillis() - t0;
                 step.thought = abbr(parsed, 400);
-                long tok = Math.max(1, reply.length() / 4);
-                step.tokens = tok;
-                budget.charge(tok);
+                // ── token 预算与真实计费同源（定因修复）────────────────────────────
+                // 旧写法只按「输出字符数 / 4」估算，而真实扣费取网关 usage 的
+                // prompt_tokens + completion_tokens + reasoning_tokens（ModelRouterService 里写
+                // QuotaConsumption.modelTokens / AiCallLog.cost 的那个 actualTokens）。
+                // 生产实测两者差 13.6 倍与 80 倍，30000 的 token 熔断形同虚设、
+                // AgentTrace.totalTokens 是假值，进而写进 lc_agent_task.tokens_used 给店长看。
+                // 现在直接取本次调用真实计费的那个 long：熔断预算 / trace / 落库三方同源；
+                // 扣费、余额、退款、补扣逻辑一个字没动（规矩 239 的四方守恒不受影响）。
+                long chargedTokens = modelResult.tokens();
+                step.tokens = chargedTokens;
+                budget.charge(chargedTokens);
 
                 history.add(ModelRouterService.ChatMessage.assistant(reply));
 
@@ -401,11 +411,14 @@ public class AgentEngine {
      * 带硬超时的模型调用。
      * 超时抛 RuntimeException，由 run() 的外层 catch 收敛成「拿到多少交多少」的兜底答案，
      * 绝不把任务永远挂在 PROCESSING。
+     *
+     * 返回「回复文本 + 本次真实计费 token 数」的结果对象：模型调用在 modelCallPool 子线程里执行，
+     * 跨线程传对象而不是 ThreadLocal，usage 不会丢。失败时异常照旧原样冒泡。
      */
-    private String callModel(Long storeId, String agentType, String system, String userMsg,
+    private ModelRouterService.ChatResult callModel(Long storeId, String agentType, String system, String userMsg,
                              List<ModelRouterService.ChatMessage> history, Long refId) {
-        java.util.concurrent.Future<String> future = modelCallPool.submit(
-                () -> router.chatCompletion(storeId, agentType, system, userMsg, history,
+        java.util.concurrent.Future<ModelRouterService.ChatResult> future = modelCallPool.submit(
+                () -> router.chatCompletionDetailed(storeId, agentType, system, userMsg, history,
                         PER_TURN_MAX_TOKENS, refId));
         try {
             return future.get(PER_TURN_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);

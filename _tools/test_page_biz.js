@@ -1,6 +1,7 @@
 // page-biz.js 执行测试：node vm + 迷你 DOM（照 biz.html s-all 结构搭）+ 桩 AppToast。
 // 验证点：未登录守卫并 return（不再往下跑）/ 已接真数据的条目不动 /
-//         未实现条目标 data-pending 且副标题补「第 N 批」/ 批次归属（aierp→2、mkt→3、未登记→2）/
+//         未实现条目标 data-pending 且副标题补「第 N 批」/ 批次归属（mkt→3、未登记→2）/
+//         已接真数据的屏（aierp/pricezone/erpnew）一律不标不拦 /
 //         顶部说明只插一次且计数正确 / 点击未实现项拦在捕获阶段 + toast 说明批次 /
 //         点击已实现项不拦（交给 screens.js）/ 目录搜索按条目文字过滤并隐藏空分组 / 徽标显示命中数。
 // 用法：node _tools/test_page_biz.js   （exit 1 = 有失败）
@@ -236,9 +237,9 @@ console.log('== 场景 A：未登录守卫 ==');
   run(ctx);
   check('未登录跳登录页带 ret', calls.go.length === 1 && calls.go[0].indexOf('login.html?ret=') === 0,
     JSON.stringify(calls.go));
-  check('未登录时不执行 markAll（不标注条目）',
-    page.entries.aierp.getAttribute('data-pending') === null,
-    String(page.entries.aierp.getAttribute('data-pending')));
+  check('未登录时不执行 markAll（用未登记条目验证，它现在才会被标批次）',
+    page.entries.unknown.getAttribute('data-pending') === null,
+    String(page.entries.unknown.getAttribute('data-pending')));
 }
 
 console.log('== 场景 B：已接真数据的条目不标 · 未实现的标批次 ==');
@@ -248,16 +249,20 @@ console.log('== 场景 B：已接真数据的条目不标 · 未实现的标批�
   run(ctx);
   check('orders 已接（不标 data-pending）', page.entries.orders.getAttribute('data-pending') === null);
   check('tryon 已接（不标）', page.entries.tryon.getAttribute('data-pending') === null);
-  check('aierp 标第 2 批', page.entries.aierp.getAttribute('data-pending') === '2',
+  check('aierp 已接真数据（不标 data-pending）',
+    page.entries.aierp.getAttribute('data-pending') === null,
     String(page.entries.aierp.getAttribute('data-pending')));
+  check('pricezone 已接真数据（不标 data-pending）',
+    page.entries.pricezone.getAttribute('data-pending') === null,
+    String(page.entries.pricezone.getAttribute('data-pending')));
   check('mkt 标第 3 批', page.entries.mkt.getAttribute('data-pending') === '3',
     String(page.entries.mkt.getAttribute('data-pending')));
   check('sys 标第 3 批', page.entries.sys.getAttribute('data-pending') === '3');
   check('未登记的屏按第 2 批兜底', page.entries.unknown.getAttribute('data-pending') === '2',
     String(page.entries.unknown.getAttribute('data-pending')));
 
-  check('aierp 副标题补「第 2 批」',
-    page.entries.aierp.querySelector('.tx small').textContent.indexOf('第 2 批') > 0,
+  check('aierp 已接，副标题不被补批次',
+    page.entries.aierp.querySelector('.tx small').textContent === '扫码入库',
     page.entries.aierp.querySelector('.tx small').textContent);
   check('已接项的副标题不被改',
     page.entries.orders.querySelector('.tx small').textContent === '11 单今日',
@@ -282,12 +287,11 @@ console.log('== 场景 B：已接真数据的条目不标 · 未实现的标批�
 
   const note = page.scr.querySelector('.allnote');
   check('顶部插入说明块', !!note);
-  check('说明块计数 = 8 个未实现（aierp/mkt/sys/unknown/ai/airoster/aiconf/pricezone）',
-    note && note.innerHTML.indexOf('8 个入口') > 0, note && note.innerHTML);
+  check('说明块计数 = 6 个未实现（mkt/sys/unknown/ai/airoster/aiconf）',
+    note && note.innerHTML.indexOf('6 个入口') > 0, note && note.innerHTML);
   check('说明块列出已接的模块', note && note.innerHTML.includes('工作台') && note.innerHTML.includes('商品'));
-  check('原本没有副标题的条目被补出「第 2 批」（不置灰了却不说原因）',
-    page.entries.pricezone.querySelector('.tx small')
-    && page.entries.pricezone.querySelector('.tx small').textContent === '第 2 批',
+  check('pricezone 已接真数据，不再被补「第 2 批」副标题',
+    !page.entries.pricezone.querySelector('.tx small'),
     page.entries.pricezone.querySelector('.tx small')
     && page.entries.pricezone.querySelector('.tx small').textContent);
 }
@@ -297,13 +301,23 @@ console.log('== 场景 C：点击拦截 ==');
   const page = buildPage();
   const { ctx, calls } = makeCtx(page);
   run(ctx);
-  const r = ctx._click(page.entries.aierp);
+  // aierp / pricezone 已进 READY，不能再拿它们当「未实现项」样例；
+  // 未登记的 unknown 走 batchOf 兜底仍属第 2 批，点击拦截语义不变。
+  const r = ctx._click(page.entries.unknown);
   check('未实现项：阻止默认 + 阻止冒泡（screens.js 拿不到）',
     r.stopped === true && r.defaultPrevented === true, JSON.stringify(r));
   check('未实现项：toast 说明批次与电脑端',
     calls.toast.length === 1 && calls.toast[0].indexOf('第 2 批') > 0
     && calls.toast[0].indexOf('电脑端') > 0, JSON.stringify(calls.toast));
-  check('toast 里带功能名', calls.toast[0].indexOf('入库单') > 0, calls.toast[0]);
+  check('toast 里带功能名', (calls.toast[0] || '').indexOf('未登记功能') > 0,
+    JSON.stringify(calls.toast));
+
+  // 顺带钉住本次需求：已接真数据的两屏点进去不该再被拦
+  const rA = ctx._click(page.entries.aierp);
+  const rP = ctx._click(page.entries.pricezone);
+  check('aierp 已接：点击不拦、不弹批次 toast',
+    rA.stopped === false && rP.stopped === false && calls.toast.length === 1,
+    JSON.stringify({ rA, rP, toast: calls.toast }));
 
   const r2 = ctx._click(page.entries.orders);
   check('已实现项：不拦（交给 screens.js 跳转）',

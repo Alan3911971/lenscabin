@@ -66,12 +66,14 @@ check('共 64 屏（nav_map 对账口径）', all.length === 64, `实际 ${all.l
  * 2026-11-09 二次更新：s-discount 接真数据（36 有横幅 / 28 无横幅）。
  * 2026-11-09 三次更新：s-biz（经营首页，biz 页默认屏）接真数据（35 有横幅 / 29 无横幅）。
  * 2026-11-09 四次更新：s-cash（提现审核，真打款屏）接真数据（34 有横幅 / 30 无横幅）。
+ * 2026-11-09 五次更新：第 2 批最后 3 屏 s-erpnew / s-aierp / s-pricezone 接真数据
+ * （31 有横幅 / 33 无横幅）。三屏同时进了 page-biz.js 的 READY，核心不变式第 6 项仍成立。
  * 本次一并修正此前未跟改的漂移：erp/scan/paylist/bills/fin/rec/staff 早已进 READY，
  * 快照却还停在 47/17 —— 快照类断言不做自动推导，靠这条注释提醒「接完一屏改一次」。 */
 const withBar = all.filter(s => s.body.includes('class="dgbar"'));
 const withoutBar = all.filter(s => !s.body.includes('class="dgbar"'));
-check('34 屏有横幅', withBar.length === 34, `实际 ${withBar.length}`);
-check('30 屏无横幅（真数据）', withoutBar.length === 30, `实际 ${withoutBar.length}`);
+check('31 屏有横幅', withBar.length === 31, `实际 ${withBar.length}`);
+check('33 屏无横幅（真数据）', withoutBar.length === 33, `实际 ${withoutBar.length}`);
 
 /* ---------- 3. 每屏最多一条横幅 ---------- */
 for (const s of withBar) {

@@ -31,7 +31,7 @@ OUT = ROOT / "_app_v2" / "split"
 
 # 静态资源版本号（规矩 123：改了公共 JS/CSS 必须升 ?v=，否则 WebView 与浏览器
 # 会继续用缓存里的旧文件——本项目 app.js 的 ?v= 曾写死在 12 个页面里，踩过两次）。
-ASSET_V = "20261109h"
+ASSET_V = "20261109i"
 
 MAIN_SCREEN = {"home": "home", "goods": "goods", "ai": "aipick",
                "orders": "orders", "biz": "biz"}  # 页 -> 默认屏TABBAR_GO = {"ai": "aipick"}  # tab key -> 底栏按钮 data-go（其余同名）
@@ -47,7 +47,11 @@ EXTRA_ATTRS = ["data-seg", "data-ertab", "data-mktt", "data-zt",
                # kind=ORDER|REFUND + rid=订单/退款主键。走壳的 activate 而不是
                # 屏内自己切 class —— 这样才能被 history 记住、也能深链
                # （#s-recdetail&kind=ORDER&rid=12）
-               "data-cid", "data-kind", "data-rid"]
+               "data-cid", "data-kind", "data-rid",
+               # 第 2 批最后 3 屏：单据类型深链。s-erpnew 顶栏「改用文本解析」会在运行时
+               # 把当前页签写到 data-doc（in/out/pd），壳把它塞进 __screenParams.doc，
+               # s-aierp 的 screen:enter 读同一个键落到对应 docType。
+               "data-doc"]
 
 
 def extract_parts(html):
@@ -88,7 +92,8 @@ EXTRA_SCRIPTS = {
                   "page-me.js", "page-staff.js"],
     # 商品页 + 扫码盘点 + 进销存（2026-11-09：s-scan / s-erp 接真数据后各自单独成文件，
     # 不塞进已经 11KB 的 page-goods.js —— 三者数据源不同，合并后改一处要通读三屏）
-    "goods.html": ["page-goods.js", "page-scan.js", "page-erp.js"],
+    "goods.html": ["page-goods.js", "page-scan.js", "page-erp.js",
+                   "page-erpnew.js", "page-aierp.js"],
     # biz 页默认只挂 page-biz.js（目录计数/批次横幅）；收款流水单独成文件
     # （2026-11-09 s-paylist 接真数据，金额口径独立，不与目录逻辑混在一个文件）
     # page-cust.js：顾客消费明细 + 消费凭证（2026-11-09 第 2 批第 10/11 屏）。
@@ -103,7 +108,8 @@ EXTRA_SCRIPTS = {
     # 进屏无条件重拉、不按 role 预判写权限、结果只用服务端 message 原文、驳回原因必填。
     # 与前面几个「钱」的屏（收款/对账/营收）不同源，单开不塞 page-fin.js。
     "biz.html": ["page-biz.js", "page-fin.js", "page-bizana.js", "page-cust.js",
-                 "page-discount.js", "page-bizhome.js", "page-cash.js"],
+                 "page-discount.js", "page-bizhome.js", "page-cash.js",
+                 "page-pricezone.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
@@ -560,6 +566,76 @@ SCREEN_PATCHES = {
         (r'<div class="gap"><div class="hh"><b>这屏是谁提谁的钱</b>',
          '<div class="gap" id="cashRule"><div class="hh"><b>这屏是谁提谁的钱</b>', 1),
     ],
+    # -----------------------------------------------------------------------
+    # 第 2 批最后 3 屏（2026-11-09）：从「设计稿演示态」换成接真实 App 接口的屏。
+    # 三屏的 #aipBody / #newBody / #pzList 本来就是预览稿留给脚本的空容器或演示行，
+    # 所以这里只做增量：清掉假数字与「设计稿数据」横幅（横幅由移出
+    # STATIC_SCREEN_BATCH 实现）、删掉演示件、把口径说明换成空容器由 page-*.js 填。
+    # 保留所有原有 DOM id / class 与样式类，不整屏重写。
+    # -----------------------------------------------------------------------
+    #
+    # 单据文本解析（s-aierp）：预览稿的自我描述是「语音 / 拍照 OCR / 视频抽帧 /
+    # 低置信度 < 90% / 接口待建」，四条全是假能力或已过时结论。真接口是**确定性
+    # 文本解析**（POST /merchant/api/app/inventory/ai-parse），所以：
+    #   · 标题「AI 录入」→「单据文本解析」；
+    #   · 三个 file input（aipCam / aipCamV / aipAlbum）整块删掉，不留点了没反应的入口；
+    #   · 口径段换成 #aipNote 空容器，由 page-aierp.js 写「文本解析，非 OCR / 非大模型」。
+    "aierp": [
+        (r'<h1>AI 录入</h1>', '<h1>单据文本解析</h1>', 1),
+        (r'\s*<input type="file" id="aipCam"[^>]*>\s*'
+         r'<input type="file" id="aipCamV"[^>]*>\s*'
+         r'<input type="file" id="aipAlbum"[^>]*>', '', 1),
+        (r'<div class="gap" style="margin-top:10px">\s*'
+         r'<div class="hh"><b>AI 录入的后端真相</b>.*?</p>\s*</div>',
+         '<div class="gap" style="margin-top:10px" id="aipNote"></div>', 1),
+    ],
+    #
+    # 手动建单（s-erpnew）：预览稿口径段写着「App 端建单接口尚未实现，这里是演示态」，
+    # 本轮起三个写接口都上线了，留着就是撒谎。顶栏「改用 AI」原来挂 data-newai
+    # （演示脚本用的死属性），改成真能跳到 s-aierp 的 data-go，并给它一个 id 让
+    # page-erpnew.js 在运行时按当前页签补 data-doc。
+    "erpnew": [
+        (r'<span class="act" data-newai="1">改用 AI</span>',
+         '<span class="act" id="newAi" data-go="aierp">改用文本解析</span>', 1),
+        (r'<div class="gap" style="margin-top:10px">\s*'
+         r'<div class="hh"><b>手动建单的后端真相</b>.*?</p>\s*</div>',
+         '<div class="gap" style="margin-top:10px" id="newNote"></div>', 1),
+    ],
+    #
+    # 价格专区（s-pricezone）：预览稿整屏假数据 —— 雷达「3 个 / 2 启用 / 1 停用」、
+    # 三条演示专区（99 元专区 / 学生专区 / 清仓特价）、「给专区挂商品」「看到 99 而
+    # 收银收 199」这类假价格。接真数据后：
+    #   · 雷达 / 列表 / 范围说明 / 页脚四块全换成空容器，由 page-pricezone.js 渲染；
+    #   · 顶栏「＋ 新建」的 data-mknew（演示件死属性）→ data-pzact="new" 真表单入口；
+    #   · 新增 #pzMsg（服务端 message 原文卡片）、#pzForm（新建/编辑表单）。
+    # ★ #pzScope 只放服务端返回的 scopeNote 原文，页面不许改写、不许隐藏。
+    "pricezone": [
+        (r'(<h1>价格专区</h1>)<button class="act" data-mknew="ZONE">＋ 新建</button>',
+         r'\1<button class="act" data-pzact="new">＋ 新建</button>', 1),
+        (r'<div class="radar" style="grid-template-columns:repeat\(3,1fr\)">[\s\S]*?'
+         r'<div><div class="k">停用</div><div class="v">1</div><div class="d">DISABLED</div></div>\s*</div>',
+         '<div class="radar" style="grid-template-columns:repeat(3,1fr)" id="pzStat"></div>', 1),
+        (r'<div class="grp"><b>专区列表</b><em>排序号小的在前</em></div>\s*'
+         r'<div class="block" style="padding:4px 14px" id="pzList">[\s\S]*?\n              </div>',
+         '<div class="grp"><b>专区列表</b><em id="pzCnt">—</em></div>\n'
+         '              <div id="pzMsg"></div>\n'
+         '              <div id="pzForm"></div>\n'
+         '              <div class="block" style="padding:4px 14px" id="pzList"></div>', 1),
+        (r'<div class="block" style="padding:12px 14px; border-color:#c9a35a; '
+         r'background:var\(--seal-soft\)">[\s\S]*?\n              </div>',
+         '<div id="pzScope"></div>', 1),
+        (r'<div class="gap"><div class="hh"><b>要真能用还差什么</b>[\s\S]*?</p></div>',
+         '<div class="gap" id="pzNote"></div>', 1),
+    ],
+    # s-mkt（仍是第 3 批静态屏、带设计稿横幅）有一条专区目录副标题写着
+    # 「3 个专区 · 只有名字」—— 这是描述本轮已接真数据那屏的写死数字。
+    # s-all 的同款副标题由 patch_all_dir 统一清空，这一条不在 s-all 里，单独清。
+    # 只换文字、不动结构与 data-go（规矩 318：数字不许留在 HTML 里等人抄回去）。
+    "mkt": [
+        (r'(<button class="entry" data-go="pricezone"><span class="ic">价</span>'
+         r'<span class="tx"><b>价格专区</b>)<small>3 个专区 · 只有名字</small>',
+         r'\1<small>专区名称与排序</small>', 1),
+    ],
 }
 
 # ---------------------------------------------------------------------------
@@ -767,17 +843,21 @@ STATIC_SCREEN_BATCH = {
     #   首单折扣（lc_first_order_discount）真生效（线上商城 + 门店开单两处都读）⇒ 可改。
     # ★ 「生效中」不许写死：生产这家店 enabled=1 但 end_time=2026-10-31 已过期，
     #   预览稿那句「生效中 · 截止 2026-12-31」是假数据。
-    "pricezone": 2,
-    "aierp": 2, "erpnew": 2, "scanx": 2,
+    "scanx": 2,
     # staff 已接真数据（2026-11-09，GET /merchant/api/app/staff）→ 已移出本表。
     # scan（扫码盘点）已接真数据（2026-11-09）→ 已移出本表：读用既有 /products，
     # 写用新增 POST /merchant/api/app/stocktake（只建 DRAFT，账面数由 PC 端复核后改）。
     # erp（进销存列表）已接真数据（2026-11-09）→ 已移出本表：
     # 读用新增 GET /merchant/api/app/inventory/orders（IN/OUT/PD 三张单据），
     # 「库存」页签读 /products（本轮补了 safetyStock）。**只读**，写仍在 PC 端。
-    # 注意：aierp（AI 录入）/ erpnew（新建单据）两屏仍**一个 App 接口都没有** ——
-    # 入库单要供应商/数量/批次，出库要绑加工单或报损单，AI 录入还要
-    # POST /merchant/inventory/ai-parse（未实现）。这两屏不是前端能单独补的活。
+    # erpnew / aierp / pricezone 已接真数据（2026-11-09）→ 已移出本表：
+    #   erpnew 手动建单：POST /merchant/api/app/inventory/inbound|outbound + /stocktake
+    #   aierp  单据文本解析：POST /merchant/api/app/inventory/ai-parse（确定性文本解析，
+    #          非 OCR / 非大模型）→ 结构化草稿 → 复用 erpnew 的同一落库路径
+    #   pricezone 专区列表 / 新建编辑 / 启停：GET|POST /merchant/api/app/price-zones[/{id}/toggle]
+    # ★ 三屏的预览稿假数字与「设计稿数据」横幅都由 SCREEN_PATCHES / 移出本表清掉，
+    #   page-biz.js 的 READY 也同步加了三项 —— test_page_banner.js 的核心不变式
+    #   （无横幅屏 == READY 白名单）必须继续成立。
     # ---- 第 3 批：营销 / 盲盒 / 装修 / 系统 / 内容分发 / 数字员工 ----
     "mkt": 3, "mktc": 3, "mktnew": 3, "mktgap": 3, "mktflow": 3,
     "mktaudit": 3, "mktpub": 3, "mktbuy": 3,

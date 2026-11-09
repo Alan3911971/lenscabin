@@ -242,6 +242,46 @@ public class ModelRouterService {
     }
 
     /**
+     * 对话补全（带配额扣费 + 业务归因）—— 只返回回复文本，签名与行为保持不变。
+     *
+     * mod-merchant / mod-ai-agent / 多模态空图分支等第三方调用方零改动。
+     * 真正的预扣/实扣/流水/日志都在 {@link #doChatCompletion} 里，本方法与
+     * {@link #chatCompletionDetailed} 共用同一份实现，不会重复扣费。
+     * 需要「本次真实计费 token 数」的调用方（数字员工引擎的熔断预算）请改用
+     * {@link #chatCompletionDetailed}。
+     */
+    @Transactional
+    public String chatCompletion(Long storeId, String agentType, String systemPrompt,
+                                  String userInput, List<ChatMessage> history, int maxTokens,
+                                  Long refId) {
+        return doChatCompletion(storeId, agentType, systemPrompt, userInput, history, maxTokens, refId)
+                .content();
+    }
+
+    /**
+     * 对话补全（详细结果）：回复文本 + 本次真实计费 token 数。
+     *
+     * ── 为什么要有这个入口（熔断预算与真实计费同源）────────────────────
+     * 旧版 AgentEngine 只按「输出字符数 / 4」估算 token 去扣熔断预算，而真实扣费取网关
+     * usage 的 prompt_tokens + completion_tokens + reasoning_tokens，即本文件写进
+     * QuotaConsumption.modelTokens / AiCallLog.cost 的那个 actualTokens。生产实测两者差
+     * 13.6 倍与 80 倍，导致 30000 的 token 熔断形同虚设、AgentTrace.totalTokens 是假值。
+     *
+     * 这里把「那次扣费实际用的同一个 long」随文本一起返回，跨线程传对象（不用 ThreadLocal），
+     * 让引擎的 budget.charge / step.tokens 与扣费、流水、日志严格同源。网关未返回 usage 时，
+     * actualTokens 已按 {@link #resolveActualTokens} 回退到与扣费完全同口径的字符估算，
+     * 调用方无需、也不许再自行估一次。
+     *
+     * @return 文本 + 本次真实计费 token 数（不重复扣费、不二次估算）
+     */
+    @Transactional
+    public ChatResult chatCompletionDetailed(Long storeId, String agentType, String systemPrompt,
+                                             String userInput, List<ChatMessage> history, int maxTokens,
+                                             Long refId) {
+        return doChatCompletion(storeId, agentType, systemPrompt, userInput, history, maxTokens, refId);
+    }
+
+    /**
      * 对话补全（带配额扣费 + 业务归因）
      *
      * ── 为什么必须有 refId 这个重载（2026-10-31 补）──────────────────
@@ -254,10 +294,13 @@ public class ModelRouterService {
      * 这里只是把调用方已知的 taskId 透传进来写进 ref_id，**不新增任何列**
      * （生产库 ddl-auto=update 会反向改表，能不动 schema 就不动）。
      *
+     * 计费/流水/日志主逻辑（唯一实现）：两个 public 入口共用，禁止复制出第二份。
+     * protected 是为了让纯 JUnit 桩能替换掉「要连库的那段」，从而在不启 Spring 上下文的前提下
+     * 验证 public 入口的签名与返回值；生产里只有本类自己调用它。
+     *
      * @param refId  业务关联ID（数字员工任务传 lc_agent_task.id）；无则传 null
      */
-    @Transactional
-    public String chatCompletion(Long storeId, String agentType, String systemPrompt,
+    protected ChatResult doChatCompletion(Long storeId, String agentType, String systemPrompt,
                                   String userInput,                                   List<ChatMessage> history, int maxTokens,
                                   Long refId) {
         // 未配置门禁（2026-11-05）：在预扣配额之前拦截，未配置不许直接调用模型网关
@@ -281,9 +324,7 @@ public class ModelRouterService {
             // 2. 调用 OmniRoute API
             OmniRouteResult r = callOmniRouteApi(systemPrompt, userInput, history, maxTokens);
             resultContent = r.content;
-            actualTokens = (r.usageTokens != null)
-                    ? r.usageTokens
-                    : estimateTokens(resultContent, userInput, systemPrompt);
+            actualTokens = resolveActualTokens(r.usageTokens, resultContent, userInput, systemPrompt);
             success = true;
         } catch (Exception e) {
             log.error("OmniRoute API调用失败: agentType={}, storeId={}", agentType, storeId, e);
@@ -353,7 +394,7 @@ public class ModelRouterService {
             throw new ModelCallException("模型调用失败: " + errorMsg);
         }
 
-        return resultContent;
+        return new ChatResult(resultContent, actualTokens);
     }
 
     /**
@@ -607,9 +648,26 @@ public class ModelRouterService {
     }
 
     /**
-     * 估算 token 数（简化估算：字符数/4）
+     * 本次真实计费 token 数的唯一判定点：网关返回 usage 就用 usage（prompt + completion +
+     * reasoning），没返回就回退到与计费同源的字符估算。
+     *
+     * <p>预扣多退少补、QuotaConsumption.modelTokens、AiCallLog.cost，以及对外暴露给引擎的
+     * {@link ChatResult#tokens()} 全部取这个返回值 —— 这是「熔断预算与真实计费同源」的关键，
+     * 不许任何调用方另起一套估算。抽成 public static 纯函数是为了能被跨包单测直接按住
+     * （usage 缺失时不许返回 0 / 负数 / 抛异常）。
      */
-    private long estimateTokens(String result, String input, String systemPrompt) {
+    public static long resolveActualTokens(Long usageTokens, String content,
+                                           String userInput, String systemPrompt) {
+        return usageTokens != null
+                ? usageTokens
+                : estimateTokens(content, userInput, systemPrompt);
+    }
+
+    /**
+     * 估算 token 数（简化估算：字符数/4）
+     * 算法保持不变；仅改为 static，好让 {@link #resolveActualTokens} 复用（不依赖任何实例状态）。
+     */
+    private static long estimateTokens(String result, String input, String systemPrompt) {
         int totalChars = 0;
         if (result != null) totalChars += result.length();
         if (input != null) totalChars += input.length();
@@ -808,6 +866,16 @@ public class ModelRouterService {
         public void setImageUrls(List<String> imageUrls) { this.imageUrls = imageUrls; }
         public boolean hasImages() { return imageUrls != null && !imageUrls.isEmpty(); }
     }
+
+    /**
+     * 一次对话补全对外暴露的结果：回复文本 + 本次真实计费 token 数。
+     *
+     * <p>tokens 与 {@code QuotaConsumption.modelTokens} / {@code AiCallLog.cost} 写的是同一个
+     * long（网关 usage，缺失时为同口径字符估算），引擎用它扣熔断预算、写 AgentTrace，
+     * 不再按输出字符数另估一套。用 record 而非 ThreadLocal：模型调用在线程池子线程里完成，
+     * 结果对象本身就是最可靠的跨线程载体。
+     */
+    public record ChatResult(String content, long tokens) {}
 
     /**
      * OmniRoute 调用结果：文本 content + 真实用量 token 数（可能为 null）。

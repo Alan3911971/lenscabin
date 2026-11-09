@@ -1,17 +1,21 @@
 package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.GuideProfile;
+import com.lenscabin.common.entity.InboundOrder;
 import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.OrderItem;
+import com.lenscabin.common.entity.OutboundOrder;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.entity.Stocktake;
 import com.lenscabin.common.entity.StoreRefund;
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.repository.GuideProfileRepository;
+import com.lenscabin.common.repository.InboundOrderRepository;
 import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.OrderItemRepository;
 import com.lenscabin.common.repository.OrderRepository;
+import com.lenscabin.common.repository.OutboundOrderRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StocktakeRepository;
 import com.lenscabin.common.repository.StoreRefundRepository;
@@ -28,18 +32,29 @@ import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 店员端 App 写接口（2026-10-17 新建）
@@ -93,6 +108,15 @@ public class MerchantAppWriteController {
     private final StocktakeRepository stocktakeRepo;
     /** 商品（取账面数用；账面数以库为准，不信前端传值） */
     private final MerchantProductRepository productRepo;
+    /** 入库单 / 出库单：与 PC 端 InboundOrder / OutboundOrder 同表同字段（不新建实体） */
+    private final InboundOrderRepository inboundRepo;
+    private final OutboundOrderRepository outboundRepo;
+    /**
+     * 原生 SQL 读写 {@code lc_price_zone} 与门店归属 {@code lc_store.factory_id}。
+     * 用 JdbcTemplate 而不是新建 JPA 实体：生产 MySQL 5.7 + ddl-auto=update 会反向改表，
+     * 本次需求不允许新增表 / 字段 / DDL。
+     */
+    private final JdbcTemplate jdbc;
 
     public MerchantAppWriteController(SpectacleOrderRepository orderRepo,
                                       OrderItemRepository itemRepo,
@@ -107,7 +131,10 @@ public class MerchantAppWriteController {
                                       AfterSaleSettlementService afterSaleSettlement,
                                       ObjectMapper objectMapper,
                                       StocktakeRepository stocktakeRepo,
-                                      MerchantProductRepository productRepo) {
+                                      MerchantProductRepository productRepo,
+                                      InboundOrderRepository inboundRepo,
+                                      OutboundOrderRepository outboundRepo,
+                                      JdbcTemplate jdbc) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.tryonRepo = tryonRepo;
@@ -122,6 +149,9 @@ public class MerchantAppWriteController {
         this.objectMapper = objectMapper;
         this.stocktakeRepo = stocktakeRepo;
         this.productRepo = productRepo;
+        this.inboundRepo = inboundRepo;
+        this.outboundRepo = outboundRepo;
+        this.jdbc = jdbc;
     }
 
     // =================================================================
@@ -1371,5 +1401,723 @@ public class MerchantAppWriteController {
         r.put("diffTotal", diffTotal);
         r.put("message", "盘点单已提交：" + s.getStocktakeNo() + "（草稿，电脑端复核完成后才改账面数）");
         return r;
+    }
+
+    // =================================================================
+    // 进销存建单 / 文本草稿 / 价格专区（2026-11-09 第 2 批最后 3 屏）
+    //
+    // 沿用全类三条铁律：
+    //   · 先全量校验，一个字段都不碰实体 —— @Transactional 只对抛出的异常回滚，
+    //     return 是正常提交路径；先改后校验会造成「半落库」。
+    //   · storeId / staffId 只从 MerchantAppContext（HMAC token）取，绝不信任前端 storeId。
+    //   · 落库复用 PC 端实体与字段，状态机逐项对齐 MerchantInboundController /save、
+    //     MerchantOutboundController /save、MerchantStocktakeController /save：
+    //     入库 PENDING（确认上架才入账）、出库 PENDING、盘点 DRAFT，不自造状态字符串，
+    //     本类不改 product.stock。
+    // =================================================================
+
+    /** 价格专区能力说明：每个 price-zones 响应都带，前端要如实展示，别让门店以为能挂商品。 */
+    private static final String PRICE_ZONE_SCOPE_NOTE =
+            "专区目前只存名称与排序，尚未与商品关联；小程序侧专区页未接入";
+
+    /**
+     * 单据行的「数量后缀」。只认显式的「名称 + 数量」，不做语义猜测、不调大模型。
+     * 顺序即优先级：先认 * / × / x 等显式分隔符，再认空格分隔，最后才认紧贴的尾数。
+     */
+    private static final String QTY_UNIT_SUFFIX =
+            "(?:\\s*(?:件|副|片|盒|个|支|箱|条|台|付|只|套|瓶|块))?\\s*";
+    private static final Pattern[] DOC_LINE_QTY_PATTERNS = new Pattern[] {
+            Pattern.compile("^(.+?)\\s*[*×]\\s*(\\d{1,5})" + QTY_UNIT_SUFFIX + "$"),        // 名称*3 / 名称×3
+            Pattern.compile("^(.+?)\\s+[xX]\\s*(\\d{1,5})" + QTY_UNIT_SUFFIX + "$"),        // 名称 x3 / 名称 X 3
+            Pattern.compile("^(.+?)\\s+(\\d{1,5})" + QTY_UNIT_SUFFIX + "$"),               // 名称 3 / 名称 3 件
+            Pattern.compile("^(.+?)\\s*[:：,，、]\\s*(\\d{1,5})" + QTY_UNIT_SUFFIX + "$"),  // 名称:3 / 名称，3
+            Pattern.compile("^(.+?\\D)(\\d{1,5})" + QTY_UNIT_SUFFIX + "$")                 // 名称3（名称里可含数字）
+    };
+
+    /**
+     * App 建入库单（PENDING，不入账）。
+     *
+     * <p>POST /merchant/api/app/inventory/inbound
+     * <p>body: {@code {supplierName, remark, items:[{productId, qty, unitPrice}]}}
+     *
+     * <p><b>与 PC 的对齐</b>（{@code MerchantInboundController#save}）：orderNo 前缀 RK、
+     * supplierName、createdBy(=purchaser)、inboundType 默认 PURCHASE、status=PENDING、
+     * itemsJson、remark、createdAt 全部落 {@code lc_inbound_order}。
+     * PC 的 {@code /complete/{id}} 才解析 itemsJson 累加 {@code product.stock} 并把状态改成
+     * APPROVED —— 所以此处<b>绝不动库存</b>，否则等于绕开电脑端复核闸。
+     *
+     * <p>itemsJson 里同时写 {@code id/productId}、{@code qty/quantity}、
+     * {@code unitPrice/price} 三套键：只读列表 {@code GET /inventory/orders} 的
+     * {@code itemsSummary} 读 {@code name + id}，PC 的 {@code /complete} 读
+     * {@code productId + qty + price}。同一个 JSON 同时喂两端，避免同一张单显示两套数。
+     */
+    @PostMapping("/inventory/inbound")
+    @Transactional
+    public Map<String, Object> createInbound(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+
+        Long storeId = MerchantAppContext.currentStoreId();
+        Long staffId = MerchantAppContext.currentStaffId();
+        if (storeId == null || staffId == null) {
+            r.put("message", "登录已失效，请重新登录");
+            return r;
+        }
+
+        List<Map<String, Object>> items = itemRows(body.get("items"));
+        if (items == null || items.isEmpty()) {
+            r.put("message", "请至少添加一行入库商品");
+            return r;
+        }
+
+        Long factoryId = storeFactoryId(storeId);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        int totalQty = 0;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        String[] err = new String[1];
+
+        // 第一步：全量校验，一个实体都不碰
+        for (int i = 0; i < items.size(); i++) {
+            Map<String, Object> item = items.get(i);
+            int lineNo = i + 1;
+            Long pid = longVal(item.get("productId"));
+            if (pid == null) {
+                r.put("message", "第 " + lineNo + " 行缺少商品，请重新选择");
+                return r;
+            }
+            if (!seen.add(pid)) {
+                r.put("message", "同一商品（productId=" + pid + "）填了多行，请合并成一行再提交");
+                return r;
+            }
+            MerchantProduct p = storeProduct(pid, factoryId, err);
+            if (p == null) {
+                r.put("message", "第 " + lineNo + " 行：" + err[0]);
+                return r;
+            }
+            Long qtyRaw = longVal(item.get("qty"));
+            if (qtyRaw == null || qtyRaw <= 0 || qtyRaw > Integer.MAX_VALUE) {
+                r.put("message", "「" + p.getName() + "」的入库数量必须大于 0 的整数");
+                return r;
+            }
+            int qty = qtyRaw.intValue();
+            BigDecimal unitPrice = dec(item.get("unitPrice"));
+            if (unitPrice == null) unitPrice = BigDecimal.ZERO;   // PC /complete 对无 price 的行按 0 处理
+            if (unitPrice.compareTo(BigDecimal.ZERO) < 0) {
+                r.put("message", "「" + p.getName() + "」的入库单价不能为负数");
+                return r;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", pid);
+            row.put("productId", pid);
+            row.put("name", p.getName());
+            row.put("barcode", p.getBarcode());
+            row.put("productNo", p.getProductNo());
+            row.put("qty", qty);
+            row.put("quantity", qty);
+            row.put("unitPrice", unitPrice);
+            row.put("price", unitPrice);
+            rows.add(row);
+            totalQty += qty;
+            totalAmount = totalAmount.add(unitPrice.multiply(BigDecimal.valueOf(qty)));
+        }
+
+        String itemsJson;
+        try {
+            itemsJson = objectMapper.writeValueAsString(rows);
+        } catch (Exception e) {
+            r.put("message", "明细序列化失败：" + e.getMessage());
+            return r;
+        }
+
+        // 第二步：落库（PC /save 的字段逐项对齐）
+        InboundOrder o = new InboundOrder();
+        o.setStoreId(storeId);
+        o.setOrderNo(genInventoryNo("RK"));
+        o.setSupplierName(str(body.get("supplierName")));
+        o.setCreatedBy(currentStaffName());
+        o.setInboundType("PURCHASE");
+        o.setStatus("PENDING");
+        o.setItemsJson(itemsJson);
+        o.setRemark(str(body.get("remark")));
+        // PC /save 建单时不写 total_qty/total_amount，要到 /complete 才算；这里按同一条
+        // price×qty 公式预填，让只读列表能显示真实件数/成本，/complete 会按 itemsJson 重算覆盖。
+        o.setTotalQty(totalQty);
+        o.setTotalAmount(totalAmount);
+        o.setCreatedAt(LocalDateTime.now());
+        inboundRepo.save(o);
+
+        r.put("success", true);
+        r.put("id", o.getId());
+        r.put("orderNo", o.getOrderNo());
+        r.put("status", o.getStatus());
+        r.put("message", "入库单已创建，待电脑端确认上架");
+        return r;
+    }
+
+    /**
+     * App 建出库单（PENDING，不改库存）。
+     *
+     * <p>POST /merchant/api/app/inventory/outbound
+     * <p>body: {@code {outboundType, relatedOrderNo, remark, items:[{productId, qty}]}}
+     *
+     * <p><b>与 PC 的对齐</b>（{@code MerchantOutboundController#save}）：orderNo 前缀 CK、
+     * outboundType 默认 SALE、createdBy(=recipient)、status=PENDING、itemsJson、remark、
+     * totalQty/totalAmount、createdAt 全部落 {@code lc_outbound_order}。
+     *
+     * <p><b>出库必须绑单据</b>：{@code GET /inventory/orders} 的注释明确写着
+     * 「加工领用绑订单号，报损绑报损单，没绑就是数据问题，如实露出」；预览稿同样写
+     * 「出库不许空挂…空挂后端会拒」。所以这里强制 relatedOrderNo 非空，并落到
+     * {@code lc_outbound_order.related_order_no}，让只读列表的 party 列有值可追溯。
+     * 注意：PC 的 {@code /save} 表单根本没有 relatedOrderNo 入参、也没做这层校验，
+     * 这是 App 侧按既定业务口径补的闸（详见交付说明）；ID / 门店一律不取前端值。
+     *
+     * <p>App 契约的 items 只有 productId/qty，没有单价，所以成本金额按 PC /save 的
+     * 同一公式（price 缺省 0）得 0；不用零售价或成本价倒推，避免凭空造金额。
+     */
+    @PostMapping("/inventory/outbound")
+    @Transactional
+    public Map<String, Object> createOutbound(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+
+        Long storeId = MerchantAppContext.currentStoreId();
+        Long staffId = MerchantAppContext.currentStaffId();
+        if (storeId == null || staffId == null) {
+            r.put("message", "登录已失效，请重新登录");
+            return r;
+        }
+
+        String relatedOrderNo = str(body.get("relatedOrderNo"));
+        if (relatedOrderNo.isEmpty()) {
+            r.put("message", "出库必须绑定关联单据：加工领用填订单号、报损填报损单号，请填写后再提交");
+            return r;
+        }
+        if (relatedOrderNo.length() > 50) {
+            r.put("message", "关联单据号最多 50 个字");
+            return r;
+        }
+        String outboundType = str(body.get("outboundType"));
+        if (outboundType.isEmpty()) outboundType = "SALE";   // PC /save 的默认值
+
+        List<Map<String, Object>> items = itemRows(body.get("items"));
+        if (items == null || items.isEmpty()) {
+            r.put("message", "请至少添加一行出库商品");
+            return r;
+        }
+
+        Long factoryId = storeFactoryId(storeId);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        Set<Long> seen = new HashSet<>();
+        int totalQty = 0;
+        String[] err = new String[1];
+
+        for (int i = 0; i < items.size(); i++) {
+            Map<String, Object> item = items.get(i);
+            int lineNo = i + 1;
+            Long pid = longVal(item.get("productId"));
+            if (pid == null) {
+                r.put("message", "第 " + lineNo + " 行缺少商品，请重新选择");
+                return r;
+            }
+            if (!seen.add(pid)) {
+                r.put("message", "同一商品（productId=" + pid + "）填了多行，请合并成一行再提交");
+                return r;
+            }
+            MerchantProduct p = storeProduct(pid, factoryId, err);
+            if (p == null) {
+                r.put("message", "第 " + lineNo + " 行：" + err[0]);
+                return r;
+            }
+            Long qtyRaw = longVal(item.get("qty"));
+            if (qtyRaw == null || qtyRaw <= 0 || qtyRaw > Integer.MAX_VALUE) {
+                r.put("message", "「" + p.getName() + "」的出库数量必须大于 0 的整数");
+                return r;
+            }
+            int qty = qtyRaw.intValue();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", pid);
+            row.put("productId", pid);
+            row.put("name", p.getName());
+            row.put("barcode", p.getBarcode());
+            row.put("productNo", p.getProductNo());
+            row.put("qty", qty);
+            row.put("quantity", qty);
+            row.put("unitPrice", BigDecimal.ZERO);
+            row.put("price", BigDecimal.ZERO);
+            rows.add(row);
+            totalQty += qty;
+        }
+
+        String itemsJson;
+        try {
+            itemsJson = objectMapper.writeValueAsString(rows);
+        } catch (Exception e) {
+            r.put("message", "明细序列化失败：" + e.getMessage());
+            return r;
+        }
+
+        OutboundOrder o = new OutboundOrder();
+        o.setStoreId(storeId);
+        o.setOrderNo(genInventoryNo("CK"));
+        o.setOutboundType(outboundType);
+        o.setRelatedOrderNo(relatedOrderNo);
+        o.setCreatedBy(currentStaffName());
+        o.setStatus("PENDING");
+        o.setItemsJson(itemsJson);
+        o.setRemark(str(body.get("remark")));
+        o.setTotalQty(totalQty);
+        o.setTotalAmount(BigDecimal.ZERO);
+        o.setCreatedAt(LocalDateTime.now());
+        outboundRepo.save(o);
+
+        r.put("success", true);
+        r.put("id", o.getId());
+        r.put("orderNo", o.getOrderNo());
+        r.put("status", o.getStatus());
+        r.put("message", "出库单已创建");
+        return r;
+    }
+
+    /**
+     * 结构化文本 → 单据草稿行（确定性解析）。
+     *
+     * <p><b>这是「文本 → 结构化草稿」，不是 OCR、不是视频抽帧、更不是「AI 已识别」。</b>
+     * 本方法不调用任何大模型 / 外部服务，只做逐行正则解析 + 本店商品精确匹配；
+     * 拍照 / 视频的端上识别不在本次范围，前端必须如实标注为「文本录入」，
+     * 不许写成「AI 已识别」。未匹配的行一律保留并给出原因，绝不静默丢弃、
+     * 绝不按相似度瞎猜商品。
+     *
+     * <p>POST /merchant/api/app/inventory/ai-parse
+     * <p>body: {@code {docType:"IN|OUT|PD", text}}
+     *
+     * <p>支持的常见写法：{@code 名称 3}、{@code 名称*3}、{@code 名称 x3}、
+     * {@code 名称×3}、{@code 名称:3}、{@code 名称 3 件}、{@code 名称3}。
+     * 数量必须显式出现；识别不出数量的行按未匹配返回，不默认补 1。
+     */
+    @PostMapping("/inventory/ai-parse")
+    public Map<String, Object> parseInventoryText(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            r.put("message", "登录已失效，请重新登录");
+            return r;
+        }
+        String docType = str(body.get("docType")).toUpperCase(Locale.ROOT);
+        if (!"IN".equals(docType) && !"OUT".equals(docType) && !"PD".equals(docType)) {
+            r.put("message", "单据类型只能是 IN（入库）/ OUT（出库）/ PD（盘点）");
+            return r;
+        }
+        String text = str(body.get("text"));
+        if (text.isEmpty()) {
+            r.put("message", "请先输入或粘贴单据内容");
+            return r;
+        }
+
+        Long factoryId = storeFactoryId(storeId);
+        List<MerchantProduct> pool;
+        try {
+            pool = storeProductPool(factoryId);
+        } catch (Exception e) {
+            r.put("message", "读取本店商品失败：" + e.getMessage());
+            return r;
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        int matched = 0;
+        int noQty = 0;
+        int ambiguous = 0;
+        for (String rawLine : text.split("\\r?\\n")) {
+            String line = rawLine.trim();
+            if (line.isEmpty()) continue;   // 空行不是数据行，不算「静默丢弃」
+            String itemName = line;
+            Integer qty = null;
+            for (Pattern pattern : DOC_LINE_QTY_PATTERNS) {
+                Matcher m = pattern.matcher(line);
+                if (m.matches()) {
+                    itemName = m.group(1).trim();
+                    qty = Integer.parseInt(m.group(2));
+                    break;
+                }
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("productId", null);
+            row.put("name", itemName);
+            row.put("barcode", null);
+            row.put("qty", qty == null ? 0 : qty);
+            if (qty == null || qty <= 0) {
+                row.put("matched", false);
+                row.put("reason", "没能识别出数量，请写成「名称 数量」（如：镜片 3）");
+                noQty++;
+                rows.add(row);
+                continue;
+            }
+            if (itemName.isEmpty()) {
+                row.put("matched", false);
+                row.put("reason", "未匹配到本店商品，请手动选择");
+                rows.add(row);
+                continue;
+            }
+            List<MerchantProduct> hits = exactProductHits(pool, itemName);
+            if (hits.isEmpty()) {
+                row.put("matched", false);
+                row.put("reason", "未匹配到本店商品，请手动选择");
+                rows.add(row);
+                continue;
+            }
+            if (hits.size() > 1) {
+                row.put("matched", false);
+                row.put("reason", "未匹配到本店商品，请手动选择（本店有 " + hits.size() + " 个同名商品）");
+                ambiguous++;
+                rows.add(row);
+                continue;
+            }
+            MerchantProduct p = hits.get(0);
+            row.put("productId", p.getId());
+            row.put("name", p.getName());
+            row.put("barcode", p.getBarcode());
+            row.put("qty", qty);
+            row.put("matched", true);
+            row.put("reason", "");
+            matched++;
+            rows.add(row);
+        }
+        if (rows.isEmpty()) {
+            r.put("message", "没有解析到任何商品行，请检查单据内容");
+            return r;
+        }
+
+        int unmatched = rows.size() - matched;
+        StringBuilder extra = new StringBuilder();
+        if (noQty > 0) extra.append("，其中 ").append(noQty).append(" 行没识别出数量");
+        if (ambiguous > 0) extra.append("，").append(ambiguous).append(" 行同名商品需手动选择");
+        r.put("success", true);
+        r.put("docType", docType);
+        r.put("rows", rows);
+        r.put("matchedCount", matched);
+        r.put("unmatchedCount", unmatched);
+        r.put("message", "已解析 " + rows.size() + " 行：匹配 " + matched + " 行，待手动选择 "
+                + unmatched + " 行" + extra + "（文本结构化草稿，不是 AI 识别）");
+        return r;
+    }
+
+    /**
+     * 价格专区列表（只读，限 MANAGER）。
+     *
+     * <p>GET /merchant/api/app/price-zones —— 只查当前 token 的 storeId，按 sort_order, id 排序。
+     * 用 JdbcTemplate 直读 {@code lc_price_zone}：该表生产 0 行，且没有「专区 → 商品」关联字段，
+     * {@code lc_merchant_product} 也没有 zoneId，所以这里<b>只返回专区自身</b>，
+     * 不展示任何商品数 / 价格带的假数据。空表就如实返回空 rows。
+     */
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
+    @GetMapping("/price-zones")
+    public Map<String, Object> priceZones() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        r.put("scopeNote", PRICE_ZONE_SCOPE_NOTE);
+
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            r.put("message", "登录已失效，请重新登录");
+            return r;
+        }
+        try {
+            List<Map<String, Object>> db = jdbc.queryForList(
+                    "SELECT id, zone_name, sort_order, description, status FROM lc_price_zone "
+                            + "WHERE store_id = ? ORDER BY sort_order, id", storeId);
+            List<Map<String, Object>> rows = new ArrayList<>();
+            int enabled = 0;
+            for (Map<String, Object> x : db) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", asLong(x.get("id")));
+                m.put("zoneName", str(x.get("zone_name")));
+                m.put("sortOrder", asInt(x.get("sort_order")));
+                m.put("description", str(x.get("description")));
+                String st = str(x.get("status"));
+                m.put("status", st);
+                if ("ACTIVE".equalsIgnoreCase(st)) enabled++;
+                rows.add(m);
+            }
+            r.put("success", true);
+            r.put("rows", rows);
+            r.put("total", rows.size());
+            r.put("enabledCount", enabled);
+            r.put("message", rows.isEmpty()
+                    ? "本店还没有价格专区（库里没有记录，不展示演示数据）"
+                    : "共 " + rows.size() + " 个专区，其中 " + enabled + " 个启用");
+        } catch (Exception e) {
+            r.put("message", "读取价格专区失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /**
+     * 新增 / 编辑价格专区（限 MANAGER）。
+     *
+     * <p>POST /merchant/api/app/price-zones —— body 里 {@code id} 为空走 INSERT，非空走 UPDATE。
+     * UPDATE 的 WHERE 带 {@code store_id = 当前门店}，越店改别人的专区直接拒绝。
+     * 与 PC {@code MerchantPriceZoneController#save} 一致：status 默认 ACTIVE，
+     * 只写 zone_name / sort_order / description / status 四个业务字段（外加时间戳），
+     * 不碰任何「专区 → 商品」关联（库里没有这个字段）。
+     */
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
+    @PostMapping("/price-zones")
+    @Transactional
+    public Map<String, Object> savePriceZone(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        r.put("scopeNote", PRICE_ZONE_SCOPE_NOTE);
+
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            r.put("message", "登录已失效，请重新登录");
+            return r;
+        }
+        String zoneName = str(body.get("zoneName"));
+        if (zoneName.isEmpty()) {
+            r.put("message", "请填写专区名称");
+            return r;
+        }
+        if (zoneName.length() > 100) {
+            r.put("message", "专区名称最多 100 个字（当前 " + zoneName.length() + " 字）");
+            return r;
+        }
+        String description = str(body.get("description"));
+        // PriceZone.description 没有显式 length，JPA 默认 varchar(255)；超长会被 DB 拒，
+        // 与其让 SQL 报错不如在这里如实拦住，也不做静默截断。
+        if (description.length() > 255) {
+            r.put("message", "专区说明最多 255 个字（当前 " + description.length() + " 字）");
+            return r;
+        }
+        String rawStatus = str(body.get("status")).toUpperCase(Locale.ROOT);
+        if (!rawStatus.isEmpty() && !"ACTIVE".equals(rawStatus) && !"DISABLED".equals(rawStatus)) {
+            r.put("message", "专区状态只能是 ACTIVE 或 DISABLED");
+            return r;
+        }
+        // 单次赋值 → 实际上的 final，下面的 PreparedStatement lambda 才能捕获
+        final String status = rawStatus.isEmpty() ? "ACTIVE" : rawStatus;
+        int sortOrder = intVal(body.get("sortOrder"), 0);
+        Long id = longVal(body.get("id"));
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now());
+
+        try {
+            if (id == null) {
+                final String sql = "INSERT INTO lc_price_zone "
+                        + "(store_id, zone_name, sort_order, description, status, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+                KeyHolder kh = new GeneratedKeyHolder();
+                jdbc.update(conn -> {
+                    PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
+                    ps.setLong(1, storeId);
+                    ps.setString(2, zoneName);
+                    ps.setInt(3, sortOrder);
+                    ps.setString(4, description);
+                    ps.setString(5, status);
+                    ps.setTimestamp(6, now);
+                    ps.setTimestamp(7, now);
+                    return ps;
+                }, kh);
+                Number key = kh.getKey();
+                if (key == null) {
+                    // 抛异常让 @Transactional 回滚这条 INSERT，避免出现「写进去了但没返回 id」的半落库
+                    throw new IllegalStateException("INSERT 成功但未取到自增主键");
+                }
+                id = key.longValue();
+            } else {
+                Integer owned = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM lc_price_zone WHERE id = ? AND store_id = ?",
+                        Integer.class, id, storeId);
+                if (owned == null || owned == 0) {
+                    r.put("message", "专区不存在或不属于当前门店，无法修改");
+                    return r;
+                }
+                jdbc.update("UPDATE lc_price_zone SET zone_name = ?, sort_order = ?, description = ?, "
+                                + "status = ?, updated_at = ? WHERE id = ? AND store_id = ?",
+                        zoneName, sortOrder, description, status, now, id, storeId);
+            }
+        } catch (Exception e) {
+            r.put("message", "保存专区失败：" + e.getMessage());
+            return r;
+        }
+        r.put("success", true);
+        r.put("id", id);
+        r.put("message", "专区已保存");
+        return r;
+    }
+
+    /**
+     * 价格专区启停（限 MANAGER）。
+     *
+     * <p>POST /merchant/api/app/price-zones/{id}/toggle —— 与 PC
+     * {@code MerchantPriceZoneController#toggle} 同一状态机：ACTIVE ↔ DISABLED。
+     * WHERE 带 store_id，越店启停直接拒绝。
+     */
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
+    @PostMapping("/price-zones/{id}/toggle")
+    @Transactional
+    public Map<String, Object> togglePriceZone(@PathVariable Long id) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        r.put("scopeNote", PRICE_ZONE_SCOPE_NOTE);
+
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            r.put("message", "登录已失效，请重新登录");
+            return r;
+        }
+        if (id == null) {
+            r.put("message", "缺少专区 ID");
+            return r;
+        }
+        try {
+            List<Map<String, Object>> found = jdbc.queryForList(
+                    "SELECT status FROM lc_price_zone WHERE id = ? AND store_id = ?", id, storeId);
+            if (found.isEmpty()) {
+                r.put("message", "专区不存在或不属于当前门店");
+                return r;
+            }
+            String old = str(found.get(0).get("status"));
+            String next = "ACTIVE".equalsIgnoreCase(old) ? "DISABLED" : "ACTIVE";
+            jdbc.update("UPDATE lc_price_zone SET status = ?, updated_at = ? WHERE id = ? AND store_id = ?",
+                    next, Timestamp.valueOf(LocalDateTime.now()), id, storeId);
+            r.put("success", true);
+            r.put("status", next);
+            r.put("message", "ACTIVE".equals(next) ? "专区已启用" : "专区已停用");
+        } catch (Exception e) {
+            r.put("message", "切换专区状态失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    // -----------------------------------------------------------------
+    // 本段私有工具
+    // -----------------------------------------------------------------
+
+    /**
+     * 单号：PC 端是 {@code "RK"/"CK" + System.currentTimeMillis()}；
+     * 这里沿用前缀，改用「秒 + 4 位随机」，与 {@link #createStocktake} 的 STK 同口径，
+     * 避免同一秒同店两人同时提交撞号（orderNo 有唯一约束）。
+     */
+    private String genInventoryNo(String prefix) {
+        return prefix + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+                + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
+    }
+
+    /**
+     * 取门店所属厂商（{@code lc_store.factory_id}）。取不到一律返回 null，不编造。
+     *
+     * <p><b>为什么需要它</b>：{@code lc_merchant_product} 没有 store_id 列，商品只按
+     * factory_id 归属；门店隔离真正落到单据的 {@code store_id}（token 取）与只读列表的
+     * {@code findByStoreId...}。门店若未绑定厂商主体（与 MerchantAppBoardController 同口径），
+     * 就退化为只校验 status，避免整个进销存屏因配置缺失而不可用。
+     */
+    private Long storeFactoryId(Long storeId) {
+        if (storeId == null) return null;
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT factory_id FROM lc_store WHERE id = ?", storeId);
+            if (rows.isEmpty() || rows.get(0).get("factory_id") == null) return null;
+            return ((Number) rows.get(0).get("factory_id")).longValue();
+        } catch (Exception e) {
+            LOG.warn("[AppInventory] 查门店厂商失败 storeId={}: {}", storeId, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 校验商品是否属于当前门店可用的商品库。返回 null 表示不合法，错误文案写入 err[0]
+     * （调用方原样回显到 UI，不吞掉服务端原文）。
+     */
+    private MerchantProduct storeProduct(Long pid, Long factoryId, String[] err) {
+        if (pid == null) {
+            err[0] = "商品 ID 为空，请重新选择商品";
+            return null;
+        }
+        MerchantProduct p = productRepo.findById(pid).orElse(null);
+        if (p == null) {
+            err[0] = "商品不存在或已删除（productId=" + pid + "）";
+            return null;
+        }
+        if ("INACTIVE".equalsIgnoreCase(str(p.getStatus()))) {
+            err[0] = "「" + (p.getName() == null ? pid : p.getName()) + "」已停用，不能建单";
+            return null;
+        }
+        if (factoryId != null && p.getFactoryId() != null && !factoryId.equals(p.getFactoryId())) {
+            err[0] = "「" + (p.getName() == null ? pid : p.getName()) + "」不属于当前门店的商品库";
+            return null;
+        }
+        return p;
+    }
+
+    /** 当前门店可选商品集：与 {@code GET /merchant/api/app/products} 同源（status=ACTIVE）。 */
+    private List<MerchantProduct> storeProductPool(Long factoryId) {
+        List<MerchantProduct> all = productRepo.findByStatus("ACTIVE");
+        if (factoryId == null) return all;
+        List<MerchantProduct> scoped = new ArrayList<>();
+        for (MerchantProduct p : all) {
+            if (p.getFactoryId() == null || factoryId.equals(p.getFactoryId())) scoped.add(p);
+        }
+        return scoped;
+    }
+
+    /**
+     * 只做精确匹配（名称 / 条码 / 货号，忽略大小写与首尾空格），不做模糊相似度推荐。
+     * 返回多个命中时交给调用方标成「需手动选择」，绝不擅自挑第一个。
+     */
+    private List<MerchantProduct> exactProductHits(List<MerchantProduct> pool, String key) {
+        String k = key == null ? "" : key.trim().toLowerCase(Locale.ROOT);
+        List<MerchantProduct> hits = new ArrayList<>();
+        if (k.isEmpty()) return hits;
+        for (MerchantProduct p : pool) {
+            String barcode = p.getBarcode() == null ? "" : p.getBarcode().trim().toLowerCase(Locale.ROOT);
+            String productNo = p.getProductNo() == null ? "" : p.getProductNo().trim().toLowerCase(Locale.ROOT);
+            String name = p.getName() == null ? "" : p.getName().trim().toLowerCase(Locale.ROOT);
+            if (k.equals(barcode) || k.equals(productNo) || k.equals(name)) hits.add(p);
+        }
+        return hits;
+    }
+
+    /** 把 body.items 安全转成 {@code List<Map<String,Object>>}；不是非空数组或转换失败一律 null。 */
+    private List<Map<String, Object>> itemRows(Object raw) {
+        if (!(raw instanceof List) || ((List<?>) raw).isEmpty()) return null;
+        try {
+            return objectMapper.convertValue(raw, new TypeReference<List<Map<String, Object>>>() {});
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 安全转 long：兼容 JSON 整数 / 小数字符串（3 与 3.0 都认），非整数或非法值返回 null。 */
+    private Long longVal(Object v) {
+        if (v == null) return null;
+        String s = v.toString().trim();
+        if (s.isEmpty()) return null;
+        try {
+            return new BigDecimal(s).longValueExact();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 安全转 int，非法 / 缺省 / 越界一律用 defaultValue。 */
+    private int intVal(Object v, int defaultValue) {
+        Long n = longVal(v);
+        if (n == null || n < Integer.MIN_VALUE || n > Integer.MAX_VALUE) return defaultValue;
+        return n.intValue();
+    }
+
+    private Long asLong(Object v) {
+        if (v == null) return null;
+        if (v instanceof Number) return ((Number) v).longValue();
+        return longVal(v);
+    }
+
+    private int asInt(Object v) {
+        if (v == null) return 0;
+        if (v instanceof Number) return ((Number) v).intValue();
+        Long n = longVal(v);
+        return n == null ? 0 : n.intValue();
     }
 }

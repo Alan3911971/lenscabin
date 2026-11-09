@@ -380,7 +380,55 @@ function AppGo(u) {
       if (guideId) b.guideId = guideId;
       return request('/merchant/api/app/tryon/claim', { method: 'POST', body: b });
     },
-    unassignedCount: function () { return request('/merchant/api/app/tryon-unassigned-count'); }
+    unassignedCount: function () { return request('/merchant/api/app/tryon-unassigned-count'); },
+
+    /* ==================================================================
+     * 2026-11-09 第 2 批最后 3 屏的 App 写接口（s-erpnew / s-aierp /
+     * s-pricezone）。★ 统一返回 {success, message, ...}：失败时 message 是
+     * 服务端原文，调用方必须原样展示，不许自行改写或吞掉。
+     * 只在这里登记路径，页面脚本不另造 URL。
+     * ================================================================== */
+    // 手动建单 · 入库（s-erpnew「入库单」页签；s-aierp docType=IN 复用同一条落库路径）
+    //   body {supplierName, remark, items:[{productId, qty, unitPrice}]}
+    //   成功 {success:true, id, orderNo, status:'PENDING', message}
+    //   ★ status 由服务端给，前端不推断「刚建完应该已入库」。
+    createInbound: function (body) {
+      return request('/merchant/api/app/inventory/inbound', { method: 'POST', body: body });
+    },
+    // 手动建单 · 出库（s-erpnew「出库单」页签；s-aierp docType=OUT 复用）
+    //   body {outboundType, relatedOrderNo, remark, items:[{productId, qty}]}
+    //   ★ 关联单据由服务端强校验：前端只给提示、不预判「应该可以」，
+    //     服务端拒绝时把 message 原文回显。
+    createOutbound: function (body) {
+      return request('/merchant/api/app/inventory/outbound', { method: 'POST', body: body });
+    },
+    // 单据文字解析（s-aierp）。★ 这是确定性文本解析，不是 OCR、不是大模型识别。
+    //   body {docType:'IN'|'OUT'|'PD', text}
+    //   成功 {success:true, rows:[{productId,name,barcode,qty,matched,reason}],
+    //         matchedCount, unmatchedCount, message}
+    //   未匹配行 matched=false 且带 reason，前端标「待核对」并让人手选商品。
+    parseInventoryDoc: function (docType, text) {
+      return request('/merchant/api/app/inventory/ai-parse',
+        { method: 'POST', body: { docType: docType, text: text } });
+    },
+    // 价格专区列表（s-pricezone）
+    //   {success:true, rows:[{id,zoneName,sortOrder,description,status}],
+    //    total, enabledCount, scopeNote, message}
+    //   ★ scopeNote 是服务端固定文案，页面必须原样展示（不许隐藏、不许改写）。
+    priceZones: function () {
+      return request('/merchant/api/app/price-zones');
+    },
+    // 新建 / 编辑专区：body {id(可空), zoneName, sortOrder, description, status}
+    //   ★ 限权由服务端裁决（403 的 message 留在卡片里），前端不按 role 预判。
+    savePriceZone: function (body) {
+      return request('/merchant/api/app/price-zones', { method: 'POST', body: body });
+    },
+    // 专区启停：成功 {success:true, status, message}
+    //   ★ 新状态只用返回的 status，不自己取反推断。
+    togglePriceZone: function (id) {
+      return request('/merchant/api/app/price-zones/' + id + '/toggle',
+        { method: 'POST', body: {} });
+    }
   };
 
   // ---------- 格式化 ----------
