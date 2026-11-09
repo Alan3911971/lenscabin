@@ -2487,14 +2487,14 @@
     },
     {
       "id": "LC-AI-TEXT-DEEPSEEK-1105",
-      "title": "文本线切智云 deepseek-v4.1-flash —— 脚本已备，阻塞于该模型 key 在文本端点 401",
+      "title": "文本线切 deepseek-v4.1-flash —— 视觉隔离代码已就绪(休眠)，仅阻塞于实测200的 deepseek key + 火山视觉 key",
       "status": "blocked",
       "priority": "P0",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-05 22:56",
-      "summary": "用户指令「文字使用 deepseek-v4.1-flash」。现状文本线 ai.omniroute.* 指向火山 ark（f904…421a / doubao-seed-2-1-turbo-260628）。智云侧 deepseek-v4.1-flash 的 key（sk-4…S6Sz，来自 geo.provider.list）实测三处均 401：GET /v1/models、POST /v1/chat/completions（报 Invalid credentials）；对照实验证明网关按 key 品类+端点双重授权（有效视频 key 打 chat/completions 同样 401，打自己的视频端点 200），因此无法从外部判定是模型名问题还是 key 未开通。切文本线影响三处：商家微信 Agent、数字员工纯文本、数字员工含图（deepseek 无视觉，必挂）。",
-      "remaining": "等用户提供经实测 200 的 deepseek-v4.1-flash key。到手后执行 _ops/sql/change-20261105-text-to-deepseek.sql（含备份+回滚），再跑 2.2 真实对话 + 2.3 平台端到端。含图分支是否回落火山需另行裁决（配置层解决不了）。",
-      "notes": "[22:56] 不敢直接切：文本线是全平台 AI 主通道，切到 401 的 key 会让数字员工/内容流水线/商家 Agent 立即全挂。脚本 _ops/sql/change-20261105-text-to-deepseek.sql 已就绪但未执行。"
+      "updated": "2026-11-10 01:25",
+      "summary": "用户指令「文字使用 deepseek-v4.1-flash」。现状文本线 ai.omniroute.* 指向火山 ark（f904…421a / doubao-seed-2-1-turbo-260628）。智云侧 deepseek-v4.1-flash 的 key（sk-4…S6Sz，来自 geo.provider.list）实测三处均 401：GET /v1/models、POST /v1/chat/completions（报 Invalid credentials）；对照实验证明网关按 key 品类+端点双重授权（有效视频 key 打 chat/completions 同样 401，打自己的视频端点 200），因此无法从外部判定是模型名问题还是 key 未开通。切文本线影响三处：商家微信 Agent、数字员工纯文本、数字员工含图（deepseek 无视觉，必挂）。代码层已做视觉隔离：ModelRouterService 新增独立视觉通道 ai.omniroute.vision.*，未设置时回落文本通道（现行为不变）；设置后文本走 deepseek、含图走火山，互不干扰。",
+      "remaining": "仅阻塞于两把实测 200 的 key：①经实测可用的 deepseek-v4.1-flash 文本 key（替换 ai.omniroute.api_key 与 model=deepseek-v4.1-flash）；②火山视觉 key + 视觉 api_url（写入 ai.omniroute.vision.*，vision.model 硬编码 doubao-seed-2-1-turbo-260628）。两把 key 到手后执行已更新脚本 _ops/sql/change-20261105-text-to-deepseek.sql（2026-11-10 版，含 section 1b 视觉隔离写入 + 备份 + 回滚），再跑 2.2 真实对话 + 2.3 含图分支端到端。",
+      "notes": "[2026-11-10 01:25] 代码层完成：ModelRouterService 视觉通道隔离（getVisionApiUrl/getVisionModel/getVisionApiKey，未设则回落文本通道，零行为变更直到 vision.* 被设置）；buildRequestBody 改收模型名以正确拼接 doubao-seed 关思考字段；单测 ModelRouterVisionSplitTest（回落/隔离两场景）通过（mvn -pl mod-saas-core -am test → 358 测试 0 失败）。配套 SQL 脚本已改写：备份含 vision 键、新增 1b 段写 ai.omniroute.vision.api_url/api_key（占位 <VOLC_VISION_API_URL>/<VOLC_VISION_API_KEY>）+ vision.model 硬编码 doubao-seed-2-1-turbo-260628，确保文本切 deepseek 时含图分支仍走火山。代码已打进干净 jar 待部署（休眠态，vision.* 未设 → 运行期与现状完全一致）。[2026-11-05 22:56] 不敢直接切：文本线是全平台 AI 主通道，切到 401 的 key 会让数字员工/内容流水线/商家 Agent 立即全挂。脚本 _ops/sql/change-20261105-text-to-deepseek.sql 已就绪但未执行。"
     },
     {
       "id": "LC-NAS-PUSH-1109",
