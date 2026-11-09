@@ -31,7 +31,7 @@ OUT = ROOT / "_app_v2" / "split"
 
 # 静态资源版本号（规矩 123：改了公共 JS/CSS 必须升 ?v=，否则 WebView 与浏览器
 # 会继续用缓存里的旧文件——本项目 app.js 的 ?v= 曾写死在 12 个页面里，踩过两次）。
-ASSET_V = "20261109e"
+ASSET_V = "20261109f"
 
 MAIN_SCREEN = {"home": "home", "goods": "goods", "ai": "aipick",
                "orders": "orders", "biz": "biz"}  # 页 -> 默认屏TABBAR_GO = {"ai": "aipick"}  # tab key -> 底栏按钮 data-go（其余同名）
@@ -94,7 +94,10 @@ EXTRA_SCRIPTS = {
     # page-cust.js：顾客消费明细 + 消费凭证（2026-11-09 第 2 批第 10/11 屏）。
     # 单开文件不塞 page-fin.js —— 那三个 IIFE 已经是「钱」的视角（收款/对账/营收），
     # 这两屏是「人」的视角（按手机号归因），聚合键不同，混在一起改一处要通读两套口径。
-    "biz.html": ["page-biz.js", "page-fin.js", "page-bizana.js", "page-cust.js"],
+    # page-discount.js：折扣屏（多副折扣只读 + 首单折扣可改）。单开文件不塞 page-biz.js ——
+    # 那文件管目录/批次/待办，再加一个带表单与 PUT 的屏会彻底读不动。
+    "biz.html": ["page-biz.js", "page-fin.js", "page-bizana.js", "page-cust.js",
+                 "page-discount.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
@@ -292,6 +295,28 @@ SCREEN_PATCHES = {
         (r'<div class="gap" style="margin-top:10px">\s*'
          r'<div class="hh"><b>进销存的后端真相</b>.*?</p>\s*</div>',
          '<div class="gap" style="margin-top:10px" id="erNote"></div>', 1),
+    ],
+    # -----------------------------------------------------------------------
+    # 折扣（s-discount，2026-11-09 接真数据 MerchantAppDiscountController）
+    #
+    # 预览稿这一屏全是演示件，接真数据后两个页签的**内容整块交给 page-discount.js 渲染**：
+    # 保留 .segbar 页签条与 #dsPaneMulti/#dsPaneFirst 两个壳，只把里面的写死内容清空。
+    # 为什么整块清空而不是逐处替换：里面是「规则 3 条」「2 副 9 折 / 3 副 85 折 / 4 副 8 折」
+    # 「生效中 · 截止 2026-12-31」「¥1,198 → ¥1,148.10 让利 ¥49.90」这类**按真库一条都不成立**
+    # 的假数据（lc_multi_discount 生产 0 行；首单折扣 2026-10-31 就过期了）。
+    # 逐处替换等于给假数据打补丁，漏一处就上线一处。
+    #
+    # 另外砍掉顶栏「＋ 新建」：多副折扣不给写（结算不读这张表，配了不打折），
+    # 首单折扣的写入口在下方表单里（那里有开关与保存），不需要顶栏再放一个「新建」。
+    "discount": [
+        (r'(<h1>折扣</h1>)<button class="act" data-mknew="MULTI">＋ 新建</button>', r'\1', 1),
+        # 多副折扣页签内容 → 空容器
+        (r'<div id="dsPaneMulti">.*?(<div id="dsPaneFirst")',
+         '<div id="dsPaneMulti"><div id="dsMulti"></div></div>\n              \\1', 1),
+        # 首单折扣页签内容 → 空容器（屏尾三级闭合的缩进是这屏唯一的，见下方固定串）
+        (r'<div id="dsPaneFirst" style="display:none">[\s\S]*?\n              </div>\n            </div>\n          </div>\n',
+         '<div id="dsPaneFirst" style="display:none"><div id="dsFirst"></div>\n'
+         '              </div>\n            </div>\n          </div>\n', 1),
     ],
     # -----------------------------------------------------------------------
     # 顾客消费明细（s-revcust，2026-11-09 接真数据 MerchantAppCustomerController）
@@ -543,6 +568,27 @@ ALL_DIR_SUB = {
 }
 
 
+def patch_discount_entry(blk):
+    """把折扣两条目录入口的「要落哪个页签」交给壳的 data-tab。
+
+    预览稿里「首单折扣」入口挂的是 data-mktt="discount:first" —— 那是预览稿**演示脚本**
+    用的标记（拆页后演示脚本被剥掉，这属性就变成死属性）。壳只认 EXTRA_ATTRS 里的
+    data-tab 并把它塞进 __screenParams.tab，所以点「首单折扣」会落在多副页签上，
+    用户会以为点错了入口。这里换成 data-tab，让两个入口各落各的页签，
+    同时支持深链 #s-discount&tab=first。
+
+    「多副折扣」那条原本不带参数，显式补 data-tab="multi"：以后若默认页签改成首单，
+    它不该跟着变。负向断言 (?! data-tab) 保证刚补过的不会再被补一次。
+
+    作用于**所有屏**（biz 营销中心首页 1 处、mkt 营销屏 2 处、all 目录 2 处），
+    不止 s-all —— 只在目录里改，营销中心点进去仍然是错页签。
+    """
+    blk = blk.replace('data-mktt="discount:first"', 'data-tab="first"')
+    blk = re.sub(r'data-go="discount"(?! data-tab)',
+                 'data-go="discount" data-tab="multi"', blk)
+    return blk
+
+
 def patch_all_dir(blk):
     """重写 s-all 每条副标题 → 只留功能描述；计数全部清空交给前端算。"""
     seen = []
@@ -626,7 +672,14 @@ STATIC_SCREEN_BATCH = {
     # GET /merchant/api/app/customers（按手机号聚合）+ /customers/detail + /customers/receipt。
     # ★ 归因键是手机号不是 member_id：生产实测同一手机号挂 4 个账号，按账号聚合会把人拆成 4 行。
     # ★ 金额口径与财务概览同源（total_amount + PAID/COMPLETED/SHIPPED），退款按全部状态求和。
-    "pricezone": 2, "discount": 2,
+    #
+    # discount（折扣）已接真数据（2026-11-09）→ 已移出本表：GET /merchant/api/app/discounts
+    # + PUT /discounts/first-order。★ 两个页签成熟度差很远，页面上必须讲清：
+    #   多副折扣（lc_multi_discount）生产 0 行，且**开单结算不读这张表** ⇒ 只读、不给写；
+    #   首单折扣（lc_first_order_discount）真生效（线上商城 + 门店开单两处都读）⇒ 可改。
+    # ★ 「生效中」不许写死：生产这家店 enabled=1 但 end_time=2026-10-31 已过期，
+    #   预览稿那句「生效中 · 截止 2026-12-31」是假数据。
+    "pricezone": 2,
     "aierp": 2, "erpnew": 2, "scanx": 2,
     # staff 已接真数据（2026-11-09，GET /merchant/api/app/staff）→ 已移出本表。
     # scan（扫码盘点）已接真数据（2026-11-09）→ 已移出本表：读用既有 /products，
@@ -710,6 +763,12 @@ body { color: var(--ink); }
 .extract[data-stale="1"] { opacity: .55; }
 /* 试戴屏：静态排序说明（预览稿是「按停留时长 ›」链接，接口只有 createdAt 一种排序） */
 .tyord { margin-left: auto; font-size: 11px; color: var(--sub-2); font-family: var(--mono); }
+/* 空态第二行说明（.mempty span）：预览稿里是 inline，紧跟主文案后面，
+   于是「本店还没配阶梯」+「配了也暂不生效」渲染成「本店还没配阶梯配了也暂不生效」，
+   两句话粘成一句（2026-11-09 折扣屏本地截图发现；page-members.js / page-goods.js
+   的空态是同样写法，同病）。块级化是一处修全站，比每个调用点各加 <br> 干净。 */
+.mempty span { display: block; }
+
 /* 支付方式网格（.ledger）：预览稿写死 repeat(4,1fr)，但 1fr 的隐式 min-width 是 auto，
    金额 6820.03 这类等宽数字会把列撑宽，四格总宽超出 390px 屏、最右一格被切掉
    （2026-11-09 本地实测截图复现）。改成 minmax(0,1fr) 让列可以真正压缩，
@@ -1000,6 +1059,8 @@ def build():
             # s-all 目录：63 条副标题去掉预览稿的写死数字，计数改由前端按 DOM 算
             if sid == "all":
                 blk = patch_all_dir(blk)
+            # 折扣两条入口各自落到对应页签（data-mktt 是死属性，壳只认 data-tab）
+            blk = patch_discount_entry(blk)
             # 未接真数据的屏：插横幅自己说明（名单见 STATIC_SCREEN_BATCH）
             blk = inject_static_banner(sid, blk)
             patched.append((sid, blk))

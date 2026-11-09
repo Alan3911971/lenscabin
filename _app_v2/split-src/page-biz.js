@@ -39,14 +39,18 @@
     revdetail: 1, bizana: 1,
     /* 2026-11-09：顾客消费明细 + 消费凭证（page-cust.js 两个 IIFE）。
        归因键是手机号不是 member_id —— 生产上同一手机号挂着 4 个账号。 */
-    revcust: 1, recdetail: 1
+    revcust: 1, recdetail: 1,
+    /* 2026-11-09：折扣（page-discount.js）。两个页签成熟度差很远：
+       多副折扣生产 0 行且结算不读这张表 → 只读；首单折扣真生效 → 可改。
+       目录里「多副折扣」「首单折扣」两条入口靠 data-tab 各落各的页签。 */
+    discount: 1
   };
 
   /* 未实现屏的批次归属（照 docs/App开发计划_基于预览稿_v1.md 的批次表） */
   var BATCH2 = {
     aierp: 1, erpnew: 1,
     cash: 1,
-    pricezone: 1, discount: 1
+    pricezone: 1
   };
   var BATCH3 = {
     mkt: 1, mktc: 1, mktnew: 1, mktgap: 1, mktflow: 1, mktaudit: 1, mktpub: 1, mktbuy: 1,

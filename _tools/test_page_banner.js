@@ -61,14 +61,15 @@ for (const f of files) {
 /* ---------- 1. 屏总数 64 ---------- */
 check('共 64 屏（nav_map 对账口径）', all.length === 64, `实际 ${all.length}`);
 
-/* ---------- 2. 横幅覆盖 37 屏（快照：每接完一屏减一，必须与 READY 白名单同步）
+/* ---------- 2. 横幅覆盖 36 屏（快照：每接完一屏减一，必须与 READY 白名单同步）
  * 2026-11-09 更新：s-revcust / s-recdetail 接真数据（37 有横幅 / 27 无横幅）。
+ * 2026-11-09 二次更新：s-discount 接真数据（36 有横幅 / 28 无横幅）。
  * 本次一并修正此前未跟改的漂移：erp/scan/paylist/bills/fin/rec/staff 早已进 READY，
  * 快照却还停在 47/17 —— 快照类断言不做自动推导，靠这条注释提醒「接完一屏改一次」。 */
 const withBar = all.filter(s => s.body.includes('class="dgbar"'));
 const withoutBar = all.filter(s => !s.body.includes('class="dgbar"'));
-check('37 屏有横幅', withBar.length === 37, `实际 ${withBar.length}`);
-check('27 屏无横幅（真数据）', withoutBar.length === 27, `实际 ${withoutBar.length}`);
+check('36 屏有横幅', withBar.length === 36, `实际 ${withBar.length}`);
+check('28 屏无横幅（真数据）', withoutBar.length === 28, `实际 ${withoutBar.length}`);
 
 /* ---------- 3. 每屏最多一条横幅 ---------- */
 for (const s of withBar) {

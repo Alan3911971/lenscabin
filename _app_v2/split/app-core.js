@@ -344,6 +344,20 @@ function AppGo(u) {
     customerReceipt: function (kind, id) {
       return request('/merchant/api/app/customers/receipt', { query: { kind: kind, id: id } });
     },
+    // 折扣配置（2026-11-09 新增，第 2 批 s-discount；MerchantAppDiscountController）
+    //   返回 {multi{total,activeCount,list[],settlementWired,settlementNote}, first{}, hits{}}
+    //   ★ 两页签一次给全：同一屏里切页签不该再打一次请求（现场 4G 切一下就转圈很烦）
+    //   ★ multi.list 生产是空的（0 行）且结算未接入 ⇒ 这屏只读，不给写
+    discounts: function () {
+      return request('/merchant/api/app/discounts');
+    },
+    // 首单折扣保存（真生效的那一套）：{enabled, discountRate, endTime, noticeEnabled, noticeText}
+    //   ★ 这是 PUT。后端 400 时返回 {success:false, error:'…'}，注意读 error 不是 message。
+    //   ★ 保存后用返回的 first 覆盖本地，不要自己推断「刚存了应该是生效中」——
+    //     生效状态只有后端一处判定（规矩 309）。
+    saveFirstOrderDiscount: function (body) {
+      return request('/merchant/api/app/discounts/first-order', { method: 'PUT', body: body });
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },
