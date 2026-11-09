@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-09 12:40",
+  "updated_at": "2026-11-09 12:52",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2474,6 +2474,17 @@
       "summary": "后端新建 MerchantAppFinanceController（独立类，ReadController 已 1400 行）：GET /merchant/api/app/payments?status=&page=&size=，数据源 lc_payment_record。口径三条：合计只算 PAID（CREATED 是已发起未支付，生产 11 笔 WECHAT CREATED，混入会吹高实收）；REFUNDED 单独计数不冲减；不下发 ticketNo/notifyRaw/codeUrl（codeUrl 展示即泄露收款码）。手机号后端脱敏；多站点按 lc_site.store_id IN 查；整类 @RequireAppRole(MANAGER)。前端 page-fin.js：状态过滤 segbar、全店累计汇总块、加载更多跨页累加、空态分真 0 与失败。生成器：目录财务组新增「收款流水」入口、paylist 移出 STATIC_SCREEN_BATCH。",
       "remaining": "**待发版验证**（本地已闭环：mvn compile / node --check ×3 / DOM 校验 / 门禁 3b-3c-3d 全 PASS 39-32-388，反证 paymentsx 注入被 3d 拦截）。发版后需实测：店长 token 进屏看到汇总与列表、导购 token 被拒（403）、过滤与加载更多可用。",
       "notes": "[2026-11-09 12:40] 生产实况（store 1）：28 笔 —— WECHAT PAID 5 笔 ¥2442 / CREATED 11、ALIPAY PAID 4 笔 ¥399.03 / REFUNDED 1 笔 ¥488、CASH PAID 4 笔 ¥418、CARD PAID 1 笔 ¥100。两个坑：① Spring Data 3.x @Param 在 org.springframework.data.repository.query 不在 jpa.repository；② 生成器 SCREEN_PATCHES 加 \"all\" 键与既有键重复，Python 取后者，把「删设备管理死链」补丁覆盖掉——被 FATAL 条目校验当场拦住，合并进原键解决。commit caaf9131。"
+    },
+    {
+      "id": "LC-APP-BILLS-1109",
+      "title": "对账单（s-bills）接真数据：GET /merchant/api/app/settlements + page-fin.js 第二 IIFE（第 2 批第 4 屏）",
+      "status": "blocked",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-09 12:52",
+      "summary": "MerchantAppFinanceController#settlements：lc_settlement 平台出单、门店只读；四个金额原样下发不重算（佣金月度整体乘系数）；「本月待结」不造数——出单前门店不知道金额；汇总只计 PAID 净额；限 MANAGER。前端与 paylist 共用 page-fin.js（同页同数据域），生成期砍「导出」假按钮、假头部+3 假月卡换容器、页脚口径同步改。",
+      "remaining": "待发版验证（本地闭环：mvn compile / node --check / 门禁 3d PASS 39-33-389）。发版后实测：店长 token 进屏看到 2026-09 期卡（净额 2185.59），导购 403。",
+      "notes": "[2026-11-09 12:52] 生产实况：lc_settlement 仅 1 期（store 1，2026-09，PAID，8 单，实收 3347，佣金 29.7 percent（994.06），平台费 167.35，净额 2185.59，2026-09-14 打款，单号 JS2972026094613）。settlement_type 实际存 '297'（非实体注释的 STORE/FACTORY/PLATFORM）⇒ 前端不展示该字段。commit 441302e5。"
     }
   ]
 }
