@@ -2330,6 +2330,17 @@
    "summary": "用户指令「文字使用 deepseek-v4.1-flash」。现状文本线 ai.omniroute.* 指向火山 ark（f904…421a / doubao-seed-2-1-turbo-260628）。智云侧 deepseek-v4.1-flash 的 key（sk-4…S6Sz，来自 geo.provider.list）实测三处均 401：GET /v1/models、POST /v1/chat/completions（报 Invalid credentials）；对照实验证明网关按 key 品类+端点双重授权（有效视频 key 打 chat/completions 同样 401，打自己的视频端点 200），因此无法从外部判定是模型名问题还是 key 未开通。切文本线影响三处：商家微信 Agent、数字员工纯文本、数字员工含图（deepseek 无视觉，必挂）。",
    "remaining": "等用户提供经实测 200 的 deepseek-v4.1-flash key。到手后执行 _ops/sql/change-20261105-text-to-deepseek.sql（含备份+回滚），再跑 2.2 真实对话 + 2.3 平台端到端。含图分支是否回落火山需另行裁决（配置层解决不了）。",
    "notes": "[22:56] 不敢直接切：文本线是全平台 AI 主通道，切到 401 的 key 会让数字员工/内容流水线/商家 Agent 立即全挂。脚本 _ops/sql/change-20261105-text-to-deepseek.sql 已就绪但未执行。"
+  },
+  {
+   "id": "LC-NAS-PUSH-1109",
+   "title": "NAS 推送凭据失效：nas_deploy_key 被拒（exit=255），需人工口令补推 d90bbea9 / 114a1fe9",
+   "status": "blocked",
+   "priority": "P2",
+   "owner": "workbuddy-agent",
+   "updated": "2026-11-09 10:05",
+   "summary": "GitHub 正常（10e9dffa..d90bbea9 已推）。NAS 侧 `git push nas` 报 Permission denied (publickey,password)，`ssh -o BatchMode=yes nas` exit=255 且无输出，说明 nas_deploy_key 不再被 NAS 接受。本机无 sshpass、无凭据文件，口令只能人工输入，非交互会话无法完成。",
+   "remaining": "下次能交互时 `git push nas HEAD:main` 补推（至少 d90bbea9 与 114a1fe9 两个提交）。若仍拒，需在 NAS 上把 ~/.ssh/authorized_keys 重新装上 nas_deploy_key.pub，或改用 HTTPS+口令。",
+   "notes": "[2026-11-09 10:05] 起因：试戴屏双推。GitHub 一次成功，NAS 直接鉴权失败——不是 502/超时那类瞬时故障，重试无意义，先标记不掩盖。长期印象里「NAS 推送可用」其实一直靠人工口令。"
   }
  ]
 }
