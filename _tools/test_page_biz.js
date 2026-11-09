@@ -127,36 +127,50 @@ function mkEntry(parent, go, title, sub) {
   return b;
 }
 
+/* 分组头：生成后是 <div class="grp"><b>标题</b><em></em></div>（计数由 JS 填） */
+function mkGrp(parent, title) {
+  const g = el('div', 'grp'); parent.appendChild(g);
+  g.appendChild(el('b', '', title));
+  g.appendChild(el('em', ''));
+  return g;
+}
+
 function buildPage() {
   const scr = el('div', 'screen on'); scr.id = 's-all';
   const top = el('div', 'topbar'); scr.appendChild(top);
+  const h1 = el('h1', '', '全部功能'); top.appendChild(h1);
+  const cnt = el('span', 'act'); cnt.id = 'allCnt'; top.appendChild(cnt);
   const scroll = el('div', 'scroll'); scr.appendChild(scroll);
   const search = el('div', 'search'); scroll.appendChild(search);
-  const badge = el('span', 'n', '9 组'); search.appendChild(badge);
+  const badge = el('span', 'n', ''); search.appendChild(badge);
   const input = el('input'); search.appendChild(input);
 
-  const g1 = el('div', 'grp', '运营与交易'); scroll.appendChild(g1);
+  const g1 = mkGrp(scroll, '运营与交易');
   const e1 = mkEntry(scroll, 'orders', '订单管理', '11 单今日');
   const e2 = mkEntry(scroll, 'erp', '入库单', '扫码入库');
   const e3 = mkEntry(scroll, 'tryon', '试戴顾客', '待跟进');
   const e4 = mkEntry(scroll, 'mkt', '营销活动', '券 / 秒杀');
 
-  const g2 = el('div', 'grp', '系统'); scroll.appendChild(g2);
+  const g2 = mkGrp(scroll, '系统');
   const e5 = mkEntry(scroll, 'sys', '系统参数', '字典');
   const e6 = mkEntry(scroll, 'noSuchScreen', '未登记功能', '谁也没登记');
 
   // AI 组：aipick/chat 是已接的真链路（智能开单）；ai/airoster/aiconf 没有任何脚本渲染，
   // 是预览稿硬编码（s-ai 那屏写着 GEO 提及率 41%、扣费 ¥0.86）—— 必须变灰。
-  const g3 = el('div', 'grp', 'AI'); scroll.appendChild(g3);
+  const g3 = mkGrp(scroll, 'AI');
   const e7 = mkEntry(scroll, 'aipick', 'AI 助手', '今天想做什么');
   const e8 = mkEntry(scroll, 'chat', '智能开单', '拍验光单');
   const e9 = mkEntry(scroll, 'ai', '数字员工', '流水线');
   const e10 = mkEntry(scroll, 'airoster', '员工名册', '真实产出');
   const e11 = mkEntry(scroll, 'aiconf', '员工配置', '品牌信息');
+  // 没有副标题的条目：markAll 要给它补一个，否则置灰了说不出原因
+  const e12 = mkEntry(scroll, 'bizana', '导购业绩报表', '');
+  e12.querySelector('.tx').removeChild(e12.querySelector('.tx small'));
 
-  return { scr, scroll, search, badge, input, g1, g2, g3,
+  return { scr, scroll, search, badge, input, cnt, g1, g2, g3,
            entries: { orders: e1, erp: e2, tryon: e3, mkt: e4, sys: e5, unknown: e6,
-                      aipick: e7, chat: e8, ai: e9, airoster: e10, aiconf: e11 } };
+                      aipick: e7, chat: e8, ai: e9, airoster: e10, aiconf: e11,
+                      bizana: e12 } };
 }
 
 /* ---------- 桩 ---------- */
@@ -173,7 +187,7 @@ function makeCtx(page, opts) {
     AppToast: m => { calls.toast.push(String(m)); },
     location: { pathname: '/biz.html', hash: '', search: '' },
     document: {
-      getElementById: id => (id === 's-all' ? page.scr : null),
+      getElementById: id => (id === 's-all' ? page.scr : (id === 'allCnt' ? page.cnt : null)),
       createElement: t => el(t),
       addEventListener: (t, fn, capture) => {
         (handlers[t] = handlers[t] || []).push({ fn, capture: !!capture });
@@ -268,9 +282,14 @@ console.log('== 场景 B：已接真数据的条目不标 · 未实现的标批�
 
   const note = page.scr.querySelector('.allnote');
   check('顶部插入说明块', !!note);
-  check('说明块计数 = 7 个未实现（erp/mkt/sys/unknown/ai/airoster/aiconf）',
-    note && note.innerHTML.indexOf('7 个入口') > 0, note && note.innerHTML);
+  check('说明块计数 = 8 个未实现（erp/mkt/sys/unknown/ai/airoster/aiconf/bizana）',
+    note && note.innerHTML.indexOf('8 个入口') > 0, note && note.innerHTML);
   check('说明块列出已接的模块', note && note.innerHTML.includes('工作台') && note.innerHTML.includes('商品'));
+  check('原本没有副标题的条目被补出「第 2 批」（不置灰了却不说原因）',
+    page.entries.bizana.querySelector('.tx small')
+    && page.entries.bizana.querySelector('.tx small').textContent === '第 2 批',
+    page.entries.bizana.querySelector('.tx small')
+    && page.entries.bizana.querySelector('.tx small').textContent);
 }
 
 console.log('== 场景 C：点击拦截 ==');
@@ -312,8 +331,55 @@ console.log('== 场景 D：目录搜索 ==');
 
   ctx._input('');
   check('清空 → 全部恢复', page.entries.orders.style.display !== 'none'
-    && page.g1.style.display !== 'none' && page.badge.textContent === '9 组',
+    && page.g1.style.display !== 'none' && page.badge.textContent === '3 组',
     page.badge.textContent);
+}
+
+console.log('== 场景 E：目录计数由 DOM 算，不写死 ==');
+{
+  const page = buildPage();
+  const { ctx } = makeCtx(page);
+  run(ctx);
+  check('topbar 总数 = 实际条目数（12 条，不是预览稿的 61）',
+    page.cnt.textContent === '12', page.cnt.textContent);
+  check('分组计数按组算：运营与交易 4',
+    page.g1.querySelector('em').textContent === '4', page.g1.querySelector('em').textContent);
+  check('分组计数按组算：系统 2',
+    page.g2.querySelector('em').textContent === '2', page.g2.querySelector('em').textContent);
+  check('分组计数按组算：AI 6',
+    page.g3.querySelector('em').textContent === '6', page.g3.querySelector('em').textContent);
+
+  // 搜索后再清空，badge 回到真实组数（旧代码写死 '9 组'，与真实 3 组不符）
+  ctx._input('入库');
+  check('搜索结果徽标优先显示命中数', page.badge.textContent === '找到 1', page.badge.textContent);
+  ctx._input('');
+  check('清空后回到真实组数 3 组', page.badge.textContent === '3 组', page.badge.textContent);
+}
+
+console.log('== 场景 F：生成的 biz.html 里目录副标题不许有数字 ==');
+{
+  const html = fs.readFileSync(path.join(__dirname, '..', '_app_v2', 'split', 'biz.html'), 'utf8');
+  const i = html.indexOf('<div class="screen" id="s-all">');
+  const j = html.indexOf('<div class="screen"', i + 10);
+  const blk = html.slice(i, j > 0 ? j : html.length);
+
+  const entries = blk.match(/<button class="entry"[\s\S]*?<\/button>/g) || [];
+  check('目录条目 63 条', entries.length === 63, String(entries.length));
+  check('9 个分组头（分组不能丢）',
+    (blk.match(/<div class="grp"/g) || []).length === 9,
+    String((blk.match(/<div class="grp"/g) || []).length));
+  check('每条都还带 data-go（重写副标题不许弄丢跳转参数）',
+    entries.filter(s => s.indexOf('data-go="') < 0).length === 0);
+  const noSub = entries.filter(s => s.indexOf('<small>') < 0);
+  check('每条都有副标题（说明这功能做什么）', noSub.length === 0,
+    noSub.map(s => (/<b>([^<]+)<\/b>/.exec(s) || [])[1]).join(','));
+  const withNum = entries.filter(s => /<small>[^<]*[0-9¥%][^<]*<\/small>/.test(s));
+  check('副标题里没有数字 / 金额 / 百分比（不许写死「11 单今日」「提及率 41%」）',
+    withNum.length === 0, withNum.map(s => (/<small>([^<]*)<\/small>/.exec(s) || [])[1]).join(' | '));
+  check('分组计数已清空（交给 page-biz.js 现算）',
+    !/<div class="grp"[^>]*><b>[^<]+<\/b><em>\d+<\/em>/.test(blk));
+  check('topbar 总数是空容器 #allCnt', blk.indexOf('<span class="act" id="allCnt"></span>') > 0);
+  check('搜索框徽标是空容器', /<span class="n"><\/span>/.test(blk));
 }
 
 console.log('\n===== 结果：' + pass + ' 通过 / ' + fail + ' 失败 =====');

@@ -59,6 +59,31 @@
 
   function el(id) { return document.getElementById(id); }
 
+  /* ---------- 目录计数：分组人数 / 总数 / 组数全按 DOM 算 ----------
+   * 生成器已经把 s-all 里写死的计数清空（topbar 写 61 实际 63 条、「系统设置」写 7 实际 6 条、
+   * 搜索框写「9 组」）。计数这类东西写死必然过期，改成进屏时现算。
+   */
+  function syncCounts() {
+    var scr = el('s-all');
+    if (!scr) return 0;
+    var nodes = scr.querySelectorAll('.scroll > .grp, .scroll > .entry');
+    var total = 0, groups = 0, cur = null, c = 0;
+    function flush() {
+      if (!cur) return;
+      var em = cur.querySelector('em');
+      if (em) em.textContent = c ? String(c) : '';
+    }
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].classList.contains('grp')) {
+        flush(); cur = nodes[i]; c = 0; groups++;
+      } else { total++; c++; }
+    }
+    flush();
+    var top = el('allCnt');
+    if (top) top.textContent = total ? String(total) : '';
+    return groups;
+  }
+
   /* ---------- 目录：标注未实现项 ---------- */
 
   function markAll() {
@@ -73,10 +98,18 @@
       pending++;
       e.setAttribute('data-pending', String(b));
       // 副标题补「第 N 批」：比只在视觉上置灰更能说明原因
+      var tx = e.querySelector('.tx');
       var small = e.querySelector('.tx small');
+      if (!small && tx) {
+        // 原来没有副标题的条目（如「导购业绩报表」）：造一个，否则置灰了却说不出为什么
+        small = document.createElement('small');
+        tx.appendChild(small);
+      }
       if (small) {
         var t = small.textContent || '';
-        if (t.indexOf('第 ' + b + ' 批') < 0) small.textContent = t + ' · 第 ' + b + ' 批';
+        if (t.indexOf('第 ' + b + ' 批') < 0) {
+          small.textContent = (t ? t + ' · ' : '') + '第 ' + b + ' 批';
+        }
       }
     }
     if (!pending) return;
@@ -117,7 +150,7 @@
     });
     if (curGrp && !grpShown) curGrp.style.display = 'none';
     var badge = scr.querySelector('.search .n');
-    if (badge) badge.textContent = q ? ('找到 ' + shown) : '9 组';
+    if (badge) badge.textContent = q ? ('找到 ' + shown) : (syncCounts() + ' 组');
   }
 
   document.addEventListener('input', function (e) {
@@ -148,6 +181,16 @@
 
   markAll();
 
+  // 进屏时重算计数：文字被 markAll 改过（补「第 N 批」）也不影响计数，但搜索结果要复位
+  document.addEventListener('screen:enter', function (e) {
+    if (!e || !e.detail || e.detail.id !== 'all') return;
+    var s = el('s-all');
+    var ipt = s && s.querySelector('.search input');
+    if (ipt) ipt.value = '';
+    applyFilter('');
+  });
+
   var scr = el('s-all');
   if (scr && scr.classList && scr.classList.contains('on')) applyFilter('');
+  else syncCounts();
 })();
