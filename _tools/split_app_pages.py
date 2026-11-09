@@ -74,8 +74,9 @@ def extract_parts(html):
 # 每页的完整脚本清单（按序注入；不在表里的页默认就一个 page-<key>.js）
 # 表里列了就必须把 page-<key>.js 自己写在首位，否则该页接线脚本不会被挂载
 EXTRA_SCRIPTS = {
-    # 会员两屏 + 开单屏 + 试戴屏：各模块独立成文件，不让工作台脚本继续膨胀
-    "home.html": ["page-home.js", "page-members.js", "page-order.js", "page-tryon.js"],
+    # 会员两屏 + 开单屏 + 试戴屏 + 我的屏：各模块独立成文件，不让工作台脚本继续膨胀
+    "home.html": ["page-home.js", "page-members.js", "page-order.js", "page-tryon.js",
+                  "page-me.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
@@ -114,6 +115,40 @@ SCREEN_PATCHES = {
         (r'<button class="btn" data-agent="ORDER" id="shotOrder">去开单</button>',
          '<button class="btn" id="shotOrder">去开单</button>', 1),
     ],
+    # -----------------------------------------------------------------------
+    # 我的（s-me）：预览稿整屏是写死的「张店长 / 南京西路店 / 12 员工 / 营业中·
+    # 3 台设备在线 / 余额 1.2 万 token」。这些字段 App 端一个都没有：
+    #   · /my 无 storeName（只有 storeId）→ 店名不显示
+    #   · 无门店切换、无设备、无 token 余额接口（都只在 PC 后台）
+    #   · 员工数可用 /staff（本店全量、无分页）
+    # 所以把「门店」「系统」两段整体换成「我的业绩」「我的权限」两个真实容器，
+    # 并把真实业绩/权限交给 page-me.js 渲染。
+    # -----------------------------------------------------------------------
+    "me": [
+        # ① 身份卡：写死店长姓名/角色/店名/员工数 → 真实字段
+        #    ★ 别用 <span class="lv"> 做角色标签：.lv 在其它屏是进度条（left/right/height/box-shadow）
+        (r'<div class="member-head" style="background:var\(--ink\)">\s*'
+         r'<div class="nm">张店长 <span class="lv">MANAGER</span></div>\s*'
+         r'<div class="mt"><span><b>南京西路店</b>当前门店</span><span><b>12</b>员工</span></div>\s*</div>',
+         '<div class="member-head" style="background:var(--ink)">\n'
+         '                <div class="nm"><span id="meName">—</span>'
+         '<span class="merole" id="meRole">—</span></div>\n'
+         '                <div class="mt" id="meMeta"></div>\n'
+         '              </div>', 1),
+        # ② 「门店」4 个入口 + 「系统」4 个入口 → 业绩 + 权限（都无 App 接口）
+        (r'<div class="grp" style="margin-top:16px"><b>门店</b><em>可切换</em></div>.*?'
+         r'(?=<div class="grp"><b>其他</b></div>)',
+         '<div class="grp" style="margin-top:16px"><b>我的业绩</b><em id="mePerfTag">—</em></div>\n'
+         '              <div id="mePerf"></div>\n\n'
+         '              <div class="grp"><b>我的权限</b><em id="mePermTag">—</em></div>\n'
+         '              <div id="mePerm"></div>\n\n              ', 1),
+        # ③ topbar 的「设置」没有对应屏（预览稿里也没实现）→ 改显示在册员工数
+        (r'<span class="act" data-act="me-set">设置</span>',
+         '<span class="act" id="meTop"></span>', 1),
+        # ④ 退出登录之后补口径说明容器（哪些数没上屏、为什么）
+        (r'(<button class="entry" data-act="logout">.*?</button>)',
+         r'\1\n              <div id="meNote" class="menote"></div>', 1),
+    ],
 }
 
 PAGE_OVERRIDES = """/* ==== 页面级覆盖（split 生成）：真实 App 全屏，替换 390px 机身演示 ==== */
@@ -147,6 +182,38 @@ body { color: var(--ink); }
   padding: 12px 10px; text-align: center; }
 .tygrid .cell b { display: block; font-family: var(--mono); font-size: 22px; font-weight: 600; line-height: 1.2; }
 .tygrid .cell span { display: block; font-size: 10.5px; color: var(--sub-2); margin-top: 3px; }
+/* 我的屏：身份卡的角色标签（不能复用 .lv —— 那是进度条） */
+.merole { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-spacing: .04em;
+  color: rgba(244,241,233,.82); border: 1px solid rgba(244,241,233,.32);
+  border-radius: 5px; padding: 1px 6px; line-height: 1.5; align-self: center; }
+/* 我的屏：业绩 2×2 数字格 */
+.megrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.megrid .cell { background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--r-l); padding: 12px 12px 11px; }
+.megrid .cell b { display: block; font-family: var(--mono); font-size: 19px; font-weight: 600;
+  line-height: 1.25; letter-spacing: -.01em; }
+.megrid .cell b i { font-style: normal; font-size: 11px; font-weight: 500; color: var(--sub); margin-left: 2px; }
+.megrid .cell span { display: block; font-size: 10.5px; color: var(--sub-2); margin-top: 3px; }
+/* 我的屏：口径说明块（业绩/权限取不到或不能直出的原因） */
+.menote { font-size: 11px; color: var(--sub-2); line-height: 1.65; margin: 14px 2px 4px; }
+.menote b { color: var(--sub); font-weight: 600; }
+.menote code { font-family: var(--mono); font-size: 10.5px; }
+.menote + .menote { margin-top: 8px; }
+/* 我的屏：改密弹层（不新开页面 —— 生产 change-password.html 用的是旧版 app.css 类名，
+   与预览稿皮肤不兼容；弹层只依赖本文件的类，样式不会串） */
+.memask { position: fixed; inset: 0; z-index: 96; display: flex; align-items: flex-end;
+  background: rgba(18,20,23,.45); }
+.mecard { width: 100%; box-sizing: border-box; background: var(--paper);
+  border-radius: 20px 20px 0 0; padding: 18px 16px 22px; }
+.mecard h3 { margin: 0 0 5px; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.mecard p { margin: 0 0 10px; font-size: 11.5px; color: var(--sub); line-height: 1.55; }
+.mecard label { display: block; font-size: 11.5px; color: var(--sub); margin: 9px 0 4px; }
+.mecard input { width: 100%; box-sizing: border-box; height: 42px; border: 1px solid var(--line);
+  border-radius: 9px; background: var(--card); color: var(--ink); font-size: 14px;
+  padding: 0 12px; outline: none; }
+.mecard input:focus { border-color: var(--ink); }
+.mecard .mebtn { display: flex; gap: 8px; margin-top: 15px; }
+.mecard .mebtn .btn { height: 44px; }
 """
 
 ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_app_pages.py 生成，勿手改；
