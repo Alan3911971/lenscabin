@@ -25,9 +25,11 @@
 -- ---------- 0. 备份 ----------
 CREATE TABLE IF NOT EXISTS lenscabin_com.lc_saas_config_bak_20261105_textdeepseek AS
 SELECT * FROM lenscabin_com.lc_saas_config
-WHERE config_key IN ('ai.omniroute.api_url','ai.omniroute.api_key','ai.omniroute.model','ai.omniroute.timeout');
+WHERE config_key IN ('ai.omniroute.api_url','ai.omniroute.api_key','ai.omniroute.model','ai.omniroute.timeout',
+                     'ai.omniroute.vision.api_url','ai.omniroute.vision.model','ai.omniroute.vision.api_key');
 -- 切换前旧值（火山）：api_url=ark.cn-beijing.volces.com/api/v3/chat/completions
 --                    api_key=f904…421a  model=doubao-seed-2-1-turbo-260628  timeout=90
+-- 视觉通道此时未配置（回落到上述文本通道，故与文本同值）。
 
 -- ---------- 1. 切换（key 必须是智云 deepseek-v4.1-flash 的**已验证可用** key）----------
 -- 执行前必须先把 <DEEPSEEK_KEY> 换成实测 200 的那把，禁止直接跑。
@@ -42,6 +44,21 @@ WHERE config_key = 'ai.omniroute.model';
 UPDATE lenscabin_com.lc_saas_config
 SET config_value = '<DEEPSEEK_KEY>', updated_at = NOW()
 WHERE config_key = 'ai.omniroute.api_key';
+
+-- 1b. 视觉通道隔离（配套代码 ModelRouterService.getVisionXxx 已就绪）：deepseek 无视觉能力，
+--     多模态（图片/PDF）必须仍走火山 doubao，否则数字员工上传场景 100% 失败。
+--     下列三值必须是「有视觉能力的火山 doubao」配置——即切换前 ai.omniroute.* 的旧值，禁止改模型名。
+UPDATE lenscabin_com.lc_saas_config
+SET config_value = '<VOLC_VISION_API_URL>', updated_at = NOW()
+WHERE config_key = 'ai.omniroute.vision.api_url';
+
+UPDATE lenscabin_com.lc_saas_config
+SET config_value = 'doubao-seed-2-1-turbo-260628', updated_at = NOW()
+WHERE config_key = 'ai.omniroute.vision.model';
+
+UPDATE lenscabin_com.lc_saas_config
+SET config_value = '<VOLC_VISION_API_KEY>', updated_at = NOW()
+WHERE config_key = 'ai.omniroute.vision.api_key';
 
 -- timeout 保持 90（deepseek-v4.1-flash 为 flash 档，响应通常更快，暂不调整）
 
@@ -64,7 +81,9 @@ WHERE config_key LIKE 'ai.omniroute.%' ORDER BY config_key;
 -- 从 lc_saas_config_bak_20261105_textdeepseek 整表回写四条，不要手工拼值。
 
 -- ============================================================================
--- 视觉降级说明（配置层无法解决，需代码变更）：
---   若坚持全部走 deepseek，BaseAgentPlugin 含图分支必须改为「视觉请求固定回落火山 doubao」，
---   否则用户上传图片的数字员工任务会 100% 失败。此项未经用户裁决，不在本脚本内。
+-- 视觉降级说明（代码层已解决，2026-11-10 实现）：
+--   ModelRouterService 新增视觉通道 ai.omniroute.vision.*，多模态请求（图片/PDF）走该通道，
+--   文本请求仍走 ai.omniroute.*（deepseek）；视觉通道未配置时回落文本通道（切换前零影响）。
+--   本脚本 1b 把视觉通道固化到火山 doubao（有视觉能力），与文本通道（deepseek）隔离。
+--   因此「文字用 deepseek、图片仍用火山」已可在配置层安全落地，无需再改 BaseAgentPlugin。
 -- ============================================================================

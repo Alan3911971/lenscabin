@@ -58,6 +58,13 @@ public class ModelRouterService {
     private static final String CONFIG_API_KEY = "ai.omniroute.api_key";
     private static final String CONFIG_TIMEOUT = "ai.omniroute.timeout";
 
+    // 视觉通道配置（多模态：图片/PDF）。文本通道 ai.omniroute.* 可切到无视觉能力的模型
+    // （如 deepseek），此时视觉通道必须保持有视觉能力的模型（如火山 doubao），否则上传
+    // 图片/PDF 的数字员工任务会 100% 失败。视觉通道未配置时回落到文本通道（保持历史行为）。
+    private static final String CONFIG_VISION_API_URL = "ai.omniroute.vision.api_url";
+    private static final String CONFIG_VISION_MODEL = "ai.omniroute.vision.model";
+    private static final String CONFIG_VISION_API_KEY = "ai.omniroute.vision.api_key";
+
     /**
      * 多模态图片地址的公网基址（坑 #197）。
      * 外部模型只接受 http(s)/base64，相对路径必须补全成公网可达地址；
@@ -199,7 +206,7 @@ public class ModelRouterService {
 
         AiCallLog callLog = new AiCallLog();
         callLog.setSiteId(storeId != null ? storeId : 0L);
-        callLog.setModelName(getModel());
+        callLog.setModelName(getVisionModel());
         callLog.setCallType("chat_multimodal_" + agentType);
         callLog.setCost(new java.math.BigDecimal(actualTokens));
         // 坑 #197 连带修复：原写法把 "images:N" 放在 systemPrompt 之后，而这里只截前 500 字，
@@ -429,7 +436,7 @@ public class ModelRouterService {
         messages.add(ChatMessage.user(userInput));
 
         // 构建请求体
-        String requestBody = buildRequestBody(messages, maxTokens);
+        String requestBody = buildRequestBody(getModel(), messages, maxTokens);
         log.info("OmniRoute请求: url={}, model={}, bodySize={}bytes",
                 getApiUrl(), getModel(), requestBody.length());
 
@@ -512,18 +519,18 @@ public class ModelRouterService {
         // 用户消息带图片
         messages.add(ChatMessage.userWithImages(userInput, imageUrls));
 
-        String requestBody = buildRequestBody(messages, maxTokens);
+        String requestBody = buildRequestBody(getVisionModel(), messages, maxTokens);
 
-        log.info("多模态请求体: {}", abbrev(requestBody, 300));
+        log.info("多模态请求体(视觉通道): url={}, model={}, {}", getVisionApiUrl(), getVisionModel(), abbrev(requestBody, 300));
         if (!imageUrls.isEmpty()) {
             // 只印第一条地址的头部：既能确认是 http(s)/data 还是漏网的相对路径，又不刷爆日志
             log.info("多模态图片地址: count={}, first={}", imageUrls.size(), abbrev(imageUrls.get(0), 120));
         }
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(getApiUrl()))
+                .uri(URI.create(getVisionApiUrl()))
                 .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + getApiKey())
+                .header("Authorization", "Bearer " + getVisionApiKey())
                 .timeout(Duration.ofSeconds(getTimeout()))
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                 .build();
@@ -548,11 +555,13 @@ public class ModelRouterService {
 
     /**
      * 构建 OpenAI 兼容请求体（支持多模态）
+     * @param modelName 本次实际使用的模型名（文本通道传文本模型，视觉通道传视觉模型），
+     *                  用于正确拼接「doubao-seed 必须关思考」等模型专属字段。
      */
-    private String buildRequestBody(List<ChatMessage> messages, int maxTokens) {
+    private String buildRequestBody(String modelName, List<ChatMessage> messages, int maxTokens) {
         try {
             StringBuilder sb = new StringBuilder();
-            sb.append("{\"model\":\"").append(escapeJson(getModel())).append("\",");
+            sb.append("{\"model\":\"").append(escapeJson(modelName)).append("\",");
             sb.append("\"messages\":[");
             for (int i = 0; i < messages.size(); i++) {
                 ChatMessage msg = messages.get(i);
@@ -585,8 +594,7 @@ public class ModelRouterService {
             // 两个后果：① 门店开单要等 30s+；② 预扣的 max_tokens 被思考吃光，正文可能空返回。
             // 关掉后同一张验光单 8.5s 出结果、读数一致（生产实测）。
             // 只对 doubao-seed 前缀生效：其他模型（如 MiniMax）不认识该字段，带上会被拒。
-            String modelName = (getModel() == null) ? "" : getModel();
-            if (modelName.startsWith("doubao-seed")) {
+            if (modelName != null && modelName.startsWith("doubao-seed")) {
                 sb.append("\"thinking\":{\"type\":\"disabled\"},");
             }
             sb.append("\"stream\":false}");
@@ -678,7 +686,7 @@ public class ModelRouterService {
     // ========== 配置读取 ==========
 
     /** 读原始配置值：DB 无值返回 null，不回落任何默认（门禁判据用）。 */
-    private String rawConfig(String key) {
+    protected String rawConfig(String key) {
         if (configRepo != null) {
             try {
                 SaasConfig cfg = configRepo.findByConfigKey(key).orElse(null);
@@ -702,16 +710,34 @@ public class ModelRouterService {
         }
     }
 
-    private String getApiUrl() {
+    protected String getApiUrl() {
         return rawConfig(CONFIG_API_URL);
     }
 
-    private String getModel() {
+    protected String getModel() {
         return rawConfig(CONFIG_MODEL) != null ? rawConfig(CONFIG_MODEL) : DEFAULT_MODEL;
     }
 
-    private String getApiKey() {
+    protected String getApiKey() {
         return rawConfig(CONFIG_API_KEY);
+    }
+
+    // ── 视觉通道（图片/PDF 多模态专用，与文本通道隔离）──────────────────
+    // 文本通道切到无视觉模型（如 deepseek）时，视觉通道回落到文本通道配置（未单独配置时），
+    // 保证视觉请求始终走有视觉能力的模型（如火山 doubao），不会因文本换模型而 100% 失败。
+    protected String getVisionApiUrl() {
+        String v = rawConfig(CONFIG_VISION_API_URL);
+        return v != null ? v : getApiUrl();
+    }
+
+    protected String getVisionModel() {
+        String v = rawConfig(CONFIG_VISION_MODEL);
+        return v != null ? v : getModel();
+    }
+
+    protected String getVisionApiKey() {
+        String v = rawConfig(CONFIG_VISION_API_KEY);
+        return v != null ? v : getApiKey();
     }
 
     private int getTimeout() {
