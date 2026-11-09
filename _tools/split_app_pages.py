@@ -78,9 +78,9 @@ EXTRA_SCRIPTS = {
     # 不让工作台脚本继续膨胀
     "home.html": ["page-home.js", "page-members.js", "page-order.js", "page-tryon.js",
                   "page-me.js", "page-staff.js"],
-    # 商品页 + 扫码盘点（2026-11-09：s-scan 接真数据后单独成文件，
-    # 不塞进已经 11KB 的 page-goods.js —— 两者数据源不同，合并后改一处要通读两屏）
-    "goods.html": ["page-goods.js", "page-scan.js"],
+    # 商品页 + 扫码盘点 + 进销存（2026-11-09：s-scan / s-erp 接真数据后各自单独成文件，
+    # 不塞进已经 11KB 的 page-goods.js —— 三者数据源不同，合并后改一处要通读三屏）
+    "goods.html": ["page-goods.js", "page-scan.js", "page-erp.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
@@ -247,6 +247,19 @@ SCREEN_PATCHES = {
          '<button class="entry" data-go="staff"><span class="ic">店</span>'
          '<span class="tx"><b>门店与员工</b></span>', 1),
     ],
+    # -----------------------------------------------------------------------
+    # 进销存（s-erp）：页脚那段「进销存的后端真相」是上一版写的推断，
+    # 其中「入库/出库在门店 App 后台没有接口」自 2026-11-09 起已不成立
+    # （新增 GET /merchant/api/app/inventory/orders）。留着一句过时的结论，
+    # 比不写更糟——它会被当成事实。这里换成空容器，由 page-erp.js 用实测口径重写。
+    # -----------------------------------------------------------------------
+    "erp": [
+        # 锚点收在 <p>…</p> + 本块自己的 </div>：不能写成 `.*?</div>\s*</div>`，
+        # 非贪婪会跨过 .gap 的闭合去吃 .scroll 的闭合，结果少一个 </div>（结构自检报 52/51）
+        (r'<div class="gap" style="margin-top:10px">\s*'
+         r'<div class="hh"><b>进销存的后端真相</b>.*?</p>\s*</div>',
+         '<div class="gap" style="margin-top:10px" id="erNote"></div>', 1),
+    ],
 }
 
 # ---------------------------------------------------------------------------
@@ -284,7 +297,7 @@ ALL_DIR_SUB = {
     "配镜套餐": "套餐组合与定价",
     "品牌管理": "品牌与授权",
     "分类管理": "品类层级",
-    "入库管理": "入库单与确认",
+    "入库管理": "本店入库单 · 只读",
     "出库管理": "加工领用 / 报损",
     "盘点管理": "扫条码盘库、提交盘点单",
     "库存总览": "账面数与安全库存",
@@ -395,13 +408,16 @@ STATIC_SCREEN_BATCH = {
     "fin": 2, "rec": 2, "paylist": 2, "bills": 2, "cash": 2,
     "revdetail": 2, "revcust": 2, "recdetail": 2,
     "pricezone": 2, "discount": 2,
-    "erp": 2, "aierp": 2, "erpnew": 2, "scanx": 2,
+    "aierp": 2, "erpnew": 2, "scanx": 2,
     # staff 已接真数据（2026-11-09，GET /merchant/api/app/staff）→ 已移出本表。
     # scan（扫码盘点）已接真数据（2026-11-09）→ 已移出本表：读用既有 /products，
     # 写用新增 POST /merchant/api/app/stocktake（只建 DRAFT，账面数由 PC 端复核后改）。
-    # 注意：erp/aierp/erpnew 三屏仍**一个 App 接口都没有** —— 入库单要供应商/数量/批次，
-    # 出库要绑加工单或报损单，AI 录入还要 POST /merchant/inventory/ai-parse（未实现）。
-    # 这三屏不是前端能单独补的活。
+    # erp（进销存列表）已接真数据（2026-11-09）→ 已移出本表：
+    # 读用新增 GET /merchant/api/app/inventory/orders（IN/OUT/PD 三张单据），
+    # 「库存」页签读 /products（本轮补了 safetyStock）。**只读**，写仍在 PC 端。
+    # 注意：aierp（AI 录入）/ erpnew（新建单据）两屏仍**一个 App 接口都没有** ——
+    # 入库单要供应商/数量/批次，出库要绑加工单或报损单，AI 录入还要
+    # POST /merchant/inventory/ai-parse（未实现）。这两屏不是前端能单独补的活。
     # ---- 第 3 批：营销 / 盲盒 / 装修 / 系统 / 内容分发 / 数字员工 ----
     "mkt": 3, "mktc": 3, "mktnew": 3, "mktgap": 3, "mktflow": 3,
     "mktaudit": 3, "mktpub": 3, "mktbuy": 3,

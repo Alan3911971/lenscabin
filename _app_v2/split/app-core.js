@@ -277,6 +277,14 @@ function AppGo(u) {
     createStocktake: function (body) {
       return request('/merchant/api/app/stocktake', { method: 'POST', body: body });
     },
+    // 进销存单据列表（2026-11-09 新增，第 2 批第 2 屏 s-erp）
+    //   type: 'IN' 入库 / 'OUT' 出库 / 'PD' 盘点
+    //   ★ 只读：确认入库、驳回、完成盘点都在 PC 端，App 没有对应写接口
+    //   ★ 金额是成本金额；后端整节限 OPERATOR（不含 GUIDE 导购）
+    inventoryOrders: function (type, size) {
+      return request('/merchant/api/app/inventory/orders',
+        { query: { type: type || 'IN', size: size || 30 } });
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },

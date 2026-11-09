@@ -34,12 +34,12 @@
     member: 1, members: 1, order: 1,
     aipick: 1, chat: 1,
     tryon: 1, me: 1, goods: 1, staff: 1,
-    scan: 1
+    scan: 1, erp: 1
   };
 
   /* 未实现屏的批次归属（照 docs/App开发计划_基于预览稿_v1.md 的批次表） */
   var BATCH2 = {
-    erp: 1, aierp: 1, erpnew: 1,
+    aierp: 1, erpnew: 1,
     fin: 1, rec: 1, paylist: 1, bills: 1, cash: 1,
     revdetail: 1, revcust: 1, recdetail: 1, pricezone: 1, discount: 1
   };

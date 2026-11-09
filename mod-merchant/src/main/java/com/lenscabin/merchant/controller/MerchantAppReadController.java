@@ -13,8 +13,14 @@ import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.audit.LoginFailCheckService;
 import com.lenscabin.common.util.MemberNames;
+import com.lenscabin.common.entity.InboundOrder;
+import com.lenscabin.common.entity.OutboundOrder;
+import com.lenscabin.common.entity.Stocktake;
 import com.lenscabin.common.repository.GuideProfileRepository;
+import com.lenscabin.common.repository.InboundOrderRepository;
 import com.lenscabin.common.repository.OrderItemRepository;
+import com.lenscabin.common.repository.OutboundOrderRepository;
+import com.lenscabin.common.repository.StocktakeRepository;
 import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.ProductCreateLogRepository;
@@ -78,6 +84,10 @@ public class MerchantAppReadController {
     private final StoreStaffRepository staffRepo;
     private final StoreRefundRepository refundRepo;
     private final StoreConfigRepository configRepo;
+    /** 进销存三张单据（只读列表用，2026-11-09） */
+    private final InboundOrderRepository inboundRepo;
+    private final OutboundOrderRepository outboundRepo;
+    private final StocktakeRepository stocktakeRepo;
     private final MerchantAppTokenService tokenService;
     private final LoginFailCheckService loginFailCheckService;
     private final com.lenscabin.saas.service.MemberWalletService walletService;
@@ -94,6 +104,9 @@ public class MerchantAppReadController {
                                      StoreStaffRepository staffRepo,
                                      StoreRefundRepository refundRepo,
                                      StoreConfigRepository configRepo,
+                                     InboundOrderRepository inboundRepo,
+                                     OutboundOrderRepository outboundRepo,
+                                     StocktakeRepository stocktakeRepo,
                                      MerchantAppTokenService tokenService,
                                      LoginFailCheckService loginFailCheckService,
                                      com.lenscabin.saas.service.MemberWalletService walletService,
@@ -110,6 +123,9 @@ public class MerchantAppReadController {
         this.staffRepo = staffRepo;
         this.refundRepo = refundRepo;
         this.configRepo = configRepo;
+        this.inboundRepo = inboundRepo;
+        this.outboundRepo = outboundRepo;
+        this.stocktakeRepo = stocktakeRepo;
         this.tokenService = tokenService;
         this.loginFailCheckService = loginFailCheckService;
         this.walletService = walletService;
@@ -434,6 +450,9 @@ public class MerchantAppReadController {
                 m.put("retailPrice", p.getRetailPrice());
                 m.put("costPrice", p.getCostPrice());
                 m.put("stock", p.getStock());
+                // 安全库存（2026-11-09 补）：App「进销存 · 库存」页签要判「低于安全库存」，
+                // 不补这个字段前端只能拿 stock<10 硬编码阈值——那是猜，不是门店设的值。
+                m.put("safetyStock", p.getSafetyStock());
                 m.put("type", p.getType());
                 m.put("productCategory", p.getProductCategory());
                 m.put("barcode", p.getBarcode());
@@ -645,7 +664,7 @@ public class MerchantAppReadController {
     // =================================================================
 
     /**
-     * 顾客详情（含历史订单与处方）
+     * 顾客详情（含历史订单与验光处置单）
      * GET /merchant/api/app/customers/{memberId}
      */
     @GetMapping("/customers/{memberId}")
@@ -684,7 +703,7 @@ public class MerchantAppReadController {
         List<TryonRecord> trs = tryonRepo.findByCustomerIdOrderByCreatedAtDesc(m.getId());
         info.put("tryonCount", trs.size());
 
-        // 历史订单（含处方平铺列）
+        // 历史订单（含验光处置单平铺列）
         List<SpectacleOrder> orders = orderRepo.findByMemberIdOrderByCreatedAtDesc(m.getId());
         info.put("orderCount", orders.size());
         BigDecimal totalSales = BigDecimal.ZERO;
@@ -693,7 +712,7 @@ public class MerchantAppReadController {
         for (SpectacleOrder o : orders) {
             orderList.add(fullOrder(o));
             if (o.getActualPayAmount() != null) totalSales = totalSales.add(o.getActualPayAmount());
-            // 处方：只有真有值才产出条目（生产 90 单里仅 2 单有）
+            // 验光处置单：只有真有值才产出条目（生产 90 单里仅 2 单有）
             Map<String, Object> rx = prescriptionOf(o);
             if (rx != null) prescriptions.add(rx);
         }
@@ -782,6 +801,125 @@ public class MerchantAppReadController {
         List<Map<String, Object>> list = new ArrayList<>();
         for (StoreRefund x : all) list.add(fullRefund(x));
         r.put("total", all.size());
+        r.put("list", list);
+        return r;
+    }
+
+    // =================================================================
+    // 进销存（只读）—— 2026-11-09
+    // =================================================================
+
+    /**
+     * 入库 / 出库 / 盘点单列表（只读）
+     * GET /merchant/api/app/inventory/orders?type=IN|OUT|PD&amp;status=&amp;size=30
+     *
+     * <p><b>为什么只读</b>：这三张单据的「确认 / 驳回 / 完成」在 PC 端
+     * （{@code MerchantInboundController} / {@code MerchantOutboundController} /
+     * {@code MerchantStocktakeController}）都有完整链路，确认入库还要同时写库存与成本；
+     * 出库必须绑加工单或报损单才能追溯账实差。App 端放一个「确认上架」按钮，
+     * 就等于绕开 PC 那道复核闸——预览稿上确实有这两个按钮，这里<b>故意不做</b>，
+     * 宁可让店员回电脑端点。
+     *
+     * <p><b>金额是成本金额</b>（{@code total_amount}），不是售价。成本口径不该让导购看，
+     * 所以整节限 {@code OPERATOR}（MANAGER / STORE_ADMIN / FACTORY_ADMIN / OWNER / STAFF，不含 GUIDE）。
+     *
+     * <p>NULL 一律返回 null：{@code lc_inbound_order} 有历史单 {@code total_qty} 为空，
+     * 前端显示「—」，不能拿 0 冒充「0 件」。
+     */
+    @RequireAppRole(RequireAppRole.Level.OPERATOR)
+    @GetMapping("/inventory/orders")
+    public Map<String, Object> inventoryOrders(@RequestParam(defaultValue = "IN") String type,
+                                               @RequestParam(required = false) String status,
+                                               @RequestParam(defaultValue = "30") int size) {
+        Long storeId = requireStore();
+        String t = (type == null || type.trim().isEmpty()) ? "IN" : type.trim().toUpperCase();
+        int lim = Math.max(1, Math.min(size <= 0 ? 30 : size, 100));
+        String st = (status == null || status.isEmpty() || "ALL".equalsIgnoreCase(status))
+                ? null : status.trim().toUpperCase();
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        r.put("type", t);
+        List<Map<String, Object>> list = new ArrayList<>();
+        int pending = 0;
+
+        if ("PD".equals(t)) {
+            List<Stocktake> all = stocktakeRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            for (Stocktake x : all) {
+                if ("DRAFT".equals(x.getStatus()) || "IN_PROGRESS".equals(x.getStatus())) pending++;
+            }
+            for (Stocktake x : all) {
+                if (st != null && !st.equals(x.getStatus())) continue;
+                if (list.size() >= lim) break;
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("no", x.getStocktakeNo());
+                m.put("status", x.getStatus());
+                m.put("kind", x.getStocktakeType());
+                m.put("party", "FULL".equalsIgnoreCase(String.valueOf(x.getStocktakeType())) ? "全盘" : "抽盘");
+                ItemSummary s = itemsSummary(x.getItems(), "productId");
+                m.put("itemCount", s.count);
+                m.put("itemsText", s.text);
+                m.put("diff", s.diff);
+                m.put("qty", null);
+                m.put("amount", null);
+                m.put("by", x.getStaffName());
+                m.put("at", x.getCreatedAt() == null ? null : x.getCreatedAt().toString());
+                list.add(m);
+            }
+            r.put("total", all.size());
+        } else if ("OUT".equals(t)) {
+            List<OutboundOrder> all = outboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            for (OutboundOrder x : all) {
+                if ("PENDING".equals(x.getStatus())) pending++;
+            }
+            for (OutboundOrder x : all) {
+                if (st != null && !st.equals(x.getStatus())) continue;
+                if (list.size() >= lim) break;
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("no", x.getOrderNo());
+                m.put("status", x.getStatus());
+                m.put("kind", x.getOutboundType());
+                // 出库必须挂单据：加工领用绑订单号，报损绑报损单。没绑就是数据问题，如实露出
+                m.put("party", x.getRelatedOrderNo() == null || x.getRelatedOrderNo().isEmpty()
+                        ? null : x.getRelatedOrderNo());
+                ItemSummary s = itemsSummary(x.getItemsJson(), "id");
+                m.put("itemCount", s.count);
+                m.put("itemsText", s.text);
+                m.put("diff", null);
+                m.put("qty", x.getTotalQty());
+                m.put("amount", x.getTotalAmount());
+                m.put("by", x.getCreatedBy());
+                m.put("at", x.getCreatedAt() == null ? null : x.getCreatedAt().toString());
+                list.add(m);
+            }
+            r.put("total", all.size());
+        } else {
+            List<InboundOrder> all = inboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            for (InboundOrder x : all) {
+                if ("PENDING".equals(x.getStatus())) pending++;
+            }
+            for (InboundOrder x : all) {
+                if (st != null && !st.equals(x.getStatus())) continue;
+                if (list.size() >= lim) break;
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("no", x.getOrderNo());
+                m.put("status", x.getStatus());
+                m.put("kind", x.getInboundType());
+                m.put("party", x.getSupplierName());
+                ItemSummary s = itemsSummary(x.getItemsJson(), "id");
+                m.put("itemCount", s.count);
+                m.put("itemsText", s.text);
+                m.put("diff", null);
+                m.put("qty", x.getTotalQty());
+                m.put("amount", x.getTotalAmount());
+                m.put("by", x.getCreatedBy());
+                m.put("at", x.getCreatedAt() == null ? null : x.getCreatedAt().toString());
+                list.add(m);
+            }
+            r.put("total", all.size());
+        }
+
+        r.put("pending", pending);
         r.put("list", list);
         return r;
     }
@@ -1093,6 +1231,56 @@ public class MerchantAppReadController {
     // 内部工具
     // =================================================================
 
+    /** 单据行摘要（入库/出库的 items_json、盘点的 items 都是 JSON 数组，只是键名不同） */
+    private static final class ItemSummary {
+        final int count;
+        final String text;
+        final Integer diff;   // 只有盘点有；其它单据为 null（不是 0）
+        ItemSummary(int count, String text, Integer diff) {
+            this.count = count;
+            this.text = text;
+            this.diff = diff;
+        }
+    }
+
+    /**
+     * 把单据里的 items JSON 数组压成「前两条名称 + 共 N 种」和条数。
+     *
+     * <p>为什么容错到不抛：items_json 是历史字段，早期单据可能为空串或非法 JSON。
+     * 列表接口不该因为一条脏数据整页 500 —— 解析失败就返回 0 条摘要，行照常显示，
+     * 让店长看到「这张单没有明细」这个事实，而不是白屏。
+     *
+     * @param idField 盘点用 {@code productId}，入库/出库用 {@code id}；当前只用于兜底命名
+     */
+    private ItemSummary itemsSummary(String json, String idField) {
+        if (json == null || json.trim().isEmpty()) return new ItemSummary(0, "", null);
+        try {
+            var arr = objectMapper.readTree(json);
+            if (arr == null || !arr.isArray()) return new ItemSummary(0, "", null);
+            int n = arr.size();
+            StringBuilder sb = new StringBuilder();
+            Integer diffSum = null;
+            for (int i = 0; i < n; i++) {
+                var node = arr.get(i);
+                if (node == null || node.isNull()) continue;
+                if (node.has("diff") && !node.get("diff").isNull()) {
+                    if (diffSum == null) diffSum = 0;
+                    diffSum += node.get("diff").asInt();
+                }
+                if (i >= 2) continue;                       // 只取前两条做摘要
+                String name = node.hasNonNull("name") ? node.get("name").asText()
+                        : (node.hasNonNull(idField) ? "商品#" + node.get(idField).asText() : null);
+                if (name == null || name.isEmpty()) continue;
+                if (sb.length() > 0) sb.append('、');
+                sb.append(name);
+            }
+            if (sb.length() > 0 && n > 2) sb.append(" 等 ").append(n).append(" 种");
+            return new ItemSummary(n, sb.toString(), diffSum);
+        } catch (Exception e) {
+            return new ItemSummary(0, "", null);
+        }
+    }
+
     /** 当前登录人是否是店长/管理员（可分配业绩给他人） */
     private boolean isStoreManager() {
         String role = MerchantAppContext.currentRole();
@@ -1159,8 +1347,8 @@ public class MerchantAppReadController {
         m.put("createdAt", o.getCreatedAt() == null ? null : o.getCreatedAt().toString());
         m.put("frameName", o.getFrameName());
         m.put("lensName", o.getLensName());
-        // 待办卡片要显示「处方未录入」还是度数，就必须把处方带出来。
-        // 库里没有独立处方表，这 8 列平铺在订单表上；全为 null 时前端显「处方未录入」。
+        // 待办卡片要显示「验光处置单未录入」还是度数，就必须把验光处置单带出来。
+        // 库里没有独立验光处置单表，这 8 列平铺在订单表上；全为 null 时前端显「验光处置单未录入」。
         m.put("leftSph", o.getLeftSph());
         m.put("leftCyl", o.getLeftCyl());
         m.put("leftAxis", o.getLeftAxis());
@@ -1232,7 +1420,7 @@ public class MerchantAppReadController {
         m.put("processingStartAt", o.getProcessingStartAt() == null ? null : o.getProcessingStartAt().toString());
         m.put("processingEndAt", o.getProcessingEndAt() == null ? null : o.getProcessingEndAt().toString());
 
-        // 处方：8 个平铺列（库里 90 单只有 2 单有值，其余为 null）
+        // 验光处置单：8 个平铺列（库里 90 单只有 2 单有值，其余为 null）
         m.put("leftSph", o.getLeftSph());
         m.put("leftCyl", o.getLeftCyl());
         m.put("leftAxis", o.getLeftAxis());
@@ -1338,7 +1526,7 @@ public class MerchantAppReadController {
         return m;
     }
 
-    /** 处方条目：只有真有值才产出（没有值返回 null，不产出空条目） */
+    /** 验光处置单条目：只有真有值才产出（没有值返回 null，不产出空条目） */
     private Map<String, Object> prescriptionOf(SpectacleOrder o) {
         boolean any = o.getLeftSph() != null || o.getRightSph() != null
                 || o.getLeftCyl() != null || o.getRightCyl() != null
