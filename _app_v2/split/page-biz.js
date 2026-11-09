@@ -46,13 +46,16 @@
     discount: 1,
     /* 2026-11-09：经营首页（page-bizhome.js），biz 页默认屏。
        四个已上线接口聚合，零新增后端；board/stats 限 MANAGER ⇒ 导购静默降级。 */
-    biz: 1
+    biz: 1,
+    /* 2026-11-09：提现审核（page-cash.js，第 2 批第 14 屏）。四个接口 10-18 就齐了，
+       以前没接所以目录挂着写死的「2 笔待审」。★ pay 真发起微信商家转账：
+       进屏无条件重拉、写权限服务端裁决、结果只用服务端 message 原文。 */
+    cash: 1
   };
 
   /* 未实现屏的批次归属（照 docs/App开发计划_基于预览稿_v1.md 的批次表） */
   var BATCH2 = {
     aierp: 1, erpnew: 1,
-    cash: 1,
     pricezone: 1
   };
   var BATCH3 = {

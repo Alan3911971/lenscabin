@@ -31,7 +31,7 @@ OUT = ROOT / "_app_v2" / "split"
 
 # 静态资源版本号（规矩 123：改了公共 JS/CSS 必须升 ?v=，否则 WebView 与浏览器
 # 会继续用缓存里的旧文件——本项目 app.js 的 ?v= 曾写死在 12 个页面里，踩过两次）。
-ASSET_V = "20261109g"
+ASSET_V = "20261109h"
 
 MAIN_SCREEN = {"home": "home", "goods": "goods", "ai": "aipick",
                "orders": "orders", "biz": "biz"}  # 页 -> 默认屏TABBAR_GO = {"ai": "aipick"}  # tab key -> 底栏按钮 data-go（其余同名）
@@ -98,8 +98,12 @@ EXTRA_SCRIPTS = {
     # 那文件管目录/批次/待办，再加一个带表单与 PUT 的屏会彻底读不动。
     # page-bizhome.js：经营首页（s-biz，biz 页默认屏）。四个已上线接口聚合 + 店长权限降级，
     # 与 page-biz.js 的「目录/批次」职责完全不同，单开。
+    # page-cash.js：提现审核（s-cash，第 2 批第 14 屏）。四个后端接口 2026-10-18 就齐了，
+    # 但前端一直没接 ⇒ 目录那颗「2 笔待审」和整屏都是预览稿。★ 这是**真打款**屏：
+    # 进屏无条件重拉、不按 role 预判写权限、结果只用服务端 message 原文、驳回原因必填。
+    # 与前面几个「钱」的屏（收款/对账/营收）不同源，单开不塞 page-fin.js。
     "biz.html": ["page-biz.js", "page-fin.js", "page-bizana.js", "page-cust.js",
-                 "page-discount.js", "page-bizhome.js"],
+                 "page-discount.js", "page-bizhome.js", "page-cash.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
@@ -412,6 +416,11 @@ SCREEN_PATCHES = {
         # 页脚口径说明（最后一个入口之后插空容器）
         (r'(<button class="entry" data-go="charge" data-zt="settle">.*?</button>)',
          r'\1\n              <div class="gap" id="finNote"></div>', 1),
+        # 「提现审核 · 2 笔待审」是预览稿写死数字。s-cash 接真数据后由 page-cash.js
+        # 按 /fission/withdraws 的 pendingCount 填；**源 HTML 里也必须清掉**，
+        # 不能只靠运行时 textContent 覆盖（规矩 318：留着会被下一个人当真口径抄回去）。
+        (r'(<small class="wdpend" data-suf=" · 会员提现">)2 笔待审(</small>)',
+         r'\1—\2', 1),
     ],
     # -----------------------------------------------------------------------
     # 财务对账（s-rec，2026-11-09 接真数据 GET /merchant/api/app/finance/recon）：
@@ -534,6 +543,22 @@ SCREEN_PATCHES = {
          'id="banaAt">—</span>'
          '<span id="banaScope" style="margin-left:6px;color:var(--sub-2);font-size:10px"></span>', 1),
         (r'<div class="bana-note">.*?</div>', '<div class="bana-note" id="banaNote"></div>', 1),
+    ],
+    # -----------------------------------------------------------------------
+    # 提现审核（s-cash，2026-11-09 第 2 批第 14 屏）—— 四个后端接口 10-18 就齐了，
+    # 预览稿的 #cashHead / #cashPend / #cashDone 本来就是空容器（等 JS 填），
+    # 所以这屏**没有假数字可清**，只有两处口径要改：
+    #   ① 「已处理 最近 3 天」是假口径：后端 /withdraws 是全量按 createdAt 倒序，
+    #      审核场景隐藏历史反而危险 ⇒ 改成「全部 N 笔」由脚本填。
+    #   ② 说明块加 id，让 topbar 那个原本死掉的「提现规则」按钮能真的收起/展开。
+    # 说明块讲的是真接口 / 真打款（含 ≥2,000 实名、openid、remark 必填），
+    # 一个字都不删 —— 那是产品口径，不是预览稿数据。
+    # -----------------------------------------------------------------------
+    "cash": [
+        (r'<div class="grp"><b>已处理</b><em>最近 3 天</em></div>',
+         '<div class="grp"><b>已处理</b><em id="cashDoneN">—</em></div>', 1),
+        (r'<div class="gap"><div class="hh"><b>这屏是谁提谁的钱</b>',
+         '<div class="gap" id="cashRule"><div class="hh"><b>这屏是谁提谁的钱</b>', 1),
     ],
 }
 
@@ -710,7 +735,13 @@ STATIC_SCREEN_BATCH = {
     # GET /merchant/api/app/todo + /fission/withdraws + /board/stats + /my，
     # 四个已上线接口、零新增后端。board/stats 限 MANAGER ⇒ 导购静默降级「店长可见」。
     # ★ 它是 biz 页默认屏（class="screen on"），脚本加载时就得拉，不能等 screen:enter。
-    "cash": 2,
+    # cash（提现审核）已接真数据（2026-11-09 第 2 批第 14 屏）→ 已移出本表：
+    # GET /fission/withdraws + /withdraws/{id} + POST /{id}/pay + /{id}/reject，
+    # 四个接口 2026-10-18 就齐了、app-core 四个方法也在，缺的只是渲染脚本。
+    # ★ pay 是**真发起微信商家转账**，不是改状态：进屏无条件重拉（防重复放款）、
+    #   写权限由服务端 403 裁决不按 role 预判、结果只显示服务端 message 原文
+    #   （受理中 / 等用户确认收款 ≠ 已打款成功）、驳回原因必填且失败信息留痕。
+    #   目录那颗写死的「2 笔待审」（.wdpend[data-suf]）由 page-cash.js 联动。
     # rec（财务对账）已接真数据（2026-11-09）→ 已移出本表：
     # GET /merchant/api/app/finance/recon（系统侧累计汇总 + lc_store_refund 退款申请台账，
     # 平台账单未接入、差异比对不做、不造数，只读，限 MANAGER）。

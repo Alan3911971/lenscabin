@@ -65,12 +65,13 @@ check('共 64 屏（nav_map 对账口径）', all.length === 64, `实际 ${all.l
  * 2026-11-09 更新：s-revcust / s-recdetail 接真数据（37 有横幅 / 27 无横幅）。
  * 2026-11-09 二次更新：s-discount 接真数据（36 有横幅 / 28 无横幅）。
  * 2026-11-09 三次更新：s-biz（经营首页，biz 页默认屏）接真数据（35 有横幅 / 29 无横幅）。
+ * 2026-11-09 四次更新：s-cash（提现审核，真打款屏）接真数据（34 有横幅 / 30 无横幅）。
  * 本次一并修正此前未跟改的漂移：erp/scan/paylist/bills/fin/rec/staff 早已进 READY，
  * 快照却还停在 47/17 —— 快照类断言不做自动推导，靠这条注释提醒「接完一屏改一次」。 */
 const withBar = all.filter(s => s.body.includes('class="dgbar"'));
 const withoutBar = all.filter(s => !s.body.includes('class="dgbar"'));
-check('35 屏有横幅', withBar.length === 35, `实际 ${withBar.length}`);
-check('29 屏无横幅（真数据）', withoutBar.length === 29, `实际 ${withoutBar.length}`);
+check('34 屏有横幅', withBar.length === 34, `实际 ${withBar.length}`);
+check('30 屏无横幅（真数据）', withoutBar.length === 30, `实际 ${withoutBar.length}`);
 
 /* ---------- 3. 每屏最多一条横幅 ---------- */
 for (const s of withBar) {
@@ -151,6 +152,8 @@ check('s-biz 已接真数据，不该再有设计稿横幅',
   !withBar.some(s => s.id === 's-biz'), '仍在 STATIC_SCREEN_BATCH 里');
 check('s-bizana 已接真数据，不该再有设计稿横幅',
   !withBar.some(s => s.id === 's-bizana'), '仍在 STATIC_SCREEN_BATCH 里');
+check('s-cash 已接真数据，不该再有设计稿横幅',
+  !withBar.some(s => s.id === 's-cash'), '仍在 STATIC_SCREEN_BATCH 里');
 // s-aipick 是 AI 开单唯一入口、且无金额类假数字 ⇒ 故意不标，不能因为「统一规则」把它堵死
 check('s-aipick 故意不标横幅（AI 开单入口）',
   !withBar.some(s => s.id === 's-aipick'), '不该有横幅');
@@ -177,6 +180,30 @@ if (bizScreen) {
     check(`s-biz 有真值容器 #${id}`, bizScreen.body.includes(`id="${id}"`), '容器缺失');
   }
 }
+
+/* ---------- 7c. s-cash 提现审核：假口径清零 + 真值容器齐备 ----------
+ * 这屏是**真打款**（POST /{id}/pay 发起微信商家转账），比只读屏更不能留预览稿口径：
+ * 「最近 3 天」会让人以为只查了三天、目录「2 笔待审」会让店长按假数字排班。
+ * 同时钉住脚本挂载 —— 只改 HTML 不挂 page-cash.js 会得到一屏空容器，比假数字更隐蔽。 */
+const cashScreen = all.find(s => s.id === 's-cash');
+check('能取到 s-cash 屏', !!cashScreen, 'split 里没有 s-cash');
+if (cashScreen) {
+  check('s-cash 不残留「最近 3 天」假口径',
+    !cashScreen.body.includes('最近 3 天'), '已处理组仍写着 3 天');
+  for (const id of ['cashHead', 'cashPendN', 'cashPend', 'cashDone',
+                    'cashDoneN', 'cashRule']) {
+    check(`s-cash 有真值容器 #${id}`, cashScreen.body.includes(`id="${id}"`), '容器缺失');
+  }
+  check('s-cash 保留「提现规则」入口',
+    cashScreen.body.includes('data-act="cash-rule"'), 'topbar 按钮被误删');
+}
+// 目录里写死的「2 笔待审」必须**在源 HTML 里**清掉，不许只靠运行时 textContent 覆盖
+for (const f of files) {
+  const html = fs.readFileSync(path.join(SPLIT, f), 'utf8');
+  check(`${f} 不残留写死的「2 笔待审」`, !html.includes('2 笔待审'), '仍在 HTML 里');
+}
+const bizHtml = fs.readFileSync(path.join(SPLIT, 'biz.html'), 'utf8');
+check('biz.html 挂了 page-cash.js', bizHtml.includes('page-cash.js'), '脚本没挂');
 
 /* ---------- 8. 样式类存在 ---------- */
 const css = fs.readFileSync(path.join(SPLIT, 'app-split.css'), 'utf8');
