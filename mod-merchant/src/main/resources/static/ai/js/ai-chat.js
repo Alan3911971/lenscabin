@@ -9,13 +9,13 @@ let uploadedFiles = []; // 已上传的文件列表
 // 页面加载完成后初始化
 document.addEventListener('DOMContentLoaded', function() {
     initChatInput();
-    loadTokenBalance();
 });
 
 // 初始化输入框
 function initChatInput() {
     const input = document.getElementById('chatInput');
     const sendBtn = document.getElementById('sendBtn');
+    if (!input) return;   // 容器缺失就别绑事件，避免整段脚本抛错导致后面全部不执行
 
     // 自动调整高度
     input.addEventListener('input', function() {
@@ -37,14 +37,6 @@ function initChatInput() {
             sendMessage();
         });
     }
-}
-
-// 加载 Token 余额
-function loadTokenBalance() {
-    document.getElementById('tokenBalance').textContent = '加载中...';
-    setTimeout(() => {
-        document.getElementById('tokenBalance').textContent = '1,000,000';
-    }, 500);
 }
 
 // ========== 文件上传 ==========
@@ -532,7 +524,7 @@ function formatFieldName(key) {
     const map = {
         customerName: '客户姓名',
         customerPhone: '客户手机',
-        prescription: '验光处方',
+        prescription: '验光处置单',
         recommendedLens: '推荐镜片',
         recommendedLensReason: '镜片推荐理由',
         recommendedFrame: '推荐镜架',

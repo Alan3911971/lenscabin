@@ -227,6 +227,88 @@ else
   ok "跨模块无重复资源路径"
 fi
 
+# ── 3c. 模板引用的静态资源必须真能取到（2026-11-09 chat.html 整页 JS 静默失效）──
+sec "3c. 模板静态资源引用可达性"
+# 为什么要有这一节：chat.html 用 @{/static/ai/js/ai-chat.js} 引脚本，但 MerchantWebConfig 只注册了
+# /static/merchant/** 与 /static/vendor/**；/static/ai/** 会落到 classpath:/static/static/ai/（不存在）。
+# 症状极隐蔽：未登录被兜底转登录页（302），登录后 404，页面照常显示、只有控制台红字，
+# 于是「对话页的发送/上传/草稿卡全是死的」这件事一直没人发现（nginx 日志里 /static/ai 零命中）。
+# 真实映射由 Spring Boot 默认 static-path-pattern=/** + classpath:/static/ 决定：文件在
+# static/ai/js/x.js，URL 就是 /ai/js/x.js。实测 /ai/js/ai-chat.js = 200。
+PYBIN="$(command -v python3 || command -v python || true)"
+if [ -z "$PYBIN" ]; then
+  wn "跳过：未找到 python，无法校验模板静态引用"
+else
+  SR_RAW="$("$PYBIN" - <<'PYREF'
+import re, os, glob
+
+ROOT = "mod-merchant/src/main/resources"
+CFG = "mod-merchant/src/main/java/com/lenscabin/merchant/config/MerchantWebConfig.java"
+if not os.path.exists(CFG):
+    print("SKIP 没找到 MerchantWebConfig")
+    raise SystemExit(0)
+
+cfg = open(CFG, encoding="utf-8").read()
+# 已显式注册的 /static/X/** → classpath 下的 static/X/ 目录
+reg = {h: "static/%s/" % h for h in re.findall(r'"/static/([a-z0-9\-]+)/\*\*"', cfg)}
+# 非通配的直接映射
+direct = {
+    "/merchant/merchant.css": "static/merchant/merchant.css",
+    "/merchant/css/": "static/merchant/css/",
+    "/merchant/js/": "static/merchant/js/",
+}
+
+EXT = ('.js', '.css', '.png', '.jpg', '.jpeg', '.svg', '.woff', '.woff2', '.ttf', '.ico', '.gif', '.webp')
+bad, checked = [], 0
+
+for f in glob.glob(ROOT + "/templates/**/*.html", recursive=True):
+    try:
+        src = open(f, encoding="utf-8", errors="replace").read()
+    except OSError:
+        continue
+    src = re.sub(r'<!--.*?-->', '', src, flags=re.S)   # 注释里的引用不算（layout.html 有一处）
+    for path in re.findall(r'@\{([^}]+)\}', src):
+        p = path.split('(')[0].strip()
+        if not p.lower().endswith(EXT):
+            continue
+        checked += 1
+        rel = os.path.relpath(f, ROOT).replace("\\", "/")
+        if p.startswith("/static/"):
+            head = p[len("/static/"):].split("/")[0]
+            if head not in reg:
+                bad.append((rel, p, "前缀 /static/%s/ 未在 MerchantWebConfig 注册" % head))
+                continue
+            target = ROOT + "/" + reg[head] + p[len("/static/" + head + "/"):]
+        elif p in direct:
+            target = ROOT + "/" + direct[p]
+        elif p.startswith("/merchant/css/") or p.startswith("/merchant/js/"):
+            target = ROOT + "/static/merchant/" + p[len("/merchant/"):]
+        else:
+            # 默认 static-path-pattern=/** ⇒ URL /x/y.js 对应 classpath:/static/x/y.js
+            target = ROOT + "/static/" + p.lstrip("/")
+        if not os.path.exists(target):
+            bad.append((rel, p, "文件不存在：%s" % target.replace(ROOT + "/", "")))
+
+print("CHECKED %d" % checked)
+for rel, p, why in bad:
+    print("FAIL %s|%s|%s" % (rel, p, why))
+PYREF
+)"
+  SR_ERR=$(printf '%s\n' "$SR_RAW" | grep '^FAIL ' || true)
+  SR_N=$(printf '%s\n' "$SR_ERR" | grep -c '^FAIL ' || true)
+  SR_CHK=$(printf '%s\n' "$SR_RAW" | sed -n 's/^CHECKED //p' | head -1)
+  if printf '%s\n' "$SR_RAW" | grep -q '^SKIP '; then
+    wn "跳过：没找到 MerchantWebConfig，无法判断已注册的静态前缀"
+  elif [ "${SR_N:-0}" -gt 0 ]; then
+    ng "模板静态引用有 $SR_N 处取不到（引用的文件不在这条 URL 对应的 classpath 位置）"
+    printf '%s\n' "$SR_ERR" | sed 's/^FAIL /     /' | sed 's/|/\n       → /'
+    echo "     处理：URL 与 classpath 的对应关系是「文件 static/x/y.js ⇔ URL /x/y.js」，"
+    echo "           /static/x/** 形式必须先在 MerchantWebConfig.addResourceHandlers 里注册。"
+  else
+    ok "模板静态引用全部可取到（$SR_CHK 处，含 .js/.css/字体/图标）"
+  fi
+fi
+
 # ── 4. 生产现状与备份（§5.2 步骤 3）────────────────────────────────────────
 sec "4. 生产现状"
 # 先探连通性：连不上时后面的 ls/systemctl 全返回空串，会把「没连上」显示成

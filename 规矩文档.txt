@@ -3413,3 +3413,30 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
   · **删完必须 clean 验证**（规矩 305），并跑 `scripts/pre-deploy-verify.sh` 第 3b 节 ——
     它的「跨模块同路径资源 N 组」告警清单就是待删清单，删完应变成 `[PASS] 跨模块无重复资源路径`。
   · **`application*.yml` 不在治理范围**：各服务独立启动各用各的，不是重复。
+
+【规矩 307】页面里引用的静态资源，要断言「这个 URL 真的能取到」，不是「文件存在」
+  触发：模板里写 `@{/xxx/a.js}` / `@{/static/xxx/a.js}`，或新建页面、挪静态文件、加 resource handler。
+  · **URL 与 classpath 的对应关系由 `static-path-pattern` 决定**，Spring Boot 默认
+    `/**` + `classpath:/static/` ⇒ 文件 `static/ai/js/x.js` 的 URL 是 **`/ai/js/x.js`**。
+    写 `/static/ai/js/x.js` 会被解析成 `classpath:/static/static/ai/js/x.js` —— 不存在。
+  · **`/static/X/**` 这种形式必须先在 `MerchantWebConfig.addResourceHandlers` 里注册**。
+    目前只注册了 `merchant` 与 `vendor` 两个前缀（坑 #240：chat.html 用了 `/static/ai/**`，整页 JS 从未加载）。
+  · **未登录 302 不能证明资源存在**：未登录时「前缀未注册」与「文件不存在」都返回 302 转登录页
+    （响应体 `{"redirect":"/merchant/login","success":true}`）。判据要用**未登录也能 200 的路径**。
+    实测口径：`curl -o /dev/null -w '%{http_code} %{size_download}'` 打内网端口，
+    并与已知正常的 `/static/merchant/merchant.css` 对照。
+  · **机械化护栏**：`scripts/pre-deploy-verify.sh` 第 3c 节扫描全部模板的静态引用，
+    校验「前缀已注册」+「目标文件存在」，`104 处 / 0 问题` 为通过。改错一处即 FAIL。
+
+【规矩 308】删除「看起来在用的」前端文件前，要分别验证「被引用」和「起作用」
+  触发：删 JS/CSS/模板，或判断某个前端文件是否可以清理。
+  · **两个独立问题，别合并判断**：① 有没有模板 `<script src>` 引用它；② 它引用的 DOM 元素在不在。
+    `ai-workbench.js` 是 ① 就被否掉的（生产 jar 内逐模板 grep 零命中）—— 连加载都没有；
+    `ai-chat.js` 的 `loadTokenBalance` 是 ② 被否掉的（`#tokenBalance` 两个模板都没有）——
+    加载了也必抛 `TypeError`。
+  · **「被引用」要在生产产物里查，不在仓库里查**：`for t in $(unzip -Z1 jar | grep templates/); do
+    unzip -p jar "$t" | grep -q 'xxx.js' && echo 命中; done`。仓库里 grep 到可能只是历史残留副本
+    （`_tmp_verify/` 那种）。
+  · **判「有没有起作用」要扫 DOM 一致性**：JS 里 `getElementById('x')` 的 id 集合 ⊆ 模板 `id="x"` 集合；
+    模板 `on\w+="fn(...)"` 调用的函数 ⊆ JS 定义的函数（正则要带 `async`，否则 `async function sendMessage`
+    会被误判成未定义）。两类都对上，才可以说「加载就能用」。
