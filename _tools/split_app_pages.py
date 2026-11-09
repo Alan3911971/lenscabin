@@ -33,7 +33,10 @@ MAIN_SCREEN = {"home": "home", "goods": "goods", "ai": "aipick",
                "orders": "orders", "biz": "biz"}  # 页 -> 默认屏
 TABBAR_GO = {"ai": "aipick"}  # tab key -> 底栏按钮 data-go（其余同名）
 EXTRA_ATTRS = ["data-seg", "data-ertab", "data-mktt", "data-zt",
-               "data-sft", "data-syt", "data-bnat", "data-tab"]
+               "data-sft", "data-syt", "data-bnat", "data-tab",
+               # 会员上下文：从会员列表/详情点「开单」要把 mid/姓名带到开单屏，
+               # 否则开单页只有空壳，店员得重新搜人（等于白点一次）
+               "data-mid", "data-cust"]
 
 
 def extract_parts(html):
@@ -67,7 +70,7 @@ def extract_parts(html):
 
 # 每页除 page-<key>.js 外额外挂的脚本（屏多、职责独立的模块单独成文件）
 EXTRA_SCRIPTS = {
-    "home.html": ["page-members.js"],   # s-members / s-member 会员列表与详情
+    "home.html": ["page-members.js", "page-order.js"],  # 会员两屏 + 开单屏
 }
 
 PAGE_OVERRIDES = """/* ==== 页面级覆盖（split 生成）：真实 App 全屏，替换 390px 机身演示 ==== */
@@ -140,6 +143,15 @@ ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_ap
     }
     window.__screenParams = params || {};   // 供后续屏内脚本读段位/tab 参数
     window.__screenId = id;
+    // 广播进屏事件：页内脚本靠这个在「切换到本屏」时渲染自己的内容
+    // （历史做法是各脚本自己抓点击，深链/返回时抓不到 → 空白屏）
+    try {
+      if (typeof CustomEvent === 'function' && typeof document.dispatchEvent === 'function') {
+        document.dispatchEvent(new CustomEvent('screen:enter', {
+          detail: { id: id, params: params || {} }
+        }));
+      }
+    } catch (e) { /* 老 WebView 没有 CustomEvent：忽略，不影响导航 */ }
     if (push) history.pushState({ s: id, p: params || {} }, '', hashFor(id, params));
     window.scrollTo(0, 0);
     return true;
