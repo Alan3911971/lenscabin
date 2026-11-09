@@ -1,0 +1,293 @@
+// page-biz.js 执行测试：node vm + 迷你 DOM（照 biz.html s-all 结构搭）+ 桩 AppToast。
+// 验证点：未登录守卫并 return（不再往下跑）/ 已接真数据的条目不动 /
+//         未实现条目标 data-pending 且副标题补「第 N 批」/ 批次归属（erp→2、mkt→3、未登记→2）/
+//         顶部说明只插一次且计数正确 / 点击未实现项拦在捕获阶段 + toast 说明批次 /
+//         点击已实现项不拦（交给 screens.js）/ 目录搜索按条目文字过滤并隐藏空分组 / 徽标显示命中数。
+// 用法：node _tools/test_page_biz.js   （exit 1 = 有失败）
+const fs = require('fs');
+const vm = require('vm');
+const path = require('path');
+
+/* ---------- 迷你 DOM ---------- */
+function descendants(n, out) {
+  (n.children || []).forEach(c => { out.push(c); descendants(c, out); });
+  return out;
+}
+function matchSimple(n, part) {
+  if (part[0] === '.') return n.cls.includes(part.slice(1));
+  if (part[0] === '#') return n.id === part.slice(1);
+  if (part.indexOf('[') === 0) {
+    const m = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(part);
+    if (!m) return false;
+    if (n.attrs[m[1]] === undefined) return false;
+    return m[2] === undefined ? true : n.attrs[m[1]] === m[2];
+  }
+  return n.tag === part.toLowerCase();
+}
+function findFirst(root, sel) {
+  let cur = [root];
+  sel.trim().split(/\s+/).forEach(part => {
+    const next = [];
+    cur.forEach(n => {
+      descendants(n, []).forEach(d => { if (matchSimple(d, part)) next.push(d); });
+    });
+    cur = next;
+  });
+  return cur[0] || null;
+}
+function findAll(root, sel) {
+  const all = descendants(root, []);
+  const set = new Set();
+  sel.split(',').map(x => x.trim()).forEach(part => {
+    if (part === '.scroll > .grp' || part === '.scroll > .entry') {
+      const cls = part.split('>')[1].trim().slice(1);
+      all.forEach(n => {
+        if (n.cls.includes(cls) && n.parentNode && n.parentNode.cls.includes('scroll')) set.add(n);
+      });
+      return;
+    }
+    if (part.indexOf('[data-go]') === 0) {
+      all.forEach(n => { if (n.attrs['data-go'] !== undefined) set.add(n); });
+      return;
+    }
+    all.forEach(n => { if (matchSimple(n, part)) set.add(n); });
+  });
+  return all.filter(n => set.has(n));   // 保持 DOM 顺序
+}
+
+function el(tag, cls, text) {
+  const e = {
+    tag: (tag || 'div').toLowerCase(),
+    cls: (cls || '').split(/\s+/).filter(Boolean),
+    _text: text === undefined ? '' : String(text), _html: '',
+    children: [], attrs: {}, style: {}, _listeners: {},
+    classList: null, parentNode: null, hidden: false, value: '',
+    get textContent() {
+      if (this.children.length) return this.children.map(c => c.textContent).join('');
+      return this._text;
+    },
+    set textContent(v) { this._text = String(v); this.children = []; },
+    get innerHTML() { return this._html; },
+    set innerHTML(v) { this._html = String(v); },
+    get firstChild() { return this.children[0] || null; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k] === undefined ? null : this.attrs[k]; },
+    removeAttribute(k) { delete this.attrs[k]; },
+    get id() { return this.attrs.id === undefined ? '' : String(this.attrs.id); },
+    set id(v) { this.attrs.id = String(v); },
+    get className() { return this.cls.join(' '); },
+    set className(v) { this.cls = String(v).split(/\s+/).filter(Boolean); },
+    appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+    insertBefore(c, ref) {
+      c.parentNode = this;
+      const i = ref ? this.children.indexOf(ref) : -1;
+      if (i < 0) this.children.push(c); else this.children.splice(i, 0, c);
+      return c;
+    },
+    removeChild(c) { this.children = this.children.filter(x => x !== c); c.parentNode = null; return c; },
+    addEventListener(t, fn) { (this._listeners[t] = this._listeners[t] || []).push(fn); },
+    removeEventListener() {},
+    querySelector(s) { return findFirst(this, s); },
+    querySelectorAll(s) { return findAll(this, s); },
+    closest(sel) {
+      let node = e;
+      const m = /^([a-z]+)?\[([\w-]+)(?:="([^"]*)")?\]$/.exec(sel);
+      const idm = /^#([\w-]+)$/.exec(sel);
+      while (node) {
+        if (idm) { if (node.id === idm[1]) return node; }
+        else if (m) {
+          const has = node.attrs[m[2]] !== undefined;
+          const valOk = m[3] === undefined || node.attrs[m[2]] === m[3];
+          if (has && valOk && (!m[1] || node.tag === m[1])) return node;
+        } else if (sel[0] === '.' ? node.cls.includes(sel.slice(1)) : node.tag === sel.toLowerCase()) {
+          return node;
+        }
+        node = node.parentNode;
+      }
+      return null;
+    }
+  };
+  e.classList = {
+    contains: c => e.cls.includes(c),
+    add: c => { if (!e.cls.includes(c)) e.cls.push(c); },
+    remove: c => { e.cls = e.cls.filter(x => x !== c); }
+  };
+  return e;
+}
+
+/* ---------- 搭 s-all（照 biz.html 的目录结构） ---------- */
+function mkEntry(parent, go, title, sub) {
+  const b = el('button', 'entry');
+  if (go) b.setAttribute('data-go', go);
+  parent.appendChild(b);
+  const ic = el('span', 'ic'); b.appendChild(ic);
+  const tx = el('div', 'tx'); b.appendChild(tx);
+  const t = el('b', '', title); tx.appendChild(t);
+  const s = el('small', '', sub || ''); tx.appendChild(s);
+  return b;
+}
+
+function buildPage() {
+  const scr = el('div', 'screen on'); scr.id = 's-all';
+  const top = el('div', 'topbar'); scr.appendChild(top);
+  const scroll = el('div', 'scroll'); scr.appendChild(scroll);
+  const search = el('div', 'search'); scroll.appendChild(search);
+  const badge = el('span', 'n', '9 组'); search.appendChild(badge);
+  const input = el('input'); search.appendChild(input);
+
+  const g1 = el('div', 'grp', '运营与交易'); scroll.appendChild(g1);
+  const e1 = mkEntry(scroll, 'orders', '订单管理', '11 单今日');
+  const e2 = mkEntry(scroll, 'erp', '入库单', '扫码入库');
+  const e3 = mkEntry(scroll, 'tryon', '试戴顾客', '待跟进');
+  const e4 = mkEntry(scroll, 'mkt', '营销活动', '券 / 秒杀');
+
+  const g2 = el('div', 'grp', '系统'); scroll.appendChild(g2);
+  const e5 = mkEntry(scroll, 'sys', '系统参数', '字典');
+  const e6 = mkEntry(scroll, 'noSuchScreen', '未登记功能', '谁也没登记');
+
+  return { scr, scroll, search, badge, input, g1, g2,
+           entries: { orders: e1, erp: e2, tryon: e3, mkt: e4, sys: e5, unknown: e6 } };
+}
+
+/* ---------- 桩 ---------- */
+function makeCtx(page, opts) {
+  opts = opts || {};
+  const calls = { toast: [], go: [] };
+  const handlers = {};
+
+  const ctx = {
+    window: {},
+    AppFmt: { esc: s => String(s == null ? '' : s), money: () => null, dash: v => v },
+    AppToken: { get: () => (opts.loggedOut ? null : 'tok') },
+    AppGo: u => { calls.go.push(String(u)); },
+    AppToast: m => { calls.toast.push(String(m)); },
+    location: { pathname: '/biz.html', hash: '', search: '' },
+    document: {
+      getElementById: id => (id === 's-all' ? page.scr : null),
+      createElement: t => el(t),
+      addEventListener: (t, fn, capture) => {
+        (handlers[t] = handlers[t] || []).push({ fn, capture: !!capture });
+      }
+    },
+    console
+  };
+  ctx._input = v => {
+    page.input.value = v;
+    const ev = { target: page.input };
+    (handlers.input || []).forEach(h => h.fn(ev));
+  };
+  // 回放点击：先跑捕获阶段的处理器，若被阻止则不跑冒泡（模拟真浏览器 + screens.js 的冒泡委托）
+  ctx._click = target => {
+    let stopped = false;
+    const ev = {
+      target, defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true; },
+      stopPropagation() { stopped = true; }
+    };
+    ev.closest = s => target.closest(s);
+    (handlers.click || []).filter(h => h.capture).forEach(h => h.fn(ev));
+    if (!stopped) {
+      (handlers.click || []).filter(h => !h.capture).forEach(h => h.fn(ev));
+    }
+    return { stopped, defaultPrevented: ev.defaultPrevented };
+  };
+  return { ctx, calls };
+}
+
+let pass = 0, fail = 0;
+function check(name, cond, detail) {
+  if (cond) { pass++; console.log('  ok  ' + name); }
+  else { fail++; console.log('  FAIL ' + name + (detail ? ' :: ' + detail : '')); }
+}
+function run(ctx) {
+  const js = fs.readFileSync(path.join(__dirname, '..', '_app_v2', 'split-src', 'page-biz.js'), 'utf8');
+  vm.runInNewContext(js, ctx, { filename: 'page-biz.js' });
+}
+
+/* ================= 用例 ================= */
+console.log('== 场景 A：未登录守卫 ==');
+{
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, { loggedOut: true });
+  run(ctx);
+  check('未登录跳登录页带 ret', calls.go.length === 1 && calls.go[0].indexOf('login.html?ret=') === 0,
+    JSON.stringify(calls.go));
+  check('未登录时不执行 markAll（不标注条目）',
+    page.entries.erp.getAttribute('data-pending') === null,
+    String(page.entries.erp.getAttribute('data-pending')));
+}
+
+console.log('== 场景 B：已接真数据的条目不标 · 未实现的标批次 ==');
+{
+  const page = buildPage();
+  const { ctx } = makeCtx(page);
+  run(ctx);
+  check('orders 已接（不标 data-pending）', page.entries.orders.getAttribute('data-pending') === null);
+  check('tryon 已接（不标）', page.entries.tryon.getAttribute('data-pending') === null);
+  check('erp 标第 2 批', page.entries.erp.getAttribute('data-pending') === '2',
+    String(page.entries.erp.getAttribute('data-pending')));
+  check('mkt 标第 3 批', page.entries.mkt.getAttribute('data-pending') === '3',
+    String(page.entries.mkt.getAttribute('data-pending')));
+  check('sys 标第 3 批', page.entries.sys.getAttribute('data-pending') === '3');
+  check('未登记的屏按第 2 批兜底', page.entries.unknown.getAttribute('data-pending') === '2',
+    String(page.entries.unknown.getAttribute('data-pending')));
+
+  check('erp 副标题补「第 2 批」',
+    page.entries.erp.querySelector('.tx small').textContent.indexOf('第 2 批') > 0,
+    page.entries.erp.querySelector('.tx small').textContent);
+  check('已接项的副标题不被改',
+    page.entries.orders.querySelector('.tx small').textContent === '11 单今日',
+    page.entries.orders.querySelector('.tx small').textContent);
+
+  const note = page.scr.querySelector('.allnote');
+  check('顶部插入说明块', !!note);
+  check('说明块计数 = 4 个未实现（erp/mkt/sys/unknown）',
+    note && note.innerHTML.indexOf('4 个入口') > 0, note && note.innerHTML);
+  check('说明块列出已接的模块', note && note.innerHTML.includes('工作台') && note.innerHTML.includes('商品'));
+}
+
+console.log('== 场景 C：点击拦截 ==');
+{
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page);
+  run(ctx);
+  const r = ctx._click(page.entries.erp);
+  check('未实现项：阻止默认 + 阻止冒泡（screens.js 拿不到）',
+    r.stopped === true && r.defaultPrevented === true, JSON.stringify(r));
+  check('未实现项：toast 说明批次与电脑端',
+    calls.toast.length === 1 && calls.toast[0].indexOf('第 2 批') > 0
+    && calls.toast[0].indexOf('电脑端') > 0, JSON.stringify(calls.toast));
+  check('toast 里带功能名', calls.toast[0].indexOf('入库单') > 0, calls.toast[0]);
+
+  const r2 = ctx._click(page.entries.orders);
+  check('已实现项：不拦（交给 screens.js 跳转）',
+    r2.stopped === false && calls.toast.length === 1, JSON.stringify(r2));
+}
+
+console.log('== 场景 D：目录搜索 ==');
+{
+  const page = buildPage();
+  const { ctx } = makeCtx(page);
+  run(ctx);
+
+  ctx._input('入库');
+  check('搜「入库」→ erp 可见', page.entries.erp.style.display !== 'none',
+    String(page.entries.erp.style.display));
+  check('搜「入库」→ orders 隐藏', page.entries.orders.style.display === 'none',
+    String(page.entries.orders.style.display));
+  check('徽标显示命中数', page.badge.textContent === '找到 1', page.badge.textContent);
+
+  ctx._input('系统');
+  check('搜「系统」→ sys 可见', page.entries.sys.style.display !== 'none');
+  check('搜「系统」→ 第一个分组标题被隐藏（组内无命中）',
+    page.g1.style.display === 'none', String(page.g1.style.display));
+  check('搜「系统」→ 第二个分组标题保留', page.g2.style.display !== 'none');
+
+  ctx._input('');
+  check('清空 → 全部恢复', page.entries.orders.style.display !== 'none'
+    && page.g1.style.display !== 'none' && page.badge.textContent === '9 组',
+    page.badge.textContent);
+}
+
+console.log('\n===== 结果：' + pass + ' 通过 / ' + fail + ' 失败 =====');
+if (fail > 0) process.exit(1);

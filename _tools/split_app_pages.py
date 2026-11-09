@@ -253,6 +253,9 @@ body { color: var(--ink); }
 .gdrow > span:first-child { color: var(--sub); flex: none; }
 .gdrow > span:last-child { color: var(--ink); text-align: right;
   font-family: var(--mono); font-size: 12px; }
+/* 全部功能目录：未接 App 的条目置灰 + 批次上色（page-biz.js 打 data-pending） */
+.entry[data-pending] { opacity: .58; }
+.entry[data-pending] .tx small { color: var(--amber); }
 """
 
 ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_app_pages.py 生成，勿手改；
@@ -484,6 +487,28 @@ def build():
                     f"{sid} 归属 {nav_screens['s-' + sid]['page']} != {fname}"
     total = sum(len(v) for v in made.values())
     print(f"OK: {len(made)} 个物理页，{total} 屏对账通过（nav_map 64 屏无缺无重）")
+
+    # ---- 结构自检：div 平衡 / id 唯一 ----
+    # 为什么放在生成器里：SCREEN_PATCHES 是正则替换，替换范围算错会吃掉或留下闭合标签，
+    # 而浏览器会「自动补全」缺的 div —— 页面照样能开，只是结构悄悄错位（2026-11-09 商品屏
+    # 就少了 gdPaneMain 的闭合，是靠外部校验脚本才发现的）。生成即校验，别等离线脚本。
+    problems = []
+    for f in sorted(OUT.glob("*.html")):
+        html = f.read_text(encoding="utf-8")
+        body = re.sub(r"<script[\s\S]*?</script>", "", html)
+        body = re.sub(r"<style[\s\S]*?</style>", "", body)
+        body = re.sub(r"<!--[\s\S]*?-->", "", body)
+        opens, closes = len(re.findall(r"<div\b", body)), body.count("</div>")
+        if opens != closes:
+            problems.append(f"{f.name}: div {opens}/{closes}")
+        ids = re.findall(r'\sid="([^"]+)"', body)
+        dup = sorted({i for i in ids if ids.count(i) > 1})
+        if dup:
+            problems.append(f"{f.name}: 重复 id {dup}")
+    if problems:
+        sys.exit("FATAL: 结构自检失败 —— " + "; ".join(problems))
+    print("结构自检通过：div 平衡、id 唯一")
+
     for fname in sorted(made):
         print(f"  {fname:<12} {len(made[fname]):>2} 屏  {made[fname]}")
     print(f"split-src 公共资源复制 {len(copied)} 个: {', '.join(copied)}")

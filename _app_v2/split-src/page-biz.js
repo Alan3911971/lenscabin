@@ -1,9 +1,147 @@
-/* split/page-biz.js —— 经营页接线占位（P0 首屏链路本轮只做登录态守卫）
-   28 屏全部缺接口（第 2~3 批），本页现阶段是静态设计骨架。 */
+/* split-src/page-biz.js —— 经营页接线（P0 阶段只做两件事：登录态守卫 + 全部功能目录可用化）
+ *
+ * biz.html 有 28 屏，除「全部功能」（s-all）是纯导航目录外，其余全是要对接后端的功能屏
+ * （进销存 / 营销 / 财务 / 装修 / 系统 / 数字员工），属计划第 2~3 批，现在只有预览稿的静态结构。
+ *
+ * 本文件做两件事：
+ *   1. **不留死链**：s-all 里 60+ 个入口中，只有 19 个屏真正接了 App 真数据。
+ *      其余点进去要么是空 pane、要么是演示数据 —— 统一标成「第 N 批」置灰，
+ *      点击给 toast 说明去电脑端，不让人以为功能坏了。
+ *      白名单随批次推进更新：**新接完一屏就把它的 key 加进 READY**。
+ *   2. **让目录能搜**：预览稿的搜索框在 split 里没有脚本，input 是死的。
+ *      这里按条目文字做前端过滤（纯前端，不涉及数据）。
+ *
+ * 为什么不直接删掉未实现的条目：这是「功能清单」，删了就不知道 App 还缺什么。
+ * 标灰 + 说明批次，比删掉更有用（验收时也是一张对照表）。
+ */
 (function () {
   'use strict';
   if (!AppToken.get()) {
     var here = location.pathname.split('/').pop() + location.search + location.hash;
     AppGo('login.html?ret=' + encodeURIComponent(here));
+    return;
   }
+
+  /* 已接 App 真数据的屏（2026-11-09：第 1 批 9 个功能位对应的 19 屏） */
+  var READY = {
+    home: 1, all: 1,
+    orders: 1, detail: 1, pipe: 1, pipenew: 1, pipeone: 1, gate: 1,
+    member: 1, members: 1, order: 1,
+    aipick: 1, ai: 1, airoster: 1, aiconf: 1, chat: 1,
+    tryon: 1, me: 1, goods: 1
+  };
+
+  /* 未实现屏的批次归属（照 docs/App开发计划_基于预览稿_v1.md 的批次表） */
+  var BATCH2 = {
+    erp: 1, aierp: 1, erpnew: 1, scan: 1, staff: 1,
+    fin: 1, rec: 1, paylist: 1, bills: 1, cash: 1,
+    revdetail: 1, revcust: 1, recdetail: 1, pricezone: 1, discount: 1
+  };
+  var BATCH3 = {
+    mkt: 1, mktc: 1, mktnew: 1, mktgap: 1, mktflow: 1, mktaudit: 1, mktpub: 1, mktbuy: 1,
+    coupon: 1, seckill: 1, groupbuy: 1, box: 1, boxdraw: 1,
+    deco: 1, sys: 1, charge: 1, publish: 1, scanx: 1,
+    monitor: 1, agenttask: 1, aimember: 1, wxagent: 1, wxwork: 1, techop: 1
+  };
+
+  function batchOf(key) {
+    if (READY[key]) return 0;
+    if (BATCH2[key]) return 2;
+    if (BATCH3[key]) return 3;
+    return 2;   // 没登记的按最早批次算：宁说早，不说好
+  }
+
+  function el(id) { return document.getElementById(id); }
+
+  /* ---------- 目录：标注未实现项 ---------- */
+
+  function markAll() {
+    var scr = el('s-all');
+    if (!scr) return;
+    var entries = scr.querySelectorAll('[data-go]');
+    var pending = 0;
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i];
+      var b = batchOf(e.getAttribute('data-go'));
+      if (!b) continue;
+      pending++;
+      e.setAttribute('data-pending', String(b));
+      // 副标题补「第 N 批」：比只在视觉上置灰更能说明原因
+      var small = e.querySelector('.tx small');
+      if (small) {
+        var t = small.textContent || '';
+        if (t.indexOf('第 ' + b + ' 批') < 0) small.textContent = t + ' · 第 ' + b + ' 批';
+      }
+    }
+    if (!pending) return;
+    // 顶部说明（只在目录屏内插一次）
+    var scroll = scr.querySelector('.scroll');
+    if (scroll && !scr.querySelector('.allnote')) {
+      var n = document.createElement('div');
+      n.className = 'menote allnote';
+      n.style.margin = '0 2px 10px';
+      n.innerHTML = '<b>灰项还没接 App</b>：' + pending + ' 个入口属于第 2~3 批，' +
+        '现在只有电脑端后台有；点一下会提示批次，不会跳进空页。' +
+        '已接真数据的是工作台、单据、会员、开单、AI 开单、试戴、我的、商品。';
+      scroll.insertBefore(n, scroll.firstChild);
+    }
+  }
+
+  /* ---------- 目录搜索（预览稿的搜索框在 split 里没有脚本） ---------- */
+
+  function applyFilter(kw) {
+    var scr = el('s-all');
+    if (!scr) return;
+    var q = String(kw || '').trim().toLowerCase();
+    var nodes = scr.querySelectorAll('.scroll > .grp, .scroll > .entry');
+    var list = [];
+    for (var i = 0; i < nodes.length; i++) list.push(nodes[i]);
+    var shown = 0, curGrp = null, grpShown = 0;
+    list.forEach(function (node) {
+      if (node.classList.contains('grp')) {
+        if (curGrp && !grpShown) curGrp.style.display = 'none';
+        curGrp = node;
+        grpShown = 0;
+        node.style.display = '';
+        return;
+      }
+      var hit = !q || (node.textContent || '').toLowerCase().indexOf(q) >= 0;
+      node.style.display = hit ? '' : 'none';
+      if (hit) { shown++; grpShown++; }
+    });
+    if (curGrp && !grpShown) curGrp.style.display = 'none';
+    var badge = scr.querySelector('.search .n');
+    if (badge) badge.textContent = q ? ('找到 ' + shown) : '9 组';
+  }
+
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (!t || !t.closest || !t.closest('#s-all')) return;
+    applyFilter(t.value);
+  });
+
+  /* ---------- 点击：未实现项拦住并说明 ---------- */
+
+  // 捕获阶段先拦：screens.js 的委托挂在冒泡阶段，这里 stopPropagation 之后它拿不到事件
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var p = t.closest('[data-pending]');
+    if (!p) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var b = p.getAttribute('data-pending');
+    var name = p.querySelector('.tx b');
+    if (typeof AppToast === 'function') {
+      AppToast('「' + (name ? name.textContent : '该功能') + '」在第 ' + b +
+        ' 批做，App 还没接 —— 现在请用电脑端');
+    }
+  }, true);
+
+  /* ---------- 启动 ---------- */
+
+  markAll();
+
+  var scr = el('s-all');
+  if (scr && scr.classList && scr.classList.contains('on')) applyFilter('');
 })();
