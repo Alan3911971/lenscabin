@@ -5,11 +5,14 @@
 输出：_app_v2/split/（构建产物目录，后续合入 storeapp 时再迁，不直接覆盖生产镜像页）。
 
 规则：
-  - login 页 nav_map 无屏，生成占位骨架（正式版按既有生产 login.html 增量改造，不重写）。
-  - c tab 的 4 屏每屏一页（cact/cgroup/corder/cpaid.html，C 端承接不带底栏与状态栏）。
-  - 其余 5 页（home/goods/ai/orders/biz）带状态栏 + 底栏，页内 show() 显隐 + #s-xxx 深链。
+  - login 页 nav_map 无屏，从 _app_v2/split-src/login.html 移植生产版（增量改造，不重写）。
+  - c tab 的 4 屏每屏一页（cact/cgroup/corder/cpaid.html，C 端承接不带底栏与状态栏、不加载 app-core）。
+  - 其余 5 页（home/goods/ai/orders/biz）带状态栏 + 底栏，页内 show() 显隐 + #s-xxx 深链，
+    加载 app-core.js（生产版公共 JS 全量复制在 split-src/）+ 各页接线脚本 page-<key>.js。
+  - 手写源都在 _app_v2/split-src/（版本管理），split/ 永远整体重建 —— 改接线改 split-src 再重跑，
+    直接改 split/ 会在下次重跑时被冲掉。
   - 每页默认屏 = 底栏主屏（ai 页默认 aipick）；默认屏带 class "on"。
-  - 跨页跳转走 location.href = '<page>.html#s-xxx&seg=...'；页内跳转 pushState。
+  - 跨页跳转优先走 AppGo（自动加 ?v= 时间戳，避开 WebView 缓存停在旧版的坑）；无 AppGo 时退回 location.href。
   - 预览稿的演示脚本（8600 行）不带过来：骨架只做导航壳，屏内交互随"逐屏接真数据"迁移。
 
 用法：python _tools/split_app_pages.py   （重跑幂等，输出目录整体重建）
@@ -23,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PREVIEW = ROOT / "_app_full_preview.html"
 NAV = ROOT / "_app_v2" / "_nav_map.json"
+SRC = ROOT / "_app_v2" / "split-src"
 OUT = ROOT / "_app_v2" / "split"
 
 MAIN_SCREEN = {"home": "home", "goods": "goods", "ai": "aipick",
@@ -79,6 +83,13 @@ ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_ap
   var PAGE = (location.pathname.split('/').pop() || 'home.html').toLowerCase();
   var DEFAULT = window.__APP_DEFAULT__ || null;
   var EXTRA = __EXTRA_JSON__;
+
+  /* 跨页跳转出口：优先 AppGo（app-core.js 提供，自动加 ?v= 时间戳，
+     避开 WebView 缓存旧版页面的坑）；页面没加载 app-core 时退回 location.href */
+  function jump(url) {
+    if (typeof AppGo === 'function') AppGo(url);
+    else location.href = url;
+  }
 
   function entry(id) { return NAV_SCREENS['s-' + id]; }
   function pageOf(id) {
@@ -151,10 +162,10 @@ ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_ap
     var params = paramsFrom(el);
     if (page === PAGE) {
       if (!activate(id, params, true)) {
-        location.href = page + hashFor(id, params);  // 同页但屏缺失，兜底带参刷新
+        jump(page + hashFor(id, params));  // 同页但屏缺失，兜底带参刷新
       }
     } else {
-      location.href = page + hashFor(id, params);
+      jump(page + hashFor(id, params));
     }
   });
 
@@ -188,7 +199,7 @@ def build():
                                ).replace("__EXTRA_JSON__", json.dumps(EXTRA_ATTRS))
     (OUT / "screens.js").write_text(routes, encoding="utf-8")
 
-    def page_html(title, screen_blocks, default, with_chrome):
+    def page_html(title, screen_blocks, default, with_chrome, page_js):
         sb = []
         for sid, blk in screen_blocks:
             if sid == default:
@@ -197,6 +208,10 @@ def build():
             sb.append(blk)
         chrome = prefix if with_chrome else '<div class="device-inner">\n'
         tabs = tabbar if with_chrome else ""
+        core = ('<script src="app-core.js?v=20261109a"></script>\n'
+                if with_chrome else "")
+        page_script = (f'<script src="{page_js}?v=20261109a"></script>\n'
+                       if page_js else "")
         return ("<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n"
                 "<meta charset=\"utf-8\">\n"
                 "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n"
@@ -205,39 +220,55 @@ def build():
                 "<div class=\"device\">\n"
                 f"{chrome}{''.join(sb)}{tabs}"
                 "</div>\n</div>\n"
+                f"{core}"
                 f"<script>window.__APP_DEFAULT__ = {json.dumps(default)};</script>\n"
-                "<script src=\"screens.js\"></script>\n</body>\n</html>\n")
+                "<script src=\"screens.js\"></script>\n"
+                f"{page_script}"
+                "</body>\n</html>\n")
 
     made = {}
     for t in nav["tabs"]:
         key, page = t["key"], t["page"]
         sids = t["screens"]
         if key == "login":
-            (OUT / "login.html").write_text(
-                "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n"
-                "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n"
-                "<title>登录 · LensCabin</title>\n<link rel=\"stylesheet\" href=\"app-split.css\">\n</head>\n"
-                "<body>\n<div class=\"device\">\n<div class=\"device-inner\">\n"
-                "<div class=\"screen on\" id=\"s-login\">\n"
-                "<div class=\"scroll\" style=\"padding:120px 24px\">\n"
-                "<h2>登录（骨架占位）</h2>\n"
-                "<p class=\"ts\">单 App 多角色：一个登录口，token 带角色。</p>\n"
-                "<p><a href=\"home.html#s-home\">→ 进工作台（演示）</a></p>\n"
-                "</div>\n</div>\n</div>\n</div>\n"
-                "<script src=\"screens.js\"></script>\n</body>\n</html>\n", encoding="utf-8")
+            src_login = SRC / "login.html"
+            if src_login.exists():
+                shutil.copyfile(src_login, OUT / "login.html")
+            else:
+                (OUT / "login.html").write_text(
+                    "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"utf-8\">\n"
+                    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n"
+                    "<title>登录 · LensCabin</title>\n<link rel=\"stylesheet\" href=\"app-split.css\">\n</head>\n"
+                    "<body>\n<div class=\"device\">\n<div class=\"device-inner\">\n"
+                    "<div class=\"screen on\" id=\"s-login\">\n"
+                    "<div class=\"scroll\" style=\"padding:120px 24px\">\n"
+                    "<h2>登录（骨架占位）</h2>\n"
+                    "<p class=\"ts\">单 App 多角色：一个登录口，token 带角色。</p>\n"
+                    "<p><a href=\"home.html#s-home\">→ 进工作台（演示）</a></p>\n"
+                    "</div>\n</div>\n</div>\n</div>\n"
+                    "<script src=\"screens.js\"></script>\n</body>\n</html>\n", encoding="utf-8")
             made["login.html"] = []
             continue
         if key == "c":
-            for sid in sids:  # C 端：一屏一页，不带底栏/状态栏
+            for sid in sids:  # C 端：一屏一页，不带底栏/状态栏、不加载 app-core（顾客侧无登录态）
                 (OUT / f"{sid}.html").write_text(
-                    page_html(sid, [(sid, blocks[sid])], sid, False), encoding="utf-8")
+                    page_html(sid, [(sid, blocks[sid])], sid, False, None), encoding="utf-8")
                 made[f"{sid}.html"] = [sid]
             continue
         default = MAIN_SCREEN[key]
         page_blocks = [(sid, blocks[sid]) for sid in sids]
-        (OUT / page).write_text(page_html(t["label"], page_blocks, default, True),
+        page_js = f"page-{key}.js"
+        (OUT / page).write_text(page_html(t["label"], page_blocks, default, True, page_js),
                                 encoding="utf-8")
         made[page] = sids
+
+    # ---- split-src 公共资源整目录复制（app-core.js / app.css / page-*.js / login.html 等）----
+    copied = []
+    if SRC.exists():
+        for f in sorted(SRC.iterdir()):
+            if f.is_file():
+                shutil.copyfile(f, OUT / f.name)
+                copied.append(f.name)
 
     # ---- 对账：生成物 vs nav_map，双向 ----
     gen_ids = sorted(i for v in made.values() for i in v)
@@ -252,6 +283,7 @@ def build():
     print(f"OK: {len(made)} 个物理页，{total} 屏对账通过（nav_map 64 屏无缺无重）")
     for fname in sorted(made):
         print(f"  {fname:<12} {len(made[fname]):>2} 屏  {made[fname]}")
+    print(f"split-src 公共资源复制 {len(copied)} 个: {', '.join(copied)}")
 
 
 if __name__ == "__main__":

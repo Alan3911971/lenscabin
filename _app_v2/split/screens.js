@@ -6,6 +6,13 @@
   var DEFAULT = window.__APP_DEFAULT__ || null;
   var EXTRA = ["data-seg", "data-ertab", "data-mktt", "data-zt", "data-sft", "data-syt", "data-bnat", "data-tab"];
 
+  /* 跨页跳转出口：优先 AppGo（app-core.js 提供，自动加 ?v= 时间戳，
+     避开 WebView 缓存旧版页面的坑）；页面没加载 app-core 时退回 location.href */
+  function jump(url) {
+    if (typeof AppGo === 'function') AppGo(url);
+    else location.href = url;
+  }
+
   function entry(id) { return NAV_SCREENS['s-' + id]; }
   function pageOf(id) {
     var e = entry(id);
@@ -77,10 +84,10 @@
     var params = paramsFrom(el);
     if (page === PAGE) {
       if (!activate(id, params, true)) {
-        location.href = page + hashFor(id, params);  // 同页但屏缺失，兜底带参刷新
+        jump(page + hashFor(id, params));  // 同页但屏缺失，兜底带参刷新
       }
     } else {
-      location.href = page + hashFor(id, params);
+      jump(page + hashFor(id, params));
     }
   });
 
