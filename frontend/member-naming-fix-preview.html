@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>会员管理命名修正 · 静态预览</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --ok:#3fb950; --bad:#f85149; --accent:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px; background:var(--bg); color:var(--text); font:14px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+  h1 { font-size:22px; margin:0 0 6px; }
+  h2 { font-size:15px; margin:0 0 14px; font-weight:600; }
+  p { margin:10px 0 0; }
+  .meta { color:var(--muted); font-size:12px; margin-bottom:24px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:16px; }
+  .before h2 { color:var(--bad); }
+  .after h2 { color:var(--ok); }
+  .menu { background:#0d1117; border:1px solid var(--line); border-radius:8px; padding:10px; font-size:13px; }
+  .grp { padding:8px 10px; color:var(--text); display:flex; justify-content:space-between; }
+  .sub { padding:8px 10px 8px 28px; color:var(--muted); border-radius:5px; }
+  .sub.on { background:#1f2630; color:var(--text); }
+  .sub em, .grp em { font-style:normal; color:var(--accent); font-size:12px; margin-left:6px; }
+  .before .sub em { color:var(--bad); }
+  .note { color:var(--muted); font-size:12.5px; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; font-size:13px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; }
+  code { color:var(--accent); }
+  .warn { border-left:3px solid #d29922; padding-left:12px; color:var(--muted); font-size:12.5px; }
+  .foot { color:var(--muted); font-size:12.5px; }
+  @media (max-width:760px) { .grid { grid-template-columns:1fr; } body { padding:16px; } }
+</style>
+</head>
+<body>
+
+<h1>会员管理命名修正</h1>
+<p class="meta">2026-11-09 · 依据反馈：会员数据是所有会员；知遇会员只是其中个别客人参加的活动身份，也可能有其它会员类型 · 源码已改，线上未动</p>
+
+<div class="grid">
+  <section class="before">
+    <h2>修正前（线上现状，即截图红框）</h2>
+    <div class="menu">
+      <div class="grp"><span>知遇会员</span><span>⌃</span></div>
+      <div class="sub">知遇会员数据 <em>实为全体会员，被窄化命名</em></div>
+      <div class="sub on">入会会员</div>
+    </div>
+    <p class="note">整组以活动命名，全体会员页被叫成「知遇会员数据」；点开的入会会员页只有 5 人，看上去像会员数据被删或被替换。</p>
+  </section>
+
+  <section class="after">
+    <h2>修正后（本次源码）</h2>
+    <div class="menu">
+      <div class="grp"><span>会员管理</span><span>⌃</span></div>
+      <div class="sub">会员数据 <em>全体会员档案</em></div>
+      <div class="sub on">入会会员 <em>参加活动的子集</em></div>
+    </div>
+    <p class="note">两页各加一行口径说明并互相留链接；收款相关命名保持 2026-11-06 指令不变，未一并回退。</p>
+  </section>
+</div>
+
+<section>
+  <h2>数据口径（生产实测，2026-11-09）</h2>
+  <table>
+    <tr><th>对象</th><th>表</th><th>行数</th><th>含义</th></tr>
+    <tr><td>会员数据</td><td><code>lc_store_member</code></td><td>21</td><td>门店全部会员，含线上 / 试戴舱 / 手动 / 线下各渠道</td></tr>
+    <tr><td>入会会员</td><td><code>lc_fission_member</code></td><td>5</td><td>参加「知遇会员」297 活动并入会的客人，是子集</td></tr>
+    <tr><td>两者可关联</td><td><code>user_id</code></td><td>1</td><td>5 位入会会员中仅 1 位有门店会员档案</td></tr>
+  </table>
+  <p class="warn">因此本次没有在会员数据页加「是否知遇会员」逐行标识：硬标会把另外 4 位显示成「漏标」，制造新的假故障。若要在会员数据页区分会员类型，需先补齐 user_id 关联或增加会员类型字段，属下一轮产品决策。</p>
+</section>
+
+<section>
+  <h2>改动与上线状态</h2>
+  <p class="foot">
+    改动文件：<code>merchant/layout.html</code>（组名、子项名 + 口径注释）、<code>merchant/customers.html</code> 与
+    <code>merchant/fission-members.html</code>（各加一行口径说明与互链）、<code>admin/StoreMemberController.java</code> 与
+    <code>admin/store/members/list.html</code>（把 11-06 未上线的「会员管理→知遇会员」改名撤销，回到 HEAD）。
+    未删除任何页面、未改任何接口、未动数据库。<br>
+    这些模板在 <code>mod-merchant</code> fat jar 内，不是 storeapp 静态层：上线需重打 merchant jar 并重启服务；admin 两处只是源码回退，当前线上没有对应错误。<br>
+    本轮未编译、未部署、未重启，等正式通知执行（规矩 292：窗口只做否决，发版唯一触发是用户正式通知）。
+  </p>
+</section>
+
+</body>
+</html>
