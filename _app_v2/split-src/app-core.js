@@ -304,6 +304,12 @@ function AppGo(u) {
     financeOverview: function () {
       return request('/merchant/api/app/finance/overview');
     },
+    // 财务对账（2026-11-09 新增，第 2 批 s-rec）
+    //   返回 {summary(全时段累计：收款 PAID / 退款申请全状态 / 净收 / 分平台), refunds[](近 50 条)}
+    //   ★ 退款是「申请口径」（SUBMITTED 未审核也计入）—— 与 PC /merchant/reconciliation 同源
+    financeRecon: function () {
+      return request('/merchant/api/app/finance/recon');
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },

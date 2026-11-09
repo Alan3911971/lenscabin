@@ -696,3 +696,220 @@
     if (PF.data === null && !PF.err) load(); else render();
   }
 })();
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * s-rec 财务对账 —— GET /merchant/api/app/finance/recon（2026-11-09 第 2 批第 6 屏）
+ *
+ * ★ 三条口径（写之前核过 PC /merchant/reconciliation 与生产 lc_store_refund）：
+ *   1. **没有「平台账单 vs 系统」的逐笔差异** —— 平台账单不在库里（T+1 且未接入），
+ *      预览稿那笔「微信 7,191.01 vs 系统 7,191.00 差 ¥0.01」是编的。不造差异：
+ *      平台侧那半边整块不出现，页脚写明逐笔比对去电脑端。
+ *   2. **退款是「申请口径」**：lc_store_refund 全部状态求和（SUBMITTED 未审核也计入），
+ *      与 PC 对账页同源。页面必须写明 —— 否则店长会把未审的退款当已退的钱。
+ *   3. **「标记已核」不存在**（连 PC 接口都没有）→ 预览稿按钮砍掉。这屏只读。
+ *
+ * 这屏的真实增量：退款申请台账（店长要跟的活：谁申请的、什么类型、审到哪一步）。
+ * 生产实况（store 1，2026-11-09 实测）：16 笔 —— SUBMITTED 7 / APPROVED 3 /
+ * COMPLETED 5 / RETURN_SHIPPED 1；类型 RETURN 9 / EXCHANGE 1 / REFUND 5 / 空 1。
+ */
+(function () {
+  'use strict';
+  if (!AppToken.get()) {
+    var here = location.pathname.split('/').pop() + location.search + location.hash;
+    AppGo('login.html?ret=' + encodeURIComponent(here));
+    return;
+  }
+  var F = AppFmt;
+
+  var RC = { data: null, err: false, loading: false };
+
+  function el(id) { return document.getElementById(id); }
+  function toast(m) { if (typeof AppToast === 'function') AppToast(m); }
+  function num(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
+  function esc(s) { return F.esc(String(s == null ? '' : s)); }
+
+  var CHANNEL = { WECHAT: '微信', ALIPAY: '支付宝', CASH: '现金', CARD: '刷卡' };
+  /* 退款状态：RETURN_SHIPPED 是生产真实值（用户寄回快递了），预览稿没有它 */
+  var RST = {
+    SUBMITTED:      { cn: '已提交',   cls: 'amber' },
+    APPROVED:       { cn: '已审核',   cls: 'jade' },
+    RETURN_SHIPPED: { cn: '已寄回',   cls: 'amber' },
+    COMPLETED:      { cn: '已完成',   cls: 'jade' },
+    REJECTED:       { cn: '已驳回',   cls: 'seal' }
+  };
+  var RTY = { RETURN: '退货退款', EXCHANGE: '换货', REFUND: '仅退款' };
+
+  function stName(s) { return (RST[s] || {}).cn || s || '—'; }
+  function stCls(s) { return (RST[s] || {}).cls || 'ghost'; }
+
+  /* ---------- hero：收款 − 退款申请 = 净收（全时段累计） ---------- */
+
+  function renderHead(s) {
+    var box = el('recHead');
+    if (!box || !s) return;
+    var unreviewed = num(s.refundCount) - num(s.refundDoneCount);
+    box.innerHTML =
+      '<div class="block" style="background:var(--ink);color:var(--paper);border-color:var(--ink)">' +
+        '<div style="font-size:11.5px;color:rgba(244,241,233,.6)">系统侧累计 · ' +
+          s.paidCount + ' 笔收款 − ' + s.refundCount + ' 笔退款申请</div>' +
+        '<div style="display:flex;align-items:baseline;gap:10px;margin:3px 0 3px">' +
+          '<div style="font-family:var(--mono);font-size:30px;font-weight:600">' +
+            F.money0(s.netTotal) + '</div>' +
+          '<div style="font-size:11px;color:rgba(244,241,233,.66)">净收（申请口径）</div>' +
+        '</div>' +
+        '<div style="font-family:var(--mono);font-size:11px;color:rgba(244,241,233,.62)">' +
+          '收款 ' + F.money0(s.paidTotal).replace('¥', '') +
+          ' − 退款 ' + F.money0(s.refundTotal).replace('¥', '') + '</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;' +
+          'color:rgba(244,241,233,.7);margin-top:3px">' +
+          (unreviewed > 0
+            ? '<span style="color:#f0a99f">' + unreviewed + ' 笔退款待审</span>'
+            : '<span>退款申请都已审结</span>') +
+        '</div>' +
+      '</div>';
+  }
+
+  /* ---------- 按收款方式对：系统侧分平台（只这一半，平台侧不存在） ---------- */
+
+  function renderPay(s) {
+    var way = el('recWay');
+    var box = el('recPay');
+    if (way) way.textContent = '系统侧 · 累计';
+    if (!box || !s) return;
+    var ch = s.byChannel || {};
+    var keys = [], k;
+    for (k in ch) if (ch.hasOwnProperty(k)) keys.push(k);
+    if (!keys.length) {
+      box.innerHTML = '<div class="lr"><span class="nm">—</span>' +
+        '<span class="mid">还没有已收款记录</span><span class="amt"></span></div>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < keys.length; i++) {
+      html += '<div class="lr" style="cursor:default"><span class="nm">' +
+        esc(CHANNEL[keys[i]] || keys[i]) + '</span>' +
+        '<span class="mid mono">' + F.money0(ch[keys[i]]).replace('¥', '') + '</span>' +
+        '<span class="amt mono" style="color:var(--ink-2)">系统记账</span></div>';
+    }
+    box.innerHTML = html;
+  }
+
+  /* ---------- 退款申请台账 ---------- */
+
+  function refundRow(x) {
+    var meta = [];
+    if (x.orderNo) meta.push('单 ' + x.orderNo);
+    if (x.phone) meta.push(x.phone);
+    meta.push(F.ago(x.at));
+    var ty = RTY[x.type] || x.type || '';
+    var sub = [ty, x.afterSaleType].filter(Boolean).join(' · ');
+    return '<div class="revrow payrow" style="cursor:default">' +
+      '<div class="rr1"><span class="who">' + esc(x.customer || '未留姓名') + '</span>' +
+      '<span class="amt mono">' + (F.money(x.amount) === null ? '—'
+        : F.money(x.amount).replace('¥', '')) + '</span></div>' +
+      '<div class="rr2"><span class="tag ' + stCls(x.status) + '"><i></i>' + esc(stName(x.status)) + '</span>' +
+      (sub ? '<span class="meta">' + esc(sub) + '</span>' : '') +
+      '<span class="meta mono">' + esc(meta.join(' · ')) + '</span></div>' +
+      (x.reason ? '<div style="font-size:10.5px;color:var(--sub);margin-top:3px;line-height:1.5">' +
+        '原因：' + esc(x.reason) + '</div>' : '') +
+      '</div>';
+  }
+
+  function renderRefs(s) {
+    var cnt = el('recRefN');
+    var box = el('recRefs');
+    if (!box || !s) return;
+    var list = s.refunds || [];
+    if (cnt) cnt.textContent = list.length ? (list.length + ' 笔') : '';
+    if (!list.length) {
+      box.innerHTML = '<div class="block" style="text-align:center;padding:20px 14px;' +
+        'font-size:12px;color:var(--sub)">本店没有退款申请记录</div>';
+      return;
+    }
+    box.innerHTML = list.map(refundRow).join('');
+  }
+
+  /* ---------- 页脚口径 ---------- */
+
+  function renderNote() {
+    var note = el('recNote');
+    if (!note) return;
+    note.innerHTML =
+      '<div class="hh"><b>对账对的是系统这一半</b><span class="tag ghost"><i></i>只读</span></div>' +
+      '<p>收款侧取 <code>lc_payment_record</code> 已收款（与收款流水、电脑端对账页同口径）；' +
+      '退款侧取 <code>lc_store_refund</code> <b>全部状态的申请金额</b> —— 未审核的也在里面，' +
+      '所以叫「申请口径」，别当成已经退出去的钱。<br>' +
+      '微信 / 支付宝的平台账单<b>不在系统里</b>（T+1 出、未接入），逐笔比对要去电脑端做，' +
+      'App 不假装能自动对、不造差异。<br>' +
+      '审核退款也在电脑端（交易管理 → 退款管理）；<b>这屏只读</b>，限店长/管理员可见。</p>';
+  }
+
+  /* ---------- 渲染总入口 ---------- */
+
+  function render() {
+    if (RC.err) {
+      var h = el('recHead');
+      if (h) h.innerHTML =
+        '<div class="block" style="text-align:center;padding:22px 14px;font-size:12px;color:var(--sub)">' +
+        '对账汇总没拉到<br><span style="font-size:11px">可能是网络问题，也可能是当前账号无权查看财务（限店长/管理员）</span>' +
+        '<div style="margin-top:12px"><button class="btn sm ghost" data-rcact="reload">重试</button></div></div>';
+      if (el('recWay')) el('recWay').textContent = '—';
+      if (el('recPay')) el('recPay').innerHTML = '';
+      if (el('recRefN')) el('recRefN').textContent = '—';
+      if (el('recRefs')) el('recRefs').innerHTML = '';
+      return;
+    }
+    if (RC.loading && !RC.data) {
+      if (el('recHead')) el('recHead').innerHTML =
+        '<div class="block" style="text-align:center;padding:26px 14px;font-size:12px;color:var(--sub)">正在拉对账汇总…</div>';
+      return;
+    }
+    if (!RC.data) return;
+    renderHead(RC.data.summary);
+    renderPay(RC.data.summary);
+    renderRefs(RC.data);
+  }
+
+  function load() {
+    if (RC.loading) return;
+    RC.loading = true;
+    RC.err = false;
+    render();
+    AppApi.financeRecon().then(function (r) {
+      RC.loading = false;
+      if (!r || !r.success) {
+        RC.err = true;
+        render();
+        toast((r && r.message) || '对账汇总没拉到');
+        return;
+      }
+      RC.data = r;
+      render();
+    }).catch(function () {
+      RC.loading = false;
+      RC.err = true;
+      render();
+      toast('对账汇总没拉到，检查网络');
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var rl = t.closest('#s-rec [data-rcact="reload"]');
+    if (rl) { e.preventDefault(); load(); }
+  });
+
+  document.addEventListener('screen:enter', function (e) {
+    if (!e || !e.detail || e.detail.id !== 'rec') return;
+    renderNote();
+    if (RC.data === null && !RC.err) load(); else render();
+  });
+
+  /* 深链直接落在 #s-rec（screen:enter 在脚本加载前已广播）→ 补一次 */
+  var scr = el('s-rec');
+  if (scr && scr.classList && scr.classList.contains('on')) {
+    renderNote();
+    if (RC.data === null && !RC.err) load(); else render();
+  }
+})();

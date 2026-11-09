@@ -332,6 +332,37 @@ SCREEN_PATCHES = {
         (r'(<button class="entry" data-go="charge" data-zt="settle">.*?</button>)',
          r'\1\n              <div class="gap" id="finNote"></div>', 1),
     ],
+    # -----------------------------------------------------------------------
+    # 财务对账（s-rec，2026-11-09 接真数据 GET /merchant/api/app/finance/recon）：
+    # 预览稿是「系统 vs 平台账单逐笔比差异 + 标记已核」，两样都没有数据源 ——
+    # 平台账单不在库里（T+1 未接入），「标记已核」连 PC 接口都没有。
+    # 真实能力是系统侧累计汇总 + 退款申请台账（lc_store_refund，店长要跟的活）：
+    #   · hero / 分平台表 / 差异块全部换容器，由 page-fin.js 第四个 IIFE 渲染
+    #   · 「标记已核」按钮砍掉（只读屏不留写操作的假按钮）
+    #   · ckhint「点一行看哪几位客人付的」承诺了不存在的交互 → 换成真实口径说明
+    "rec": [
+        (r'<span class="act" data-act="rec-check">标记已核</span>', '', 1),
+        # hero（今日对账·系统 vs 平台账单 + 假差异）→ #recHead
+        (r'<div class="block" style="background:var\(--ink\);color:var\(--paper\);border-color:var\(--ink\)">\s*'
+         r'<div[^>]*>今日对账[^<]*</div>.*?(?=<div class="grp"><b>按收款方式对</b>)',
+         '<div id="recHead"></div>\n\n              ', 1),
+        # 分平台表（5 行「系统 / 平台」假对照）→ 清空容器，计数 em 换 #recWay
+        (r'<div class="grp"><b>按收款方式对</b><em>系统 / 平台 · 可点</em></div>\s*'
+         r'<div class="led3" id="recPay">.*?(?=<div class="ckhint">)',
+         '<div class="grp"><b>按收款方式对</b><em id="recWay"></em></div>\n'
+         '              <div class="led3" id="recPay"></div>\n              ', 1),
+        # ckhint 承诺了「点一行看客人」的不存在交互 → 换真实说明
+        (r'<div class="ckhint">.*?</div>',
+         '<div class="ckhint">下表是<b>系统侧记账</b>（累计已收款，按收法分桶）——' +
+         '平台账单未接入，逐笔比对在电脑端做</div>', 1),
+        # 差异块（假差异卡）→ 退款申请台账容器
+        (r'<div class="grp"><b>差异就这 1 笔</b>.*?(?=<div class="gap">)',
+         '<div class="grp"><b>退款申请</b><em id="recRefN"></em></div>\n'
+         '              <div id="recRefs"></div>\n\n              ', 1),
+        # 页脚「对账是怎么对的」里「标记已核 / 自动再比一次」都是不存在的能力 → 换 #recNote
+        (r'<div class="gap"><div class="hh"><b>对账是怎么对的</b>.*?</p></div>',
+         '<div class="gap" id="recNote"></div>', 1),
+    ],
 }
 
 # ---------------------------------------------------------------------------
@@ -395,7 +426,7 @@ ALL_DIR_SUB = {
     "财务概览": "今日实收 · 本月结构",
     "收款流水": "微信 / 支付宝 / 现金 / 刷卡",
     "知遇会员": "扫码收款",
-    "财务对账": "账实差异",
+    "财务对账": "收款汇总 · 退款台账",
     "对账单": "平台出单 · 门店只读",
     "提现审核": "提现申请",
     "知遇会员结算": "分润台账",
@@ -478,7 +509,10 @@ def patch_all_dir(blk):
 STATIC_SCREEN_BATCH = {
     # ---- 第 2 批：店长高频（经营分析 / 财务 / 进销存 / 员工 / 价区）----
     "biz": 2, "bizana": 2,
-    "rec": 2, "cash": 2,
+    "cash": 2,
+    # rec（财务对账）已接真数据（2026-11-09）→ 已移出本表：
+    # GET /merchant/api/app/finance/recon（系统侧累计汇总 + lc_store_refund 退款申请台账，
+    # 平台账单未接入、差异比对不做、不造数，只读，限 MANAGER）。
     # fin（财务概览）已接真数据（2026-11-09）→ 已移出本表：
     # GET /merchant/api/app/finance/overview（今日实收 lc_payment_record 按平台 +
     # 本月收入结构订单三组件 + CREATED 待处理计数，只读，限 MANAGER）。

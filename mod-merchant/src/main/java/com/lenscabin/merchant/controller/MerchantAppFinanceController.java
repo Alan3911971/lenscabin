@@ -4,10 +4,12 @@ import com.lenscabin.common.entity.PaymentRecord;
 import com.lenscabin.common.entity.Settlement;
 import com.lenscabin.common.entity.Site;
 import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.entity.StoreRefund;
 import com.lenscabin.common.repository.PaymentRecordRepository;
 import com.lenscabin.common.repository.SettlementRepository;
 import com.lenscabin.common.repository.SiteRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.repository.StoreRefundRepository;
 import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import org.springframework.data.domain.Page;
@@ -52,15 +54,18 @@ public class MerchantAppFinanceController {
     private final SettlementRepository settlementRepo;
     private final SiteRepository siteRepo;
     private final SpectacleOrderRepository orderRepo;
+    private final StoreRefundRepository refundRepo;
 
     public MerchantAppFinanceController(PaymentRecordRepository paymentRepo,
                                         SettlementRepository settlementRepo,
                                         SiteRepository siteRepo,
-                                        SpectacleOrderRepository orderRepo) {
+                                        SpectacleOrderRepository orderRepo,
+                                        StoreRefundRepository refundRepo) {
         this.paymentRepo = paymentRepo;
         this.settlementRepo = settlementRepo;
         this.siteRepo = siteRepo;
         this.orderRepo = orderRepo;
+        this.refundRepo = refundRepo;
     }
 
     /**
@@ -310,6 +315,98 @@ public class MerchantAppFinanceController {
         r.put("today", todayBlock);
         r.put("month", monthBlock);
         r.put("pending", pendingBlock);
+        return r;
+    }
+
+    /**
+     * 财务对账（只读，系统侧）
+     * GET /merchant/api/app/finance/recon
+     *
+     * <p>口径与 PC {@code /merchant/reconciliation} 一致，不另起一套：
+     * <ul>
+     *   <li>收款侧：{@code lc_payment_record} 全时段 PAID（笔数 / 金额 / 按平台分桶）。</li>
+     *   <li>退款侧：{@code lc_store_refund} <b>全部状态</b>求和 —— 这是「申请口径」，
+     *       SUBMITTED（未审核）也计入，页面必须写明，否则店长会把未审的退款当已退的钱。</li>
+     *   <li>净收 = 收款 − 退款申请。</li>
+     * </ul>
+     *
+     * <p>预览稿这屏是「系统 vs 平台账单逐笔比差异 + 标记已核」，两样都没有数据源：
+     * 平台账单不在库里（T+1 且未接入），「标记已核」连 PC 端接口都没有。
+     * **不造差异**：平台侧那半边整块不出现，页脚写明逐笔比对去电脑端。
+     * 退款申请列表（状态 / 类型 / 原因）是这屏的真实增量 —— 店长要跟的活。
+     */
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
+    @GetMapping("/finance/recon")
+    public Map<String, Object> financeRecon() {
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            throw new IllegalStateException("未登录或门店信息缺失");
+        }
+        List<Long> siteIds = siteIdsOf(storeId);
+
+        // ---- 收款侧（全时段 PAID）----
+        BigDecimal paidTotal = paymentRepo.sumAmountBySiteIdInAndStatus(siteIds, "PAID");
+        if (paidTotal == null) paidTotal = BigDecimal.ZERO;
+        long paidCount = paymentRepo.countBySiteIdInAndStatus(siteIds, "PAID");
+
+        Map<String, Object> byChannel = new TreeMap<>();
+        for (Object[] row : paymentRepo.aggregatePaidByPlatform(siteIds)) {
+            byChannel.put(row[0] == null ? "OTHER" : String.valueOf(row[0]),
+                    toBigDecimal(row[2]));
+        }
+
+        // ---- 退款侧（lc_store_refund，全部状态 = 申请口径）----
+        List<StoreRefund> refunds = refundRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        BigDecimal refundTotal = BigDecimal.ZERO;
+        int approvedOrCompleted = 0;
+        for (StoreRefund r : refunds) {
+            if (r.getRefundAmount() != null) refundTotal = refundTotal.add(r.getRefundAmount());
+            String st = r.getStatus();
+            if ("COMPLETED".equals(st) || "APPROVED".equals(st)) approvedOrCompleted++;
+        }
+
+        // ---- 退款申请列表（近 50 条，orderNo 反查订单）----
+        Map<Long, SpectacleOrder> orderMap = new HashMap<>();
+        List<Long> orderIds = new ArrayList<>();
+        for (StoreRefund r : refunds) {
+            if (r.getOrderId() != null) orderIds.add(r.getOrderId());
+        }
+        if (!orderIds.isEmpty()) {
+            for (SpectacleOrder o : orderRepo.findAllById(orderIds)) orderMap.put(o.getId(), o);
+        }
+        List<Map<String, Object>> rows = new ArrayList<>();
+        int cap = Math.min(refunds.size(), 50);
+        for (int i = 0; i < cap; i++) {
+            StoreRefund r = refunds.get(i);
+            Map<String, Object> m = new LinkedHashMap<>();
+            SpectacleOrder o = r.getOrderId() == null ? null : orderMap.get(r.getOrderId());
+            m.put("orderNo", o == null ? null : o.getOrderNo());
+            m.put("customer", r.getCustomerName() != null ? r.getCustomerName()
+                    : (o == null ? null : o.getConsumerName()));
+            m.put("phone", maskPhone(r.getCustomerPhone() != null ? r.getCustomerPhone()
+                    : (o == null ? null : o.getConsumerPhone())));
+            m.put("type", r.getRefundType());            // RETURN / EXCHANGE / REFUND
+            m.put("afterSaleType", r.getAfterSaleType()); // 自由文本（生产有「常规售后」）
+            m.put("amount", r.getRefundAmount());
+            m.put("status", r.getStatus());              // SUBMITTED/APPROVED/COMPLETED/RETURN_SHIPPED...
+            m.put("reason", r.getReason());
+            m.put("at", r.getCreatedAt() == null ? null : r.getCreatedAt().toString());
+            rows.add(m);
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("paidCount", paidCount);
+        summary.put("paidTotal", paidTotal);
+        summary.put("refundCount", refunds.size());
+        summary.put("refundTotal", refundTotal);
+        summary.put("refundDoneCount", approvedOrCompleted);  // 已审/已完成，未审 = refundCount - done
+        summary.put("netTotal", paidTotal.subtract(refundTotal));
+        summary.put("byChannel", byChannel);
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        r.put("summary", summary);
+        r.put("refunds", rows);
         return r;
     }
 

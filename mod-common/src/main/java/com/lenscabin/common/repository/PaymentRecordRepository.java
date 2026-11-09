@@ -77,4 +77,15 @@ public interface PaymentRecordRepository extends JpaRepository<PaymentRecord, Lo
     java.util.List<Object[]> aggregateSinceByPlatform(
             @org.springframework.data.repository.query.Param("siteIds") java.util.Collection<Long> siteIds,
             @org.springframework.data.repository.query.Param("since") java.time.LocalDateTime since);
+
+    /**
+     * 已收款按平台聚合（2026-11-09 新增，App 财务对账屏「按收款方式对」用）：
+     * 全时段 PAID 的 (platform, count, sum)。对账屏是累计口径（与 PC /merchant/reconciliation
+     * 同源），不是今日 —— 「按收法分桶看系统侧记了多少」本来就该看全量。
+     */
+    @org.springframework.data.jpa.repository.Query(
+            "select p.platform, count(p), sum(p.amount) from PaymentRecord p "
+                    + "where p.siteId in :siteIds and p.status = 'PAID' group by p.platform")
+    java.util.List<Object[]> aggregatePaidByPlatform(
+            @org.springframework.data.repository.query.Param("siteIds") java.util.Collection<Long> siteIds);
 }
