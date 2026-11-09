@@ -74,11 +74,46 @@ def extract_parts(html):
 # 每页的完整脚本清单（按序注入；不在表里的页默认就一个 page-<key>.js）
 # 表里列了就必须把 page-<key>.js 自己写在首位，否则该页接线脚本不会被挂载
 EXTRA_SCRIPTS = {
-    # 会员两屏 + 开单屏：三个模块各自成文件，不让工作台脚本继续膨胀
-    "home.html": ["page-home.js", "page-members.js", "page-order.js"],
+    # 会员两屏 + 开单屏 + 试戴屏：各模块独立成文件，不让工作台脚本继续膨胀
+    "home.html": ["page-home.js", "page-members.js", "page-order.js", "page-tryon.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
+}
+
+# ---------------------------------------------------------------------------
+# 屏内结构补丁（生成期替换预览稿的演示件 → 真实容器）
+#
+# 为什么在生成期改而不在运行时删：预览稿的试戴屏有 4 张写死顾客卡、「本次已开单」
+# 假账单块、以及一句「converted 自动回写」的假说明（lc_tryon_record 根本没有 converted 列）。
+# 运行时删节点要按文本找兄弟节点，脆弱且留下死 DOM；在生成期换成空容器，
+# page-tryon.js 只管 innerHTML 填充，DOM 里不会残留演示数据。
+#
+# 每个 patch = (正则, 替换, count)；正则按 re.S 跨行匹配。
+# ---------------------------------------------------------------------------
+SCREEN_PATCHES = {
+    "tryon": [
+        # ① 顶部统计三格 → 真实字段容器（次数不是「人数」，接口按记录算）
+        (r'<div class="tkbar">\s*<div class="big">9<small>人</small></div>\s*'
+         r'<div class="tx"><b>今天试了没买</b><span>今日 27 次试戴 · 已开单 3 人</span></div>\s*</div>',
+         '<div class="tkbar">\n'
+         '                <div class="big" id="tyToday">—<small>次</small></div>\n'
+         '                <div class="tx"><b>今日试戴</b><span id="tySub">近 7 日 — 次 · 未归属 — 条</span></div>\n'
+         '              </div>', 1),
+        # ② 待跟进分组头 → 真实计数（「按停留时长」排序无接口，改为静态说明）
+        (r'<div class="grp"><b>待跟进</b><em>9</em><a href="#" data-act="tryon-sort">按停留时长 ›</a></div>',
+         '<div class="grp"><b>待跟进</b><em id="tyUnN">—</em>'
+         '<span class="tyord">按试戴时间倒序</span></div>', 1),
+        # ③ 4 张演示卡 + 「本次已开单」假块 → 真实列表容器（保留后面的拍照弹层）
+        (r'<div class="tcard">.*?(?=<div class="tryon-ov")', '<div id="tyList"></div>\n\n              ', 1),
+        # ④ 「converted 自动回写」假说明 → 真实口径说明容器
+        (r'<div style="font-size:11px; color:var\(--sub-2\); line-height:1\.6; margin:14px 2px 4px">.*?'
+         r'面部数据不上手机屏。\s*</div>', '<div id="tyNote"></div>', 1),
+        # ⑤ 弹层「去开单」原来挂 data-agent="ORDER"（预览稿的假 AI 入口），
+        #    改由 page-tryon.js 动态设 data-go="order" + data-mid
+        (r'<button class="btn" data-agent="ORDER" id="shotOrder">去开单</button>',
+         '<button class="btn" id="shotOrder">去开单</button>', 1),
+    ],
 }
 
 PAGE_OVERRIDES = """/* ==== 页面级覆盖（split 生成）：真实 App 全屏，替换 390px 机身演示 ==== */
@@ -100,6 +135,18 @@ body { color: var(--ink); }
 .extract .extract-ok { margin-top: 8px; font-size: 11.5px; line-height: 1.6;
   color: var(--jade); background: rgba(30,120,90,.07); border-radius: 7px; padding: 6px 8px; }
 .extract[data-stale="1"] { opacity: .55; }
+/* 试戴屏：静态排序说明（预览稿是「按停留时长 ›」链接，接口只有 createdAt 一种排序） */
+.tyord { margin-left: auto; font-size: 11px; color: var(--sub-2); font-family: var(--mono); }
+/* 试戴屏：真实口径说明块（替换预览稿写死的 converted 说明） */
+#tyNote { font-size: 11px; color: var(--sub-2); line-height: 1.6; margin: 14px 2px 4px; }
+#tyNote b { color: var(--sub); font-weight: 600; }
+#tyNote code { font-family: var(--mono); font-size: 10.5px; }
+/* 试戴屏：记录统计 tab 的数字格（3 列，无图表 —— 明细聚合无接口） */
+.tygrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.tygrid .cell { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-l);
+  padding: 12px 10px; text-align: center; }
+.tygrid .cell b { display: block; font-family: var(--mono); font-size: 22px; font-weight: 600; line-height: 1.2; }
+.tygrid .cell span { display: block; font-size: 10.5px; color: var(--sub-2); margin-top: 3px; }
 """
 
 ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_app_pages.py 生成，勿手改；
@@ -294,6 +341,17 @@ def build():
             continue
         default = MAIN_SCREEN[key]
         page_blocks = [(sid, blocks[sid]) for sid in sids]
+        # 屏内结构补丁：把预览稿的演示件换成真实容器（SCREEN_PATCHES 见文件头说明）。
+        # 补丁未命中就报错 —— 静默不替换会让演示数据上线，比报错危险得多。
+        patched = []
+        for sid, blk in page_blocks:
+            for rx, rep, cnt in SCREEN_PATCHES.get(sid, []):
+                new_blk, n = re.subn(rx, rep, blk, count=cnt, flags=re.S)
+                if n != cnt:
+                    sys.exit(f"FATAL: 屏 s-{sid} 的结构补丁未命中（期望 {cnt} 处，实际 {n} 处）：{rx[:60]}")
+                blk = new_blk
+            patched.append((sid, blk))
+        page_blocks = patched
         # 额外脚本：home 页的会员两屏（s-members/s-member）单独成 page-members.js，
         # 避免 page-home.js 继续膨胀（它已管身份/待办/提现三块）
         page_js = EXTRA_SCRIPTS.get(page) or [f"page-{key}.js"]

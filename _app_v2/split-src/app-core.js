@@ -265,6 +265,15 @@ function AppGo(u) {
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },
+    // 试戴记录列表（2026-11-09 新增）
+    //
+    // 返回：{success, total, page, size, list[], stats{today, week7, unassigned, members}}
+    // ★ 两个口径陷阱，前端必须照实处理：
+    //   ① list 每条带 resultImage（TEXT 存 base64）+ snapshotUrl，单页 20 条体积已经不小，
+    //      不要为了算统计去拉 size=500 —— 会把几 MB base64 全下载到手机上。
+    //   ② stats.members 在服务端是 memberRepo.count()，**没有按门店过滤**（跨店混算），
+    //      App 端不显示这个数；today/week7/unassigned 三格是带 storeId 的真口径，可用。
+    tryonRecords: function (q) { return request('/merchant/api/app/tryon-records', { query: q || {} }); },
     // 试戴记录认领/分配
     //
     // 2026-10-18 修正：原来调的是后台 /merchant/guide-orders/claim-tryon，
