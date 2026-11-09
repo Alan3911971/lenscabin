@@ -181,6 +181,83 @@ SCREEN_PATCHES = {
     ],
 }
 
+# ---------------------------------------------------------------------------
+# 静态屏横幅：哪些屏还是预览稿的写死数据，必须自己说出来
+# ---------------------------------------------------------------------------
+# 为什么要有这个：biz.html 的 27 屏 + ai.html 的数字员工 6 屏，HTML 是预览稿原样搬来的，
+# 里面的流水、账单、佣金、库存全是写死的。它们不是死链 —— 页面能打开、数字看着像真的，
+# 这比点进去一片空白危险得多（空屏用户知道坏了，假数字用户会拿去做决策）。
+#
+# 处理原则：
+#   ① 不删内容。这些静态块是第 2/3 批接真数据时的布局参照，删了还得从预览稿重新捞。
+#   ② 加一条固定横幅（topbar 之下、scroll 之上，不随内容滚动），写清三件事：
+#      这是设计稿数据、第几批上线、现在该去哪做。
+#   ③ 接完一屏就把它的 id 从这里删掉 —— 横幅是「未完成」的标记，不是装饰。
+#      名单里的 id 在 HTML 里必须命中，否则 FATAL（防止屏改名后横幅静默消失）。
+#
+# 键 = 屏 id（不含 s- 前缀，与 SCREEN_PATCHES 同粒度）；值 = 批次号。
+# 唯一判据：**屏内容是否由 page-*.js 在 screen:enter 时渲染**。没有渲染逻辑的一律算未接，
+# 不逐屏人肉判断「这个数字像不像真的」—— 那是最容易自我说服的地方（s-ai 那屏写着
+# GEO 提及率 41%、扣费 ¥0.86，看着极像真数据，实际全是预览稿硬编码）。
+STATIC_SCREEN_BATCH = {
+    # ---- 第 2 批：店长高频（经营分析 / 财务 / 进销存 / 员工 / 价区）----
+    "biz": 2, "bizana": 2,
+    "fin": 2, "rec": 2, "paylist": 2, "bills": 2, "cash": 2,
+    "revdetail": 2, "revcust": 2, "recdetail": 2,
+    "pricezone": 2, "discount": 2,
+    "staff": 2, "scan": 2, "erp": 2, "aierp": 2, "erpnew": 2, "scanx": 2,
+    # ---- 第 3 批：营销 / 盲盒 / 装修 / 系统 / 内容分发 / 数字员工 ----
+    "mkt": 3, "mktc": 3, "mktnew": 3, "mktgap": 3, "mktflow": 3,
+    "mktaudit": 3, "mktpub": 3, "mktbuy": 3,
+    "coupon": 3, "seckill": 3, "groupbuy": 3, "box": 3, "boxdraw": 3,
+    "deco": 3, "charge": 3, "sys": 3, "publish": 3,
+    # ai / airoster / aiconf：全是硬编码数字（s-ai 甚至写着 GEO 提及率 41%、扣费 ¥0.86），必须标。
+    # aipick 故意**不在此列**：它是「AI 历史 + 今天想做什么」的入口壳，是 s-chat（智能开单）
+    # 唯一入口，且没有金额/业绩类假数字。给入口壳标「第 3 批上线」并变灰，等于用治理假数据
+    # 的名义把已经能用的 AI 开单堵死 —— 治理动作不能损害已交付的能力。
+    "ai": 3, "airoster": 3, "aiconf": 3,
+    "agenttask": 3, "monitor": 3, "aimember": 3,
+    "wxagent": 3, "wxwork": 3, "techop": 3,
+    # ---- 第 4 批：C 端承接（顾客侧，静态价格最危险）----
+    "cact": 4, "cgroup": 4, "corder": 4, "cpaid": 4,
+}
+
+# B 端文案：对店员/店长说话 —— 说清「能不能用」和「现在去哪做」。
+# 长度控制在 26 字内：390px 屏上横幅若撑到三行（≈70px），用户会直接无视，等于没标。
+DG_BANNER_B = (
+    '<div class="dgbar" data-batch="{n}" role="note">'
+    '<b>设计稿数据</b><span class="dgbt">第 {n} 批上线</span>'
+    '<em>本页为排版示例，数字不能用于对账。请用电脑端操作。</em>'
+    '</div>'
+)
+# C 端文案：对顾客说话 —— 不能说「第 4 批」这种内部术语，也不能提电脑端后台
+DG_BANNER_C = (
+    '<div class="dgbar" data-batch="{n}" role="note">'
+    '<b>设计稿</b><span class="dgbt">未开放</span>'
+    '<em>本活动页尚未开放，价格、库存与优惠均非真实数据。</em>'
+    '</div>'
+)
+
+
+def inject_static_banner(sid, blk, audience="b"):
+    """未接真数据的屏：在 topbar 之后插一条固定横幅。锚点未命中即 FATAL。
+
+    锚点选 `<div class="screen" id="s-X"><div class="topbar">...</div>`：
+    topbar 内不含嵌套 div（已逐屏核过），非贪婪匹配到第一个 </div> 就是 topbar 结束。
+    """
+    n = STATIC_SCREEN_BATCH.get(sid)
+    if not n:
+        return blk
+    tpl = DG_BANNER_C if audience == "c" else DG_BANNER_B
+    rx = (r'(<div class="screen[^"]*" id="s-' + re.escape(sid) +
+          r'">\s*<div class="topbar">[\s\S]*?</div>)')
+    new_blk, cnt = re.subn(rx, lambda m: m.group(1) + "\n" + tpl.format(n=n),
+                           blk, count=1)
+    if cnt != 1:
+        sys.exit(f"FATAL: 静态屏横幅未插入 s-{sid} —— topbar 锚点未命中，屏结构可能已变")
+    return new_blk
+
+
 PAGE_OVERRIDES = """/* ==== 页面级覆盖（split 生成）：真实 App 全屏，替换 390px 机身演示 ==== */
 html, body { height: 100%; margin: 0; background: var(--paper); }
 body { color: var(--ink); }
@@ -256,6 +333,16 @@ body { color: var(--ink); }
 /* 全部功能目录：未接 App 的条目置灰 + 批次上色（page-biz.js 打 data-pending） */
 .entry[data-pending] { opacity: .58; }
 .entry[data-pending] .tx small { color: var(--amber); }
+/* 静态屏横幅：未接真数据的屏自己说清楚（生成期注入，见 STATIC_SCREEN_BATCH）
+   压在 topbar 之下、scroll 之上，flex:none 所以不随内容滚动。
+   暖琥珀而非红：这是「还没做完」，不是「出错了」。 */
+.dgbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 16px 8px; padding: 7px 10px; border-radius: var(--r-s);
+  background: var(--amber-soft); border: 1px solid #e6d6ac; }
+.dgbar b { flex: none; font-size: 10px; font-weight: 600; letter-spacing: .04em;
+  color: #fffdf8; background: var(--amber); border-radius: 4px; padding: 1px 5px; }
+.dgbar .dgbt { flex: none; font-family: var(--mono); font-size: 10.5px; color: var(--amber); }
+.dgbar em { flex: 1 0 100%; font-style: normal; font-size: 11px; line-height: 1.5; color: #6b4d10; }
 """
 
 ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_app_pages.py 生成，勿手改；
@@ -444,8 +531,11 @@ def build():
             continue
         if key == "c":
             for sid in sids:  # C 端：一屏一页，不带底栏/状态栏、不加载 app-core（顾客侧无登录态）
+                # 顾客侧同样是设计稿：价格、库存、优惠全是写死的。文案换成顾客视角，
+                # 不能说「第 4 批」这种内部术语，也不能让人去「电脑端后台」。
+                blk = inject_static_banner(sid, blocks[sid], audience="c")
                 (OUT / f"{sid}.html").write_text(
-                    page_html(sid, [(sid, blocks[sid])], sid, False, None), encoding="utf-8")
+                    page_html(sid, [(sid, blk)], sid, False, None), encoding="utf-8")
                 made[f"{sid}.html"] = [sid]
             continue
         default = MAIN_SCREEN[key]
@@ -459,6 +549,8 @@ def build():
                 if n != cnt:
                     sys.exit(f"FATAL: 屏 s-{sid} 的结构补丁未命中（期望 {cnt} 处，实际 {n} 处）：{rx[:60]}")
                 blk = new_blk
+            # 未接真数据的屏：插横幅自己说明（名单见 STATIC_SCREEN_BATCH）
+            blk = inject_static_banner(sid, blk)
             patched.append((sid, blk))
         page_blocks = patched
         # 额外脚本：home 页的会员两屏（s-members/s-member）单独成 page-members.js，
@@ -487,6 +579,18 @@ def build():
                     f"{sid} 归属 {nav_screens['s-' + sid]['page']} != {fname}"
     total = sum(len(v) for v in made.values())
     print(f"OK: {len(made)} 个物理页，{total} 屏对账通过（nav_map 64 屏无缺无重）")
+
+    # ---- 静态屏名单完整性：名单里的 id 必须都真的存在 ----
+    # 屏改名/删屏后，横幅会静默消失，而页面看着「正常」—— 必须让它变成生成失败。
+    all_sids = {i for v in made.values() for i in v}
+    ghost = sorted(k for k in STATIC_SCREEN_BATCH if k not in all_sids)
+    if ghost:
+        sys.exit(f"FATAL: STATIC_SCREEN_BATCH 里有 {len(ghost)} 个屏不存在：{ghost}"
+                 f"（屏改名了就同步改名单，接完真数据了就删掉它）")
+    print(f"OK: 静态屏横幅 {len(STATIC_SCREEN_BATCH)} 屏已标注（第 2 批 "
+          f"{sum(1 for v in STATIC_SCREEN_BATCH.values() if v == 2)} / 第 3 批 "
+          f"{sum(1 for v in STATIC_SCREEN_BATCH.values() if v == 3)} / 第 4 批 "
+          f"{sum(1 for v in STATIC_SCREEN_BATCH.values() if v == 4)}）")
 
     # ---- 结构自检：div 平衡 / id 唯一 ----
     # 为什么放在生成器里：SCREEN_PATCHES 是正则替换，替换范围算错会吃掉或留下闭合标签，

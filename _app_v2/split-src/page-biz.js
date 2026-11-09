@@ -23,11 +23,16 @@
   }
 
   /* 已接 App 真数据的屏（2026-11-09：第 1 批 9 个功能位对应的 19 屏） */
+  /* 已接真数据的屏。判据只有一条：**内容由 page-*.js 在 screen:enter 时渲染**。
+     2026-11-09 更正：ai/airoster/aiconf 原来错列在这里 —— 它们没有任何脚本渲染，
+     是预览稿硬编码（s-ai 那屏写着 GEO 提及率 41%、扣费 ¥0.86），点进去数字看着像真的。
+     aipick 保留：它是 s-chat（智能开单）唯一入口，且无金额/业绩类假数据，
+     给它置灰等于把已经能用的 AI 开单堵死。 */
   var READY = {
     home: 1, all: 1,
     orders: 1, detail: 1, pipe: 1, pipenew: 1, pipeone: 1, gate: 1,
     member: 1, members: 1, order: 1,
-    aipick: 1, ai: 1, airoster: 1, aiconf: 1, chat: 1,
+    aipick: 1, chat: 1,
     tryon: 1, me: 1, goods: 1
   };
 
@@ -41,6 +46,7 @@
     mkt: 1, mktc: 1, mktnew: 1, mktgap: 1, mktflow: 1, mktaudit: 1, mktpub: 1, mktbuy: 1,
     coupon: 1, seckill: 1, groupbuy: 1, box: 1, boxdraw: 1,
     deco: 1, sys: 1, charge: 1, publish: 1, scanx: 1,
+    ai: 1, airoster: 1, aiconf: 1,
     monitor: 1, agenttask: 1, aimember: 1, wxagent: 1, wxwork: 1, techop: 1
   };
 

@@ -145,8 +145,18 @@ function buildPage() {
   const e5 = mkEntry(scroll, 'sys', '系统参数', '字典');
   const e6 = mkEntry(scroll, 'noSuchScreen', '未登记功能', '谁也没登记');
 
-  return { scr, scroll, search, badge, input, g1, g2,
-           entries: { orders: e1, erp: e2, tryon: e3, mkt: e4, sys: e5, unknown: e6 } };
+  // AI 组：aipick/chat 是已接的真链路（智能开单）；ai/airoster/aiconf 没有任何脚本渲染，
+  // 是预览稿硬编码（s-ai 那屏写着 GEO 提及率 41%、扣费 ¥0.86）—— 必须变灰。
+  const g3 = el('div', 'grp', 'AI'); scroll.appendChild(g3);
+  const e7 = mkEntry(scroll, 'aipick', 'AI 助手', '今天想做什么');
+  const e8 = mkEntry(scroll, 'chat', '智能开单', '拍验光单');
+  const e9 = mkEntry(scroll, 'ai', '数字员工', '流水线');
+  const e10 = mkEntry(scroll, 'airoster', '员工名册', '真实产出');
+  const e11 = mkEntry(scroll, 'aiconf', '员工配置', '品牌信息');
+
+  return { scr, scroll, search, badge, input, g1, g2, g3,
+           entries: { orders: e1, erp: e2, tryon: e3, mkt: e4, sys: e5, unknown: e6,
+                      aipick: e7, chat: e8, ai: e9, airoster: e10, aiconf: e11 } };
 }
 
 /* ---------- 桩 ---------- */
@@ -239,10 +249,27 @@ console.log('== 场景 B：已接真数据的条目不标 · 未实现的标批�
     page.entries.orders.querySelector('.tx small').textContent === '11 单今日',
     page.entries.orders.querySelector('.tx small').textContent);
 
+  // ---- AI 组：aipick/chat 已接真链路，ai/airoster/aiconf 是硬编码假数据 ----
+  check('aipick 已接（智能开单入口，不标）',
+    page.entries.aipick.getAttribute('data-pending') === null,
+    String(page.entries.aipick.getAttribute('data-pending')));
+  check('chat 已接（智能开单，不标）',
+    page.entries.chat.getAttribute('data-pending') === null,
+    String(page.entries.chat.getAttribute('data-pending')));
+  check('ai 数字员工标第 3 批（预览稿硬编码，无脚本渲染）',
+    page.entries.ai.getAttribute('data-pending') === '3',
+    String(page.entries.ai.getAttribute('data-pending')));
+  check('airoster 名册标第 3 批',
+    page.entries.airoster.getAttribute('data-pending') === '3',
+    String(page.entries.airoster.getAttribute('data-pending')));
+  check('aiconf 配置标第 3 批',
+    page.entries.aiconf.getAttribute('data-pending') === '3',
+    String(page.entries.aiconf.getAttribute('data-pending')));
+
   const note = page.scr.querySelector('.allnote');
   check('顶部插入说明块', !!note);
-  check('说明块计数 = 4 个未实现（erp/mkt/sys/unknown）',
-    note && note.innerHTML.indexOf('4 个入口') > 0, note && note.innerHTML);
+  check('说明块计数 = 7 个未实现（erp/mkt/sys/unknown/ai/airoster/aiconf）',
+    note && note.innerHTML.indexOf('7 个入口') > 0, note && note.innerHTML);
   check('说明块列出已接的模块', note && note.innerHTML.includes('工作台') && note.innerHTML.includes('商品'));
 }
 
