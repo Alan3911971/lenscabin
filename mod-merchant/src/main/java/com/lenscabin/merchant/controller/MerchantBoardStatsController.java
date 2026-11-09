@@ -44,16 +44,33 @@ public class MerchantBoardStatsController {
 
     @GetMapping("/stats")
     public Map<String, Object> stats(@RequestParam(value = "storeId", required = false) Long storeIdParam) {
+        return statsFor(MerchantSessionUtils.currentFactoryId(),
+                MerchantSessionUtils.currentRole(),
+                MerchantSessionUtils.currentStoreId(),
+                storeIdParam);
+    }
+
+    /**
+     * 同一套统计口径的可复用入口（2026-11-09 为店员端 App 抽出）。
+     *
+     * <p>为什么用参数而不是各自读会话：App 走 Bearer token，没有 session，
+     * 若在 App 侧另写一份 SQL，同一个「今日营收」会出现两个数（这是本项目反复踩过的口径分裂）。
+     * 因此 PC 大屏与 App 经营分析<b>共用本方法</b>，会话版只是把 session 的值传进来。
+     *
+     * @param factoryId      厂商 ID（App 侧由 storeId 反查 lc_store.factory_id 得到）
+     * @param role           角色字符串，决定能否跨门店
+     * @param sessionStoreId 当前登录门店，非 FACTORY_ADMIN 时锁定该门店
+     * @param storeIdParam   指定门店，仅 FACTORY_ADMIN 有意义
+     */
+    public Map<String, Object> statsFor(Long factoryId, String role, Long sessionStoreId,
+                                        Long storeIdParam) {
         Map<String, Object> r = new LinkedHashMap<>();
         try {
-            Long factoryId = MerchantSessionUtils.currentFactoryId();
             if (factoryId == null) {
                 r.put("success", false);
                 r.put("error", "未登录或会话已过期");
                 return r;
             }
-            String role = MerchantSessionUtils.currentRole();
-            Long sessionStoreId = MerchantSessionUtils.currentStoreId();
             boolean factoryAdmin = "FACTORY_ADMIN".equals(role);
 
             // ---- 维度解析 ----

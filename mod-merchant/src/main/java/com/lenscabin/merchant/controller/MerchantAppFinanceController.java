@@ -55,17 +55,20 @@ public class MerchantAppFinanceController {
     private final SiteRepository siteRepo;
     private final SpectacleOrderRepository orderRepo;
     private final StoreRefundRepository refundRepo;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public MerchantAppFinanceController(PaymentRecordRepository paymentRepo,
                                         SettlementRepository settlementRepo,
                                         SiteRepository siteRepo,
                                         SpectacleOrderRepository orderRepo,
-                                        StoreRefundRepository refundRepo) {
+                                        StoreRefundRepository refundRepo,
+                                        org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.paymentRepo = paymentRepo;
         this.settlementRepo = settlementRepo;
         this.siteRepo = siteRepo;
         this.orderRepo = orderRepo;
         this.refundRepo = refundRepo;
+        this.jdbc = jdbc;
     }
 
     /**
@@ -408,6 +411,147 @@ public class MerchantAppFinanceController {
         r.put("summary", summary);
         r.put("refunds", rows);
         return r;
+    }
+
+    /**
+     * 营收明细（只读）
+     * GET /merchant/api/app/finance/revenue?source=ALL|PAY|REFUND&amp;page=1&amp;size=30
+     *
+     * <p>三处口径逐条说明（写死在代码里，免得下一个人又去猜）：
+     * <ul>
+     *   <li><b>来源只有两类是真的</b>：收款（{@code lc_payment_record} PAID）与退款
+     *       （{@code lc_store_refund}，全部状态 = 申请口径，与 {@code /finance/recon} 一致）。
+     *       预览稿里的「会员储值」<b>不上屏</b>：{@code lc_member_wallet} / {@code lc_wallet_transaction}
+     *       生产均为 0 行，挂上去只能拿 0 或假数冒充。</li>
+     *   <li><b>归期按「实际发生时间」</b>：收款取 {@code paid_at}，为空才退回 {@code created_at}
+     *       —— 本项目已定论 {@code pay_time} 不可作归期依据，这里用的是支付记录自己的字段。</li>
+     *   <li><b>REFUNDED 的收款记录不进营收</b>：收款侧只算 PAID；退款是另一张表的独立事件，
+     *       两者相加/相减都在 SQL 里做，不在前端拼。</li>
+     * </ul>
+     *
+     * <p>返回 {@code summary} 是「全店累计 + 今日」双口径（不受分页影响），{@code list} 是当前页。
+     * 列表用 UNION ALL 在库里分页，**显式 ORDER BY**（坑 #231：不写排序的 LIMIT 会重复/漏条）。
+     */
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
+    @GetMapping("/finance/revenue")
+    public Map<String, Object> revenue(@RequestParam(required = false) String source,
+                                       @RequestParam(defaultValue = "1") int page,
+                                       @RequestParam(defaultValue = "30") int size) {
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            throw new IllegalStateException("未登录或门店信息缺失");
+        }
+        List<Long> siteIds = siteIdsOf(storeId);
+        String src = (source == null || source.isBlank() || "ALL".equalsIgnoreCase(source))
+                ? "ALL" : source.trim().toUpperCase();
+        if (!"ALL".equals(src) && !"PAY".equals(src) && !"REFUND".equals(src)) {
+            throw new IllegalArgumentException("source 只支持 ALL / PAY / REFUND");
+        }
+        int sz = Math.max(1, Math.min(size, 50));
+        int pg = Math.max(1, page);
+        String inSites = joinIds(siteIds);
+
+        // ---- 汇总（全店累计 + 今日，与分页/来源筛选无关）----
+        Map<String, Object> s = new LinkedHashMap<>();
+        Map<String, Object> paid = jdbc.queryForMap(
+                "SELECT IFNULL(SUM(amount),0) AS amt, COUNT(*) AS c,"
+                        + " MAX(IFNULL(paid_at, created_at)) AS lastAt"
+                        + " FROM lc_payment_record WHERE site_id IN (" + inSites + ") AND status = 'PAID'");
+        Map<String, Object> paidToday = jdbc.queryForMap(
+                "SELECT IFNULL(SUM(amount),0) AS amt, COUNT(*) AS c FROM lc_payment_record"
+                        + " WHERE site_id IN (" + inSites + ") AND status = 'PAID'"
+                        + " AND IFNULL(paid_at, created_at) >= CURDATE()");
+        Map<String, Object> refund = jdbc.queryForMap(
+                "SELECT IFNULL(SUM(refund_amount),0) AS amt, COUNT(*) AS c FROM lc_store_refund"
+                        + " WHERE store_id = ?", storeId);
+        Map<String, Object> refundToday = jdbc.queryForMap(
+                "SELECT IFNULL(SUM(refund_amount),0) AS amt, COUNT(*) AS c FROM lc_store_refund"
+                        + " WHERE store_id = ? AND created_at >= CURDATE()", storeId);
+        s.put("paidTotal", paid.get("amt"));
+        s.put("paidCount", paid.get("c"));
+        s.put("latestPaidAt", paid.get("lastAt") == null ? null : String.valueOf(paid.get("lastAt")));
+        s.put("todayPaidTotal", paidToday.get("amt"));
+        s.put("todayPaidCount", paidToday.get("c"));
+        s.put("refundTotal", refund.get("amt"));
+        s.put("refundCount", refund.get("c"));
+        s.put("todayRefundTotal", refundToday.get("amt"));
+        s.put("todayRefundCount", refundToday.get("c"));
+        // 今日净收：收款 − 退款，两边都是「今日真实发生」，不是估算
+        s.put("todayNetTotal", new BigDecimal(String.valueOf(paidToday.get("amt")))
+                .subtract(new BigDecimal(String.valueOf(refundToday.get("amt")))));
+
+        // ---- 当日实收的下钻：按支付方式拆（钱从哪来，一眼看清）----
+        Map<String, Object> byPlatform = new LinkedHashMap<>();
+        for (Map<String, Object> row : jdbc.queryForList(
+                "SELECT platform, IFNULL(SUM(amount),0) AS amt, COUNT(*) AS c FROM lc_payment_record"
+                        + " WHERE site_id IN (" + inSites + ") AND status = 'PAID'"
+                        + " AND IFNULL(paid_at, created_at) >= CURDATE() GROUP BY platform")) {
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("amount", row.get("amt"));
+            one.put("count", row.get("c"));
+            byPlatform.put(String.valueOf(row.get("platform")), one);
+        }
+        s.put("todayByPlatform", byPlatform);
+
+        // ---- 明细：UNION ALL 后分页 ----
+        String paySql = "SELECT 'PAY' AS kind, p.id AS rid, p.amount AS amount, p.status AS status,"
+                + " p.platform AS platform, p.out_trade_no AS no, p.description AS descr,"
+                + " IFNULL(p.paid_at, p.created_at) AS at, o.order_no AS orderNo,"
+                + " o.consumer_name AS customer, o.consumer_phone AS phone"
+                + " FROM lc_payment_record p LEFT JOIN lc_spectacle_order o ON o.id = p.order_id"
+                + " WHERE p.site_id IN (" + inSites + ") AND p.status = 'PAID'";
+        String refundSql = "SELECT 'REFUND' AS kind, r.id AS rid, r.refund_amount AS amount, r.status AS status,"
+                + " r.platform AS platform, NULL AS no, r.reason AS descr,"
+                + " r.created_at AS at, o.order_no AS orderNo,"
+                + " r.customer_name AS customer, r.customer_phone AS phone"
+                + " FROM lc_store_refund r LEFT JOIN lc_spectacle_order o ON o.id = r.order_id"
+                + " WHERE r.store_id = " + storeId;
+        String union;
+        if ("PAY".equals(src)) union = paySql;
+        else if ("REFUND".equals(src)) union = refundSql;
+        else union = paySql + " UNION ALL " + refundSql;
+
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM (" + union + ") t", Long.class);
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT * FROM (" + union + ") t ORDER BY t.at DESC, t.kind ASC, t.rid DESC"
+                        + " LIMIT " + sz + " OFFSET " + ((pg - 1) * sz));
+
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("kind", row.get("kind"));                    // PAY / REFUND
+            m.put("id", row.get("rid"));
+            m.put("amount", row.get("amount"));
+            m.put("status", row.get("status"));
+            m.put("platform", row.get("platform"));
+            m.put("no", row.get("no"));
+            m.put("desc", row.get("descr"));
+            m.put("at", row.get("at") == null ? null : String.valueOf(row.get("at")));
+            m.put("orderNo", row.get("orderNo"));
+            m.put("customer", row.get("customer"));
+            m.put("phone", maskPhone(row.get("phone") == null ? null : String.valueOf(row.get("phone"))));
+            list.add(m);
+        }
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        r.put("source", src);
+        r.put("summary", s);
+        r.put("total", total == null ? 0 : total);
+        r.put("page", pg);
+        r.put("size", sz);
+        r.put("list", list);
+        return r;
+    }
+
+    /** 门店对应的站点 id 拼成 SQL IN 列表（全部由 Long 转出，无注入面） */
+    private String joinIds(List<Long> ids) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(ids.get(i).longValue());
+        }
+        return sb.length() == 0 ? "-1" : sb.toString();
     }
 
     /**

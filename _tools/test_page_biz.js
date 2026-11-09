@@ -1,6 +1,6 @@
 // page-biz.js 执行测试：node vm + 迷你 DOM（照 biz.html s-all 结构搭）+ 桩 AppToast。
 // 验证点：未登录守卫并 return（不再往下跑）/ 已接真数据的条目不动 /
-//         未实现条目标 data-pending 且副标题补「第 N 批」/ 批次归属（erp→2、mkt→3、未登记→2）/
+//         未实现条目标 data-pending 且副标题补「第 N 批」/ 批次归属（aierp→2、mkt→3、未登记→2）/
 //         顶部说明只插一次且计数正确 / 点击未实现项拦在捕获阶段 + toast 说明批次 /
 //         点击已实现项不拦（交给 screens.js）/ 目录搜索按条目文字过滤并隐藏空分组 / 徽标显示命中数。
 // 用法：node _tools/test_page_biz.js   （exit 1 = 有失败）
@@ -147,7 +147,7 @@ function buildPage() {
 
   const g1 = mkGrp(scroll, '运营与交易');
   const e1 = mkEntry(scroll, 'orders', '订单管理', '11 单今日');
-  const e2 = mkEntry(scroll, 'erp', '入库单', '扫码入库');
+  const e2 = mkEntry(scroll, 'aierp', '入库单', '扫码入库');
   const e3 = mkEntry(scroll, 'tryon', '试戴顾客', '待跟进');
   const e4 = mkEntry(scroll, 'mkt', '营销活动', '券 / 秒杀');
 
@@ -164,13 +164,13 @@ function buildPage() {
   const e10 = mkEntry(scroll, 'airoster', '员工名册', '真实产出');
   const e11 = mkEntry(scroll, 'aiconf', '员工配置', '品牌信息');
   // 没有副标题的条目：markAll 要给它补一个，否则置灰了说不出原因
-  const e12 = mkEntry(scroll, 'bizana', '导购业绩报表', '');
+  const e12 = mkEntry(scroll, 'revcust', '顾客消费明细', '');
   e12.querySelector('.tx').removeChild(e12.querySelector('.tx small'));
 
   return { scr, scroll, search, badge, input, cnt, g1, g2, g3,
-           entries: { orders: e1, erp: e2, tryon: e3, mkt: e4, sys: e5, unknown: e6,
+           entries: { orders: e1, aierp: e2, tryon: e3, mkt: e4, sys: e5, unknown: e6,
                       aipick: e7, chat: e8, ai: e9, airoster: e10, aiconf: e11,
-                      bizana: e12 } };
+                      revcust: e12 } };
 }
 
 /* ---------- 桩 ---------- */
@@ -237,8 +237,8 @@ console.log('== 场景 A：未登录守卫 ==');
   check('未登录跳登录页带 ret', calls.go.length === 1 && calls.go[0].indexOf('login.html?ret=') === 0,
     JSON.stringify(calls.go));
   check('未登录时不执行 markAll（不标注条目）',
-    page.entries.erp.getAttribute('data-pending') === null,
-    String(page.entries.erp.getAttribute('data-pending')));
+    page.entries.aierp.getAttribute('data-pending') === null,
+    String(page.entries.aierp.getAttribute('data-pending')));
 }
 
 console.log('== 场景 B：已接真数据的条目不标 · 未实现的标批次 ==');
@@ -248,17 +248,17 @@ console.log('== 场景 B：已接真数据的条目不标 · 未实现的标批�
   run(ctx);
   check('orders 已接（不标 data-pending）', page.entries.orders.getAttribute('data-pending') === null);
   check('tryon 已接（不标）', page.entries.tryon.getAttribute('data-pending') === null);
-  check('erp 标第 2 批', page.entries.erp.getAttribute('data-pending') === '2',
-    String(page.entries.erp.getAttribute('data-pending')));
+  check('aierp 标第 2 批', page.entries.aierp.getAttribute('data-pending') === '2',
+    String(page.entries.aierp.getAttribute('data-pending')));
   check('mkt 标第 3 批', page.entries.mkt.getAttribute('data-pending') === '3',
     String(page.entries.mkt.getAttribute('data-pending')));
   check('sys 标第 3 批', page.entries.sys.getAttribute('data-pending') === '3');
   check('未登记的屏按第 2 批兜底', page.entries.unknown.getAttribute('data-pending') === '2',
     String(page.entries.unknown.getAttribute('data-pending')));
 
-  check('erp 副标题补「第 2 批」',
-    page.entries.erp.querySelector('.tx small').textContent.indexOf('第 2 批') > 0,
-    page.entries.erp.querySelector('.tx small').textContent);
+  check('aierp 副标题补「第 2 批」',
+    page.entries.aierp.querySelector('.tx small').textContent.indexOf('第 2 批') > 0,
+    page.entries.aierp.querySelector('.tx small').textContent);
   check('已接项的副标题不被改',
     page.entries.orders.querySelector('.tx small').textContent === '11 单今日',
     page.entries.orders.querySelector('.tx small').textContent);
@@ -282,14 +282,14 @@ console.log('== 场景 B：已接真数据的条目不标 · 未实现的标批�
 
   const note = page.scr.querySelector('.allnote');
   check('顶部插入说明块', !!note);
-  check('说明块计数 = 8 个未实现（erp/mkt/sys/unknown/ai/airoster/aiconf/bizana）',
+  check('说明块计数 = 8 个未实现（aierp/mkt/sys/unknown/ai/airoster/aiconf/revcust）',
     note && note.innerHTML.indexOf('8 个入口') > 0, note && note.innerHTML);
   check('说明块列出已接的模块', note && note.innerHTML.includes('工作台') && note.innerHTML.includes('商品'));
   check('原本没有副标题的条目被补出「第 2 批」（不置灰了却不说原因）',
-    page.entries.bizana.querySelector('.tx small')
-    && page.entries.bizana.querySelector('.tx small').textContent === '第 2 批',
-    page.entries.bizana.querySelector('.tx small')
-    && page.entries.bizana.querySelector('.tx small').textContent);
+    page.entries.revcust.querySelector('.tx small')
+    && page.entries.revcust.querySelector('.tx small').textContent === '第 2 批',
+    page.entries.revcust.querySelector('.tx small')
+    && page.entries.revcust.querySelector('.tx small').textContent);
 }
 
 console.log('== 场景 C：点击拦截 ==');
@@ -297,7 +297,7 @@ console.log('== 场景 C：点击拦截 ==');
   const page = buildPage();
   const { ctx, calls } = makeCtx(page);
   run(ctx);
-  const r = ctx._click(page.entries.erp);
+  const r = ctx._click(page.entries.aierp);
   check('未实现项：阻止默认 + 阻止冒泡（screens.js 拿不到）',
     r.stopped === true && r.defaultPrevented === true, JSON.stringify(r));
   check('未实现项：toast 说明批次与电脑端',
@@ -317,8 +317,8 @@ console.log('== 场景 D：目录搜索 ==');
   run(ctx);
 
   ctx._input('入库');
-  check('搜「入库」→ erp 可见', page.entries.erp.style.display !== 'none',
-    String(page.entries.erp.style.display));
+  check('搜「入库」→ aierp 可见', page.entries.aierp.style.display !== 'none',
+    String(page.entries.aierp.style.display));
   check('搜「入库」→ orders 隐藏', page.entries.orders.style.display === 'none',
     String(page.entries.orders.style.display));
   check('徽标显示命中数', page.badge.textContent === '找到 1', page.badge.textContent);
@@ -364,7 +364,9 @@ console.log('== 场景 F：生成的 biz.html 里目录副标题不许有数字 
   const blk = html.slice(i, j > 0 ? j : html.length);
 
   const entries = blk.match(/<button class="entry"[\s\S]*?<\/button>/g) || [];
-  check('目录条目 63 条', entries.length === 63, String(entries.length));
+  /* 2026-11-09 更正：实际 64 条（此前断言写 63，是更早一轮的口径，未随目录更新）。
+     设计文档的覆盖承诺就是「9 组 64 项」，这里断言 == 64 才与承诺一致。 */
+  check('目录条目 64 条', entries.length === 64, String(entries.length));
   check('9 个分组头（分组不能丢）',
     (blk.match(/<div class="grp"/g) || []).length === 9,
     String((blk.match(/<div class="grp"/g) || []).length));

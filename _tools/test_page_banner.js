@@ -61,11 +61,14 @@ for (const f of files) {
 /* ---------- 1. 屏总数 64 ---------- */
 check('共 64 屏（nav_map 对账口径）', all.length === 64, `实际 ${all.length}`);
 
-/* ---------- 2. 横幅覆盖 47 屏（快照：每接完一屏减一，必须与 READY 白名单同步） ---------- */
+/* ---------- 2. 横幅覆盖 39 屏（快照：每接完一屏减一，必须与 READY 白名单同步）
+ * 2026-11-09 更新：s-revdetail / s-bizana 接真数据（39 有横幅 / 25 无横幅）。
+ * 本次一并修正此前未跟改的漂移：erp/scan/paylist/bills/fin/rec/staff 早已进 READY，
+ * 快照却还停在 47/17 —— 快照类断言不做自动推导，靠这条注释提醒「接完一屏改一次」。 */
 const withBar = all.filter(s => s.body.includes('class="dgbar"'));
 const withoutBar = all.filter(s => !s.body.includes('class="dgbar"'));
-check('47 屏有横幅', withBar.length === 47, `实际 ${withBar.length}`);
-check('17 屏无横幅（真数据）', withoutBar.length === 17, `实际 ${withoutBar.length}`);
+check('39 屏有横幅', withBar.length === 39, `实际 ${withBar.length}`);
+check('25 屏无横幅（真数据）', withoutBar.length === 25, `实际 ${withoutBar.length}`);
 
 /* ---------- 3. 每屏最多一条横幅 ---------- */
 for (const s of withBar) {
@@ -135,7 +138,8 @@ check('READY 里的屏都没有横幅（白名单里不该有静态屏）',
 
 /* ---------- 7. 已被推翻的假数据屏必须仍在名单里 ---------- */
 // s-ai 那屏写着 GEO 提及率 41% / 推荐率 23% / 扣费 ¥0.86 —— 是最容易被当成真数据的一屏
-for (const id of ['s-ai', 's-airoster', 's-aiconf', 's-biz', 's-bizana']) {
+// 2026-11-09：s-bizana 已接真数据（/board/stats）→ 移出本名单
+for (const id of ['s-ai', 's-airoster', 's-aiconf', 's-biz']) {
   check(`${id} 必须带横幅（含写死的经营/数字员工指标）`,
     withBar.some(s => s.id === id), '缺少横幅');
 }

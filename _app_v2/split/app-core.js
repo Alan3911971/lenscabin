@@ -310,6 +310,22 @@ function AppGo(u) {
     financeRecon: function () {
       return request('/merchant/api/app/finance/recon');
     },
+    // 营收明细（2026-11-09 新增，第 2 批 s-revdetail）
+    //   返回 {source, summary(全店累计 + 今日 + todayByPlatform), total, page, size, list[]}
+    //   source: ALL=收款+退款 / PAY=只收款 / REFUND=只退款
+    //   ★ 来源只有两类是真的：收款（lc_payment_record PAID）、退款（lc_store_refund 申请口径）。
+    //     预览稿里的「会员储值」在 App 不提供 —— lc_member_wallet / lc_wallet_transaction 生产 0 行。
+    financeRevenue: function (source, page, size) {
+      return request('/merchant/api/app/finance/revenue',
+        { query: { source: source || 'ALL', page: page || 1, size: size || 30 } });
+    },
+    // 经营分析（2026-11-09 新增，第 2 批 s-bizana）
+    //   与 PC「全渠道运营控制大屏」共用同一个取数方法（MerchantBoardStatsController.statsFor），
+    //   所以两处数字必然对得上。返回 {success, generatedAt, scope, kpi{}, ranks{}, tables{}, charts{}}
+    //   ★ 各项是 Map，**有就渲染、没有就显示「—」**：没有数据来源的面板后端根本不输出，前端不补 0
+    boardStats: function () {
+      return request('/merchant/api/app/board/stats');
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },

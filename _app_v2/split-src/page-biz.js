@@ -34,14 +34,16 @@
     member: 1, members: 1, order: 1,
     aipick: 1, chat: 1,
     tryon: 1, me: 1, goods: 1, staff: 1,
-    scan: 1, erp: 1, paylist: 1, bills: 1, fin: 1, rec: 1
+    scan: 1, erp: 1, paylist: 1, bills: 1, fin: 1, rec: 1,
+    /* 2026-11-09：营收明细（page-fin.js 第 5 个 IIFE）与经营分析（page-bizana.js）接真数据 */
+    revdetail: 1, bizana: 1
   };
 
   /* 未实现屏的批次归属（照 docs/App开发计划_基于预览稿_v1.md 的批次表） */
   var BATCH2 = {
     aierp: 1, erpnew: 1,
     cash: 1,
-    revdetail: 1, revcust: 1, recdetail: 1, pricezone: 1, discount: 1
+    revcust: 1, recdetail: 1, pricezone: 1, discount: 1
   };
   var BATCH3 = {
     mkt: 1, mktc: 1, mktnew: 1, mktgap: 1, mktflow: 1, mktaudit: 1, mktpub: 1, mktbuy: 1,

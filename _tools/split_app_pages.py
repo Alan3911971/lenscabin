@@ -83,7 +83,7 @@ EXTRA_SCRIPTS = {
     "goods.html": ["page-goods.js", "page-scan.js", "page-erp.js"],
     # biz 页默认只挂 page-biz.js（目录计数/批次横幅）；收款流水单独成文件
     # （2026-11-09 s-paylist 接真数据，金额口径独立，不与目录逻辑混在一个文件）
-    "biz.html": ["page-biz.js", "page-fin.js"],
+    "biz.html": ["page-biz.js", "page-fin.js", "page-bizana.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
@@ -363,6 +363,45 @@ SCREEN_PATCHES = {
         (r'<div class="gap"><div class="hh"><b>对账是怎么对的</b>.*?</p></div>',
          '<div class="gap" id="recNote"></div>', 1),
     ],
+    # -----------------------------------------------------------------------
+    # 营收明细（s-revdetail，2026-11-09）—— 预览稿写的是「今日实收 ¥8,420.00 / 随筛选联动」
+    # 与四个来源（所有 / 开单收款 / 会员储值 / 退款），页脚还自认「演示口径，真实接口未挂」。
+    # 真接口上来后要改三处：
+    #   · 「导出」删掉：App 没有导出能力，留着就是死按钮；
+    #   · 「会员储值」删掉：lc_member_wallet / lc_wallet_transaction 生产 **0 行**，
+    #     这个来源没有真数据，挂上去只能显示 0 或假数；
+    #   · data-src 改成后端真实取值 ALL / PAY / REFUND（不是预览稿自造的 ORDER / STORE）。
+    # -----------------------------------------------------------------------
+    "revdetail": [
+        (r'<span class="act" data-act="rev-export">导出</span>', '', 1),
+        (r'<div style="font-size:11\.5px;color:rgba\(244,241,233,\.6\)">今日实收 · 随筛选联动</div>',
+         '<div style="font-size:11.5px;color:rgba(244,241,233,.6)" id="revLabel">今日实收</div>', 1),
+        (r'id="revTotal">[^<]*</div>', 'id="revTotal">—</div>', 1),
+        (r'<div class="segbar" id="revSrc">\s*'
+         r'<button class="on" data-src="ALL">所有</button>\s*'
+         r'<button data-src="ORDER">开单收款</button>\s*'
+         r'<button data-src="STORE">会员储值</button>\s*'
+         r'<button data-src="REFUND">退款</button>\s*</div>',
+         '<div class="segbar" id="revSrc">\n'
+         '                <button class="on" data-src="ALL">所有</button>\n'
+         '                <button data-src="PAY">收款</button>\n'
+         '                <button data-src="REFUND">退款</button>\n'
+         '              </div>', 1),
+        (r'<div class="gap"><div class="hh"><b>退费的真实链路</b>.*?</p></div>',
+         '<div class="gap" id="revNote"></div>', 1),
+    ],
+    # -----------------------------------------------------------------------
+    # 经营分析（s-bizana，2026-11-09）—— 预览稿这屏只有「截至 23:40」一个假时间和一段
+    # 「10 页 60 块全部搬过来了」的自述，容器 #banaTab / #banaPane 是空的。
+    # 真接口上来后：时间换成接口的 generatedAt；页脚改成「只渲染接口实际返回的块」。
+    # ★ 不按预览稿的 60 块硬凑：后端没有数据来源的面板本来就不输出（规矩 302）。
+    # -----------------------------------------------------------------------
+    "bizana": [
+        (r'id="banaAt">截至 23:40</span>',
+         'id="banaAt">—</span>'
+         '<span id="banaScope" style="margin-left:6px;color:var(--sub-2);font-size:10px"></span>', 1),
+        (r'<div class="bana-note">.*?</div>', '<div class="bana-note" id="banaNote"></div>', 1),
+    ],
 }
 
 # ---------------------------------------------------------------------------
@@ -508,7 +547,11 @@ def patch_all_dir(blk):
 # GEO 提及率 41%、扣费 ¥0.86，看着极像真数据，实际全是预览稿硬编码）。
 STATIC_SCREEN_BATCH = {
     # ---- 第 2 批：店长高频（经营分析 / 财务 / 进销存 / 员工 / 价区）----
-    "biz": 2, "bizana": 2,
+    # bizana（经营分析）已接真数据（2026-11-09）→ 已移出本表：
+    # GET /merchant/api/app/board/stats，与 PC「全渠道运营控制大屏」**共用同一个
+    # MerchantBoardStatsController.statsFor()**，两处数字必然一致；后端没数据来源的面板
+    # 不输出，前端不补 0（只读，限 MANAGER）。
+    "biz": 2,
     "cash": 2,
     # rec（财务对账）已接真数据（2026-11-09）→ 已移出本表：
     # GET /merchant/api/app/finance/recon（系统侧累计汇总 + lc_store_refund 退款申请台账，
@@ -521,7 +564,10 @@ STATIC_SCREEN_BATCH = {
     # 合计只算 PAID，CREATED/REFUNDED 单独计数不进合计。
     # bills（对账单）已接真数据（2026-11-09）→ 已移出本表：
     # GET /merchant/api/app/settlements（lc_settlement，平台出单、门店只读，限 MANAGER）。
-    "revdetail": 2, "revcust": 2, "recdetail": 2,
+    # revdetail（营收明细）已接真数据（2026-11-09）→ 已移出本表：
+    # GET /merchant/api/app/finance/revenue（lc_payment_record PAID + lc_store_refund
+    # 申请口径，UNION ALL 库里分页并显式 ORDER BY，只读，限 MANAGER）。
+    "revcust": 2, "recdetail": 2,
     "pricezone": 2, "discount": 2,
     "aierp": 2, "erpnew": 2, "scanx": 2,
     # staff 已接真数据（2026-11-09，GET /merchant/api/app/staff）→ 已移出本表。

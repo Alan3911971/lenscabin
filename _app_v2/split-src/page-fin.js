@@ -913,3 +913,207 @@
     if (RC.data === null && !RC.err) load(); else render();
   }
 })();
+
+/* ===========================================================================
+ * 营收明细（s-revdetail）—— 第 2 批第 7 屏，2026-11-09
+ *
+ * 口径三条（与 /finance/revenue 逐条对应，改一处必须同步另一处）：
+ *   ① 来源只有两类是真的：收款（lc_payment_record PAID）/ 退款（lc_store_refund 申请口径）。
+ *      预览稿的「会员储值」不上屏 —— lc_member_wallet / lc_wallet_transaction 生产 0 行。
+ *   ② 归期按实际发生时间（paid_at，为空退回 created_at），不是订单创建时间。
+ *   ③ 「今日实收」随筛选联动：ALL = 收款 − 退款（今日净收），PAY/REFUND 各自单算。
+ * =========================================================================== */
+(function () {
+  'use strict';
+  if (!AppToken.get()) {
+    var here = location.pathname.split('/').pop() + location.search + location.hash;
+    AppGo('login.html?ret=' + encodeURIComponent(here));
+    return;
+  }
+  var F = AppFmt;
+
+  var RV = { src: 'ALL', page: 1, size: 30, data: null, err: false, loading: false, rows: [] };
+
+  function el(id) { return document.getElementById(id); }
+  function toast(m) { if (typeof AppToast === 'function') AppToast(m); }
+  function esc(s) { return F.esc(String(s == null ? '' : s)); }
+  function num(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
+
+  var CHANNEL = { WECHAT: '微信', ALIPAY: '支付宝', CASH: '现金', CARD: '刷卡' };
+  var KIND = { PAY: { cn: '收款', cls: 'jade' }, REFUND: { cn: '退款', cls: 'seal' } };
+  var PST = {
+    PAID: { cn: '已收', cls: 'jade' }, CREATED: { cn: '待支付', cls: 'amber' },
+    REFUNDED: { cn: '已退', cls: 'seal' },
+    SUBMITTED: { cn: '已提交', cls: 'amber' }, APPROVED: { cn: '已审核', cls: 'jade' },
+    RETURN_SHIPPED: { cn: '已寄回', cls: 'amber' }, COMPLETED: { cn: '已完成', cls: 'jade' },
+    REJECTED: { cn: '已驳回', cls: 'seal' }
+  };
+  function stCn(s) { return (PST[s] || {}).cn || s || '—'; }
+  function stCls(s) { return (PST[s] || {}).cls || 'ghost'; }
+
+  /* ---------- 头部：今日实收（随筛选联动） ---------- */
+
+  function renderHead() {
+    var d = RV.data;
+    if (!d) return;
+    var s = d.summary || {};
+    var total, cnt, line;
+    if (RV.src === 'PAY') {
+      total = num(s.todayPaidTotal); cnt = num(s.todayPaidCount);
+      line = '今日收款 · 已收款口径';
+    } else if (RV.src === 'REFUND') {
+      total = num(s.todayRefundTotal); cnt = num(s.todayRefundCount);
+      line = '今日退款申请 · 申请口径';
+    } else {
+      total = num(s.todayNetTotal);
+      cnt = num(s.todayPaidCount) + num(s.todayRefundCount);
+      line = '今日净收 = 收款 − 退款申请';
+    }
+    var t = el('revTotal');
+    if (t) t.textContent = F.money(total);
+    var lb = el('revLabel');
+    if (lb) lb.textContent = line;
+    var c = el('revCnt');
+    if (c) {
+      var plat = s.todayByPlatform || {}, parts = [], k;
+      for (k in plat) if (plat.hasOwnProperty(k)) {
+        parts.push(CHANNEL[k] || k + ' ' + F.money0(plat[k].amount).replace('¥', ''));
+      }
+      c.textContent = '今日 ' + cnt + ' 笔' + (parts.length ? ' · ' + parts.join(' / ') : '') +
+        ' · 累计已收 ' + F.money0(s.paidTotal) + '（' + num(s.paidCount) + ' 笔）';
+    }
+  }
+
+  /* ---------- 明细行 ---------- */
+
+  function rowHtml(x) {
+    var kind = (KIND[x.kind] || {}).cn || x.kind;
+    var kindCls = (KIND[x.kind] || {}).cls || 'ghost';
+    var meta = [];
+    if (x.orderNo) meta.push('单 ' + x.orderNo);
+    if (x.phone) meta.push(x.phone);
+    if (x.at) meta.push(F.ago(String(x.at).replace('T', ' ').slice(0, 19)));
+    var amt = F.money(x.amount);
+    return '<div class="revrow" style="cursor:default">' +
+      '<div class="rr1"><span class="who">' + esc(x.customer || '未留姓名') + '</span>' +
+      '<span class="amt mono" style="color:' + (x.kind === 'REFUND' ? 'var(--seal)' : 'var(--ink)') + '">' +
+      (amt === null ? '—' : (x.kind === 'REFUND' ? '−' : '') + amt.replace('¥', '')) + '</span></div>' +
+      '<div class="rr2"><span class="tag ' + kindCls + '"><i></i>' + esc(kind) + '</span>' +
+      '<span class="tag ' + stCls(x.status) + '"><i></i>' + esc(stCn(x.status)) + '</span>' +
+      '<span class="meta">' + esc(CHANNEL[x.platform] || x.platform || '—') + '</span>' +
+      '<span class="meta mono">' + esc(meta.join(' · ')) + '</span></div>' +
+      (x.desc ? '<div style="font-size:10.5px;color:var(--sub);margin-top:3px;line-height:1.5">' +
+        esc(x.desc) + '</div>' : '') +
+      '</div>';
+  }
+
+  function renderList() {
+    var box = el('revList');
+    var n = el('revN');
+    if (!box) return;
+    var d = RV.data || {};
+    if (n) n.textContent = d.total ? (d.total + ' 笔') : '';
+    if (RV.err) {
+      box.innerHTML = '<div class="block" style="text-align:center;padding:22px 14px;font-size:12px;color:var(--sub)">' +
+        '明细没拉到<br><span style="font-size:11px">可能是网络问题，也可能是当前账号无权查看财务（限店长/管理员）</span>' +
+        '<div style="margin-top:12px"><button class="btn sm ghost" data-rvact="reload">重试</button></div></div>';
+      return;
+    }
+    if (RV.loading && !RV.rows.length) {
+      box.innerHTML = '<div class="block" style="text-align:center;padding:26px 14px;font-size:12px;color:var(--sub)">正在拉营收明细…</div>';
+      return;
+    }
+    if (!RV.rows.length) {
+      box.innerHTML = '<div class="block" style="text-align:center;padding:22px 14px;font-size:12px;color:var(--sub)">' +
+        '这段时间没有' + (RV.src === 'REFUND' ? '退款申请' : (RV.src === 'PAY' ? '收款记录' : '营收记录')) +
+        '<br><span style="font-size:11px">换一个来源看看，或到电脑端查历史流水</span></div>';
+      return;
+    }
+    var html = RV.rows.map(rowHtml).join('');
+    if (RV.rows.length < num((RV.data || {}).total)) {
+      html += '<div style="text-align:center;margin:12px 0 4px">' +
+        '<button class="btn sm ghost" data-rvact="more">加载更多（已 ' + RV.rows.length + ' / ' +
+        num(RV.data.total) + '）</button></div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function renderSrc() {
+    var bar = el('revSrc');
+    if (!bar) return;
+    var bs = bar.querySelectorAll('button[data-src]');
+    for (var i = 0; i < bs.length; i++) {
+      var on = bs[i].getAttribute('data-src') === RV.src;
+      if (on) bs[i].classList.add('on'); else bs[i].classList.remove('on');
+    }
+  }
+
+  function renderNote() {
+    var note = el('revNote');
+    if (!note) return;
+    note.innerHTML = '<div class="hh"><b>退费的真实链路</b><span class="tag ghost"><i></i>App 只发起</span></div>' +
+      '<p>点一笔退款，App 只生成<b>退款申请</b>，钱不会当场退：后台「交易管理 → 退款管理」按' +
+      '<code>ONLY_REFUND / RETURN_REFUND</code> 审核，审核通过才走退款。<br>' +
+      '收款取 <code>lc_payment_record</code> 已收款、退款取 <code>lc_store_refund</code> 全部状态的申请金额，' +
+      '与「财务概览」「财务对账」同一口径。归期按实际发生时间，不按订单创建时间。' +
+      '<b>这屏只读</b>，限店长/管理员可见。</p>';
+  }
+
+  function load(more) {
+    if (RV.loading) return;
+    RV.loading = true;
+    RV.err = false;
+    if (!more) { RV.page = 1; RV.rows = []; }
+    renderHead();
+    renderList();
+    AppApi.financeRevenue(RV.src, RV.page, RV.size).then(function (r) {
+      RV.loading = false;
+      if (!r || !r.success) {
+        RV.err = true;
+        renderList();
+        toast((r && r.message) || '营收明细没拉到');
+        return;
+      }
+      RV.data = r;
+      var add = r.list || [];
+      RV.rows = more ? RV.rows.concat(add) : add;
+      renderHead();
+      renderSrc();
+      renderList();
+    }).catch(function () {
+      RV.loading = false;
+      RV.err = true;
+      renderList();
+      toast('营收明细没拉到，检查网络');
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var src = t.closest('#s-revdetail #revSrc button[data-src]');
+    if (src) {
+      e.preventDefault();
+      var v = src.getAttribute('data-src');
+      if (v && v !== RV.src) { RV.src = v; load(false); }
+      return;
+    }
+    var more = t.closest('#s-revdetail [data-rvact="more"]');
+    if (more) { e.preventDefault(); RV.page = RV.page + 1; load(true); return; }
+    var rl = t.closest('#s-revdetail [data-rvact="reload"]');
+    if (rl) { e.preventDefault(); load(false); }
+  });
+
+  document.addEventListener('screen:enter', function (e) {
+    if (!e || !e.detail || e.detail.id !== 'revdetail') return;
+    renderNote();
+    if (RV.data === null && !RV.err) load(false); else { renderHead(); renderSrc(); renderList(); }
+  });
+
+  /* 深链直接落在 #s-revdetail（screen:enter 在脚本加载前已广播）→ 补一次 */
+  var scr = el('s-revdetail');
+  if (scr && scr.classList && scr.classList.contains('on')) {
+    renderNote();
+    if (RV.data === null && !RV.err) load(false); else { renderHead(); renderSrc(); renderList(); }
+  }
+})();
