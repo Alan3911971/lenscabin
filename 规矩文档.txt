@@ -3352,3 +3352,20 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
   · **两处真源的关系要写成断言，不靠人记**：生成期名单 ↔ 导航白名单，用
     「无横幅的屏集合 == READY 白名单」钉死。谁接了真数据忘删横幅、谁把静态屏偷加白名单，测试立刻红。
     写完要做**反向验证**（故意破坏一次看是否真报错），否则等于没写。
+
+【规矩 303】判断「这个功能 App 能不能接真数据」，先列 App 端路由清单，不看 PC 端有没有页面
+  触发：要评估某功能「接真数据要多久」，或给某屏写「已接后端 / 待接」的说明。
+  · **证据是路由清单**：`grep -rn "api/app" mod-merchant/src/main/java` 拿到全部 `/merchant/api/app/**` 路由，
+    逐个比对目标功能。PC 端 `@Controller` + Session + 返回 Thymeleaf 视图的页面（如
+    `/merchant/inventory/stocktakes`）浏览器点得开，但 App 用 token 调不了，**不算已接**。
+    坑 #237：s-erp 说明写着「盘点是唯一接了后端的」，据此选了进销存做第 2 批首屏，
+    实际 App 端 17 个路由里一个库存/盘点/入库接口都没有。
+  · **设计稿里的表名、列名一律先验再写**：`SHOW TABLES LIKE '%xxx%'` / `SHOW COLUMNS FROM t`。
+    设计稿会写出 `lc_store_op_auth` 这种「细节齐全但库里不存在」的表（完整列名 + BCrypt + 锁定策略），
+    细节越具体越容易被当成已确认。判据是库，不是文档。
+  · **说「没有接口」要指明是谁没有**：设备管理不是「App / Web 后台都没有」，而是总后台 mod-admin 有
+    （`TryonDeviceController` → `lc_tryon_device`）、门店 App 没有。含糊的「没接口」会让人以为整块没做。
+  · **删屏内 tab / 能力时，同一次提交把入口一起改**：`grep -rn 'data-go="<屏id>"' ` 找出所有入口
+    （含 `s-all` 目录条目与 `data-sft` 参数）。能力删了入口还在，点进去落到别的 tab，比空屏更迷惑。
+  · **「有渲染脚本」这条判据只适用于数据屏**：目录屏（如 `s-all`）的副标题里常有写死的数字
+    （「12 人」「2 在线 / 1 离线」「11 单今日」），有搜索过滤脚本不代表副标题是真的，要单独看。

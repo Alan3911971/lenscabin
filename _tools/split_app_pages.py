@@ -74,9 +74,10 @@ def extract_parts(html):
 # 每页的完整脚本清单（按序注入；不在表里的页默认就一个 page-<key>.js）
 # 表里列了就必须把 page-<key>.js 自己写在首位，否则该页接线脚本不会被挂载
 EXTRA_SCRIPTS = {
-    # 会员两屏 + 开单屏 + 试戴屏 + 我的屏：各模块独立成文件，不让工作台脚本继续膨胀
+    # 会员两屏 + 开单屏 + 试戴屏 + 我的屏 + 门店与员工屏：各模块独立成文件，
+    # 不让工作台脚本继续膨胀
     "home.html": ["page-home.js", "page-members.js", "page-order.js", "page-tryon.js",
-                  "page-me.js"],
+                  "page-me.js", "page-staff.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
@@ -179,6 +180,66 @@ SCREEN_PATCHES = {
         (r'<span class="act" id="gdAdd" data-act="goods-add">新增</span>',
          '<span class="act" id="gdTop"></span>', 1),
     ],
+    # -----------------------------------------------------------------------
+    # 门店与员工（s-staff）：预览稿是写死的「12 人 / 4 个角色 / 3 台设备 /
+    # 运维授权口令 + 验证留痕」。真接口只有一个：GET /merchant/api/app/staff
+    # （本店全量、无分页、只读、不返回 must_change_password）。
+    #   · 员工：真数据（姓名 / 手机 / 登录名 / 角色 / 状态 / 导购档案绑定）
+    #   · 角色：由同一份名单汇总人数 —— 角色是真、人数是真，**权限细则没有 App 接口**，
+    #     所以 tab 名从「角色权限」改成「角色」，不列权限项（列出来只能是抄设计稿）。
+    #   · 设备：lc_tryon_device 有真数据，但接口只在总后台 TryonDeviceController ——
+    #     门店 App 无接口 ⇒ 不留 tab，只在下面对照说明里写清去哪看。
+    #   · 运维授权：设计稿引用的 lc_store_op_auth 表在生产不存在（SHOW TABLES 为空），
+    #     整块能力未落地 ⇒ 不留 tab。留一个点进去是空的入口，比没有更糟（同商品屏删 4 键）。
+    # -----------------------------------------------------------------------
+    "staff": [
+        # ① 「角色权限」→「角色」：本页只汇总人数，没有权限项可列
+        (r'<button data-sft="role">角色权限</button>',
+         '<button data-sft="role">角色</button>', 1),
+        # ② 删「设备」「运维授权」两个无接口的 tab
+        (r'\s*<button data-sft="device">设备</button>\s*<button data-sft="opauth">运维授权</button>',
+         '', 1),
+        # ③ 搜索框：接口没有 keyword 参数，前端过滤（静态 DOM，不随渲染重建，输入不丢焦点）
+        (r'(<div class="segbar" id="sfTab">\s*<button class="on" data-sft="staff">员工</button>'
+         r'\s*<button data-sft="role">角色</button>\s*</div>)',
+         r'\1\n              <div class="fbar" id="sfBar" style="padding-left:0;padding-right:0">'
+         r'\n                <input type="search" id="sfQ" placeholder="搜姓名 / 登录名 / 手机尾号" '
+         r'autocomplete="off">\n              </div>', 1),
+        # ④ 说明块：预览稿那句「设备管理 App / Web 后台都还没有接口」是错的
+        #    （总后台 mod-admin 的 TryonDeviceController 就是设备管理），连同「员工管理接的是真链路」
+        #    的自夸一起换成如实口径。
+        (r'<div class="gap" style="margin-top:10px">\s*'
+         r'<div class="hh"><b>员工与角色的后端真相</b>[\s\S]*?</p>\s*</div>',
+         '<div class="gap" style="margin-top:10px">\n'
+         '                <div class="hh"><b>这一屏哪些是实的</b>'
+         '<span class="tag jade"><i></i>照实</span></div>\n'
+         '                <p>员工名单、角色、在职/停用人数都来自 '
+         '<code>GET /merchant/api/app/staff</code>（本店全量，无分页），可以当真。<br>'
+         '<b>只读</b>：新增 / 停用 / 重置密码在电脑端 <code>MerchantStaffController</code>，'
+         '角色权限在 <code>MerchantRoleController</code>，App 端没有这两个写接口，所以这里不放按钮。<br>'
+         '<b>手机号打了码</b>：本屏对所有已登录员工可见，只显示前 3 后 4 位，'
+         '要完整联系方式回电脑端看。<br>'
+         '<b>设备不在这屏</b>：试戴设备（<code>lc_tryon_device</code>）由总后台登记管理，'
+         '门店 App 没有设备接口 —— 原来那个「设备」tab 是设计稿的演示列表，已删。<br>'
+         '<b>「运维授权」已删</b>：设计稿写的 <code>lc_store_op_auth</code> 表在库里不存在，'
+         '能力没落地，不该留一个点进去是空的入口。</p>\n'
+         '              </div>', 1),
+    ],
+    # -----------------------------------------------------------------------
+    # 全部功能（s-all）：纯导航目录，本身不带数据，所以没有横幅。
+    # 但目录条目的副标题里塞着预览稿写死的数字 —— 其中两条会主动误导：
+    #   · 「门店与员工 12 人」：s-staff 已接真数据，生产 store 1 实际 6 人 ——
+    #     写死的人数与真页对不上，等于在目录里造一个新假数。
+    #   · 「设备管理 2 在线 / 1 离线」：设备 tab 已删（App 无设备接口），
+    #     这个入口点进去只会落到员工 tab，属于我自己改出来的死链。
+    # -----------------------------------------------------------------------
+    "all": [
+        (r'\s*<button class="entry" data-go="staff" data-sft="device">.*?</button>', '', 1),
+        (r'<button class="entry" data-go="staff"><span class="ic">店</span>'
+         r'<span class="tx"><b>门店与员工</b><small>12 人</small></span>',
+         '<button class="entry" data-go="staff"><span class="ic">店</span>'
+         '<span class="tx"><b>门店与员工</b></span>', 1),
+    ],
 }
 
 # ---------------------------------------------------------------------------
@@ -205,7 +266,11 @@ STATIC_SCREEN_BATCH = {
     "fin": 2, "rec": 2, "paylist": 2, "bills": 2, "cash": 2,
     "revdetail": 2, "revcust": 2, "recdetail": 2,
     "pricezone": 2, "discount": 2,
-    "staff": 2, "scan": 2, "erp": 2, "aierp": 2, "erpnew": 2, "scanx": 2,
+    "scan": 2, "erp": 2, "aierp": 2, "erpnew": 2, "scanx": 2,
+    # staff 已接真数据（2026-11-09，GET /merchant/api/app/staff）→ 已移出本表。
+    # 注意：erp/aierp/erpnew 三屏 /merchant/api/app 下**一个进销存接口都没有**
+    #（stocktake 只有 PC 端 /merchant/inventory/stocktakes 的会话式页面接口），
+    # 接真数据要先加 App 接口 + 发版，不是前端能单独补的活。
     # ---- 第 3 批：营销 / 盲盒 / 装修 / 系统 / 内容分发 / 数字员工 ----
     "mkt": 3, "mktc": 3, "mktnew": 3, "mktgap": 3, "mktflow": 3,
     "mktaudit": 3, "mktpub": 3, "mktbuy": 3,

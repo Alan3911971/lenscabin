@@ -2,8 +2,8 @@
 /**
  * test_page_banner.js —— 静态屏横幅的静态校验（不起浏览器、不执行页面脚本）
  *
- * 守的是什么：split/ 里 64 屏，只有 16 屏的内容是真数据（由 page-*.js 在 screen:enter 渲染），
- * 其余 48 屏 HTML 是预览稿原样搬来的写死数字。这 48 屏必须自己说出来 —— 否则店员会拿
+ * 守的是什么：split/ 里 64 屏，只有 17 屏的内容是真数据（由 page-*.js 在 screen:enter 渲染），
+ * 其余 47 屏 HTML 是预览稿原样搬来的写死数字。这 47 屏必须自己说出来 —— 否则店员会拿
  * 「GEO 提及率 41%」「扣费 ¥0.86」去汇报、拿假流水去对账。
  *
  * 最重要的一条断言（第 6 项）：**无横幅的屏集合 == page-biz.js 的 READY 白名单**。
@@ -61,11 +61,11 @@ for (const f of files) {
 /* ---------- 1. 屏总数 64 ---------- */
 check('共 64 屏（nav_map 对账口径）', all.length === 64, `实际 ${all.length}`);
 
-/* ---------- 2. 横幅覆盖 48 屏 ---------- */
+/* ---------- 2. 横幅覆盖 47 屏（快照：每接完一屏减一，必须与 READY 白名单同步） ---------- */
 const withBar = all.filter(s => s.body.includes('class="dgbar"'));
 const withoutBar = all.filter(s => !s.body.includes('class="dgbar"'));
-check('48 屏有横幅', withBar.length === 48, `实际 ${withBar.length}`);
-check('16 屏无横幅（真数据）', withoutBar.length === 16, `实际 ${withoutBar.length}`);
+check('47 屏有横幅', withBar.length === 47, `实际 ${withBar.length}`);
+check('17 屏无横幅（真数据）', withoutBar.length === 17, `实际 ${withoutBar.length}`);
 
 /* ---------- 3. 每屏最多一条横幅 ---------- */
 for (const s of withBar) {

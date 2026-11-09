@@ -33,12 +33,12 @@
     orders: 1, detail: 1, pipe: 1, pipenew: 1, pipeone: 1, gate: 1,
     member: 1, members: 1, order: 1,
     aipick: 1, chat: 1,
-    tryon: 1, me: 1, goods: 1
+    tryon: 1, me: 1, goods: 1, staff: 1
   };
 
   /* 未实现屏的批次归属（照 docs/App开发计划_基于预览稿_v1.md 的批次表） */
   var BATCH2 = {
-    erp: 1, aierp: 1, erpnew: 1, scan: 1, staff: 1,
+    erp: 1, aierp: 1, erpnew: 1, scan: 1,
     fin: 1, rec: 1, paylist: 1, bills: 1, cash: 1,
     revdetail: 1, revcust: 1, recdetail: 1, pricezone: 1, discount: 1
   };
@@ -88,7 +88,7 @@
       n.style.margin = '0 2px 10px';
       n.innerHTML = '<b>灰项还没接 App</b>：' + pending + ' 个入口属于第 2~3 批，' +
         '现在只有电脑端后台有；点一下会提示批次，不会跳进空页。' +
-        '已接真数据的是工作台、单据、会员、开单、AI 开单、试戴、我的、商品。';
+        '已接真数据的是工作台、单据、会员、开单、AI 开单、试戴、我的、商品、门店与员工。';
       scroll.insertBefore(n, scroll.firstChild);
     }
   }
