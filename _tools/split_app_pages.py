@@ -36,7 +36,10 @@ EXTRA_ATTRS = ["data-seg", "data-ertab", "data-mktt", "data-zt",
                "data-sft", "data-syt", "data-bnat", "data-tab",
                # 会员上下文：从会员列表/详情点「开单」要把 mid/姓名带到开单屏，
                # 否则开单页只有空壳，店员得重新搜人（等于白点一次）
-               "data-mid", "data-cust"]
+               "data-mid", "data-cust",
+               # AI 屏：选 Agent 页输入的那句话要带进会话直接发（page-ai.js 用隐藏
+               # data-go="chat" 按钮走本壳的点击委托，避免自己改 hash 不激活屏）
+               "data-msg"]
 
 
 def extract_parts(html):
@@ -68,9 +71,14 @@ def extract_parts(html):
     return css, prefix, tabbar, blocks
 
 
-# 每页除 page-<key>.js 外额外挂的脚本（屏多、职责独立的模块单独成文件）
+# 每页的完整脚本清单（按序注入；不在表里的页默认就一个 page-<key>.js）
+# 表里列了就必须把 page-<key>.js 自己写在首位，否则该页接线脚本不会被挂载
 EXTRA_SCRIPTS = {
-    "home.html": ["page-members.js", "page-order.js"],  # 会员两屏 + 开单屏
+    # 会员两屏 + 开单屏：三个模块各自成文件，不让工作台脚本继续膨胀
+    "home.html": ["page-home.js", "page-members.js", "page-order.js"],
+    # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
+    # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
+    "ai.html": ["qrcode.min.js", "page-ai.js"],
 }
 
 PAGE_OVERRIDES = """/* ==== 页面级覆盖（split 生成）：真实 App 全屏，替换 390px 机身演示 ==== */
@@ -86,6 +94,12 @@ body { color: var(--ink); }
   border: 1px solid var(--line); background: var(--card); color: var(--ink);
   font-size: 12px; padding: 0 10px; outline: none; }
 .fbar input[type="search"]:focus { border-color: var(--ink); }
+/* AI 开单草稿卡：缺项提示与「已齐」提示（page-ai.js 动态注入，预览稿没有这两个态） */
+.extract .extract-miss { margin-top: 8px; font-size: 11.5px; line-height: 1.6;
+  color: var(--seal); background: rgba(166,58,46,.07); border-radius: 7px; padding: 6px 8px; }
+.extract .extract-ok { margin-top: 8px; font-size: 11.5px; line-height: 1.6;
+  color: var(--jade); background: rgba(30,120,90,.07); border-radius: 7px; padding: 6px 8px; }
+.extract[data-stale="1"] { opacity: .55; }
 """
 
 ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_app_pages.py 生成，勿手改；
@@ -282,7 +296,7 @@ def build():
         page_blocks = [(sid, blocks[sid]) for sid in sids]
         # 额外脚本：home 页的会员两屏（s-members/s-member）单独成 page-members.js，
         # 避免 page-home.js 继续膨胀（它已管身份/待办/提现三块）
-        page_js = [f"page-{key}.js"] + EXTRA_SCRIPTS.get(page, [])
+        page_js = EXTRA_SCRIPTS.get(page) or [f"page-{key}.js"]
         (OUT / page).write_text(page_html(t["label"], page_blocks, default, True, page_js),
                                 encoding="utf-8")
         made[page] = sids
