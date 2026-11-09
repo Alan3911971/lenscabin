@@ -29,4 +29,35 @@ public interface PaymentRecordRepository extends JpaRepository<PaymentRecord, Lo
      * 原来是逐单查一次（一页 10 行 = 10 次查询）。改成一次 IN 查询后在内存分组。
      */
     List<PaymentRecord> findByOrderIdInOrderByCreatedAtDesc(java.util.Collection<Long> orderIds);
+
+    /**
+     * 多站点分页（2026-11-09 新增，店员 App 收款流水用）。
+     *
+     * <p>门店与站点是 1:N：{@code lc_site.store_id} 指向门店，一个门店可以有多个站点
+     * （生产上 id=1 绑 store 1，id=2/3 的 store_id=0）。PC 端「消费流水」直接拿 storeId
+     * 当 siteId 用，在当前数据下是对的（1=1），但门店多站点那天就会漏。
+     * 这里按「本店全部站点」一次性 IN 查，不依赖那个巧合。
+     */
+    Page<PaymentRecord> findBySiteIdIn(java.util.Collection<Long> siteIds, Pageable pageable);
+
+    /** 同上，带支付状态筛选（App 收款流水按 PAID / CREATED / REFUNDED 过滤） */
+    Page<PaymentRecord> findBySiteIdInAndStatus(java.util.Collection<Long> siteIds, String status,
+                                                Pageable pageable);
+
+    /** 状态计数（收款合计/待支付笔数用，只 count 不收数据，比把全表读进内存便宜） */
+    long countBySiteIdInAndStatus(java.util.Collection<Long> siteIds, String status);
+
+    /** 全量计数（不分状态）：App 顶部「共 N 笔」用它，不拿合计去反推 */
+    long countBySiteIdIn(java.util.Collection<Long> siteIds);
+
+    /**
+     * 状态金额合计。**没有记录时返回 0 而不是 null**（coalesce），
+     * 调用方据此显示「¥0.00」而不是「—」——「一笔都没有」和「金额未知」是两件事。
+     */
+    @org.springframework.data.jpa.repository.Query(
+            "select coalesce(sum(p.amount), 0) from PaymentRecord p "
+                    + "where p.siteId in :siteIds and p.status = :status")
+    java.math.BigDecimal sumAmountBySiteIdInAndStatus(
+            @org.springframework.data.repository.query.Param("siteIds") java.util.Collection<Long> siteIds,
+            @org.springframework.data.repository.query.Param("status") String status);
 }

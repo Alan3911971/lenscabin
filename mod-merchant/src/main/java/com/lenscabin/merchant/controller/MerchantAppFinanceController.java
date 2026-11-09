@@ -1,0 +1,174 @@
+package com.lenscabin.merchant.controller;
+
+import com.lenscabin.common.entity.PaymentRecord;
+import com.lenscabin.common.entity.Site;
+import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.repository.PaymentRecordRepository;
+import com.lenscabin.common.repository.SiteRepository;
+import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.merchant.security.RequireAppRole;
+import com.lenscabin.merchant.service.MerchantAppContext;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 店员端 App 财务只读接口（2026-11-09 新建）
+ *
+ * <p>为什么独立一个 Controller：{@code MerchantAppReadController} 已经 1400 多行、
+ * 十几个仓储，再往里塞支付流水会让那个类的构造器继续膨胀。财务这块后续还会加
+ * 对账 / 对账单，单开一个类更好读。
+ *
+ * <p>三条口径（与 {@code MerchantStoreController} 的 PC「消费流水」对齐，不是另起一套）：
+ * <ul>
+ *   <li>数据源是 {@code lc_payment_record} —— 微信 / 支付宝 / 现金 / 刷卡都写这张表。</li>
+ *   <li><b>一笔订单可能有多条支付记录</b>（重复发起付款码），所以「流水笔数」≠「订单数」，
+ *       页面分开说，不混为一谈。</li>
+ *   <li><b>CREATED 是「已发起未支付」，不是收入</b>。合计只算 PAID，
+ *       CREATED / REFUNDED 各自单独计数 —— 混进合计会把数字吹高。</li>
+ * </ul>
+ *
+ * <p>金额涉及门店收入，整类限 {@code MANAGER}（店长/管理员），导购与普通店员都看不到。
+ */
+@RestController
+@RequestMapping("/merchant/api/app")
+public class MerchantAppFinanceController {
+
+    private final PaymentRecordRepository paymentRepo;
+    private final SiteRepository siteRepo;
+    private final SpectacleOrderRepository orderRepo;
+
+    public MerchantAppFinanceController(PaymentRecordRepository paymentRepo,
+                                        SiteRepository siteRepo,
+                                        SpectacleOrderRepository orderRepo) {
+        this.paymentRepo = paymentRepo;
+        this.siteRepo = siteRepo;
+        this.orderRepo = orderRepo;
+    }
+
+    /**
+     * 收款流水（只读）
+     * GET /merchant/api/app/payments?status=PAID&amp;page=1&amp;size=30
+     *
+     * <p>返回体分两块：
+     * <ul>
+     *   <li>{@code summary}：全店<b>累计</b>口径（不受分页与 status 影响），
+     *       paidTotal/paidCount/pendingCount/refundedTotal/refundedCount/allCount。</li>
+     *   <li>{@code list}：当前页明细，时间倒序（paidAt 为空时退回 createdAt）。</li>
+     * </ul>
+     *
+     * <p>不返回 {@code ticketNo} / {@code notifyRaw} / {@code codeUrl}：
+     * 前两个是支付平台回调的原始报文与票据号，App 用不上且属于敏感数据；
+     * codeUrl 是付款码链接，展示即等于把收款二维码发给别人。
+     */
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
+    @GetMapping("/payments")
+    public Map<String, Object> payments(@RequestParam(required = false) String status,
+                                        @RequestParam(defaultValue = "1") int page,
+                                        @RequestParam(defaultValue = "30") int size) {
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            throw new IllegalStateException("未登录或门店信息缺失");
+        }
+
+        List<Long> siteIds = siteIdsOf(storeId);
+        int sz = Math.max(1, Math.min(size, 50));
+        int pg = Math.max(1, page);
+        String st = (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status))
+                ? null : status.trim().toUpperCase();
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+
+        Pageable pageable = PageRequest.of(pg - 1, sz,
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+        Page<PaymentRecord> result = (st != null)
+                ? paymentRepo.findBySiteIdInAndStatus(siteIds, st, pageable)
+                : paymentRepo.findBySiteIdIn(siteIds, pageable);
+        List<PaymentRecord> flows = result.getContent();
+
+        // 订单信息一次捞齐（避免逐条查库）
+        Map<Long, SpectacleOrder> orderMap = new HashMap<>();
+        List<Long> ids = new ArrayList<>();
+        for (PaymentRecord p : flows) {
+            if (p.getOrderId() != null) ids.add(p.getOrderId());
+        }
+        if (!ids.isEmpty()) {
+            for (SpectacleOrder o : orderRepo.findAllById(ids)) orderMap.put(o.getId(), o);
+        }
+
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (PaymentRecord p : flows) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("no", p.getOutTradeNo());
+            m.put("platform", p.getPlatform());
+            m.put("amount", p.getAmount());
+            m.put("status", p.getStatus());
+            m.put("desc", p.getDescription());
+            m.put("at", p.getPaidAt() != null ? p.getPaidAt().toString()
+                    : (p.getCreatedAt() == null ? null : p.getCreatedAt().toString()));
+            SpectacleOrder o = p.getOrderId() == null ? null : orderMap.get(p.getOrderId());
+            m.put("orderId", p.getOrderId());
+            m.put("orderNo", o == null ? null : o.getOrderNo());
+            // 客人在单据里可能只有姓名没有手机，两样都按「有就返回、没有就 null」处理
+            m.put("customer", o == null ? null : o.getConsumerName());
+            m.put("phone", o == null ? null : maskPhone(o.getConsumerPhone()));
+            list.add(m);
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        BigDecimal paid = paymentRepo.sumAmountBySiteIdInAndStatus(siteIds, "PAID");
+        BigDecimal refunded = paymentRepo.sumAmountBySiteIdInAndStatus(siteIds, "REFUNDED");
+        summary.put("paidTotal", paid == null ? BigDecimal.ZERO : paid);
+        summary.put("paidCount", paymentRepo.countBySiteIdInAndStatus(siteIds, "PAID"));
+        summary.put("pendingCount", paymentRepo.countBySiteIdInAndStatus(siteIds, "CREATED"));
+        summary.put("refundedTotal", refunded == null ? BigDecimal.ZERO : refunded);
+        summary.put("refundedCount", paymentRepo.countBySiteIdInAndStatus(siteIds, "REFUNDED"));
+        summary.put("allCount", paymentRepo.countBySiteIdIn(siteIds));
+
+        r.put("summary", summary);
+        r.put("total", result.getTotalElements());
+        r.put("page", pg);
+        r.put("size", sz);
+        r.put("status", st);
+        r.put("list", list);
+        return r;
+    }
+
+    /**
+     * 本店对应的站点集合。
+     *
+     * <p>{@code lc_site.store_id} 是门店与站点的关联（1:N）。生产上 site 1 → store 1、
+     * site 2/3 的 store_id=0（独立站点）。PC 的消费流水直接拿 storeId 当 siteId 用，
+     * 在当前数据下结果一样；这里按关联关系查，门店多开一个站点时不用改代码。
+     *
+     * <p>关联一个都没有时退回 {@code [storeId]}：与 PC 端行为一致，
+     * 而不是把页面变成空白 —— 空白会被误读成「这家店没有收款」。
+     */
+    private List<Long> siteIdsOf(Long storeId) {
+        List<Site> sites = siteRepo.findByStoreId(storeId);
+        List<Long> ids = new ArrayList<>();
+        for (Site s : sites) {
+            if (s.getId() != null) ids.add(s.getId());
+        }
+        if (ids.isEmpty()) ids.add(storeId);
+        return ids;
+    }
+
+    /** 手机号脱敏：后端就不下发完整号码，别指望前端记得遮 */
+    private String maskPhone(String phone) {
+        if (phone == null || phone.isBlank()) return null;
+        String s = phone.trim();
+        if (s.length() < 7) return s;
+        return s.substring(0, 3) + "****" + s.substring(s.length() - 4);
+    }
+}

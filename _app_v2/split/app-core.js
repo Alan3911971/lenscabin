@@ -285,6 +285,14 @@ function AppGo(u) {
       return request('/merchant/api/app/inventory/orders',
         { query: { type: type || 'IN', size: size || 30 } });
     },
+    // 收款流水（2026-11-09 新增，第 2 批 s-paylist；MerchantAppFinanceController）
+    //   status: 空/ALL=全部，PAID=已收款，CREATED=待支付（已发起未支付），REFUNDED=已退款
+    //   返回 {summary(全店累计口径，不受分页/筛选影响), total, page, size, list[]}
+    //   ★ 只读：改金额/补单/拆单都在 PC 端；summary 只把 PAID 计入合计，CREATED 不算收入
+    payments: function (status, page, size) {
+      return request('/merchant/api/app/payments',
+        { query: { status: status || 'ALL', page: page || 1, size: size || 30 } });
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },

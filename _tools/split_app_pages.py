@@ -81,6 +81,9 @@ EXTRA_SCRIPTS = {
     # 商品页 + 扫码盘点 + 进销存（2026-11-09：s-scan / s-erp 接真数据后各自单独成文件，
     # 不塞进已经 11KB 的 page-goods.js —— 三者数据源不同，合并后改一处要通读三屏）
     "goods.html": ["page-goods.js", "page-scan.js", "page-erp.js"],
+    # biz 页默认只挂 page-biz.js（目录计数/批次横幅）；收款流水单独成文件
+    # （2026-11-09 s-paylist 接真数据，金额口径独立，不与目录逻辑混在一个文件）
+    "biz.html": ["page-biz.js", "page-fin.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
@@ -246,6 +249,15 @@ SCREEN_PATCHES = {
          r'<span class="tx"><b>门店与员工</b><small>12 人</small></span>',
          '<button class="entry" data-go="staff"><span class="ic">店</span>'
          '<span class="tx"><b>门店与员工</b></span>', 1),
+        # 财务组插「收款流水」入口（2026-11-09 s-paylist 接真数据）。
+        # 预览稿目录没有这屏的入口（靠对账屏 data-pm 分平台跳入，对账屏还是静态件），
+        # 不加入口，接了真数据也只有深链能到，等于白接。
+        (r'(<button class="entry" data-go="fin"><span class="ic">财</span>'
+         r'<span class="tx"><b>财务概览</b>.*?</button>)',
+         r'\1\n'
+         r'              <button class="entry" data-go="paylist"><span class="ic">流</span>'
+         r'<span class="tx"><b>收款流水</b><small>微信 / 支付宝 / 现金 / 刷卡</small></span>'
+         r'<span class="fm fm-n">N</span><span class="chev">›</span></button>', 1),
     ],
     # -----------------------------------------------------------------------
     # 进销存（s-erp）：页脚那段「进销存的后端真相」是上一版写的推断，
@@ -259,6 +271,20 @@ SCREEN_PATCHES = {
         (r'<div class="gap" style="margin-top:10px">\s*'
          r'<div class="hh"><b>进销存的后端真相</b>.*?</p>\s*</div>',
          '<div class="gap" style="margin-top:10px" id="erNote"></div>', 1),
+    ],
+    # -----------------------------------------------------------------------
+    # 收款流水（s-paylist，2026-11-09 接真数据 GET /merchant/api/app/payments）：
+    # 预览稿这屏叫「微信收款」，按支付方式分屏、靠对账屏 data-pm 跳进来，
+    # 页脚写着「按 paymentMethod 归集」—— 都与真实实现（lc_payment_record 按笔流水
+    # + 状态过滤）不一致。标题、导出假按钮、页脚口径三处都在生成期换掉：
+    #   · 标题「微信收款」→「收款流水」（平台在行内显示，不再分屏）
+    #   · 「导出」按钮砍掉：App 没有导出接口，放着就是点了没反应的假按钮
+    #   · 页脚换成 #plNote 空容器，由 page-fin.js 用实测口径重写
+    "paylist": [
+        (r'<h1 id="plTitle">微信收款</h1>', '<h1 id="plTitle">收款流水</h1>', 1),
+        (r'<span class="act" data-act="pay-export">导出</span>', '', 1),
+        (r'<div class="gap"><div class="hh"><b>这一屏只回答一件事</b>.*?</p></div>',
+         '<div class="gap" id="plNote"></div>', 1),
     ],
 }
 
@@ -321,6 +347,7 @@ ALL_DIR_SUB = {
     "首单折扣": "新客首单规则",
     "价格专区": "专区与选品",
     "财务概览": "收支与利润",
+    "收款流水": "微信 / 支付宝 / 现金 / 刷卡",
     "知遇会员": "扫码收款",
     "财务对账": "账实差异",
     "对账单": "对账单据",
@@ -405,7 +432,10 @@ def patch_all_dir(blk):
 STATIC_SCREEN_BATCH = {
     # ---- 第 2 批：店长高频（经营分析 / 财务 / 进销存 / 员工 / 价区）----
     "biz": 2, "bizana": 2,
-    "fin": 2, "rec": 2, "paylist": 2, "bills": 2, "cash": 2,
+    "fin": 2, "rec": 2, "bills": 2, "cash": 2,
+    # paylist（收款流水）已接真数据（2026-11-09）→ 已移出本表：
+    # GET /merchant/api/app/payments（lc_payment_record，只读，限 MANAGER），
+    # 合计只算 PAID，CREATED/REFUNDED 单独计数不进合计。
     "revdetail": 2, "revcust": 2, "recdetail": 2,
     "pricezone": 2, "discount": 2,
     "aierp": 2, "erpnew": 2, "scanx": 2,
