@@ -497,13 +497,16 @@ public class MerchantAppFinanceController {
         String paySql = "SELECT 'PAY' AS kind, p.id AS rid, p.amount AS amount, p.status AS status,"
                 + " p.platform AS platform, p.out_trade_no AS no, p.description AS descr,"
                 + " IFNULL(p.paid_at, p.created_at) AS at, o.order_no AS orderNo,"
-                + " o.consumer_name AS customer, o.consumer_phone AS phone"
+                + " o.consumer_name AS customer, o.consumer_phone AS phone,"
+                + " IFNULL(NULLIF(TRIM(o.consumer_phone), ''), 'NOPHONE') AS cid"
                 + " FROM lc_payment_record p LEFT JOIN lc_spectacle_order o ON o.id = p.order_id"
                 + " WHERE p.site_id IN (" + inSites + ") AND p.status = 'PAID'";
         String refundSql = "SELECT 'REFUND' AS kind, r.id AS rid, r.refund_amount AS amount, r.status AS status,"
                 + " r.platform AS platform, NULL AS no, r.reason AS descr,"
                 + " r.created_at AS at, o.order_no AS orderNo,"
-                + " r.customer_name AS customer, r.customer_phone AS phone"
+                + " r.customer_name AS customer, r.customer_phone AS phone,"
+                + " IFNULL(NULLIF(TRIM(r.customer_phone), ''),"
+                + "   IFNULL(NULLIF(TRIM(o.consumer_phone), ''), 'NOPHONE')) AS cid"
                 + " FROM lc_store_refund r LEFT JOIN lc_spectacle_order o ON o.id = r.order_id"
                 + " WHERE r.store_id = " + storeId;
         String union;
@@ -530,6 +533,10 @@ public class MerchantAppFinanceController {
             m.put("orderNo", row.get("orderNo"));
             m.put("customer", row.get("customer"));
             m.put("phone", maskPhone(row.get("phone") == null ? null : String.valueOf(row.get("phone"))));
+            // cid：顾客归因键（手机号原文），只用于「点一行看这位顾客」跳转，
+            // 展示层一律用上面的 phone（已脱敏）。无手机号的单给 NOPHONE 哨兵，
+            // 与 MerchantAppCustomerController 的桶名保持一致。
+            m.put("cid", row.get("cid") == null ? "NOPHONE" : String.valueOf(row.get("cid")));
             list.add(m);
         }
 

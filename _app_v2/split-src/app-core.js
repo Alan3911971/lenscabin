@@ -326,6 +326,24 @@ function AppGo(u) {
     boardStats: function () {
       return request('/merchant/api/app/board/stats');
     },
+    // 顾客消费列表（2026-11-09 新增，第 2 批 s-revcust；MerchantAppCustomerController）
+    //   返回 {summary(全店：customers/orders/amount/refund/net), total, page, size, list[]}
+    //   ★ 归因键是**手机号**不是 member_id：生产上同一手机号挂着 4 个账号，
+    //     按账号聚合会把一个人拆成 4 行。无手机号的单聚成 cid=NOPHONE 一条，不丢弃。
+    //   ★ cid 是手机号原文（用于 detail/receipt 定位），展示一律用列表里的 phone（已脱敏）。
+    customerList: function (q, page, size) {
+      return request('/merchant/api/app/customers',
+        { query: { q: q || '', page: page || 1, size: size || 20 } });
+    },
+    // 单个顾客的消费明细：{head, byPay{}, list[](订单+退款，最多 200)}
+    customerDetail: function (cid) {
+      return request('/merchant/api/app/customers/detail', { query: { cid: cid } });
+    },
+    // 单笔消费凭证：kind=ORDER|REFUND，id=订单/退款主键
+    //   ★ 后端强校验 id + store_id，别的门店的单查不到（id 递增不能当权限用）
+    customerReceipt: function (kind, id) {
+      return request('/merchant/api/app/customers/receipt', { query: { kind: kind, id: id } });
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },

@@ -1,9 +1,31 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-09 14:14",
+  "updated_at": "2026-11-09 14:40",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
+    {
+      "id": "LC-APP-CUST-1109",
+      "title": "顾客消费明细（s-revcust）+ 消费凭证（s-recdetail）接真数据：新增 MerchantAppCustomerController 三接口（第 2 批第 10/11 屏）",
+      "status": "done",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-09 14:40",
+      "summary": "归因键是【手机号】不是 member_id（生产实测 13851918986 同时挂 4 个账号，按账号聚合会把人拆成 4 行）；手机号为空的单聚成 cid=NOPHONE 不丢弃，否则顾客合计与营收明细对不上。金额/状态与财务概览同源（lc_spectacle_order.total_amount + PAID/COMPLETED/SHIPPED），不用 actual_pay_amount（PENDING_PROCESS 单上只有 200 而 total 3575，是定金）。退款按 lc_store_refund 全部状态求和（申请口径）。三接口：GET /customers（聚合列表+全店汇总）、/customers/detail（单人汇总+支付方式分布+流水≤200）、/customers/receipt（单笔，强校验 id+store_id）。整类限 MANAGER、只读。",
+      "remaining": "待发版（用户未给正式通知）。本地闭环：mvn 编译通过（干净 worktree）/ node --check / 生成器 64 屏对账+div 平衡+id 唯一 / 12 套前端测试 0 失败 / 门禁 3b-3c-3d 全 PASS / 本地 390×844 五张截图 0 控制台错误。发版后要实测：店长 token 进两屏、导购 403、深链 #s-revcust&cid= 可用。",
+      "notes": "[2026-11-09 14:40] 预览稿这两屏没有目录入口，只靠「营收明细点顾客名」下钻 —— 必须自己补入口，否则等于没上线。本轮补了：①「全部功能→财务」加「顾客消费明细」；② revenue 接口增量返回 cid，营收明细整行可点。砍掉预览稿的「导出」「打印小票」「发起退费」（都没接口）。修掉三个真实缺陷：查错订单表（坑 #250）、.ledger 四列被六位数金额撑破屏（坑 #251）、退款凭证单号与原单号同值（坑 #252）。新增规矩 312/313。"
+    },
+    {
+      "id": "LC-APP-DRILL-1109",
+      "title": "营收明细整行下钻到顾客消费明细：revenue 接口增量返回 cid + 前端 data-go/data-cid",
+      "status": "done",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-09 14:40",
+      "summary": "MerchantAppFinanceController.revenue 的 PAY/REFUND 两段 SQL 各加一列 cid（手机号原文，退款侧 r.customer_phone 优先、缺失回落 o.consumer_phone，都没有给 NOPHONE），输出到 list[].cid。前端 page-fin.js 第 5 个 IIFE 的行改成 data-go=\"revcust\" data-cid=\"…\"，走壳的 activate 而不是自己改 class —— 这样才能被 history 记住、也能深链。page-cust 两屏用 data-kind/data-rid 下钻到凭证。",
+      "remaining": "待发版。",
+      "notes": "[2026-11-09 14:40] cid 是手机号原文，只当跳转参数；展示层仍用 phone（后端 maskPhone 脱敏）。壳的 EXTRA_ATTRS 新增 data-cid/data-kind/data-rid 三键，否则 activate 不会把它们带进 __screenParams。"
+    },
     {
       "id": "LC-APP-BIZANA-1109",
       "title": "经营分析（s-bizana）接真数据：新增 GET /merchant/api/app/board/stats，与 PC 大屏共用同一统计方法（第 2 批第 8 屏）",
@@ -40,24 +62,24 @@
     {
       "id": "LC-APP-REC-1109",
       "title": "财务对账（s-rec）接真数据：GET /merchant/api/app/finance/recon 系统侧汇总+退款台账（第 2 批第 6 屏）",
-      "status": "blocked",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 13:35",
+      "updated": "2026-11-09 14:20",
       "summary": "口径与 PC /merchant/reconciliation 一致：收款侧 lc_payment_record 全时段 PAID（含按平台分桶 aggregatePaidByPlatform 新 JPQL）；退款侧 lc_store_refund 全部状态求和=「申请口径」（SUBMITTED 未审核也计入，页面写明）；净收=收款−退款申请。平台账单未接入⇒预览稿「逐笔比差异+标记已核」不造数不实现，平台侧半边不出现。真实增量：退款申请台账（近 50 条，类型/状态/原因/关联单号，RETURN_SHIPPED 是生产真实状态）。限 MANAGER，只读。",
-      "remaining": "待发版验证（本地闭环：mvn compile / node --check×4 / 生成器结构自检 / 门禁 3d PASS 39-35-391）。发版后实测：店长 token 进屏净收=收款流水屏 paidTotal−退款申请合计；16 笔退款卡可见；导购 403。",
-      "notes": "[2026-11-09 13:35] 生产实况：lc_store_refund 16 笔（SUBMITTED 7/APPROVED 3/COMPLETED 5/RETURN_SHIPPED 1；类型 RETURN 9/EXCHANGE 1/REFUND 5/空 1；after_sale_type 有中文自由文本「常规售后」⇒ 原样展示不翻译）。PC 对账页 refundTotal 同样不筛状态（照抄并注明）。commit 2666d468，双推 GitHub+NAS（GitHub 曾间歇 502 恢复后连积压 docs 提交一并推齐）。"
+      "remaining": "无（2026-11-09 14:01 已随 mod-merchant jar 发版上线，生产实测见绑定上线的交接文档 §9）。",
+      "notes": "[2026-11-09 13:35] 生产实况：lc_store_refund 16 笔（SUBMITTED 7/APPROVED 3/COMPLETED 5/RETURN_SHIPPED 1；类型 RETURN 9/EXCHANGE 1/REFUND 5/空 1；after_sale_type 有中文自由文本「常规售后」⇒ 原样展示不翻译）。PC 对账页 refundTotal 同样不筛状态（照抄并注明）。commit 2666d468，双推 GitHub+NAS（GitHub 曾间歇 502 恢复后连积压 docs 提交一并推齐）。 [2026-11-09 14:20] 已上线：jar sha256 b0abee3a…，Started in 12.685s，NRestarts=0；手机视口渲染 0 控制台错误。"
     },
     {
       "id": "LC-APP-FIN-1109",
       "title": "财务概览（s-fin）接真数据：GET /merchant/api/app/finance/overview 三口径聚合 + page-fin.js 第三 IIFE（第 2 批第 5 屏）",
-      "status": "blocked",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 13:05",
+      "updated": "2026-11-09 14:20",
       "summary": "MerchantAppFinanceController#financeOverview（限 MANAGER）：today=今日实收（lc_payment_record 按平台×状态聚合，COALESCE(paidAt,createdAt) 判今日，CREATED 不进实收）；month=本月收入结构（订单 frame/lens/processingFee 三组件，状态口径照抄 PC 工作台 PAID/COMPLETED/SHIPPED，差额归「其他」不硬塞）；pending=CREATED 待支付笔数——预览稿「对账差异 1 笔」无数据源不造数，换真实可查项，点跳 paylist data-seg=CREATED 深链。两仓储各加一条 JPQL 聚合（不拉明细行）。",
-      "remaining": "待发版验证（本地闭环：mvn compile / node --check×4 / 生成器结构自检 / 门禁 3d PASS 39-34-390）。发版后实测：店长 token 进屏今日实收与收款流水屏同源可对；导购 403。",
-      "notes": "[2026-11-09 13:05] 口径调查：订单表是扁平三组件（frame_price/lens_price/processing_fee），无需明细表 join；PC 有两套口径（BoardStats 今日营收=total_amount+created_at+PAID/COMPLETED/SHIPPED；利润结算=PAID/COMPLETED+payTime??createdAt）——收入结构选前者对齐工作台。pay_time 生产仅 6 笔测试单非 NULL，不可作归期依据。生产实况：今日实收 ¥0、本月 0 单、CREATED 11 笔（空态/待处理均有真实渲染路径）。commit 8e4ae228，双推 GitHub+NAS。"
+      "remaining": "无（2026-11-09 14:01 已随 mod-merchant jar 发版上线，生产实测见绑定上线的交接文档 §9）。",
+      "notes": "[2026-11-09 13:05] 口径调查：订单表是扁平三组件（frame_price/lens_price/processing_fee），无需明细表 join；PC 有两套口径（BoardStats 今日营收=total_amount+created_at+PAID/COMPLETED/SHIPPED；利润结算=PAID/COMPLETED+payTime??createdAt）——收入结构选前者对齐工作台。pay_time 生产仅 6 笔测试单非 NULL，不可作归期依据。生产实况：今日实收 ¥0、本月 0 单、CREATED 11 笔（空态/待处理均有真实渲染路径）。commit 8e4ae228，双推 GitHub+NAS。 [2026-11-09 14:20] 已上线：jar sha256 b0abee3a…，Started in 12.685s，NRestarts=0；手机视口渲染 0 控制台错误。"
     },
     {
       "id": "LC-APP-PLAN-1109",
@@ -114,13 +136,13 @@
     {
       "id": "LC-APP-P0SEC-1109",
       "title": "店员端 App 首批工单：2 个 P0 安全缺陷 + 2 个 P1 + quick-create 权限补项，代码全部完成，待用户正式通知发版",
-      "status": "blocked",
+      "status": "done",
       "priority": "P0",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 01:20",
+      "updated": "2026-11-09 14:20",
       "summary": "四条全部落地（未编译未部署）：① MerchantAppTokenService 删除固定兜底密钥，改 @PostConstruct 校验，prod profile 缺/短/仍用历史兜底串即启动失败，非 prod 用进程内随机密钥；② 新增 @RequireAppRole 注解 + AppRoleGuard，在 MerchantAppAuthInterceptor 统一 403，refund/audit、outsource、processing/params、fission withdraws pay/reject 仅 MANAGER，ship、processing/assign 为 OPERATOR（含 STAFF、不含 GUIDE）；③ MainActivity.setWebContentsDebuggingEnabled 加 BuildConfig.DEBUG；④ /products/quick-create 补 @RequireAppRole(OPERATOR，不含 GUIDE)（2026-11-09 补，321bdfb6）；⑤ app.js 补 AppAuth.onUnauthorized（401 清 token 跳 login.html?ret=，并发去重、登录页自保护），login.html 支持回跳且只接受同目录 .html 防开放重定向。",
-      "remaining": "发版三步不变：① 先在 /opt/lenscabin/config/application-factory-prod.yml 加 lenscabin.app.token-secret（openssl rand -base64 32），再放 jar，顺序反了服务起不来；② 换密钥会让所有已登录店员掉线，选闭店后做并提前通知；③ 静态文件 app.js/login.html 单独发，MainActivity 改动须重打 APK。两个挂起项已闭环：quick-create 已定档 OPERATOR（321bdfb6）、P1-3 假分页已改真分页（873ad1be）。发版后回归清单见 LC-APP-P13-1109。",
-      "notes": "[2026-11-09 01:20] 两个原本「悬而未决」的项已闭环：① /products/quick-create 加 @RequireAppRole(RequireAppRole.Level.OPERATOR)——建档是新增可售 SKU、影响开单结算价，导购建框走既有商品搜索，故不含 GUIDE；与门店流程冲突时改 Level.ANY 一行即可回退（编译通过）。② P1-3 三处假分页改真分页（873ad1be）。本任务现在只剩「等用户正式通知发版」这一个外部条件。[2026-11-09 01:05] 代码完成，js 已 node --check 通过；Java 未编译未部署（按规矩不自行编译部署）。验证待发版后做：伪造 token（用旧兜底串签）应得 401；普通店员调 refund/audit 应得 403；token 失效时 App 应跳登录页并能回到原页。"
+      "remaining": "无（2026-11-09 14:01 已随 mod-merchant jar 发版上线，生产实测见绑定上线的交接文档 §9）。",
+      "notes": "[2026-11-09 01:20] 两个原本「悬而未决」的项已闭环：① /products/quick-create 加 @RequireAppRole(RequireAppRole.Level.OPERATOR)——建档是新增可售 SKU、影响开单结算价，导购建框走既有商品搜索，故不含 GUIDE；与门店流程冲突时改 Level.ANY 一行即可回退（编译通过）。② P1-3 三处假分页改真分页（873ad1be）。本任务现在只剩「等用户正式通知发版」这一个外部条件。[2026-11-09 01:05] 代码完成，js 已 node --check 通过；Java 未编译未部署（按规矩不自行编译部署）。验证待发版后做：伪造 token（用旧兜底串签）应得 401；普通店员调 refund/audit 应得 403；token 失效时 App 应跳登录页并能回到原页。 [2026-11-09 14:20] 已上线：jar sha256 b0abee3a…，Started in 12.685s，NRestarts=0；手机视口渲染 0 控制台错误。"
     },
     {
       "id": "LC-APP-HANDOVER-1109",
@@ -2511,35 +2533,35 @@
     {
       "id": "LC-APP-STOCKTAKE-1109",
       "title": "扫码盘点（s-scan）接真数据：新增 App 建单接口 + page-scan.js（第 2 批第 1 屏）",
-      "status": "blocked",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 12:18",
+      "updated": "2026-11-09 14:20",
       "summary": "后端 MerchantAppWriteController#createStocktake（POST /merchant/api/app/stocktake）：只建 DRAFT、不动 product.stock；账面数一律从 merchant_product.stock 重取，前端传的 systemQty/diff 忽略；同商品重复扫直接拒；@RequireAppRole(OPERATOR)。前端 page-scan.js：读走既有 GET /products，默认实盘=账面，实盘输入不重渲染整行（防丢焦点），把预览稿的「3 号货架/换货架」换成 FULL/RANDOM（lc_stocktake 无货架列）。生成器：goods.html 挂 page-scan.js、scan 移出 STATIC_SCREEN_BATCH、目录副标题改「扫条码盘库、提交盘点单」。",
-      "remaining": "**待发版验证**（本地已闭环：mvn compile 通过 / node --check 三个 JS 通过 / 10 个 DOM id 全在 / 门禁 3d PASS 37-30-386）。发版后需实测：店员 token 扫码→加行→改实盘→提交，PC 端 /merchant/inventory/stocktakes 能看到 STK 单且状态 DRAFT。",
-      "notes": "[2026-11-09 12:18] 生产实况（store 1，lc_merchant_product 11 个在售）：stock 全非 null、范围 12~300、无 0；**只有 2 个商品录了 barcode**（id 2/6），其余为空 ⇒ 扫码盘点实际要靠手输名称/货号，空态副标已写明。提交 ee32aef7。"
+      "remaining": "无（2026-11-09 14:01 已随 mod-merchant jar 发版上线，生产实测见绑定上线的交接文档 §9）。",
+      "notes": "[2026-11-09 12:18] 生产实况（store 1，lc_merchant_product 11 个在售）：stock 全非 null、范围 12~300、无 0；**只有 2 个商品录了 barcode**（id 2/6），其余为空 ⇒ 扫码盘点实际要靠手输名称/货号，空态副标已写明。提交 ee32aef7。 [2026-11-09 14:20] 已上线：jar sha256 b0abee3a…，Started in 12.685s，NRestarts=0；手机视口渲染 0 控制台错误。"
     },
     {
       "id": "LC-APP-PAYLIST-1109",
       "title": "收款流水（s-paylist）接真数据：新增 GET /merchant/api/app/payments + page-fin.js（第 2 批第 3 屏）",
-      "status": "blocked",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 12:40",
+      "updated": "2026-11-09 14:20",
       "summary": "后端新建 MerchantAppFinanceController（独立类，ReadController 已 1400 行）：GET /merchant/api/app/payments?status=&page=&size=，数据源 lc_payment_record。口径三条：合计只算 PAID（CREATED 是已发起未支付，生产 11 笔 WECHAT CREATED，混入会吹高实收）；REFUNDED 单独计数不冲减；不下发 ticketNo/notifyRaw/codeUrl（codeUrl 展示即泄露收款码）。手机号后端脱敏；多站点按 lc_site.store_id IN 查；整类 @RequireAppRole(MANAGER)。前端 page-fin.js：状态过滤 segbar、全店累计汇总块、加载更多跨页累加、空态分真 0 与失败。生成器：目录财务组新增「收款流水」入口、paylist 移出 STATIC_SCREEN_BATCH。",
-      "remaining": "**待发版验证**（本地已闭环：mvn compile / node --check ×3 / DOM 校验 / 门禁 3b-3c-3d 全 PASS 39-32-388，反证 paymentsx 注入被 3d 拦截）。发版后需实测：店长 token 进屏看到汇总与列表、导购 token 被拒（403）、过滤与加载更多可用。",
-      "notes": "[2026-11-09 12:40] 生产实况（store 1）：28 笔 —— WECHAT PAID 5 笔 ¥2442 / CREATED 11、ALIPAY PAID 4 笔 ¥399.03 / REFUNDED 1 笔 ¥488、CASH PAID 4 笔 ¥418、CARD PAID 1 笔 ¥100。两个坑：① Spring Data 3.x @Param 在 org.springframework.data.repository.query 不在 jpa.repository；② 生成器 SCREEN_PATCHES 加 \"all\" 键与既有键重复，Python 取后者，把「删设备管理死链」补丁覆盖掉——被 FATAL 条目校验当场拦住，合并进原键解决。commit caaf9131。"
+      "remaining": "无（2026-11-09 14:01 已随 mod-merchant jar 发版上线，生产实测见绑定上线的交接文档 §9）。",
+      "notes": "[2026-11-09 12:40] 生产实况（store 1）：28 笔 —— WECHAT PAID 5 笔 ¥2442 / CREATED 11、ALIPAY PAID 4 笔 ¥399.03 / REFUNDED 1 笔 ¥488、CASH PAID 4 笔 ¥418、CARD PAID 1 笔 ¥100。两个坑：① Spring Data 3.x @Param 在 org.springframework.data.repository.query 不在 jpa.repository；② 生成器 SCREEN_PATCHES 加 \"all\" 键与既有键重复，Python 取后者，把「删设备管理死链」补丁覆盖掉——被 FATAL 条目校验当场拦住，合并进原键解决。commit caaf9131。 [2026-11-09 14:20] 已上线：jar sha256 b0abee3a…，Started in 12.685s，NRestarts=0；手机视口渲染 0 控制台错误。"
     },
     {
       "id": "LC-APP-BILLS-1109",
       "title": "对账单（s-bills）接真数据：GET /merchant/api/app/settlements + page-fin.js 第二 IIFE（第 2 批第 4 屏）",
-      "status": "blocked",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 12:52",
+      "updated": "2026-11-09 14:20",
       "summary": "MerchantAppFinanceController#settlements：lc_settlement 平台出单、门店只读；四个金额原样下发不重算（佣金月度整体乘系数）；「本月待结」不造数——出单前门店不知道金额；汇总只计 PAID 净额；限 MANAGER。前端与 paylist 共用 page-fin.js（同页同数据域），生成期砍「导出」假按钮、假头部+3 假月卡换容器、页脚口径同步改。",
-      "remaining": "待发版验证（本地闭环：mvn compile / node --check / 门禁 3d PASS 39-33-389）。发版后实测：店长 token 进屏看到 2026-09 期卡（净额 2185.59），导购 403。",
-      "notes": "[2026-11-09 12:52] 生产实况：lc_settlement 仅 1 期（store 1，2026-09，PAID，8 单，实收 3347，佣金 29.7 percent（994.06），平台费 167.35，净额 2185.59，2026-09-14 打款，单号 JS2972026094613）。settlement_type 实际存 '297'（非实体注释的 STORE/FACTORY/PLATFORM）⇒ 前端不展示该字段。commit 441302e5。"
+      "remaining": "无（2026-11-09 14:01 已随 mod-merchant jar 发版上线，生产实测见绑定上线的交接文档 §9）。",
+      "notes": "[2026-11-09 12:52] 生产实况：lc_settlement 仅 1 期（store 1，2026-09，PAID，8 单，实收 3347，佣金 29.7 percent（994.06），平台费 167.35，净额 2185.59，2026-09-14 打款，单号 JS2972026094613）。settlement_type 实际存 '297'（非实体注释的 STORE/FACTORY/PLATFORM）⇒ 前端不展示该字段。commit 441302e5。 [2026-11-09 14:20] 已上线：jar sha256 b0abee3a…，Started in 12.685s，NRestarts=0；手机视口渲染 0 控制台错误。"
     }
   ]
 }

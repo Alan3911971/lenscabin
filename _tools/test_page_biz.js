@@ -164,13 +164,13 @@ function buildPage() {
   const e10 = mkEntry(scroll, 'airoster', '员工名册', '真实产出');
   const e11 = mkEntry(scroll, 'aiconf', '员工配置', '品牌信息');
   // 没有副标题的条目：markAll 要给它补一个，否则置灰了说不出原因
-  const e12 = mkEntry(scroll, 'revcust', '顾客消费明细', '');
+  const e12 = mkEntry(scroll, 'pricezone', '价格专区', '');
   e12.querySelector('.tx').removeChild(e12.querySelector('.tx small'));
 
   return { scr, scroll, search, badge, input, cnt, g1, g2, g3,
            entries: { orders: e1, aierp: e2, tryon: e3, mkt: e4, sys: e5, unknown: e6,
                       aipick: e7, chat: e8, ai: e9, airoster: e10, aiconf: e11,
-                      revcust: e12 } };
+                      pricezone: e12 } };
 }
 
 /* ---------- 桩 ---------- */
@@ -282,14 +282,14 @@ console.log('== 场景 B：已接真数据的条目不标 · 未实现的标批�
 
   const note = page.scr.querySelector('.allnote');
   check('顶部插入说明块', !!note);
-  check('说明块计数 = 8 个未实现（aierp/mkt/sys/unknown/ai/airoster/aiconf/revcust）',
+  check('说明块计数 = 8 个未实现（aierp/mkt/sys/unknown/ai/airoster/aiconf/pricezone）',
     note && note.innerHTML.indexOf('8 个入口') > 0, note && note.innerHTML);
   check('说明块列出已接的模块', note && note.innerHTML.includes('工作台') && note.innerHTML.includes('商品'));
   check('原本没有副标题的条目被补出「第 2 批」（不置灰了却不说原因）',
-    page.entries.revcust.querySelector('.tx small')
-    && page.entries.revcust.querySelector('.tx small').textContent === '第 2 批',
-    page.entries.revcust.querySelector('.tx small')
-    && page.entries.revcust.querySelector('.tx small').textContent);
+    page.entries.pricezone.querySelector('.tx small')
+    && page.entries.pricezone.querySelector('.tx small').textContent === '第 2 批',
+    page.entries.pricezone.querySelector('.tx small')
+    && page.entries.pricezone.querySelector('.tx small').textContent);
 }
 
 console.log('== 场景 C：点击拦截 ==');
@@ -365,8 +365,10 @@ console.log('== 场景 F：生成的 biz.html 里目录副标题不许有数字 
 
   const entries = blk.match(/<button class="entry"[\s\S]*?<\/button>/g) || [];
   /* 2026-11-09 更正：实际 64 条（此前断言写 63，是更早一轮的口径，未随目录更新）。
+   * 2026-11-09 二次更正：接 s-revcust 时在「财务」组补了一条入口 → 65 条。
+   * 这条数字每加一个目录入口就要改，别让它变成「反正红了就改大一点」的橡皮数字。
      设计文档的覆盖承诺就是「9 组 64 项」，这里断言 == 64 才与承诺一致。 */
-  check('目录条目 64 条', entries.length === 64, String(entries.length));
+  check('目录条目 65 条', entries.length === 65, String(entries.length));
   check('9 个分组头（分组不能丢）',
     (blk.match(/<div class="grp"/g) || []).length === 9,
     String((blk.match(/<div class="grp"/g) || []).length));

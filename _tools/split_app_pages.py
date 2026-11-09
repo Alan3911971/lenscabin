@@ -31,7 +31,7 @@ OUT = ROOT / "_app_v2" / "split"
 
 # 静态资源版本号（规矩 123：改了公共 JS/CSS 必须升 ?v=，否则 WebView 与浏览器
 # 会继续用缓存里的旧文件——本项目 app.js 的 ?v= 曾写死在 12 个页面里，踩过两次）。
-ASSET_V = "20261109d"
+ASSET_V = "20261109e"
 
 MAIN_SCREEN = {"home": "home", "goods": "goods", "ai": "aipick",
                "orders": "orders", "biz": "biz"}  # 页 -> 默认屏TABBAR_GO = {"ai": "aipick"}  # tab key -> 底栏按钮 data-go（其余同名）
@@ -42,7 +42,12 @@ EXTRA_ATTRS = ["data-seg", "data-ertab", "data-mktt", "data-zt",
                "data-mid", "data-cust",
                # AI 屏：选 Agent 页输入的那句话要带进会话直接发（page-ai.js 用隐藏
                # data-go="chat" 按钮走本壳的点击委托，避免自己改 hash 不激活屏）
-               "data-msg"]
+               "data-msg",
+               # 顾客下钻：cid=手机号原文（无手机号的单是 NOPHONE 桶），
+               # kind=ORDER|REFUND + rid=订单/退款主键。走壳的 activate 而不是
+               # 屏内自己切 class —— 这样才能被 history 记住、也能深链
+               # （#s-recdetail&kind=ORDER&rid=12）
+               "data-cid", "data-kind", "data-rid"]
 
 
 def extract_parts(html):
@@ -86,7 +91,10 @@ EXTRA_SCRIPTS = {
     "goods.html": ["page-goods.js", "page-scan.js", "page-erp.js"],
     # biz 页默认只挂 page-biz.js（目录计数/批次横幅）；收款流水单独成文件
     # （2026-11-09 s-paylist 接真数据，金额口径独立，不与目录逻辑混在一个文件）
-    "biz.html": ["page-biz.js", "page-fin.js", "page-bizana.js"],
+    # page-cust.js：顾客消费明细 + 消费凭证（2026-11-09 第 2 批第 10/11 屏）。
+    # 单开文件不塞 page-fin.js —— 那三个 IIFE 已经是「钱」的视角（收款/对账/营收），
+    # 这两屏是「人」的视角（按手机号归因），聚合键不同，混在一起改一处要通读两套口径。
+    "biz.html": ["page-biz.js", "page-fin.js", "page-bizana.js", "page-cust.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
@@ -261,6 +269,16 @@ SCREEN_PATCHES = {
          r'              <button class="entry" data-go="paylist"><span class="ic">流</span>'
          r'<span class="tx"><b>收款流水</b><small>微信 / 支付宝 / 现金 / 刷卡</small></span>'
          r'<span class="fm fm-n">N</span><span class="chev">›</span></button>', 1),
+        # 财务组再插「顾客消费明细」（2026-11-09 s-revcust/s-recdetail 接真数据）。
+        # 预览稿这两屏没有目录入口，只有「营收明细点顾客名」这一条下钻路径 ——
+        # 而营收明细已上线的行是流水（一笔收款/退款），下钻我也补了（见 page-fin.js
+        # 的 data-go="revcust"）。两条路都留：目录适合「我要找某个人」，
+        # 下钻适合「这笔钱是谁的」。消费凭证不单独给入口，它只能从某个人的流水点进去 ——
+        # 单笔凭证脱离人没有意义，给了入口点进去也只会看到「没有指定凭证」。
+        (r'(<button class="entry" data-go="rec"><span class="ic">对</span>)',
+         r'              <button class="entry" data-go="revcust"><span class="ic">客</span>'
+         r'<span class="tx"><b>顾客消费明细</b><small>按人归因 · 手机号合并账号</small></span>'
+         r'<span class="fm fm-l">L</span><span class="chev">›</span></button>\n              \1', 1),
     ],
     # -----------------------------------------------------------------------
     # 进销存（s-erp）：页脚那段「进销存的后端真相」是上一版写的推断，
@@ -274,6 +292,39 @@ SCREEN_PATCHES = {
         (r'<div class="gap" style="margin-top:10px">\s*'
          r'<div class="hh"><b>进销存的后端真相</b>.*?</p>\s*</div>',
          '<div class="gap" style="margin-top:10px" id="erNote"></div>', 1),
+    ],
+    # -----------------------------------------------------------------------
+    # 顾客消费明细（s-revcust，2026-11-09 接真数据 MerchantAppCustomerController）
+    #
+    # 这屏在预览稿里是「单顾客的明细」（revCust 变量由点顾客名设值），没有列表态。
+    # 真实现给了两种态共用一个屏：目录点进来是「本店顾客列表」，带 cid 是单人明细。
+    # 三处生成期改造：
+    #   · 「导出」按钮砍掉 —— App 没有导出接口，点了没反应比没有更糟
+    #   · 「支付方式」分组与容器加 id，列表态要整块隐藏（单人的支付方式分布
+    #     对着一群人没有意义）；「消费明细」标题加 id，列表态改叫「顾客」
+    #   · 顶部加 #rcCrumb，明细态放「‹ 全部顾客」返回（壳的 history.back 会退出整屏）
+    # 页脚口径整段换掉：预览稿写「按 customerId 归因、储值走 RC 台账」，
+    # lc_member_wallet 生产 0 行、订单字段叫 member_id，两句都不成立。
+    "revcust": [
+        (r'(<h1>顾客消费明细</h1>)<span class="act" data-act="rev-export">导出</span>',
+         r'\1', 1),
+        (r'<div class="scroll">\s*<div id="rcHead"></div>',
+         '<div class="scroll">\n              <div id="rcCrumb"></div>\n              <div id="rcHead"></div>', 1),
+        (r'<div class="grp"><b>支付方式</b><em>按实付笔数</em></div>',
+         '<div class="grp" id="rcPayGrp"><b>支付方式</b><em id="rcPayEm">按笔数</em></div>', 1),
+        (r'<div class="grp"><b>消费明细</b><em id="rcN"></em></div>',
+         '<div class="grp"><b id="rcListT">消费明细</b><em id="rcN"></em></div>', 1),
+        (r'<div class="gap"><div class="hh"><b>口径</b><span class="tag ghost"><i></i>按人归因</span></div>'
+         r'\s*<p>同一顾客的.*?</p></div>',
+         '<div class="gap" id="rcNote"></div>', 1),
+    ],
+    # -----------------------------------------------------------------------
+    # 消费凭证（s-recdetail，2026-11-09 接真数据 /customers/receipt）
+    # 只砍「导出」；#rdHead / #rdBody / #rdActs 三个容器预览稿已经是空的，
+    # 全部内容由 page-cust.js 第二个 IIFE 渲染（含「看这位顾客」唯一一个按钮）。
+    "recdetail": [
+        (r'(<h1>消费凭证</h1>)<span class="act" data-act="rev-export">导出</span>',
+         r'\1', 1),
     ],
     # -----------------------------------------------------------------------
     # 收款流水（s-paylist，2026-11-09 接真数据 GET /merchant/api/app/payments）：
@@ -470,6 +521,7 @@ ALL_DIR_SUB = {
     "知遇会员": "扫码收款",
     "财务对账": "收款汇总 · 退款台账",
     "对账单": "平台出单 · 门店只读",
+    "顾客消费明细": "按人归因 · 手机号合并账号",
     "提现审核": "提现申请",
     "知遇会员结算": "分润台账",
     "AI 数字员工中心": "岗位与产出",
@@ -570,7 +622,10 @@ STATIC_SCREEN_BATCH = {
     # revdetail（营收明细）已接真数据（2026-11-09）→ 已移出本表：
     # GET /merchant/api/app/finance/revenue（lc_payment_record PAID + lc_store_refund
     # 申请口径，UNION ALL 库里分页并显式 ORDER BY，只读，限 MANAGER）。
-    "revcust": 2, "recdetail": 2,
+    # revcust（顾客消费明细）/ recdetail（消费凭证）已接真数据（2026-11-09）→ 已移出本表：
+    # GET /merchant/api/app/customers（按手机号聚合）+ /customers/detail + /customers/receipt。
+    # ★ 归因键是手机号不是 member_id：生产实测同一手机号挂 4 个账号，按账号聚合会把人拆成 4 行。
+    # ★ 金额口径与财务概览同源（total_amount + PAID/COMPLETED/SHIPPED），退款按全部状态求和。
     "pricezone": 2, "discount": 2,
     "aierp": 2, "erpnew": 2, "scanx": 2,
     # staff 已接真数据（2026-11-09，GET /merchant/api/app/staff）→ 已移出本表。
@@ -655,6 +710,16 @@ body { color: var(--ink); }
 .extract[data-stale="1"] { opacity: .55; }
 /* 试戴屏：静态排序说明（预览稿是「按停留时长 ›」链接，接口只有 createdAt 一种排序） */
 .tyord { margin-left: auto; font-size: 11px; color: var(--sub-2); font-family: var(--mono); }
+/* 支付方式网格（.ledger）：预览稿写死 repeat(4,1fr)，但 1fr 的隐式 min-width 是 auto，
+   金额 6820.03 这类等宽数字会把列撑宽，四格总宽超出 390px 屏、最右一格被切掉
+   （2026-11-09 本地实测截图复现）。改成 minmax(0,1fr) 让列可以真正压缩，
+   cell 自己再 min-width:0，长数字才收得住。列数由 page-*.js 按数量给（最多 3）。 */
+.ledger { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ledger > div { min-width: 0; text-align: center; }
+.ledger > div .n { font-family: var(--mono); font-size: 15px; font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ledger > div .l { font-size: 10.5px; color: var(--sub-2); margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 试戴屏：真实口径说明块（替换预览稿写死的 converted 说明） */
 #tyNote { font-size: 11px; color: var(--sub-2); line-height: 1.6; margin: 14px 2px 4px; }
 #tyNote b { color: var(--sub); font-weight: 600; }

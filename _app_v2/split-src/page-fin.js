@@ -994,7 +994,11 @@
     if (x.phone) meta.push(x.phone);
     if (x.at) meta.push(F.ago(String(x.at).replace('T', ' ').slice(0, 19)));
     var amt = F.money(x.amount);
-    return '<div class="revrow" style="cursor:default">' +
+    // 整行可点 → 顾客消费明细（2026-11-09 第 2 批 s-revcust）。
+    // cid 是后端回的手机号原文（没手机号的单是 NOPHONE 桶），只在壳里当跳转参数，
+    // 页面上显示的仍是上面的 customer 姓名与脱敏 phone。
+    var cid = x.cid || 'NOPHONE';
+    return '<div class="revrow" data-go="revcust" data-cid="' + esc(cid) + '" style="cursor:pointer">' +
       '<div class="rr1"><span class="who">' + esc(x.customer || '未留姓名') + '</span>' +
       '<span class="amt mono" style="color:' + (x.kind === 'REFUND' ? 'var(--seal)' : 'var(--ink)') + '">' +
       (amt === null ? '—' : (x.kind === 'REFUND' ? '−' : '') + amt.replace('¥', '')) + '</span></div>' +
@@ -1055,7 +1059,8 @@
       '<p>点一笔退款，App 只生成<b>退款申请</b>，钱不会当场退：后台「交易管理 → 退款管理」按' +
       '<code>ONLY_REFUND / RETURN_REFUND</code> 审核，审核通过才走退款。<br>' +
       '收款取 <code>lc_payment_record</code> 已收款、退款取 <code>lc_store_refund</code> 全部状态的申请金额，' +
-      '与「财务概览」「财务对账」同一口径。归期按实际发生时间，不按订单创建时间。' +
+      '与「财务概览」「财务对账」同一口径。归期按实际发生时间，不按订单创建时间。<br>' +
+      '<b>点任意一行</b>可以看这笔钱属于哪位顾客；同一个人的多笔会合到一页。' +
       '<b>这屏只读</b>，限店长/管理员可见。</p>';
   }
 
