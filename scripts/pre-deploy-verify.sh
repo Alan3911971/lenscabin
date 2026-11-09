@@ -330,6 +330,10 @@ PYREF
   SR_CHK=$(printf '%s\n' "$SR_RAW" | sed -n 's/^CHECKED //p' | head -1)
   if printf '%s\n' "$SR_RAW" | grep -q '^SKIP '; then
     wn "跳过：没找到 MerchantWebConfig，无法判断已注册的静态前缀"
+  elif ! printf '%s\n' "$SR_RAW" | grep -q '^CHECKED '; then
+    # 同 3d：检查器崩了不等于模板没问题，不能让异常退出落进 PASS 分支
+    ng "3c 检查器自身执行失败（未产出 CHECKED 行）——**不能当作模板引用没问题**"
+    printf '%s\n' "$SR_RAW" | tail -6 | sed 's/^/     /'
   elif [ "${SR_N:-0}" -gt 0 ]; then
     ng "模板静态引用有 $SR_N 处取不到（引用的文件不在这条 URL 对应的 classpath 位置）"
     printf '%s\n' "$SR_ERR" | sed 's/^FAIL /     /' | sed 's/|/\n       → /'
@@ -337,6 +341,135 @@ PYREF
     echo "           /static/x/** 形式必须先在 MerchantWebConfig.addResourceHandlers 里注册。"
   else
     ok "模板静态引用全部可取到（$SR_CHK 处，含 .js/.css/字体/图标）"
+  fi
+fi
+
+# ── 3d. App 分包（_app_v2/split）自洽性 ────────────────────────────────────
+# 为什么要有这一节：App 端是静态站，不走 Thymeleaf，3c 那套 @{...} 校验完全覆盖不到。
+# 而 App 端出过同类型的静默事故——2026-11-09 的 chat 页整页 JS 从未加载，就是「引用的
+# URL 拿不到文件」但页面照常显示。静态站更危险：没有任何服务端渲染会替你报错。
+# 本节只查两件**机器能判定**的事，不猜业务：
+#   A. 页面 <script src>/<link href> 指向的文件真的在旁边（同目录相对路径）；
+#   B. 前端 JS 调用的 /merchant/api/app/** 在 Java 里真有映射（类级 @RequestMapping + 方法级组合）。
+# B 的意义：接口改了名、删了方法、或前端抄错路径，都不会在编译期报错，只会在用户点下去那一刻 404。
+sec "3d. App 分包静态资源与接口可达性"
+if [ ! -d "_app_v2/split" ]; then
+  wn "跳过：没有 _app_v2/split 目录（App 端不在本工作区）"
+else
+  AP_RAW="$("${PYBIN:-python}" - <<'PYD' 2>&1
+import re, os, glob, sys
+
+SPLIT = "_app_v2/split"
+SRC   = "_app_v2/split-src"
+fail, checked_a, checked_b = [], 0, 0
+skip_reason = None
+
+# ---------- A. 页面静态资源可达 ----------
+pages = sorted(glob.glob(SPLIT + "/*.html"))
+if not pages:
+    skip_reason = "SKIP split 目录里没有 html"
+for f in pages:
+    src = open(f, encoding="utf-8", errors="replace").read()
+    # 属性值里可能带 ?v=20261109a 这类版本串，先整段抓出来再剥查询串；
+    # 早一版要求 .js 后面紧跟双引号，于是 <script src="x.js?v=..."> 全部漏检（自查时被反证抓到）。
+    for raw in re.findall(r'(?:src|href)\s*=\s*"([^"]+\.(?:js|css)(?:\?[^"]*)?)"', src):
+        ref = re.split(r'[?#]', raw)[0]
+        if re.match(r'^(?:https?:)?//', ref):
+            continue
+        checked_a += 1
+        target = ref if os.path.isabs(ref) else os.path.join(os.path.dirname(f), ref)
+        if not os.path.exists(target):
+            fail.append("%s|%s|引用的文件不存在（相对 %s）" % (os.path.basename(f), ref, os.path.basename(f)))
+
+# ---------- B. 前端接口 ⊆ 后端映射 ----------
+def norm(p):
+    p = re.sub(r'\$\{[^}]*\}', '{}', p)     # JS 模板串
+    p = re.sub(r'\{[^}]*\}', '{}', p)       # Spring 路径变量
+    return p.rstrip('/')
+
+routes = set()
+ctrl = glob.glob("mod-merchant/src/main/java/**/controller/*.java", recursive=True)
+for f in ctrl:
+    s = open(f, encoding="utf-8", errors="replace").read()
+    classes = [(m.start(), m.group(1)) for m in re.finditer(r'\bclass\s+(\w+)', s)]
+    if not classes:
+        continue
+    reqs = [(m.start(), m.group(1)) for m in re.finditer(
+        r'@RequestMapping\(\s*(?:value\s*=\s*)?"([^"]*)"', s)]
+    for m in re.finditer(r'@(?:Get|Post|Put|Delete|Patch)Mapping\(\s*(?:value\s*=\s*)?"([^"]*)"', s):
+        pos, sub = m.start(), m.group(1)
+        own = [c for c in classes if c[0] < pos]
+        if not own:
+            continue
+        cpos = own[-1][0]
+        pre = [r for r in reqs if r[0] < cpos]
+        full = (pre[-1][1] if pre else "") + sub
+        routes.add(norm(full))
+
+front = set()
+for f in glob.glob(SPLIT + "/*.js") + glob.glob(SRC + "/*.js"):
+    s = open(f, encoding="utf-8", errors="replace").read()
+    # 注释里也会写「数据源：GET /merchant/api/app/xxx」，那不是真的调用；
+    # 不过滤注释会让「注释写了个不存在的接口」这种无害情况变成 FAIL（噪声），
+    # 也会让「代码删了、注释还留着」的残留看起来像仍在调用。
+    s = re.sub(r'/\*.*?\*/', '', s, flags=re.S)
+    s = re.sub(r'(?<!:)//[^\n]*', '', s)             # (?<!:) 保住 https://
+    for p in re.findall(r'/merchant/api/app[A-Za-z0-9/_\-{}$.]*', s):
+        p = norm(p)
+        if p and p != "/merchant/api/app":
+            front.add(p)
+if os.environ.get("AP_DEBUG"):
+    print("FRONT %s" % " ".join(sorted(front)))
+def hit(p):
+    if p in routes:
+        return True
+    # 前端只写前缀、后半段拼接（如 customers/ + id）
+    if any(r.startswith(p + "/") for r in routes):
+        return True
+    # 后端是 /{var} 结尾，前端把具体值写死了。**只认纯数字 id**：
+    # 若放任何尾段都算命中，/customers/{} 会把 /staffx 这种拼错的路径一并吞掉，
+    # 恰好把「前端抄错接口名」这个最该拦的情况漏掉（自查反证时踩到）。
+    for r in routes:
+        if r.endswith("/{}") and p.startswith(r[:-3] + "/"):
+            if re.fullmatch(r"/\d+", p[len(r[:-3]):]):
+                return True
+    return False
+
+unmatched = [p for p in sorted(front) if not hit(p)]
+checked_b = len(front) - len(unmatched)
+
+for p in unmatched:
+    fail.append("api|%s|backend 无对应映射（前端调了但后端没有）" % p)
+
+print("CHECKED %d %d" % (checked_a, checked_b))
+print("ROUTES %d" % len(routes))
+# fail 里是「类别|对象|原因」冒号分隔的整串，不要再解包成 3 个变量——
+# 早一版写 for a,b,c in fail，字符串被按字符拆，直接 ValueError 崩在这里，
+# 于是 FAIL 行一条都没输出，bash 侧 grep 计数为 0 ⇒ 判成 PASS（自己给自己发绿灯）。
+for line in fail:
+    print("FAIL " + line)
+PYD
+)"
+  AP_N=$(printf '%s\n' "$AP_RAW" | grep -c '^FAIL ' || true)
+  [ -n "${AP_DEBUG:-}" ] && { echo '[3d raw]'; printf '%s\n' "$AP_RAW"; echo '[/3d raw]'; }
+  AP_A=$(printf '%s\n' "$AP_RAW" | sed -n 's/^CHECKED \([0-9]*\) .*/\1/p' | head -1)
+  AP_B=$(printf '%s\n' "$AP_RAW" | sed -n 's/^CHECKED [0-9]* \([0-9]*\)/\1/p' | head -1)
+  AP_R=$(printf '%s\n' "$AP_RAW" | sed -n 's/^ROUTES //p' | head -1)
+  if printf '%s\n' "$AP_RAW" | grep -q '^SKIP '; then
+    wn "跳过：$(printf '%s\n' "$AP_RAW" | sed -n 's/^SKIP //p' | head -1)"
+  elif ! printf '%s\n' "$AP_RAW" | grep -q '^CHECKED '; then
+    # 检查器自己崩了 ≠ App 没问题。没有 CHECKED 行说明脚本半路异常退出，
+    # 这时 FAIL 行往往一条都没来得及打印，若按 AP_N=0 判 PASS 就是自己给自己发绿灯
+    # （本节点开发时就踩过：for 解包 ValueError 崩在打印阶段，结果显示 PASS）。
+    ng "3d 检查器自身执行失败（未产出 CHECKED 行）——**不能当作 App 没问题**"
+    printf '%s\n' "$AP_RAW" | tail -6 | sed 's/^/     /'
+  elif [ "${AP_N:-0}" -gt 0 ]; then
+    ng "App 分包有 $AP_N 处不可达（静态资源引用 / 前端接口映射）"
+    printf '%s\n' "$AP_RAW" | grep '^FAIL ' | sed 's/^FAIL /     /' | sed 's/|/\n       → /'
+    echo "     处理：静态资源按相对路径就近放；接口路径以 Java 的「类级前缀 + 方法级路径」为准，"
+    echo "           前端抄错/后端改名都不会在编译期报错，只会在用户点下去那一刻 404。"
+  else
+    ok "App 分包自洽：静态资源 $AP_A 处全部存在，前端接口 $AP_B 个全部有后端映射（后端共 $AP_R 条）"
   fi
 fi
 
