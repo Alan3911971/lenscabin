@@ -28,18 +28,33 @@ JAR_REMOTE="${JAR_REMOTE:-/opt/lenscabin/mod-merchant.jar}"
 DB_NAME="${DB_NAME:-lenscabin_com}"
 CHANGE_TYPE="${CHANGE_TYPE:-both}"     # java | db | both
 APPROVED="${APPROVED:-0}"              # 1 = 已获窗口外审批（必须在发版记录里写明审批人）
-SSH_HOST="${SSH_HOST:-tycloud}"
-# 规范 §2.3 / 附录 D 指定的团队部署密钥，不是 ~/.ssh/id_ed25519！
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/tycloud-deploy-20261102}"
-# 指纹可被环境变量覆盖：服务器换钥时改这里或用 SSH_KEY_FP_EXPECT=... 重跑，
+# ── SSH 目标解析 ────────────────────────────────────────────────────────────
+# 旧版把别名写死成 tycloud、密钥写死成 tycloud-deploy-20261102，换机或换钥后
+# 第 1 节直接 FAIL，且 -i 指向不存在的文件会让后续 rsh 全失败 → 4/7/8 节静默跳过，
+# 门禁「看着绿」其实三项远端检查一项没跑（LC-DEPLOY-SSHEXPIRE-1109）。
+# 现在：别名从 ~/.ssh/config 里按 HostName 反查，密钥交给 config 决定。
+PROD_IP="${PROD_IP:-121.229.160.2}"
+if [ -z "${SSH_HOST:-}" ]; then
+  SSH_HOST=$(awk -v ip="$PROD_IP" '
+    /^[Hh]ost[ \t]+/ && $2 !~ /[*?]/ { h = $2 }
+    /^[ \t]*HostName[ \t]+/ { if ($2 == ip && h != "") { print h; exit } }
+  ' "$HOME/.ssh/config" 2>/dev/null | tr -d '\r')
+  [ -z "$SSH_HOST" ] && SSH_HOST=tycloud
+fi
+# 规矩 240：只用别名，禁显式 -i（-i 会覆盖 config，曾因此用个人钥登生产，坑 #143）。
+# SSH_KEY 留空 = 完全信任 config；只有排障时才 SSH_KEY=... 临时覆盖。
+SSH_KEY="${SSH_KEY:-}"
+
+# 指纹白名单：EXPECT = 团队密钥（合规）；DENY = 规范标注为个人钥、不得用于生产。
+# 均可被环境变量覆盖：服务器换钥时改这里或用 SSH_KEY_FP_EXPECT=... 重跑，
 # 而不是把脚本改死（坑 #178：2026-11-02 11:11 服务端吊销了 jdqfsrQOH4t）。
-# 2026-11-02 14:26 运维拿不到新私钥，改为本机自建 ed25519（一人一钥，私钥零外传），
-# 公钥已 append 到 /root/.ssh/authorized_keys，指纹如下。（坑 #180）
 SSH_KEY_FP_EXPECT="${SSH_KEY_FP_EXPECT:-SHA256:q3GwocXgRbFGcm2bKLOxPTbiKCl2e+KF8jddfJbpyKU}"
+SSH_KEY_FP_DENY="${SSH_KEY_FP_DENY:-SHA256:LJ0h9ZGq6Bcges6cJopu0g6lfeRhXMEWgzUs7z8u1/E}"
 
 SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=15
   -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa
-  -o KexAlgorithms=+diffie-hellman-group1-sha1 -i "$SSH_KEY")
+  -o KexAlgorithms=+diffie-hellman-group1-sha1)
+[ -n "$SSH_KEY" ] && SSH_OPTS+=(-i "$SSH_KEY")
 
 FAIL=0
 WARN=0
@@ -55,23 +70,39 @@ echo " 发版前置自检  service=$SERVICE  type=$CHANGE_TYPE  $(date '+%Y-%m-%
 echo "==================================================================="
 
 # ── 1. 接入合规（§2.3 / 附录 D）────────────────────────────────────────────
-sec "1. 接入合规（团队部署密钥）"
-if [ ! -f "$SSH_KEY" ]; then
-  ng "私钥不存在：$SSH_KEY。规范附录 D 要求用团队部署密钥 ~/.ssh/tycloud-deploy-20261102，不是 id_ed25519"
+sec "1. 接入合规（生效密钥指纹）"
+TARGET_DESC=$(ssh -G "$SSH_HOST" 2>/dev/null | awk '
+  /^hostname /{h=$2} /^port /{p=$2} /^user /{u=$2} /^identityfile /{k=$2}
+  END{printf "%s@%s:%s", u, h, p}')
+echo "  目标：$SSH_HOST → ${TARGET_DESC:-解析失败}  （显式别名，不传 -i）"
+
+# 生效钥 = config 实际会用的那一把。旧版只看 $SSH_KEY，一旦两者不是同一把，
+# 门禁校验的和真正登录生产的根本不是同一个文件（坑 #143 的同类风险）。
+EFF_KEY=$(ssh -G "$SSH_HOST" 2>/dev/null | awk '/^identityfile /{print $2; exit}' | tr -d '\r')
+[ -z "$EFF_KEY" ] && EFF_KEY="$SSH_KEY"
+
+if [ -z "$EFF_KEY" ] || [ ! -f "$EFF_KEY" ]; then
+  ng "解析不到生效私钥（ssh -G $SSH_HOST 无 identityfile）：[${EFF_KEY:-空}]
+         修 ~/.ssh/config 该 Host 的 IdentityFile，或 SSH_KEY=/path/to/key 覆盖后重跑"
 else
-  KEY_FP=$(ssh-keygen -lf "$SSH_KEY" 2>/dev/null | awk '{print $2}')
+  KEY_FP=$(ssh-keygen -lf "$EFF_KEY" 2>/dev/null | awk '{print $2}')
   if [ "$KEY_FP" = "$SSH_KEY_FP_EXPECT" ]; then
-    ok "私钥指纹符合附录 D：$KEY_FP"
+    ok "生效钥指纹合规（团队部署钥）：$KEY_FP"
+  elif [ "$KEY_FP" = "$SSH_KEY_FP_DENY" ]; then
+    ng "生效钥是被规范标注为『个人钥』的 $KEY_FP（$(basename "$EFF_KEY")）。
+         能连上 ≠ 合规。处置：向运维索取团队部署钥并改 ~/.ssh/config 的 IdentityFile，
+         再由运维从生产 /root/.ssh/authorized_keys 移除这把个人钥公钥。
+         临时绕过（仅排障，须记入发版记录）：SSH_KEY_FP_DENY=$KEY_FP 后重跑"
   else
-    ng "私钥指纹不符！规范要求 $SSH_KEY_FP_EXPECT，当前=$KEY_FP
-         用了 \"ssh -i 某把钥\" 就会绕过 ~/.ssh/config 里的正确配置。直接用 ssh tycloud，别显式传 -i"
+    wn "生效钥指纹未登记：$KEY_FP（$(basename "$EFF_KEY")）
+         若这是团队新钥，把它写进规范附录 D 并设 SSH_KEY_FP_EXPECT=$KEY_FP"
   fi
 fi
 # 权限检查必须分平台：Windows 的 NTFS 下 chmod 不生效（stat 恒为 644），
 # 等效手段是 icacls 收紧 ACL。只判 chmod 会在 Windows 上永远 FAIL，等于噪声。
 case "$(uname -s)" in
   MSYS*|MINGW*|CYGWIN*)
-    WINPATH=$(cygpath -w "$SSH_KEY" 2>/dev/null || echo "$SSH_KEY")
+    WINPATH=$(cygpath -w "$EFF_KEY" 2>/dev/null || echo "$EFF_KEY")
     ACL=$(icacls "$WINPATH" 2>/dev/null | tr -d '\r')
     ENT=$(printf '%s' "$ACL" | grep -o ':(\(I\)\?\(\w\+\)' | wc -l | tr -d ' ')
     if printf '%s' "$ACL" | grep -q '(I)'; then
@@ -84,9 +115,9 @@ case "$(uname -s)" in
     fi
     ;;
   *)
-    KEYMODE=$(stat -c %a "$SSH_KEY" 2>/dev/null)
+    KEYMODE=$(stat -c %a "$EFF_KEY" 2>/dev/null)
     if [ -n "$KEYMODE" ] && [ "$KEYMODE" != "600" ] && [ "$KEYMODE" != "400" ]; then
-      ng "私钥权限=$KEYMODE，规范 §2.2 要求 600（chmod 600 $SSH_KEY）"
+      ng "私钥权限=$KEYMODE，规范 §2.2 要求 600（chmod 600 $EFF_KEY）"
     else
       ok "私钥权限=$KEYMODE"
     fi
