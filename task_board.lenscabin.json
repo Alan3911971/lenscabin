@@ -1,19 +1,30 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-09 17:50",
+  "updated_at": "2026-11-09 20:02",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
+    {
+      "id": "LC-APP-TEST-1109",
+      "title": "第 2 批收尾：给 page-cash / page-bizhome 补零依赖运行时 JS 单测（195 断言）",
+      "status": "done",
+      "priority": "P2",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-09 20:02",
+      "summary": "用户「继续推进」。先全库复核第 2 批剩 3 屏（pricezone/aierp/erpnew）：结论仍是不硬接，但理由从「缺后端」改成「PC 端有一整套、App 侧缺的正好是核心写动作」，新增规矩 322。改做上轮登记的补单测。当前会话启用 software-company 专家团，按「仅测试」部分工作流：TeamCreate software-lenscabin → QA 工程师（严过关）产出 → 主理人独立验收/回归/记账/提交。新增 _tools/test_page_cash.js（752 行 / 100 断言）与 _tools/test_page_bizhome.js（522 行 / 95 断言），范式照 test_page_biz.js：node 内置 fs/path/vm + 手写迷你 DOM + 桩全局，零 npm 依赖、不用 jsdom。覆盖 8/8 指定回归点（坑 #256/#257/#259/#260、规矩 316/319/320/321）。",
+      "remaining": "本轮纯测试文件 ⇒ 不影响静态层、不必重打 jar、不必重出静态包。发版清单不变：/tmp/storeapp-20261109h.tgz（h 版 33 文件，sha 7fb2d67d…）仍是最新、未上传生产，一次要带 5 屏 revcust/recdetail/discount/biz/cash，等用户正式通知（窗口不是触发器，规矩 292）。\n· 仍只有截图覆盖、没有单测：page-discount.js / page-cust.js / page-fin.js 第 5 个 IIFE\n· 单测诚实边界 8 项已登记（IIFE 私有 S 状态、原生 disabled 连点、S.detail 缓存、role 预判的静态补证、页头同源验结果非赋值、迷你 DOM 非浏览器、screen:enter 真实链路、data-cact 只覆盖 5/8 与 aibar 跳转委托），别当全覆盖\n· 第 2 批剩 3 屏属产品决策/跨端改造，等用户裁决优先级",
+      "notes": "[2026-11-09 20:00] 验收不采信自报：文件真实落盘、node --check OK；业务脚本 sha 未变（page-cash c7819615… / page-bizhome 594388d2…）；全套回归 14 套 0 失败。主理人独立变异验收 3 组 + 1 对照全过（未变异 exit=0；复刻坑 #260 软阻断误禁 exit=1/FAIL 3；结果写死「已打款成功」exit=1/FAIL 10；徽标不等于列表条数 exit=1/FAIL 4），与 QA 自报的 4/4 变异自检两轮独立。门禁 3b/3c/3d/4/7/8 PASS（静态 44 处、前端 41 接口全有映射），生产 jar 仍 14:01 的 b0abee3a…、NRestarts=0。新增规矩 322/323、坑 #261（迷你 DOM 解析器 attrs.class 未同步 cls，测试 bug 伪装成业务 bug）。"
+    },
     {
       "id": "LC-APP-CASH-1109",
       "title": "提现审核（s-cash）接真数据：第 2 批第 14 屏，零新增后端接口，★真打款",
       "status": "blocked",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 17:45",
+      "updated": "2026-11-09 20:02",
       "summary": "此前被记为「涉真打款放最后」= 谨慎而非缺接口。实测 MerchantFissionAppApiController （2026-10-18 上线）四个接口全齐：GET /fission/withdraws、GET /withdraws/{id}、POST /withdraws/{id}/pay（真发起微信商家转账，限 MANAGER）、POST /withdraws/{id}/reject（限 MANAGER）；app-core.js 的 fissionWithdraws/Withdraw/Pay/Reject 也早在 ⇒ 只差渲染脚本，零新增后端。四条铁律（规矩 319）：进屏无条件重拉防重复放款、写权限服务端 403 裁决不按 role 预判、结果只显示服务端 message 原文（WAIT_USER_CONFIRM 不能写成已打款成功）、驳回原因必填且失败留痕。detail.payable 只判 openid+状态；blockReason 里的「≥2,000 缺实名」是软阻断（pay 接受 body.realName 补齐），给姓名输入框而不是禁用确认（坑 #260）。清掉的假口径：「已处理 最近 3 天」→「全部 N 笔」；s-fin 目录写死的「2 笔待审」在源 HTML 清成「—」由 pendingCount 填（规矩 318）。",
       "remaining": "待发版（等 20:00 窗口 + 用户正式通知，规矩 292：窗口不是触发器）。**本轮纯静态层改动，jar 不必重打**：/tmp/mod-merchant-157b4ba1.jar 仍含 revcust/recdetail/discount 全部接口。\n· 静态包已在本机打好：/tmp/storeapp-20261109h.tgz（219,454 B，sha256 7fb2d67d96960ac94fef321d95438b37984d35d57a1de9ae9956a1d23a265221，33 文件，含 page-cash.js）。**尚未上传生产 /tmp**（17:45 未到窗口且无正式通知，不动线上）。发版前先传到生产 /tmp，再解到 /www/wwwroot/lenscabin.com/storeapp/ （覆盖式，**不要 rm 整个目录**：线上还有 app.js 等 20 个历史文件）\n· ⚠️ 上轮 /tmp/storeapp-098bad79.tgz（g 版 32 文件）与 /tmp/storeapp-157b4ba1.tgz（f 版 31 文件）**都已过期**，发版必须用 h 版 33 文件\n· 一次带上 5 屏：revcust/recdetail（e 版未发）+ discount（f）+ biz（g）+ cash（h）\n· 发后要测：店长 token 进提现页看到待审真值、导购点打款拿 403 且零资金动作、打款返回受理中时页面不写「已打款成功」、≥2,000 单能补姓名、驳回空原因被拦、目录「N 笔待审」与经营首页一致；**生产打款是真钱，实测不要用真实待审单点确认**",
-      "notes": "[2026-11-09 17:40] 修掉三个真实缺陷：坑 #258（Playwright glob 单 * 不跨 /，写请求全掉兜底且伪装成「阻断生效」的假阳性）、#259（mock 漏 success 字段导致断言假阳性）、#260（软/硬阻断混为一谈，≥2,000 元提现被堵死）。新规矩 319/320/321。验证：12 套测试 0 失败（横幅 35/29→34/30、411 条断言）、门禁 3b/3c/3d/4/7/8 PASS（3d：静态 44 处、前端 41 个接口全有后端映射）、本地 390x844 共 17 张截图 + 交互 0 错误（连跑 4 次稳定），所有写操作本地 mock 零连生产。"
+      "notes": "[2026-11-09 17:40] 修掉三个真实缺陷：坑 #258（Playwright glob 单 * 不跨 /，写请求全掉兜底且伪装成「阻断生效」的假阳性）、#259（mock 漏 success 字段导致断言假阳性）、#260（软/硬阻断混为一谈，≥2,000 元提现被堵死）。新规矩 319/320/321。验证：12 套测试 0 失败（横幅 35/29→34/30、411 条断言）、门禁 3b/3c/3d/4/7/8 PASS（3d：静态 44 处、前端 41 个接口全有后端映射）、本地 390x844 共 17 张截图 + 交互 0 错误（连跑 4 次稳定），所有写操作本地 mock 零连生产。 [20:02] 本轮补了零依赖运行时单测（LC-APP-TEST-1109，195 断言、独立变异验收全过），纯测试文件不影响发版清单。"
     },
     {
       "id": "LC-APP-BIZHOME-1109",
@@ -21,10 +32,10 @@
       "status": "blocked",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 17:45",
+      "updated": "2026-11-09 20:02",
       "summary": "s-biz 是 biz 页默认屏（店长点底栏「经营」第一眼），拆页前整屏是预览稿硬编码：¥8,420 / 63 单 / 2,140 位会员 / 待结 ¥880 / 今日 41 人 / 2 笔待审 / 对账差异 1 笔 ¥0.01 / GEO 巡检差 1 次 ¥0.9，且 #aibar 演示脚本被剥掉后是空的。**零新增后端接口**：复用 /todo（四组待办，全角色）、/fission/withdraws（提现，全角色）、/my、**限 MANAGER 的 /board/stats**（与 s-bizana 同一个 kpi Map，门头数字必然一致）。导购进默认屏拿 403 → 服务端裁决 + 静默降级「— / 店长可见」，不弹 toast、不按 role 预判（规矩 316）。「对账差异」「GEO 巡检」两条连数据源都不存在（平台账单 T+1 未接入 / GEO 是采样值），整块删除并在页脚逐条交代。/members 空关键词只回最近 20 条不是全店总数 ⇒ 会员数显示「—」；board「裂变新增」是本月口径，页面文案改成「本月 N 人」。",
       "remaining": "待发版（等 20:00 窗口 + 用户正式通知，规矩 292：窗口不是触发器）。**本轮纯静态层改动，jar 不必重打**：上轮 /tmp/mod-merchant-157b4ba1.jar 仍含 revcust/recdetail/discount 全部接口。\n· 静态包：⚠️ /tmp/storeapp-098bad79.tgz（g 版 32 文件）**已过期**；本轮接了 s-cash 后是 h 版 33 文件，本机 /tmp/storeapp-20261109h.tgz （219,454 B，sha256 7fb2d67d…）已打好，发版前必须传到生产 /tmp 再解到 /www/wwwroot/lenscabin.com/storeapp/（覆盖式，**不要 rm 整个目录**）\n· 发后要测：店长 token 进门头真值、导购 token 门头「店长可见」、四格待办与工作台数字一致、空态计数与列表 1:1、提现目录徽标与 s-cash 同值\n· ✅ GitHub 已于 17:47 补推成功（157b4ba1..775ed71e，一次带上此前积压的 4 个提交），origin/main 与 nas/main 均为 775ed71e、双端落后 0。通道仍是老办法：env -u 各代理变量 + git -c http.proxy= -c https.proxy= push origin main。",
-      "notes": "[2026-11-09 16:10] 修掉两个真实缺陷：坑 #256（分组徽标算单数总和、列表多渲染内容待审 ⇒ 空态显示「0」下面列着一条，只有滚到底截图能看到）、坑 #257（默认屏引用限 MANAGER 接口，导购进经营页吃 403；改服务端裁决 + 静默降级 + 脚本加载时自己 load()，不等 screen:enter）。新规矩 316/317/318。验证：12 套测试 0 失败（横幅 36/28→35/29、新增 7b 机械判据 400 条断言）、门禁 3b/3c/3d/4/7/8 PASS（3d：静态 43 处全存在、前端 41 个接口全有后端映射）、本地 390×844 四场景 8 张截图 + 重读/跳转交互 0 错误（连跑 8 次稳定）。"
+      "notes": "[2026-11-09 16:10] 修掉两个真实缺陷：坑 #256（分组徽标算单数总和、列表多渲染内容待审 ⇒ 空态显示「0」下面列着一条，只有滚到底截图能看到）、坑 #257（默认屏引用限 MANAGER 接口，导购进经营页吃 403；改服务端裁决 + 静默降级 + 脚本加载时自己 load()，不等 screen:enter）。新规矩 316/317/318。验证：12 套测试 0 失败（横幅 36/28→35/29、新增 7b 机械判据 400 条断言）、门禁 3b/3c/3d/4/7/8 PASS（3d：静态 43 处全存在、前端 41 个接口全有后端映射）、本地 390×844 四场景 8 张截图 + 重读/跳转交互 0 错误（连跑 8 次稳定）。 [20:02] 本轮补了零依赖运行时单测（LC-APP-TEST-1109，195 断言、独立变异验收全过），纯测试文件不影响发版清单。"
     },
     {
       "id": "LC-APP-DISC-1109",
