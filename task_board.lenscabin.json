@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-09 12:18",
+  "updated_at": "2026-11-09 12:40",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2367,14 +2367,14 @@
     },
     {
       "id": "LC-APP-ERPAPI-1109",
-      "title": "进销存三屏（erp/aierp/erpnew）缺 App 端接口：/merchant/api/app 无 inventory/stocktake，接真数据须先加接口+发版",
-      "status": "blocked",
+      "title": "进销存 App 只读接口决策与落地：盘点建单 + 单据列表两屏接真数据",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 12:15",
-      "summary": "第 2 批剩余三屏仍是预览稿静态数据（已带「第 2 批上线」横幅）。核实结论：/merchant/api/app/** 全量 17 个路由里没有任何库存/盘点/入库/出库/采购接口；盘点只有 PC 端 /merchant/inventory/stocktakes（@Controller + Session + Thymeleaf 视图），App token 调不了。goods.html 里「盘点是三条里唯一接了后端的」这句只对 PC 端成立。",
-      "remaining": "等用户决策后再动：① 是否新增只读 App 接口（建议先做 GET /merchant/api/app/inventory/stocktakes 列表 + GET /merchant/api/app/inventory/products 账面数，写操作留 PC）；② 新增接口属后端变更，须编译+发版，按规矩 292 等用户正式通知，发版窗口只作否决。",
-      "notes": "[2026-11-09 12:15] 登记原因：我上轮把「进销存路径最短」当过结论，实际推翻（坑 #237 / 规矩 303）。三屏静态横幅保留，不删内容 —— 它们是接真数据时的布局参照。"
+      "updated": "2026-11-09 12:40",
+      "summary": "用户以「继续开发完成 / 不要等我，继续」解锁。落地两屏：① s-scan 扫码盘点（POST /merchant/api/app/stocktake，只建 DRAFT）；② s-erp 单据列表（GET /merchant/api/app/inventory/orders，IN/OUT/PD 三张表统一字段）+ 库存页签。均为只读/建草稿，写库链路保留在 PC 端。aierp/erpnew 两屏仍未接（需要 ai-parse 与建单接口，未做）。",
+      "remaining": "aierp（AI 录入）/ erpnew（新建单据）两屏无 App 接口，未做；要做需先设计写接口（供应商/批次/绑单），属第 2 批后续。",
+      "notes": "[2026-11-09 12:40] 用户授权自决后落地。commit ee32aef7（scan）+ ff64436a（erp）。[2026-11-09 12:15] 登记原因：我上轮把「进销存路径最短」当过结论，实际推翻（坑 #237 / 规矩 303）。三屏静态横幅保留，不删内容 —— 它们是接真数据时的布局参照。"
     },
     {
       "id": "LC-APP-DIRNUM-1109",
@@ -2463,6 +2463,17 @@
       "summary": "后端 MerchantAppWriteController#createStocktake（POST /merchant/api/app/stocktake）：只建 DRAFT、不动 product.stock；账面数一律从 merchant_product.stock 重取，前端传的 systemQty/diff 忽略；同商品重复扫直接拒；@RequireAppRole(OPERATOR)。前端 page-scan.js：读走既有 GET /products，默认实盘=账面，实盘输入不重渲染整行（防丢焦点），把预览稿的「3 号货架/换货架」换成 FULL/RANDOM（lc_stocktake 无货架列）。生成器：goods.html 挂 page-scan.js、scan 移出 STATIC_SCREEN_BATCH、目录副标题改「扫条码盘库、提交盘点单」。",
       "remaining": "**待发版验证**（本地已闭环：mvn compile 通过 / node --check 三个 JS 通过 / 10 个 DOM id 全在 / 门禁 3d PASS 37-30-386）。发版后需实测：店员 token 扫码→加行→改实盘→提交，PC 端 /merchant/inventory/stocktakes 能看到 STK 单且状态 DRAFT。",
       "notes": "[2026-11-09 12:18] 生产实况（store 1，lc_merchant_product 11 个在售）：stock 全非 null、范围 12~300、无 0；**只有 2 个商品录了 barcode**（id 2/6），其余为空 ⇒ 扫码盘点实际要靠手输名称/货号，空态副标已写明。提交 ee32aef7。"
+    },
+    {
+      "id": "LC-APP-PAYLIST-1109",
+      "title": "收款流水（s-paylist）接真数据：新增 GET /merchant/api/app/payments + page-fin.js（第 2 批第 3 屏）",
+      "status": "blocked",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-09 12:40",
+      "summary": "后端新建 MerchantAppFinanceController（独立类，ReadController 已 1400 行）：GET /merchant/api/app/payments?status=&page=&size=，数据源 lc_payment_record。口径三条：合计只算 PAID（CREATED 是已发起未支付，生产 11 笔 WECHAT CREATED，混入会吹高实收）；REFUNDED 单独计数不冲减；不下发 ticketNo/notifyRaw/codeUrl（codeUrl 展示即泄露收款码）。手机号后端脱敏；多站点按 lc_site.store_id IN 查；整类 @RequireAppRole(MANAGER)。前端 page-fin.js：状态过滤 segbar、全店累计汇总块、加载更多跨页累加、空态分真 0 与失败。生成器：目录财务组新增「收款流水」入口、paylist 移出 STATIC_SCREEN_BATCH。",
+      "remaining": "**待发版验证**（本地已闭环：mvn compile / node --check ×3 / DOM 校验 / 门禁 3b-3c-3d 全 PASS 39-32-388，反证 paymentsx 注入被 3d 拦截）。发版后需实测：店长 token 进屏看到汇总与列表、导购 token 被拒（403）、过滤与加载更多可用。",
+      "notes": "[2026-11-09 12:40] 生产实况（store 1）：28 笔 —— WECHAT PAID 5 笔 ¥2442 / CREATED 11、ALIPAY PAID 4 笔 ¥399.03 / REFUNDED 1 笔 ¥488、CASH PAID 4 笔 ¥418、CARD PAID 1 笔 ¥100。两个坑：① Spring Data 3.x @Param 在 org.springframework.data.repository.query 不在 jpa.repository；② 生成器 SCREEN_PATCHES 加 \"all\" 键与既有键重复，Python 取后者，把「删设备管理死链」补丁覆盖掉——被 FATAL 条目校验当场拦住，合并进原键解决。commit caaf9131。"
     }
   ]
 }
