@@ -149,6 +149,36 @@ SCREEN_PATCHES = {
         (r'(<button class="entry" data-act="logout">.*?</button>)',
          r'\1\n              <div id="meNote" class="menote"></div>', 1),
     ],
+    # -----------------------------------------------------------------------
+    # 商品（s-goods）：预览稿整屏是写死的「486 在售 SKU / 7 低于安全库存 /
+    # 3 本月待盘 / 3 条库存预警 / 4 个进销存键 / 3 条最近商品」。
+    # 接口只有一个：GET /products?keyword=&size=（无分页、无排序）。
+    #   · 在售 SKU 可算（返回条数）；「低于安全库存」算不出 —— 接口只回 stock，
+    #     没回 safetyStock（表里有）；「本月待盘」App 端无盘点接口。
+    #   · 配镜套餐 / 品牌 / 分类三个 tab 无 App 接口 → 删。
+    #   · 进销存四屏（erp/scan）属第 2 批，点进去是空 #sfPane 类空壳 → 删。
+    #   · 「最近商品」无意义：接口 findByStatus 没有 ORDER BY，"最近"是编的 → 删。
+    # -----------------------------------------------------------------------
+    "goods": [
+        # ① 4 个 tab（商品/配镜套餐/品牌/分类）→ 只有「商品」有接口
+        (r'<div class="segbar" id="gdTab">.*?</div>\s*(?=<div id="gdPaneMain">)', '', 1),
+        # ② 3 格台账 + 库存预警 + 进销存 4 键 + 最近商品 3 条 → 真实容器
+        (r'<div class="ledger" style="grid-template-columns:repeat\(3,1fr\)">.*?'
+         r'(?=<div id="gdPane" hidden>)',
+         '<div class="ledger" id="gdLedger" style="grid-template-columns:repeat(3,1fr)"></div>\n\n'
+         '              <div class="fbar" style="margin-top:10px">\n'
+         '                <input type="search" id="gdKw" placeholder="搜商品：名称 / 条码 / 货号 / 品牌" '
+         'autocomplete="off">\n'
+         '              </div>\n\n'
+         '              <div class="grp"><b>商品</b><em id="gdCnt">—</em></div>\n'
+         '              <div id="gdList"></div>\n'
+         '              <div id="gdNote" class="menote"></div>\n'
+         '              </div>\n              ', 1),
+        # ③ topbar「新增」：quick-create 是 OPERATOR 及以上的写操作（不含导购）+ 必须拍照，
+        #    本轮不做 → 改为显示商品条数
+        (r'<span class="act" id="gdAdd" data-act="goods-add">新增</span>',
+         '<span class="act" id="gdTop"></span>', 1),
+    ],
 }
 
 PAGE_OVERRIDES = """/* ==== 页面级覆盖（split 生成）：真实 App 全屏，替换 390px 机身演示 ==== */
@@ -214,6 +244,15 @@ body { color: var(--ink); }
 .mecard input:focus { border-color: var(--ink); }
 .mecard .mebtn { display: flex; gap: 8px; margin-top: 15px; }
 .mecard .mebtn .btn { height: 44px; }
+/* 商品屏：搜索条贴在 scroll 内边距里，别再叠加一层 16px 缩进 */
+#s-goods .fbar { padding-left: 0; padding-right: 0; }
+/* 商品详情弹层的信息行（.kv 在预览稿里有两套互相冲突的定义，不复用） */
+.gdrow { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0;
+  border-bottom: 1px dashed var(--line-2); font-size: 12.5px; }
+.gdrow:last-child { border-bottom: 0; }
+.gdrow > span:first-child { color: var(--sub); flex: none; }
+.gdrow > span:last-child { color: var(--ink); text-align: right;
+  font-family: var(--mono); font-size: 12px; }
 """
 
 ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_app_pages.py 生成，勿手改；

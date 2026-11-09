@@ -261,7 +261,13 @@ function AppGo(u) {
       return request('/merchant/api/app/orders/' + id + '/prescription', { method: 'POST', body: data || {} });
     },
     // 商品搜索（App 专用接口：后台那几个走 session 登录态，App 用 token 拿不到）
-    products: function (kw) { return request('/merchant/api/app/products', { query: { keyword: kw } }); },
+    // ★ 接口只有 keyword + size 两个参数，**没有 page**：服务端 findByStatus("ACTIVE")
+    //   取全量后按 size 截断，也没有 ORDER BY。size 不传默认 30 ——
+    //   生产 11 个在售商品时 30 够用，商品多的门店会静默少货，所以调用方要显式传大一点
+    //   并自己判断「返回条数 == size 就可能被截断」。（2026-11-09）
+    products: function (kw, size) {
+      return request('/merchant/api/app/products', { query: { keyword: kw, size: size } });
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },
