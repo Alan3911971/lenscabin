@@ -1,19 +1,30 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-09 22:47",
+  "updated_at": "2026-11-09 23:08",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
     {
-      "id": "LC-MEMBER-NAMING-1109",
-      "title": "用户纠正：恢复「会员管理 / 会员数据」全量口径，知遇会员降为子集（源码已改，线上待正式通知）",
-      "status": "in_progress",
+      "id": "LC-DEPLOY-MEMBERFIX-1109",
+      "title": "23:04 会员命名修正发版（干净 worktree 重打 jar，类清单零漂移，生产实测通过）",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 22:42",
+      "updated": "2026-11-09 23:08",
+      "summary": "用户 22:34 纠正会员口径 → 22:40 源码修正 → 22:49 用户批准推进 → 23:04 上线。构建：干净 git worktree（detach cdf2c1f3）避免工作区 11-06 未提交改名混入；JDK D:/devtools/jdk-17.0.20.1+1 + Maven D:/devtools/apache-maven-3.9.16，mvn -Pprod -DskipTests -pl mod-merchant -am package，1:29 BUILD SUCCESS，jar 97,616,028 B、sha 460364d847b1d5150138bc96acd384eb9e04afedf7e52c1f74a6244f9ff45b5b。生产 jar 8a4ca89b… → 460364d8…；回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261109-2303（旧 jar，在覆盖前备份）。CHANGE_TYPE=java，无库变更、无静态层变更、无接口变更。",
+      "remaining": "无。诚实边界：① 带会话的页面级 HTTP 码验收**未执行** —— 生产无可用后台账号明文凭据，且不允许在生产试密码（登录防刷锁定）或造号（DML）；本次是已存在页面的显示名/说明文字改名，不是新页面，以「jar 内模板文本 + 302 鉴权 + App 真令牌接口」三层证据为准。② 个人钥合规仍待团队钥（LC-DEPLOY-SSHEXPIRE-1109）。",
+      "notes": "触发/批准：用户 22:49「按计划推进开发，需要审批的，我同意」= 正式通知（规矩 292 ①）兼越窗批准（§10.3，审批人=用户，批准时间 2026-11-09 22:49）。22:56 窗口内门禁 FAIL×1（个人钥 LJ0h9ZGq…，同 §9/§10 先例，经本次批准放行）、其余全 PASS；23:02 因上传耗时越出 20:00-23:00 窗口，按 §10.3 以 APPROVED=1 重跑留痕（WARN×1 窗口外已批准 + 同一 FAIL×1），原始输出未粉饰。 部署前硬对账：新旧 jar 类清单 255=255，ONLY_IN_NEW=0 / ONLY_IN_OLD=0；模板 153=153，md5 差异恰好 3 个（merchant/layout.html、customers.html、fission-members.html），无夹带。 落位：先 cp -p 备份旧 jar 再覆盖（规矩 324），jar 内菜单段确认「会员管理 / 会员数据 / 入会会员」；stop → 端口 8090 释放 → start，HTTP_READY 200（第 16 次轮询），Started in 13.684s，active / NRestarts=0。 验收：登录页 200，/merchant/stores/1/customers、/merchant/fission/members、/merchant/finance 均 302（鉴权正常）；jar 内 customers.html「门店全部会员档案…与是否参加活动无关」、fission-members.html「本页只列参加…子集」、layout.html「会员管理」三段文本确认；复用 21:15 真 HMAC 令牌脚本：MANAGER 8 接口全 200（revenue total=30 / customers total=10 / detail 2 条 / withdraws total=1），GUIDE board/stats、discounts 403、todo 200。"
+    },
+    {
+      "id": "LC-MEMBER-NAMING-1109",
+      "title": "用户纠正：恢复「会员管理 / 会员数据」全量口径（23:04 已上线，生产实测通过）",
+      "status": "done",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-09 23:08",
       "summary": "用户 22:34 截图线上后台侧栏红框（知遇会员 / 知遇会员数据 / 入会会员）并纠正：「原来的会员数据不能删除，会员数据是所有会员，知遇会员只是会员数据里面个别客人参加的知遇会员，或者其他会员」。生产 SQL 实测 lc_store_member 21（全量）/ lc_fission_member 5（297 知遇会员活动子集）/ user_id 可关联 1。根因：0543cc40 加子集页时把整组「会员管理」与全量页「会员数据」按活动名重命名且已上线（坑 #263 / 规矩 325）。源码已按增量修正：merchant/layout.html 组名与子项名恢复 + 口径注释；customers.html / fission-members.html 各加口径说明与互链；admin/StoreMemberController.java 与 admin/store/members/list.html 撤销未上线改名回 HEAD。零接口、零数据、零页面删除；收款域「知遇会员收款」按 11-06 用户指令保持不动。",
-      "remaining": "① 线上侧栏仍是错误命名（生产 jar 8a4ca89b… 内 layout.html 未动）；这些模板在 mod-merchant fat jar 内、不是 storeapp 静态层，上线需重打 merchant jar + 重启 merchant，无库变更。② 等用户正式通知才发版（规矩 292：窗口只做否决，不是触发器），本轮未编译/未部署/未重启。③ 未在会员数据页加逐行「知遇会员」标识：4/5 无法关联，硬标会变成漏标假故障；若要在会员数据里区分会员类型，需先补 user_id 关联或加类型字段，属下一轮产品决策。",
-      "notes": "[2026-11-09 22:40 修正] 预览稿 frontend/member-naming-fix-preview.html（前后对比 + 数据口径 + 上线说明，未弹屏）。校验：4 个模板 div 开闭平衡（49/49、134/134、17/17、28/28），新增 th:href 与 layout 既有 @{/merchant/stores/{id}/customers(id=${session.storeId})} 写法同源、括号配平，零 JS 改动。记账：共享记忆 / 知识图谱 / 规矩 325 / 坑 #263 / 设计文档 §4.3.14 纠正段 / 工作日志。"
+      "remaining": "无（2026-11-09 23:04 已上线，见 LC-DEPLOY-MEMBERFIX-1109）。仅剩产品决策项：若要在会员数据页区分会员类型，需先补 user_id 关联或增加会员类型字段（5 位入会会员仅 1 位可关联），本轮按规矩 325⑤ 未做逐行标识。",
+      "notes": "[2026-11-09 23:04 已上线] 触发/批准：用户 22:49「按计划推进开发，需要审批的，我同意」= 正式通知（规矩 292 ①）兼越窗批准（§10.3，审批人=用户，批准时间 2026-11-09 22:49）。22:56 窗口内门禁 FAIL×1（个人钥 LJ0h9ZGq…，同 §9/§10 先例，经本次批准放行）、其余全 PASS；23:02 因上传耗时越出 20:00-23:00 窗口，按 §10.3 以 APPROVED=1 重跑留痕（WARN×1 窗口外已批准 + 同一 FAIL×1），原始输出未粉饰。 生产验收：jar 内 3 个模板关键文本确认；登录页 200 / 3 个受保护页 302；App 真令牌 MANAGER 8 接口全 200、GUIDE 2×403 + 1×200；Started 13.684s、active、NRestarts=0。\n[2026-11-09 22:40 修正] 预览稿 frontend/member-naming-fix-preview.html（前后对比 + 数据口径 + 上线说明，未弹屏）。校验：4 个模板 div 开闭平衡（49/49、134/134、17/17、28/28），新增 th:href 与 layout 既有 @{/merchant/stores/{id}/customers(id=${session.storeId})} 写法同源、括号配平，零 JS 改动。记账：共享记忆 / 知识图谱 / 规矩 325 / 坑 #263 / 设计文档 §4.3.14 纠正段 / 工作日志。"
     },
     {
       "id": "LC-APP-TEST2-1109",
