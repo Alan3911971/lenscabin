@@ -1,6 +1,13 @@
-/* split-src/page-fin.js —— 收款流水（s-paylist）接真数据（第 2 批第 3 屏，2026-11-09）
+/* split-src/page-fin.js —— App 财务两屏接真数据（第 2 批，2026-11-09）
+ *   · s-paylist 收款流水：GET /merchant/api/app/payments（本文件第一个 IIFE）
+ *   · s-bills    对账单：  GET /merchant/api/app/settlements（文件末尾第二个 IIFE）
  *
- * 数据源：GET /merchant/api/app/payments?status=&page=&size=（本轮新增）
+ * 两个屏都在 biz.html、同一个数据域（门店收入）、同一个后端控制器
+ * （MerchantAppFinanceController，整类限 MANAGER —— 金额是门店收入，导购不可见），
+ * 所以共用一个文件；互不共享状态，各自独立 IIFE。
+ *
+ * ── s-paylist 收款流水 ──
+ * 数据源：GET /merchant/api/app/payments?status=&page=&size=
  *   → lc_payment_record：微信 / 支付宝 / 现金 / 刷卡都写这张表，与 PC「消费流水」同口径。
  *
  * ★ 四条口径（写之前逐条核过生产库，不是推测）：
@@ -287,5 +294,177 @@
   if (scr && scr.classList && scr.classList.contains('on')) {
     patchShell();
     if (!state.list.length && !state.summary) load(true); else render();
+  }
+})();
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * s-bills 对账单 —— GET /merchant/api/app/settlements（2026-11-09 第 2 批第 4 屏）
+ *
+ * ★ 三条口径（写之前核过 PC MerchantSettlementController 与生产库）：
+ *   1. **对账单由平台出，门店只读**。金额错了走申诉，不改账单本身；
+ *      佣金 / 平台费是月度整体乘系数，App 端原样展示四个金额，不重算。
+ *   2. **「本月待结」不造数**。预览稿头部写着「本月待结 ¥54,982.60 · 12-03 出单」
+ *      —— 平台出单之前门店根本不知道金额和日期，显示猜测值比对账更危险。
+ *      当前月没单时，头部如实显示最近一期已出的单。
+ *   3. **预览稿顶栏「导出」砍掉**（App 没有导出接口，导出回 PC）。
+ *
+ * 生产实况（store 1）：1 期 —— 2026-09 / PAID / 8 单 / 实收 ¥3347 /
+ * 佣金 29.7% ¥994.06 / 平台费 ¥167.35 / 净额 ¥2185.59（2026-09-14 打款）。
+ */
+(function () {
+  'use strict';
+  if (!AppToken.get()) {
+    var here = location.pathname.split('/').pop() + location.search + location.hash;
+    AppGo('login.html?ret=' + encodeURIComponent(here));
+    return;
+  }
+  var F = AppFmt;
+
+  var B = {
+    data: null,     // null=没拉过；{summary,list}=已拉
+    err: false,
+    loading: false
+  };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return F.esc(String(s == null ? '' : s)); }
+  function toast(m) { if (typeof AppToast === 'function') AppToast(m); }
+
+  function stName(s) {
+    switch (String(s || '')) {
+      case 'PAID': return '已结算';
+      case 'PENDING': return '待结算';
+      default: return s || '—';
+    }
+  }
+  function stCls(s) {
+    return String(s) === 'PAID' ? 'jade' : 'amber';
+  }
+
+  /* 佣金比例：29.70 存的是「百分数值」，显示去掉多余的尾零（29.7% 而不是 29.70%） */
+  function pct(v) {
+    if (v === null || v === undefined) return null;
+    var n = Number(v);
+    if (isNaN(n)) return null;
+    return String(parseFloat(n.toFixed(2))) + '%';
+  }
+
+  /* ---------- 头部汇总：最近一期 + 已结算净额合计 ---------- */
+
+  function renderHead(s) {
+    var box = el('blHead');
+    if (!box) return;
+    if (!s || !s.list || !s.list.length) {
+      box.innerHTML = '<div class="block" style="text-align:center;padding:26px 14px;font-size:12px;color:var(--sub)">' +
+        '平台还没有出过对账单<br><span style="font-size:11px">出单后会按月出现在这里，门店只读</span></div>';
+      return;
+    }
+    var last = s.list[0];
+    var sub = esc(stName(last.status)) +
+      (last.paidAt ? ' · ' + esc(F.ago(last.paidAt)) + '打款' : '') +
+      ' · 共 ' + s.allCount + ' 期 · 已结算净额合计 ' + F.money0(s.netPaidTotal);
+    box.innerHTML =
+      '<div class="block" style="background:var(--ink);color:var(--paper);border-color:var(--ink)">' +
+        '<div style="font-size:11.5px;color:rgba(244,241,233,.6)">最近一期 · ' + esc(F.dash(last.period)) + '</div>' +
+        '<div style="font-family:var(--mono);font-size:30px;font-weight:600;margin:3px 0 2px">' +
+          F.money0(last.netAmount) + '</div>' +
+        '<div style="font-size:11px;color:rgba(244,241,233,.7)">' + sub + '</div>' +
+      '</div>';
+  }
+
+  /* ---------- 单期卡片：四个金额原样展示，不在 App 端重算 ---------- */
+
+  function cardHtml(x) {
+    function kv(k, v, strong) {
+      return '<div class="kv"><span class="k">' + k + '</span><span class="v"' +
+        (strong ? ' style="font-weight:600"' : '') + '>' + (v === null ? '—' : v) + '</span></div>';
+    }
+    var rate = pct(x.commissionRate);
+    var foot = (x.paidAt ? esc(F.ago(x.paidAt)) + ' 已打款' : '出单 ' + esc(F.ago(x.createdAt))) +
+      ' · ' + F.dash(x.orderCount) + ' 单' +
+      (x.no ? ' · <span class="mono">' + esc(x.no) + '</span>' : '');
+    return '<div class="block">' +
+      '<div class="bh"><b>' + esc(F.dash(x.period)) + '</b>' +
+        '<span class="tag ' + stCls(x.status) + '"><i></i>' + esc(stName(x.status)) + '</span></div>' +
+      kv('实收', F.money(x.orderAmount)) +
+      kv('佣金' + (rate ? ' ' + rate : ''), F.money(x.commissionAmount) ? '-' + F.money(x.commissionAmount).replace('¥', '') : null) +
+      kv('平台费', F.money(x.platformFee) ? '-' + F.money(x.platformFee).replace('¥', '') : null) +
+      kv('净额', F.money(x.netAmount), true) +
+      (x.remark ? '<div style="font-size:11px;color:var(--sub);margin-top:5px;line-height:1.6">备注：' + esc(x.remark) + '</div>' : '') +
+      '<div style="font-size:10.5px;color:var(--sub);margin-top:6px">' + foot + '</div>' +
+      '</div>';
+  }
+
+  function render() {
+    renderHead(B.data);
+    var cnt = el('blN');
+    var box = el('blList');
+    if (!box) return;
+
+    if (B.err) {
+      if (cnt) cnt.textContent = '—';
+      box.innerHTML = '<div class="block" style="text-align:center;padding:22px 14px;font-size:12px;color:var(--sub)">' +
+        '对账单没拉到<br><span style="font-size:11px">可能是网络问题，也可能是当前账号无权查看财务（限店长/管理员）</span>' +
+        '<div style="margin-top:12px"><button class="btn sm ghost" data-blact="reload">重试</button></div></div>';
+      return;
+    }
+
+    if (B.loading && !B.data) {
+      if (cnt) cnt.textContent = '';
+      box.innerHTML = '<div class="block" style="text-align:center;padding:22px 14px;font-size:12px;color:var(--sub)">正在拉对账单…</div>';
+      return;
+    }
+
+    var list = (B.data && B.data.list) || [];
+    if (cnt) cnt.textContent = list.length ? (list.length + ' 期') : '';
+    if (!list.length) {
+      box.innerHTML = '<div class="block" style="text-align:center;padding:22px 14px;font-size:12px;color:var(--sub)">' +
+        '还没有按月出的对账单<br><span style="font-size:11px">对账单由平台出，这里只读</span></div>';
+      return;
+    }
+    box.innerHTML = list.map(cardHtml).join('') +
+      '<div style="font-size:11px;color:var(--sub-2);line-height:1.6;margin:10px 2px 0">' +
+      '佣金与平台费按月整体乘系数（与电脑端 /merchant/settlements 同口径），App 不重算。</div>';
+  }
+
+  function load() {
+    if (B.loading) return;
+    B.loading = true;
+    B.err = false;
+    render();
+    AppApi.settlements().then(function (r) {
+      B.loading = false;
+      if (!r || !r.success) {
+        B.err = true;
+        render();
+        toast((r && r.message) || '对账单没拉到');
+        return;
+      }
+      B.data = r;
+      render();
+    }).catch(function () {
+      B.loading = false;
+      B.err = true;
+      render();
+      toast('对账单没拉到，检查网络');
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var rl = t.closest('#s-bills [data-blact="reload"]');
+    if (rl) { e.preventDefault(); load(); }
+  });
+
+  document.addEventListener('screen:enter', function (e) {
+    if (!e || !e.detail || e.detail.id !== 'bills') return;
+    if (B.data === null && !B.err) load(); else render();
+  });
+
+  /* 深链直接落在 #s-bills（screen:enter 在脚本加载前已广播）→ 补一次 */
+  var scr = el('s-bills');
+  if (scr && scr.classList && scr.classList.contains('on')) {
+    if (B.data === null && !B.err) load(); else render();
   }
 })();

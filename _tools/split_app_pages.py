@@ -286,6 +286,25 @@ SCREEN_PATCHES = {
         (r'<div class="gap"><div class="hh"><b>这一屏只回答一件事</b>.*?</p></div>',
          '<div class="gap" id="plNote"></div>', 1),
     ],
+    # -----------------------------------------------------------------------
+    # 对账单（s-bills，2026-11-09 接真数据 GET /merchant/api/app/settlements）：
+    # 预览稿头部「本月待结 ¥54,982.60 · 12-03 出单」是编的 —— 平台出单前门店
+    # 根本不知道金额与日期，显示猜测值比对账更危险。整段（假头部 + 假分组计数 +
+    # 三张假月卡）换成 #blHead / #blN / #blList 三个容器，由 page-fin.js 渲染。
+    # 页脚「对账单是谁出的」口径是对的（平台出 lc_settlement、门店只读），保留。
+    # 「导出」按钮砍掉：App 没有导出接口，导出回 PC。
+    "bills": [
+        (r'<span class="act" data-act="bill-export">导出</span>', '', 1),
+        # 页脚这句是预览稿口径：本轮起「本月待结」不造数（平台出单前门店不知道金额），
+        # 只显示已出的单，所以把这句一并改掉，免得页脚承诺页面上不存在的东西
+        (r'App 端只给「看本月待结 \+ 看过往期」，导出回 PC。',
+         'App 端只看已出的单，不造「本月待结」，导出回 PC。', 1),
+        (r'<div class="block" style="background:var\(--ink\);color:var\(--paper\);border-color:var\(--ink\)">.*?'
+         r'(?=<div class="gap"><div class="hh"><b>对账单是谁出的</b>)',
+         '<div id="blHead"></div>\n\n              '
+         '<div class="grp"><b>按月出单</b><em id="blN"></em></div>\n'
+         '              <div id="blList"></div>\n\n              ', 1),
+    ],
 }
 
 # ---------------------------------------------------------------------------
@@ -350,7 +369,7 @@ ALL_DIR_SUB = {
     "收款流水": "微信 / 支付宝 / 现金 / 刷卡",
     "知遇会员": "扫码收款",
     "财务对账": "账实差异",
-    "对账单": "对账单据",
+    "对账单": "平台出单 · 门店只读",
     "提现审核": "提现申请",
     "知遇会员结算": "分润台账",
     "AI 数字员工中心": "岗位与产出",
@@ -432,10 +451,12 @@ def patch_all_dir(blk):
 STATIC_SCREEN_BATCH = {
     # ---- 第 2 批：店长高频（经营分析 / 财务 / 进销存 / 员工 / 价区）----
     "biz": 2, "bizana": 2,
-    "fin": 2, "rec": 2, "bills": 2, "cash": 2,
+    "fin": 2, "rec": 2, "cash": 2,
     # paylist（收款流水）已接真数据（2026-11-09）→ 已移出本表：
     # GET /merchant/api/app/payments（lc_payment_record，只读，限 MANAGER），
     # 合计只算 PAID，CREATED/REFUNDED 单独计数不进合计。
+    # bills（对账单）已接真数据（2026-11-09）→ 已移出本表：
+    # GET /merchant/api/app/settlements（lc_settlement，平台出单、门店只读，限 MANAGER）。
     "revdetail": 2, "revcust": 2, "recdetail": 2,
     "pricezone": 2, "discount": 2,
     "aierp": 2, "erpnew": 2, "scanx": 2,

@@ -1,9 +1,11 @@
 package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.PaymentRecord;
+import com.lenscabin.common.entity.Settlement;
 import com.lenscabin.common.entity.Site;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.repository.PaymentRecordRepository;
+import com.lenscabin.common.repository.SettlementRepository;
 import com.lenscabin.common.repository.SiteRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.merchant.security.RequireAppRole;
@@ -44,13 +46,16 @@ import java.util.Map;
 public class MerchantAppFinanceController {
 
     private final PaymentRecordRepository paymentRepo;
+    private final SettlementRepository settlementRepo;
     private final SiteRepository siteRepo;
     private final SpectacleOrderRepository orderRepo;
 
     public MerchantAppFinanceController(PaymentRecordRepository paymentRepo,
+                                        SettlementRepository settlementRepo,
                                         SiteRepository siteRepo,
                                         SpectacleOrderRepository orderRepo) {
         this.paymentRepo = paymentRepo;
+        this.settlementRepo = settlementRepo;
         this.siteRepo = siteRepo;
         this.orderRepo = orderRepo;
     }
@@ -141,6 +146,68 @@ public class MerchantAppFinanceController {
         r.put("size", sz);
         r.put("status", st);
         r.put("list", list);
+        return r;
+    }
+
+    /**
+     * 对账单列表（只读）
+     * GET /merchant/api/app/settlements
+     *
+     * <p>对账单由平台按 {@code lc_settlement} 出，门店端只读 —— 金额错了走申诉，
+     * 不改账单本身。佣金 / 平台费是月度整体乘系数（见 PC /merchant/settlements），
+     * 不是逐笔累加，所以这里原样给出每期的四个金额字段，不在 App 端重算。
+     *
+     * <p>「本月待结」不造数：当前月没有结算单时，头部如实显示最近一期已出的单，
+     * 而不是像预览稿那样编一个「¥54,982.60 · 12-03 出单」。平台哪天出单、
+     * 出多少，门店端在出单之前根本不知道 —— 显示猜测值比对账更危险。
+     */
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
+    @GetMapping("/settlements")
+    public Map<String, Object> settlements() {
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            throw new IllegalStateException("未登录或门店信息缺失");
+        }
+
+        List<Settlement> list = settlementRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+
+        // 汇总：期数、已结算净额合计（PENDING 不进合计，那是「还没到手的数」）
+        int paidCount = 0;
+        BigDecimal netPaid = BigDecimal.ZERO;
+        for (Settlement s : list) {
+            if ("PAID".equals(s.getStatus())) {
+                paidCount++;
+                if (s.getNetAmount() != null) netPaid = netPaid.add(s.getNetAmount());
+            }
+        }
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("allCount", list.size());
+        summary.put("paidCount", paidCount);
+        summary.put("netPaidTotal", netPaid);
+        r.put("summary", summary);
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Settlement s : list) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("no", s.getSettlementNo());
+            m.put("period", s.getPeriod());
+            m.put("status", s.getStatus());
+            m.put("orderCount", s.getOrderCount());
+            m.put("orderAmount", s.getOrderAmount());        // 订单总金额（实收基数）
+            m.put("commissionRate", s.getCommissionRate());  // 29.70 = 29.7%
+            m.put("commissionAmount", s.getCommissionAmount());
+            m.put("platformFee", s.getPlatformFee());
+            m.put("netAmount", s.getNetAmount());
+            m.put("remark", s.getRemark());
+            m.put("createdBy", s.getCreatedBy());
+            m.put("createdAt", s.getCreatedAt() == null ? null : s.getCreatedAt().toString());
+            m.put("paidAt", s.getPaidAt() == null ? null : s.getPaidAt().toString());
+            rows.add(m);
+        }
+        r.put("list", rows);
         return r;
     }
 

@@ -293,6 +293,11 @@ function AppGo(u) {
       return request('/merchant/api/app/payments',
         { query: { status: status || 'ALL', page: page || 1, size: size || 30 } });
     },
+    // 对账单列表（2026-11-09 新增，第 2 批 s-bills）
+    //   平台按 lc_settlement 出单，门店只读；「本月待结」不造数 —— 出单前门店不知道金额
+    settlements: function () {
+      return request('/merchant/api/app/settlements');
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },
