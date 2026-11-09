@@ -154,6 +154,79 @@ else
   fi
 fi
 
+# ── 3b. 构建产物未回流源目录（2026-11-09 构建产物自查通报 §四）──────────────
+# 机理：产物被写回 src/ 后，下一次构建会把它当输入，「越构建越脏」形成正反馈；
+# 更隐蔽的是 src 里那份同名类/资源会在 classpath 上排到真编译产物前面，
+# 改了不生效还以为改了（文档 §三③）。判据不靠人肉看，两条硬断言 + 一条告警：
+#   ① src/ 下 0 个二进制；② jar 内自有类必须都能在源码找到；③ 跨模块同路径资源。
+sec "3b. 构建产物未回流源目录"
+
+SRC_ARTIFACTS=$(find . \( -name .git -o -name node_modules -o -name target -o -name build \) -prune -o \
+  -type d -name src -print 2>/dev/null | while read -r d; do
+    find "$d" -type f \( -name '*.class' -o -name '*.jar' -o -name '*.war' \
+                       -o -name '*.kotlin_module' \) 2>/dev/null
+  done)
+if [ -n "$SRC_ARTIFACTS" ]; then
+  ng "src/ 下发现构建产物 $(printf '%s\n' "$SRC_ARTIFACTS" | wc -l | tr -d ' ') 个（产物回流源目录）：
+$(printf '%s\n' "$SRC_ARTIFACTS" | head -5 | sed 's/^/         /')
+         处理：删掉它们并在 .gitignore 里加对应规则；然后确认 pom 没有把 target 回拷进 src 的配置"
+else
+  ok "src/ 下无 .class/.jar/.war/.kotlin_module"
+fi
+
+if [ -f "$JAR_LOCAL" ] && command -v unzip >/dev/null 2>&1; then
+  JAR_FQCN=$(
+    unzip -Z1 "$JAR_LOCAL" 2>/dev/null \
+      | grep '^BOOT-INF/classes/.*\.class$' \
+      | sed 's|^BOOT-INF/classes/||; s|\.class$||; s|/|.|g' \
+      | grep -v '\$' | LC_ALL=C sort -u
+  )
+  if [ -z "$JAR_FQCN" ]; then
+    wn "jar 里没有 BOOT-INF/classes（不是 Spring Boot fat jar？），跳过幽灵类检查"
+  else
+    SRC_FQCN=$(
+      {
+        find mod-*/src/main/java -type f -name '*.java' 2>/dev/null \
+          | sed 's|^mod-[a-z-]*/src/main/java/||; s|\.java$||; s|/|.|g'
+        # 一个 .java 里可以有多个顶层类（如 MerchantWebConfig.java 里包私有的
+        # MerchantAuthInterceptor），只按文件名推会把它误判成幽灵类 ⇒ 补抓顶层声明。
+        # 一次 awk 扫全部文件（逐文件起 grep/awk 在 Windows 上要 600+ 进程，卡到超时）。
+        find mod-*/src/main/java -type f -name '*.java' -print0 2>/dev/null \
+          | xargs -0 -r awk '
+              /^package / { pkg = $2; sub(/;.*/, "", pkg); next }
+              /^[[:space:]]*(public[[:space:]]+|abstract[[:space:]]+|final[[:space:]]+)*(class|interface|enum|record)[[:space:]]+[A-Za-z_$]/ {
+                line = $0
+                if (match(line, /(class|interface|enum|record)[[:space:]]+[A-Za-z_$][A-Za-z0-9_$]*/)) {
+                  n = substr(line, RSTART, RLENGTH)
+                  sub(/^(class|interface|enum|record)[[:space:]]+/, "", n)
+                  print (pkg == "" ? n : pkg "." n)
+                }
+              }' 2>/dev/null
+      } | LC_ALL=C sort -u
+    )
+    GHOST=$(comm -23 <(printf '%s\n' "$JAR_FQCN") <(printf '%s\n' "$SRC_FQCN") | sed '/^$/d')
+    if [ -n "$GHOST" ]; then
+      ng "jar 里有 $(printf '%s\n' "$GHOST" | wc -l | tr -d ' ') 个类在源码中不存在（产物残留或源码未提交）：
+$(printf '%s\n' "$GHOST" | head -5 | sed 's/^/         /')"
+    else
+      ok "jar 内自有类全部有源码（$(printf '%s\n' "$JAR_FQCN" | wc -l | tr -d ' ') 个，已排除内部类）"
+    fi
+  fi
+fi
+
+# 跨模块同路径资源：fat jar 里 BOOT-INF/classes 先于 BOOT-INF/lib，
+# 被遮蔽的那份成了死代码 —— 改了不生效，且页面看不出异常（坑 #231）。
+# application*/bootstrap* 是各服务独立启动的配置，属正常重复，排除。
+DUP_RES=$(find mod-*/src/main/resources -type f 2>/dev/null \
+  | sed 's|^mod-[a-z-]*/src/main/resources/||' | LC_ALL=C sort | uniq -d \
+  | grep -vE '^(application|bootstrap)' || true)
+if [ -n "$DUP_RES" ]; then
+  wn "跨模块同路径资源 $(printf '%s\n' "$DUP_RES" | wc -l | tr -d ' ') 组（fat jar 里只有 classes 那份生效，
+         另一份怎么改都不影响线上）：$(printf '%s\n' "$DUP_RES" | head -6 | tr '\n' ' ')"
+else
+  ok "跨模块无重复资源路径"
+fi
+
 # ── 4. 生产现状与备份（§5.2 步骤 3）────────────────────────────────────────
 sec "4. 生产现状"
 # 先探连通性：连不上时后面的 ls/systemctl 全返回空串，会把「没连上」显示成

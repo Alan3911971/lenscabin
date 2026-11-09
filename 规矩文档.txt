@@ -3386,3 +3386,30 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
     `test_page_biz.js` 场景 F 对生成的 biz.html 断言「63 条 / 9 组 / 无数字 / 空容器」。
   · **改一处文案里的数字，先 grep 全仓同一数字**：`64 项` 那句在另一屏（s-me 的入口）里，
     只改目录会留下一个更隐蔽的错。
+
+【规矩 305】断言「产物里没有某个文件」必须 clean 之后看产物，不能看源码树
+  触发：删/改/重命名了 src 下的资源或类，要确认「线上/包里已经没有它」；或因「产品里还带着旧东西」做验收。
+  · **Maven 只拷贝不删除**：`maven-resources-plugin` / `maven-compiler-plugin` 把 `src/main/resources`、
+    `src/main/java` 的输出写进 `target/classes`，**从不清理源文件已不存在的旧输出**。
+    所以删了源文件再 `mvn package`（不 clean）→ BUILD SUCCESS，但 jar 里旧文件照旧在。
+    坑 #239：删掉 mod-ai-agent 的 6 个重复资源后增量打包，`unzip -Z1` 仍列出全部 6 个。
+  · **正确判据**：`mvn clean package -DskipTests` → `unzip -Z1 target/*.jar | grep -E '^(templates|static)/' | grep -v '/$'`
+    → 期望 0。**同时核对 class 数没掉**（本轮 67 个不变），否则可能是「clean 把该有的也删了」。
+  · **不要用「源目录已经没这个文件了」当结论**：源目录干净、jar 里还在，是最典型的假闭环 —— 它会让
+    「定唯一真源」这类治理动作看起来完成了，实际线上仍带着副本。
+  · Windows 上 `mvn` 不在默认 PATH：`JAVA_HOME=/d/devtools/jdk-17.0.20.1+1`、
+    `PATH=/d/devtools/jdk-17.0.20.1+1/bin:/d/devtools/apache-maven-3.9.16/bin:$PATH`；
+    编译前建 `%TEMP%\lenscabin_build.lock`，用完删（本项目编译锁）。
+
+【规矩 306】跨模块同名资源 = 潜在死代码，删前查四项，删后靠门禁兜底
+  触发：发现两个模块的 `src/main/resources` 下有同路径文件，想「合并成一份」时。
+  · 只按「文件名一样」不能删，四项都要过：
+    ① **对方是不是独立服务**（有 `@SpringBootApplication`？pom 有 `spring-boot-maven-plugin`？被谁依赖？）；
+    ② **路径是否逐字等价**（Thymeleaf `prefix` + 视图名是否正好拼出同一路径）；
+    ③ **哪份在生效、哪份从没生效**（活跃度：提交次数与最后日期；内容：小份是否是大份的子集）；
+    ④ **有没有 Java 代码按字符串路径直接读**（`new ClassPathResource("templates/...")`、`getResourceAsStream`），
+       有就不能靠视图解析接管。
+  · **优先删「从没生效的那份」**：删生效的那份等于换实现，删副本等于零行为变化。判断依据不是体积，是活跃度。
+  · **删完必须 clean 验证**（规矩 305），并跑 `scripts/pre-deploy-verify.sh` 第 3b 节 ——
+    它的「跨模块同路径资源 N 组」告警清单就是待删清单，删完应变成 `[PASS] 跨模块无重复资源路径`。
+  · **`application*.yml` 不在治理范围**：各服务独立启动各用各的，不是重复。
