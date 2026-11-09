@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-09 11:53",
+  "updated_at": "2026-11-09 12:05",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2441,6 +2441,17 @@
       "summary": "门禁脚本已改：SSH 别名不再硬编码 tycloud，改为从 ~/.ssh/config 按 HostName=121.229.160.2 反查（本机得到 lenscabin）；密钥不再默认传 -i，交给 config 决定（规矩 240）；第 1 节改为校验『config 实际生效的那把钥』（ssh -G 解析 IdentityFile），指纹分三级：团队钥 PASS / 规范标注的个人钥 FAIL / 未登记 WARN。实测第 4/7/8 节已真正连通并产出：生产 jar sha256=53591bd8…、回滚点 mod-merchant.jar.bak-20261107-223444、lc_agent_state 与 lc_agent_task.parent_id 均存在、lenscabin-merchant active / NRestarts=0。",
       "remaining": "①【需用户】索取团队部署钥（规范附录 D 那把）并改 ~/.ssh/config 的 IdentityFile，再由运维从生产 /root/.ssh/authorized_keys 移除现用个人钥公钥；在此之前门禁第 1 节会如实 FAIL——这是真不合规，不掩盖。②【已完成】别名/密钥可配置化；4/7/8 节实测跑通。③【已完成】连续 FAIL 可读性：现在每条 FAIL 都自带原因+处置，与本轮改动无关的三条（个人钥/窗口/备份）语义上明显区别于代码检查项。",
       "notes": "[2026-11-09 11:52] 修门禁 SSH 解析：PROD_IP 反查 config → SSH_HOST 自动取 lenscabin；SSH_OPTS 去掉默认 -i；新增 SSH_KEY_FP_DENY（个人钥指纹 LJ0h9ZGq…u1/E，memory §3 已标注❌）。跑完 8 节全部真实执行，第 4/7/8 节首次有远端证据。结论 FAIL×4/WARN×1：个人钥(真不合规，待用户换钥)、不在窗口(11:44 周一)、今天无备份、今天无变更脚本——后三条是发版时点问题，不是代码问题。[2026-11-09 11:50] 本轮跑门禁共 5 个 FAIL，全部与本次改动无关：私钥路径过期、不在发布窗口（周一 11:36，窗口 20:00-23:00）、SSH 登录失败、今天没有备份、今天没有入库变更脚本。3b/3c 两节均 PASS。登记原因：远端检查静默跳过属于『判据失效』——门禁看起来在跑，实际少了生产侧证据。"
+    },
+    {
+      "id": "LC-DEPLOY-GATE3D-1109",
+      "title": "门禁新增 3d 节：App 分包（_app_v2/split）静态资源 + 前端接口可达性，并修检查器崩溃被当 PASS",
+      "status": "done",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-09 12:05",
+      "summary": "3d 查两件机器可判定的事：A. 页面 script/link 引用文件就近存在（支持 ?v= 版本串，36 处）；B. 前端 /merchant/api/app/** 调用在 Java 有映射（类级 @RequestMapping + 方法级组合，385 条路由，前端 29 个全部命中）。顺带修两个假绿：fail 列表被按元组解包导致 ValueError 崩在打印阶段、检查器无 CHECKED 行时落进 else 判 PASS（3c/3d 均加自证判据）。",
+      "remaining": "无。节已纳入脚本，每次跑门禁自动执行。",
+      "notes": "[2026-11-09 12:05] 反向验证 3 次全拦住：引用 page-home-missing.js → FAIL；app-core.js /staff→/staffx → FAIL「backend 无对应映射」；3c python 注入 RuntimeError → FAIL「检查器自身执行失败」。坑 #242。"
     }
   ]
 }
