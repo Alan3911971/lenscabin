@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-09 12:05",
+  "updated_at": "2026-11-09 12:18",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2452,6 +2452,17 @@
       "summary": "3d 查两件机器可判定的事：A. 页面 script/link 引用文件就近存在（支持 ?v= 版本串，36 处）；B. 前端 /merchant/api/app/** 调用在 Java 有映射（类级 @RequestMapping + 方法级组合，385 条路由，前端 29 个全部命中）。顺带修两个假绿：fail 列表被按元组解包导致 ValueError 崩在打印阶段、检查器无 CHECKED 行时落进 else 判 PASS（3c/3d 均加自证判据）。",
       "remaining": "无。节已纳入脚本，每次跑门禁自动执行。",
       "notes": "[2026-11-09 12:05] 反向验证 3 次全拦住：引用 page-home-missing.js → FAIL；app-core.js /staff→/staffx → FAIL「backend 无对应映射」；3c python 注入 RuntimeError → FAIL「检查器自身执行失败」。坑 #242。"
+    },
+    {
+      "id": "LC-APP-STOCKTAKE-1109",
+      "title": "扫码盘点（s-scan）接真数据：新增 App 建单接口 + page-scan.js（第 2 批第 1 屏）",
+      "status": "blocked",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-09 12:18",
+      "summary": "后端 MerchantAppWriteController#createStocktake（POST /merchant/api/app/stocktake）：只建 DRAFT、不动 product.stock；账面数一律从 merchant_product.stock 重取，前端传的 systemQty/diff 忽略；同商品重复扫直接拒；@RequireAppRole(OPERATOR)。前端 page-scan.js：读走既有 GET /products，默认实盘=账面，实盘输入不重渲染整行（防丢焦点），把预览稿的「3 号货架/换货架」换成 FULL/RANDOM（lc_stocktake 无货架列）。生成器：goods.html 挂 page-scan.js、scan 移出 STATIC_SCREEN_BATCH、目录副标题改「扫条码盘库、提交盘点单」。",
+      "remaining": "**待发版验证**（本地已闭环：mvn compile 通过 / node --check 三个 JS 通过 / 10 个 DOM id 全在 / 门禁 3d PASS 37-30-386）。发版后需实测：店员 token 扫码→加行→改实盘→提交，PC 端 /merchant/inventory/stocktakes 能看到 STK 单且状态 DRAFT。",
+      "notes": "[2026-11-09 12:18] 生产实况（store 1，lc_merchant_product 11 个在售）：stock 全非 null、范围 12~300、无 0；**只有 2 个商品录了 barcode**（id 2/6），其余为空 ⇒ 扫码盘点实际要靠手输名称/货号，空态副标已写明。提交 ee32aef7。"
     }
   ]
 }
