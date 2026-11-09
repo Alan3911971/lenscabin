@@ -29,9 +29,12 @@ NAV = ROOT / "_app_v2" / "_nav_map.json"
 SRC = ROOT / "_app_v2" / "split-src"
 OUT = ROOT / "_app_v2" / "split"
 
+# 静态资源版本号（规矩 123：改了公共 JS/CSS 必须升 ?v=，否则 WebView 与浏览器
+# 会继续用缓存里的旧文件——本项目 app.js 的 ?v= 曾写死在 12 个页面里，踩过两次）。
+ASSET_V = "20261109d"
+
 MAIN_SCREEN = {"home": "home", "goods": "goods", "ai": "aipick",
-               "orders": "orders", "biz": "biz"}  # 页 -> 默认屏
-TABBAR_GO = {"ai": "aipick"}  # tab key -> 底栏按钮 data-go（其余同名）
+               "orders": "orders", "biz": "biz"}  # 页 -> 默认屏TABBAR_GO = {"ai": "aipick"}  # tab key -> 底栏按钮 data-go（其余同名）
 EXTRA_ATTRS = ["data-seg", "data-ertab", "data-mktt", "data-zt",
                "data-sft", "data-syt", "data-bnat", "data-tab",
                # 会员上下文：从会员列表/详情点「开单」要把 mid/姓名带到开单屏，
@@ -716,6 +719,13 @@ body { color: var(--ink); }
   color: #fffdf8; background: var(--amber); border-radius: 4px; padding: 1px 5px; }
 .dgbar .dgbt { flex: none; font-family: var(--mono); font-size: 10.5px; color: var(--amber); }
 .dgbar em { flex: 1 0 100%; font-style: normal; font-size: 11px; line-height: 1.5; color: #6b4d10; }
+/* 经营分析（page-bizana.js）：预览稿是 390px 演示机身，真机全屏下
+   ① 头部「全渠道运营 · 截至 · 维度 · N 项指标」会被挤成一条一列 → 允许整块换行；
+   ② KPI 卡需要双列网格。注意 .led3 是「卡片列表容器」不是网格容器，
+      往它身上套 grid-template-columns 不生效（display 仍是 block），必须自带 display:grid。 */
+.bana-top { flex-wrap: wrap; row-gap: 2px; }
+.bana-top > * { white-space: nowrap; }
+.bana-kpi { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 """
 
 ROUTES_JS = """// screens.js —— App 物理页导航壳（由 _tools/split_app_pages.py 生成，勿手改；
@@ -859,17 +869,17 @@ def build():
             sb.append(blk)
         chrome = prefix if with_chrome else '<div class="device-inner">\n'
         tabs = tabbar if with_chrome else ""
-        core = ('<script src="app-core.js?v=20261109a"></script>\n'
+        core = (f'<script src="app-core.js?v={ASSET_V}"></script>\n'
                 if with_chrome else "")
         # page_js 可为单个文件名或列表（home 页除 page-home.js 外还挂 page-members.js）
         scripts = page_js if isinstance(page_js, (list, tuple)) else ([page_js] if page_js else [])
         page_script = "".join(
-            f'<script src="{s}?v=20261109a"></script>\n' for s in scripts)
+            f'<script src="{s}?v={ASSET_V}"></script>\n' for s in scripts)
         return ("<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n"
                 "<meta charset=\"utf-8\">\n"
                 "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n"
                 f"<title>{title} · LensCabin</title>\n"
-                "<link rel=\"stylesheet\" href=\"app-split.css\">\n</head>\n<body>\n"
+                f"<link rel=\"stylesheet\" href=\"app-split.css?v={ASSET_V}\">\n</head>\n<body>\n"
                 "<div class=\"device\">\n"
                 f"{chrome}{''.join(sb)}{tabs}"
                 "</div>\n</div>\n"

@@ -1,30 +1,30 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-09 14:05",
+  "updated_at": "2026-11-09 14:14",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
     {
       "id": "LC-APP-BIZANA-1109",
       "title": "经营分析（s-bizana）接真数据：新增 GET /merchant/api/app/board/stats，与 PC 大屏共用同一统计方法（第 2 批第 8 屏）",
-      "status": "blocked",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 14:05",
+      "updated": "2026-11-09 14:14",
       "summary": "不写第二套聚合：把 MerchantBoardStatsController 的 stats() 抽成 statsFor(factoryId, role, sessionStoreId, storeIdParam)，会话版与 App 版都调它，同一个「今日营收」不可能出现两个数。App 侧只做三件事：token 里的 storeId 反查 lc_store.factory_id、锁死本店（不接受前端传 storeId，否则就是越权看别家店的口子）、整类限 MANAGER。前端 page-bizana.js 四页签（概览/排行/明细/走势）按接口实际返回的 kpi/ranks/tables/charts 渲染，后端没数据来源的面板不输出、前端不补 0、不按预览稿「10 页 60 块」凑数。",
       "remaining": "待发版验证。本地闭环同 revdetail；另：生成器把 s-bizana 从 STATIC_SCREEN_BATCH 移出（横幅 39 屏 / 无横幅 25 屏，与 READY 集合相等）。",
-      "notes": "[2026-11-09 14:05] 与 PC 大屏的一致性是可验证的：同一方法 + 同一 SQL。发版后实测：同一个店长账号，App 概览「今日交易额/今日订单数/客单价/退款率」应与 PC /merchant/board-fullscreen 真实模式逐项相同；「平均生产时长」可能保持不出现（流水线分步时间戳存量样本不足），属预期。"
+      "notes": "[2026-11-09 14:14 by workbuddy-agent] 已发版并生产实测：/merchant/api/app/board/stats 返回 15KB、69 项指标（今日交易额 ¥0.00 · 累计 ¥18,570.37；客单价 ¥211.03；退款率 18.2%），与 PC 大屏同一 statsFor 方法。四页签渲染验证：概览双列 KPI、排行 15 条进度条 14 条非零、明细 4989 字、走势 163 条（订单/营收全 0 属真实——9-15 后无收款）。过程中修掉三处样式结构错配（见坑 #249）：.led3 误当网格容器、.bar/.val 误用、.nm 58px 折行。\n[2026-11-09 14:05] 与 PC 大屏的一致性是可验证的：同一方法 + 同一 SQL。发版后实测：同一个店长账号，App 概览「今日交易额/今日订单数/客单价/退款率」应与 PC /merchant/board-fullscreen 真实模式逐项相同；「平均生产时长」可能保持不出现（流水线分步时间戳存量样本不足），属预期。"
     },
     {
       "id": "LC-APP-REVDETAIL-1109",
       "title": "营收明细（s-revdetail）接真数据：新增 GET /merchant/api/app/finance/revenue（第 2 批第 7 屏）",
-      "status": "blocked",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-09 14:05",
+      "updated": "2026-11-09 14:14",
       "summary": "来源只做两类真数据：收款（lc_payment_record PAID）与退款（lc_store_refund 全部状态=申请口径），UNION ALL 在库里分页并显式 ORDER BY（坑 #231）。预览稿的「会员储值」撤掉——lc_member_wallet / lc_wallet_transaction 生产均 0 行，挂上去只能出 0 或假数；「导出」也撤（App 无导出能力，留着是死按钮）。今日口径随来源联动：ALL=今日净收（收款−退款申请）、PAY/REFUND 各自单算；归期按 paid_at（空则 created_at），不用 pay_time。限 MANAGER，只读。",
       "remaining": "待发版验证。本地闭环：mvn compile / node --check×3 / 生成器结构自检 / 门禁 3d PASS（40 资源 / 37 接口 / 393 后端路由）/ 11 套回归 0 失败。生产只读 SQL 已真跑：store1 已收 14 笔 ¥3359.03（最近 2026-09-15）、退款 16 笔 ¥1534.10、UNION 合计 30 条、今日 0 笔。",
-      "notes": "[2026-11-09 14:05] 发版后实测：店长 token 进屏应为「今日净收 ¥0.00 / 今日 0 笔 / 累计已收 ¥3,359.03（14 笔）」；切「退款」来源应见 16 笔、其中 1 笔金额为 NULL 显示「—」；导购 token 应 403。"
+      "notes": "[2026-11-09 14:14 by workbuddy-agent] 已发版并生产实测：jar sha256 b0abee3a… (DEPLOY_TS 20261109-140113，回滚点 /opt/lenscabin/backup/mod-merchant.jar.bak-20261109-140113)。生产 /merchant/api/app/finance/revenue 返回 total=30、已收 ¥3,359.03/14 笔、退款 ¥1,534.10/16 笔、今日净收 ¥0.00；手机视口渲染 #s-revdetail 屏 0 控制台错误，列表含「—」金额行（refund_amount 为 NULL）。下一轮第一件事：给 page-fin 第 5 个 IIFE 补单测（目前只有生成器断言 + 门禁 3d 覆盖）。\n[2026-11-09 14:05] 发版后实测：店长 token 进屏应为「今日净收 ¥0.00 / 今日 0 笔 / 累计已收 ¥3,359.03（14 笔）」；切「退款」来源应见 16 笔、其中 1 笔金额为 NULL 显示「—」；导购 token 应 403。"
     },
     {
       "id": "LC-HANDOVER-ACCOUNT-1109",

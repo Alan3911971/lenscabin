@@ -63,7 +63,7 @@
         '这家店还没有可统计的经营数据<br><span style="font-size:11px">有订单/试戴/流水后这里会自己出现</span></div>';
       return;
     }
-    var html = '<div class="led3" style="grid-template-columns:repeat(2,1fr);gap:8px">';
+    var html = '<div class="bana-kpi" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">';
     for (var i = 0; i < keys.length; i++) {
       var v = kpi[keys[i]];
       var main = (v && v.length) ? v[0] : '—';
@@ -96,9 +96,9 @@
         var pct = Number(it.pct);
         if (isNaN(pct)) pct = 0;
         html += '<div class="bar-row">' +
-          '<span class="nm" style="flex:0 0 30%">' + esc(it.name || '—') + '</span>' +
-          '<span class="bar" style="flex:1"><i style="width:' + Math.max(0, Math.min(pct, 100)) + '%"></i></span>' +
-          '<span class="val mono" style="flex:0 0 34%;text-align:right">' + esc(it.val || '—') + '</span>' +
+          '<span class="nm" style="flex:0 0 34%;width:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(it.name || '—') + '</span>' +
+          '<span class="tr"><i style="width:' + Math.max(0, Math.min(pct, 100)) + '%"></i></span>' +
+          '<span class="pt" style="width:auto;flex:0 0 auto;min-width:52px">' + esc(it.val || '—') + '</span>' +
           '</div>';
       }
       html += '</div>';
@@ -173,9 +173,9 @@
         var val = Number(it.value) || 0;
         var pct = max > 0 ? Math.round(Math.abs(val) * 100 / max) : 0;
         html += '<div class="bar-row">' +
-          '<span class="nm" style="flex:0 0 32%">' + esc(it.name == null ? '—' : it.name) + '</span>' +
-          '<span class="bar" style="flex:1"><i style="width:' + pct + '%"></i></span>' +
-          '<span class="val mono" style="flex:0 0 30%;text-align:right">' + esc(val) + '</span>' +
+          '<span class="nm" style="flex:0 0 34%;width:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="">' + esc(it.name == null ? '—' : it.name) + '</span>' +
+          '<span class="tr"><i style="width:' + pct + '%"></i></span>' +
+          '<span class="pt" style="width:auto;flex:0 0 auto;min-width:40px">' + esc(val) + '</span>' +
           '</div>';
       }
       html += '</div>';
