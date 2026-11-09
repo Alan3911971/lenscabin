@@ -1,15 +1,19 @@
 package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.GuideProfile;
+import com.lenscabin.common.entity.MerchantProduct;
 import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.OrderItem;
 import com.lenscabin.common.entity.SpectacleOrder;
+import com.lenscabin.common.entity.Stocktake;
 import com.lenscabin.common.entity.StoreRefund;
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.repository.GuideProfileRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.OrderItemRepository;
 import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.repository.StocktakeRepository;
 import com.lenscabin.common.repository.StoreRefundRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.common.repository.TryonRecordRepository;
@@ -66,7 +70,7 @@ public class MerchantAppWriteController {
     private static final java.util.LinkedHashMap<String, Integer> PROCESSING_STATUS_PROGRESS =
             new java.util.LinkedHashMap<>();
     static {
-        PROCESSING_STATUS_PROGRESS.put("PRESCRIPTION_PENDING", 10);  // 待确认处方
+        PROCESSING_STATUS_PROGRESS.put("PRESCRIPTION_PENDING", 10);  // 待确认验光单
         PROCESSING_STATUS_PROGRESS.put("PENDING", 20);                // 待加工
         PROCESSING_STATUS_PROGRESS.put("PROCESSING", 50);             // 加工中
         PROCESSING_STATUS_PROGRESS.put("QC", 80);                     // 质检完成
@@ -85,6 +89,10 @@ public class MerchantAppWriteController {
     private final MemberWalletService walletService;
     private final AfterSaleSettlementService afterSaleSettlement;
     private final ObjectMapper objectMapper;
+    /** 盘点单（2026-11-09 新增：扫码盘点建单） */
+    private final StocktakeRepository stocktakeRepo;
+    /** 商品（取账面数用；账面数以库为准，不信前端传值） */
+    private final MerchantProductRepository productRepo;
 
     public MerchantAppWriteController(SpectacleOrderRepository orderRepo,
                                       OrderItemRepository itemRepo,
@@ -97,7 +105,9 @@ public class MerchantAppWriteController {
                                       StoreMemberRepository memberRepo,
                                       MemberWalletService walletService,
                                       AfterSaleSettlementService afterSaleSettlement,
-                                      ObjectMapper objectMapper) {
+                                      ObjectMapper objectMapper,
+                                      StocktakeRepository stocktakeRepo,
+                                      MerchantProductRepository productRepo) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.tryonRepo = tryonRepo;
@@ -110,6 +120,8 @@ public class MerchantAppWriteController {
         this.walletService = walletService;
         this.afterSaleSettlement = afterSaleSettlement;
         this.objectMapper = objectMapper;
+        this.stocktakeRepo = stocktakeRepo;
+        this.productRepo = productRepo;
     }
 
     // =================================================================
@@ -228,7 +240,7 @@ public class MerchantAppWriteController {
         o.setCreatedAt(LocalDateTime.now());
         o.setUpdatedAt(LocalDateTime.now());
 
-        // 处方：8 个平铺列
+        // 验光处置单：8 个平铺列
         Map<String, Object> rx = body.get("prescription") instanceof Map
                 ? castMap(body.get("prescription")) : null;
         if (rx != null) {
@@ -355,25 +367,25 @@ public class MerchantAppWriteController {
     }
 
     // =================================================================
-    // 处方（补录 / 核对）
+    // 验光处置单（补录 / 核对）
     // =================================================================
 
     /**
-     * 补录 / 核对处方
+     * 补录 / 核对验光处置单
      * POST /merchant/api/app/orders/{id}/prescription
      * body: {leftSph, leftCyl, leftAxis, leftPd, rightSph, rightCyl, rightAxis, rightPd, advance}
      *
-     * <p><b>为什么要有这个接口（2026-10-22）</b>：加工台卡片上的「补录处方 / 核对处方」
+     * <p><b>为什么要有这个接口（2026-10-22）</b>：加工台卡片上的「补录验光处置单 / 核对验光处置单」
      * 点了没反应 —— 那个按钮原来只是把订单取回来赋值，渲染回调 {@code window.__PROC_DETAIL}
      * 全项目只被读取、从没被赋值过。App 里从来没有一处能把验光度数<b>写回</b>订单，
-     * 于是「处方待确认」的单子永远推进不到「待开工」（前端 advance() 会先拦处方为空）。
+     * 于是「验光处置单待确认」的单子永远推进不到「待开工」（前端 advance() 会先拦验光处置单为空）。
      *
      * <p>口径说明（与后台 {@code MerchantOrderController#updateOrderInfo} 的差异是刻意的）：
      * <ul>
      *   <li>后台那个接口<b>只写度数、不推进状态</b>；这里是店员在加工台上补录，
      *       补完就该进加工队列，所以在 {@code advance=true}（默认）时把
      *       PRESCRIPTION_PENDING → PENDING。前端可以传 advance:false 只存不推进。</li>
-     *   <li>已经走到交付/完成/退款的单子<b>不回退</b>——补录处方不该把已完工的单拽回待加工。</li>
+     *   <li>已经走到交付/完成/退款的单子<b>不回退</b>——补录验光处置单不该把已完工的单拽回待加工。</li>
      *   <li>8 个度数字段按「传了才改」处理：传空串 = 清空该字段，没传 = 不动。
      *       全部没传 / 传了但值没变 → 直接报错，不给假成功。</li>
      * </ul>
@@ -421,7 +433,7 @@ public class MerchantAppWriteController {
             return r;
         }
 
-        // ★ 必须在赋值**之前**取快照：判断「这单原来有没有处方」只能看旧值，
+        // ★ 必须在赋值**之前**取快照：判断「这单原来有没有验光处置单」只能看旧值，
         //   放到赋值之后读到的就是刚填进去的新值，判断恒为 false，留痕永远不会打。
         boolean firstFill = o.getLeftSph() == null && o.getRightSph() == null
                 && o.getLeftCyl() == null && o.getRightCyl() == null;
@@ -453,7 +465,7 @@ public class MerchantAppWriteController {
             o.setRightPd(nRPd.v); changed.add("右眼瞳距");
         }
         if (changed.isEmpty()) {
-            r.put("message", "处方没有变化（填的度数和库里一样）");
+            r.put("message", "验光处置单没有变化（填的度数和库里一样）");
             return r;
         }
 
@@ -476,7 +488,7 @@ public class MerchantAppWriteController {
         }
 
         if (firstFill && hasRxNow) {
-            String line = " [App补录处方 " + LocalDateTime.now().format(TS_FMT)
+            String line = " [App补录验光处置单 " + LocalDateTime.now().format(TS_FMT)
                     + " by " + (currentStaffName() == null ? "店员" : currentStaffName()) + "]";
             o.setNotes((o.getNotes() == null ? "" : o.getNotes()) + line);
         }
@@ -492,12 +504,12 @@ public class MerchantAppWriteController {
         r.put("advanced", advanced);
         r.put("changed", changed);
         r.put("prescription", rxOf(o));
-        r.put("message", "处方已保存：" + String.join("、", changed)
+        r.put("message", "验光处置单已保存：" + String.join("、", changed)
                 + (advanced ? "，已推进到「待开工」" : ""));
         return r;
     }
 
-    /** 已走到交付及以后的订单状态：补录处方不该把它们拽回待加工 */
+    /** 已走到交付及以后的订单状态：补录验光处置单不该把它们拽回待加工 */
     private static final List<String> FINISHED_ORDER_STATUS = List.of(
             "PENDING_DELIVERY", "SHIPPED", "已发货", "COMPLETED", "REFUNDED", "CANCELLED");
     private static final DateTimeFormatter TS_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -1246,6 +1258,118 @@ public class MerchantAppWriteController {
 
         r.put("success", true);
         r.put("message", "密码已修改");
+        return r;
+    }
+
+    // =================================================================
+    // 扫码盘点（2026-11-09 新增，第 2 批第 1 屏 s-scan 的真数据来源）
+    // =================================================================
+
+    /**
+     * 扫码 / 手输条码建盘点单。
+     *
+     * <p>POST /merchant/api/app/stocktake
+     * <p>body: {@code {stocktakeType:"FULL"|"RANDOM", items:[{productId, actualQty}], notes}}
+     *
+     * <p><b>只建 DRAFT，不动 product.stock</b>：与 PC 端 {@code MerchantStocktakeController}
+     * 是同一条链路 —— PC 的 /save 也只建 DRAFT，改账面数发生在 /complete。
+     * App 若直接改库存，就等于绕过了「提交 → 复核 → 完成」这道闸，事后也没人能复核。
+     *
+     * <p><b>账面数一律以库为准</b>：items 里的 systemQty / diff 即使传了也忽略，
+     * 由后端从 {@code merchant_product.stock} 重取后计算。账面数是算差异和事后追责的依据，
+     * 不能由前端决定。
+     *
+     * <p><b>权限 OPERATOR 及以上（不含 GUIDE）</b>：盘点会改变账面数，导购做的是销售不是盘库。
+     */
+    @RequireAppRole(RequireAppRole.Level.OPERATOR)
+    @PostMapping("/stocktake")
+    @Transactional
+    public Map<String, Object> createStocktake(@RequestBody Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+
+        Long storeId = MerchantAppContext.currentStoreId();
+        Long staffId = MerchantAppContext.currentStaffId();
+        if (storeId == null || staffId == null) {
+            r.put("message", "登录已失效，请重新登录");
+            return r;
+        }
+
+        Object rawItems = body.get("items");
+        if (!(rawItems instanceof List) || ((List<?>) rawItems).isEmpty()) {
+            r.put("message", "还没有扫到商品，无法提交");
+            return r;
+        }
+
+        String type = str(body.get("stocktakeType")).toUpperCase();
+        if (!"FULL".equals(type) && !"RANDOM".equals(type)) type = "RANDOM";
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        int diffTotal = 0;
+        for (Object o : (List<?>) rawItems) {
+            if (!(o instanceof Map)) continue;
+            Map<?, ?> m = (Map<?, ?>) o;
+            Long pid = lng(m.get("productId"));
+            if (pid == null) continue;
+            if (!seen.add(pid)) {
+                r.put("message", "同一商品扫了两次（productId=" + pid + "），请合并成一行再提交");
+                return r;
+            }
+            MerchantProduct p = productRepo.findById(pid).orElse(null);
+            if (p == null) {
+                r.put("message", "商品不存在或已删除（productId=" + pid + "）");
+                return r;
+            }
+            Long actualRaw = lng(m.get("actualQty"));
+            if (actualRaw == null || actualRaw < 0) {
+                r.put("message", "「" + (p.getName() == null ? pid : p.getName()) + "」的实盘数不合法");
+                return r;
+            }
+            int sys = p.getStock() == null ? 0 : p.getStock();
+            int actual = actualRaw.intValue();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("productId", pid);
+            row.put("name", p.getName());
+            row.put("barcode", p.getBarcode());
+            row.put("productNo", p.getProductNo());
+            row.put("systemQty", sys);
+            row.put("actualQty", actual);
+            row.put("diff", actual - sys);
+            rows.add(row);
+            diffTotal += actual - sys;
+        }
+        if (rows.isEmpty()) {
+            r.put("message", "没有有效的商品行");
+            return r;
+        }
+
+        Stocktake s = new Stocktake();
+        s.setStoreId(storeId);
+        s.setStocktakeType(type);
+        s.setStatus("DRAFT");
+        s.setStaffId(staffId);
+        s.setStaffName(currentStaffName());
+        // 单号：PC 端是 "STK" + 毫秒时间戳；这里用「秒 + 4 位随机」，
+        // 避免同一秒同店两人同时提交撞号。前缀 STK 保持一致，PC 盘点列表按前缀显示/搜索不受影响。
+        s.setStocktakeNo("STK" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))
+                + String.format("%04d", ThreadLocalRandom.current().nextInt(10000)));
+        try {
+            s.setItems(objectMapper.writeValueAsString(rows));
+        } catch (Exception e) {
+            r.put("message", "明细序列化失败：" + e.getMessage());
+            return r;
+        }
+        s.setNotes(str(body.get("notes")));
+        stocktakeRepo.save(s);
+
+        r.put("success", true);
+        r.put("id", s.getId());
+        r.put("stocktakeNo", s.getStocktakeNo());
+        r.put("status", s.getStatus());
+        r.put("itemCount", rows.size());
+        r.put("diffTotal", diffTotal);
+        r.put("message", "盘点单已提交：" + s.getStocktakeNo() + "（草稿，电脑端复核完成后才改账面数）");
         return r;
     }
 }

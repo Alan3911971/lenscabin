@@ -268,6 +268,15 @@ function AppGo(u) {
     products: function (kw, size) {
       return request('/merchant/api/app/products', { query: { keyword: kw, size: size } });
     },
+    // 扫码盘点建单（2026-11-09 新增，第 2 批第 1 屏 s-scan 的唯一写接口）
+    //
+    // ★ 只建 DRAFT，不改账面数：与 PC /merchant/inventory/stocktakes/save 是同一条链路，
+    //   改 product.stock 发生在 PC 的 /complete。App 若直接改库存就绕过了复核闸。
+    // ★ body 里的 systemQty/diff 传了也会被忽略 —— 账面数由后端从 merchant_product.stock 重取，
+    //   差异由后端算。前端只需要给 [{productId, actualQty}]。
+    createStocktake: function (body) {
+      return request('/merchant/api/app/stocktake', { method: 'POST', body: body });
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },

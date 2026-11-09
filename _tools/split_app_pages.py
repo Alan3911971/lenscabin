@@ -78,6 +78,9 @@ EXTRA_SCRIPTS = {
     # 不让工作台脚本继续膨胀
     "home.html": ["page-home.js", "page-members.js", "page-order.js", "page-tryon.js",
                   "page-me.js", "page-staff.js"],
+    # 商品页 + 扫码盘点（2026-11-09：s-scan 接真数据后单独成文件，
+    # 不塞进已经 11KB 的 page-goods.js —— 两者数据源不同，合并后改一处要通读两屏）
+    "goods.html": ["page-goods.js", "page-scan.js"],
     # AI 开单要出付款码：qrcode.min.js 用仓库里的本地副本（mod-admin 那份），
     # 不引 CDN —— 门店断外网时 CDN 拉不到，付款码就白屏了
     "ai.html": ["qrcode.min.js", "page-ai.js"],
@@ -283,7 +286,7 @@ ALL_DIR_SUB = {
     "分类管理": "品类层级",
     "入库管理": "入库单与确认",
     "出库管理": "加工领用 / 报损",
-    "盘点管理": "盘点单与差异",
+    "盘点管理": "扫条码盘库、提交盘点单",
     "库存总览": "账面数与安全库存",
     "待确认入库": "待确认入库单",
     "店铺模板": "模板库与套用",
@@ -392,11 +395,13 @@ STATIC_SCREEN_BATCH = {
     "fin": 2, "rec": 2, "paylist": 2, "bills": 2, "cash": 2,
     "revdetail": 2, "revcust": 2, "recdetail": 2,
     "pricezone": 2, "discount": 2,
-    "scan": 2, "erp": 2, "aierp": 2, "erpnew": 2, "scanx": 2,
+    "erp": 2, "aierp": 2, "erpnew": 2, "scanx": 2,
     # staff 已接真数据（2026-11-09，GET /merchant/api/app/staff）→ 已移出本表。
-    # 注意：erp/aierp/erpnew 三屏 /merchant/api/app 下**一个进销存接口都没有**
-    #（stocktake 只有 PC 端 /merchant/inventory/stocktakes 的会话式页面接口），
-    # 接真数据要先加 App 接口 + 发版，不是前端能单独补的活。
+    # scan（扫码盘点）已接真数据（2026-11-09）→ 已移出本表：读用既有 /products，
+    # 写用新增 POST /merchant/api/app/stocktake（只建 DRAFT，账面数由 PC 端复核后改）。
+    # 注意：erp/aierp/erpnew 三屏仍**一个 App 接口都没有** —— 入库单要供应商/数量/批次，
+    # 出库要绑加工单或报损单，AI 录入还要 POST /merchant/inventory/ai-parse（未实现）。
+    # 这三屏不是前端能单独补的活。
     # ---- 第 3 批：营销 / 盲盒 / 装修 / 系统 / 内容分发 / 数字员工 ----
     "mkt": 3, "mktc": 3, "mktnew": 3, "mktgap": 3, "mktflow": 3,
     "mktaudit": 3, "mktpub": 3, "mktbuy": 3,
