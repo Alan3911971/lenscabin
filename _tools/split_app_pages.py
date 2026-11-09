@@ -305,6 +305,33 @@ SCREEN_PATCHES = {
          '<div class="grp"><b>按月出单</b><em id="blN"></em></div>\n'
          '              <div id="blList"></div>\n\n              ', 1),
     ],
+    # -----------------------------------------------------------------------
+    # 财务概览（s-fin，2026-11-09 接真数据 GET /merchant/api/app/finance/overview）：
+    # 预览稿四块全是编的（今日实收 ¥8,420 / 镜架42%镜片49%服务9% / 对账差异 1 笔），
+    # 逐块换成容器，由 page-fin.js 第三个 IIFE 渲染。财务工具 6 个入口是导航不是数据，保留。
+    #   · 「导出」假按钮砍掉（App 没有导出接口，导出回 PC）
+    #   · 待处理块：预览稿是「对账差异 1 笔」—— App 端没有对账数据源，编差异比留空更糟，
+    #     换成真实可查的「已发起未支付 N 笔」（lc_payment_record CREATED，全时段）
+    "fin": [
+        (r'<span class="act" data-act="fin-export">导出</span>', '', 1),
+        # 今日实收 hero（含渠道假数字）→ #finHead
+        (r'<div class="block" style="background:var\(--ink\);color:var\(--paper\);border-color:var\(--ink\)">\s*'
+         r'<div[^>]*>今日实收</div>.*?(?=<div class="grp"><b>收入结构</b>)',
+         '<div id="finHead"></div>\n\n              ', 1),
+        # 收入结构（三条假 bar-row）→ #finMonth 计数 + #finStruct 容器
+        (r'<div class="grp"><b>收入结构</b><em>本月</em></div>\s*'
+         r'<div class="block">\s*(?:<div class="bar-row">.*?</div>\s*){3}</div>',
+         '<div class="grp"><b>收入结构</b><em id="finMonth"></em></div>\n'
+         '              <div class="block" id="finStruct"></div>', 1),
+        # 待处理（假对账差异）→ #finPendN 计数 + #finPend 容器
+        (r'<div class="grp"><b>待处理</b><em>1</em></div>\s*'
+         r'<button class="entry" data-go="rec">.*?</button>',
+         '<div class="grp"><b>待处理</b><em id="finPendN"></em></div>\n'
+         '              <div id="finPend"></div>', 1),
+        # 页脚口径说明（最后一个入口之后插空容器）
+        (r'(<button class="entry" data-go="charge" data-zt="settle">.*?</button>)',
+         r'\1\n              <div class="gap" id="finNote"></div>', 1),
+    ],
 }
 
 # ---------------------------------------------------------------------------
@@ -365,7 +392,7 @@ ALL_DIR_SUB = {
     "多副折扣": "阶梯规则",
     "首单折扣": "新客首单规则",
     "价格专区": "专区与选品",
-    "财务概览": "收支与利润",
+    "财务概览": "今日实收 · 本月结构",
     "收款流水": "微信 / 支付宝 / 现金 / 刷卡",
     "知遇会员": "扫码收款",
     "财务对账": "账实差异",
@@ -451,7 +478,10 @@ def patch_all_dir(blk):
 STATIC_SCREEN_BATCH = {
     # ---- 第 2 批：店长高频（经营分析 / 财务 / 进销存 / 员工 / 价区）----
     "biz": 2, "bizana": 2,
-    "fin": 2, "rec": 2, "cash": 2,
+    "rec": 2, "cash": 2,
+    # fin（财务概览）已接真数据（2026-11-09）→ 已移出本表：
+    # GET /merchant/api/app/finance/overview（今日实收 lc_payment_record 按平台 +
+    # 本月收入结构订单三组件 + CREATED 待处理计数，只读，限 MANAGER）。
     # paylist（收款流水）已接真数据（2026-11-09）→ 已移出本表：
     # GET /merchant/api/app/payments（lc_payment_record，只读，限 MANAGER），
     # 合计只算 PAID，CREATED/REFUNDED 单独计数不进合计。

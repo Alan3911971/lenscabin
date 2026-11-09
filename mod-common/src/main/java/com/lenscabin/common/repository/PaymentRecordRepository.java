@@ -60,4 +60,21 @@ public interface PaymentRecordRepository extends JpaRepository<PaymentRecord, Lo
     java.math.BigDecimal sumAmountBySiteIdInAndStatus(
             @org.springframework.data.repository.query.Param("siteIds") java.util.Collection<Long> siteIds,
             @org.springframework.data.repository.query.Param("status") String status);
+
+    /**
+     * 日期起收款聚合（2026-11-09 新增，App 财务概览「今日实收」用）：
+     * 按平台 × 状态一次分组取回 (platform, status, count, sum)。
+     *
+     * <p>「今日」按 {@code COALESCE(paidAt, createdAt)} 判定：PAID 记录以 paidAt 为准
+     * （昨天发起、今天付成功的钱算今天）；CREATED / REFUNDED 没有 paidAt 时退回 createdAt。
+     * 平台维度（微信/支付宝/现金/刷卡）只在这张表有 —— 订单表的 paymentMethod 大量为 NULL，
+     * 按渠道拆今日实收只能走这里。
+     */
+    @org.springframework.data.jpa.repository.Query(
+            "select p.platform, p.status, count(p), sum(p.amount) from PaymentRecord p "
+                    + "where p.siteId in :siteIds and coalesce(p.paidAt, p.createdAt) >= :since "
+                    + "group by p.platform, p.status")
+    java.util.List<Object[]> aggregateSinceByPlatform(
+            @org.springframework.data.repository.query.Param("siteIds") java.util.Collection<Long> siteIds,
+            @org.springframework.data.repository.query.Param("since") java.time.LocalDateTime since);
 }

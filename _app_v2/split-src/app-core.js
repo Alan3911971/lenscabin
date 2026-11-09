@@ -298,6 +298,12 @@ function AppGo(u) {
     settlements: function () {
       return request('/merchant/api/app/settlements');
     },
+    // 财务概览（2026-11-09 新增，第 2 批 s-fin）
+    //   返回 {today(今日实收，lc_payment_record 按平台分组), month(本月收入结构，订单三组件), pending}
+    //   ★ 两个口径互相独立：今日实收看「钱到没到」，收入结构看「钱从哪类货来」
+    financeOverview: function () {
+      return request('/merchant/api/app/finance/overview');
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },

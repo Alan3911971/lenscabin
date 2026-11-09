@@ -49,4 +49,24 @@ public interface SpectacleOrderRepository extends JpaRepository<SpectacleOrder, 
     List<SpectacleOrder> findByStoreIdAndPayTimeBetween(Long storeId, LocalDateTime start, LocalDateTime end);
     List<SpectacleOrder> findByStoreIdAndCreatedAtBetween(Long storeId, LocalDateTime start, LocalDateTime end);
     long countByStoreIdAndOrderSourceAndCreatedAtBetween(Long storeId, String orderSource, LocalDateTime start, LocalDateTime end);
+
+    /**
+     * 月度收入结构聚合（2026-11-09 新增，App 财务概览「收入结构」用）。
+     * 一条 JPQL 取回 (订单数, 镜架, 镜片, 加工费, 总额)：
+     * <ul>
+     *   <li>状态口径与 PC 工作台「今日营收」一致（status IN PAID/COMPLETED/SHIPPED），
+     *       不另起一套 —— 两处数字对不上比对没有更糟。</li>
+     *   <li>期间按 createdAt 落在本月起（payTime 生产上除 6 笔测试单外全是 NULL，不可用）。</li>
+     *   <li>frame/lens/fee 都是可空字段，逐项 coalesce；总额与三项之差归「其他」——
+     *       生产上差额来自盲盒单/测试单（组件为 NULL 但有总额），不硬塞进三类。</li>
+     * </ul>
+     */
+    @Query("select count(o), coalesce(sum(coalesce(o.framePrice, 0)), 0), "
+            + "coalesce(sum(coalesce(o.lensPrice, 0)), 0), "
+            + "coalesce(sum(coalesce(o.processingFee, 0)), 0), "
+            + "coalesce(sum(o.totalAmount), 0) "
+            + "from SpectacleOrder o where o.storeId = :storeId and o.createdAt >= :since "
+            + "and o.status in ('PAID', 'COMPLETED', 'SHIPPED')")
+    List<Object[]> aggregateRevenueStructure(@Param("storeId") Long storeId,
+                                             @Param("since") LocalDateTime since);
 }

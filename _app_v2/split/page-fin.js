@@ -468,3 +468,231 @@
     if (B.data === null && !B.err) load(); else render();
   }
 })();
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * s-fin 财务概览 —— GET /merchant/api/app/finance/overview（2026-11-09 第 2 批第 5 屏）
+ *
+ * ★ 三条口径（写之前逐条核过生产库与 PC 两个控制器，不是推测）：
+ *   1. **「今日实收」与「收入结构」是两个独立口径，不是一个数的两种切法**。
+ *      今日实收看钱到没到（lc_payment_record，与收款流水同源，按平台分组，
+ *      CREATED 不进实收）；收入结构看钱从哪类货来（订单 frame/lens/processingFee
+ *      三组件）。两边对不上是正常的 —— 一笔今日收款可能对应上月开的单。
+ *   2. **收入结构状态口径照抄 PC 工作台**（status IN PAID/COMPLETED/SHIPPED，
+ *      期间按 createdAt）—— App 与 PC 两处数字必须能对上，不另起一套。
+ *      总额与三项之差归「其他」：生产上差额来自组件为 NULL 的盲盒单/测试单，
+ *      不硬塞进三类把占比做假。
+ *   3. **「待处理」不造对账差异**。预览稿写「对账差异 1 笔 · 差 ¥0.01」——
+ *      App 端还没有对账数据源（对账屏 s-rec 仍是静态件），编一个差异比留空更糟。
+ *      换成真实可查的「已发起未支付 N 笔」（CREATED，全时段），点了跳收款流水的
+ *      待支付过滤页签（data-seg 深链，进屏自动切好过滤）。
+ *
+ * 生产实况（store 1，2026-11-09 实测）：今日实收 ¥0（今天还没收款）；
+ * 本月（2026-11）收入结构 0 单 —— 空态是常态，不是查询失败。
+ */
+(function () {
+  'use strict';
+  if (!AppToken.get()) {
+    var here = location.pathname.split('/').pop() + location.search + location.hash;
+    AppGo('login.html?ret=' + encodeURIComponent(here));
+    return;
+  }
+  var F = AppFmt;
+
+  var PF = { data: null, err: false, loading: false };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return F.esc(String(s == null ? '' : s)); }
+  function toast(m) { if (typeof AppToast === 'function') AppToast(m); }
+  function num(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
+
+  var CHANNEL = { WECHAT: '微信', ALIPAY: '支付宝', CASH: '现金', CARD: '刷卡' };
+
+  /* ---------- 今日实收 hero：¥合计 + 分渠道 + 退款单列 ---------- */
+
+  function renderHead(t) {
+    var box = el('finHead');
+    if (!box) return;
+    if (!t) return;   // 概览没拉到时整屏走错误态，头部不单独兜底
+
+    var ch = t.byChannel || {};
+    var spans = [];
+    for (var k in ch) {
+      if (!ch.hasOwnProperty(k)) continue;
+      spans.push('<span>' + esc(CHANNEL[k] || k) + ' ' +
+        num(ch[k]).toFixed(0).replace('-', '−') + '</span>');
+    }
+    if (num(t.refundedCount) > 0) {
+      spans.push('<span>退款 -' + num(t.refunded).toFixed(0) + '</span>');
+    }
+    if (!spans.length) spans.push('<span>暂无收款记录</span>');
+
+    box.innerHTML =
+      '<div class="block" style="background:var(--ink);color:var(--paper);border-color:var(--ink)">' +
+        '<div style="font-size:11.5px;color:rgba(244,241,233,.6)">今日实收 · ' +
+          (num(t.paidCount) > 0 ? t.paidCount + ' 笔' : '按到账时间') + '</div>' +
+        '<div style="font-family:var(--mono);font-size:30px;font-weight:600;margin:3px 0 8px">' +
+          F.money0(t.paid) + '</div>' +
+        '<div style="display:flex;gap:18px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;color:rgba(244,241,233,.7)">' +
+          spans.join('') + '</div>' +
+      '</div>';
+  }
+
+  /* ---------- 本月收入结构：四类占比条（其他只在 >0 时出现） ---------- */
+
+  function barRow(name, cls, amt, denom) {
+    var pct = denom > 0 ? Math.round(num(amt) / denom * 100) : 0;
+    /* 占比四舍五入后合计可能 99%/101%，如实展示不加凑整修正 */
+    return '<div class="bar-row"><span class="nm">' + name + '</span>' +
+      '<span class="tr"><i' + (cls ? ' class="' + cls + '"' : '') +
+      ' style="width:' + Math.min(pct, 100) + '%"></i></span>' +
+      '<span class="pt">' + pct + '%</span></div>';
+  }
+
+  function renderStruct(m) {
+    var cnt = el('finMonth');
+    var box = el('finStruct');
+    if (!box) return;
+    if (!m) { if (cnt) cnt.textContent = ''; return; }
+
+    if (cnt) cnt.textContent = m.ym ? (m.ym + ' · ' + num(m.orderCount) + ' 单') : '';
+
+    var cats = [
+      { name: '镜架', cls: '',  amt: m.frame },
+      { name: '镜片', cls: 'jade', amt: m.lens },
+      { name: '服务', cls: 'seal', amt: m.service }
+    ];
+    if (num(m.other) > 0) cats.push({ name: '其他', cls: '', amt: m.other });
+
+    var denom = 0, i;
+    for (i = 0; i < cats.length; i++) denom += num(cats[i].amt);
+
+    if (num(m.orderCount) === 0 || denom <= 0) {
+      box.innerHTML =
+        '<div style="text-align:center;padding:16px 10px;font-size:12px;color:var(--sub);line-height:1.7">' +
+        '本月还没有已收订单（PAID / 已完成 / 已发货口径）<br>' +
+        '<span style="font-size:11px">镜架 / 镜片 / 加工费三项占比随订单累计生成</span></div>';
+      return;
+    }
+
+    var html = '';
+    for (i = 0; i < cats.length; i++) {
+      html += barRow(cats[i].name, cats[i].cls, cats[i].amt, denom);
+    }
+    /* 每类的金额明细压在条形下面一行小字，占比看不见绝对值就容易误读 */
+    html += '<div style="display:flex;gap:14px;flex-wrap:wrap;font-family:var(--mono);' +
+      'font-size:10.5px;color:var(--sub);margin-top:2px">' +
+      cats.map(function (c) {
+        return '<span>' + c.name + ' ' + F.money0(c.amt).replace('¥', '') + '</span>';
+      }).join('') +
+      '<span style="margin-left:auto">合计 ' + F.money0(m.total).replace('¥', '') + '</span></div>';
+    box.innerHTML = html;
+  }
+
+  /* ---------- 待处理：已发起未支付（真实可查，不是预览稿的对账差异） ---------- */
+
+  function renderPend(p) {
+    var cnt = el('finPendN');
+    var box = el('finPend');
+    if (!box) return;
+    var n = p ? num(p.createdCount) : 0;
+    if (cnt) cnt.textContent = n > 0 ? String(n) : '';
+    if (n <= 0) {
+      box.innerHTML =
+        '<div class="block" style="text-align:center;padding:14px 10px;font-size:12px;color:var(--sub)">' +
+        '没有顾客卡在付款码上</div>';
+      return;
+    }
+    box.innerHTML =
+      '<button class="entry" data-go="paylist" data-seg="CREATED">' +
+        '<span class="ic amber">等</span>' +
+        '<span class="tx"><b>' + n + ' 笔已发起未支付</b>' +
+        '<small>顾客点过付款码但没付完 · 点开看明细</small></span>' +
+        '<span class="tag amber"><i></i>待支付</span><span class="chev">›</span></button>';
+  }
+
+  /* ---------- 页脚口径 ---------- */
+
+  function renderNote() {
+    var note = el('finNote');
+    if (!note) return;
+    note.innerHTML =
+      '<div class="hh"><b>这屏的两个数不能互相对</b><span class="tag ghost"><i></i>照实</span></div>' +
+      '<p>「今日实收」按<b>到账时间</b>（<code>lc_payment_record</code>，与收款流水同源）——' +
+      '昨天开的单今天到账，算今天；CREATED 不进实收。<br>' +
+      '「收入结构」按<b>订单创建月</b>归集镜架 / 镜片 / 加工费（状态口径与电脑端工作台一致：' +
+      '已支付 / 已完成 / 已发货），两边对不上是正常的，本来就不是同一个口径。<br>' +
+      '对账差异不在这屏 —— App 端还没有对账数据源，编一个差异数字比留空更糟。<br>' +
+      '<b>这屏只读</b>，改账都在电脑端；限店长/管理员可见。</p>';
+  }
+
+  /* ---------- 渲染总入口 ---------- */
+
+  function render() {
+    if (PF.err) {
+      if (el('finMonth')) el('finMonth').textContent = '—';
+      if (el('finPendN')) el('finPendN').textContent = '—';
+      var h = el('finHead');
+      if (h) h.innerHTML =
+        '<div class="block" style="text-align:center;padding:22px 14px;font-size:12px;color:var(--sub)">' +
+        '财务概览没拉到<br><span style="font-size:11px">可能是网络问题，也可能是当前账号无权查看财务（限店长/管理员）</span>' +
+        '<div style="margin-top:12px"><button class="btn sm ghost" data-finact="reload">重试</button></div></div>';
+      var s = el('finStruct');
+      if (s) s.innerHTML = '';
+      var p = el('finPend');
+      if (p) p.innerHTML = '';
+      return;
+    }
+    if (PF.loading && !PF.data) {
+      if (el('finHead')) el('finHead').innerHTML =
+        '<div class="block" style="text-align:center;padding:26px 14px;font-size:12px;color:var(--sub)">正在拉财务概览…</div>';
+      return;
+    }
+    if (!PF.data) return;
+    renderHead(PF.data.today);
+    renderStruct(PF.data.month);
+    renderPend(PF.data.pending);
+  }
+
+  function load() {
+    if (PF.loading) return;
+    PF.loading = true;
+    PF.err = false;
+    render();
+    AppApi.financeOverview().then(function (r) {
+      PF.loading = false;
+      if (!r || !r.success) {
+        PF.err = true;
+        render();
+        toast((r && r.message) || '财务概览没拉到');
+        return;
+      }
+      PF.data = r;
+      render();
+    }).catch(function () {
+      PF.loading = false;
+      PF.err = true;
+      render();
+      toast('财务概览没拉到，检查网络');
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var rl = t.closest('#s-fin [data-finact="reload"]');
+    if (rl) { e.preventDefault(); load(); }
+  });
+
+  document.addEventListener('screen:enter', function (e) {
+    if (!e || !e.detail || e.detail.id !== 'fin') return;
+    renderNote();
+    if (PF.data === null && !PF.err) load(); else render();
+  });
+
+  /* 深链直接落在 #s-fin（screen:enter 在脚本加载前已广播）→ 补一次 */
+  var scr = el('s-fin');
+  if (scr && scr.classList && scr.classList.contains('on')) {
+    renderNote();
+    if (PF.data === null && !PF.err) load(); else render();
+  }
+})();

@@ -17,11 +17,14 @@ import org.springframework.data.domain.Sort;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * 店员端 App 财务只读接口（2026-11-09 新建）
@@ -212,6 +215,105 @@ public class MerchantAppFinanceController {
     }
 
     /**
+     * 财务概览（只读）
+     * GET /merchant/api/app/finance/overview
+     *
+     * <p>三块数据，三个来源，口径互相独立（页面上分开说，不混成一个数）：
+     * <ul>
+     *   <li>{@code today}：今日实收，来自 {@code lc_payment_record}（收款流水同源），
+     *       按平台分渠道 + 退款单列。CREATED 不进实收 —— 它是「已发起未支付」。</li>
+     *   <li>{@code month}：本月收入结构（镜架 / 镜片 / 服务 / 其他），来自
+     *       {@code lc_spectacle_order} 的三个组件字段。状态口径与 PC 工作台
+     *       「今日营收」一致（PAID / COMPLETED / SHIPPED）；总额与三项之差归「其他」，
+     *       不硬塞进三类（生产上差额来自组件为 NULL 的盲盒单 / 测试单）。</li>
+     *   <li>{@code pending}：已发起未支付的收款笔数（全时段，不是今日）——
+     *       预览稿这里写「对账差异 1 笔」，但 App 端还没有对账数据源，编差异比留空更糟。</li>
+     * </ul>
+     *
+     * <p>空数据如实返回零值 / 空列表：今日没有收款是事实，不是查询失败。
+     */
+    @RequireAppRole(RequireAppRole.Level.MANAGER)
+    @GetMapping("/finance/overview")
+    public Map<String, Object> financeOverview() {
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            throw new IllegalStateException("未登录或门店信息缺失");
+        }
+        List<Long> siteIds = siteIdsOf(storeId);
+
+        LocalDate today = LocalDate.now();
+        LocalDateTime dayStart = today.atStartOfDay();
+        LocalDateTime monthStart = today.withDayOfMonth(1).atStartOfDay();
+
+        // ---- 今日实收（lc_payment_record，按平台 × 状态聚合）----
+        List<Object[]> rows = paymentRepo.aggregateSinceByPlatform(siteIds, dayStart);
+        Map<String, BigDecimal> byChannel = new TreeMap<>();
+        BigDecimal todayPaid = BigDecimal.ZERO;
+        BigDecimal todayRefunded = BigDecimal.ZERO;
+        long todayPaidCount = 0;
+        long todayRefundedCount = 0;
+        for (Object[] row : rows) {
+            String platform = row[0] == null ? "OTHER" : String.valueOf(row[0]);
+            String status = row[1] == null ? "" : String.valueOf(row[1]);
+            BigDecimal amt = toBigDecimal(row[3]);
+            if ("PAID".equals(status)) {
+                todayPaid = todayPaid.add(amt);
+                todayPaidCount += ((Number) row[2]).longValue();
+                byChannel.put(platform, amt);
+            } else if ("REFUNDED".equals(status)) {
+                todayRefunded = todayRefunded.add(amt);
+                todayRefundedCount += ((Number) row[2]).longValue();
+            }
+            // CREATED 不进实收也不单列 —— 「今日待支付」对店长决策没有增量信息
+        }
+
+        Map<String, Object> todayBlock = new LinkedHashMap<>();
+        todayBlock.put("date", today.toString());
+        todayBlock.put("paid", todayPaid);
+        todayBlock.put("paidCount", todayPaidCount);
+        todayBlock.put("refunded", todayRefunded);
+        todayBlock.put("refundedCount", todayRefundedCount);
+        todayBlock.put("byChannel", byChannel);
+
+        // ---- 本月收入结构（lc_spectacle_order 组件聚合）----
+        List<Object[]> monthRows = orderRepo.aggregateRevenueStructure(storeId, monthStart);
+        long orderCount = 0;
+        BigDecimal frame = BigDecimal.ZERO, lens = BigDecimal.ZERO,
+                service = BigDecimal.ZERO, total = BigDecimal.ZERO;
+        if (!monthRows.isEmpty() && monthRows.get(0) != null) {
+            Object[] m = monthRows.get(0);
+            orderCount = ((Number) m[0]).longValue();
+            frame = toBigDecimal(m[1]);
+            lens = toBigDecimal(m[2]);
+            service = toBigDecimal(m[3]);
+            total = toBigDecimal(m[4]);
+        }
+        // 其他 = 总额 - 三项之和。生产上是正数（盲盒单/测试单组件为 NULL）；
+        // 理论上优惠会让它变负，负数原样下发、前端不渲染「其他」行（占比无意义）。
+        BigDecimal other = total.subtract(frame).subtract(lens).subtract(service);
+
+        Map<String, Object> monthBlock = new LinkedHashMap<>();
+        monthBlock.put("ym", today.withDayOfMonth(1).toString().substring(0, 7));
+        monthBlock.put("orderCount", orderCount);
+        monthBlock.put("frame", frame);
+        monthBlock.put("lens", lens);
+        monthBlock.put("service", service);
+        monthBlock.put("other", other);
+        monthBlock.put("total", total);
+
+        // ---- 待处理：已发起未支付（全时段）----
+        Map<String, Object> pendingBlock = new LinkedHashMap<>();
+        pendingBlock.put("createdCount", paymentRepo.countBySiteIdInAndStatus(siteIds, "CREATED"));
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", true);
+        r.put("today", todayBlock);
+        r.put("month", monthBlock);
+        r.put("pending", pendingBlock);
+        return r;
+    }
+
+    /**
      * 本店对应的站点集合。
      *
      * <p>{@code lc_site.store_id} 是门店与站点的关联（1:N）。生产上 site 1 → store 1、
@@ -237,5 +339,15 @@ public class MerchantAppFinanceController {
         String s = phone.trim();
         if (s.length() < 7) return s;
         return s.substring(0, 3) + "****" + s.substring(s.length() - 4);
+    }
+
+    /**
+     * JPQL 聚合的 sum 结果类型由 Hibernate 决定（BigDecimal 或 Long），
+     * 统一按 Number 转 BigDecimal，不依赖具体实现。
+     */
+    private BigDecimal toBigDecimal(Object v) {
+        if (v == null) return BigDecimal.ZERO;
+        if (v instanceof BigDecimal) return (BigDecimal) v;
+        return new BigDecimal(((Number) v).toString());
     }
 }
