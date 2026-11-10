@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-11 00:10",
+  "updated_at": "2026-11-11 00:55",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2756,6 +2756,25 @@
       "updated": "2026-11-11 00:10",
       "summary": "用户 23:57 正式通知「现在就做部署上线」= 发版许可兼越窗批准（规矩 292 / §10.3，审批人=用户，批准时间 23:57）。门禁 APPROVED=1 CHANGE_TYPE=java：FAIL×0 / WARN×1（仅越窗留痕）。纯静态覆盖 36 文件，未重打 jar、未重启服务：线上 storeapp v=20261109h → i，目录 55 → 58 文件，3 个新 JS 落位，biz/goods 两页换成真数据容器。后端 6 条接口的生产 jar ad340e9da…(21:53:48) 未动。",
       "notes": "[2026-11-11 00:10 上线完成] 证据链：① 落位前全量字节级归一化对账（36 文件，见 坑 2026-11-11-01 / 规矩 326），确认线上无独有功能内容 —— app-core.js / screens.js / page-biz.js 三处「线上独有」经逐行核实均为本地升级替换（unassignedCount 加逗号、EXTRA 增 data-doc、BATCH2 三屏移入 READY），不是手工补丁，整包覆盖不回退；login.html 逐字节未变（cmp 通过）。② 回滚点 /www/wwwroot/lenscabin.com/storeapp.bak-20261111-0002（55 文件）+ /tmp/storeapp-prod-backup-20261111-0002.tgz（sha 7855aebb…）；本地包 /tmp/storeapp-20261110i.tgz（238,420 B / sha 4faa6ca50e… / 36 文件）双端 sha 一致。③ 落位后 md5 双端 36/36 全一致、HTTPS 16 个页面与资源全 200、权限修正 666→644、biz/goods 版本串 i 生效、goods.html「设计稿数据」横幅清零。④ 生产 Playwright 390×844 三屏 biz.html#s-pricezone / goods.html#s-aierp / goods.html#s-erpnew 全部 on=True、渲染出真实内容、7 个新 AppApi 方法全在、TOTAL_CONSOLE_ERRORS=0（所有 /merchant/api/** 用 mock 拦截，零连真库、零真写）。⑤ 四服务 active（注意 site-api 的 unit 名是 lenscabin-api，不是 lenscabin-site-api）、四端口 8081/8089/8090/8092 全监听、merchant NRestarts=0、jar mtime 未变。诚实边界：浏览器验收走 mock 与注入的假 token，未做真账号页面级会话验收（无后台明文凭据，不在生产试密码/造号）；后端只验到 jar 常量池路由存在 + 无令牌 401 对照，未用 MANAGER 真令牌打 6 条新接口。本次只做 App 静态层这一类变更，H5 tryon.html 的 mp-login rebase（LC-SITE-MPLOGIN-REBASE-1110）未纳入、仍未部署。"
+    },
+    {
+      "id": "LC-APP-LOGO-1111",
+      "title": "全新 App Logo（双环透镜）设计 + 店员端 APK 测试包 v1.1.0",
+      "status": "done",
+      "priority": "P2",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-11 00:55",
+      "summary": "旧标紫底描边眼镜 → 新标「双环透镜」：深靛蓝 #182B63 + 白镜环 + 暖金 #F2C879 交叠透镜，纯色几何、24px 可辨。三套候选视觉稿 + SVG 源 + 生成器 _app_brand/gen_logo.py。集成 5 档 mipmap + adaptive icon，versionCode 9/1.1.0。本机 gradle 构建成功，APK 内 11 个图标逐像素验证全为新配色、旧紫 0 处，apksigner v2 验签通过。成品 试镜舱店员端-新Logo测试版-v1.1.0.apk（84,407B）。",
+      "notes": "[2026-11-11 00:55 交付完成] 用户「设计一个全新app logo把新app打包给我测试」→ 本地设计+构建，未动生产。★ 坑 2026-11-11-02：旧发布包证书 SHA-256 08ac8422… 与本机所有 keystore（含 ~/.android/debug.keystore=1D4687BB…）全不匹配 ⇒ 历史签名私钥不在本机，同包名覆盖安装必失败。故测试包用独立包名 com.lenscabin.storeapp.logo + 应用名「试镜舱店员端·新标」做共存版，不必卸载现网正式版；**正式发版须改回原包名 com.lenscabin.storeapp 并用同一新证书**（门店旧版首次升级仍需卸载）。构建链真值：JDK D://devtools//jdk-17.0.20.1+1 / gradle-8.7 / SDK D://devtools//android-sdk；工程硬编码签名路径 D:/devtools/.android-home/debug.keystore 本机原本缺失，已从 ~/.android/debug.keystore 补齐。验证：aapt badging 包名/9/1.1.0/label 正确；apksigner verify --verbose = Verifies / v2 true；APK 内 11 个 PNG 逐像素比对全部命中新配色且匹配本地源、旧紫色 0 处；adaptive 前景 432² 四角 alpha=0、透明采样 85%。诚实边界：本机无 Android 设备/模拟器，未做真机安装与 WebView 启动实测；APK 是 WebView 壳，页面在 https://lenscabin.com/storeapp/。线上 storeapp/favicon.svg 未改（仅本地源同步），未上传服务器、未重启服务。",
+      "tags": [
+        "App",
+        "Logo",
+        "APK",
+        "adaptive-icon",
+        "双环透镜",
+        "共存测试包",
+        "坑2026-11-11-02"
+      ]
     }
   ]
 }
