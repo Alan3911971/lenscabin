@@ -96,5 +96,5 @@ function aiAssistFill(){
   if(p.rightCyl!==undefined && p.rightCyl) setVal('rightAstigmatism', p.rightCyl);
   setVal('lensSpecs', d.recommendedLens);
   if(d.totalAmount) setVal('actualAmountInput', d.totalAmount);
-  alert('已填入开单表单，请核对顾客资料、处方和价格后提交。');
+  alert('已填入开单表单，请核对顾客资料、验光处置单和价格后提交。');
 }

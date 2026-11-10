@@ -147,7 +147,7 @@ function aiAssistFill(){
   if(p.rightCyl!==undefined && p.rightCyl) setVal('rightAstigmatism', p.rightCyl);
   setVal('lensSpecs', d.lensName);
   if(d.actualAmount) setVal('actualAmountInput', d.actualAmount);
-  alert('已填入开单表单，请核对顾客资料、处方和价格后提交。');
+  alert('已填入开单表单，请核对顾客资料、验光处置单和价格后提交。');
 }
 function aiAssistPay(){
   var d = aiAssistDraftData; if(!d){ alert('暂无草稿可开单'); return; }

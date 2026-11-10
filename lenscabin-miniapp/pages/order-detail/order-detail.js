@@ -4,7 +4,7 @@ var app = getApp();
 // 加工阶段（按生产库 lc_spectacle_order.processing_status 实际取值登记，2026-10-19 实查）
 // expressOnly=true 表示该节点只有「快递配送」订单才会走到（自提单链路到「待取货」结束）
 var PROCESS_STAGES = [
-  { key: 'PRESCRIPTION_PENDING', name: '待确认处方', progress: 10 }, // 源码常量有、库里 0 条
+  { key: 'PRESCRIPTION_PENDING', name: '待确认验光单', progress: 10 }, // 源码常量有、库里 0 条
   { key: 'PENDING', name: '待加工', progress: 20 },            // 库里 54 条
   { key: 'PROCESSING', name: '加工中', progress: 50 },         // 库里 4 条
   { key: 'QC', name: '质检完成', progress: 80 },               // 源码常量有、库里 0 条
