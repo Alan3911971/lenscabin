@@ -66,7 +66,7 @@ public class AiSalesAgentOrderDraft {
     @Column(name = "customer_photo", length = 500)
     private String customerPhoto;
 
-    /** 验光处方 JSON：{leftSph,leftCyl,leftAxis,rightSph,rightCyl,rightAxis,pd,add} */
+    /** 验光处置单 JSON：{leftSph,leftCyl,leftAxis,rightSph,rightCyl,rightAxis,pd,add} */
     @Column(name = "prescription", columnDefinition = "TEXT")
     private String prescription;
 

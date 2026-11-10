@@ -59,9 +59,9 @@ public class StoreRefund {
     @Column(length = 20)
     private String warrantyStatus;  // IN / OUT
     @Column(columnDefinition = "TEXT")
-    private String oldPrescription; // 原处方 JSON
+    private String oldPrescription; // 原验光处置单 JSON
     @Column(columnDefinition = "TEXT")
-    private String newPrescription;   // 新处方 JSON
+    private String newPrescription;   // 新验光处置单 JSON
 
     // 退货物流信息
     @Column(length = 50)

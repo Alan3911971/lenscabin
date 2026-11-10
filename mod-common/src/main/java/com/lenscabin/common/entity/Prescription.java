@@ -67,7 +67,7 @@ public class Prescription {
     private BigDecimal vaLeft;           // 左眼矫正视力
 
     @Column(length = 20)
-    private String prescType = "SINGLE"; // 处方类型: SINGLE单光 PROGRESSIVE渐进 ANTI_FATIGUE抗疲劳 DML离焦
+    private String prescType = "SINGLE"; // 验光处置单类型: SINGLE单光 PROGRESSIVE渐进 ANTI_FATIGUE抗疲劳 DML离焦
 
     @Column(length = 200)
     private String notes;                // 备注

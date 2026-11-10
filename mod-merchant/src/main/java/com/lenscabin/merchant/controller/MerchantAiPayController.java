@@ -167,7 +167,7 @@ public class MerchantAiPayController {
                 order.setOrderSource("TRYON_CONVERT");
             }
 
-            // 处方解析
+            // 验光处置单解析
             if (body.get("prescription") instanceof Map) {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> rx = (Map<String, Object>) body.get("prescription");
@@ -203,7 +203,7 @@ public class MerchantAiPayController {
                     if (v != null) order.setRightPd(v);
                 }
                 // 散光轴位看不清时 AI 会给 null/空 —— 这里保持 null 不猜，
-                // 加工台的「处方未录入」提示会拦住这类单
+                // 加工台的「验光处置单未录入」提示会拦住这类单
             }
             orderRepo.save(order);
 
@@ -327,7 +327,7 @@ public class MerchantAiPayController {
         }
     }
 
-    /** 处方数值安全转 BigDecimal（同上：解析失败返回 null 而不是抛异常） */
+    /** 验光处置单数值安全转 BigDecimal（同上：解析失败返回 null 而不是抛异常） */
     private BigDecimal safeDecimal(Object v) {
         if (v == null) return null;
         String s = String.valueOf(v).trim();

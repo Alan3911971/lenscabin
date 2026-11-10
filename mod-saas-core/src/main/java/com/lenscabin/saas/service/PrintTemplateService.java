@@ -37,7 +37,7 @@ public class PrintTemplateService {
         "PICKUP_SLIP", "取镜单",
         "PRICE_TAG", "价格标签",
         "MEMBER_CARD", "会员卡",
-        "PRESCRIPTION", "验光处方"
+        "PRESCRIPTION", "验光处置单"
     );
 
     /** 各文档类型可用变量 */

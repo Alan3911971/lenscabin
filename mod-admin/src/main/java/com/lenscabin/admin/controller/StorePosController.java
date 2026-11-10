@@ -119,7 +119,7 @@ public class StorePosController {
                        @RequestParam String paymentMethod,
                        @RequestParam(defaultValue = "NORMAL") String urgent,
                        @RequestParam(required = false) String notes,
-                       // 处方参数
+                       // 验光处置单参数
                        @RequestParam(required = false) BigDecimal sphRight,
                        @RequestParam(required = false) BigDecimal sphLeft,
                        @RequestParam(required = false) BigDecimal cylRight,
@@ -139,7 +139,7 @@ public class StorePosController {
         MerchantProduct frame = frameRepository.findById(frameId).orElse(null);
         LensProduct lens = lensProductRepository.findById(lensId).orElse(null);
 
-        // 保存处方
+        // 保存验光处置单
         Prescription pres = new Prescription();
         pres.setStoreId(storeId);
         pres.setMemberId(memberId);

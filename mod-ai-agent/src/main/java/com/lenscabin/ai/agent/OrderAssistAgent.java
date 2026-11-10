@@ -65,7 +65,7 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                 "记录用户明确指定的镜架款式（不推荐、不替用户选择）",
                 "记录用户明确指定的镜片（不推荐、不替用户选择）",
                 "记录用户明确告知的实收金额（不算价、不改价）",
-                "生成预开单草稿（客户/处方/镜架/镜片/实收金额）",
+                "生成预开单草稿（客户/验光处置单/镜架/镜片/实收金额）",
                 "导购确认后生成付款二维码"
         );
     }
@@ -99,7 +99,7 @@ public class OrderAssistAgent extends BaseAgentPlugin {
                 3. 记录导购指定的镜架款式（frameName）
                 4. 记录导购指定的镜片（lensName）
                 5. 记录导购明确告知的实收金额（actualAmount，单位元）
-                6. 生成预开单草稿，包含：客户信息、处方信息、镜架、镜片、实收金额
+                6. 生成预开单草稿，包含：客户信息、验光处置单信息、镜架、镜片、实收金额
 
                 输出格式（严格JSON）：
                 {
@@ -392,7 +392,7 @@ public class OrderAssistAgent extends BaseAgentPlugin {
         message.append("客户：").append(draftData.get("customerName")).append("\n");
         message.append("手机：").append(draftData.get("customerPhone")).append("\n");
         if (json.has("prescription") && json.get("prescription").has("leftSph")) {
-            message.append("处方：左眼").append(json.get("prescription").get("leftSph").asText())
+            message.append("验光处置单：左眼").append(json.get("prescription").get("leftSph").asText())
                     .append(" 右眼").append(json.get("prescription").get("rightSph").asText()).append("\n");
         }
         if (json.has("items") && json.get("items").isArray() && json.get("items").size() > 0) {

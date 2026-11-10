@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS _deprecated_lc_order_item (
     INDEX idx_order (order_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 处方表
+-- 验光处置单表
 CREATE TABLE IF NOT EXISTS lc_prescription (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     store_id BIGINT NOT NULL,

@@ -52,7 +52,7 @@ public class AdminBillingController {
         model.addAttribute("merchantId", merchantId);
         model.addAttribute("unpaidCount", billingService.getUnpaidCount());
         model.addAttribute("overdueCount", billingService.getOverdueCount());
-        model.addAttribute("pageTitle", "收费管理");
+        model.addAttribute("pageTitle", "知遇会员收款");
         return "admin/billing/index";
     }
 

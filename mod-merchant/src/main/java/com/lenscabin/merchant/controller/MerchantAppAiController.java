@@ -64,7 +64,7 @@ import java.util.*;
  *
  * <p>三条铁律（贯穿本类）：
  * <ul>
- *   <li><b>处方看不清就是 null</b>，绝不拿相邻数字推算 —— 前端据此显示「未提供」</li>
+ *   <li><b>验光处置单看不清就是 null</b>，绝不拿相邻数字推算 —— 前端据此显示「未提供」</li>
  *   <li><b>算价一律走 {@link GuideOrderPricingService}</b>，不在 Controller 里重写算法</li>
  *   <li><b>先全量校验、再统一赋值</b>：{@code @Transactional} 里 {@code return} 是正常提交，
  *       「先改实体再校验」会半落库</li>
@@ -310,7 +310,7 @@ public class MerchantAppAiController {
             String imageUrl = str(body.get("imageUrl"));
             String imageName = str(body.get("imageName"));
             /* 2026-11-03 新增（11-04 取回）：
-             * ① imageUrls 数组 —— 多张验光单/处方同一次识别，不必来回切页面；
+             * ① imageUrls 数组 —— 多张验光单/验光处置单同一次识别，不必来回切页面；
              * ② videoUrl        —— 现场录的视频先抽帧，再把帧当图片交给模型。 */
             String videoUrl = str(body.get("videoUrl"));
 
@@ -361,7 +361,7 @@ public class MerchantAppAiController {
                 imageUrls.addAll(frameUrls);
                 message = "这是一段开单现场视频，我按时间均匀抽了 " + frameUrls.size()
                         + " 帧（视频时长约 " + Math.round(fr.duration)
-                        + " 秒）。请逐帧读取其中的验光单/处方手写内容与镜架镜片信息，汇总成一张开单草稿。";
+                        + " 秒）。请逐帧读取其中的验光单/验光处置单手写内容与镜架镜片信息，汇总成一张开单草稿。";
                 log.info("视频识别：video={} 帧数={} 时长={}s", videoUrl, frameUrls.size(), fr.duration);
             } else {
                 if (imageUrls.isEmpty()) {
@@ -799,7 +799,7 @@ public class MerchantAppAiController {
                 o.setStaffName(MerchantAppContext.currentRealName());
             }
 
-            // 处方：可空字段一律留 null，绝不用 0 或相邻值推算
+            // 验光处置单：可空字段一律留 null，绝不用 0 或相邻值推算
             o.setLeftSph(dec(rx.get("leftSph")));
             o.setLeftCyl(dec(rx.get("leftCyl")));
             o.setLeftAxis(axis(rx.get("leftAxis")));
@@ -894,7 +894,7 @@ public class MerchantAppAiController {
                     so.setPayTime(o.getPayTime());
                     so.setCreatedAt(java.time.LocalDateTime.now());
                     so.setUpdatedAt(java.time.LocalDateTime.now());
-                    // 处方：与 syncSiteOrder 同口径，只做 toString，空值不填
+                    // 验光处置单：与 syncSiteOrder 同口径，只做 toString，空值不填
                     if (o.getRightSph() != null) so.setRSph(o.getRightSph().toString());
                     if (o.getRightCyl() != null) so.setRCyl(o.getRightCyl().toString());
                     if (o.getRightAxis() != null) so.setRAxis(o.getRightAxis().toString());
@@ -1136,7 +1136,7 @@ public class MerchantAppAiController {
         // ---- 缺项清单（能自动确定的不问，无法确定的一项都不猜）----
         if (custName.isEmpty()) miss.add("姓名");
         if (custPhone.isEmpty()) miss.add("手机号");
-        if (!hasRx(parseRx(d.getPrescription()))) miss.add("验光处方");
+        if (!hasRx(parseRx(d.getPrescription()))) miss.add("验光处置单");
         if (items.isEmpty()) miss.add("商品（编码未识别或商品库无此货）");
         if (declared.compareTo(BigDecimal.ZERO) <= 0) miss.add("实收金额（须大于 0）");
         if (!storeId.equals(d.getStoreId())) miss.add("草稿不属于本店");
@@ -1559,7 +1559,7 @@ public class MerchantAppAiController {
             if (img != null && !String.valueOf(img).trim().isEmpty()) {
                 ar.getImageUrls().add(String.valueOf(img).trim());
             }
-            // 多图（2026-11-03 新增，11-04 取回）：验光单/处方多张、或视频抽出的多帧。
+            // 多图（2026-11-03 新增，11-04 取回）：验光单/验光处置单多张、或视频抽出的多帧。
             // 去重是因为 recognize 会把 imageUrl 也塞进 imageUrls[0]，不去重模型会读到重复图、白烧 token。
             Object imgs = req.get("imageUrls");
             if (imgs instanceof List) {

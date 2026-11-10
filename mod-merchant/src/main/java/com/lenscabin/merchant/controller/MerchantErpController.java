@@ -429,7 +429,7 @@ public class MerchantErpController {
             if (order.getPaymentMethod() != null) data.put("支付方式", order.getPaymentMethod());
             if (order.getPayTime() != null) data.put("支付时间", order.getPayTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
             if (order.getCreatedAt() != null) data.put("下单时间", order.getCreatedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
-            // 处方信息
+            // 验光处置单信息
             if (order.getRightSph() != null || order.getLeftSph() != null) {
                 data.put("右眼(SPH/CYL/AXIS)", 
                     (order.getRightSph() != null ? order.getRightSph() : "-") + " / " +

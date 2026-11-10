@@ -36,14 +36,14 @@ public class StorePrescriptionController {
         }
         model.addAttribute("prescriptions", all);
         model.addAttribute("keyword", keyword);
-        model.addAttribute("pageTitle", "验光处方");
+        model.addAttribute("pageTitle", "验光处置单");
         return "admin/store/prescription/list";
     }
 
     @GetMapping("/create")
     public String createForm(Model model) {
         model.addAttribute("prescription", new Prescription());
-        model.addAttribute("pageTitle", "新建处方");
+        model.addAttribute("pageTitle", "新建验光处置单");
         return "admin/store/prescription/form";
     }
 
@@ -54,7 +54,7 @@ public class StorePrescriptionController {
             return "redirect:/admin/store/prescription";
         }
         model.addAttribute("prescription", p);
-        model.addAttribute("pageTitle", "编辑处方");
+        model.addAttribute("pageTitle", "编辑验光处置单");
         return "admin/store/prescription/form";
     }
 
@@ -87,7 +87,7 @@ public class StorePrescriptionController {
         }
         // 防越权: 编辑时校验归属当前门店
         if (p.getId() != null && !p.getStoreId().equals(SessionUtils.currentStoreId())) {
-            ra.addFlashAttribute("error", "无权操作其他门店的处方");
+            ra.addFlashAttribute("error", "无权操作其他门店的验光处置单");
             return "redirect:/admin/store/prescription";
         }
         if (axisRight != null && (axisRight < 0 || axisRight > 180)) axisRight = null;
@@ -107,7 +107,7 @@ public class StorePrescriptionController {
         p.setStaffName("管理员");
         p.setUpdatedAt(LocalDateTime.now());
         repo.save(p);
-        ra.addFlashAttribute("success", "处方已保存");
+        ra.addFlashAttribute("success", "验光处置单已保存");
         return "redirect:/admin/store/prescription";
     }
 
@@ -126,9 +126,9 @@ public class StorePrescriptionController {
         Prescription p = repo.findById(id).orElse(null);
         if (p != null && p.getStoreId().equals(SessionUtils.currentStoreId())) {
             repo.deleteById(id);
-            ra.addFlashAttribute("success", "处方已删除");
+            ra.addFlashAttribute("success", "验光处置单已删除");
         } else {
-            ra.addFlashAttribute("error", "处方不存在或无权删除");
+            ra.addFlashAttribute("error", "验光处置单不存在或无权删除");
         }
         return "redirect:/admin/store/prescription";
     }

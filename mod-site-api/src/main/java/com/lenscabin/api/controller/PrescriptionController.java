@@ -10,10 +10,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 会员中心 - 我的处方（C 端）
+ * 会员中心 - 我的验光处置单（C 端）
  * <ul>
- *   <li>GET /api/v1/prescription/list?memberId=    我的处方列表（新→旧）</li>
- *   <li>GET /api/v1/prescription/{id}?memberId=    处方详情（校验归属）</li>
+ *   <li>GET /api/v1/prescription/list?memberId=    我的验光处置单列表（新→旧）</li>
+ *   <li>GET /api/v1/prescription/{id}?memberId=    验光处置单详情（校验归属）</li>
  * </ul>
  *
  * @author reasonix
@@ -29,7 +29,7 @@ public class PrescriptionController {
         this.prescriptionRepo = prescriptionRepo;
     }
 
-    /** 我的处方列表 */
+    /** 我的验光处置单列表 */
     @GetMapping("/list")
     public ResponseEntity<Map<String, Object>> list(@RequestParam Long memberId) {
         Map<String, Object> r = new HashMap<>();
@@ -40,20 +40,20 @@ public class PrescriptionController {
         return ResponseEntity.ok(r);
     }
 
-    /** 处方详情（校验 memberId 归属，防越权） */
+    /** 验光处置单详情（校验 memberId 归属，防越权） */
     @GetMapping("/{id}")
     public ResponseEntity<Map<String, Object>> detail(@PathVariable Long id, @RequestParam Long memberId) {
         Map<String, Object> r = new HashMap<>();
         var opt = prescriptionRepo.findById(id);
         if (opt.isEmpty()) {
             r.put("success", false);
-            r.put("error", "处方不存在");
+            r.put("error", "验光处置单不存在");
             return ResponseEntity.ok(r);
         }
         Prescription p = opt.get();
         if (p.getMemberId() == null || !p.getMemberId().equals(memberId)) {
             r.put("success", false);
-            r.put("error", "无权查看该处方");
+            r.put("error", "无权查看该验光处置单");
             return ResponseEntity.ok(r);
         }
         r.put("success", true);

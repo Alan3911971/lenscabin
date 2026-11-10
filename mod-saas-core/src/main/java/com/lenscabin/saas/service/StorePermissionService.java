@@ -32,7 +32,7 @@ public class StorePermissionService {
     public static final Map<String, String> MODULE_DEFS = new LinkedHashMap<>();
     static {
         MODULE_DEFS.put("pos", "配镜开单");
-        MODULE_DEFS.put("prescription", "验光处方");
+        MODULE_DEFS.put("prescription", "验光处置单");
         MODULE_DEFS.put("inventory", "库存管理");
         MODULE_DEFS.put("pickup", "取镜管理");
         MODULE_DEFS.put("appointment", "预约管理");

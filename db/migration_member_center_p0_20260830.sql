@@ -5,7 +5,7 @@
 -- 安全: 所有 ALTER 用 IF NOT EXISTS 幂等；CREATE TABLE 用 IF NOT EXISTS
 -- ============================================================
 
--- 1. lc_spectacle_order 补 38 列（物流/处方/营销/支付）
+-- 1. lc_spectacle_order 补 38 列（物流/验光处置单/营销/支付）
 ALTER TABLE lc_spectacle_order ADD COLUMN IF NOT EXISTS process_mode VARCHAR(20);
 ALTER TABLE lc_spectacle_order ADD COLUMN IF NOT EXISTS delivery_mode VARCHAR(20);
 ALTER TABLE lc_spectacle_order ADD COLUMN IF NOT EXISTS express_company VARCHAR(50);

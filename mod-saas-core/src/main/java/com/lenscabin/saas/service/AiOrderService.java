@@ -97,7 +97,7 @@ public class AiOrderService {
                 break;
             case "LENS_PARAMS":
                 s.step = "PRICE_CONFIRM";
-                s.messages.add("处方已录入。总价: \u00a5" + calcTotal(s) + "，确认？");
+                s.messages.add("验光处置单已录入。总价: \u00a5" + calcTotal(s) + "，确认？");
                 break;
             case "PRICE_CONFIRM":
                 if (input.contains("确认") || input.contains("好的")) {
@@ -243,7 +243,7 @@ public class AiOrderService {
         public BigDecimal framePrice, lensPrice;
         public LocalDateTime createdAt;
         public List<String> messages = new ArrayList<>();
-        // 处方参数(16参数)
+        // 验光处置单参数(16参数)
         public BigDecimal sphRight, sphLeft;       // 球镜 SPH
         public BigDecimal cylRight, cylLeft;       // 柱镜 CYL
         public Integer axisRight, axisLeft;         // 轴位 AXIS

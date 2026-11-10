@@ -1,7 +1,7 @@
 -- ============================================================
 -- MEMBER-CENTER-DB-003: 会员中心补表 + 迁移
 -- 说明:
---   1. 处方(lc_prescription)/卡券(lc_coupon/lc_coupon_record)/售后(lc_store_repair/lc_store_refund) 已有表，复用
+--   1. 验光处置单(lc_prescription)/卡券(lc_coupon/lc_coupon_record)/售后(lc_store_repair/lc_store_refund) 已有表，复用
 --   2. 积分余额复用 lc_store_member.points，仅补积分流水表 lc_points_log
 --   3. lc_store_refund 补 customer_name/customer_phone 支持 C 端按手机号查售后
 -- 适用: MySQL 5.7+ / 8.x

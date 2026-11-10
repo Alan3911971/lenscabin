@@ -33,7 +33,7 @@ public class PrintTemplate {
      * PICKUP_SLIP      - 取镜单
      * PRICE_TAG        - 价格标签
      * MEMBER_CARD      - 会员卡
-     * PRESCRIPTION     - 验光处方
+     * PRESCRIPTION     - 验光处置单
      */
     @Column(nullable = false, length = 30)
     private String docType;
