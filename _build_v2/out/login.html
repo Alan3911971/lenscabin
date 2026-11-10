@@ -72,7 +72,7 @@ button{cursor:pointer;border:none;background:none;font-family:inherit}
       <!-- 登录方式切换 -->
       <div class="login-tabs" style="display:flex;margin-bottom:24px;border-bottom:1px solid #eee;">
         <div class="login-tab active" data-type="password" onclick="switchLoginType('password')" style="flex:1;text-align:center;padding:12px 0;cursor:pointer;color:#666;font-size:14px;border-bottom:2px solid #1a1a1a;color:#1a1a1a;">密码登录</div>
-        <div class="login-tab" data-type="code" onclick="switchLoginType('code')" style="flex:1;text-align:center;padding:12px 0;cursor:pointer;color:#666;font-size:14px;">验证码登录</div>
+        <div class="login-tab" data-type="code" onclick="switchLoginType('code')" style="flex:1;text-align:center;padding:12px 0;cursor:pointer;color:#666;font-size:14px;">公众号验证码</div>
       </div>
 
       <!-- 密码登录 -->
@@ -130,6 +130,27 @@ button{cursor:pointer;border:none;background:none;font-family:inherit}
         <a href="#">忘记密码</a>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- 公众号验证码登录：未关注时的扫码浮层（2026-11-09）
+     DOM id 与 H5 试戴页同名：#mpQrMask / #mpQrImg / #mpQrTitle / #mpQrTip
+     配色说明：PC 用浅色主题（白底 + #1a1a1a），不要抄 H5 的深色底；
+     金色保持 #c8a95a —— 待主色漂移评审通过后统一（不要改成 localStorage 页面里那套漂移金色，见交接文档 §10 P2-6） -->
+<div id="mpQrMask" style="display:none;position:fixed;inset:0;z-index:100200;background:rgba(26,26,26,.55);align-items:center;justify-content:center;padding:24px;">
+  <div style="background:#fff;border:1px solid var(--border);border-radius:20px;padding:26px 24px;width:100%;max-width:340px;text-align:center;color:#1a1a1a;box-shadow:0 24px 60px rgba(0,0,0,.18);">
+    <b id="mpQrTitle" style="display:block;font-size:16px;font-weight:700;margin-bottom:6px;color:#1a1a1a;">扫码关注门店服务号</b>
+    <p id="mpQrTip" style="font-size:13px;line-height:1.7;color:#6b6b6b;margin:0 0 14px;">
+      关注后验证码会自动发到公众号，不用再点发送
+    </p>
+    <div style="background:#f8f7f5;border:1px solid var(--border);border-radius:12px;padding:10px;display:inline-block;line-height:0;">
+      <img id="mpQrImg" alt="关注二维码" style="width:190px;height:190px;display:block;">
+    </div>
+    <button type="button" onclick="closeMpQr()"
+            style="display:block;width:100%;margin-top:16px;padding:11px 0;border:1px solid #c8a95a;
+                   background:transparent;color:#c8a95a;border-radius:10px;font-size:14px;cursor:pointer;">
+      我关注好了 / 关闭
+    </button>
   </div>
 </div>
 
@@ -194,9 +215,39 @@ function handleLogin(){
   .finally(function(){btn.disabled=false;btn.textContent='登录'});
 }
 
-// 发送验证码（2026-11-05 修复：原实现只弹 alert 不打接口，
-// 服务端 smsCodeStore 无记录 → 登录必报「请先获取验证码」）
+// 发送验证码 —— 2026-11-09 起改走门店公众号（短信通道已停用，/auth/sms/* 不再可达）
+// 已关注：后台把码推到公众号 → 起 60 秒倒计时
+// 未关注：后台返回带参二维码 → 弹浮层 + 2 秒轮询，绑上后自动切到输码
 var codeTimer = null;
+var mpPollTimer = null;
+
+// 门店 ID 取值链：URL ?storeId= → localStorage.lenscabin_storeId → localStorage.tryon_storeId → 1
+// 每店一个公众号，登录入口必须先确定门店。M1 决策：本期不做门店选择器，兜底 1 号店
+function mpStoreId(){
+  var q=new URLSearchParams(window.location.search).get('storeId');
+  if(q&&/^\d+$/.test(q))return Number(q);
+  var a=localStorage.getItem('lenscabin_storeId');
+  if(a&&/^\d+$/.test(a))return Number(a);
+  var b=localStorage.getItem('tryon_storeId');
+  if(b&&/^\d+$/.test(b))return Number(b);
+  return 1;
+}
+
+// 60 秒倒计时（保留原有 codeTimer 与 #sendCodeBtn 文案节奏）
+function startCodeCountdown(){
+  var btn=document.getElementById('sendCodeBtn');
+  if(!btn)return;
+  var tick=60;
+  btn.disabled=true;
+  btn.textContent=tick+'s';
+  if(codeTimer){clearInterval(codeTimer)}
+  codeTimer=setInterval(function(){
+    tick--;
+    if(tick<=0){clearInterval(codeTimer);codeTimer=null;btn.disabled=false;btn.textContent='获取验证码'}
+    else{btn.textContent=tick+'s'}
+  },1000);
+}
+
 function sendCode(){
   var mobile=document.getElementById('codeMobile').value.trim();
   var errEl=document.getElementById('codeErrorMsg');
@@ -205,23 +256,80 @@ function sendCode(){
   if(codeTimer){return}
   errEl.style.display='none';
   btn.disabled=true;btn.textContent='发送中…';
-  fetch('/api/v1/auth/sms/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:mobile})})
+  fetch('/api/v1/auth/mp/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:mobile,storeId:mpStoreId()})})
   .then(function(r){return r.json()})
   .then(function(data){
-    if(!data.success){btn.disabled=false;btn.textContent='获取验证码';errEl.textContent=(data.message||data.error||'验证码发送失败');errEl.style.display='block';return}
+    if(!data.success){
+      btn.disabled=false;btn.textContent='获取验证码';
+      errEl.textContent=(data.needStore?'这个手机号还没在系统里归属任何门店，请先选择门店再获取验证码':(data.message||data.error||'验证码发送失败'));
+      errEl.style.display='block';return;
+    }
+    if(data.needQr){
+      // 没关注过门店公众号：恢复按钮 → 弹浮层 → 起轮询（不要 alert）
+      btn.disabled=false;btn.textContent='获取验证码';
+      showMpQr(data,mobile);
+      return;
+    }
+    // 已关注：码已经推到公众号了，走原有倒计时节奏
     errEl.style.display='none';
-    var tick=60;
-    btn.textContent=tick+'s';
-    codeTimer=setInterval(function(){
-      tick--;
-      if(tick<=0){clearInterval(codeTimer);codeTimer=null;btn.disabled=false;btn.textContent='获取验证码'}
-      else{btn.textContent=tick+'s'}
-    },1000);
+    startCodeCountdown();
   })
   .catch(function(){btn.disabled=false;btn.textContent='获取验证码';errEl.textContent='网络异常，请重试';errEl.style.display='block'});
 }
 
-// 验证码登录
+/* ---------- 扫码关注浮层（PC 浅色主题，DOM id 与 H5 试戴页同名） ---------- */
+function showMpQr(d,phone){
+  var mask=document.getElementById('mpQrMask');
+  if(!mask)return;
+  phone=phone||document.getElementById('codeMobile').value.trim();
+  document.getElementById('mpQrImg').src=d.qrUrl||'';
+  document.getElementById('mpQrTitle').textContent='扫码关注「'+(d.mpName||'门店服务号')+'」';
+  document.getElementById('mpQrTip').textContent=d.message||'关注后验证码会自动发到公众号，不用再点发送';
+  mask.style.display='flex';
+
+  if(mpPollTimer){clearInterval(mpPollTimer)}
+  // 轮询上限按后端返回的 expireSeconds 现算：2 秒一拍 → ceil(expireSeconds/2) 次
+  // 原实现写死 100 次（200 秒）而二维码有效期 600 秒，注释却写「10 分钟兜底」，是错的
+  var expireSec=Number(d.expireSeconds)||300;
+  var limit=Math.ceil(expireSec/2);
+  var left=0;
+  mpPollTimer=setInterval(function(){
+    left++;
+    if(left>limit){
+      // 到上限必须关层 + 提示，只 clearInterval 会留一个死界面
+      closeMpQr();
+      var errEl=document.getElementById('codeErrorMsg');
+      errEl.textContent='二维码已过期，请重新获取';
+      errEl.style.display='block';
+      return;
+    }
+    fetch('/api/v1/auth/mp/poll?phone='+encodeURIComponent(phone)
+        +'&scene='+encodeURIComponent(d.scene||'')
+        +'&storeId='+mpStoreId())
+    .then(function(r){return r.json()})
+    .then(function(p){
+      if(p&&p.success&&p.bound){
+        clearInterval(mpPollTimer);mpPollTimer=null;
+        document.getElementById('mpQrTip').textContent='已经关注并发送';
+        setTimeout(function(){
+          closeMpQr();
+          var c=document.getElementById('code');
+          if(c)c.focus();
+          startCodeCountdown();
+        },1200);
+      }
+    })
+    .catch(function(){});
+  },2000);
+}
+
+function closeMpQr(){
+  if(mpPollTimer){clearInterval(mpPollTimer);mpPollTimer=null}
+  var mask=document.getElementById('mpQrMask');
+  if(mask)mask.style.display='none';
+}
+
+// 验证码登录 —— 校验走门店公众号登录码（2026-11-09 起替代 /auth/sms/login）
 function handleCodeLogin(){
   var mobile=document.getElementById('codeMobile').value.trim();
   var code=document.getElementById('code').value.trim();
@@ -229,11 +337,14 @@ function handleCodeLogin(){
   if(!mobile||mobile.length!==11){errEl.textContent='请输入正确的手机号';errEl.style.display='block';return}
   if(!code||code.length!==6){errEl.textContent='请输入6位验证码';errEl.style.display='block';return}
   errEl.style.display='none';
-  // 2026-10-21 G3：验证码登录改走真实接口 /api/v1/auth/sms/login，不再写假 token
-  fetch('/api/v1/auth/sms/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:mobile,code:code})})
+  // 响应结构与旧 sms/login 对齐，成功分支原样复用
+  fetch('/api/v1/auth/mp/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:mobile,code:code,storeId:mpStoreId()})})
   .then(function(r){return r.json()})
   .then(function(data){
-    if(!data.success||!data.token){errEl.textContent=(data.message||data.error||'登录失败，请重试');errEl.style.display='block';return}
+    if(!data.success||!data.token){
+      errEl.textContent=(data.needStore?'这个手机号还没在系统里归属任何门店，请先选择门店再登录':(data.message||data.error||'登录失败，请重试'));
+      errEl.style.display='block';return;
+    }
     // 2026-11-05：整份 userInfo 落库（含 id/memberId），自造对象会导致试戴记录上报 skip=no-customer
     var user=data.userInfo||{};
     user.phone=user.phone||mobile;
