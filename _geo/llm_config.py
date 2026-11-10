@@ -76,6 +76,21 @@ PROVIDERS = {
         #   → 该通道**不能并发**，GEO 批量巡检必须串行 + 限速，否则大面积 504
         'max_tokens': 512,
     },
+    'zhiyun': {
+        # 智云聚合网关（与 AI 试戴同源，见 HuoshanTryonService.ZY_API_URL）
+        # ★ 2026-11-10 起 GEO 改用本通道：原 doubao（火山 ark）账号欠费停用且
+        #   doubao-1-5-pro-32k-250115 已下线 → 400；原 minimax 中转站 key 失效 → 401
+        # ★ 智云 key 当前只挂一个模型，模型名大小写固定为 Doubao-Seed-2.0-lite
+        # ★ 必须关思考：实测不关 → 49.2s / completion 2252 token（reasoning 1360）；
+        #   关掉 → 12.5s / 512 token（reasoning 0）。GEO 批量巡检按 1024 上限约 24s/问句
+        'name': '智云豆包',
+        'base_url': 'https://aigw.telecomjs.com/v1/chat/completions',
+        'model': 'Doubao-Seed-2.0-lite',
+        'env': 'ZHIYUN_API_KEY',
+        'style': 'openai',
+        'max_tokens': 1024,
+        'extra_body': {'thinking': {'type': 'disabled'}},
+    },
 }
 
 _KEYS_CACHE = None
@@ -189,6 +204,9 @@ def chat_sync_full(name, prompt, timeout=120, temperature=0.3, max_tokens=None):
         used_model = model
         body = {'model': model, 'messages': [{'role': 'user', 'content': prompt}],
                 'temperature': temperature}
+        # provider 附加请求参数（如智云豆包必须 thinking.disabled，否则 49s/2200token）
+        if p.get('extra_body'):
+            body.update(p['extra_body'])
         mt = max_tokens if max_tokens else p.get('max_tokens')
         if mt:
             body['max_tokens'] = mt

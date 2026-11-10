@@ -612,7 +612,7 @@ public class MerchantGeoController {
                     cut(body.get("alias") == null ? "" : toJson(body.get("alias")), 255),
                     cut(body.get("industry"), 64), cut(body.get("serviceArea"), 128),
                     cut(body.getOrDefault("packageType", "B"), 8),
-                    cut(body.get("targetModels") == null ? "[\"minimax\"]" : toJson(body.get("targetModels")), 255));
+                    cut(body.get("targetModels") == null ? "[\"zhiyun\"]" : toJson(body.get("targetModels")), 255));
             Long id = jdbc.queryForObject("SELECT id FROM lc_geo_project WHERE project_code=?", Long.class, code);
             r.put("id", id);
             r.put("code", code);
@@ -1048,7 +1048,8 @@ public class MerchantGeoController {
                     return r;
                 }
             }
-            String models = "minimax";
+            /* 默认通道 = 智云豆包（2026-11-10 起：火山欠费停用、原 minimax 中转 key 401） */
+            String models = "zhiyun";
             Object mo = body.get("models");
             if (mo instanceof Collection && !((Collection<?>) mo).isEmpty()) {
                 StringBuilder sb = new StringBuilder();
