@@ -85,7 +85,7 @@ public class MerchantAppWriteController {
     private static final java.util.LinkedHashMap<String, Integer> PROCESSING_STATUS_PROGRESS =
             new java.util.LinkedHashMap<>();
     static {
-        PROCESSING_STATUS_PROGRESS.put("PRESCRIPTION_PENDING", 10);  // 待确认验光单
+        PROCESSING_STATUS_PROGRESS.put("PRESCRIPTION_PENDING", 10);  // 待确认验光处置单
         PROCESSING_STATUS_PROGRESS.put("PENDING", 20);                // 待加工
         PROCESSING_STATUS_PROGRESS.put("PROCESSING", 50);             // 加工中
         PROCESSING_STATUS_PROGRESS.put("QC", 80);                     // 质检完成
