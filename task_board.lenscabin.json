@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-10 21:35",
+  "updated_at": "2026-11-10 22:00",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2692,19 +2692,29 @@
       "status": "done",
       "priority": "P2",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-10 21:35",
+      "updated": "2026-11-10 22:00",
       "summary": "提交 038b8feb（30 文件纯文本，78/78 对称；含修复 MarketingSkillRegistry 误伤『处方性分析(prescriptive analytics)→验光处置单性分析』）。A 中仅 11 个模板改变行为（admin 6 / merchant 5），16 个 java 全为注释、3 个 sql 全为注释；故发版范围收窄为 admin(8089)+merchant(8090)。窗口内(20:00-23:00)门禁两服务全 PASS 后发版：admin 21:27:23 / merchant 21:29:01，生产 jar SHA 4459f0ae…/657e789e…，双服务 active、NRestarts=0，探活 admin 302 / merchant 200。验收：会话登录后 /admin/billing title=知遇会员收款(新3/旧0)、/admin/store/prescription title=验光处置单(新7/旧0)；已部署 jar 内 11 个模板全部新术语、旧术语 0。回滚点 backup/mod-{admin,merchant}.jar.bak-20261110-2127*/2129*（均为旧包，大小 91893814/97647279）。",
-      "notes": "A 为纯文本切片，零逻辑/DB 变更；site-api 与 ai-agent 未动（其改动为 java 注释，class 字节不变）。merchant 侧无商户测试凭据，采用『已部署 jar 模板字节校验 + 服务健康』作等价证据。"
+      "notes": "A 为纯文本切片，零逻辑/DB 变更；site-api 与 ai-agent 未动（其改动为 java 注释，class 字节不变）。merchant 侧无商户测试凭据，采用『已部署 jar 模板字节校验 + 服务健康』作等价证据。 补充（22:00）：21:29 部署的 merchant 包因是从干净 HEAD 构建，回退了未提交的 mp-login 回调代码（坑 2026-11-10-03），21:32 已回滚到 17:42 包恢复功能（代价：merchant 5 个 A 模板回到旧文案）；21:53:48 随 B 切片（decca4f7）重新发版，merchant A 模板已恢复（新术语 3/3/1/2/2、旧术语全 0），admin 侧 A 自 21:27 起未受影响。"
     },
     {
       "id": "LC-WIPAUTH-1110",
       "title": "WIP切片B：认证安全清理（删 123456 万能码 + 停用短信登录改公众号）待成批提交",
-      "status": "pending",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-10 21:35",
-      "summary": "PhoneAuthController 净 -125/+55（删内存码表、删 123456 万能码、停用短信登录改走公众号 mp-login）；MerchantWxCallbackController 112 行回调增强。强耦合未跟踪新类 WxCallbackTaskRunner.java（不一并 add 则编译失败）。下一步：补 add 新类 → 单独成批提交 → 干净 worktree 编译校验 → 单独验签 → 单独发版（不得与 A 混批）。",
-      "notes": "价值最高（安全修复）但触及登录主链路，须单独窗口+单独验签+回滚预案。"
+      "updated": "2026-11-10 22:00",
+      "summary": "提交 decca4f7（6 文件 +335/-267，含未跟踪新类 WxCallbackTaskRunner 已入库）。发版：site-api 21:53:07（SHA 96ec0cdb…，deploy_api.sh 备份→停服→替换→启动，20s 后 /actuator/health 200）、merchant 21:53:48（SHA ad340e9d…，手工备份旧包 97647279 后替换）。验收：jar 内 TEST_SMS_CODE=0 / 123456=0 / mpLoginService=1；/sms/send 与 /api/v1/auth/sms/login(code=123456) 均返回 smsDisabled:true（万能码登录已彻底失效）；/api/v1/auth/mp/send 正常返回 needQr:true + 真实 qrUrl + scene lg… + 600s + mpName 试镜舱；merchant onScan=1 / onUnsubscribe=1 / WxCallbackTaskRunner.class 在位。",
+      "notes": "三服务（api/admin/merchant）均 active、NRestarts=0。回滚点：backup/mod-site-api.jar.bak-20261110-215307(旧 68477820)、backup/mod-merchant.jar.bak-20261110-215348(旧 97647279)。小程序 login.js/ttml 随之提交，需另行上传抖音开发者后台才生效。"
+    },
+    {
+      "id": "LC-INCIDENT-MPREG-1110",
+      "title": "事故：干净HEAD重打包回退 mp-login 扫码发码（21:29 引入，21:32 回滚，21:53 永久修复）",
+      "status": "done",
+      "priority": "P0",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-10 22:00",
+      "summary": "21:27/21:29 发 A（术语替换）时用干净 worktree @ HEAD 构建 admin+merchant，而 mp-login 的 onScan/onUnsubscribe+WxCallbackTaskRunner 属未提交 WIP、只在 17:42 那个「脏树构建」的包里 → 重打即回退。判据：按备份时间对比特征串 bak-172026 onScan=1 → bak-174254 onScan=0 → bak-212900 onScan=1 → 21:29 包 onScan=0。处置：先存证回归包 mod-merchant.jar.bad-20261110-213215-no-onScan，回滚到 bak-20261110-212900（onScan/onUnsubscribe/线程池全部在位，200 恢复）；随后 B 切片 decca4f7 正式发版，让生产与 HEAD 一致。用户侧扫描窗口内无人扫码，未产生实际业务影响。",
+      "notes": "教训已落 踩坑日志 坑 2026-11-10-03：发版前必须做「生产 jar 特征串 vs 新 jar 特征串」双向核对，脏树 WIP 优先成批提交再发版。"
     }
   ]
 }
