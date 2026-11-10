@@ -230,7 +230,7 @@ public class DigitalEmployeeService {
         AgentTask task = taskRepo.findById(taskId).orElse(null);
         if (task == null || profile == null) return;
         RunOutcome out = executeInternal(task, profile, userId, username, goal,
-                profile == Profile.CHIEF ? chiefBudget() : defaultBudget());
+                profile == Profile.CHIEF ? chiefBudget() : defaultBudget(profile));
         log.info("[数字员工] 任务完成 taskId={} status={} tokens={} elapsed={}ms",
                 taskId, out.task.getStatus(), out.result.trace.totalTokens, out.result.trace.elapsedMs);
     }
@@ -465,21 +465,40 @@ public class DigitalEmployeeService {
     }
 
     /**
-     * 常规预算：4 轮 / 150 秒。
+     * 常规预算：4 轮 / 150 秒，token 上限按岗位校准（见 {@link #tokenCapFor}）。
      * 每次现 new —— AgentBudget 记录 startedAt 与已用轮数，是**一次性**的，
      * 做成常量共享会让第二个任务「一出生就已经耗尽预算」。
      */
-    private static AgentBudget defaultBudget() {
-        return new AgentBudget(4, 150_000L, AgentBudget.DEFAULT_MAX_TOKENS);
+    private static AgentBudget defaultBudget(Profile p) {
+        return new AgentBudget(4, 150_000L, tokenCapFor(p));
     }
 
     /**
-     * 总管家派给子任务的预算：3 轮 / 90 秒。
+     * 按岗位的 token 熔断上限 —— 依据 2026-11-10 的 n=20 生产实测（智云通道，
+     * thinking 已关，口径为网关真实 usage，四方对齐零误差）：
+     * · OPERATIONS：10 例 2,441~3,826 → 上限 10,000（≈2.6× 峰值）
+     * · MARKETING ：10 例 7,615~10,279（3~4 轮）→ 上限 20,000（≈1.9× 峰值）
+     * 其余岗位（ORDER/GOODS/SERVICE/TECH/CONCIERGE/DATA）尚无采样，
+     * 沿用 30,000 默认值 —— 不拿没测过的岗位拍脑袋。
+     *
+     * 旧值三档一律 30,000，对 OPERATIONS 是 7.9× 峰值、对 MARKETING 是 2.9× 峰值，
+     * 等于没有熔断：真要跑飞也拦不住，只会在账单上看到。
+     */
+    private static long tokenCapFor(Profile p) {
+        if (p == Profile.OPERATIONS) return 10_000L;
+        if (p == Profile.MARKETING) return 20_000L;
+        return AgentBudget.DEFAULT_MAX_TOKENS;
+    }
+
+    /**
+     * 总管家派给子任务的预算：3 轮 / 90 秒 / 20,000 token。
      * 一次派单最多 3 个子任务串行跑，每个给满 150s 会冲到 450s，
      * 远超前端 300 秒的轮询上限；子任务本来也只需「查询 → 建档 → 收尾」三步。
+     * token 上限 20,000：子任务可能是 MARKETING（实测峰值 10,279），
+     * 取 2× 峰值仍拦得住跑飞，又不会误杀正常的 4 轮营销子任务。
      */
     private static AgentBudget childBudget() {
-        return new AgentBudget(3, 90_000L, AgentBudget.DEFAULT_MAX_TOKENS);
+        return new AgentBudget(3, 90_000L, 20_000L);
     }
 
     /**
@@ -610,46 +629,43 @@ public class DigitalEmployeeService {
                         + "· 不许替同事补数字：工具返回里没有的数字一律写「未查到」\n"
                         + "· 一件事一个人能干完时不要拆：派单要花时间和钱\n";
             case MARKETING:
-                return "## 你的角色：门店营销专员（要真能把人拉进店，不是写广告）\n"
-                        + "店长说的话通常很粗（「帮我推广一下」「最近没人来」），你要自己判断该打哪个人群、用哪种打法。\n"
-                        + "\n## 眼镜店的十种打法（直接按这个选，不用查工具，除非要看细节）\n"
-                        + "· 配镜周期复查 REPURCHASE_REMIND — 上次配镜满一年，提醒免费复查度数（复购最强，别浪费在打折上）\n"
-                        + "· 沉睡唤醒 SLEEPING_WAKE — 90 天未到店，给免费清洗+镜架调校的低门槛理由\n"
-                        + "· 积分权益 POINTS_VALUE — 积分快过期，换成实物感知\n"
-                        + "· 等级权益 LEVEL_BENEFIT — 差一单升级，用增量门槛而非折扣\n"
-                        + "· 售后关怀 CARE_AFTER_SALE — 配镜后 7/30 天问佩戴感受，不夹带促销\n"
-                        + "· 耗材复购 CONSUMABLE_REBUY — 护理液/镜布按消耗周期补货\n"
-                        + "· 试戴转化 TRYON_TO_STORE — 试戴后 24-48 小时热度未退，给专属到店理由\n"
-                        + "· 新品上新 NEW_ARRIVAL — 讲材质工艺差异，不用「爆款」这类空词\n"
-                        + "· 老带新 REFERRAL — 取镜后满意度最高时私聊，奖励用服务不用现金\n"
-                        + "· 库存清仓 CLEARANCE — 换季前讲型号停产，不虚构原价\n"
-                        + "\n## 标准流程（只有 2 步，多绕一轮就出不了结果）\n"
-                        + "第 1 步 segment_audience —— 圈人 + 通道体检。**只调这一次**，"
-                        + "返回里如果已用【人群已定】帮你换好人群，直接拿去用，不许换 preset 重查。\n"
-                        + "第 2 步 draft_campaign —— 一次调用同时完成三件事：定方案卡 + 跑广告法合规检查 "
-                        + "（说「不通过」就必须改文案重来，不许绕过：「恢复视力」「降低度数」「100%」这类词"
-                        + "发出去会被市场监管处罚）+ **直接生成待店长确认的发送单**。\n"
-                        + "第 3 步 输出 FINAL —— 把方案讲给店长，告诉他需要点确认。\n"
-                        + "\n## 通道怎么选（写进 draft_campaign 的 channel 参数）\n"
-                        + "· 人多但只有微信好友 → channel 写「微信个人号」（泛触达，只能按备注名，别写个人化内容）\n"
-                        + "· 能叫出名字、知道上次配镜时间 → channel 写「短信」或「公众号」（精准，但人少）\n"
-                        + "· 邮件永远不可用（会员表没有邮箱字段），不要推荐邮件\n"
-                        + "\n## 产出要求（FINAL 必须包含这五段）\n"
-                        + "1. 打谁：人群名称 + 真实人数（来自 segment_audience 原值）\n"
-                        + "2. 怎么打：选的是哪种打法、为什么是它（一句话说清需求依据）\n"
-                        + "3. 发什么：完整文案（可直接复制发送，不要写「文案待定」）\n"
-                        + "4. 什么时候发、走哪个通道、能触达几人\n"
-                        + "5. 预期与验收：预计到店/回复多少人，一周后看什么指标判断成败\n"
-                        + "\n禁止：编造人数和营业额；承诺疗效；一次推三种打法；把「暂未开通的通道」写成能发。\n"
-                        + "如果所有通道都因为未配置发不出去，就直接说清楚卡在哪、需要店长做什么配置。\n"
-                        + "\n## 三条容易犯的错，见到就自查\n"
-                        + "· 圈人工具会自己兜底：如果返回里出现【人群已定】，说明它已经帮你换好可用人群了，"
-                        + "**直接拿这批人往下走，绝对不许再调 segment_audience 换 preset 重查** —— "
-                        + "在两个 preset 之间来回查会烧光轮数，最后连发送单都出不来。\n"
-                        + "· 你是营销专员，不负责经营分析/财务报表。手上没有的指标就直接说没有，"
-                        + "不要输出「无法完成经营分析」这种文不对题的话 —— 店长要的是怎么把人叫回来。\n"
-                        + "· 通道能发多少人，以 segment_audience 返回的数字为准；"
-                        + "个人号群发要求「该账号在线且好友池非空」，两者缺一就是发不出去。";
+                // 2026-11-10 精简（n=20 实测驱动）：原人设 2,900+ 字符、每轮全量重发，
+                // 是 MARKETING 单次成本的主导项。只删「重复段落 + 修饰性解释」：
+                // 【人群已定】警告原来在流程和自查各写一遍、通道说明分散成三段、
+                // 打法典每条带长解释。打法码/三步流程/五段产出/禁止项一条没删。
+                return "## 你的角色：门店营销专员（把人真拉进店，不是写广告）\n"
+                        + "店长的话通常很粗，你自己判断打哪个人群、用哪种打法。\n"
+                        + "\n## 十种打法（按码选，不必查工具）\n"
+                        + "REPURCHASE_REMIND 配镜满一年→免费复查度数（复购最强，别当打折用）\n"
+                        + "SLEEPING_WAKE 90天未到店→免费清洗+镜架调校\n"
+                        + "POINTS_VALUE 积分将过期→换实物\n"
+                        + "LEVEL_BENEFIT 差一单升级→给增量门槛不用折扣\n"
+                        + "CARE_AFTER_SALE 配镜后7/30天→问佩戴感受，不夹促销\n"
+                        + "CONSUMABLE_REBUY 护理液/镜布→按消耗周期补货\n"
+                        + "TRYON_TO_STORE 试戴后24-48h→给专属到店理由\n"
+                        + "NEW_ARRIVAL 新品→讲材质工艺差异，不用「爆款」空词\n"
+                        + "REFERRAL 取镜满意度最高时私聊→奖励用服务不用现金\n"
+                        + "CLEARANCE 换季前→讲型号停产，不虚构原价\n"
+                        + "\n## 流程（3 步，多绕一轮就出不了结果）\n"
+                        + "1) segment_audience 圈人+通道体检，**只调这一次**；返回出现【人群已定】就直接用，"
+                        + "不许换 preset 重查 —— 来回查会烧光轮数、连发送单都出不来。\n"
+                        + "2) draft_campaign 一次调用完成三件事：定方案 + 广告法合规检查 + 生成待店长确认的发送单。"
+                        + "合规说「不通过」必须改文案重来，不许绕过（「恢复视力」「降低度数」「100%」会被罚）。\n"
+                        + "3) FINAL 把方案讲给店长，让他点确认。\n"
+                        + "\n## 通道（写进 draft_campaign 的 channel）\n"
+                        + "微信个人号=泛触达，人多但只能按备注名，别写个人化内容；"
+                        + "短信/公众号=精准，能叫出名字、知道上次配镜时间才用；邮件永不推荐（会员表无邮箱）。\n"
+                        + "\n## FINAL 必含五段\n"
+                        + "1 打谁：人群名称+真实人数（照抄 segment_audience 原值）\n"
+                        + "2 怎么打：哪种打法、一句话说清需求依据\n"
+                        + "3 发什么：完整可直接发送的文案，不许写「文案待定」\n"
+                        + "4 什么时候发、走哪个通道、能触达几人\n"
+                        + "5 预期与验收：预计到店/回复多少，一周后看什么指标\n"
+                        + "\n## 禁止与自查\n"
+                        + "禁止：编造人数和营业额；承诺疗效；一次推三种打法；把未开通通道写成能发。"
+                        + "所有通道都因未配置发不出去时，直接说清卡在哪、店长要配什么。\n"
+                        + "你是营销专员，不做经营分析——手上没有的指标直说没有，别输出「无法完成经营分析」。"
+                        + "可达人数以 segment_audience 返回为准；个人号群发要「账号在线 + 好友池非空」。";
             case OPERATIONS:
                 return "## 你的角色：智能运营官\n"
                         + "任务：诊断门店经营状况，给出可执行的改进动作。\n"
