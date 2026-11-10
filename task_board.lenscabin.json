@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-10 23:12",
+  "updated_at": "2026-11-10 23:32",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2738,15 +2738,13 @@
     },
     {
       "id": "LC-SECRETS-1110",
-      "title": "_ops/sql 历史变更脚本含明文密钥（sk- 5 处），仓库已推 GitHub/NAS，违反规范 §7.2",
-      "status": "pending",
+      "title": "仓库明文密钥清理：HEAD 已清干净（1df95ea4），剩 4 把生效密钥待轮换",
+      "status": "in_progress",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-10 22:50",
-      "summary": "_ops/sql/change-20261105-video-key-seedance.sql 内有 5 处 sk- 明文 API key。处置建议：① 轮换该密钥（换新后旧值作废）；② 历史脚本改为占位符+运行时注入（参照 change-20261110-mp-appsecret.sql）；③ 因已进入 git 历史，轮换是唯一有效手段，改写历史仅作补充。本次公众号 AppSecret 变更已按占位符写法执行，未新增明文。",
-      "notes": [
-        "2026-11-10 22:50 由公众号 AppSecret 变更过程中顺带发现，未动原脚本。"
-      ]
+      "updated": "2026-11-10 23:32",
+      "summary": "原登记「1 个文件 5 处 sk-」，实际全仓 25 个不重复密钥值 / 34 个已跟踪文件 / 50+ 处。已全部脱敏并删除 4 个垃圾文件、_verify_x 移出索引、补 .gitignore。**HEAD 干净，但 git 历史仍可检出**——彻底处置只有轮换。仓库为私有（匿名 API 404），泄露面限于有权限者，非公开泄露。",
+      "notes": "['2026-11-10 22:50 由公众号 AppSecret 变更过程中顺带发现，未动原脚本。']  2026-11-10 23:32 清理完成（1df95ea4）。已核实仍在生产生效、必须轮换的 4 把：① ai.video.api_key（智云视频，生产指纹 3470604b90）；② 火山 volc#1 AK+SK（54267127a4 / 13e651d88e）；③ 火山 volc#2 AK+SK（a4e46de6df / e099ab20f5）；④ volc#2 ark_api_key（7e9dc3b643）。轮换步骤：控制台新建 AK/Key → `UPDATE lc_volc_account` / `lc_saas_config` 换值 → 重启 lenscabin-api + lenscabin-merchant（token/配置缓存）→ 复测 /mp/send 与试戴出图 → 旧 AK 在控制台禁用删除。智云 video key 在 SaaS 后台「AI 配置」换。**轮换是唯一有效手段**：改文件对已进 git 历史的内容无效；重写历史需强推 + 同步 NAS，且不能替代轮换。密钥形态教训见 坑 2026-11-10-05。"
     }
   ]
 }
