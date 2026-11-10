@@ -1,9 +1,20 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-10 00:31",
+  "updated_at": "2026-11-10 08:16",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
+    {
+      "id": "LC-MP-LOGIN-1109",
+      "title": "公众号验证码登录：后端+迁移已上线（待微信配置与前端接线）",
+      "status": "blocked",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-10 08:16",
+      "summary": "替代短信验证码：登录码由门店公众号推送。后端 T2（WxMpLoginService + MpAuthController /api/v1/auth/mp{send,login,poll} + StoreWechatConfig 加 mpToken/mpAesKey）已提交 1612c05c 并经干净 worktree 隔离构建验证；T3 PC 登录页 login_prod.html 提交 d24dcc32（仅新增独立文件，不替换线上 login.html）。11-10 08:16 已上线：守卫版迁移（建 lc_mp_binding/lc_mp_login_code + lc_store_wechat_config 加两列，MySQL5.7 兼容、information_schema 守卫可重跑）+ 部署 site-api（jar a9d51bc4…，备份 mod-site-api.jar.bak-20261110-081626，HEALTH_OK 16s，NRestarts=0，Started 14.2s 无异常）。只读冒烟 mp/send、mp/login 均 200（无微信配置优雅返回，非 500）。",
+      "remaining": "① 微信后台配置（仅用户能做，D-4/D-5）：填 mp_token、选明文模式（已删 WxMpCallbackController，走明文回调）。不配则 /mp/send 优雅报错、功能不可用。② 前端接线：login_prod.html 需替换/接入线上 login.html（归 App-split 发布，链接接线未做）；H5 试戴页 mp 流程在 tryon_prod.html 里但与 App-split 改动混在一起，待拆。③ 抖音小程序 T4：login.js 已摘除短信入口（21 增/125 删），走 tt.getPhoneNumber，非 mp 通道，本特性不涉及。",
+      "notes": "部署：CHANGE_TYPE=java+db 拆两次（§1.2），DB 先（全量备份 db-lenscabin_com-20261110_081039.sql.gz + 守卫迁移），jar 后（干净 worktree @ HEAD=d24dcc32 重建，68MB，SHA a9d51bc4…）。门禁：窗口外（08:16）以 APPROVED=1 放行（用户 11-09/11-10「需要批准我同意」「你自己按计划推进」= 正式通知兼越窗批准）；SSH 个人钥 LJ0h9ZGq… 同前例经批准放行（LC-DEPLOY-SSHEXPIRE-1109）。验收清单 A2-* 自动断言全过（隔离构建）。"
+    },
     {
       "id": "LC-DEPLOY-MEMBERFIX-1109",
       "title": "23:04 会员命名修正发版（干净 worktree 重打 jar，类清单零漂移，生产实测通过）",
