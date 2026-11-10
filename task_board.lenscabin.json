@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-10 08:16",
+  "updated_at": "2026-11-10 17:40",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -375,10 +375,10 @@
     {
       "id": "LC-AGENT-COST-1029",
       "title": "智能体成本：已取 production 口径首批样本（n=2，¥0.26/run）；扣费已验证原子守恒；改造维持暂缓待 n≥20",
-      "status": "open",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "progress": 85,
+      "progress": 100,
       "tags": [
         "Agent成本",
         "token治理",
@@ -396,10 +396,10 @@
         "updated_at误判已更正",
         "静态模型高估7.7倍"
       ],
-      "notes": "2026-11-10 13:39-13:48 n=20 采样完成（用户授权，智云通道+thinking修复后）：20/20 COMPLETED，单run tokens 均值5,923/中位5,720/p90=10,032/max 10,279，OPERATIONS≈2.4-3.8k，MARKETING≈7.6-10.3k（固定prompt+3~4轮）；耗时均值22.1s/条；总耗118,472 token，四方对齐全过（流水=评测记录=余额减量=总消耗增量）。智云币成本待按平台单价折算。下一步：据此校准熔断/计费与预算口径。",
-      "waiting": "用户裁决三件：① 是否继续采样到 n≥20（按 ¥0.26/run 约 ¥5）；② `AgentBudget` 改为读真实 usage 的记账口径（正确性缺陷，不改花费但决定熔断是否有效）是否本轮修；③ 降本改造维持暂缓（规矩 238④）。push 需用户手动执行或授权",
+      "notes": "2026-11-10 13:39-13:48 n=20 采样完成（用户授权，智云通道+thinking修复后）：20/20 COMPLETED，单run tokens 均值5,923/中位5,720/p90=10,032/max 10,279，OPERATIONS≈2.4-3.8k，MARKETING≈7.6-10.3k（固定prompt+3~4轮）；耗时均值22.1s/条；总耗118,472 token，四方对齐全过（流水=评测记录=余额减量=总消耗增量）。智云币成本待按平台单价折算。下一步：据此校准熔断/计费与预算口径。\n\n2026-11-10 17:05 越窗发版（用户 15:16 授权、二次确认「17:00 后立即发版」，APPROVED=1，SSH 个人钥 lenscabin_5366_key_recovered 已批准）：降本包（OPERATIONS 1万 / MARKETING 2万 / 子任务 2万 token 上限 + MARKETING 人设精简17%）已部署至生产 admin(8089)+merchant(8090)。17:09 门禁 pre-deploy-verify.sh 两服务 FAIL=0（WARN×2：个人钥指纹未登记 + 窗口外 APPROVED=1）；17:18 上传 SHA 逐字符一致；17:20 两服务 active / NRestarts=0 / admin /admin=302、merchant /merchant/login=200、api /actuator/health=200。17:32 复测 20/20 COMPLETED：均值5,509 / 中位5,879 / p90 8,940 / max 8,967 / 总量110,181，对比基线(5,923/5,720/10,032/10,279/118,472) 均值↓7.0% 总量↓7.0%，无用例触顶10k/20k上限（样本本就低于上限，护栏已就位，属正常）。四方对齐：余额减量=总消耗增量=评测记录=流水，同事务窗口取。",
+      "waiting": "已闭环：降本包已发版并复测，n=20 均值对比基线↓7%，四方对齐。",
       "created_at": "2026-10-29T21:20:00+08:00",
-      "updated_at": "2026-10-30T09:55:00+08:00"
+      "updated_at": "2026-11-10 17:40"
     },
     {
       "id": "SEC-1028-001",
@@ -2665,6 +2665,26 @@
       "summary": "App 分包（_app_v2/split，Android WebView 资产）主体此前已提交；本轮补齐剩余 3 个 page（page-aierp/erpnew/pricezone.js）+ _nav_map.json（screens.js 引用）。24 个 split JS 经 node --check 全过（0 失败），_nav_map.json JSON 合法。生产机本地探 8090 确认依赖的后端路由全部在线：/orders、/members、/finance/overview 返回 401（路由存在仅鉴权）、/login、/inventory/ai-parse 返回 500（裸 curl 缺参致内部错，非缺失）、/bogus 302。特性已具备发布条件。",
       "remaining": "部署属 Android WebView 资产发版（协调式移动发布），不在常规服务端部署流程内，待用户协调发版。注意：早期一次本地 curl 127.0.0.1:8090 误报 502（漏包 ssh 跑在本机），已纠正——生产 merchant 一直健康、正服务用户登录。",
       "notes": "[08:30] 开发侧收口完成（commit 07ff0add），后端就绪；移动端发版需单独协调，未擅自推送。GitHub 仍 502（坑 #228），本次提交仅推 NAS。"
+    },
+    {
+      "id": "LC-AGENT-COST-DEPLOY-1110",
+      "title": "智能体降本包越窗发版 admin+merchant（OPERATIONS 1万/MARKETING 2万/子任务 2万 上限 + MARKETING 人设精简17%）",
+      "status": "done",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "progress": 100,
+      "tags": [
+        "Agent成本",
+        "token治理",
+        "熔断校准",
+        "生产发版",
+        "越窗APPROVED",
+        "n=20复测",
+        "四方对齐"
+      ],
+      "notes": "DEPLOY_TS=2026-11-10 17:20（admin DEPLOY_TS=20261110-172014，merchant DEPLOY_TS=20261110-172026）。\nJAR_SHA 本地=生产逐字符一致：admin=eac91dd82a55bd97be25e9e18d6ed4b334b45af29febc5e2b8e89eebc9651978；merchant=bffbae9faa3e76ba8e66e54741cab3686e5db0ce7184ca8f77488be60c1dfa84。\n回滚点（均为旧 jar）：backup/mod-admin.jar.bak-20261110-172014、backup/mod-merchant.jar.bak-20261110-172026。\n健康判据：两服务 active / NRestarts=0 / admin /admin=302、merchant /merchant/login=200、api /actuator/health=200。\n复测 20/20 COMPLETED：均值5,509 中位5,879 p90 8,940 max 8,967 总量110,181 （基线 5,923/5,720/10,032/10,279/118,472；均值↓7.0% 总量↓7.0%）。无用例触顶 10k/20k 上限。\n门禁：pre-deploy-verify.sh 两服务 FAIL=0（WARN×2=个人钥指纹未登记 + 窗口外 APPROVED=1）。\n数字员工成本静态模型 _tools/agentcore_cost_model.py 仍为上界（4轮满跑¥2.37），本次实采均值远低于此，佐证其高估。",
+      "created_at": "2026-11-10T17:20:00+08:00",
+      "updated_at": "2026-11-10 17:40"
     }
   ]
 }
