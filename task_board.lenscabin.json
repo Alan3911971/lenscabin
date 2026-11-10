@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-10 17:40",
+  "updated_at": "2026-11-10 21:35",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -2685,6 +2685,26 @@
       "notes": "DEPLOY_TS=2026-11-10 17:20（admin DEPLOY_TS=20261110-172014，merchant DEPLOY_TS=20261110-172026）。\nJAR_SHA 本地=生产逐字符一致：admin=eac91dd82a55bd97be25e9e18d6ed4b334b45af29febc5e2b8e89eebc9651978；merchant=bffbae9faa3e76ba8e66e54741cab3686e5db0ce7184ca8f77488be60c1dfa84。\n回滚点（均为旧 jar）：backup/mod-admin.jar.bak-20261110-172014、backup/mod-merchant.jar.bak-20261110-172026。\n健康判据：两服务 active / NRestarts=0 / admin /admin=302、merchant /merchant/login=200、api /actuator/health=200。\n复测 20/20 COMPLETED：均值5,509 中位5,879 p90 8,940 max 8,967 总量110,181 （基线 5,923/5,720/10,032/10,279/118,472；均值↓7.0% 总量↓7.0%）。无用例触顶 10k/20k 上限。\n门禁：pre-deploy-verify.sh 两服务 FAIL=0（WARN×2=个人钥指纹未登记 + 窗口外 APPROVED=1）。\n数字员工成本静态模型 _tools/agentcore_cost_model.py 仍为上界（4轮满跑¥2.37），本次实采均值远低于此，佐证其高估。\n推送：nas(main) 成功(527e0143..2cbfa795)；origin(main) 三次重试均失败(github.com:443 连接超时，坑#228 类)，待补推。本地与 nas 已落库。",
       "created_at": "2026-11-10T17:20:00+08:00",
       "updated_at": "2026-11-10 17:40"
+    },
+    {
+      "id": "LC-WIPTERM-DEPLOY-1110",
+      "title": "WIP切片A「处方→验光处置单 / 收费管理→知遇会员收款」已发版生效（admin+merchant 21:27/21:29）",
+      "status": "done",
+      "priority": "P2",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-10 21:35",
+      "summary": "提交 038b8feb（30 文件纯文本，78/78 对称；含修复 MarketingSkillRegistry 误伤『处方性分析(prescriptive analytics)→验光处置单性分析』）。A 中仅 11 个模板改变行为（admin 6 / merchant 5），16 个 java 全为注释、3 个 sql 全为注释；故发版范围收窄为 admin(8089)+merchant(8090)。窗口内(20:00-23:00)门禁两服务全 PASS 后发版：admin 21:27:23 / merchant 21:29:01，生产 jar SHA 4459f0ae…/657e789e…，双服务 active、NRestarts=0，探活 admin 302 / merchant 200。验收：会话登录后 /admin/billing title=知遇会员收款(新3/旧0)、/admin/store/prescription title=验光处置单(新7/旧0)；已部署 jar 内 11 个模板全部新术语、旧术语 0。回滚点 backup/mod-{admin,merchant}.jar.bak-20261110-2127*/2129*（均为旧包，大小 91893814/97647279）。",
+      "notes": "A 为纯文本切片，零逻辑/DB 变更；site-api 与 ai-agent 未动（其改动为 java 注释，class 字节不变）。merchant 侧无商户测试凭据，采用『已部署 jar 模板字节校验 + 服务健康』作等价证据。"
+    },
+    {
+      "id": "LC-WIPAUTH-1110",
+      "title": "WIP切片B：认证安全清理（删 123456 万能码 + 停用短信登录改公众号）待成批提交",
+      "status": "pending",
+      "priority": "P1",
+      "owner": "workbuddy-agent",
+      "updated": "2026-11-10 21:35",
+      "summary": "PhoneAuthController 净 -125/+55（删内存码表、删 123456 万能码、停用短信登录改走公众号 mp-login）；MerchantWxCallbackController 112 行回调增强。强耦合未跟踪新类 WxCallbackTaskRunner.java（不一并 add 则编译失败）。下一步：补 add 新类 → 单独成批提交 → 干净 worktree 编译校验 → 单独验签 → 单独发版（不得与 A 混批）。",
+      "notes": "价值最高（安全修复）但触及登录主链路，须单独窗口+单独验签+回滚预案。"
     }
   ]
 }
