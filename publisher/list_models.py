@@ -3,7 +3,7 @@
 import json
 import urllib.request
 
-KEY = "ark-ec7a427b-0f33-44a9-ac13-610e114b6cfc-f97f6"
+KEY = "__REDACTED_da3e4e08__"
 for path in ["/api/v3/models", "/api/v3/endpoints"]:
     url = "https://ark.cn-beijing.volces.com" + path
     req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + KEY})

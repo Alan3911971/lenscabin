@@ -28,7 +28,7 @@ d['ai_content_system_20260918'] = {
         "model": "doubao-seedance-2-0-260128",
         "audio": "支持（2.0 才支持 generate_audio；1.0 pro 不支持会无声）",
         "api": "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks",
-        "api_key": "ark-ec7a427b-0f33-44a9-ac13-610e114b6cfc-f97f6",
+        "api_key": "__REDACTED_da3e4e08__",
         "config_key": "lc_saas_config ai.video.model"
     },
     "publisher": {
@@ -40,13 +40,13 @@ d['ai_content_system_20260918'] = {
     "omniroute": {
         "api_url": "http://lingdie.com:20128/v1/chat/completions",
         "model": "high-availability",
-        "api_key": "sk-d57065a6f41ca163-3c5bc7-a476a3b5",
+        "api_key": "__REDACTED_f5fc6470__",
         "key_source": "NAS 192.168.31.228 (alan/Su001912)"
     },
     "wechat_staff": {
         "page": "/merchant/wx-binding",
         "appid": "wx05a588674344ed25",
-        "secret": "8fbca968c12bbbabb0cfb013189155ae",
+        "secret": "<REDACTED:6465491a>",
         "callback": "https://sj.lenscabin.com/merchant/api/wx/callback?storeId=1"
     },
     "todo": [

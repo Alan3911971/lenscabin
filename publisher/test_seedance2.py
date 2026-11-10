@@ -5,7 +5,7 @@ import time
 import urllib.request
 
 API = "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks"
-KEY = "ark-ec7a427b-0f33-44a9-ac13-610e114b6cfc-f97f6"
+KEY = "__REDACTED_da3e4e08__"
 MODEL = "doubao-seedance-2-0-260128"
 
 body = {

@@ -31,7 +31,7 @@ def query(AK, SK, label):
             con = sum(int(f.get('Consumed') or 0) for f in free if f.get('Type') == 'FreeInference')
             print('  %s: State=%s, 免费=%s, 已用=%s, 剩余=%s' % (n, it.get('State'), tot, con, tot - con))
 
-query('AKLTZjc2ZjI1YmM5OTQ4NDNhNTk5YTI4ZDFkMjRmYzVjNzc',
-      'TmpjMU1UZ3dORE5rT0dZeU5EUXlNMkkwTUdGa1pUTTBNVGxrWlRZNVlqZw==', '主账号13851918986')
-query('AKLTMGFlYjlkM2YwY2Q5NGMyMWEwYWRmZmEwZWNhODhlNjQ',
-      'TVRRNVltRmtOMkZrWXpZNE5HVmlNV0UxTUdRMU5ERmlabVUxWlRsaFptSQ==', '1338811348')
+query('__REDACTED_54267127__',
+      '__REDACTED_13e651d8__', '主账号13851918986')
+query('__REDACTED_a4e46de6__',
+      '__REDACTED_e099ab20__', '1338811348')

@@ -4,7 +4,7 @@ import json
 import urllib.request
 
 URL = "http://lingdie.com:20128/v1/chat/completions"
-KEY = "sk-d57065a6f41ca163-3c5bc7-a476a3b5"
+KEY = "__REDACTED_f5fc6470__"
 MODEL = "high-availability"
 
 body = {

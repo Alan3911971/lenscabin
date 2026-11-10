@@ -1,3 +1,4 @@
+# 密钥已移除（2026-11-10），执行前请用环境变量注入，勿再写字面量
 import urllib.request
 import json
 
@@ -12,7 +13,7 @@ req = urllib.request.Request(
     data=data,
     headers={
         "Content-Type": "application/json",
-        "Authorization": "Bearer sk-d57065a6f41ca163-3c5bc7-a476a3b5"
+        "Authorization": "Bearer __REDACTED_f5fc6470__"
     }
 )
 

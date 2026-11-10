@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class VolcSignerV4Test {
 
+    // 下方 AK/SK 取自火山官方签名文档的公开示例，非本项目生产账号（已核对：与线上
+    // lc_volc_account 两套 AK 的 SHA256 指纹均不匹配），仅用于签名算法单测，不得替换为真实凭据。
     private static final String TEST_ACCESS_KEY = "AKLTMjYwNzE1NGI1NDFiNGQwM2FiNTkyNzY3YjE1NjU4OTY";
     private static final String TEST_SECRET_KEY = "WUVfQlQ0R2U1d0FSN1FZSEdWZ2lUV2dKa0dMUlBzT0I=";
 

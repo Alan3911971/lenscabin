@@ -1,9 +1,10 @@
+# 密钥已移除（2026-11-10），执行前请用环境变量注入，勿再写字面量
 import json
 import urllib.request
 import urllib.error
 
 url = "http://lingdie.com:20128/v1/chat/completions"
-api_key = "sk-d57065a6f41ca163-3c5bc7-a476a3b5"
+api_key = "__REDACTED_f5fc6470__"
 
 def test(max_tokens, system_prompt_len):
     payload = {

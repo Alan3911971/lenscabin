@@ -1,3 +1,4 @@
+-- 密钥已于 2026-11-10 移除（不再入库）；执行前用占位符注入，勿再写字面量
 -- ============================================================================
 -- 变更：绑定智云视频模型 doubao-seedance-2-0-mini 的新密钥（2026-11-05 22:42 已执行）
 -- 执行人：workbuddy-agent   触发：用户提供密钥并指示「绑定后 SaaS 后台」
@@ -22,7 +23,7 @@ WHERE config_key = 'geo.provider.list';              -- 1105 字节 JSON，含 7
 
 -- ---------- 1. 视频线主键（VideoGenerationService 唯一读取点）----------
 UPDATE lenscabin_com.lc_saas_config
-SET config_value = 'sk-sOWBSu0cAFGvxAf3LzaBm8EHToL3MfXN', updated_at = NOW()
+SET config_value = '__REDACTED_3470604b__', updated_at = NOW()
 WHERE config_key = 'ai.video.api_key';
 
 -- ---------- 2. 后台供应商清单同模型行（口径一致，避免两套凭证）----------

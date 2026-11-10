@@ -37,7 +37,7 @@ from e2e_gateway import (  # noqa: E402
 )
 
 PUBLIC_HOST = "https://api.invalid-example.test/v1"
-REAL_KEY = "sk-agentp-unit-test-key"          # 只在本进程内存里存在
+REAL_KEY = "__REDACTED_4a225d53__"          # 只在本进程内存里存在
 REAL_ACTUAL_TOKENS = 137                      # 故意远大于 est，用于证明结算取的是真 usage
 
 

@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 import hmac, hashlib, datetime, urllib.request, json
 
-AK = 'AKLTZjc2ZjI1YmM5OTQ4NDNhNTk5YTI4ZDFkMjRmYzVjNzc'
-SK = 'TmpjMU1UZ3dORE5rT0dZeU5EUXlNMkkwTUdGa1pUTTBNVGxrWlRZNVlqZw=='
+AK = '__REDACTED_54267127__'
+SK = '__REDACTED_13e651d8__'
 service = 'ark'; region = 'cn-beijing'; host = 'ark.cn-beijing.volcengineapi.com'
 now = datetime.datetime.now(datetime.timezone.utc)
 xdate = now.strftime('%Y%m%dT%H%M%SZ'); date = now.strftime('%Y%m%d')

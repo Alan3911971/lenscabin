@@ -19,8 +19,8 @@ from datetime import datetime, timezone
 from urllib.parse import quote
 
 # 火山引擎账号配置
-AK = "AKLTZjc2ZjI1YmM5OTQ4NDNhNTk5YTI4ZDFkMjRmYzVjNzc"
-SK = "TmpjMU1UZ3dORE5rT0dZeU5EUXlNMkkwTUdGa1pUTTBNVGxrWlRZNVlqZw=="
+AK = "__REDACTED_54267127__"
+SK = "__REDACTED_13e651d8__"
 REGION = "cn-beijing"
 SERVICE = "ark"
 HOST = "ark.cn-beijing.volcengineapi.com"

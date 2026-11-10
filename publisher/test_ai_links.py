@@ -27,7 +27,7 @@ def try_call(name, url, key, model, prompt):
 p = "请用一句话回复：你好"
 # OmniRoute
 try_call("OmniRoute", "http://lingdie.com:20128/v1/chat/completions",
-         "sk-d57065a6f41ca163-3c5bc7-a476a3b5", "high-availability", p)
+         "__REDACTED_f5fc6470__", "high-availability", p)
 # 火山 ark（试几个常见模型名）
 for m in ["doubao-1-5-pro-32k-250115", "doubao-seed-1-6-250615", "doubao-1-5-pro-256k-250115"]:
     try_call(f"Ark-{m}", "https://ark.cn-beijing.volces.com/api/v3/chat/completions",

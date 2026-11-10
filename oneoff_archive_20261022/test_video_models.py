@@ -1,9 +1,10 @@
+# 密钥已移除（2026-11-10），执行前请用环境变量注入，勿再写字面量
 import json
 import urllib.request
 import urllib.error
 
 api_url = "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks"
-api_key = "ark-ec7a427b-0f33-44a9-ac13-610e114b6cfc-f97f6"
+api_key = "__REDACTED_da3e4e08__"
 
 models = [
     "doubao-seedance-1-0-lite-250528",
