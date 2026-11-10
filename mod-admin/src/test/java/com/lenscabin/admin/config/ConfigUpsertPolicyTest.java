@@ -14,12 +14,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ConfigUpsertPolicyTest {
 
-    // B1 文本主块四键：当前唯一允许「首次新建」的精确键
+    // B1 文本主块七键（含视觉通道三键）：当前允许「首次新建」的精确键
     private static final String[] B1_KEYS = {
             "ai.omniroute.api_url",
             "ai.omniroute.model",
             "ai.omniroute.api_key",
-            "ai.omniroute.timeout"
+            "ai.omniroute.timeout",
+            "ai.omniroute.vision.api_url",
+            "ai.omniroute.vision.model",
+            "ai.omniroute.vision.api_key"
     };
 
     @Test
@@ -31,8 +34,8 @@ class ConfigUpsertPolicyTest {
             assertNotNull(ConfigUpsertPolicy.descriptionOf(key), "应带后台说明: " + key);
             assertFalse(ConfigUpsertPolicy.descriptionOf(key).isBlank());
         }
-        assertEquals(13, ConfigUpsertPolicy.allowedNewKeyCount(),
-                "白名单 = B1 文本主块四键 + B3 试戴主备九键（P1.2-S-b/S-c 接线后开放）");
+        assertEquals(16, ConfigUpsertPolicy.allowedNewKeyCount(),
+                "白名单 = B1 文本主块七键(含视觉通道三键) + B3 试戴主备九键（P1.2-S-b/S-c 接线后开放）");
     }
 
     @Test

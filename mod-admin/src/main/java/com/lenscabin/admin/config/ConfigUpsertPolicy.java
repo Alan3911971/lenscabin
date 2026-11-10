@@ -17,7 +17,7 @@ import java.util.Map;
  * <p>安全约束：
  * <ul>
  *   <li>白名单为「精确键集合」，禁止前缀通配（不得用 startsWith("ai.") 之类整体放行）。</li>
- *   <li>已登记：B1 文本主块四键（{@code ai.omniroute.*}）+ B3 试戴主备九键
+ *   <li>已登记：B1 文本主块七键（{@code ai.omniroute.*}，含视觉通道三键）+ B3 试戴主备九键
  *       （{@code volc.tryon.ark.enabled} 与 {@code tryon.standby.*}）。B3 自 P1.2-S-b/S-c 接线后
  *       由 {@code TryonRouteService} 每次调用实时读取，缺省值即 D17 保守初值（{@code enabled=false}），
  *       因此「建档空行」不改变线上行为；页面渲染时以「未初始化」标识区分「未建档」与「已建档但留空」。</li>
@@ -52,6 +52,13 @@ public final class ConfigUpsertPolicy {
         ALLOWED_NEW_KEYS.put("ai.omniroute.model", "文本对话模型/组合名(组合名强校验待 D7)");
         ALLOWED_NEW_KEYS.put("ai.omniroute.api_key", "文本对话网关密钥");
         ALLOWED_NEW_KEYS.put("ai.omniroute.timeout", "文本对话超时秒数");
+
+        // 视觉通道（多模态看图）：与文本主块隔离，留空回落文本通道。
+        // 调用计费遵循既有商家模型额度（StoreQuotaModel 原子扣费 + QuotaConsumption 流水，见 ModelRouterService.chatCompletionWithImages），
+        // 本白名单只负责「允许后台首次建档」，不引入任何计费/免费开关。
+        ALLOWED_NEW_KEYS.put("ai.omniroute.vision.api_url", "视觉通道网关地址(多模态看图，留空回落文本通道)");
+        ALLOWED_NEW_KEYS.put("ai.omniroute.vision.model", "视觉通道模型(多模态看图，如 doubao-seed-2-1-turbo / qwen3-vl-plus)");
+        ALLOWED_NEW_KEYS.put("ai.omniroute.vision.api_key", "视觉通道网关密钥(多模态看图)");
 
         // B3 试戴主备块（P1.2-S-b/S-c 接线后由 TryonRouteService 实时读取；缺省值即 D17 保守初值）
         ALLOWED_NEW_KEYS.put("volc.tryon.ark.enabled", "试戴备块(火山ARK)启用门禁，默认 false");

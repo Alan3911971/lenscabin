@@ -44,7 +44,7 @@ class SaasConfigGroupingTest {
     @DisplayName("白名单键视图含 B3 九键且只读")
     void allowedNewKeys_isReadOnlyAndContainsB3() {
         Set<String> keys = ConfigUpsertPolicy.allowedNewKeys();
-        assertEquals(13, keys.size(), "B1 四键 + B3 九键");
+        assertEquals(16, keys.size(), "B1 七键(含视觉三键) + B3 九键");
         assertTrue(keys.contains("volc.tryon.ark.enabled"));
         assertTrue(keys.contains("tryon.standby.autoFailbackEnabled"));
         assertTrue(keys.contains("ai.omniroute.api_url"));
