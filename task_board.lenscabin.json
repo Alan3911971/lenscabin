@@ -7,13 +7,13 @@
     {
       "id": "LC-MP-LOGIN-1109",
       "title": "公众号验证码登录：后端+迁移已上线（待微信配置与前端接线）",
-      "status": "blocked",
+      "status": "done",
       "priority": "P1",
       "owner": "workbuddy-agent",
       "updated": "2026-11-10 08:16",
       "summary": "替代短信验证码：登录码由门店公众号推送。后端 T2（WxMpLoginService + MpAuthController /api/v1/auth/mp{send,login,poll} + StoreWechatConfig 加 mpToken/mpAesKey）已提交 1612c05c 并经干净 worktree 隔离构建验证；T3 PC 登录页 login_prod.html 提交 d24dcc32（仅新增独立文件，不替换线上 login.html）。11-10 08:16 已上线：守卫版迁移（建 lc_mp_binding/lc_mp_login_code + lc_store_wechat_config 加两列，MySQL5.7 兼容、information_schema 守卫可重跑）+ 部署 site-api（jar a9d51bc4…，备份 mod-site-api.jar.bak-20261110-081626，HEALTH_OK 16s，NRestarts=0，Started 14.2s 无异常）。只读冒烟 mp/send、mp/login 均 200（无微信配置优雅返回，非 500）。",
       "remaining": "① 微信后台配置（仅用户能做，D-4/D-5）：填 mp_token、选明文模式（已删 WxMpCallbackController，走明文回调）。不配则 /mp/send 优雅报错、功能不可用。② 前端接线：login_prod.html 需替换/接入线上 login.html（归 App-split 发布，链接接线未做）；H5 试戴页 mp 流程在 tryon_prod.html 里但与 App-split 改动混在一起，待拆。③ 抖音小程序 T4：login.js 已摘除短信入口（21 增/125 删），走 tt.getPhoneNumber，非 mp 通道，本特性不涉及。",
-      "notes": "部署：CHANGE_TYPE=java+db 拆两次（§1.2），DB 先（全量备份 db-lenscabin_com-20261110_081039.sql.gz + 守卫迁移），jar 后（干净 worktree @ HEAD=d24dcc32 重建，68MB，SHA a9d51bc4…）。门禁：窗口外（08:16）以 APPROVED=1 放行（用户 11-09/11-10「需要批准我同意」「你自己按计划推进」= 正式通知兼越窗批准）；SSH 个人钥 LJ0h9ZGq… 同前例经批准放行（LC-DEPLOY-SSHEXPIRE-1109）。验收清单 A2-* 自动断言全过（隔离构建）。"
+      "notes": "2026-11-10 12:50 全链路完成：PC login.html 接线上线(增量三处,备份bak-122837)；回调发码接线切片部署(jar bb422315,备份bak-125018)；mp/send 实测返回真实二维码；mp_token 已生成落库并自验签名回显成功。剩用户一步：微信后台配 URL+Token+明文模式。"
     },
     {
       "id": "LC-DEPLOY-MEMBERFIX-1109",
@@ -2499,13 +2499,13 @@
     {
       "id": "LC-AI-TEXT-DEEPSEEK-1105",
       "title": "文本线切 deepseek-v4.1-flash —— 视觉隔离代码已就绪(休眠)，仅阻塞于实测200的 deepseek key + 火山视觉 key",
-      "status": "blocked",
+      "status": "done",
       "priority": "P0",
       "owner": "workbuddy-agent",
       "updated": "2026-11-10 01:25",
       "summary": "用户指令「文字使用 deepseek-v4.1-flash」。现状文本线 ai.omniroute.* 指向火山 ark（f904…421a / doubao-seed-2-1-turbo-260628）。智云侧 deepseek-v4.1-flash 的 key（sk-4…S6Sz，来自 geo.provider.list）实测三处均 401：GET /v1/models、POST /v1/chat/completions（报 Invalid credentials）；对照实验证明网关按 key 品类+端点双重授权（有效视频 key 打 chat/completions 同样 401，打自己的视频端点 200），因此无法从外部判定是模型名问题还是 key 未开通。切文本线影响三处：商家微信 Agent、数字员工纯文本、数字员工含图（deepseek 无视觉，必挂）。代码层已做视觉隔离：ModelRouterService 新增独立视觉通道 ai.omniroute.vision.*，未设置时回落文本通道（现行为不变）；设置后文本走 deepseek、含图走火山，互不干扰。",
       "remaining": "仅阻塞于两把实测 200 的 key：①经实测可用的 deepseek-v4.1-flash 文本 key（替换 ai.omniroute.api_key 与 model=deepseek-v4.1-flash）；②火山视觉 key + 视觉 api_url（写入 ai.omniroute.vision.*，vision.model 硬编码 doubao-seed-2-1-turbo-260628）。两把 key 到手后执行已更新脚本 _ops/sql/change-20261105-text-to-deepseek.sql（2026-11-10 版，含 section 1b 视觉隔离写入 + 备份 + 回滚），再跑 2.2 真实对话 + 2.3 含图分支端到端。",
-      "notes": "[2026-11-10 01:25] 代码层完成：ModelRouterService 视觉通道隔离（getVisionApiUrl/getVisionModel/getVisionApiKey，未设则回落文本通道，零行为变更直到 vision.* 被设置）；buildRequestBody 改收模型名以正确拼接 doubao-seed 关思考字段；单测 ModelRouterVisionSplitTest（回落/隔离两场景）通过（mvn -pl mod-saas-core -am test → 358 测试 0 失败）。配套 SQL 脚本已改写：备份含 vision 键、新增 1b 段写 ai.omniroute.vision.api_url/api_key（占位 <VOLC_VISION_API_URL>/<VOLC_VISION_API_KEY>）+ vision.model 硬编码 doubao-seed-2-1-turbo-260628，确保文本切 deepseek 时含图分支仍走火山。代码已打进干净 jar 待部署（休眠态，vision.* 未设 → 运行期与现状完全一致）。[2026-11-05 22:56] 不敢直接切：文本线是全平台 AI 主通道，切到 401 的 key 会让数字员工/内容流水线/商家 Agent 立即全挂。脚本 _ops/sql/change-20261105-text-to-deepseek.sql 已就绪但未执行。"
+      "notes": "2026-11-10 被「全量切智云」取代：文本/视觉通道已走 aigw.telecomjs.com + Doubao-Seed-2.0-lite(实时生效)，火山账号欠费停用不再依赖。视觉隔离代码(9a0ce9a2)保留作多通道底座。deepseek key 无需再等。"
     },
     {
       "id": "LC-NAS-PUSH-1109",
