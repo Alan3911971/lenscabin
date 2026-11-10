@@ -21,7 +21,9 @@ STATUS_LABEL = {
     "blocked": "被阻塞",
     "pending": "待开始",
     "done": "已完成",
+    "cancelled": "已取消",
 }
+CLOSED_STATUSES = {"done", "cancelled"}
 
 
 def clip(s, n=260):
@@ -45,13 +47,14 @@ def main():
     if isinstance(tasks, dict):
         tasks = list(tasks.values())
 
-    open_tasks = [t for t in tasks if t.get("status") != "done"]
+    open_tasks = [t for t in tasks if t.get("status") not in CLOSED_STATUSES]
     open_tasks.sort(key=lambda t: (
         ORDER.get(str(t.get("priority", "P9")).upper(), 9),
         STATUS_RANK.get(t.get("status"), 3),
         t.get("id", ""),
     ))
     done_tasks = [t for t in tasks if t.get("status") == "done"]
+    cancelled_tasks = [t for t in tasks if t.get("status") == "cancelled"]
 
     lines = []
     lines.append("# LensCabin 工作面板")
@@ -64,12 +67,12 @@ def main():
     lines.append("面板更新时间：%s　|　生成时间：%s" % (
         data.get("updated_at", "—"), datetime.now().strftime("%Y-%m-%d %H:%M")))
     lines.append("")
-    lines.append("统计：共 %d 条，未完成 %d 条（进行中 %d / 被阻塞 %d / 待开始 %d），已完成 %d 条。" % (
+    lines.append("统计：共 %d 条，未完成 %d 条（进行中 %d / 被阻塞 %d / 待开始 %d），已完成 %d 条，已取消 %d 条。" % (
         len(tasks), len(open_tasks),
         len([t for t in open_tasks if t.get("status") == "in_progress"]),
         len([t for t in open_tasks if t.get("status") == "blocked"]),
         len([t for t in open_tasks if t.get("status") == "pending"]),
-        len(done_tasks)))
+        len(done_tasks), len(cancelled_tasks)))
     lines.append("")
     lines.append("---")
     lines.append("")
