@@ -5,13 +5,22 @@ import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.api.service.SiteTokenService;
+import com.lenscabin.saas.service.WxMpLoginService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 手机号验证码登录 + 账号密码登录（使用统一用户表lc_user + 门店员工表lc_store_staff）
+ *
+ * <p>2026-11-09 起：短信验证码登录<b>停用</b>，改由门店公众号推送登录码
+ * （见 {@link MpAuthController}）。本类保留 {@code /sms/*} 端点只为让旧版 App
+ * 拿到一句能看懂的提示，不再发码也不再接受登录。</p>
+ *
+ * <p>2026-11-09 清理（P0-5 / P2-7）：内存验证码表 {@code smsCodeStore}、固定测试码
+ * {@code TEST_SMS_CODE}、开关 {@code auth.sms.enabled} 以及只服务短信登录的
+ * {@code findOrCreateUserByPhone()} 全部删除。容器里不再存在任何「万能码」代码路径，
+ * <b>回滚口径改为「回滚 jar + 页面」，不再依赖任何配置项</b>。</p>
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -20,13 +29,15 @@ public class PhoneAuthController {
     private final UserRepository userRepository;
     private final StoreStaffRepository storeStaffRepository;
     private final SiteTokenService siteTokenService;
+    private final WxMpLoginService mpLoginService;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public PhoneAuthController(UserRepository userRepository, StoreStaffRepository storeStaffRepository,
-                               SiteTokenService siteTokenService) {
+                               SiteTokenService siteTokenService, WxMpLoginService mpLoginService) {
         this.userRepository = userRepository;
         this.storeStaffRepository = storeStaffRepository;
         this.siteTokenService = siteTokenService;
+        this.mpLoginService = mpLoginService;
     }
 
     /**
@@ -44,106 +55,33 @@ public class PhoneAuthController {
         }
     }
 
-    // 内存存储验证码（手机号 -> 验证码+过期时间）
-    private static final Map<String, Map<String, Object>> smsCodeStore = new ConcurrentHashMap<>();
-    private static final long SMS_CODE_EXPIRE_MS = 5 * 60 * 1000; // 5分钟过期
-    private static final String TEST_SMS_CODE = "123456"; // 测试用固定验证码
-
     /**
-     * 发送短信验证码
-     * 实际项目中需要调用短信服务（阿里云/腾讯云等），这里先用固定测试码
+     * 发送短信验证码 —— 2026-11-09 起停用（端点保留，恒返回停用提示）。
+     * 不再生成任何验证码，也不再维护内存码表。
      */
     @PostMapping("/sms/send")
     public Map<String, Object> sendSmsCode(@RequestBody Map<String, Object> body) {
         Map<String, Object> r = new LinkedHashMap<>();
-        try {
-            String phone = body.get("phone") != null ? body.get("phone").toString() : "";
-            if (phone.isEmpty() || !phone.matches("^1[3-9]\\d{9}$")) {
-                r.put("success", false);
-                r.put("message", "请输入正确的手机号");
-                return r;
-            }
-
-            String code = TEST_SMS_CODE; // 测试用固定验证码
-
-            // 存储验证码
-            Map<String, Object> codeData = new HashMap<>();
-            codeData.put("code", code);
-            codeData.put("expireTime", System.currentTimeMillis() + SMS_CODE_EXPIRE_MS);
-            smsCodeStore.put(phone, codeData);
-
-            r.put("success", true);
-            r.put("message", "验证码已发送（测试码：" + code + "）");
-            r.put("expireSeconds", 300);
-        } catch (Exception e) {
-            e.printStackTrace();
-            r.put("success", false);
-            r.put("message", "发送失败: " + e.getMessage());
-        }
+        r.put("success", false);
+        r.put("smsDisabled", true);
+        r.put("useMp", true);
+        r.put("message", "短信验证码登录已停用，请用「公众号验证码」登录并到 /api/v1/auth/mp/send 获取验证码");
+        r.put("error", "短信验证码登录已停用，请改用公众号验证码或抖音手机号一键授权");
         return r;
     }
 
     /**
-     * 验证码登录
+     * 验证码登录 —— 2026-11-09 起停止走短信码（端点保留，恒返回停用提示）。
+     * 历史上写死的 123456 已彻底删除，容器内不存在任何可绕过的万能码。
      */
     @PostMapping("/sms/login")
     public Map<String, Object> smsLogin(@RequestBody Map<String, Object> body) {
         Map<String, Object> r = new LinkedHashMap<>();
-        try {
-            String phone = body.get("phone") != null ? body.get("phone").toString() : "";
-            String code = body.get("code") != null ? body.get("code").toString() : "";
-
-            if (phone.isEmpty()) {
-                r.put("success", false);
-                r.put("message", "请输入手机号");
-                return r;
-            }
-            if (code.isEmpty()) {
-                r.put("success", false);
-                r.put("message", "请输入验证码");
-                return r;
-            }
-
-            // 验证验证码
-            Map<String, Object> codeData = smsCodeStore.get(phone);
-            if (codeData == null) {
-                r.put("success", false);
-                r.put("message", "请先获取验证码");
-                return r;
-            }
-            long expireTime = (Long) codeData.get("expireTime");
-            if (System.currentTimeMillis() > expireTime) {
-                r.put("success", false);
-                r.put("message", "验证码已过期，请重新获取");
-                return r;
-            }
-            String savedCode = (String) codeData.get("code");
-            if (!savedCode.equals(code)) {
-                r.put("success", false);
-                r.put("message", "验证码错误");
-                return r;
-            }
-
-            // 验证码正确，删除已使用的验证码
-            smsCodeStore.remove(phone);
-
-            // 查询或创建用户
-            User user = findOrCreateUserByPhone(phone);
-
-            // 构建用户信息
-            Map<String, Object> userInfo = buildUserInfo(user);
-            String userToken = UUID.randomUUID().toString().replace("-", "");
-
-            r.put("success", true);
-            r.put("userToken", userToken);
-            r.put("userInfo", userInfo);
-            r.put("message", "登录成功");
-            putSiteToken(r, user);
-        } catch (Exception e) {
-            e.printStackTrace();
-            r.put("success", false);
-            r.put("message", "登录失败: " + e.getMessage());
-        }
+        r.put("success", false);
+        r.put("smsDisabled", true);
+        r.put("useMp", true);
+        r.put("message", "短信验证码登录已停用，请改用公众号验证码（/api/v1/auth/mp/login）");
+        r.put("error", "短信验证码登录已停用，请改用公众号验证码或抖音手机号一键授权");
         return r;
     }
 
@@ -301,23 +239,20 @@ public class PhoneAuthController {
                 return r;
             }
 
-            // 验证验证码
-            Map<String, Object> codeData = smsCodeStore.get(phone);
-            if (codeData == null) {
+            /*
+             * 验证码校验改走公众号通道（2026-11-09）。
+             * 原来读的是内存 smsCodeStore，短信停用后那里永远是空的，必然报「请先获取验证码」。
+             *
+             * 2026-11-09 兜底（E4）：前端可能传 storeId:"" / "abc"，直接 Long.valueOf 会抛
+             * NumberFormatException，被外层 catch 兜成「重置密码失败: For input string: ""」，
+             * 文案把用户引向错误方向。这里按「非空才解析、解析失败当没传」处理，
+             * 与 MpAuthController.num() 同口径，让 resolveStore 走 site_id 兜底。
+             */
+            Long storeId = parseStoreId(body.get("storeId"));
+            Map<String, Object> ck = mpLoginService.verifyOnly(storeId, phone, code);
+            if (!Boolean.TRUE.equals(ck.get("success"))) {
                 r.put("success", false);
-                r.put("message", "请先获取验证码");
-                return r;
-            }
-            long expireTime = (Long) codeData.get("expireTime");
-            if (System.currentTimeMillis() > expireTime) {
-                r.put("success", false);
-                r.put("message", "验证码已过期，请重新获取");
-                return r;
-            }
-            String savedCode = (String) codeData.get("code");
-            if (!savedCode.equals(code)) {
-                r.put("success", false);
-                r.put("message", "验证码错误");
+                r.put("message", ck.get("message"));
                 return r;
             }
 
@@ -351,9 +286,6 @@ public class PhoneAuthController {
                 return r;
             }
 
-            // 删除已使用的验证码
-            smsCodeStore.remove(phone);
-
             r.put("success", true);
             r.put("message", "密码重置成功，请使用新密码登录");
         } catch (Exception e) {
@@ -365,25 +297,23 @@ public class PhoneAuthController {
     }
 
     /**
-     * 根据手机号查询或创建用户
+     * 解析请求里的 storeId（2026-11-09 E4）。
+     *
+     * <p>空值、空白、非数字一律返回 {@code null}（视为「没传」），交给
+     * {@code WxMpLoginService.resolveStore()} 按手机号的 {@code site_id} 兜底。
+     * 与 {@code MpAuthController.num()} 同口径——那边早就是这么写的，
+     * 这边原来直接 {@code Long.valueOf(...)}，前端传空串会抛
+     * {@code NumberFormatException} 并被兜成「重置密码失败: For input string: ""」。</p>
      */
-    private User findOrCreateUserByPhone(String phone) {
-        Optional<User> existing = userRepository.findByPhone(phone);
-        if (existing.isPresent()) {
-            return existing.get();
+    private static Long parseStoreId(Object raw) {
+        if (raw == null) return null;
+        String s = String.valueOf(raw).trim();
+        if (s.isEmpty()) return null;
+        try {
+            return Long.valueOf(s);
+        } catch (NumberFormatException e) {
+            return null;
         }
-        // 创建新用户（C端顾客角色）
-        User user = new User();
-        user.setPhone(phone);
-        user.setNickname("用户" + phone.substring(phone.length() - 4));
-        user.setRole("CUSTOMER");
-        user.setStatus("ACTIVE");
-        user.setMemberLevel("NORMAL");
-        user.setPoints(0);
-        user.setPassword("$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"); // 默认密码占位
-        user.setCreatedAt(java.time.LocalDateTime.now());
-        user.setUpdatedAt(java.time.LocalDateTime.now());
-        return userRepository.save(user);
     }
 
     /**

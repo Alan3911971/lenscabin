@@ -4,12 +4,9 @@ var app = getApp();
 Page({
   data: {
     logging: false,
-    loginType: 'wechat', // wechat=微信一键授权登录, phone=验证码登录, password=密码登录
+    loginType: 'wechat', // wechat=一键授权登录（手机号授权 / 头像昵称授权）, password=手机号密码登录
     phone: '',
-    code: '',
     password: '',
-    codeSending: false,
-    codeCountdown: 0,
     hasAuthorizedProfile: false,
     authAvatar: '',
     nickName: '',
@@ -97,7 +94,7 @@ Page({
               app.globalData.userInfo = user;
               app.globalData.openid = res.data.openid;
               app.globalData.userId = userId;
-              app.globalData.token = (res.data && res.data.token) || (loginData.data && loginData.data.token) || '';  // 2026-10-21 G3
+              app.globalData.token = (res.data && res.data.token) || '';  // 2026-10-21 G3：只取本次回调入参，loginData 在此作用域不存在
               tt.setStorageSync('userInfo', user);
               tt.setStorageSync('userId', userId);
               tt.setStorageSync('openid', res.data.openid);
@@ -124,104 +121,17 @@ Page({
     this.setData({ phone: e.detail.value });
   },
 
-  // 验证码输入
-  onCodeInput(e) {
-    this.setData({ code: e.detail.value });
-  },
-
   // 密码输入
   onPasswordInput(e) {
     this.setData({ password: e.detail.value });
   },
 
-  // 发送验证码
-  sendCode() {
-    var that = this;
-    var phone = this.data.phone;
-    if (!phone || phone.length !== 11) {
-      tt.showToast({ title: '请输入正确的手机号', icon: 'none' });
-      return;
-    }
-    if (this.data.codeSending || this.data.codeCountdown > 0) return;
-
-    this.setData({ codeSending: true });
-    tt.request({
-      url: app.globalData.apiBase + '/auth/sms/send',
-      method: 'POST',
-      data: { phone: phone, type: 'login' },
-      success: function(res) {
-        that.setData({ codeSending: false });
-        if (res.data && res.data.success) {
-          tt.showToast({ title: '验证码已发送', icon: 'success' });
-          // 开始倒计时
-          that.setData({ codeCountdown: 60 });
-          var timer = setInterval(function() {
-            var count = that.data.codeCountdown - 1;
-            that.setData({ codeCountdown: count });
-            if (count <= 0) {
-              clearInterval(timer);
-            }
-          }, 1000);
-        } else {
-          tt.showToast({ title: res.data.error || '发送失败', icon: 'none' });
-        }
-      },
-      fail: function() {
-        that.setData({ codeSending: false });
-        tt.showToast({ title: '发送失败，请重试', icon: 'none' });
-      }
-    });
-  },
-
-  // 手机号验证码登录
-  phoneLogin() {
-    var that = this;
-    if (!this.checkAgree()) return;
-    var phone = this.data.phone;
-    var code = this.data.code;
-    if (!phone || phone.length !== 11) {
-      tt.showToast({ title: '请输入正确的手机号', icon: 'none' });
-      return;
-    }
-    if (!code || code.length !== 6) {
-      tt.showToast({ title: '请输入6位验证码', icon: 'none' });
-      return;
-    }
-    if (this.data.logging) return;
-
-    this.setData({ logging: true });
-    tt.request({
-      url: app.globalData.apiBase + '/auth/sms/login',
-      method: 'POST',
-      data: { phone: phone, code: code, storeId: app.globalData.storeId || 1 },
-      success: function(res) {
-        that.setData({ logging: false });
-        if (res.data && res.data.success) {
-          var user = res.data.user || { nickname: 'LensCabin会员', phone: phone };
-          var userId = res.data.userId;
-          app.globalData.userInfo = user;
-          app.globalData.userId = userId;
-          app.globalData.token = res.data.token || '';  // 2026-10-21 G3：只认后端签发 token
-          app.globalData.openid = res.data.openid || null;
-
-          tt.setStorageSync('userInfo', user);
-          tt.setStorageSync('userId', userId);
-          tt.setStorageSync('token', app.globalData.token);
-
-          tt.showToast({ title: '登录成功', icon: 'success' });
-          setTimeout(function() {
-            that.goBack();
-          }, 800);
-        } else {
-          tt.showToast({ title: res.data.error || '登录失败', icon: 'none' });
-        }
-      },
-      fail: function() {
-        that.setData({ logging: false });
-        tt.showToast({ title: '登录失败，请重试', icon: 'none' });
-      }
-    });
-  },
+  /*
+   * 2026-11-09：短信验证码登录入口整体摘除。
+   * 抖音小程序里没有微信公众号，验证码通道物理不可用（原来调 /auth/sms/* 只会拿到「已停用」）。
+   * 正确的路是 tt.getPhoneNumber 一键授权（见 onGetPhone），所以这里不再保留任何发码/校验逻辑，
+   * 也不改成打 /auth/mp/*——那是公众号通道，抖音侧不可达。
+   */
 
   // 手机号密码登录
   passwordLogin() {
@@ -306,7 +216,7 @@ Page({
               app.globalData.userInfo = user;
               app.globalData.openid = openid;
               app.globalData.userId = userId;
-              app.globalData.token = (res.data && res.data.token) || (loginData.data && loginData.data.token) || '';  // 2026-10-21 G3
+              app.globalData.token = (loginData.data && loginData.data.token) || '';  // 2026-10-21 G3：只取本次回调入参，res 在此作用域不存在
               tt.setStorageSync('userInfo', user);
               tt.setStorageSync('userId', userId);
               tt.setStorageSync('openid', openid);
@@ -392,10 +302,11 @@ Page({
           console.log('手机号绑定失败:', res.data && res.data.error);
           var errMsg = (res.data && res.data.error) || '';
           if (errMsg.indexOf('验证') >= 0) {
-            that.setData({ logging: false, loginType: 'phone' });
+            // 2026-11-09：短信验证码入口已从抖音侧摘除，兜回 'wechat' 面板，不要把人丢到空白页
+            that.setData({ logging: false, loginType: 'wechat' });
             tt.showModal({
               title: '手机号需短信验证',
-              content: '该手机号在微信侧需要短信验证，请使用「手机号验证码」方式登录。',
+              content: '该手机号在抖音侧需要额外验证，请稍后重试或联系门店。',
               showCancel: false,
               confirmText: '知道了'
             });
@@ -452,7 +363,7 @@ Page({
                 app.globalData.userInfo = user;
                 app.globalData.openid = res.data.openid;
                 app.globalData.userId = userId;
-                app.globalData.token = (res.data && res.data.token) || (loginData.data && loginData.data.token) || '';  // 2026-10-21 G3
+                app.globalData.token = (res.data && res.data.token) || '';  // 2026-10-21 G3：只取本次回调入参，loginData 在此作用域不存在
                 app.globalData.storeId = res.data.storeId || app.globalData.storeId;
 
                 tt.setStorageSync('userInfo', user);

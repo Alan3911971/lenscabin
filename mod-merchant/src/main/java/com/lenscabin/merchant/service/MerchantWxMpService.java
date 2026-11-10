@@ -86,19 +86,56 @@ public class MerchantWxMpService {
         }
     }
 
-    /** 校验回调签名，返回是否通过 */
+    /**
+     * 校验回调签名（GET 首次配置服务器地址时使用），返回是否通过。
+     *
+     * <p>2026-11-09 修正（P0-2）：原来走 {@code requireConfig(storeId)}，appid/appsecret 任一为空就抛异常，
+     * 整条验签直接变成 false，登录扫码事件在进入业务代码前就被拒。现改为直接读配置：
+     * 配置不存在才拒绝；token 优先取公众号后台自己填的 {@code mp_token}，
+     * 为空再退回 {@code mp_app_id}（历史兼容，需在公众号后台把 Token 配成同样的值）。</p>
+     */
     public boolean checkSignature(String signature, String timestamp, String nonce, Long storeId) {
         try {
-            StoreWechatConfig cfg = requireConfig(storeId);
-            String[] arr = {cfg.getMpAppId(), timestamp, nonce};
-            // 公众号验签用的 token 存在 autoReplyConfig 之外？标准做法是公众号后台配置的 token。
-            // 这里使用 mp_app_id 的短令牌不可行——公众号验签 token 由公众号后台自定义。
-            // 兜底：配置中如果没有单独 token，暂用 mp_app_id 作 token（需在公众号后台配置相同值）。
-            return checkSignatureWithToken(signature, timestamp, nonce, cfg.getMpAppId());
+            StoreWechatConfig cfg = wechatConfigRepo.findByStoreId(storeId).orElse(null);
+            if (cfg == null) {
+                log.warn("验签失败：门店 {} 没有公众号配置", storeId);
+                return false;
+            }
+            String token = isBlank(cfg.getMpToken()) ? cfg.getMpAppId() : cfg.getMpToken();
+            return checkSignatureWithToken(signature, timestamp, nonce, token);
         } catch (Exception e) {
             log.warn("验签配置异常: {}", e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * POST 回调补验签（2026-11-09，M2 决策）。
+     *
+     * <p>只有门店确实配了 {@code mp_token} 时才强制校验；没配就放行，
+     * 避免把现有「客服消息 / 员工绑定」链路一刀打死（那条链路历史上没有验签）。</p>
+     *
+     * @return true=放行，false=拒绝
+     */
+    public boolean verifyPostSignature(String signature, String timestamp, String nonce, Long storeId) {
+        StoreWechatConfig cfg = wechatConfigRepo.findByStoreId(storeId).orElse(null);
+        if (cfg == null) {
+            log.warn("POST 回调验签跳过：门店 {} 没有公众号配置，按原有行为放行", storeId);
+            return true;
+        }
+        if (isBlank(cfg.getMpToken())) {
+            // 未配置 mp_token → 不校验，保持对既有客服消息链路的向后兼容
+            return true;
+        }
+        if (isBlank(signature) || isBlank(timestamp) || isBlank(nonce)) {
+            log.warn("POST 回调缺签名参数，拒绝。storeId={}", storeId);
+            return false;
+        }
+        return checkSignatureWithToken(signature, timestamp, nonce, cfg.getMpToken());
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
     }
 
     private boolean checkSignatureWithToken(String signature, String timestamp, String nonce, String token) {
