@@ -594,7 +594,9 @@ public class ModelRouterService {
             // 两个后果：① 门店开单要等 30s+；② 预扣的 max_tokens 被思考吃光，正文可能空返回。
             // 关掉后同一张验光单 8.5s 出结果、读数一致（生产实测）。
             // 只对 doubao-seed 前缀生效：其他模型（如 MiniMax）不认识该字段，带上会被拒。
-            if (modelName != null && modelName.startsWith("doubao-seed")) {
+            // 大小写不敏感：智云中转的模型名是 "Doubao-Seed-2.0-lite"（大写 D/S），同样带 thinking，
+            // 不加 disabled 会白烧推理 token（实测单次多 ~800）。2026-11-10 智云切换时修正。
+            if (modelName != null && modelName.toLowerCase().startsWith("doubao-seed")) {
                 sb.append("\"thinking\":{\"type\":\"disabled\"},");
             }
             sb.append("\"stream\":false}");
