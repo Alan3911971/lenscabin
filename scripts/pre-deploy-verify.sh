@@ -45,10 +45,11 @@ fi
 # SSH_KEY 留空 = 完全信任 config；只有排障时才 SSH_KEY=... 临时覆盖。
 SSH_KEY="${SSH_KEY:-}"
 
-# 指纹白名单：EXPECT = 团队密钥（合规）；DENY = 规范标注为个人钥、不得用于生产。
-# 均可被环境变量覆盖：服务器换钥时改这里或用 SSH_KEY_FP_EXPECT=... 重跑，
-# 而不是把脚本改死（坑 #178：2026-11-02 11:11 服务端吊销了 jdqfsrQOH4t）。
-SSH_KEY_FP_EXPECT="${SSH_KEY_FP_EXPECT:-SHA256:q3GwocXgRbFGcm2bKLOxPTbiKCl2e+KF8jddfJbpyKU}"
+# 指纹白名单：EXPECT = 团队密钥（合规，可空格分隔多把，应对轮换）；DENY = 个人钥、不得用于生产。
+# 均可被环境变量覆盖：服务器换钥时用 SSH_KEY_FP_EXPECT=... 追加，而不是把脚本改死。
+# 坑 #178 的镜像问题：2026-11-02 换钥后默认值只留一把，换机/回滚即误 FAIL；
+# 2026-11-10 用户补发 附录 D 指定钥（jdqfsrQOH4t，服务端 authorized_keys 仍在），改为白名单。
+SSH_KEY_FP_EXPECT="${SSH_KEY_FP_EXPECT:-SHA256:jdqfsrQOH4tZyPNxdKpquN7Qun1Vx0sRf8fl2pZyl3c SHA256:6TL36sGmt8sWXPZwfuTv9Yf6iYYQ4nPZhQIYqhZrS0Q SHA256:q3GwocXgRbFGcm2bKLOxPTbiKCl2e+KF8jddfJbpyKU}"
 SSH_KEY_FP_DENY="${SSH_KEY_FP_DENY:-SHA256:LJ0h9ZGq6Bcges6cJopu0g6lfeRhXMEWgzUs7z8u1/E}"
 
 SSH_OPTS=(-o StrictHostKeyChecking=no -o ConnectTimeout=15
@@ -86,13 +87,14 @@ if [ -z "$EFF_KEY" ] || [ ! -f "$EFF_KEY" ]; then
          修 ~/.ssh/config 该 Host 的 IdentityFile，或 SSH_KEY=/path/to/key 覆盖后重跑"
 else
   KEY_FP=$(ssh-keygen -lf "$EFF_KEY" 2>/dev/null | awk '{print $2}')
-  if [ "$KEY_FP" = "$SSH_KEY_FP_EXPECT" ]; then
-    ok "生效钥指纹合规（团队部署钥）：$KEY_FP"
-  elif [ "$KEY_FP" = "$SSH_KEY_FP_DENY" ]; then
+  # DENY 先判：个人钥即使误列入白名单也必须 FAIL，不能靠顺序侥幸放行。
+  if [ "$KEY_FP" = "$SSH_KEY_FP_DENY" ]; then
     ng "生效钥是被规范标注为『个人钥』的 $KEY_FP（$(basename "$EFF_KEY")）。
-         能连上 ≠ 合规。处置：向运维索取团队部署钥并改 ~/.ssh/config 的 IdentityFile，
+         能连上 ≠ 合规。处置：换成团队部署钥并改 ~/.ssh/config 的 IdentityFile，
          再由运维从生产 /root/.ssh/authorized_keys 移除这把个人钥公钥。
          临时绕过（仅排障，须记入发版记录）：SSH_KEY_FP_DENY=$KEY_FP 后重跑"
+  elif case " $SSH_KEY_FP_EXPECT " in *" $KEY_FP "*) true ;; *) false ;; esac; then
+    ok "生效钥指纹合规（团队部署钥）：$KEY_FP"
   else
     wn "生效钥指纹未登记：$KEY_FP（$(basename "$EFF_KEY")）
          若这是团队新钥，把它写进规范附录 D 并设 SSH_KEY_FP_EXPECT=$KEY_FP"

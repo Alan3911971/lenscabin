@@ -2545,6 +2545,13 @@ python codex-task.py done <task_id> --worker <bot-name> --project lenscabin --su
       团队钥轮换为 `tycloud-deploy-20261102`（`SHA256:6TL36sGmt…`），`jdqfsrQOH4t` 已从 authorized_keys 移除。
       换钥用门禁的 `SSH_KEY=<新钥> SSH_KEY_FP_EXPECT=<新指纹>` 覆盖，别改死脚本、别拿 iF8fSaKp 顶替；
       凭据排查三步：本地指纹 → authorized_keys mtime+指纹清单 → 差集。
+   ★ **2026-11-10 复核（更正上一条）**：`jdqfsrQOH4t`（附录 D 指定、注释 `root@ecm-171f`）**并未被移除**，
+      生产 `/root/.ssh/authorized_keys` 实测仍在（10 把之一），用户于 22:28 重新下发该私钥。
+      已落位 `~/.ssh/tycloud-deploy.key`（ACL 已收紧、`IdentitiesOnly yes`），`ssh tycloud` 登录实测 OK；
+      同机原 `Host lenscabin` 指向的 `lenscabin_5366_key_recovered` 指纹为 `LJ0h9ZG…u1/E`（**个人钥**，坑 #143 同类），
+      已改指向团队钥。门禁 `SSH_KEY_FP_EXPECT` 由单值改为**空格分隔白名单**（jdqfsrQOH4t / 6TL36sGmt / q3GwocXg），
+      `SSH_KEY_FP_DENY` 判定提前到白名单之前——个人钥即使误入白名单也必 FAIL。
+      教训：门禁指纹写死单值 = 换钥/换机即误 FAIL；写死又不许覆盖 = 逼人绕过。白名单 + DENY 先行才两头都堵住。
 
 250.**【评分/审核/闸门类功能，缺输入源时不许用 null 或默认值充数】**（坑 2026-10-31-07 / #144）
    起因：给放行台接视频产线时发现，闸门只要 `durationSec` 为空就 100 分硬拦「未成功生成」，
