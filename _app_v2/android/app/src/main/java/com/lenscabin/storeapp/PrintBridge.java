@@ -4,68 +4,82 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
+import android.bluetooth.BluetoothGattCallback;
+import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothSocket;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * 蓝牙打印桥（2026-11-11，v1.0.7）
+ * 蓝牙打印桥 v2（2026-11-11，v1.0.8）
  *
- * <p><b>设计</b>：照 VoiceBridge 的模式挂 {@code window.AndroidPrint}，
- * 原生只做「通用小票渲染器」，不认识任何单据类型——
- * 配镜单 / 取镜凭证 / 发货清单都是网页组装 JSON 传进来，以后加新单据壳不用改。
- *
- * <p><b>网页侧 API</b>（全部异步，结果走 {@code window.__onPrintEvent(type, payloadJson)}）：
+ * <p><b>双协议</b>（参照竞品设置页「服务 18F0」的实况定案）：
  * <ul>
- *   <li>{@code AndroidPrint.listDevices()} → type="devices"，payload={"devices":[{name,address}]}</li>
- *   <li>{@code AndroidPrint.connect(address)} → type="connect"，payload={"ok":bool,"address":...,"error":...}</li>
- *   <li>{@code AndroidPrint.print(json)} → type="print"，payload={"ok":bool,"error":...}</li>
- *   <li>{@code AndroidPrint.disconnect()} → type="connect"，{"ok":false,"closed":true}</li>
- *   <li>{@code AndroidPrint.paper()} → 当前纸宽（58/80，同步返回数字）</li>
- *   <li>{@code AndroidPrint.setPaper(w)} → 设置纸宽（渲染用，不影响打印机）</li>
+ *   <li><b>BLE GATT</b>：单模 LE 打印机（服务 18F0/18F1，兼容 FF00/FF01，
+ *       都没有就扫描任意可写特征）。BLE 写流按 MTU 分块、块间留间隙。</li>
+ *   <li><b>经典 SPP</b>（00001101）：带串口服务的台式打印机走这个。</li>
+ *   <li>设备类型自动判定：LE-only 直接 BLE；DUAL 先 SPP 失败回落 BLE；
+ *       CLASSIC 直接 SPP。</li>
  * </ul>
  *
- * <p><b>权限</b>：只连「已配对」设备（getBondedDevices），不扫描周边，
- * 所以只申请 BLUETOOTH_CONNECT（Android 12+ 运行时权限）；
- * Android 11 及以下走 manifest 里的旧 BLUETOOTH/BLUETOOTH_ADMIN 静态权限。
- * 不申请 BLUETOOTH_SCAN——克制权限，和壳的既有哲学一致。
+ * <p><b>位图模式</b>（对齐参照物的「位图方式打印，中文不乱码」）：
+ * 网页把小票渲染成 PNG（58mm=384px / 80mm=576px 宽）传 base64 进来，
+ * 原生转 1-bit 单色光栅走 {@code GS v 0} 输出——不依赖打印机内置字库，
+ * 中文/复杂排版永远不会乱。文本模式（GBK + 内置字库）仍保留，字号更锐利。
  *
- * <p><b>为什么 GBK</b>：ESC/POS 热敏机内置字库是 GB2312/GBK，
- * UTF-8 直接打过去全是乱码；排版按字节算宽（汉字 2 字节）。
+ * <p><b>网页侧 API</b>（结果走 {@code window.__onPrintEvent(type, payloadJson)}）：
+ * <ul>
+ *   <li>{@code listDevices()} → "devices"</li>
+ *   <li>{@code connect(address)} → "connect"，payload.ok / error / mode(ble|spp)</li>
+ *   <li>{@code print(json)}：{"paper":58,"lines":[...]} 文本模式，
+ *       或 {"paper":58,"bitmap":"<base64 PNG>"} 位图模式 → "print"</li>
+ *   <li>{@code disconnect()} / {@code paper()} / {@code setPaper(w)}</li>
+ * </ul>
  *
- * <p><b>线程</b>：蓝牙连接/写流全是阻塞 I/O，一律丢后台线程；
- * 回 JS 一律主线程 evaluateJavascript（WebView 的要求）。
+ * <p><b>权限</b>：只连已配对设备不扫描，仅 BLUETOOTH_CONNECT（Android 12+ 运行时）。
  */
 public class PrintBridge {
 
-    /** 经典蓝牙 SPP（Serial Port Profile）标准 UUID，热敏小票机通用 */
     private static final UUID SPP_UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
-    /** Android 12+ 的蓝牙运行时权限 */
+    /** 热敏打印机 BLE 通行服务/特征（18F0/18F1 为 Xprinter 等通用口径） */
+    private static final UUID BLE_SERVICE_18F0 = UUID.fromString("000018f0-0000-1000-8000-00805f9b34fb");
+    private static final UUID BLE_CHAR_18F1 = UUID.fromString("000018f1-0000-1000-8000-00805f9b34fb");
+    private static final UUID BLE_SERVICE_FF00 = UUID.fromString("0000ff00-0000-1000-8000-00805f9b34fb");
+    private static final UUID BLE_CHAR_FF01 = UUID.fromString("0000ff01-0000-1000-8000-00805f9b34fb");
     private static final String PERM_CONNECT = "android.permission.BLUETOOTH_CONNECT";
     static final int PERM_REQUEST_CODE = 2001;
 
     private final Activity act;
     private final WebView web;
 
-    /** 当前纸宽：58mm 一行 32 字节（汉字16），80mm 一行 48 字节（汉字24） */
     private volatile int paper = 58;
-    private volatile BluetoothSocket socket;
+    private volatile BluetoothSocket socket;          // SPP
+    private volatile BluetoothGatt gatt;              // BLE
+    private volatile BluetoothGattCharacteristic bleChar;
+    private volatile int bleMtu = 20;                 // 默认最小值，MTU 协商成功后上调
+    private volatile boolean bleMode = false;
     private volatile String connectedAddr = "";
-    private final Object ioLock = new Object();   // 打印串行化，防两条小票字节流交错
+    private final Object ioLock = new Object();
 
     public PrintBridge(Activity a, WebView w) { act = a; web = w; }
 
@@ -80,7 +94,7 @@ public class PrintBridge {
     @JavascriptInterface
     public void disconnect() { runBg(this::doDisconnect); }
 
-    /** json = {"paper":58, "lines":[{...}]}，行协议见 {@link #render} */
+    /** {"paper":58,"lines":[...]} 或 {"paper":58,"bitmap":"<base64>"} */
     @JavascriptInterface
     public void print(String json) { runBg(() -> doPrint(json)); }
 
@@ -92,15 +106,13 @@ public class PrintBridge {
 
     /* ==================== 权限（MainActivity 转发） ==================== */
 
-    /** 有权限返回 true；没有则拉起系统授权弹窗，结果从 onPermissionResult 回来 */
     boolean ensureConnectPermission() {
-        if (Build.VERSION.SDK_INT < 31) return true;              // 旧版本走静态权限
+        if (Build.VERSION.SDK_INT < 31) return true;
         if (act.checkSelfPermission(PERM_CONNECT) == PackageManager.PERMISSION_GRANTED) return true;
         act.requestPermissions(new String[]{PERM_CONNECT}, PERM_REQUEST_CODE);
         return false;
     }
 
-    /** MainActivity.onRequestPermissionsResult 转发到这里 */
     void onPermissionResult(int requestCode, String[] perms, int[] results) {
         if (requestCode != PERM_REQUEST_CODE) return;
         boolean ok = false;
@@ -111,23 +123,29 @@ public class PrintBridge {
         else emit("devices", "{\"error\":\"denied\"}");
     }
 
-    /* ==================== 蓝牙操作（后台线程） ==================== */
+    /* ==================== 设备列表 ==================== */
 
-    @SuppressLint("MissingPermission")   // 权限在 ensureConnectPermission 里检查过
+    @SuppressLint("MissingPermission")
     private void doListDevices() {
         if (!ensureConnectPermission()) return;
         try {
             BluetoothAdapter ad = adapter();
             if (ad == null || !ad.isEnabled()) {
-                emit("devices", "{\"error\":\"off\"}");          // 网页提示去开蓝牙
+                emit("devices", "{\"error\":\"off\"}");
                 return;
             }
             Set<BluetoothDevice> bonded = ad.getBondedDevices();
             List<String> arr = new ArrayList<>();
             for (BluetoothDevice d : bonded) {
                 String name = d.getName() == null ? "未命名设备" : d.getName();
+                String typeCn = "";                                     // 调试用：设备类型
+                int type = d.getType();
+                if (type == BluetoothDevice.DEVICE_TYPE_LE) typeCn = "BLE";
+                else if (type == BluetoothDevice.DEVICE_TYPE_CLASSIC) typeCn = "经典";
+                else if (type == BluetoothDevice.DEVICE_TYPE_DUAL) typeCn = "双模";
                 arr.add("{\"name\":" + JSONObject.quote(name)
-                        + ",\"address\":" + JSONObject.quote(d.getAddress()) + "}");
+                        + ",\"address\":" + JSONObject.quote(d.getAddress())
+                        + ",\"type\":" + JSONObject.quote(typeCn) + "}");
             }
             emit("devices", "{\"devices\":[" + String.join(",", arr) + "]}");
         } catch (Exception e) {
@@ -135,11 +153,12 @@ public class PrintBridge {
         }
     }
 
+    /* ==================== 连接（自动双协议） ==================== */
+
     @SuppressLint("MissingPermission")
     private void doConnect(String address) {
         if (!ensureConnectPermission()) return;
-        // 换设备前先断开旧的
-        closeSocket();
+        closeAll();
         try {
             BluetoothAdapter ad = adapter();
             if (ad == null || !ad.isEnabled()) {
@@ -147,24 +166,132 @@ public class PrintBridge {
                 return;
             }
             BluetoothDevice dev = ad.getRemoteDevice(address);
-            BluetoothSocket s = dev.createRfcommSocketToServiceRecord(SPP_UUID);
-            s.connect();                                          // 阻塞，可能好几秒
-            socket = s;
+            int type;
+            try { type = dev.getType(); } catch (SecurityException e) {
+                emit("connect", "{\"ok\":false,\"error\":\"denied\"}"); return;
+            }
             connectedAddr = address;
-            emit("connect", "{\"ok\":true,\"address\":" + JSONObject.quote(address) + "}");
+            if (type == BluetoothDevice.DEVICE_TYPE_LE) {
+                startBle(dev);                                          // 单模 BLE：直接 GATT
+            } else if (type == BluetoothDevice.DEVICE_TYPE_DUAL) {
+                // 双模：SPP 优先（更稳更快），失败回落 BLE
+                if (startSpp(dev)) emitSppOk(address);
+            } else {
+                if (!startSpp(dev)) return;                             // 经典设备；失败已回错误
+            }
         } catch (SecurityException e) {
             emit("connect", "{\"ok\":false,\"error\":\"denied\"}");
+        } catch (IllegalArgumentException e) {
+            emit("connect", "{\"ok\":false,\"error\":\"bad_address\"}");
         } catch (Exception e) {
-            closeSocket();
+            closeAll();
             emit("connect", "{\"ok\":false,\"address\":" + JSONObject.quote(address)
                     + ",\"error\":" + JSONObject.quote(safeMsg(e)) + "}");
         }
     }
 
-    private void doDisconnect() {
-        closeSocket();
-        emit("connect", "{\"ok\":false,\"closed\":true}");
+    /** 经典 SPP（阻塞）。成功返回 true；失败回错误后返回 false。 */
+    @SuppressLint("MissingPermission")
+    private boolean startSpp(BluetoothDevice dev) {
+        try {
+            BluetoothSocket s = dev.createRfcommSocketToServiceRecord(SPP_UUID);
+            s.connect();
+            socket = s;
+            bleMode = false;
+            return true;
+        } catch (Exception e) {
+            // 双模设备 SPP 不通时回落 BLE；纯经典设备则报错
+            if (dev.getType() == BluetoothDevice.DEVICE_TYPE_DUAL) {
+                startBle(dev);
+            } else {
+                emit("connect", "{\"ok\":false,\"error\":" + JSONObject.quote(safeMsg(e)) + "}");
+            }
+            return false;
+        }
     }
+
+    private void emitSppOk(String address) {
+        emit("connect", "{\"ok\":true,\"mode\":\"spp\",\"address\":" + JSONObject.quote(address) + "}");
+    }
+
+    /** BLE GATT（异步，结果从回调里 emit） */
+    @SuppressLint("MissingPermission")
+    private void startBle(BluetoothDevice dev) {
+        bleMode = true;
+        bleChar = null;
+        bleMtu = 20;
+        gatt = dev.connectGatt(act, false, gattCb, BluetoothDevice.TRANSPORT_LE);
+    }
+
+    private final BluetoothGattCallback gattCb = new BluetoothGattCallback() {
+        @SuppressLint("MissingPermission")
+        @Override
+        public void onConnectionStateChange(BluetoothGatt g, int status, int newState) {
+            if (newState == BluetoothProfile.STATE_CONNECTED) {
+                g.discoverServices();
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                closeGatt();
+                // 非正常断开（status!=0 = 协议层错误，打印机断电/走远）才提示，主动断开不吵
+                if (status != 0 && wasConnected()) {
+                    emit("connect", "{\"ok\":false,\"closed\":true,\"error\":\"gatt_disconnected\"}");
+                }
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        @Override
+        public void onServicesDiscovered(BluetoothGatt g, int status) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                emit("connect", "{\"ok\":false,\"error\":" + JSONObject.quote("gatt_services_" + status) + "}");
+                closeGatt();
+                return;
+            }
+            BluetoothGattCharacteristic c = pickWriteChar(g);
+            if (c == null) {
+                emit("connect", "{\"ok\":false,\"error\":\"no_write_char\"}");
+                closeGatt();
+                return;
+            }
+            bleChar = c;
+            boolean req = false;
+            try { req = g.requestMtu(240); } catch (Exception ignored) { }
+            if (!req) emitBleOk();                                      // MTU 协商失败也先用 20 字节块打
+        }
+
+        @Override
+        public void onMtuChanged(BluetoothGatt g, int mtu, int status) {
+            bleMtu = Math.max(20, Math.min(mtu, 240));
+            emitBleOk();
+        }
+    };
+
+    /** 找可写特征：先认 18F1/FF01，认不出就扫任意带写属性的特征（杂牌打印机兼容） */
+    @SuppressLint("MissingPermission")
+    private BluetoothGattCharacteristic pickWriteChar(BluetoothGatt g) {
+        List<BluetoothGattService> svcs = g.getServices();
+        BluetoothGattCharacteristic anyWrite = null;
+        for (BluetoothGattService s : svcs) {
+            UUID su = s.getUuid();
+            boolean known = su.equals(BLE_SERVICE_18F0) || su.equals(BLE_SERVICE_FF00);
+            for (BluetoothGattCharacteristic c : s.getCharacteristics()) {
+                int p = c.getProperties();
+                boolean writable = (p & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0
+                        || (p & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
+                if (!writable) continue;
+                if (c.getUuid().equals(BLE_CHAR_18F1) || c.getUuid().equals(BLE_CHAR_FF01)) return c;
+                if (known && anyWrite == null) anyWrite = c;
+                if (anyWrite == null) anyWrite = c;
+            }
+        }
+        return anyWrite;
+    }
+
+    private void emitBleOk() {
+        emit("connect", "{\"ok\":true,\"mode\":\"ble\",\"address\":"
+                + JSONObject.quote(connectedAddr) + "}");
+    }
+
+    /* ==================== 打印 ==================== */
 
     private void doPrint(String json) {
         if (!ensureConnectPermission()) return;
@@ -173,48 +300,122 @@ public class PrintBridge {
                 JSONObject doc = new JSONObject(json == null || json.trim().isEmpty() ? "{}" : json);
                 if (doc.has("paper")) {
                     int w = doc.optInt("paper", paper);
-                    paper = (w == 80) ? 80 : 58;                  // 单据自带纸宽优先
+                    paper = (w == 80) ? 80 : 58;
                 }
-                // socket 不通（没连过/打印机断电）自动重连上次地址，店员不用先点连接
-                if (socket == null || !socket.isConnected()) {
+                boolean live = (bleMode && bleChar != null && gatt != null)
+                        || (!bleMode && socket != null && socket.isConnected());
+                if (!live) {
+                    // 自动重连上次地址，店员不用先点连接
                     if (connectedAddr.isEmpty()) {
                         emit("print", "{\"ok\":false,\"error\":\"no_connection\"}");
                         return;
                     }
                     doConnect(connectedAddr);
-                    if (socket == null || !socket.isConnected()) return;  // doConnect 已回错误
+                    if (bleMode) {
+                        // BLE 是异步的：挂起等回调，最多 8 秒
+                        waitBleReady(8000);
+                        if (!(bleChar != null && gatt != null)) return;   // 超时/失败，connect 回调已报错
+                    } else if (socket == null || !socket.isConnected()) {
+                        return;                                           // SPP 重连失败，doConnect 已报错
+                    }
                 }
-                byte[] data = render(doc);
-                OutputStream os = socket.getOutputStream();
-                os.write(data);
-                os.flush();
+                byte[] data;
+                String bitmap = doc.optString("bitmap", null);
+                if (bitmap != null && !bitmap.trim().isEmpty()) {
+                    data = raster(bitmap);                                // 位图模式：GS v 0
+                } else {
+                    data = render(doc);                                   // 文本模式：GBK ESC/POS
+                }
+                if (bleMode) bleWrite(data);
+                else {
+                    OutputStream os = socket.getOutputStream();
+                    os.write(data);
+                    os.flush();
+                }
                 emit("print", "{\"ok\":true}");
             } catch (Exception e) {
-                closeSocket();                                    // 写失败即视为断链
+                closeAll();                                               // 写失败即视为断链
                 emit("print", "{\"ok\":false,\"error\":" + JSONObject.quote(safeMsg(e)) + "}");
             }
         }
     }
 
-    /* ==================== ESC/POS 渲染 ==================== */
+    @SuppressLint("MissingPermission")
+    private void waitBleReady(long ms) {
+        long deadline = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < deadline) {
+            if (bleChar != null && gatt != null) return;
+            try { Thread.sleep(100); } catch (InterruptedException e) { return; }
+        }
+    }
+
+    /** BLE 分块写：块长 MTU-3，块间 20ms，杂牌机固件消化不过来会丢字节 */
+    @SuppressLint("MissingPermission")
+    private void bleWrite(byte[] data) throws Exception {
+        BluetoothGattCharacteristic c = bleChar;
+        int chunk = Math.max(20, bleMtu - 3);
+        for (int off = 0; off < data.length; off += chunk) {
+            int len = Math.min(chunk, data.length - off);
+            byte[] part = new byte[len];
+            System.arraycopy(data, off, part, 0, len);
+            c.setValue(part);
+            if ((c.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
+                c.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
+            }
+            if (gatt.writeCharacteristic(c)) {
+                try { Thread.sleep(20); } catch (InterruptedException ignored) { }
+            } else {
+                throw new IllegalStateException("ble write rejected");
+            }
+        }
+    }
+
+    /* ==================== 位图 → GS v 0 光栅 ==================== */
 
     /*
-     * 行协议（网页组装，原生渲染）：
-     *   {"t":"title","text":"配镜单"}                 居中倍高倍宽加粗
-     *   {"t":"div"}                                   分隔线（等号）
-     *   {"t":"kv","k":"单号","v":"GD..."}             键值行，key 加粗
-     *   {"t":"kvRight","k":"应收","v":"¥128.00"}      左键右值（粗体，金额行）
-     *   {"t":"item","name":"镜架X","qty":"1","amount":"¥100.00"}  商品行（名称+数量金额）
-     *   {"t":"text","text":"..."}                     普通段落（自动折行）
-     *   {"t":"center","text":"..."}                   居中普通
-     *   {"t":"br","n":4}                              走纸 n 行
-     * {"paper":58|80} 每张单据可自带纸宽
+     * 网页渲染 384px(58mm)/576px(80mm) 宽的 PNG 传 base64，
+     * 原生逐像素转 1-bit（亮度阈值 140），1 = 打印点，MSB = 每行最左像素。
      */
+    private byte[] raster(String base64Png) throws Exception {
+        byte[] png = Base64.decode(base64Png, Base64.DEFAULT);
+        Bitmap bmp = BitmapFactory.decodeByteArray(png, 0, png.length);
+        if (bmp == null) throw new IllegalArgumentException("bad bitmap");
+        int w = bmp.getWidth(), h = bmp.getHeight();
+        int rowBytes = (w + 7) / 8;
+        int[] px = new int[w * h];
+        bmp.getPixels(px, 0, w, 0, 0, w, h);
 
-    /** ESC @ 初始化 + 逐行渲染 + 走纸切纸 */
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(new byte[]{0x1B, 0x40});                              // ESC @ init
+        out.write(new byte[]{0x1D, 0x76, 0x30, 0x00,                    // GS v 0 m=0
+                (byte) (rowBytes & 0xFF), (byte) ((rowBytes >> 8) & 0xFF),
+                (byte) (h & 0xFF), (byte) ((h >> 8) & 0xFF)});
+        for (int y = 0; y < h; y++) {
+            byte[] row = new byte[rowBytes];
+            for (int x = 0; x < w; x++) {
+                int p = px[y * w + x];
+                int a = (p >>> 24) & 0xFF;
+                boolean dark;
+                if (a < 128) dark = false;                              // 透明当白
+                else {
+                    int r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, b = p & 0xFF;
+                    dark = (r * 299 + g * 587 + b * 114) / 1000 < 140;
+                }
+                if (dark) row[x >> 3] |= (byte) (0x80 >> (x & 7));
+            }
+            out.write(row);
+        }
+        out.write(new byte[]{0x1B, 0x64, 0x04});                        // 走纸 4 行
+        out.write(new byte[]{0x1D, 0x56, 0x42, 0x00});                  // 切纸
+        bmp.recycle();
+        return out.toByteArray();
+    }
+
+    /* ==================== 文本渲染（GBK ESC/POS，与 v1.0.7 相同） ==================== */
+
     private byte[] render(JSONObject doc) throws UnsupportedEncodingException {
         List<byte[]> out = new ArrayList<>();
-        out.add(cmd(0x1B, 0x40));                                     // ESC @ init
+        out.add(new byte[]{0x1B, 0x40});
         int W = (paper == 80) ? 48 : 32;
 
         JSONArray lines = doc.optJSONArray("lines");
@@ -225,11 +426,11 @@ public class PrintBridge {
                 String t = ln.optString("t", "text");
                 switch (t) {
                     case "title": {
-                        out.add(align(1));
-                        out.add(size(true, true));                    // 倍高倍宽
+                        out.add(cmd(0x1B, 0x61, 1));
+                        out.add(size(true, true));
                         out.add(line(padCenter(gbk(ln.optString("text")), W * 2)));
                         out.add(size(false, false));
-                        out.add(align(0));
+                        out.add(cmd(0x1B, 0x61, 0));
                         break;
                     }
                     case "div":
@@ -240,14 +441,14 @@ public class PrintBridge {
                         byte[] vb = gbk(ln.optString("v"));
                         if (wof(kb) + wof(vb) <= W) {
                             out.add(bold(true));
-                            out.add(kb);                              // key 加粗，不带换行
+                            out.add(kb);
                             out.add(bold(false));
-                            out.add(line(vb));                        // 值普通，换行收尾
+                            out.add(line(vb));
                         } else {
                             out.add(bold(true));
-                            out.add(line(kb));                        // 放不下：key 一行
+                            out.add(line(kb));
                             out.add(bold(false));
-                            out.add(wrap(vb, W));                     // 值折行
+                            out.add(wrap(vb, W));
                         }
                         break;
                     }
@@ -281,9 +482,9 @@ public class PrintBridge {
                         out.add(wrap(gbk(ln.optString("text")), W));
                         break;
                     case "center":
-                        out.add(align(1));
+                        out.add(cmd(0x1B, 0x61, 1));
                         out.add(wrap(gbk(ln.optString("text")), W));
-                        out.add(align(0));
+                        out.add(cmd(0x1B, 0x61, 0));
                         break;
                     case "br": {
                         int n = Math.max(1, Math.min(10, ln.optInt("n", 1)));
@@ -295,12 +496,12 @@ public class PrintBridge {
                 }
             }
         }
-        out.add(cmd(0x1B, 0x64, 0x04));                               // ESC d 4 走纸 4 行
-        out.add(cmd(0x1D, 0x56, 0x42, 0x00));                         // GS V B 0 切纸（不支持切纸的机型会忽略）
+        out.add(new byte[]{0x1B, 0x64, 0x04});
+        out.add(new byte[]{0x1D, 0x56, 0x42, 0x00});
         return joinAll(out);
     }
 
-    /* -------- ESC/POS 指令与文本小工具 -------- */
+    /* ==================== 指令与文本小工具 ==================== */
 
     private static byte[] cmd(int... b) {
         byte[] r = new byte[b.length];
@@ -308,41 +509,32 @@ public class PrintBridge {
         return r;
     }
 
-    /** ESC a n：0 左 1 中 2 右 */
-    private static byte[] align(int n) { return cmd(0x1B, 0x61, n); }
-
-    /** GS ! n：倍高(bit0) 倍宽(bit4)；先 ESC ! 加粗 */
     private static byte[] size(boolean big, boolean boldText) {
         List<byte[]> l = new ArrayList<>();
-        l.add(cmd(0x1B, 0x21, (byte) (boldText ? 0x08 : 0x00)));      // ESC ! 加粗
-        l.add(cmd(0x1D, 0x21, (byte) (big ? 0x11 : 0x00)));           // GS ! 倍高倍宽
+        l.add(cmd(0x1B, 0x21, (byte) (boldText ? 0x08 : 0x00)));
+        l.add(cmd(0x1D, 0x21, (byte) (big ? 0x11 : 0x00)));
         return joinAll(l);
     }
 
-    /** ESC ! n 加粗开关 */
     private static byte[] bold(boolean on) { return cmd(0x1B, 0x21, (byte) (on ? 0x08 : 0x00)); }
 
     private static byte[] line(byte[] b) { return join(b, new byte[]{'\n'}); }
 
-    /** GBK 编码（热敏机内置字库口径） */
     private static byte[] gbk(String s) {
         try { return (s == null ? "" : s).getBytes("GBK"); }
         catch (UnsupportedEncodingException e) { return (s == null ? "" : s).getBytes(); }
     }
 
-    /** 字节显示宽度（GBK 下汉字=2，ASCII=1） */
     private static int wof(byte[] b) { return b.length; }
 
-    /** 按显示宽度折行（中文不断字：按字节回退到偶数边界） */
     private static byte[] wrap(byte[] src, int W) {
         if (src.length <= W) return line(src);
         List<byte[]> parts = new ArrayList<>();
         int i = 0;
         while (i < src.length) {
             int end = Math.min(i + W, src.length);
-            // 别把汉字腰斩：GBK 首字节 0x81-0xFE，末字节若落在汉字首字节上就回退 1
             if (end < src.length && (src[end - 1] & 0xFF) >= 0x81 && (src[end - 1] & 0xFF) <= 0xFE) {
-                end--;
+                end--;                                                  // 别腰斩汉字
             }
             byte[] seg = new byte[end - i];
             System.arraycopy(src, i, seg, 0, seg.length);
@@ -354,8 +546,7 @@ public class PrintBridge {
 
     private static byte[] padCenter(byte[] src, int W) {
         if (src.length >= W) return src;
-        int left = (W - src.length) / 2;
-        return join(spaces(left), src);
+        return join(spaces((W - src.length) / 2), src);
     }
 
     private static byte[] spaces(int n) { return repeat(' ', n); }
@@ -389,16 +580,33 @@ public class PrintBridge {
         return mgr == null ? null : mgr.getAdapter();
     }
 
+    private boolean wasConnected() { return connectedAddr != null && !connectedAddr.isEmpty(); }
+
+    private void closeGatt() {
+        try { if (gatt != null) { gatt.disconnect(); gatt.close(); } } catch (Exception ignored) { }
+        gatt = null;
+        bleChar = null;
+    }
+
     private void closeSocket() {
         try { if (socket != null) socket.close(); } catch (Exception ignored) { }
         socket = null;
     }
 
-    private void runBg(Runnable r) {
-        new Thread(() -> { try { r.run(); } catch (Exception e) { emit("print", "{\"error\":" + JSONObject.quote(safeMsg(e)) + "}"); } }).start();
+    private void closeAll() { closeSocket(); closeGatt(); bleMode = false; }
+
+    private void doDisconnect() {
+        closeAll();
+        emit("connect", "{\"ok\":false,\"closed\":true}");
     }
 
-    /** 回 JS：window.__onPrintEvent(type, payloadJson)，主线程调 WebView */
+    private void runBg(Runnable r) {
+        new Thread(() -> {
+            try { r.run(); }
+            catch (Exception e) { emit("print", "{\"error\":" + JSONObject.quote(safeMsg(e)) + "}"); }
+        }).start();
+    }
+
     private void emit(final String type, final String payloadJson) {
         act.runOnUiThread(() -> {
             if (web == null) return;
