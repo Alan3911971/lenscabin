@@ -475,6 +475,70 @@ PYD
   fi
 fi
 
+# ── 3e. 单元测试棘轮（2026-11-11）──────────────────────────────────────────
+# 为什么不是「mvn test 非 0 就 FAIL」：实测 518 用例里有 65 条历史失效
+# （MockMvc 路径 404 / Spring 上下文加载失败 / token 长度断言过期），分布在 site-api 与 admin。
+# 直接 FAIL>0 会把发版永久卡死；全忽略又等于没接。故真跑测试、允许基线内失败，
+# 任何新增失败、报告缺失/过期、检查器异常一律否决。修好一条就从基线删一行。
+sec "3e. 单元测试棘轮"
+if [ "$CHANGE_TYPE" = "db" ]; then
+  wn "纯库变更，跳过单测"
+else
+  GATE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  MVN_BIN="${MVN_BIN:-mvn}"
+  if ! command -v "$MVN_BIN" >/dev/null 2>&1 && [ ! -x "$MVN_BIN" ]; then
+    for _m in /d/devtools/apache-maven-*/bin/mvn /c/devtools/apache-maven-*/bin/mvn /opt/maven/bin/mvn; do
+      [ -x "$_m" ] && MVN_BIN="$_m" && break
+    done
+  fi
+  if command -v "$MVN_BIN" >/dev/null 2>&1 || [ -x "$MVN_BIN" ]; then
+    TEST_LOG="${TMPDIR:-/tmp}/lenscabin-predeploy-test.log"
+    echo "  执行 $MVN_BIN -B -fae test（全模块跑完，约 4 分钟；日志 $TEST_LOG）"
+    # -fae 必须带：默认遇到第一个模块测试失败就把后续模块全 SKIP，
+    # 新增失败若落在被跳过的模块里，棘轮会漏报（等于给自己发绿灯）。
+    ( cd "$GATE_ROOT" && "$MVN_BIN" -B -fae test -DskipTests=false ) > "$TEST_LOG" 2>&1
+    TEST_EXIT=$?
+    if grep -qE 'COMPILATION ERROR|maven-compiler-plugin.*FAILURE|Failed to execute goal .*maven-compiler-plugin' "$TEST_LOG" 2>/dev/null; then
+      ng "3e mvn 编译失败（不是测试失败），禁止发版；日志尾部："
+      tail -8 "$TEST_LOG" | sed 's/^/     /'
+    fi
+    if [ "$TEST_EXIT" -ne 0 ]; then
+      wn "mvn test 退出码 $TEST_EXIT（含基线内存量失败，交由棘轮判定是否新增）"
+    fi
+    TG_RAW="$(python3 "$GATE_ROOT/scripts/check-test-gate.py" --root "$GATE_ROOT" 2>&1)"
+    TG_EXIT=$?
+    if ! printf '%s\n' "$TG_RAW" | grep -q '^SUMMARY '; then
+      # 检查器自己崩了 ≠ 测试没问题（3c/3d 都踩过「没输出 FAIL 就判 PASS」的坑）
+      ng "3e 检查器自身未产出 SUMMARY 行——不能当作测试通过"
+      printf '%s\n' "$TG_RAW" | tail -8 | sed 's/^/     /'
+    elif [ "$TG_EXIT" -ne 0 ]; then
+      TG_N=$(printf '%s\n' "$TG_RAW" | grep -c '^FAIL ' || true)
+      ng "3e 单测棘轮否决：$TG_N 条异常（新增失败 / 报告问题）"
+      printf '%s\n' "$TG_RAW" | grep -E '^(FAIL|RESULT) ' | sed 's/^/     /'
+    else
+      ok "$(printf '%s\n' "$TG_RAW" | grep '^SUMMARY ' | head -1)"
+      printf '%s\n' "$TG_RAW" | grep -E '^(RESULT|FIXED) ' | sed 's/^/     /'
+    fi
+  else
+    ng "3e 找不到 mvn（可用 MVN_BIN=/path/to/mvn 指定），单测闸门无法执行"
+  fi
+fi
+
+# ── 3f. 金额单位确定性断言（2026-11-11）────────────────────────────────────
+# tryon.js 曾把「分」当「元」直接 toFixed(0)，¥358 显示成 ¥35800。
+# 单位换算必须是纯函数 + 显式规则 + 可复跑断言，不能靠人肉看代码；
+# 检查器异常 / 无输出同样按失败处理，避免「没报错就当通过」。
+sec "3f. 金额单位确定性断言"
+GATE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MONEY_RAW="$(node "$GATE_ROOT/scripts/check-money-units.js" 2>&1)"
+MONEY_EXIT=$?
+if [ "$MONEY_EXIT" -ne 0 ] || ! printf '%s\n' "$MONEY_RAW" | grep -q '^MONEY_OK '; then
+  ng "3f 金额单位断言失败（检查器异常也按失败处理）"
+  printf '%s\n' "$MONEY_RAW" | sed 's/^/     /'
+else
+  ok "$MONEY_RAW"
+fi
+
 # ── 4. 生产现状与备份（§5.2 步骤 3）────────────────────────────────────────
 sec "4. 生产现状"
 # 先探连通性：连不上时后面的 ls/systemctl 全返回空串，会把「没连上」显示成

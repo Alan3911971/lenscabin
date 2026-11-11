@@ -391,26 +391,30 @@ public class ApiOrderController {
                                                     HttpServletRequest request) {
         Map<String, Object> r = new HashMap<>();
         int pageIdx = page > 0 ? page - 1 : 0;
-        org.springframework.data.domain.Page<SpectacleOrder> pr;
-        // phone 优先：前端登录态下按手机号直接查订单（不依赖 token/userId 解析）
-        if (phone != null && !phone.isEmpty()) {
-            pr = spectacleOrderRepo.findByConsumerPhoneOrderByCreatedAtDesc(phone, PageRequest.of(pageIdx, limit));
-        } else {
-            // userId可选：优先从token解析
-            if (userId == null) {
-                userId = ApiAuthController.resolveUserId(request);
-            }
-            if (userId == null) {
-                // 未登录时返回空列表，不返回401错误，避免前端进入catch分支使用演示数据
-                r.put("success", true);
-                r.put("total", 0);
-                r.put("totalPages", 0);
-                r.put("orders", new java.util.ArrayList<>());
-                r.put("page", page);
-                return ResponseEntity.ok(r);
-            }
-            pr = spectacleOrderRepo.findByMemberIdOrderByCreatedAtDesc(userId, PageRequest.of(pageIdx, limit));
+        // 2026-11-11：订单归属只认登录态。旧实现「phone 优先且完全信任请求参数」，
+        // 任意人构造他人手机号即可拉到订单；且无 token 时静默返回 success:true 空数组，
+        // 前端显示「暂无订单」而不是提示未登录。userId / phone 入参保留只为兼容旧调用签名，
+        // 不再参与身份判定。
+        Long authUserId = ApiAuthController.resolveUserId(request);
+        if (authUserId == null) {
+            r.put("success", false);
+            r.put("needLogin", true);
+            r.put("error", "请先登录后再查看订单");
+            r.put("orders", new java.util.ArrayList<>());
+            r.put("total", 0);
+            r.put("totalPages", 0);
+            r.put("page", page);
+            return ResponseEntity.ok(r); // 保持 200，避免前端落到演示数据分支
         }
+        // 绑定手机号由服务端从用户表取，绝不取请求参数。
+        String boundPhone = userRepo.findById(authUserId)
+                .map(u -> u.getPhone())
+                .filter(p -> p != null && !p.isBlank())
+                .orElse(null);
+        org.springframework.data.domain.Page<SpectacleOrder> pr = boundPhone == null
+                ? spectacleOrderRepo.findByMemberIdOrderByCreatedAtDesc(authUserId, PageRequest.of(pageIdx, limit))
+                : spectacleOrderRepo.findByMemberIdOrConsumerPhoneOrderByCreatedAtDesc(
+                        authUserId, boundPhone, PageRequest.of(pageIdx, limit));
         java.util.List<java.util.Map<String, Object>> orderList = new java.util.ArrayList<>();
         for (var od : pr.getContent()) {
             orderList.add(toOrderMap(od));
@@ -422,11 +426,32 @@ public class ApiOrderController {
     }
 
     @GetMapping("/detail")
-    public ResponseEntity<Map<String, Object>> detail(@RequestParam Long orderId) {
+    public ResponseEntity<Map<String, Object>> detail(@RequestParam Long orderId,
+                                                      HttpServletRequest request) {
         Map<String, Object> r = new HashMap<>();
+        // 2026-11-11：与 /list 同一口径。详情含手机号/地址/金额，
+        // 旧实现只凭 orderId 就能取，列表修好后它反而成了更直接的越权入口。
+        Long authUserId = ApiAuthController.resolveUserId(request);
+        if (authUserId == null) {
+            r.put("success", false);
+            r.put("needLogin", true);
+            r.put("error", "请先登录后再查看订单");
+            return ResponseEntity.ok(r);
+        }
         var opt = spectacleOrderRepo.findById(orderId);
         if (opt.isEmpty()) { r.put("success", false); r.put("error", "订单不存在"); return ResponseEntity.ok(r); }
         SpectacleOrder od = opt.get();
+        String boundPhone = userRepo.findById(authUserId)
+                .map(u -> u.getPhone())
+                .filter(p -> p != null && !p.isBlank())
+                .orElse(null);
+        boolean owned = authUserId.equals(od.getMemberId())
+                || (boundPhone != null && boundPhone.equals(od.getConsumerPhone()));
+        if (!owned) {
+            r.put("success", false);
+            r.put("error", "无权查看该订单");
+            return ResponseEntity.ok(r);
+        }
         java.util.Map<String, Object> om = toOrderMap(od);
         r.put("success", true);
         r.put("order", om);

@@ -21,11 +21,15 @@ Page({
   loadOrderDetail(orderId) {
     var that = this;
     console.log('加载订单详情，订单ID：' + orderId);
+    // 2026-11-11：详情接口改为按登录态校验归属，请求必须带 token
+    var token = tt.getStorageSync('token') || (app.globalData && app.globalData.token) || '';
 
     tt.request({
       url: app.globalData.apiBase + '/orders/detail?orderId=' + orderId,
+      header: token ? { Authorization: 'Bearer ' + token } : {},
       success: function(res) {
         var data = res.data || {};
+        if (data.needLogin) tt.showToast({ title: '请先登录再查看订单', icon: 'none' });
         if (!data.success || !data.order) {
           // 后端未返回时，回退本地缓存
           that.loadFromCache(orderId);

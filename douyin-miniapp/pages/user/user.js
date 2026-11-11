@@ -44,10 +44,10 @@ Page({
   // 加载用户数据
   loadUserData() {
     var that = this;
-    var info = tt.getStorageSync('userInfo') || {};
-    var phone = info.phone || '';
+    var token = tt.getStorageSync('token') || (app.globalData && app.globalData.token) || '';
     tt.request({
-      url: app.globalData.apiBase + '/orders/list?page=1&limit=100&phone=' + phone,
+      url: app.globalData.apiBase + '/orders/list?page=1&limit=100',
+      header: token ? { Authorization: 'Bearer ' + token } : {},
       success: function(res) {
         var d = res.data || {};
         var orders = d.orders || [];

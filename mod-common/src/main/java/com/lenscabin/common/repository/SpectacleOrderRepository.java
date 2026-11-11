@@ -32,6 +32,13 @@ public interface SpectacleOrderRepository extends JpaRepository<SpectacleOrder, 
     List<SpectacleOrder> findByStoreIdAndConsumerPhoneOrderByCreatedAtDesc(Long storeId, String consumerPhone);
     Page<SpectacleOrder> findByConsumerPhoneOrderByCreatedAtDesc(String consumerPhone, Pageable pageable);
     Page<SpectacleOrder> findByMemberIdOrderByCreatedAtDesc(Long memberId, Pageable pageable);
+    /**
+     * 2026-11-11：C 端订单列表改为只认登录态后，历史订单存在两种身份字段
+     * （生产 88 单中 30 单 member_id 为空、15 单 consumer_phone 为空），单查一路必然漏单；
+     * 用服务端从用户表取到的绑定手机号做 OR 查询，绝不采信请求参数里的 phone。
+     */
+    Page<SpectacleOrder> findByMemberIdOrConsumerPhoneOrderByCreatedAtDesc(
+            Long memberId, String consumerPhone, Pageable pageable);
     long countByStoreIdAndStatus(Long storeId, String status);
     Optional<SpectacleOrder> findByPickupCode(String pickupCode);
     List<SpectacleOrder> findByStoreIdAndStatusOrderByCreatedAtDesc(Long storeId, String status);

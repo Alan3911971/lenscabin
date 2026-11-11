@@ -1,6 +1,21 @@
 var app = getApp();
 var API_BASE = 'https://lenscabin.com/api/v1/device';
 
+// 金额单位口径（2026-11-11）：/glasses 的 price 是「分」，retailPrice/marketPrice 是「元」。
+// 直接对 price 做 toFixed(0) 会把 288 元显示成 ¥28800（放大 100 倍）。
+// 与 pages/detail/detail.js、pages/products/products.js 保持同一套函数。
+function fen2yuan(v) {
+  var n = Number(v);
+  if (!n && n !== 0) return '0';
+  return (n / 100).toFixed(2).replace(/\.?0+$/, '');
+}
+function yuanStr(n) {
+  if (!n && n !== 0) return '';
+  var v = Number(n);
+  if (isNaN(v)) return '';
+  return v.toFixed(2).replace(/\.?0+$/, '');
+}
+
 Page({
   data: {
     photoUrl: null,
@@ -154,7 +169,7 @@ Page({
               name: p.name,
               brand: p.brand || 'LensCabin',
               image: mainImage,
-              price: p.price ? Number(p.price).toFixed(0) : (p.retailPrice ? Number(p.retailPrice).toFixed(0) : '0')
+              price: p.price ? fen2yuan(p.price) : (p.retailPrice ? yuanStr(p.retailPrice) : '0')
             },
             selectedFrame: p.id
           });

@@ -55,6 +55,8 @@ public class WxMpLoginService {
     private static final int RESEND_GAP_SEC = 60;       // 同号 60 秒内不许重发
     private static final int HOURLY_CAP = 10;           // 同号每小时最多 10 条
     private static final String PHONE_RE = "^1[3-9]\\d{9}$";
+    /** 登录页常驻关注二维码的固定 scene（永久码，只引导关注，不承担手机号绑定） */
+    private static final String SUBSCRIBE_SCENE = "subscribe";
 
     private final JdbcTemplate jdbc;
     private final StoreWechatConfigRepository wechatConfigRepo;
@@ -357,6 +359,64 @@ public class WxMpLoginService {
     }
 
     /* ============================================================
+     * 5. 登录页常驻关注二维码
+     * ============================================================ */
+
+    /**
+     * 门店公众号的关注二维码，供登录页常驻展示（长按识别 / 扫码关注）。
+     *
+     * <p>优先取后台已配置的 {@code mp_qrcode}；为空则实时生成永久带参码并回写该字段，下次直接命中。</p>
+     *
+     * <p>注意分工：这张码<b>只负责引导关注</b>，不带手机号、不建立绑定。真正的
+     * openid ↔ 手机号绑定仍由 {@link #send} 下发的 10 分钟临时带参码完成——
+     * 因为 web 页面在展示二维码时并不知道扫码人是谁，绑定必须由「手机号 + 一次性 scene」共同确定。</p>
+     */
+    public Map<String, Object> subscribeQrcode(Long storeId) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        Long sid = (storeId != null && storeId > 0) ? storeId : defaultMpStore();
+        if (sid == null) {
+            return fail(r, "还没有门店配置公众号");
+        }
+        StoreWechatConfig cfg = wechatConfigRepo.findByStoreId(sid).orElse(null);
+        if (cfg == null || isBlank(cfg.getMpAppId())) {
+            return fail(r, "该门店还没有配置公众号（appid）");
+        }
+
+        String url = cfg.getMpQrcode();
+        if (isBlank(url)) {
+            String ticket = createLimitQrTicket(cfg, SUBSCRIBE_SCENE);
+            if (ticket == null) {
+                return fail(r, "二维码生成失败，请检查公众号 appid / appsecret 与 IP 白名单");
+            }
+            url = qrUrl(ticket);
+            try {
+                jdbc.update("UPDATE lc_store_wechat_config SET mp_qrcode = ? WHERE store_id = ?", url, sid);
+            } catch (Exception e) {
+                // 回写失败不影响本次返回，下次再生成一次即可
+                log.warn("回写 mp_qrcode 失败 storeId={} {}", sid, e.getMessage());
+            }
+        }
+
+        String name = isBlank(cfg.getMpName()) ? "门店服务号" : cfg.getMpName();
+        r.put("success", true);
+        r.put("storeId", sid);
+        r.put("mpName", name);
+        r.put("qrUrl", url == null ? "" : url);
+        r.put("scene", SUBSCRIBE_SCENE);
+        r.put("message", "扫码关注「" + name + "」，关注后回本页输入手机号获取验证码");
+        return r;
+    }
+
+    /** 没传 storeId 时的兜底：取第一个配了公众号且在用的门店 */
+    private Long defaultMpStore() {
+        List<Long> ids = jdbc.queryForList(
+                "SELECT store_id FROM lc_store_wechat_config " +
+                        "WHERE mp_app_id IS NOT NULL AND mp_app_id <> '' AND status = 'ACTIVE' " +
+                        "ORDER BY store_id LIMIT 1", Long.class);
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    /* ============================================================
      * 内部：微信 API
      * ============================================================ */
 
@@ -449,6 +509,30 @@ public class WxMpLoginService {
             log.warn("生成二维码失败 {}", n.path("errmsg").asText());
         } catch (Exception e) {
             log.error("生成二维码异常", e);
+        }
+        return null;
+    }
+
+    /**
+     * 永久关注二维码（{@code QR_LIMIT_STR_SCENE}，无过期）。
+     *
+     * <p>与 {@link #createQrTicket} 的区别：那张是 10 分钟临时码、scene 逐次随机、承担 openid↔手机号绑定；
+     * 这张 scene 固定为 {@link #SUBSCRIBE_SCENE}，只用于登录页常驻展示「扫码关注」。</p>
+     */
+    private String createLimitQrTicket(StoreWechatConfig cfg, String scene) {
+        String token = accessToken(cfg);
+        if (token == null) return null;
+        try {
+            ObjectNode body = mapper.createObjectNode();
+            body.put("action_name", "QR_LIMIT_STR_SCENE");
+            body.putObject("action_info").putObject("scene").put("scene_str", scene);
+            ResponseEntity<String> resp = rest.postForEntity(
+                    WX_API + "/cgi-bin/qrcode/create?access_token=" + token, json(body), String.class);
+            JsonNode n = mapper.readTree(resp.getBody());
+            if (n.has("ticket")) return n.get("ticket").asText();
+            log.warn("生成永久关注二维码失败 {}", n.path("errmsg").asText());
+        } catch (Exception e) {
+            log.error("生成永久关注二维码异常", e);
         }
         return null;
     }

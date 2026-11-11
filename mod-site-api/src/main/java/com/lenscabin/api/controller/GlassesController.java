@@ -28,6 +28,7 @@ public class GlassesController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "100") int limit,
             @RequestParam(required = false) String type,
+            @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Boolean isHot,
             @RequestParam(required = false) Boolean isNew,
             @RequestParam(required = false) Boolean isRecommend) {
@@ -52,6 +53,16 @@ public class GlassesController {
             productList = result.getContent();
         }
         
+        // 2026-11-11：小程序产品页一直传 categoryId，此前后端忽略该参数，
+        // 分类筛选只在前端已取回的若干条内生效（静默漏商品）。四个查询分支统一在这里过滤。
+        if (categoryId != null) {
+            List<MerchantProduct> filtered = new ArrayList<>();
+            for (MerchantProduct p : productList) {
+                if (categoryId.equals(p.getCategoryId())) filtered.add(p);
+            }
+            productList = filtered;
+        }
+
         List<Map<String, Object>> items = new ArrayList<>();
         for (MerchantProduct p : productList) {
             items.add(toGlassesMap(p));
@@ -84,6 +95,17 @@ public class GlassesController {
             return err;
         }
         return toGlassesMap(p);
+    }
+
+    /**
+     * 2026-11-11：小程序 detail.js 一直调用 /glasses/frames/{id}（生产 404），
+     * 只能靠 loadProductFromList(limit=50) 兜底，商品超过 50 条就真的打不开。
+     * 这里补详情映射，保留 /{id} 原路由与前端兜底逻辑不动。
+     * /frames 是精确匹配、/frames/{id} 是两段路径，彼此不冲突。
+     */
+    @GetMapping("/frames/{id}")
+    public Map<String, Object> detailByFramesPath(@PathVariable Long id) {
+        return detail(id);
     }
 
     @GetMapping("/featured")

@@ -26,10 +26,21 @@ Page({
     this.setData({ loading: true });
     console.log('开始加载订单列表...');
 
+    // 2026-11-11：订单归属只由登录态决定，不再把手机号拼进 URL
+    //（旧写法可被构造他人手机号越权拉取，且未登录时静默返回空列表）。
+    var token = wx.getStorageSync('token') || (app.globalData && app.globalData.token) || '';
     wx.request({
-      url: app.globalData.apiBase + '/orders/list?page=1&limit=50&phone=' + (app.globalData.userInfo && app.globalData.userInfo.phone || ''),
+      url: app.globalData.apiBase + '/orders/list?page=1&limit=50',
+      header: token ? { Authorization: 'Bearer ' + token } : {},
       success: function(res) {
         console.log('订单API返回数据:', JSON.stringify(res.data).substring(0, 500));
+        if (res.data && res.data.needLogin) {
+          that.setData({ orders: [], loading: false });
+          that.filterOrders();
+          wx.showToast({ title: '请先登录再查看订单', icon: 'none' });
+          setTimeout(function() { wx.navigateTo({ url: '/pages/login/login' }); }, 1200);
+          return;
+        }
         var orders = [];
         if (res.data && res.data.orders) {
           orders = res.data.orders;

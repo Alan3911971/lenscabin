@@ -19,6 +19,7 @@ import java.util.UUID;
  *   <li>{@code POST /api/v1/auth/mp/send} — 请求验证码；已关注直接推，未关注返回二维码</li>
  *   <li>{@code POST /api/v1/auth/mp/login} — 校验码并签发 token</li>
  *   <li>{@code GET  /api/v1/auth/mp/poll} — 扫码后轮询，告诉前端可以切到输码了</li>
+ *   <li>{@code GET  /api/v1/auth/mp/qrcode} — 门店公众号的永久关注二维码（登录页常驻展示）</li>
  * </ul>
  *
  * <p>参数里 {@code storeId} 可以不传：不传就按手机号在 lc_user 的归属门店兜底。
@@ -98,6 +99,17 @@ public class MpAuthController {
                                     @RequestParam(required = false) String scene,
                                     @RequestParam(required = false) Long storeId) {
         return mpLoginService.poll(storeId, phone, scene);
+    }
+
+    /**
+     * 门店公众号的关注二维码（登录页常驻展示用）。
+     *
+     * <p>不带手机号，只做「引导关注」：用户先扫码关注，再回页面输手机号获取验证码。
+     * 二维码是永久码，不会像 {@code /send} 返回的临时码那样 10 分钟失效。</p>
+     */
+    @GetMapping("/qrcode")
+    public Map<String, Object> qrcode(@RequestParam(required = false) Long storeId) {
+        return mpLoginService.subscribeQrcode(storeId);
     }
 
     private static String txt(Object o) {

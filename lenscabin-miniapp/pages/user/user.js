@@ -67,10 +67,10 @@ Page({
   // 加载用户数据
   loadUserData() {
     var that = this;
-    var info = wx.getStorageSync('userInfo') || {};
-    var phone = info.phone || '';
+    var token = wx.getStorageSync('token') || (app.globalData && app.globalData.token) || '';
     wx.request({
-      url: app.globalData.apiBase + '/orders/list?page=1&limit=100&phone=' + phone,
+      url: app.globalData.apiBase + '/orders/list?page=1&limit=100',
+      header: token ? { Authorization: 'Bearer ' + token } : {},
       success: function(res) {
         var d = res.data || {};
         var orders = d.orders || [];
