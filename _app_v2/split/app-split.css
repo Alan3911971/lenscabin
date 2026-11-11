@@ -1923,3 +1923,28 @@ body { color: var(--ink); }
 .bana-top { flex-wrap: wrap; row-gap: 2px; }
 .bana-top > * { white-space: nowrap; }
 .bana-kpi { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+
+/* ================= 真机适配（2026-11-11 坑：手机上常用区被底栏裁切） =================
+   桌面预览的 .device 是固定 844px 高的机身壳；真手机视口各不相同，页面靠 body 滚动
+   错位凑合，导致「常用」快捷区正好卡在裁切线上、假状态栏(23:18)滚出屏幕。
+   窄视口（真机）下机身壳改为撑满真实视口：body 不再滚，.scroll 成为唯一滚动层，
+   tabbar 恒在视口底，内容底部留白 > 底栏高度，最后一排永远完整可见。 */
+@media (max-width: 500px) {
+  html, body { height: 100%; overflow: hidden; background: var(--paper); }
+  .device {
+    width: 100%; height: 100vh;
+    height: 100dvh;                    /* 老 WebView 不认 dvh 时回退 100vh */
+    border-radius: 0; box-shadow: none;
+  }
+  .device-inner { border-radius: 0; }
+  .notch, .statusbar { display: none; }   /* 假刘海/假时间在真机上没意义 */
+  .screen .scroll { padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px) + 16px); }
+  .tabbar { padding-bottom: max(6px, env(safe-area-inset-bottom, 0px)); } /* 手势条不压标签 */
+}
+
+/* 首页网格同坑修（同 1845 行 .ledger 先例）：1fr 隐式 min-width:auto，
+   真数据大数字（8,420元 / 27 / 6）会把轨道顶宽 → 手机上横向溢出裁掉第 4 列。
+   minmax(0,1fr) 锁死轨道，大数字靠自身缩排。 */
+.radar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.quick { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.quick.q5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
