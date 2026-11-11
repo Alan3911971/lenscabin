@@ -44,6 +44,8 @@ public class MainActivity extends Activity {
     private static final String HOME_URL = "https://lenscabin.com/storeapp/login.html";
 
     private WebView web;
+    /** 蓝牙打印桥（v1.0.7）：权限结果要从 Activity 回调转进去，所以持有字段 */
+    private PrintBridge printBridge;
 
     /** 语音识别请求码（系统语音 UI 回来时用它认领结果） */
     private static final int REQ_VOICE = 1001;
@@ -74,6 +76,16 @@ public class MainActivity extends Activity {
         // 好处：不申请麦克风权限、不依赖 Google 服务，只要有任意语音识别 App 就能用。
         // =============================================================
         web.addJavascriptInterface(new VoiceBridge(), "AndroidVoice");
+
+        // =============================================================
+        // ★ 蓝牙打印桥（2026-11-11 v1.0.7）
+        //------------------------------------------------------------
+        // 页面调 AndroidPrint.listDevices()/connect()/print()，
+        // 原生负责已配对设备列表、SPP 连接、ESC/POS 排版输出（GBK 编码）。
+        // 权限哲学与全壳一致：只连已配对设备不扫描，只申请 BLUETOOTH_CONNECT。
+        // =============================================================
+        printBridge = new PrintBridge(this, web);
+        web.addJavascriptInterface(printBridge, "AndroidPrint");
 
         // =============================================================
         // ★ 缓存策略：不用 WebView 缓存（2026-10-19v1.0.3 根治）
@@ -250,6 +262,13 @@ public class MainActivity extends Activity {
             return;
         }
         callJsVoice(list.get(0).trim(), "");
+    }
+
+    /** 蓝牙权限（Android 12+）结果转发给打印桥 */
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (printBridge != null) printBridge.onPermissionResult(requestCode, permissions, grantResults);
     }
 
     @Override

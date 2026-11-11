@@ -365,6 +365,8 @@
           ? ' · 首单已减 ' + m(d.firstOrderDiscount) : '') + '</div>' +
         '</div>' +
         '<div class="t-acts" style="margin-top:12px">' +
+        (window.LcPrint && window.LcPrint.available()
+          ? '<button class="btn ghost" data-ordprint="1">打印配镜单</button>' : '') +
         '<button class="btn ghost" data-ordagain2="1">再开一单</button>' +
         '<button class="btn" data-go="orders" data-seg="order">去单据看这单</button>' +
         '</div>';
@@ -576,6 +578,68 @@
     });
   }
 
+  /* ---------- 蓝牙打印：把当前单组装成壳侧行协议（v1.0.7） ----------
+   * 行协议见 split/page-print.js 头注释；纸宽/设备选择都在壳侧浮层解决，
+   * 这里只负责「这一单打什么」。普通浏览器里 LcPrint 不存在，永远走不到。 */
+  function buildPrintDoc() {
+    var d = S.done || {};
+    var c = calc();
+    var now = new Date();
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var ts = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) +
+      ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+    var lines = [];
+    lines.push({ t: 'title', text: 'LensCabin 配镜单' });
+    lines.push({ t: 'div' });
+    lines.push({ t: 'kv', k: '单号', v: String(d.orderNo || '') });
+    var who = (S.member && S.member.name) ? S.member.name : (String(S.name || '').trim() || '散客');
+    var phone = (S.member && S.member.phone) ? S.member.phone : String(S.phone || '').trim();
+    lines.push({ t: 'kv', k: '会员', v: who + (phone ? '  ' + phone : '') });
+    lines.push({ t: 'kv', k: '时间', v: ts });
+    lines.push({ t: 'div' });
+    // 商品行（rows 与屏幕所见一致）
+    for (var i = 0; i < S.rows.length; i++) {
+      var r = S.rows[i];
+      lines.push({ t: 'item', name: String(r.name || ''), qty: String(num(r.qty) || 1),
+        amount: m(num(r.price) * (num(r.qty) || 1)) });
+    }
+    lines.push({ t: 'div' });
+    lines.push({ t: 'kvRight', k: '商品小计', v: m(c.goods) });
+    if (num(S.fee) > 0) lines.push({ t: 'kvRight', k: '加工费', v: m(num(S.fee)) });
+    if (c.cut > 0) lines.push({ t: 'kvRight', k: '整体折扣 ' + c.rate + '%', v: '-' + m(c.cut) });
+    if (d.firstOrderDiscount && Number(d.firstOrderDiscount) > 0) {
+      lines.push({ t: 'kvRight', k: '首单优惠', v: '-' + m(d.firstOrderDiscount) });
+    }
+    lines.push({ t: 'kvRight', k: '应收', v: m(d.actualPayAmount) });
+    // 度数（有才打；RxKeys 顺序与页面一致）
+    var rx = S.rx || {};
+    var hasRx = RX_KEYS.some(function (k) { return String(rx[k] || '').trim() !== ''; });
+    if (hasRx) {
+      lines.push({ t: 'div' });
+      lines.push({ t: 'kv', k: '度数', v: '' });
+      var fmt = function (side) {
+        return '  ' + String(rx[side + 'Sph'] || '-') + ' / ' +
+          String(rx[side + 'Cyl'] || '-') + ' x' + (String(rx[side + 'Axis'] || '-'));
+      };
+      lines.push({ t: 'text', text: 'R ' + fmt('right') });
+      lines.push({ t: 'text', text: 'L ' + fmt('left') });
+      if (String(rx.rightPd || '').trim() || String(rx.leftPd || '').trim()) {
+        lines.push({ t: 'text', text: 'PD ' + String(rx.rightPd || '-') + ' / ' + String(rx.leftPd || '-') });
+      }
+    }
+    lines.push({ t: 'div' });
+    lines.push({ t: 'kv', k: '取货', v: PICK_CN[S.pick] || S.pick });
+    lines.push({ t: 'kv', k: '收款', v: (PAY_CN[S.pay] || '挂单待收') +
+      (d.status === 'PAID' ? ' · 已收' : ' · 待收') });
+    if (S.pick === 'EXPRESS') {
+      var addr = [S.addr.to, S.addr.ph, S.addr.detail].map(function (x) { return String(x || '').trim(); })
+        .filter(function (x) { return x; }).join(' ');
+      if (addr) lines.push({ t: 'kv', k: '地址', v: addr });
+    }
+    lines.push({ t: 'center', text: '谢谢惠顾 · LensCabin 镜舱' });
+    return lines;
+  }
+
   /* ---------- 进屏 ---------- */
 
   function openOrder(params) {
@@ -687,6 +751,12 @@
 
     var sub = t.closest('[data-ordsubmit]');
     if (sub) { submit(); return; }
+
+    // 蓝牙打印（v1.0.7）：开单成功卡片里的「打印配镜单」
+    var pr = t.closest('[data-ordprint]');
+    if (pr) { if (window.LcPrint) window.LcPrint.printDoc(buildPrintDoc()); return; }
+    var prdev = t.closest('[data-ordprdev]');
+    if (prdev) { if (window.LcPrint) window.LcPrint.chooseDevice(); return; }
   });
 
   document.addEventListener('input', function (e) {

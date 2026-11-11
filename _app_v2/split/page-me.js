@@ -165,10 +165,18 @@
     var a = st(pm.canChangePrice);
     var b = st(pm.canOperateDevice);
     var c = st(pm.canViewInventory);
+    // 蓝牙打印机入口（v1.0.7）：只有壳里注入了打印桥才显示，普通浏览器不放
+    var printerRow = (window.LcPrint && window.LcPrint.available())
+      ? '<div class="entry" style="cursor:pointer" data-me="printer">' +
+        '<span class="ic">打</span>' +
+        '<span class="tx"><b>蓝牙打印机</b><small>选设备 / 纸宽 58 或 80mm</small></span>' +
+        '<span class="rt"><b style="color:var(--sub)">选</b></span></div>'
+      : '';
     box.innerHTML =
       permRow('价', '改价', '订单里改实际成交价', a[0], a[1]) +
       permRow('设', '操作设备', '试戴舱等门店设备', b[0], b[1]) +
-      permRow('库', '查看库存', '商品可售数量', c[0], c[1]);
+      permRow('库', '查看库存', '商品可售数量', c[0], c[1]) +
+      printerRow;
   }
 
   /* ---------- 口径说明 ---------- */
@@ -317,6 +325,7 @@
       var act = me.getAttribute('data-me');
       if (act === 'pwd-cancel') { closePwd(); return; }
       if (act === 'pwd-save') { savePwd(); return; }
+      if (act === 'printer') { if (window.LcPrint) window.LcPrint.chooseDevice(); return; }
       return;
     }
 
