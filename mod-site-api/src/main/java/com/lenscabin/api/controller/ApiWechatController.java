@@ -63,7 +63,7 @@ public class ApiWechatController {
     }
 
     /**
-     * 小程序登录 — 用 code 换取 openid/sessionKey
+     * 小程序登录 — 用 code 换取 openid
      * POST /api/v1/wechat/mini-login
      * { "code": "xxx", "storeId": 1, "unionId": "xxx" }
      */

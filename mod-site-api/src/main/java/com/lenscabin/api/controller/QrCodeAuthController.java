@@ -229,13 +229,8 @@ public class QrCodeAuthController {
                     result.put("openid", jsonStr.substring(openidStart, openidEnd));
                 }
             }
-            if (jsonStr.contains("session_key")) {
-                int keyStart = jsonStr.indexOf("\"session_key\":\"") + 15;
-                int keyEnd = jsonStr.indexOf("\"", keyStart);
-                if (keyStart > 15 && keyEnd > keyStart) {
-                    result.put("session_key", jsonStr.substring(keyStart, keyEnd));
-                }
-            }
+            // 说明：jscode2session 响应中的 session_key 仅服务端可用，
+            // 不下发到前端、也不放入本方法的返回 Map（微信明文传输合规要求）。
             if (jsonStr.contains("errcode")) {
                 result.put("error", jsonStr);
             }

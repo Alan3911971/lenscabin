@@ -72,12 +72,13 @@ public class WechatMiniProgramService {
     }
 
     /**
-     * 小程序登录 — 用 code 换 openid + session_key
+     * 回写头像/昵称到用户档案（登录成功后由 Controller 调用，携带客户端上报的头像与昵称）。
      *
-     * @param storeId  门店ID（用于查找对应的 miniAppId/miniAppSecret）
-     * @param code     微信登录临时 code
-     * @param unionId  外部传入的 unionId（可选，用于绑定）
-     * @return 登录结果（openid, sessionKey, userId）
+     * <p>空值不覆盖既有资料；写入后同步到会员表独立槽位（见 {@link #syncMemberProfileFields}）。</p>
+     *
+     * @param userId   用户ID
+     * @param avatar   头像 URL（为空则不覆盖）
+     * @param nickName 昵称（为空则不覆盖）
      */
     public void updateUserProfile(Long userId, String avatar, String nickName) {
         User user = customerRepo.findById(userId).orElse(null);
@@ -260,7 +261,16 @@ public class WechatMiniProgramService {
     }
 
     /**
-     * 小程序登录（可携带推荐人ID，首次登录时锁定邀请关系到 lc_user.invite_by）
+     * 小程序登录 — 用 code 换取 openid（可携带推荐人ID，首次登录时锁定邀请关系到 lc_user.invite_by）
+     *
+     * <p>session_key 属微信下发的会话密钥，仅允许服务端持有，<b>不得</b>写入返回值、
+     * HTTP 响应或日志（微信平台明文传输合规要求）。</p>
+     *
+     * @param storeId    门店ID（用于查找对应的 miniAppId/miniAppSecret）
+     * @param code       微信登录临时 code
+     * @param unionId    外部传入的 unionId（可选，用于绑定）
+     * @param promoterId 推荐人用户ID（可选，仅首次登录时锁定邀请关系）
+     * @return 登录结果（openid, userId, user）
      */
     public Map<String, Object> login(Long storeId, String code, String unionId, Long promoterId) {
         Map<String, Object> result = new HashMap<>();
@@ -298,7 +308,6 @@ public class WechatMiniProgramService {
             }
 
             String openid = tree.get("openid").asText();
-            String sessionKey = tree.get("session_key").asText();
 
             // 查找或创建用户
             User profile = customerRepo.findByOpenid(openid).orElse(null);
@@ -370,7 +379,7 @@ public class WechatMiniProgramService {
 
             result.put("success", true);
             result.put("openid", openid);
-            result.put("sessionKey", sessionKey);
+            // session_key 不下发：仅服务端持有（微信明文传输合规），响应只给 openid/userId/user
             result.put("userId", profile.getId());
             result.put("user", userInfo);
             return result;

@@ -67,11 +67,14 @@ public class DouyinMiniProgramService {
     }
 
     /**
-     * 抖音小程序登录 — 用 tt.login 的 code 换 openid + session_key
+     * 抖音小程序登录 — 用 tt.login 的 code 换取 openid
+     *
+     * <p>session_key 属抖音下发的会话密钥，仅允许服务端持有，<b>不得</b>写入返回值、
+     * HTTP 响应或日志。</p>
      *
      * @param storeId 门店ID
      * @param code    tt.login 返回的临时 code（或 anonymous_code）
-     * @return 登录结果（openid 带 dy_ 前缀, sessionKey, userId, user）
+     * @return 登录结果（openid 带 dy_ 前缀, userId, user）
      */
     public Map<String, Object> login(Long storeId, String code) {
         Map<String, Object> result = new HashMap<>();
@@ -109,7 +112,6 @@ public class DouyinMiniProgramService {
                 return result;
             }
             String openid = DY_PREFIX + rawOpenid;
-            String sessionKey = tree.path("data").path("session_key").asText("");
 
             // 查找或创建用户
             User profile = customerRepo.findByOpenid(openid).orElse(null);
@@ -161,7 +163,7 @@ public class DouyinMiniProgramService {
 
             result.put("success", true);
             result.put("openid", openid);
-            result.put("sessionKey", sessionKey);
+            // session_key 不下发：仅服务端持有，响应只给 openid/userId/user
             result.put("userId", profile.getId());
             result.put("user", wechatMiniService.buildUserInfoPublic(profile));
             return result;
