@@ -100,6 +100,43 @@
     }
   });
 
+  /* 未接入模块的死按钮兜底（2026-11-13）
+     部分按钮（data-act / data-co 命中下方固定 WIP 集合）对应的功能尚未接入线上，
+     点击时只提示「功能开发中」，绝不弹假数据 / 假刷新 / 假对账。
+     兜底层放在 screens.js：它是全页通用壳（含 c-* 顾客端页，它们只引 screens.js、
+     不引 app-core.js），所以这里必须能独立工作。AppToast 优先用 app-core 挂的全局，
+     没有（c-* 页）就临时建一个同款 #toast。集合固定，新增占位按钮请同步维护这里。 */
+  var WIP = {
+    'mf-rule': 1,       // biz.html · s-mktflow 规则模式
+    'co-share': 1,     // 分享（cgroup / cpaid / cact）
+    'co-solo': 1,      // 单独买（cgroup / cpaid / cact）
+    'co-shop': 1,      // 去小店 / 店铺（cact 等）
+    'order|FLASH': 1,  // cact/cgroup/corder/cpaid 秒杀下单
+    'order|GROUP': 1,  // cact/cgroup/corder/cpaid 拼团下单
+    'pay': 1,          // 发起支付
+    'again': 1         // 再来一单
+  };
+  function wipToast(m) {
+    if (typeof AppToast === 'function') { AppToast(m); return; }
+    var t = document.getElementById('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
+    t.textContent = m; t.style.display = 'block'; t.classList.add('on');
+    if (t._tm) clearTimeout(t._tm);
+    t._tm = setTimeout(function () { t.classList.remove('on'); t.style.display = 'none'; }, 2200);
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var el = t.closest('[data-act],[data-co]');
+    if (!el) return;
+    var key = el.getAttribute('data-act') || el.getAttribute('data-co');
+    if (key && WIP[key]) {
+      e.preventDefault();
+      wipToast('功能开发中，敬请期待');
+    }
+  });
+
+
   window.addEventListener('popstate', function () {
     var h = parseHash();
     if (h) activate(h.id, h.params, false);

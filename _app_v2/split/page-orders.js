@@ -416,8 +416,8 @@
     if (gateBtn) {
       var isVoid = gateBtn.getAttribute('data-act') === 'gate-void';
       var msg = isVoid
-        ? '放行台还没接真数据，这条不能作废。作废请在电脑端「内容流水线 › 放行台」操作。'
-        : '放行台还没接真数据，没有可刷新的内容。真实放行请在电脑端「内容流水线」操作。';
+        ? '放行台开发中，敬请期待'
+        : '放行台开发中，敬请期待';
       if (window.AppToast) window.AppToast(msg, 3200);
       return;
     }
