@@ -1098,6 +1098,69 @@ public class MerchantAppWriteController {
                     : BigDecimal.valueOf(mine.size())
                         .multiply(BigDecimal.valueOf(100))
                         .divide(BigDecimal.valueOf(tryonCount), 1, java.math.RoundingMode.HALF_UP));
+
+            // ---- 门店侧两项（2026-11-12，App 首页经营雷达第 5、6 格）----
+            // 为什么放在 /my 而不是 board/stats：board/stats 整类限 MANAGER，而首页默认是
+            // 导购在用（403），所以导购那两格一直只能显示「—」。这两项都不是金额，
+            // 给门店口径不越权（金额类仍然只有店长能看）。
+            //
+            // ① 新增会员：lc_store_member 没有 guide_id 列，会员根本不归属到导购
+            //    ⇒ 只能算「本店」口径，前端必须标「本店」，不能冒充本人业绩。
+            //    生产实测（2026-11-12）：本店 25 人，今日 +2，本月 +8。
+            try {
+                Long mToday = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM lc_store_member WHERE store_id = ? AND created_at >= CURDATE()",
+                        Long.class, storeId);
+                Long mMonth = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM lc_store_member WHERE store_id = ? "
+                                + "AND created_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')",
+                        Long.class, storeId);
+                perf.put("storeNewMembersToday", mToday == null ? 0L : mToday);
+                perf.put("storeNewMembersMonth", mMonth == null ? 0L : mMonth);
+            } catch (Exception ignore) {
+                // 表/列异常不许拖垮整个「我的」页：不放键 ⇒ 前端显示「—」并注原因
+            }
+
+            // ② 内容生产：与 PC /board/stats 的「内容总量」同源同口径
+            //    （store_id + deleted=0，见 MerchantBoardStatsController 的内容工厂段），
+            //    否则同一个指标 App 一个数、PC 一个数，本项目踩过太多次口径分裂。
+            //    生产实测（2026-11-12）：本店 11 条（另有 12 条已删除不计），待审 2。
+            try {
+                Long cTotal = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM lc_ai_content_pipeline WHERE store_id = ? "
+                                + "AND (deleted = 0 OR deleted IS NULL)", Long.class, storeId);
+                Long cPending = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM lc_ai_content_pipeline WHERE store_id = ? "
+                                + "AND (deleted = 0 OR deleted IS NULL) AND status IN ('PENDING','REVIEW')",
+                        Long.class, storeId);
+                perf.put("storeContentTotal", cTotal == null ? 0L : cTotal);
+                perf.put("storeContentPending", cPending == null ? 0L : cPending);
+            } catch (Exception ignore) {
+                // 同上：内容模块未开通时前端显示「—」
+            }
+
+            // ③ 本人服务顾客数（导购自己那一格用）。
+            //    会员表没有导购列 ⇒ 拆不出「我拉来的会员」；但订单有 guide_id，
+            //    所以按本人名下订单的手机号去重，得到「我服务过的顾客」。
+            //    ★ 空串陷阱（2026-11-12 造数实测踩到）：lc_spectacle_order.consumer_phone
+            //    的空值是**空字符串 ''**不是 NULL。只写 IS NOT NULL 时 COUNT(DISTINCT) 会把
+            //    '' 当成一个顾客，李导购 10 单会被算成 5 人；加 <> '' 后才是真实的 4 人。
+            //    另有 5 单手机号为空串，无法判断是不是同一个人，所以 4 是下限不是精确值。
+            if (gpId != null) {
+                Long cuTotal = jdbc.queryForObject(
+                        "SELECT COUNT(DISTINCT consumer_phone) FROM lc_spectacle_order "
+                                + "WHERE store_id = ? AND guide_id = ? "
+                                + "AND consumer_phone IS NOT NULL AND consumer_phone <> ''",
+                        Long.class, storeId, gpId);
+                Long cuMonth = jdbc.queryForObject(
+                        "SELECT COUNT(DISTINCT consumer_phone) FROM lc_spectacle_order "
+                                + "WHERE store_id = ? AND guide_id = ? "
+                                + "AND consumer_phone IS NOT NULL AND consumer_phone <> '' "
+                                + "AND created_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')",
+                        Long.class, storeId, gpId);
+                perf.put("myCustomersTotal", cuTotal == null ? 0L : cuTotal);
+                perf.put("myCustomersMonth", cuMonth == null ? 0L : cuMonth);
+            }
         }
         r.put("performance", perf);
         return r;

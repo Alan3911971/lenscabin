@@ -7,7 +7,9 @@
  *   GET /merchant/api/app/fission/withdraws?status=PENDING → list + pendingCount
  *
  * 铁律（预览稿 §bizana 备注 + 生产共同口径）：
- *   1. 接口取不到的指标一律显示「—」并写明原因（新会员：后端无「新增会员」口径）；
+ *   1. 接口取不到的指标一律显示「—」并写明原因，不补 0；
+ *      （2026-11-12 更正：新会员/内容发布不是「后端没有数据」，是之前没暴露给非店长角色。
+ *        /my.performance 现已返回本店口径的 storeNewMembers* / storeContent*。）
  *   2. 无接口的演示区块（营销 / 待我审批 / 内容与到店）在真数据模式下整体隐藏，
  *      等对应接口落地再恢复 —— 不许拿演示数字冒充真实经营数据；
  *   3. 补一段「今日待办」真实列表（/todo 四组 + 提现），让 P0 判据的
@@ -50,6 +52,8 @@
     if (r.performance) {
       minePerf = r.performance;
       if (boardState === 'fail') fillRadarMine(minePerf);
+      // 店长口径已经画完时，只补第 5、6 格（这两项只有 /my 有）
+      else if (boardState === 'ok') { applyMemberCell(minePerf); }
     }
     var btn = home.querySelector('.me-entry');
     if (btn) {
@@ -125,6 +129,73 @@
     return { v: grp(n.toFixed(2).replace(/\.00$/, '')), u: '元' };
   }
 
+  /** 改格子眉标（同一格在不同角色下是不同指标，标签必须跟着换） */
+  function setRadarLabel(i, text) {
+    var cell = radarCells[i];
+    if (!cell) return;
+    var k = cell.querySelector('.k');
+    if (k && k.textContent !== text) k.textContent = text;
+  }
+
+  /* 第 5 格「新会员」——两个角色共用一份数据源，只是标签不同。
+     数据来源：GET /merchant/api/app/my → performance.storeNewMembersToday / ...Month
+     （2026-11-12 新增）。生产实测：本店 25 人、今日 +2、本月 +8。
+     ★ 口径边界：lc_store_member 没有 guide_id 列，会员不归属到导购，
+       所以这一格对导购也只是「本店」口径，绝不能标成「我的」。 */
+  function applyMemberCell(p) {
+    setRadarLabel(4, '新会员');
+    var today = p ? p.storeNewMembersToday : null;
+    var month = p ? p.storeNewMembersMonth : null;
+    if (month === null || month === undefined) {
+      setRadar(4, '—', null, '本店新增未取到', 'sub',
+        '本店本月/今日新增会员；取不到时留「—」，不补 0');
+      return;
+    }
+    // 主值 = 本月合计，副值 = 今日（今日 ⊂ 本月，与第 2 格「累计 / 本月」同一套大小关系）
+    var hasToday = (today !== null && today !== undefined);
+    setRadar(4, Number(month), '人', hasToday ? ('本店今日 +' + today) : '本店本月',
+      'sub', '本店本月/今日新增会员（会员不归属到导购，非本人业绩）');
+  }
+
+  /* 第 5 格（导购口径）：会员表没有导购列，拆不出「我拉来的会员」，
+     所以导购这一格给的是「本人服务顾客数」= 本人名下订单手机号去重。
+     层级关系必须是「店长 ⊇ 导购」：店长 8 人（本店会员）/ 导购 5 人（本人顾客），
+     两者绝不共用同一个数——否则导购会以为全店会员都是自己拉的。 */
+  function applyGuideCustomerCell(p) {
+    setRadarLabel(4, '顾客');
+    var t = p ? p.myCustomersTotal : null;
+    var mo = p ? p.myCustomersMonth : null;
+    if (t === null || t === undefined) {
+      setRadar(4, '—', null, '无顾客口径', 'sub',
+        '本人名下订单顾客数；取不到时留「—」，不补 0');
+      return;
+    }
+    var hasMonth = (mo !== null && mo !== undefined);
+    setRadar(4, Number(t), '人', hasMonth ? ('本月 +' + mo) : '累计',
+      'sub', '本人名下订单手机号去重（无手机号的单无法归并，实际顾客可能略多）');
+  }
+
+  /* 第 6 格「内容发布」——数据来源：/my → performance.storeContentTotal / ...Pending，
+     与 PC「内容总量」同源同口径（store_id + deleted=0），两处数字必然一致。
+     生产实测：本店 11 条、待审 2、分发记录 61 条。 */
+  function applyContentCell(p) {
+    // 内容流水的创建人是后台账号（lc_ai_content_pipeline.user_id 指向 lc_user 的
+    // ADMIN / FACTORY_ADMIN），没有导购归属 ⇒ 这一格对导购也是门店资产。
+    // 所以眉标写「本店内容」而不是「内容发布」，避免导购把全店 11 条当成自己的产出。
+    setRadarLabel(5, '本店内容');
+    var total = p ? p.storeContentTotal : null;
+    if (total === null || total === undefined) {
+      setRadar(5, '—', null, '内容数据未取到', 'sub',
+        '本店内容生产量；内容模块未开通或本次未取到，不补 0');
+      return;
+    }
+    var pending = (p.storeContentPending === null || p.storeContentPending === undefined)
+      ? 0 : Number(p.storeContentPending);
+    setRadar(5, Number(total), '条', pending > 0 ? ('待审 ' + pending) : '本店内容',
+      pending > 0 ? 'dn' : 'sub',
+      '本店内容生产总量与待审核数（不含已删除，与 PC「内容总量」同一口径）');
+  }
+
   /** 门店口径（店长）：board/stats 的 kpi Map，值为 [主值, 副值] */
   function fillRadarStore(kpi) {
     kpi = kpi || {};
@@ -144,7 +215,11 @@
     var c = kpi['客单价'];
     if (c && c.length) {
       var m2 = cmoney(numOf(c[0]));
-      setRadar(2, m2 ? m2.v : '—', m2 ? m2.u : null, c[1] || '', 'sub', '门店客单价');
+      // 副标题原来是「累计口径 18,570.37 / 88」，118px 的格子放不下会被省略号截断
+      // （实测 dOverflow=true）。累计金额第 1 格已经有了，这里只留关系说明。
+      var cSub = (c[1] || '');
+      if (cSub.length > 12) cSub = '累计口径';
+      setRadar(2, m2 ? m2.v : '—', m2 ? m2.u : null, cSub, 'sub', '门店客单价');
     } else setRadar(2, '—', null, '无客单价', 'sub', 'board/stats 本次未返回「客单价」');
 
     var t = kpi['今日试戴人次'];
@@ -155,8 +230,8 @@
       else setRadar(3, '—', null, '无试戴数据', 'sub', 'board/stats 未返回试戴口径');
     }
 
-    // 新会员：后端没有「新增会员」统计（会员来源未打标），这里如实留空
-    setRadar(4, '—', null, '无新增会员口径', 'sub', '后端没有「新增会员」统计口径，不补 0');
+    // 新会员：数据源是 /my.performance.storeNewMembers*（见 applyMemberCell）
+    applyMemberCell(minePerf);
 
     var ct = kpi['内容总量'];
     if (ct && ct.length) {
@@ -187,8 +262,8 @@
       (p.tryonConversion === null || p.tryonConversion === undefined) ? '本人名下试戴' : ('成交转化 ' + p.tryonConversion + '%'),
       'sub', '本人名下试戴记录数（库里多数记录未绑导购，可能偏少）');
 
-    setRadar(4, '—', null, '无新增会员口径', 'sub', '后端没有「新增会员」统计口径，不补 0');
-    setRadar(5, '—', null, '门店口径限店长', 'sub', '内容发布属门店经营口径，仅店长可见');
+    applyGuideCustomerCell(p);
+    applyContentCell(p);
   }
 
   // 门店口径优先；拿不到（403 / 门店未绑定厂商）再退回个人口径
