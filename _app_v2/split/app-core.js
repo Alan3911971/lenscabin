@@ -546,6 +546,16 @@ function AppGo(u) {
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
 
   // ---------- toast ----------
+  /* 2026-11-12 修复「toast 文案对但屏幕上什么都看不到」：
+     app-split.css:602 的 .toast 是 opacity:0，只有 .toast.on 才把 opacity 抬到 1
+     （:606，配 transform 过渡）。而这里原来只做 textContent + display:block，
+     从不加 .on —— 于是在 6 个 split 页（ai/biz/goods/home/login/orders）里
+     所有 AppToast 提示都是「DOM 里文案正确、像素上完全不可见」：
+     「我的权限」三行说明、放行台两按钮说明、目录「第 N 批做」拦截提示全都白给；
+     login 页的登录失败提示同理（老版页走 app.css 的 .toast{display:none}，
+     display:block 就够了，所以只有 split 页中招）。
+     修法：加 .on 让 opacity 过渡到 1，超时同时摘掉类和 display；
+     中间强制一次 reflow，保证 display 与 class 同帧设置时过渡仍会真正跑起来。 */
   function toast(msg, ms) {
     var el = document.getElementById('toast');
     if (!el) {
@@ -556,8 +566,13 @@ function AppGo(u) {
     }
     el.textContent = msg;
     el.style.display = 'block';
+    el.classList.add('on');
+    void el.offsetWidth;                       // 强制 reflow，别让过渡被同帧样式合并吃掉
     if (el._tm) clearTimeout(el._tm);
-    el._tm = setTimeout(function () { el.style.display = 'none'; }, ms || 2200);
+    el._tm = setTimeout(function () {
+      el.classList.remove('on');
+      el.style.display = 'none';
+    }, ms || 2200);
   }
 
   // ---------- 空态渲染 ----------
