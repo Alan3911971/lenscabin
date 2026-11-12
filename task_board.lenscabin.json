@@ -1,6 +1,6 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-11-11 23:58",
+ "updated_at": "2026-11-12 21:56",
  "hermes_wake": true,
  "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
  "tasks": [
@@ -10,9 +10,14 @@
    "status": "in_progress",
    "priority": "P1",
    "owner": "workbuddy-agent",
-   "updated": "2026-11-11 19:58",
-   "summary": "用户贴截图拍板：登录页只留公众号验证码一种方式。核对发现功能早已上线（1c66efaf 线上 login.html 与本地 md5 一致），本次纯形态改版。用户决策：① 保持站点黑白主题（不照搬截图墨绿）② 删密码登录 Tab + 社交图标行 + 注册/忘记密码链接。改动 _build_v2/out/login.html（270 行，原 373）：删 Tab/密码表单/social/links/switchLoginType/handleLogin/wechatLogin 及无用 CSS；验证码表单默认显示，placeholder 改『请输入 11 位手机号』『公众号收到的 6 位验证码』，加说明行（含未关注弹二维码提示），加 agreeTerm 协议勾选（默认勾选，未勾选拦截登录）。send/弹层/轮询/mp/login 逻辑与 DOM id 全部不动。JS 语法 node 校验通过；Edge headless 预览截图 _tmp_login_new.png 与截图形态一致。",
+   "updated": "2026-11-12 00:25",
+   "summary": "用户贴截图拍板：登录页只留公众号验证码一种方式。核对发现功能早已上线（1c66efaf 线上 login.html 与本地 md5 一致），本次纯形态改版。用户决策：① 保持站点黑白主题（不照搬截图墨绿）② 删密码登录 Tab + 社交图标行 + 注册/忘记密码链接。改动 _build_v2/out/login.html（270 行，原 373）：删 Tab/密码表单/social/links/switchLoginType/handleLogin/wechatLogin 及无用 CSS；验证码表单默认显示，placeholder 改『请输入 11 位手机号』『公众号收到的 6 位验证码』，加说明行（含未关注弹二维码提示），加 agreeTerm 协议勾选（默认勾选，未勾选拦截登录）。send/弹层/轮询/mp/login 逻辑与 DOM id 全部不动。JS 语法 node 校验通过；Edge headless 预览截图 _tmp_login_new.png 与截图形态一致。 [2026-11-12 追加] 后端 GET /api/v1/auth/mp/qrcode 已随 82b7f36a 上线并实测可用，视觉稿已增量接入常驻关注二维码；旧 notes 里「无独立取关注二维码接口」的限制作废。",
    "notes": [
+    {
+     "at": "2026-11-12 00:25",
+     "by": "workbuddy-agent",
+     "msg": "① 接口实测：GET https://lenscabin.com/api/v1/auth/mp/qrcode?storeId=1 → HTTP 200，success=true / mpName=试镜舱 / scene=subscribe / qrUrl 为微信永久二维码，图片 HTTP 200 image/jpg 38311B。故 11-11 19:58 记的「常驻二维码做不了」限制已解除。② 视觉稿 _build_v2/out/login.html 做增量（只加不改）：新增 #mpQrInline / #mpQrInlineImg / #mpQrInlineTip 与 loadMpQrcode()，页面加载即取二维码；取不到整块隐藏，原有 sendCode→showMpQr 浮层流程与原 DOM/函数名全部保留（12 个关键 id/函数逐一核对在）。diff 仅 2 个 hunk + 1 行文案，node --check 通过。未上线、未提交。③ 生成两个自包含预览供浏览器定稿：login.preview.html（加载线上 design-system.css，按钮为品牌红 #b3322a）、login.preview.bw.html（在其后压回 --accent:#1a1a1a，按钮黑）。两者都内联线上实测 qrUrl（仅预览用，正式版走接口）。无头 Edge 截图 + 像素采样自检：二维码在两版均正常渲染，按钮 RGB 分别 (179,50,42) 与 (26,26,26)。④ 定稿待拍板点：线上 design-system.css 的 :root{--accent:#b3322a} 会覆盖视觉稿自己的 --accent:#1a1a1a，所以「黑白主题」在当前线上样式表下并不成立；生产 login.html 同样是红按钮。用户需在「保持线上品牌红」与「显式压回纯黑」之间定一个。⑤ 浏览器配合：已在用户 Edge 新开窗口打开 4 个标签（两个预览 / 生产 login.html / 65 条单测清单），窗口标题「登录 - LensCabin 试镜舱 和另外 3 个页面」已核实。当前会话浏览器 MCP 工具未注册（主进程自 11-08 19:20 未重启），故本端不能读取用户浏览器 DOM 或代点击，但页面本身已可见可操作，不阻塞定稿。⑥ 纪律：视觉稿定稿前不 git 提交、不部署；上线仍需用户正式发版指令（规矩 292）。"
+    },
     {
      "at": "2026-11-11 19:58",
      "by": "workbuddy-agent",
@@ -1722,6 +1727,7 @@
     "短信为固定测试码123456"
    ],
    "notes": [
+    "[2026-11-12 00:25 用户状态更新] 用户告知「微信我已经提交审核」，未指明版本号。若该次提审即 1.0.99，则本任务 waiting（待用户提审）已解除，接下来只剩微信审核结果；若指的是 11-11 修复后重新上传的包，则本任务仍待确认。为避免误标状态，status 暂保持 blocked，待版本号/审核结果明确后再收口。",
     "[2026-10-30 10:05 by workbuddy-agent(architect)] **用户反馈「iPad 上 AI 试戴微信扫码授权，扫码后没有页面」→ 根因定位 + 修复 + 上传，剩最后一步需用户人工提审。**\n\n  **根因三环**：① 后端 `KioskSessionService.java:35` `PAGE_CONFIRM=\"pages/kiosk-confirm/index\"` 未随前端改；\n  ② 10-23 09:02 `3c985b9` 删除该页目录 + `app.json` 注册（25→24）并打成 1.0.98 上传发布；\n  ③ 生成码 `check_path=false` → **页面不存在也照样出码**，静默断链 7 天（iPad 出码正常，微信扫码无页面，会话永远 WAITING）。\n\n  **实证（不靠猜）**：生产服务器用门店 miniapp 凭据调 `getwxacodeunlimit` + `check_path=true`：\n  `pages/kiosk-confirm/index` → `{\"errcode\":41030,\"errmsg\":\"invalid page\"}`；对照 `pages/scan-tryon/index` → 正常出图；\n  `POST https://lenscabin.com/api/v1/kiosk/session` 仍 `success=true`（出码侧没问题）。\n\n  **已做**：`git show 3c985b9^` 原样取回四文件（未重写）+ `app.json` 重新注册（24→25 页）；\n  `node --check` + JSON 校验通过（旧 wxss 无 `var(--token)`，与 10-23 token 化后的 app.wxss 无冲突）；\n  `server_upload.js` version→1.0.99；`pack_miniapp.py` 打包 187,962B/229 文件（含 private key，规矩 116）；\n  scp 不可用 → `ssh \"cat > /tmp/miniapp.tgz\" < 本地` → 生产 miniprogram-ci 上传 **UPLOAD_OK（84 文件，主包 380,409B）**。\n\n  **卡在哪**：`UPLOAD_OK ≠ 线上生效` —— 需用户在 mp 后台把 **1.0.99 提审发布**（或先设体验版真机扫码验证）。\n  发布前用微信扫试戴机二维码仍是 41030。\n\n  **顺带查实**：`/api/v1/auth/sms/send`（PhoneAuthController:50）是固定测试码 123456、**不真发短信**，\n  iPad「验证码登录」不能作为正式应急通道。\n\n  相关：坑 **2026-10-30-14（#135）**、规矩 **241**、知识图谱「小程序页面 → 设计稿锚点对照」节、共享记忆《试镜舱扫码登录恢复（1.0.99）》节。"
    ],
    "waiting": "用户在微信 mp 后台把小程序 1.0.99 提审发布（或先设体验版真机验证）",
@@ -2872,8 +2878,8 @@
    "title": "真机首页适配修复：常用区底栏裁切 + 收款流水死按钮",
    "summary": "桌面预览机身壳 CSS 在真手机上滚动错位导致常用区被裁；媒体查询修复。知遇会员页顶栏收款记录死按钮接通真流水页。",
    "next": "等用户真机验证（需静态层发版后生效）；若登录页也有裁切单独修（login.html 不引用 app-split.css）",
-   "updated": "2026-11-11 18:35",
-   "notes": "[2026-11-11 18:35 交付完成] ① app-split.css 真机媒体查询（≤500px：机身壳 100dvh、隐藏假状态栏、.scroll 底部留白 calc(70px+safe-area+16px)、tabbar safe-area）+ .radar/.quick minmax(0,1fr) 同 .ledger 先例；② biz.html s-charge 顶栏「收款记录」死按钮(data-chact 无任何消费者) → data-go=\"paylist\" 真流水页；③ 9 个 HTML CSS 缓存版本 → 20261111a；④ 验证：500px 无头渲染（坑 08：本机 <500px 渲染是钳制伪影）常用区完整/底栏贴底/无假状态栏。静态层未上传生产；login.html 独立样式未动待反馈。",
+   "updated": "2026-11-12 21:56",
+   "notes": "[2026-11-12 21:56 已随静态层 20261112a 上线] app-split.css（真机媒体查询）+ 9 个 HTML 的 CSS 缓存键 20261111a 已上线；biz.html「收款记录」data-chact=rec 死按钮改 data-go=paylist 同时生效。｜ [2026-11-11 18:35 交付完成] ① app-split.css 真机媒体查询（≤500px：机身壳 100dvh、隐藏假状态栏、.scroll 底部留白 calc(70px+safe-area+16px)、tabbar safe-area）+ .radar/.quick minmax(0,1fr) 同 .ledger 先例；② biz.html s-charge 顶栏「收款记录」死按钮(data-chact 无任何消费者) → data-go=\"paylist\" 真流水页；③ 9 个 HTML CSS 缓存版本 → 20261111a；④ 验证：500px 无头渲染（坑 08：本机 <500px 渲染是钳制伪影）常用区完整/底栏贴底/无假状态栏。静态层未上传生产；login.html 独立样式未动待反馈。",
    "tags": [
     "真机适配",
     "safe-area",
@@ -2892,9 +2898,9 @@
    "owner": "workbuddy-agent",
    "title": "首页经营雷达接真数据（修正「接口未建」过期结论）+ 待确认入库真值",
    "summary": "用户指出后台不可能没数据。board/stats 早已上线但限 MANAGER；改两级取数并用生产 Playwright 真机级验证导购视角出数。",
-   "next": "等静态层发版生效（与 LC-APP-MOBILEFIT-1111 同批）；发版后建议用店长账号看一眼门店口径路径",
-   "updated": "2026-11-11 18:50",
-   "notes": "[2026-11-11 18:50 交付完成] ① page-home.js 经营雷达两级取数（店长 board/stats 门店口径 / 其他角色 /my.performance 个人口径），新会员无口径保留「—」+原因；② 待办条第 4 格「待确认」接 /inventory/orders?type=IN 的 pending；③ 进屏先抹预览稿假数字为「…」；④ 生产 Playwright 真机级验证（导购账号 + route 内存替换）：营收 ¥2,224/单量 10/客单价 ¥222.40/待办 54·0·7·2 全部真实；⑤ 未实测：店长视角（口令未知）；静态层未上传生产。坑 2026-11-11-10。",
+   "next": "已上线。真机复核只需重开 App 看首页雷达；门店口径要店长账号才可见（既有缺口）。",
+   "updated": "2026-11-12 21:56",
+   "notes": "[2026-11-12 21:56 已随静态层 20261112a 上线] 生产 page-home.js 由 242 行旧版换成 409 行两级取数版；发版后生产内实测首页雷达 4 格真数据（累计业绩 2,224 元 / 10 单 / 222.40 元 / 本人试戴 0 次）+ 2 格真实边界（无新增会员口径、门店口径限店长），角标「我的」。｜ [2026-11-12 21:45 用户再报「首页经营雷达还是没有数据」→ 复核仍为发版落差] 生产 /www/wwwroot/lenscabin.com/storeapp/page-home.js 仍是 11-10 00:23 的 242 行旧版（sha 041002f1…，引用 ?v=20261109i），本地 409 行新版（sha 573671b7…）从未上传。生产内 Playwright 双组实测（verify_homeradar.py）：prod 组 6 格全「— / 接口未返回」、只调 /my 不调 board/stats；route 注入本地版后 6 格中 4 格出真数据 —— 累计业绩 2,224 元 / 10 单 / 累计均单 222.40 元 / 本人名下试戴 0 次，另 2 格为真实边界（无新增会员口径、门店口径限店长），board/stats 403 属导购预期。标签由「今日」变「我的」（个人口径）。**不需要重新打包 APK**：壳里 HOME_URL=https://lenscabin.com/storeapp/login.html、assets 无静态页，页面全远程加载并带时间戳破缓存；只有改原生能力（打印桥/图标/包名）才需重打包。静态层发版范围（全量 sha 比对）：14 个文件内容不同 + 1 个新增 page-print.js，其中 home.html 的 ?v= 必须同步升 20261112a，否则 WebView 吃旧 js 缓存。｜ [2026-11-11 18:50 交付完成] ① page-home.js 经营雷达两级取数（店长 board/stats 门店口径 / 其他角色 /my.performance 个人口径），新会员无口径保留「—」+原因；② 待办条第 4 格「待确认」接 /inventory/orders?type=IN 的 pending；③ 进屏先抹预览稿假数字为「…」；④ 生产 Playwright 真机级验证（导购账号 + route 内存替换）：营收 ¥2,224/单量 10/客单价 ¥222.40/待办 54·0·7·2 全部真实；⑤ 未实测：店长视角（口令未知）；静态层未上传生产。坑 2026-11-11-10。",
    "tags": [
     "首页",
     "经营雷达",
@@ -2907,15 +2913,15 @@
   },
   {
    "id": "LC-MINI-CONTRACT-FIX-1111",
-   "title": "小程序↔后台 4 个契约缺陷修复 + 单测接入发版门禁（服务端+PC 已发版，双端小程序待上传提审）",
+   "title": "小程序↔后台 4 个契约缺陷修复 + 单测接入发版门禁（服务端+PC 已发版；微信已提审、抖音待定）",
    "status": "in_progress",
    "priority": "P1",
-   "progress": 90,
+   "progress": 95,
    "owner": "workbuddy-agent",
    "summary": "按 2026-11-11 全项目完成度评估建议推进研发侧：微信/抖音双端金额分转元、订单列表改登录态鉴权、categoryId 后端过滤、商品详情路由补别名；pre-deploy-verify.sh 新增 3e 单测棘轮。",
-   "next": "剩最后一步需用户操作：微信/抖音两个小程序用改后的源码重新上传并提审（服务器部署不含此项）；同时 LC-TEST-REPAIR-1111 的 65 条存量失败按测试类分批修，每修一条从 test-baseline.txt 删一行收紧棘轮。",
-   "updated": "2026-11-11 23:58",
-   "notes": "[2026-11-11 23:58 发版完成｜用户 23:40 正式通知「部署生产」（规矩 292 唯一触发条件）] ① 门禁 CHANGE_TYPE=java APPROVED=1 SERVICE=lenscabin-api JAR_LOCAL=mod-site-api/target/… JAR_REMOTE=/opt/lenscabin/mod-site-api.jar：FAIL=0 全绿；WARN×2（窗口外 APPROVED=1 覆盖，批准人=用户本人/批准时间 23:40；65 条基线内存量失败 new=0）。3e 真跑 518 用例/56 报告/bad=65/baseline=65/new=0，3f MONEY_OK files=2 assertions=16。 ② site-api 新包 sha256 8c94025a86bc0cb22393a613e1d23b6733b163a3eba8aff98a3f20e34160dbdb（68,478,294B，mvn -Pprod -DskipTests -pl mod-site-api -am package BUILD SUCCESS），生产旧包 f535c1df…；类清单 146/146、LOST=0；字节码常量池实证 GlassesController.detailByFramesPath/categoryId、ApiOrderController.needLogin、MpAuthController.qrcode、mod-common 的 findByMemberIdOrConsumerPhone...、mod-saas-core 的 subscribeQrcode 全部入包。 ③ 23:51 传 /tmp 双端 sha 一致 → 23:55:11 备份 /opt/lenscabin/backup/mod-site-api.jar.bak-20261111-235511 后以 .jar.new + mv 原子落位、chown/chmod、systemctl restart；23:55:25 日志 Started SiteApiApplication in 13.45 seconds、is-active=active、NRestarts=0、无 APPLICATION FAILED TO START/BeanCreationException/Port already in use；生产 jar sha 与新包一致。 ④ 发版后 HTTPS 回归 REGRESSION_OK：/api/v1/glasses/frames/4 404→200（id=4 时尚猫眼太阳镜）；frames?categoryId=2 从 11 条含分类 1/2/3/4 收敛为 7 条全为分类 2；/orders/list?phone=13800138000 无 token 从 success=true total=19 变 success=false needLogin=true total=0 orders=[]；/orders/detail?orderId=1 无 token 同样 needLogin=true；/api/v1/health=200。 ⑤ PC 静态层按规矩 326 增量：生产 member/orders 与本地 HEAD 有 REAL_DIFF（线上独有 /auth/me 校正+昵称三级优先、会员订单不发货处理、design-system.css 引用、设计 token 微调），只把 3 行 phone 拼接改动打到生产真源，不整页覆盖；备份目录 /opt/lenscabin/backup/pc-20261111-235726/ + tgz 回滚点同名 .tgz，落位后 644。三层验收：sha256 双端一致 + HTTPS 200（23260B/41985B）+ 生产内 Playwright（DISPLAY=:55、chromium-1223、--no-zygote、route 拦 /api/v1/** 为 mock、注入假 token，零连真库零真写）BROWSER_VERIFY_OK：member 渲染 276 字符、orders 119 字符且 loadingState=none、TOTAL_CONSOLE_ERRORS=0、3 次 orders/list 请求 URL 全部不带 phone。 ⑥ 边界：本次只发服务端 jar + PC 两个 HTML；微信/抖音双端小程序源码已改但必须用户在各自开发者后台重新上传提审才生效，不属服务器部署；_build_v2/out/login.html 新登录页视觉稿未经确认未上线（后端 /api/v1/auth/mp/qrcode 随 jar 上线，当前无前端调用）。本地 git 基线仍落后于生产 PC 真源，后续发版必须以生产取回文件为底做增量（坑 2026-11-11-01 / 规矩 326）。 [2026-11-11 23:09 代码完成·未发版] 修复前生产实测（127.0.0.1:8081）：/glasses/frames/4=404 而 /glasses/4=200；price=35800(分) 与 retailPrice=358.0(元) 同响应混单位；frames?categoryId=2 返回 11 条含分类 1/2/3/4（参数被忽略）；/orders/list?phone=13800138000 无 token 返回 success=true total=19（越权实锤）。改动：① 双端 tryon.js 加 fen2yuan/yuanStr 并替换 toFixed(0)（硬编码「元」兜底数据不动）；② 双端 orders.js/user.js 与 PC member.html/orders.html 去掉 phone 参数、统一带 Authorization；③ 后端 ApiOrderController.list 只认 resolveUserId，手机号由 userRepo 取，用新增的 findByMemberIdOrConsumerPhoneOrderByCreatedAtDesc 查，无 token 返回 needLogin（仍 HTTP 200 避免前端落演示数据）；④ GlassesController 加 categoryId 过滤（4 个查询分支统一）与 /frames/{id} 详情别名；⑤ 门禁 3e 真跑 mvn -B -fae test + scripts/check-test-gate.py 棘轮 + scripts/test-baseline.txt。验证：bash -n、6 个 js node --check、2 个 html 内嵌 JS、py_compile 全过；门禁正反验证（真实报告 PASS / 模拟新增失败 DENY / 无报告 DENY）；mvn 编译通过。生产数据评估：88 单中 58 有 member_id、28 单仅 phone（其中 23 单手机号能匹配 lc_user.phone，可被 OR 查询找回；剩 5 单含脱敏号无法安全归属，放弃）。 [23:14 补] 门禁必须带 -fae：默认 mvn test 会 SKIP 4 个模块（394/21），-fae 真跑全模块才是 518 用例/65 失败（site-api 21 + admin 44，均为 MockMvc 路径 404 / @WebMvcTest 上下文缺 bean 等历史失效，与本次改动无关），65 条已全部登记进 scripts/test-baseline.txt；棘轮正反验证 + 3e 段 shell 端到端自测通过。三个 Java 文件经三次全量 mvn test 确认编译通过、无新增失败。 [23:22 补] 补掉同链路第 5 个越权点：/orders/detail 旧实现只凭 orderId 就能取含手机号/地址/金额的详情，已改为与 /list 同一归属口径（resolveUserId + memberId/绑定手机号校验），双端 order-detail.js 同步带 Authorization。新增 scripts/check-money-units.js（16 条确定性断言：分→元、元原样、防 toFixed(0) 回归）并接入门禁 3f；正常 MONEY_OK、改回错误写法 MONEY_FAIL、3f shell 段正反自测均通过。",
+   "next": "微信端：用户 2026-11-12 00:0x 告知已提交审核，等审核结果。抖音端：用户明确「待定」，不催不代办。待核点：用户未指明提审包版本号 —— 若提审的是 10-30 上传的 1.0.99，则该包不含 11-11 本轮 4 项修复（金额分转元/订单鉴权/统一 Authorization），需用改后源码重新上传才是本轮修复生效；若是 11-11 之后重新上传的新版本则本条自动消解。另 LC-TEST-REPAIR-1111 的 65 条存量失败按批次修，每修一条从 test-baseline.txt 删一行收紧棘轮。",
+   "updated": "2026-11-12 00:25",
+   "notes": "[2026-11-12 00:25 用户状态更新] 用户原话「微信我已经提交审核，抖音待定」。按用户明确表述记为：微信端审核中、抖音端未提交且待定。不做抖音上传、不代提审、不代替查审核结果。提审版本号未指明，属需核对项而非本轮待办（见 next）。｜以下为 11-11 发版记录 ↓｜ [2026-11-11 23:58 发版完成｜用户 23:40 正式通知「部署生产」（规矩 292 唯一触发条件）] ① 门禁 CHANGE_TYPE=java APPROVED=1 SERVICE=lenscabin-api JAR_LOCAL=mod-site-api/target/… JAR_REMOTE=/opt/lenscabin/mod-site-api.jar：FAIL=0 全绿；WARN×2（窗口外 APPROVED=1 覆盖，批准人=用户本人/批准时间 23:40；65 条基线内存量失败 new=0）。3e 真跑 518 用例/56 报告/bad=65/baseline=65/new=0，3f MONEY_OK files=2 assertions=16。 ② site-api 新包 sha256 8c94025a86bc0cb22393a613e1d23b6733b163a3eba8aff98a3f20e34160dbdb（68,478,294B，mvn -Pprod -DskipTests -pl mod-site-api -am package BUILD SUCCESS），生产旧包 f535c1df…；类清单 146/146、LOST=0；字节码常量池实证 GlassesController.detailByFramesPath/categoryId、ApiOrderController.needLogin、MpAuthController.qrcode、mod-common 的 findByMemberIdOrConsumerPhone...、mod-saas-core 的 subscribeQrcode 全部入包。 ③ 23:51 传 /tmp 双端 sha 一致 → 23:55:11 备份 /opt/lenscabin/backup/mod-site-api.jar.bak-20261111-235511 后以 .jar.new + mv 原子落位、chown/chmod、systemctl restart；23:55:25 日志 Started SiteApiApplication in 13.45 seconds、is-active=active、NRestarts=0、无 APPLICATION FAILED TO START/BeanCreationException/Port already in use；生产 jar sha 与新包一致。 ④ 发版后 HTTPS 回归 REGRESSION_OK：/api/v1/glasses/frames/4 404→200（id=4 时尚猫眼太阳镜）；frames?categoryId=2 从 11 条含分类 1/2/3/4 收敛为 7 条全为分类 2；/orders/list?phone=13800138000 无 token 从 success=true total=19 变 success=false needLogin=true total=0 orders=[]；/orders/detail?orderId=1 无 token 同样 needLogin=true；/api/v1/health=200。 ⑤ PC 静态层按规矩 326 增量：生产 member/orders 与本地 HEAD 有 REAL_DIFF（线上独有 /auth/me 校正+昵称三级优先、会员订单不发货处理、design-system.css 引用、设计 token 微调），只把 3 行 phone 拼接改动打到生产真源，不整页覆盖；备份目录 /opt/lenscabin/backup/pc-20261111-235726/ + tgz 回滚点同名 .tgz，落位后 644。三层验收：sha256 双端一致 + HTTPS 200（23260B/41985B）+ 生产内 Playwright（DISPLAY=:55、chromium-1223、--no-zygote、route 拦 /api/v1/** 为 mock、注入假 token，零连真库零真写）BROWSER_VERIFY_OK：member 渲染 276 字符、orders 119 字符且 loadingState=none、TOTAL_CONSOLE_ERRORS=0、3 次 orders/list 请求 URL 全部不带 phone。 ⑥ 边界：本次只发服务端 jar + PC 两个 HTML；微信/抖音双端小程序源码已改但必须用户在各自开发者后台重新上传提审才生效，不属服务器部署；_build_v2/out/login.html 新登录页视觉稿未经确认未上线（后端 /api/v1/auth/mp/qrcode 随 jar 上线，当前无前端调用）。本地 git 基线仍落后于生产 PC 真源，后续发版必须以生产取回文件为底做增量（坑 2026-11-11-01 / 规矩 326）。 [2026-11-11 23:09 代码完成·未发版] 修复前生产实测（127.0.0.1:8081）：/glasses/frames/4=404 而 /glasses/4=200；price=35800(分) 与 retailPrice=358.0(元) 同响应混单位；frames?categoryId=2 返回 11 条含分类 1/2/3/4（参数被忽略）；/orders/list?phone=13800138000 无 token 返回 success=true total=19（越权实锤）。改动：① 双端 tryon.js 加 fen2yuan/yuanStr 并替换 toFixed(0)（硬编码「元」兜底数据不动）；② 双端 orders.js/user.js 与 PC member.html/orders.html 去掉 phone 参数、统一带 Authorization；③ 后端 ApiOrderController.list 只认 resolveUserId，手机号由 userRepo 取，用新增的 findByMemberIdOrConsumerPhoneOrderByCreatedAtDesc 查，无 token 返回 needLogin（仍 HTTP 200 避免前端落演示数据）；④ GlassesController 加 categoryId 过滤（4 个查询分支统一）与 /frames/{id} 详情别名；⑤ 门禁 3e 真跑 mvn -B -fae test + scripts/check-test-gate.py 棘轮 + scripts/test-baseline.txt。验证：bash -n、6 个 js node --check、2 个 html 内嵌 JS、py_compile 全过；门禁正反验证（真实报告 PASS / 模拟新增失败 DENY / 无报告 DENY）；mvn 编译通过。生产数据评估：88 单中 58 有 member_id、28 单仅 phone（其中 23 单手机号能匹配 lc_user.phone，可被 OR 查询找回；剩 5 单含脱敏号无法安全归属，放弃）。 [23:14 补] 门禁必须带 -fae：默认 mvn test 会 SKIP 4 个模块（394/21），-fae 真跑全模块才是 518 用例/65 失败（site-api 21 + admin 44，均为 MockMvc 路径 404 / @WebMvcTest 上下文缺 bean 等历史失效，与本次改动无关），65 条已全部登记进 scripts/test-baseline.txt；棘轮正反验证 + 3e 段 shell 端到端自测通过。三个 Java 文件经三次全量 mvn test 确认编译通过、无新增失败。 [23:22 补] 补掉同链路第 5 个越权点：/orders/detail 旧实现只凭 orderId 就能取含手机号/地址/金额的详情，已改为与 /list 同一归属口径（resolveUserId + memberId/绑定手机号校验），双端 order-detail.js 同步带 Authorization。新增 scripts/check-money-units.js（16 条确定性断言：分→元、元原样、防 toFixed(0) 回归）并接入门禁 3f；正常 MONEY_OK、改回错误写法 MONEY_FAIL、3f shell 段正反自测均通过。",
    "tags": [
     "小程序",
     "双端",
@@ -2928,8 +2934,11 @@
     "2026-11-11",
     "服务端已发版",
     "PC静态增量上线",
-    "待双端小程序上传提审",
-    "2026-11-11-发版"
+    "2026-11-11-发版",
+    "微信已提审",
+    "抖音待定",
+    "提审版本号待核",
+    "2026-11-12-用户状态"
    ]
   },
   {
@@ -2940,9 +2949,9 @@
    "progress": 0,
    "owner": "workbuddy-agent",
    "summary": "全量 -fae 单测暴露 65 条历史失效：site-api 21（MockMvc 404 / 上下文加载失败 / token 长度断言过期）+ admin 44（同为 MockMvc 404 与 @WebMvcTest 缺 entityManagerFactory）。本轮未逐条修，原因是需逐个确认历史意图；已用 scripts/test-baseline.txt 逐条登记并接入 3e 棘轮，任何新增失败立即否决发版。",
-   "next": "按测试类分批修：先修 MockMvc 路径/切片配置类问题，再核 KioskSessionService 的 token 长度设计口径；每修好一条就从 test-baseline.txt 删对应行，棘轮自动收紧，禁止反向放宽。",
-   "updated": "2026-11-11 23:22",
-   "notes": "[2026-11-11 23:22 登记] 真值来自 `mvn -B -fae test -DskipTests=false`：518 用例 / 65 失败（54F+11E）。默认 mvn test 会把 admin 等 4 模块 SKIP，只看前 4 模块是 394/21，不能当全量真值。坑 2026-11-11-11。",
+   "next": "浏览器可看清单已就绪（scripts/test-baseline-report.html，10 个测试类 / 65 条 / 每条附真实失败消息）。按报告分三批：批次 1 只改 1 条过时断言（token 32→16，零业务风险）；批次 2 核 53 条 MockMvc 404（禁止把期望值改成 404 来「修好」测试）；批次 3 补 11 条 @WebMvcTest 上下文缺 Bean。每修好一条从 test-baseline.txt 删对应行收紧棘轮；真值只认 mvn -B -fae test -DskipTests=false（默认 mvn test 会 SKIP admin 44 条）。本轮未改任何测试代码、未跑编译 —— 编译需用户明确授权。",
+   "updated": "2026-11-12 00:25",
+   "notes": "[2026-11-12 00:25 浏览器配合材料] 新增可复跑生成器 scripts/gen_test_baseline_report.py（读 test-baseline.txt + 56 份 surefire XML），产出 scripts/test-baseline-report.html（54KB，已在用户 Edge 打开）。真实失败消息归类：A 路由 404 = 53 条 / B 切片上下文缺 Bean = 11 条 / C 断言过时 = 1 条，报告里 65 条全部匹配到 surefire 原始消息（missing=0），模块 21 site-api + 44 admin、10 个测试类。该页只是配合材料，不参与门禁判定；门禁仍由 check-test-gate.py 负责。修复按三批：先 1 条过时断言 → 再 53 条 MockMvc 404（禁止把期望值改成 404）→ 最后 11 条上下文缺 Bean。｜以下为 11-11 登记记录 ↓｜ [2026-11-11 23:22 登记] 真值来自 `mvn -B -fae test -DskipTests=false`：518 用例 / 65 失败（54F+11E）。默认 mvn test 会把 admin 等 4 模块 SKIP，只看前 4 模块是 394/21，不能当全量真值。坑 2026-11-11-11。",
    "tags": [
     "单测",
     "存量失败",
@@ -2951,6 +2960,57 @@
     "-fae",
     "P2",
     "2026-11-11"
+   ]
+  },
+  {
+   "id": "LC-APP-MEBTN-1112",
+   "priority": "P1",
+   "status": "done",
+   "progress": 100,
+   "owner": "workbuddy-agent",
+   "title": "「我的」页两处死按钮修复：退出登录（WebView confirm 恒 false）+ 权限三行（有入口样式无点击契约）",
+   "summary": "用户两次报障：点「退出登录」无反应、点「我的权限」三行（改价/操作设备/查看库存）无反应。均已定位根因、本地修复并用生产内 Playwright 双组验证；生产静态层未替换，需用户正式发版授权。",
+   "next": "已上线（20261112a）。真机复核：我的→权限三行点击出说明、退出登录出站内弹层。",
+   "updated": "2026-11-12 21:56",
+   "notes": "[2026-11-12 21:56 已发版并验收] 随静态层 20261112a 上线 page-me.js / page-orders.js / orders.html；生产内实测三行 toast 正常、退出登录站内弹层（取消保留 token / 退出清 token 跳 login.html / 原生 dialog 0 次）、放行台 dgbar + 两按钮说明。｜ [2026-11-12 22:0x 6 死按钮实测收口 + 放行台修复] QA 生产内实点 7 个点击点：6 个 NO_EFFECT 确认死按钮 + 1 个 OCCLUDED（co-share@cpaid 元素 0×0、父容器 #cpGroup display:none）；7/7 dirty_before=false、零请求/零 error/零 dialog；5 页 11 个 JS 里 6 个键出现次数全 0，screens.js 只认 [data-back]/[data-go]。分档：A 类要修 gate-refresh / gate-void（入口 data-go=gate 在 ai.html:436、biz.html:1297，gate 在 page-biz.js READY 白名单，正常可达）；B 类只标注 mf-rule / co-share@cgroup / co-solo / co-shop（屏自带 dgbar 第 3/4 批）；C 类单列不可达 co-share@cpaid。假阴性：bana-refresh 点后发出 board/stats（403）⇒ 有处理器，不记 NO_EFFECT；dt-more 是有意隐藏。 更靠前一层已修： #s-gate 判 READY 但 page-orders.js 全文 0 处 gate，26/26/0 与 PL-1112 全是 HTML 写死 ⇒ orders.html 加 dgbar data-batch=3 免责标注、page-orders.js 两按钮改为点击 toast 说明（不隐藏，主操作隐藏会让人以为屏坏了）、page-orders.js?v 升 20261112a 破缓存。验证 verify_gate_buttons.py：prod 组 toast 空/dgbar 空/请求 0；fixed 组两按钮文案正确、dgbar 渲染、请求仍 0、error 0。报告 88,756 B / 15 h2 / 10 h3 / 17 表闭合，新增 P1-7、P2-5；QA 增量章节 scripts/storeapp-audit-dead-buttons.md。坑 2026-11-12-04。全程只读，未编译、未部署。｜ [2026-11-12 21:40 本地修复完成、未上线] ① 退出登录：page-me.js:310 用原生 confirm()，Android WebView 无 onJsConfirm 时恒返回 false → !confirm 直接 return；改 window.AppConfirm 站内弹层（保留函数名/data-act 契约/AppToken.clear+AppGo 原逻辑，AppConfirm 缺失时直接退出兜底）。生产复现：点击后 URL 不动、token 仍在、零 toast、零报错；route 注入修复版验证：点退出→跳 login.html+清 token，点取消→无变化，原生 dialog 0 次。② 权限三行：permRow() 产出 <div class=\"entry\" style=\"cursor:default\">，无 data-me/data-act/data-go，两套 click 委托都不命中，cursor:default 触屏零语义；改为 data-me=\"perm\"+data-perm+data-perm-val+cursor:pointer，点击按「可/不可/—」三态给 toast「权限由店长在电脑端角色权限分配，App 内只能查看」；刻意不提供点进去改权限（店员端不持权限编辑入口）。实测 audit_me_clickables.py：prod 三行 NO_EFFECT / fixed 三行 HAS_EFFECT 且文案正确，同屏「全部功能」「修改密码」均 HAS_EFFECT 作对照，dirty_before 全 false、console error 全 0。③ 排查全貌：#s-me 可点项仅 7 个；#tabbar 五键无「我的」；旧版 me.html 全仓零入口（其 logout 早在 2026-10-21 已改 AppConfirm，但没被引用）。④ 报告：scripts/storeapp-button-audit-20261112.html 新增「我的 › 我的权限」章节 + P1-6（81,740 B / 15 h2 / 16 表闭合）。坑 2026-11-12-02 / -03。全程只读：未编译、未部署、未写库、未弹屏。",
+   "tags": [
+    "App店员端",
+    "死按钮",
+    "退出登录",
+    "权限三行",
+    "WebView-confirm",
+    "AppConfirm",
+    "静态层未上传",
+    "坑2026-11-12-02",
+    "坑2026-11-12-03",
+    "死按钮实测收口",
+    "放行台假数据",
+    "P1-7",
+    "坑2026-11-12-04",
+    "待发版授权"
+   ]
+  },
+  {
+   "id": "LC-APP-STATIC-DEPLOY-1112",
+   "priority": "P1",
+   "status": "done",
+   "progress": 100,
+   "owner": "workbuddy-agent",
+   "title": "店员端静态层 20261112a 发版：首页经营雷达两级取数 + 我的页两处修复 + 放行台标注（用户 21:47「部署」授权）",
+   "summary": "15 个文件（14 覆盖 + 1 新增 page-print.js）上线 /www/wwwroot/lenscabin.com/storeapp；home.html 内 4 个脚本缓存键升 20261112a；发版后三层验收全绿。",
+   "next": "用户在真机上重开 App 复核三处：首页雷达 4 格有数、我的权限三行点击出说明、放行台顶部设计稿标注；若仍有异常按备份 /opt/lenscabin/backup/storeapp-20261112-2150 回滚。",
+   "updated": "2026-11-12 21:56",
+   "notes": "[2026-11-12 21:56 发版完成] 用户 21:47 说「部署」= 规矩 292 正式通知。① 备份：/opt/lenscabin/backup/storeapp-20261112-2150/（14 文件）+ .tgz(103,355B) + 同目录 *.bak-20261112-2150。② 对账：逐文件 diff --strip-trailing-cr，被删行全部是 CSS/JS 版本号、biz.html 的 data-chact=rec（改 data-go=paylist）、page-me.js 旧 permRow 与原生 confirm，无生产独有功能被覆盖；生产独有旧版独立页（me.html/todo.html 等）未动。③ 上传：tar 打包 15 文件 → sha256 全等 → cp 落位 644 root:root → 回读 sha 15/15 一致。④ 缓存键：home.html 内 page-home/page-me/page-order/page-print 四处 ?v= 升 20261112a，否则 WebView 继续用旧 js（同源坑见 踩坑日志 4831 行旧案）。⑤ 验收：HTTP 9 个 URL 全 200 + 内容特征命中（page-home.js 内 board/stats 9 处、orders.html dgbar 1 处、page-me.js AppConfirm 4 处）；生产内 Playwright 三层——首页雷达 4 格真数据（2,224 元 / 10 单 / 222.40 元 / 0 次）+ 2 格真实边界，权限三行三条 toast，放行台 dgbar 渲染 + 两按钮说明；退出登录站内弹层：点取消 token 保留、点退出清 token 跳 login.html、原生 dialog 0 次；9 页冒烟零 JS 错误。⑥ board/stats 403 属导购预期（限 MANAGER），console 资源告警不计缺陷。",
+   "tags": [
+    "发版",
+    "静态层",
+    "20261112a",
+    "首页雷达",
+    "权限三行",
+    "放行台",
+    "缓存键",
+    "回滚点",
+    "2026-11-12"
    ]
   }
  ]
