@@ -100,6 +100,9 @@
       d.className = 'd' + (tone === 'dn' ? ' dn' : '');
       d.style.color = (tone === 'up' || tone === 'dn') ? '' : 'var(--sub)';
     }
+    // 空值格降一档底色（CSS: .radar > div[data-empty]），让「—」不与真实数字抢注意力
+    if (main == null || main === '' || main === '—') cell.setAttribute('data-empty', '1');
+    else cell.removeAttribute('data-empty');
     if (tip) cell.setAttribute('title', tip); else cell.removeAttribute('title');
   }
 
@@ -171,7 +174,7 @@
     var mon = (p.monthOrders === null || p.monthOrders === undefined) ? '—' : p.monthOrders;
 
     var m = cmoney(p.monthSales);
-    setRadar(0, m ? m.v : '—', m ? m.u : null, '累计 · 本月 ' + mon + ' 单', 'sub',
+    setRadar(0, m ? m.v : '—', m ? m.u : null, '累计实收', 'sub',
       '本人名下订单实收合计（不是整店营收；整店口径仅店长可见）');
 
     setRadar(1, (p.totalOrders === null || p.totalOrders === undefined) ? '—' : p.totalOrders, '单',
