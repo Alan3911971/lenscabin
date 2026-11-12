@@ -171,7 +171,7 @@
     var mon = (p.monthOrders === null || p.monthOrders === undefined) ? '—' : p.monthOrders;
 
     var m = cmoney(p.monthSales);
-    setRadar(0, m ? m.v : '—', m ? m.u : null, '累计业绩 · 本月 ' + mon + ' 单', 'sub',
+    setRadar(0, m ? m.v : '—', m ? m.u : null, '累计 · 本月 ' + mon + ' 单', 'sub',
       '本人名下订单实收合计（不是整店营收；整店口径仅店长可见）');
 
     setRadar(1, (p.totalOrders === null || p.totalOrders === undefined) ? '—' : p.totalOrders, '单',
