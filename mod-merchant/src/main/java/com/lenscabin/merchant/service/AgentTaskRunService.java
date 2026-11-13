@@ -31,12 +31,15 @@ public class AgentTaskRunService {
 
     private final JdbcTemplate jdbc;
     private final ContentPipelineService pipelineService;
+    private final AiAutomationQueryService queryService;
 
     private static final SimpleDateFormat FT = new SimpleDateFormat("yyyy-MM-dd HH:mm");
 
-    public AgentTaskRunService(JdbcTemplate jdbc, ObjectProvider<ContentPipelineService> provider) {
+    public AgentTaskRunService(JdbcTemplate jdbc, ObjectProvider<ContentPipelineService> provider,
+                               AiAutomationQueryService queryService) {
         this.jdbc = jdbc;
         this.pipelineService = provider == null ? null : provider.getIfAvailable();
+        this.queryService = queryService;
     }
 
     /**
@@ -78,10 +81,29 @@ public class AgentTaskRunService {
         String platform = kv.getOrDefault("platform", "");
 
         Long storeId = def.get("store_id") == null ? null : ((Number) def.get("store_id")).longValue();
-        if (storeId == null) storeId = MerchantSessionUtils.currentStoreId();
         if (storeId == null) {
-            List<Long> sids = jdbc.queryForList("SELECT id FROM lc_store ORDER BY id LIMIT 1", Long.class);
-            if (!sids.isEmpty()) storeId = sids.get(0);
+            /* 2026-11-13-05 同族收口：任务定义行 store_id 为空时，原先回落 session storeId →
+               再回落全库第一家店（SELECT id FROM lc_store ORDER BY id LIMIT 1），无主任务会被
+               静默写到别家门店名下执行大模型调用（跨商家错店写），该回落已删除。
+               现改走权威解析 AiAutomationQueryService#resolvePcStore（身份看角色，不看 id 撞号）。
+               与前 7 处叶子控制器不同：本方法签名返回 Map（JSON 接口），解析失败优雅拒绝
+               （success=false + 中文原因），不让 IllegalStateException 外抛成 500。 */
+            try {
+                storeId = queryService.resolvePcStore(MerchantSessionUtils.currentStoreId(),
+                        MerchantSessionUtils.currentFactoryId(), MerchantSessionUtils.currentRole());
+            } catch (IllegalStateException e) {
+                /* 门店解析失败也必须回写 completed_at：AgentTaskScheduler.ranToday 靠该列做当日去重，
+                   不写的话无主 SCHEDULED 任务会在 120 分钟窗口内每个 tick 都重试这条失败分支。
+                   注意：这只代表「本轮已尝试过」，不是执行成功，不写执行记录。 */
+                try {
+                    jdbc.update("UPDATE lc_agent_task SET completed_at=NOW() WHERE id=?", id);
+                } catch (Exception ignore) {
+                    /* 与末尾正常路径同一容错口径：回写失败不阻断拒绝返回 */
+                }
+                r.put("success", false);
+                r.put("error", e.getMessage());
+                return r;
+            }
         }
         Long userId = MerchantSessionUtils.currentUserId();
 

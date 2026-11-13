@@ -2,6 +2,8 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.TryonMedia;
 import com.lenscabin.common.repository.TryonMediaRepository;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -21,9 +23,15 @@ public class MerchantTryonMediaController {
     @Autowired
     private TryonMediaRepository tryonMediaRepository;
 
-    // 从session获取storeId，简化处理
+    @Autowired
+    private AiAutomationQueryService queryService;
+
+    /* 2026-11-13-05 同族收口：原实现连 session 都不读、直接 return 1L，任何门店上传的试戴屏保
+       都会写到 1 号店、任何门店都只能看到 1 号店的屏保（读别家 + 写错家）。
+       改走权威规则 AiAutomationQueryService#resolvePcStore：身份看角色，绝不回落默认店。 */
     private Long getStoreId() {
-        return 1L; // 默认门店ID，实际应从session获取
+        return queryService.resolvePcStore(MerchantSessionUtils.currentStoreId(),
+                MerchantSessionUtils.currentFactoryId(), MerchantSessionUtils.currentRole());
     }
 
     @GetMapping
@@ -84,8 +92,16 @@ public class MerchantTryonMediaController {
     public Map<String, Object> delete(@PathVariable Long id) {
         Map<String, Object> r = new LinkedHashMap<>();
         try {
+            /* 2026-11-13 IDOR 收口（同族：写前必须校验归属）：原实现 findById 后直接删，
+               任意登录账号可按 id 跨店删别家屏保。先解析本会话门店，归属不符在写之前拒绝。 */
+            Long storeId = getStoreId();
             Optional<TryonMedia> opt = tryonMediaRepository.findById(id);
             if (opt.isPresent()) {
+                if (!storeId.equals(opt.get().getStoreId())) {
+                    r.put("success", false);
+                    r.put("message", "无权操作其他门店的素材");
+                    return r;
+                }
                 tryonMediaRepository.delete(opt.get());
                 r.put("success", true);
                 r.put("message", "删除成功");
@@ -105,15 +121,27 @@ public class MerchantTryonMediaController {
     public Map<String, Object> updateSort(@RequestBody List<Map<String, Object>> items) {
         Map<String, Object> r = new LinkedHashMap<>();
         try {
+            /* 2026-11-13 IDOR 收口（同族：写前必须校验归属）：入参是 id 列表，原实现逐条 findById
+               直接改，任意登录账号可夹带别家素材的 id 跨店改排序。方案选「整体拒绝」：
+               先逐条校验完归属，只要有一条不是本店素材就整批拒绝、一条都不写，
+               避免批量写出现「前半批已落库、后半批被拒」的半更新状态。 */
+            Long storeId = getStoreId();
+            List<TryonMedia> checked = new ArrayList<>();
             for (Map<String, Object> item : items) {
                 Long id = Long.valueOf(item.get("id").toString());
                 Integer sortOrder = Integer.valueOf(item.get("sortOrder").toString());
                 Optional<TryonMedia> opt = tryonMediaRepository.findById(id);
-                if (opt.isPresent()) {
-                    TryonMedia media = opt.get();
-                    media.setSortOrder(sortOrder);
-                    tryonMediaRepository.save(media);
+                if (opt.isEmpty()) continue; // 原实现对缺行静默跳过，保持该口径
+                if (!storeId.equals(opt.get().getStoreId())) {
+                    r.put("success", false);
+                    r.put("message", "无权操作其他门店的素材");
+                    return r;
                 }
+                opt.get().setSortOrder(sortOrder);
+                checked.add(opt.get());
+            }
+            for (TryonMedia media : checked) {
+                tryonMediaRepository.save(media);
             }
             r.put("success", true);
             r.put("message", "排序更新成功");
@@ -129,8 +157,16 @@ public class MerchantTryonMediaController {
     public Map<String, Object> toggleStatus(@PathVariable Long id) {
         Map<String, Object> r = new LinkedHashMap<>();
         try {
+            /* 2026-11-13 IDOR 收口（同族：写前必须校验归属）：原实现 findById 后直接切换
+               上下架状态，任意登录账号可按 id 让别家屏保下架/复活。写之前校验归属。 */
+            Long storeId = getStoreId();
             Optional<TryonMedia> opt = tryonMediaRepository.findById(id);
             if (opt.isPresent()) {
+                if (!storeId.equals(opt.get().getStoreId())) {
+                    r.put("success", false);
+                    r.put("message", "无权操作其他门店的素材");
+                    return r;
+                }
                 TryonMedia media = opt.get();
                 media.setStatus("ACTIVE".equals(media.getStatus()) ? "INACTIVE" : "ACTIVE");
                 tryonMediaRepository.save(media);

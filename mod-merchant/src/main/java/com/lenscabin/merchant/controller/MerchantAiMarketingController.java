@@ -8,6 +8,8 @@ import com.lenscabin.common.entity.WxSendTask;
 import com.lenscabin.common.repository.AgentTaskRepository;
 import com.lenscabin.common.repository.WxAgentAccountRepository;
 import com.lenscabin.common.repository.WxSendTaskRepository;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import com.lenscabin.merchant.service.MerchantWxMpService;
 import com.lenscabin.saas.agentcore.DigitalEmployeeService;
 import jakarta.servlet.http.HttpSession;
@@ -50,24 +52,29 @@ public class MerchantAiMarketingController {
     private final MerchantWxMpService wxMpService;
     private final JdbcTemplate jdbc;
     private final ObjectMapper json = new ObjectMapper();
+    private final AiAutomationQueryService queryService;
 
     public MerchantAiMarketingController(DigitalEmployeeService employeeService,
                                          AgentTaskRepository agentTaskRepo,
                                          WxSendTaskRepository wxTaskRepo,
                                          WxAgentAccountRepository wxAccountRepo,
                                          MerchantWxMpService wxMpService,
-                                         JdbcTemplate jdbc) {
+                                         JdbcTemplate jdbc,
+                                         AiAutomationQueryService queryService) {
         this.employeeService = employeeService;
         this.agentTaskRepo = agentTaskRepo;
         this.wxTaskRepo = wxTaskRepo;
         this.wxAccountRepo = wxAccountRepo;
         this.wxMpService = wxMpService;
         this.jdbc = jdbc;
+        this.queryService = queryService;
     }
 
     private Long storeId(HttpSession session) {
-        Long s = (Long) session.getAttribute("storeId");
-        return s == null ? 1L : s;
+        /* 2026-11-13-05：原实现 s == null ? 1L : s 会把营销任务静默落到 1 号店（读少 + 发错店），
+           统一改走权威规则 AiAutomationQueryService#resolvePcStore */
+        return queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
     }
 
     /** 会话里登录态的真实 key 是 merchantUser / merchantUserId（见 MerchantAuthController:211） */

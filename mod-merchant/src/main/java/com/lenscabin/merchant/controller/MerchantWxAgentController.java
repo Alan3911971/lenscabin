@@ -8,6 +8,8 @@ import com.lenscabin.common.repository.WxAgentAccountRepository;
 import com.lenscabin.common.repository.WxContactRepository;
 import com.lenscabin.common.repository.WxSendLogRepository;
 import com.lenscabin.common.repository.WxSendTaskRepository;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import com.lenscabin.saas.service.ModelRouterService;
 import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
@@ -42,6 +44,9 @@ public class MerchantWxAgentController {
     /** 统一大模型通道（走 SaaS 后台 lc_saas_config 的 ai.omniroute.*，含余额闸门 + 原子扣费 + 流水） */
     private final ModelRouterService modelRouter;
 
+    /** PC 端门店归属权威解析（本控制器有写操作，归属判定不许回落默认店） */
+    private final AiAutomationQueryService queryService;
+
     /** 二维码图片落盘目录（nginx /uploads/ 静态服务） */
     private static final String QR_DIR = "/www/wwwroot/lenscabin.com/uploads/qr";
 
@@ -50,18 +55,22 @@ public class MerchantWxAgentController {
                                      WxSendLogRepository logRepo,
                                      WxContactRepository contactRepo,
                                      JdbcTemplate jdbc,
-                                     ModelRouterService modelRouter) {
+                                     ModelRouterService modelRouter,
+                                     AiAutomationQueryService queryService) {
         this.accountRepo = accountRepo;
         this.taskRepo = taskRepo;
         this.logRepo = logRepo;
         this.contactRepo = contactRepo;
         this.jdbc = jdbc;
         this.modelRouter = modelRouter;
+        this.queryService = queryService;
     }
 
     private Long storeId(HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        return storeId == null ? 1L : storeId;
+        /* 2026-11-13-05：原实现 storeId == null ? 1L : storeId 会把未登录/缺归属的写操作静默落到
+           1 号店（跨店删除/建号风险），统一改走权威规则 AiAutomationQueryService#resolvePcStore */
+        return queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
     }
 
     // ==================== 账号管理 ====================

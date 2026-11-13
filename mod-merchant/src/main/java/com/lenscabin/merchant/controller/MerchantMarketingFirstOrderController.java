@@ -3,6 +3,7 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.FirstOrderDiscount;
 import com.lenscabin.common.repository.FirstOrderDiscountRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,9 +30,12 @@ public class MerchantMarketingFirstOrderController {
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
 
     private final FirstOrderDiscountRepository repo;
+    private final AiAutomationQueryService queryService;
 
-    public MerchantMarketingFirstOrderController(FirstOrderDiscountRepository repo) {
+    public MerchantMarketingFirstOrderController(FirstOrderDiscountRepository repo,
+                                                 AiAutomationQueryService queryService) {
         this.repo = repo;
+        this.queryService = queryService;
     }
 
     /** 活动当前是否真实生效：启用 且 (无到期时间 或 未过期) */
@@ -42,8 +46,10 @@ public class MerchantMarketingFirstOrderController {
 
     @GetMapping({"", "/"})
     public String page(Model model) {
-        Long storeId = MerchantSessionUtils.currentStoreId();
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，会把首单优惠读到/写到 1 号店
+           （错店写：别的店顾客首单可能打折、本店配置改不动），改走权威规则 resolvePcStore */
+        Long storeId = queryService.resolvePcStore(MerchantSessionUtils.currentStoreId(),
+                MerchantSessionUtils.currentFactoryId(), MerchantSessionUtils.currentRole());
         FirstOrderDiscount cfg = repo.findFirstByStoreId(storeId).orElse(null);
         if (cfg == null) {
             cfg = new FirstOrderDiscount();
@@ -69,8 +75,10 @@ public class MerchantMarketingFirstOrderController {
                        @RequestParam(defaultValue = "0") int noticeEnabled,
                        @RequestParam(required = false) String noticeText,
                        RedirectAttributes ra) {
-        Long storeId = MerchantSessionUtils.currentStoreId();
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，会把首单优惠读到/写到 1 号店
+           （错店写：别的店顾客首单可能打折、本店配置改不动），改走权威规则 resolvePcStore */
+        Long storeId = queryService.resolvePcStore(MerchantSessionUtils.currentStoreId(),
+                MerchantSessionUtils.currentFactoryId(), MerchantSessionUtils.currentRole());
 
         FirstOrderDiscount cfg = repo.findFirstByStoreId(storeId).orElseGet(FirstOrderDiscount::new);
         cfg.setStoreId(storeId);

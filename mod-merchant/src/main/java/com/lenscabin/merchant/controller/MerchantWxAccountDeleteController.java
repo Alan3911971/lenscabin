@@ -1,5 +1,7 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,14 +22,18 @@ public class MerchantWxAccountDeleteController {
     private static final Logger log = LoggerFactory.getLogger(MerchantWxAccountDeleteController.class);
 
     private final JdbcTemplate jdbc;
+    private final AiAutomationQueryService queryService;
 
-    public MerchantWxAccountDeleteController(JdbcTemplate jdbc) {
+    public MerchantWxAccountDeleteController(JdbcTemplate jdbc, AiAutomationQueryService queryService) {
         this.jdbc = jdbc;
+        this.queryService = queryService;
     }
 
     private Long storeId(HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        return storeId == null ? 1L : storeId;
+        /* 2026-11-13-05：本控制器做级联硬删，原实现 storeId == null ? 1L : storeId 会把缺归属的
+           删除操作静默打到 1 号店（跨店删数据），统一改走权威规则 AiAutomationQueryService#resolvePcStore */
+        return queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
     }
 
     @PostMapping(value = {"/api/wx/accounts/{id}/delete"})

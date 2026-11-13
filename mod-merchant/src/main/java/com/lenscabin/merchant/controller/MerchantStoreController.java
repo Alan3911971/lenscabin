@@ -3,6 +3,7 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import com.lenscabin.merchant.service.OrderSyncService;
 import org.springframework.stereotype.Controller;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -38,6 +39,7 @@ public class MerchantStoreController {
     private final TryonRecordRepository tryonRepo;
     private final UserRepository userRepo;
     private final PaymentRecordRepository paymentRepo;
+    private final AiAutomationQueryService queryService;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public MerchantStoreController(StoreRepository storeRepo,
@@ -49,7 +51,8 @@ public class MerchantStoreController {
                                   SpectacleOrderRepository orderRepo,
                                   TryonRecordRepository tryonRepo,
                                   UserRepository userRepo,
-                                  PaymentRecordRepository paymentRepo) {
+                                  PaymentRecordRepository paymentRepo,
+                                  AiAutomationQueryService queryService) {
         this.storeRepo = storeRepo;
         this.sTryonRepo = sTryonRepo;
         this.sModelRepo = sModelRepo;
@@ -60,6 +63,7 @@ public class MerchantStoreController {
         this.tryonRepo = tryonRepo;
         this.userRepo = userRepo;
         this.paymentRepo = paymentRepo;
+        this.queryService = queryService;
     }
 
     // ─── 门店管理 ───
@@ -163,8 +167,11 @@ public class MerchantStoreController {
             // 2026-11-09 改真分页：原来是 findBySiteIdOrderByCreatedAtDesc 把全部门店流水
             // 读进内存再 subList 取 10 条。支付记录只增不减，门店开得越久这个列表越长。
             // 现在条件下推 + PageRequest 只取当前页；越界回落逻辑保留（删数据后停在第 3 页别停在空白页）。
+            /* 2026-11-13-05 同族收口：flowStoreId 是页面筛选参数（优先保留）；没传时原实现回落
+               sessionStoreId → 再静默回落 1L，未登录会翻到 1 号店的支付流水，且 FACTORY_ADMIN 的
+               sessionStoreId 实为 factoryId（撞号），改走权威规则 resolvePcStore */
             final Long targetSite = flowStoreId != null ? flowStoreId
-                    : (sessionStoreId != null ? sessionStoreId : 1L);
+                    : queryService.resolvePcStore(sessionStoreId, factoryId, MerchantSessionUtils.currentRole());
             final String stFilter = (flowStatus != null && !flowStatus.isBlank()
                     && !"ALL".equalsIgnoreCase(flowStatus)) ? flowStatus.trim().toUpperCase() : null;
             final int pageSize = size;

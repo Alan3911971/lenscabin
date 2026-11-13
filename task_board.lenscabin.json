@@ -1,9 +1,51 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-11-13 13:40",
+ "updated_at": "2026-11-13 14:50",
  "hermes_wake": true,
  "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
  "tasks": [
+  {
+   "id": "LC-PC-STORESCOPE-1113",
+   "title": "PC 端门店归属收口：22 个静默回落调用点 + 4 个特权角色写入口 + TryonMedia 写 IDOR（开发完成，待 20:00 窗口发版）",
+   "status": "in_progress",
+   "priority": "P0",
+   "owner": "workbuddy-agent",
+   "created_at": "2026-11-13 14:50",
+   "updated": "2026-11-13 14:50",
+   "progress": 90,
+   "tags": [
+    "PC商家后台",
+    "越权",
+    "错店写",
+    "storeId回落",
+    "角色白名单",
+    "IDOR",
+    "待发版",
+    "窗口外禁发",
+    "QA三轮"
+   ],
+   "summary": "起点只是 4 处 storeId==null?1L；QA 两轮族扫描把范围扩到 22 个调用点（含发版门禁签字/批量放行、平台账号 bind/unbind/rename、公众号 AppSecret、发布任务批量补发）+ 4 个 role 写入口（含 @ModelAttribute 隐藏入口）+ 3 个 TryonMedia 写 IDOR。统一规则 AiAutomationQueryService#resolvePcStore（身份看 merchantRole，FACTORY_ADMIN 取商家第一家店，否则必须真实门店，失败即拒），白名单 MerchantRoles.STORE_ROLES，异常统一 409 中文出口。19 源码 + 2 新增（常量/单测），384+/82-。",
+   "next": "① 20:00-23:00 窗口内、用户正式通知后发版：传 /tmp 校验 sha → 落位 → deploy_merchant.sh → 健康检查 → 抽测商家后台（放行台签字、平台账号绑定、公众号配置、试穿屏保）；② 发版后记账（踩坑 2026-11-13-08/09/10 已写）+ commit + 双推；③ 下轮：mod-admin 两个 role 入口、无 session 回调三处、WechatPay:67 定价。",
+   "evidence": [
+    "编译：mvn -Pprod -DskipTests -pl mod-merchant -am package → BUILD SUCCESS（5 模块全绿）",
+    "产物：jar sha256=ff382083a95af18d58ec3dd32d87c43954d5906fcd730fd6b0295a4318015003 / 97,685,831B / 14:12 打包，QA 独立 sha256sum+stat 复核，class 时间戳晚于源码",
+    "门禁：8 节仅 1 条 FAIL = 禁止发布时段 14:00-17:00（§10.2 不受 APPROVED 豁免）；棘轮 tests=523 bad=65 baseline=65 new=0",
+    "QA 三轮：22×3 身份矩阵，脏 session 下 13 个写端点零写入；返工两轮（merge 两个 role 入口白名单 + 409 null message + AiPublish 吞 ISE）后终判可发版",
+    "存量影响：lc_store_staff 内 0 个 FACTORY_ADMIN/ADMIN/OWNER 账号，白名单不锁死既有账号；lc_agent_task 内 0 条 store_id IS NULL 任务，调度行为变更零影响"
+   ],
+   "notes": [
+    {
+     "at": "2026-11-13 14:50",
+     "by": "workbuddy-agent",
+     "msg": "两条方法论已入踩坑日志：08「收口=全族扫描，读路径与写路径分开清点，写入口不止 HTTP 参数」、09「门禁只验 jar 存在+sha，不验是否含最新源码，只跑 mvn test 不 package 会绿着放旧包」、10「Set.of().contains(null) 抛 NPE 不是 false」。"
+    },
+    {
+     "at": "2026-11-13 14:50",
+     "by": "workbuddy-agent",
+     "msg": "同事残留（未提交）的 _build_v2/out/login.html 与 lenscabin-miniapp/project.private.config.json 属别的工作，本轮未动。"
+    }
+   ]
+  },
   {
    "id": "LC-APP-AIDATA-1113",
    "title": "App 端 6 个 AI 模块接真数据并发版上线（自动化/监测/成员/GEO/名册/Agent营销），3 屏明确不做",

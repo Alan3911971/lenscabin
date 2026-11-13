@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.merchant.config.MerchantRoles;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.common.audit.AuditLogger;
 import org.springframework.stereotype.Controller;
@@ -64,6 +65,13 @@ public class MerchantStoreStaffController {
         // 店长无权创建其他店长
         if (!"FACTORY_ADMIN".equals(userRole) && "MANAGER".equals(role)) {
             ra.addFlashAttribute("error", "店长账号由商家管理员授权");
+            return "redirect:/merchant/stores/" + id;
+        }
+        /* 2026-11-13 QA 返工（role 白名单）：原实现只挡了 MANAGER，FACTORY_ADMIN 等特权角色不挡，
+           商家管理员身份被完全信任后可经此入口造任意特权账号绕过门店归属。
+           白名单是下限：上面「非 FACTORY_ADMIN 不可传 MANAGER」的更严约束保留不动。 */
+        if (!MerchantRoles.STORE_ROLES.contains(role)) {
+            ra.addFlashAttribute("error", "该角色不允许由此入口创建");
             return "redirect:/merchant/stores/" + id;
         }
         if (staffRepository.findByUsernameAndStoreId(username, id).isPresent()) {

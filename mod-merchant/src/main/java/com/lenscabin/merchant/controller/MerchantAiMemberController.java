@@ -1,5 +1,6 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.merchant.config.MerchantRoles;
 import com.lenscabin.merchant.service.AgentTaskRunService;
 import com.lenscabin.merchant.service.AgentTaskScheduler;
 import org.springframework.beans.factory.ObjectProvider;
@@ -18,6 +19,9 @@ import java.util.*;
 @RequestMapping("/merchant/api/ai")
 public class MerchantAiMemberController extends AiCenterBaseController {
 
+    /* 2026-11-13 QA 返工：白名单提为公共常量 MerchantRoles.STORE_ROLES，
+       与 MerchantStaffController / MerchantStoreStaffController 共用一份，防止三处漂移。
+       用途与原因见 MerchantRoles 的 javadoc（身份判定信任 merchantRole，特权角色不许自造）。 */
     public MerchantAiMemberController(JdbcTemplate jdbc, AgentTaskRunService runner,
                                       ObjectProvider<AgentTaskScheduler> schedulerProvider) {
         super(jdbc, runner, schedulerProvider);
@@ -146,6 +150,14 @@ public class MerchantAiMemberController extends AiCenterBaseController {
             String phone = cut(str(f.get("phone")), 20);
             String role = cut(str(f.get("role")), 20);
             if (role.isEmpty()) role = "GUIDE";
+            /* 2026-11-13 QA 安全项（角色白名单）：不让请求参数自造特权角色，
+               白名单统一收口在 MerchantRoles.STORE_ROLES（三个入口共用一份）。
+               编辑存量成员时同理——老数据里的特权角色也不许经本入口续写。 */
+            if (!MerchantRoles.STORE_ROLES.contains(role)) {
+                r.put("success", false);
+                r.put("error", "该角色不允许由此入口创建");
+                return r;
+            }
 
             if (id.isEmpty()) {
                 String username = cut(str(f.get("username")), 50);

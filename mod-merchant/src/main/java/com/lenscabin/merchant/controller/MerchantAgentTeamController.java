@@ -4,6 +4,8 @@ import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.entity.StoreStaffWxBinding;
 import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.common.repository.StoreStaffWxBindingRepository;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -35,16 +37,21 @@ public class MerchantAgentTeamController {
 
     private final StoreStaffWxBindingRepository bindingRepo;
     private final StoreStaffRepository staffRepo;
+    private final AiAutomationQueryService queryService;
 
     public MerchantAgentTeamController(StoreStaffWxBindingRepository bindingRepo,
-                                       StoreStaffRepository staffRepo) {
+                                       StoreStaffRepository staffRepo,
+                                       AiAutomationQueryService queryService) {
         this.bindingRepo = bindingRepo;
         this.staffRepo = staffRepo;
+        this.queryService = queryService;
     }
 
     private Long storeId(HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        return storeId == null ? 1L : storeId;
+        /* 2026-11-13-05：原实现 storeId == null ? 1L : storeId 会在缺归属时静默落到 1 号店（错店绑定），
+           统一改走权威规则 AiAutomationQueryService#resolvePcStore */
+        return queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
     }
 
     private String teamKey(String key) {

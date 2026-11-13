@@ -72,6 +72,22 @@ public class MerchantExceptionHandler {
                 Map.of("success", false, "error", e.getMessage()));
     }
 
+    /**
+     * 门店归属解析失败（resolvePcStore 一族：缺归属 / 门店不存在 / 厂商下无门店）→ 409。
+     * <p>2026-11-13 补：之前落进兜底 Exception 分支被记成 500「服务器内部错误」并污染审计日志，
+     * 脏 session 用户看到伪 500 而不是真实原因。这里如实透传中文消息（如「会话缺少门店归属，拒绝查询」），
+     * 这是请求方会话状态问题，不是服务器故障，409 比伪 500 更接近真相。
+     */
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalState(IllegalStateException e, HttpServletRequest req) {
+        log.warn("[merchant] 门店归属拒绝 uri={} err={}", req.getRequestURI(), e.getMessage());
+        /* Map.of 不接受 null：库内存在无参 throw new IllegalStateException()，message 为 null 时
+           若原样放进 Map.of，本 handler 自己 NPE → 回落容器 500，中文原因反而丢失。兜一句可读文案。 */
+        String msg = e.getMessage() == null ? "门店归属解析失败，请重新登录" : e.getMessage();
+        return ResponseEntity.status(409).body(
+                Map.of("success", false, "error", msg));
+    }
+
     @ExceptionHandler(SecurityException.class)
     public ResponseEntity<Map<String, Object>> handleSecurity(SecurityException e, HttpServletRequest req) {
         AuditLogger.audit(AuditLogger.Module.MERCHANT, "security.violation",

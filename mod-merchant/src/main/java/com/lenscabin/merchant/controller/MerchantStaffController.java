@@ -1,5 +1,6 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.merchant.config.MerchantRoles;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.entity.Store;
@@ -127,6 +128,14 @@ public class MerchantStaffController {
         Long targetStoreId = (storeId != null && storeId > 0) ? storeId : sessionStoreId;
         staff.setStoreId(targetStoreId);
 
+        /* 2026-11-13 QA 返工（role 白名单）：本入口 role 经 @ModelAttribute 表单绑定进实体，
+           与 update/{id} 同一风险面——不设闸等于留一条「POST 造 FACTORY_ADMIN」的后门，
+           会把 update 处刚堵的口子整个绕开。与 update 共用 MerchantRoles.STORE_ROLES。 */
+        if (!MerchantRoles.STORE_ROLES.contains(staff.getRole())) {
+            ra.addFlashAttribute("error", "该角色不允许由此入口创建");
+            return "redirect:/merchant/stores";
+        }
+
         if (repo.findByUsernameAndStoreId(staff.getUsername(), targetStoreId).isPresent()) {
             ra.addFlashAttribute("error", "用户名已存在");
             return "redirect:/merchant/stores";
@@ -232,6 +241,14 @@ public class MerchantStaffController {
                 return "redirect:/merchant/staff/edit/" + id;
             }
             staff.setUsername(newName);
+        }
+
+        /* 2026-11-13 QA 返工（role 白名单）：role 直接来自请求参数，原守卫只有「FACTORY_ADMIN 或本店」，
+           店长可把本店员工改成 role=FACTORY_ADMIN——身份判定已完全信任 session merchantRole
+           （resolvePcStore 一族），等于凭空造出绕过门店归属的特权账号。只放门店员工角色。 */
+        if (!MerchantRoles.STORE_ROLES.contains(role)) {
+            ra.addFlashAttribute("error", "该角色不允许由此入口修改");
+            return "redirect:/merchant/staff/edit/" + id;
         }
 
         staff.setRealName(realName);

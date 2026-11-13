@@ -63,17 +63,46 @@ public abstract class AiCenterBaseController {
         return s.status();
     }
 
-    /** 当前门店：会话门店优先，回落该厂商第一个门店 */
+    /**
+     * 当前门店（PC 端单店口径）：厂商管理员取其商家下第一家门店；其余角色必须是真实存在门店。
+     *
+     * <p><b>权威实现在 {@link com.lenscabin.merchant.service.AiAutomationQueryService#resolvePcStore}
+     * （坑 2026-11-13-05），两处规则必须同步。</b>本基类不加构造器参数（避免 6 个子类构造器连锁改动），
+     * 就地用已有的 jdbc 字段实现同一规则。</p>
+     *
+     * <p>原实现是三段回落：session storeId → 厂商第一家店 → 全库第一家店，最后一段等于把
+     * A 商家的数据发给 B 商家（跨商家泄漏），已删除；解析失败一律抛 IllegalStateException，
+     * 绝不静默回落默认店。身份判据是 session 角色（{@code merchantRole}），不是 id 猜测：
+     * 登录处未绑域名时 factoryId=1L，与 lc_store.id 自增主键撞号概率最高，
+     * 用「storeId 是否存在」反推身份会把厂商管理员静默收窄成 1 号店。</p>
+     *
+     * @return 当前请求应使用的唯一门店 id
+     */
     protected Long resolveStoreId() {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        if (storeId != null) return storeId;
-        Long fid = MerchantSessionUtils.currentFactoryId();
-        if (fid != null) {
-            List<Long> s = jdbc.queryForList("SELECT id FROM lc_store WHERE factory_id=? ORDER BY id LIMIT 1", Long.class, fid);
-            if (!s.isEmpty()) return s.get(0);
+        Long factoryId = MerchantSessionUtils.currentFactoryId();
+        String role = MerchantSessionUtils.currentRole();
+        if ("FACTORY_ADMIN".equals(role)) {
+            /* 厂商管理员：session storeId 是被写成 factoryId 的假门店，一律忽略，取商家下第一家店 */
+            if (factoryId == null) {
+                throw new IllegalStateException("厂商管理员会话缺少商家归属，拒绝查询");
+            }
+            List<Long> s = jdbc.queryForList(
+                    "SELECT id FROM lc_store WHERE factory_id=? ORDER BY id LIMIT 1", Long.class, factoryId);
+            if (s.isEmpty()) {
+                throw new IllegalStateException("该商家下没有门店，拒绝查询");
+            }
+            return s.get(0);
         }
-        List<Long> s = jdbc.queryForList("SELECT id FROM lc_store ORDER BY id LIMIT 1", Long.class);
-        return s.isEmpty() ? 0L : s.get(0);
+        /* 其余角色：storeId 必须是真实门店，查不到就抛异常，绝不回落默认店 */
+        if (storeId == null) {
+            throw new IllegalStateException("会话缺少门店归属，拒绝查询");
+        }
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM lc_store WHERE id=?", Integer.class, storeId);
+        if (n == null || n == 0) {
+            throw new IllegalStateException("会话门店不存在（" + storeId + "），拒绝查询");
+        }
+        return storeId;
     }
 
     /** 角色英文枚举 → 中文 */

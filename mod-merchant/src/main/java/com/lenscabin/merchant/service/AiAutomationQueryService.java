@@ -105,6 +105,46 @@ public class AiAutomationQueryService {
     }
 
     /**
+     * PC 端单店解析：厂商管理员取其商家下第一家门店；其余角色必须是真实存在门店。
+     * <p>解析失败一律抛 {@link IllegalStateException}（中文消息），绝不静默回落默认店。
+     * 与 {@link #scopeStores(Long, Long, String)} 同族：身份看角色，不看 id 撞号
+     * （坑 2026-11-13-05：登录处未绑域名时 factoryId=1L，与 lc_store.id 自增主键撞号概率最高，
+     * 用「storeId 是否存在于 lc_store」反推身份会把厂商管理员静默收窄成 1 号店）。
+     *
+     * <p>用途：{@code MerchantDigitalEmployeeController} 等叶子控制器的 {@code storeId(HttpSession)}
+     * 原先写死 {@code xxx == null ? 1L : xxx}，未登录/缺归属时会静默落到 1 号店（读少 + 写错店），
+     * 统一收敛到本方法后由权威规则判定。
+     *
+     * @param storeId   session 门店（厂商管理员登录时该值实为 factoryId，本方法对厂商管理员完全忽略它）
+     * @param factoryId session 厂商
+     * @param role      session 角色（{@code merchantRole}）
+     * @return 本次请求应使用的唯一门店 id
+     */
+    public Long resolvePcStore(Long storeId, Long factoryId, String role) {
+        if (ROLE_FACTORY_ADMIN.equals(role)) {
+            /* 厂商管理员：session storeId 是被写成 factoryId 的假门店，一律忽略，取商家下第一家店 */
+            if (factoryId == null) {
+                throw new IllegalStateException("厂商管理员会话缺少商家归属，拒绝查询");
+            }
+            List<Long> ids = jdbc.queryForList(
+                    "SELECT id FROM lc_store WHERE factory_id=? ORDER BY id LIMIT 1", Long.class, factoryId);
+            if (ids.isEmpty()) {
+                throw new IllegalStateException("该商家下没有门店，拒绝查询");
+            }
+            return ids.get(0);
+        }
+        /* 其余角色：storeId 必须是真实门店，查不到就抛异常，绝不回落默认店 */
+        if (storeId == null) {
+            throw new IllegalStateException("会话缺少门店归属，拒绝查询");
+        }
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM lc_store WHERE id=?", Integer.class, storeId);
+        if (n == null || n == 0) {
+            throw new IllegalStateException("会话门店不存在（" + storeId + "），拒绝查询");
+        }
+        return storeId;
+    }
+
+    /**
      * 单店口径重载：App 端只有真实门店，不需要厂商回落。
      * 保留单参签名，App 控制器不必感知厂商维度。
      *

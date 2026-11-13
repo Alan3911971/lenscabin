@@ -4,6 +4,7 @@ import com.lenscabin.ai.agent.marketing.PipelineCompleteness;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.AgentTaskRunService;
 import com.lenscabin.merchant.service.AgentTaskScheduler;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import com.lenscabin.merchant.service.PipelineAutoHealService;
 import com.lenscabin.saas.agentcore.Mp4DurationReader;
 import com.lenscabin.saas.agentcore.ReleaseDecisionStore;
@@ -77,12 +78,17 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
     /** 签字台账。表由独立 DDL 变更创建，本类不建表 */
     private final ReleaseDecisionStore decisions;
 
+    /** PC 端门店归属权威解析（签字/批量放行是写操作，归属判定不许回落默认店） */
+    private final AiAutomationQueryService queryService;
+
     public MerchantReleaseGateController(JdbcTemplate jdbc, AgentTaskRunService runner,
                                         ObjectProvider<AgentTaskScheduler> schedulerProvider,
-                                        ObjectProvider<PipelineAutoHealService> healProvider) {
+                                        ObjectProvider<PipelineAutoHealService> healProvider,
+                                        AiAutomationQueryService queryService) {
         super(jdbc, runner, schedulerProvider);
         this.decisions = new ReleaseDecisionStore(jdbc);
         this.heal = healProvider.getIfAvailable();
+        this.queryService = queryService;
     }
 
     /**
@@ -108,8 +114,10 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
         double rate = greenRate <= 0 ? ReleaseGateService.DEFAULT_GREEN_RATE
                 : Math.min(greenRate, ReleaseGateService.YELLOW_RATE);
 
-        Long storeId = MerchantSessionUtils.currentStoreId();
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，放行台的读队列/签字/批量放行会全部串到
+           1 号店（台账串店 + 替别家签字），改走权威规则 AiAutomationQueryService#resolvePcStore */
+        Long storeId = queryService.resolvePcStore(MerchantSessionUtils.currentStoreId(),
+                MerchantSessionUtils.currentFactoryId(), MerchantSessionUtils.currentRole());
 
         List<Map<String, Object>> items = new ArrayList<>();
         Map<String, Map<String, Object>> display = new LinkedHashMap<>();
@@ -306,8 +314,10 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
 
         String reasonV = reason == null ? "" : reason.trim();
 
-        Long storeId = MerchantSessionUtils.currentStoreId();
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，放行台的读队列/签字/批量放行会全部串到
+           1 号店（台账串店 + 替别家签字），改走权威规则 AiAutomationQueryService#resolvePcStore */
+        Long storeId = queryService.resolvePcStore(MerchantSessionUtils.currentStoreId(),
+                MerchantSessionUtils.currentFactoryId(), MerchantSessionUtils.currentRole());
 
         String reviewer = MerchantSessionUtils.currentUsername();
         if (reviewer == null || reviewer.trim().isEmpty()) reviewer = "factory-" + factoryId;
@@ -363,8 +373,10 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
             return fail(r, "签字台账 lc_release_decision 不可用，当前不能放行");
         }
 
-        Long storeId = MerchantSessionUtils.currentStoreId();
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，放行台的读队列/签字/批量放行会全部串到
+           1 号店（台账串店 + 替别家签字），改走权威规则 AiAutomationQueryService#resolvePcStore */
+        Long storeId = queryService.resolvePcStore(MerchantSessionUtils.currentStoreId(),
+                MerchantSessionUtils.currentFactoryId(), MerchantSessionUtils.currentRole());
 
         String reviewer = MerchantSessionUtils.currentUsername();
         if (reviewer == null || reviewer.trim().isEmpty()) reviewer = "factory-" + factoryId;
@@ -419,8 +431,10 @@ public class MerchantReleaseGateController extends AiCenterBaseController {
     @GetMapping("/decisions")
     public Map<String, Object> decisions(@RequestParam(value = "limit", required = false, defaultValue = "20") int limit) {
         Map<String, Object> r = new LinkedHashMap<>();
-        Long storeId = MerchantSessionUtils.currentStoreId();
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，放行台的读队列/签字/批量放行会全部串到
+           1 号店（台账串店 + 替别家签字），改走权威规则 AiAutomationQueryService#resolvePcStore */
+        Long storeId = queryService.resolvePcStore(MerchantSessionUtils.currentStoreId(),
+                MerchantSessionUtils.currentFactoryId(), MerchantSessionUtils.currentRole());
         r.put("success", true);
         r.put("canDecide", decisions.available());
         r.put("storeId", storeId);

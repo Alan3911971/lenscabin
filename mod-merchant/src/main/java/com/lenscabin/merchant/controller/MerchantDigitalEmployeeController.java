@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lenscabin.common.entity.AgentTask;
 import com.lenscabin.common.repository.AgentTaskRepository;
 import com.lenscabin.saas.agentcore.DigitalEmployeeService;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import com.lenscabin.merchant.service.DigitalEmployeeRosterService;
 import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
@@ -43,22 +45,27 @@ public class MerchantDigitalEmployeeController {
     private final AgentTaskRepository agentTaskRepo;
     private final ObjectMapper json = new ObjectMapper();
     private final DigitalEmployeeRosterService rosterService;
+    private final AiAutomationQueryService queryService;
 
     /* 2026-11-13：名册取数逻辑搬进 DigitalEmployeeRosterService 后，本类不再直接用 JdbcTemplate，
        构造器里的 jdbc 参数一并去掉（避免留下「看起来还在查库」的假依赖） */
     @Autowired
     public MerchantDigitalEmployeeController(DigitalEmployeeService employeeService,
                                              AgentTaskRepository agentTaskRepo,
-                                             DigitalEmployeeRosterService rosterService) {
+                                             DigitalEmployeeRosterService rosterService,
+                                             AiAutomationQueryService queryService) {
         this.employeeService = employeeService;
         this.agentTaskRepo = agentTaskRepo;
         this.rosterService = rosterService;
+        this.queryService = queryService;
     }
 
     // ── session 取值沿用 MerchantAiMarketingController 的口径 ──
     private Long storeId(HttpSession session) {
-        Long s = (Long) session.getAttribute("storeId");
-        return s == null ? 1L : s;
+        /* 2026-11-13-05：原实现 s == null ? 1L : s 会在未登录/缺归属时静默落到 1 号店（读少 + 写错店），
+           统一改走权威规则 AiAutomationQueryService#resolvePcStore：身份看角色，不看 id 撞号 */
+        return queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
     }
 
     private String username(HttpSession session) {

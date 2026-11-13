@@ -6,6 +6,8 @@ import com.lenscabin.common.entity.StoreWechatConfig;
 import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.common.repository.StoreStaffWxBindingRepository;
 import com.lenscabin.common.repository.StoreWechatConfigRepository;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import com.lenscabin.merchant.service.MerchantWxMpService;
 import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
@@ -29,22 +31,28 @@ public class MerchantWxBindController {
     private final StoreStaffRepository staffRepo;
     private final StoreWechatConfigRepository wechatConfigRepo;
     private final MerchantWxMpService wxMpService;
+    private final AiAutomationQueryService queryService;
 
     public MerchantWxBindController(StoreStaffWxBindingRepository bindingRepo,
                                     StoreStaffRepository staffRepo,
                                     StoreWechatConfigRepository wechatConfigRepo,
-                                    MerchantWxMpService wxMpService) {
+                                    MerchantWxMpService wxMpService,
+                                    AiAutomationQueryService queryService) {
         this.bindingRepo = bindingRepo;
         this.staffRepo = staffRepo;
         this.wechatConfigRepo = wechatConfigRepo;
         this.wxMpService = wxMpService;
+        this.queryService = queryService;
     }
 
     /** 绑定管理页面 */
     @GetMapping("/wx-binding")
     public String page(HttpSession session, Model model) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L——尤其解绑处 1L==1L 恒通过归属校验，
+           等于谁都能解绑 1 号店员工的微信；保存配置处会把 AppSecret 覆盖到 1 号店名下。
+           改走权威规则 AiAutomationQueryService#resolvePcStore，绝不回落默认店。 */
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
         model.addAttribute("storeId", storeId);
 
         StoreWechatConfig cfg = wechatConfigRepo.findByStoreId(storeId).orElse(null);
@@ -61,8 +69,11 @@ public class MerchantWxBindController {
     @GetMapping("/api/wx/bindings")
     @ResponseBody
     public Map<String, Object> bindings(HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L——尤其解绑处 1L==1L 恒通过归属校验，
+           等于谁都能解绑 1 号店员工的微信；保存配置处会把 AppSecret 覆盖到 1 号店名下。
+           改走权威规则 AiAutomationQueryService#resolvePcStore，绝不回落默认店。 */
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
         List<Map<String, Object>> list = new ArrayList<>();
         for (StoreStaffWxBinding b : bindingRepo.findByStoreIdOrderByCreatedAtDesc(storeId)) {
             // Agent 团队绑定（wx_appid=TEAM:xxx）不属于公众号绑定，不在此页展示
@@ -86,8 +97,11 @@ public class MerchantWxBindController {
     @PostMapping("/api/wx/unbind")
     @ResponseBody
     public Map<String, Object> unbind(@RequestBody Map<String, Object> body, HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L——尤其解绑处 1L==1L 恒通过归属校验，
+           等于谁都能解绑 1 号店员工的微信；保存配置处会把 AppSecret 覆盖到 1 号店名下。
+           改走权威规则 AiAutomationQueryService#resolvePcStore，绝不回落默认店。 */
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
         try {
             Long id = Long.valueOf(body.get("id").toString());
             StoreStaffWxBinding b = bindingRepo.findById(id).orElse(null);
@@ -107,8 +121,11 @@ public class MerchantWxBindController {
     @GetMapping("/api/wx/mp-status")
     @ResponseBody
     public Map<String, Object> mpStatus(HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L——尤其解绑处 1L==1L 恒通过归属校验，
+           等于谁都能解绑 1 号店员工的微信；保存配置处会把 AppSecret 覆盖到 1 号店名下。
+           改走权威规则 AiAutomationQueryService#resolvePcStore，绝不回落默认店。 */
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
         StoreWechatConfig cfg = wechatConfigRepo.findByStoreId(storeId).orElse(null);
         boolean ready = cfg != null && cfg.getMpAppId() != null && !cfg.getMpAppId().isEmpty()
                 && cfg.getMpAppSecret() != null && !cfg.getMpAppSecret().isEmpty();
@@ -126,8 +143,11 @@ public class MerchantWxBindController {
     @PostMapping("/api/wx/config")
     @ResponseBody
     public Map<String, Object> saveConfig(@RequestBody Map<String, Object> body, HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L——尤其解绑处 1L==1L 恒通过归属校验，
+           等于谁都能解绑 1 号店员工的微信；保存配置处会把 AppSecret 覆盖到 1 号店名下。
+           改走权威规则 AiAutomationQueryService#resolvePcStore，绝不回落默认店。 */
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
         try {
             StoreWechatConfig cfg = wechatConfigRepo.findByStoreId(storeId).orElse(null);
             if (cfg == null) {

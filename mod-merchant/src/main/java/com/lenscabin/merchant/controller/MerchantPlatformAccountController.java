@@ -2,6 +2,8 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.PlatformAccount;
 import com.lenscabin.common.repository.PlatformAccountRepository;
+import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -122,6 +124,9 @@ public class MerchantPlatformAccountController {
 
     private final PlatformAccountRepository accountRepo;
 
+    /** PC 端门店归属权威解析（bind/unbind/rename 是写操作，归属判定不许回落默认店） */
+    private final AiAutomationQueryService queryService;
+
     /** 登录态保鲜天数：连续 N 天未运行则标记过期，停止使用该平台登录态 */
     private static final int LOGIN_TTL_DAYS = 7;
 
@@ -175,8 +180,10 @@ public class MerchantPlatformAccountController {
         return Map.of("success", false, "message", "该平台正在被其它门店扫码绑定，请稍后再试");
     }
 
-    public MerchantPlatformAccountController(PlatformAccountRepository accountRepo) {
+    public MerchantPlatformAccountController(PlatformAccountRepository accountRepo,
+                                            AiAutomationQueryService queryService) {
         this.accountRepo = accountRepo;
+        this.queryService = queryService;
     }
 
     /** 规范化账号标识：只允许字母数字下划线连字符（防止拼进路径造成穿越），空/非法回落到主号 */
@@ -208,8 +215,10 @@ public class MerchantPlatformAccountController {
     /** 绑定管理页面 */
     @GetMapping("/platform-accounts")
     public String page(HttpSession session, Model model) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，平台账号读/绑定/解绑/改名会全部串到
+           1 号店（读别家登录态 + 改别家备注），改走权威规则 AiAutomationQueryService#resolvePcStore */
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
         model.addAttribute("storeId", storeId);
         model.addAttribute("platforms", PLATFORMS);
         return "platform-accounts";
@@ -219,8 +228,10 @@ public class MerchantPlatformAccountController {
     @GetMapping("/api/platform-accounts")
     @ResponseBody
     public Map<String, Object> list(HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，平台账号读/绑定/解绑/改名会全部串到
+           1 号店（读别家登录态 + 改别家备注），改走权威规则 AiAutomationQueryService#resolvePcStore */
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
         List<Map<String, Object>> list = new ArrayList<>();
         for (PlatformAccount a : accountRepo.findByStoreIdOrderByCreatedAtDesc(storeId)) {
             list.add(toMap(a));
@@ -232,8 +243,10 @@ public class MerchantPlatformAccountController {
     @PostMapping("/api/platform-accounts/bind")
     @ResponseBody
     public Map<String, Object> bind(@RequestBody Map<String, Object> body, HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，平台账号读/绑定/解绑/改名会全部串到
+           1 号店（读别家登录态 + 改别家备注），改走权威规则 AiAutomationQueryService#resolvePcStore */
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
         String platform = (String) body.get("platform");
         String accountName = body.get("accountName") == null ? "" : body.get("accountName").toString().trim();
         String remark = body.get("remark") == null ? null : body.get("remark").toString().trim();
@@ -266,8 +279,10 @@ public class MerchantPlatformAccountController {
     @PostMapping("/api/platform-accounts/unbind")
     @ResponseBody
     public Map<String, Object> unbind(@RequestBody Map<String, Object> body, HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，平台账号读/绑定/解绑/改名会全部串到
+           1 号店（读别家登录态 + 改别家备注），改走权威规则 AiAutomationQueryService#resolvePcStore */
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
         Long id = Long.valueOf(body.get("id").toString());
         PlatformAccount a = accountRepo.findById(id).orElse(null);
         if (a == null || !storeId.equals(a.getStoreId())) {
@@ -291,8 +306,10 @@ public class MerchantPlatformAccountController {
     @PostMapping("/api/platform-accounts/rename")
     @ResponseBody
     public Map<String, Object> rename(@RequestBody Map<String, Object> body, HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，平台账号读/绑定/解绑/改名会全部串到
+           1 号店（读别家登录态 + 改别家备注），改走权威规则 AiAutomationQueryService#resolvePcStore */
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
         if (body.get("id") == null) return Map.of("success", false, "message", "缺少 id");
         Long id = Long.valueOf(body.get("id").toString());
         String accountName = body.get("accountName") == null ? "" : body.get("accountName").toString().trim();
@@ -311,8 +328,10 @@ public class MerchantPlatformAccountController {
     @GetMapping("/api/platform-accounts/available")
     @ResponseBody
     public Map<String, Object> available(HttpSession session) {
-        Long storeId = (Long) session.getAttribute("storeId");
-        if (storeId == null) storeId = 1L;
+        /* 2026-11-13-05 同族收口：原实现缺归属时静默回落 1L，平台账号读/绑定/解绑/改名会全部串到
+           1 号店（读别家登录态 + 改别家备注），改走权威规则 AiAutomationQueryService#resolvePcStore */
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
         // 2026-10-10 多账户：按平台聚合该平台下全部账号，只要有一个账号登录态有效，该平台就算可用
         LocalDateTime cutoff = LocalDateTime.now().minusDays(LOGIN_TTL_DAYS);
         Map<String, List<PlatformAccount>> byPlatform = new LinkedHashMap<>();
