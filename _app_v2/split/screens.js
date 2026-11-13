@@ -127,8 +127,13 @@
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
-    var el = t.closest('[data-act],[data-co]');
+    var el = t.closest('[data-act],[data-co],[data-mknew]');
     if (!el) return;
+    if (el.hasAttribute('data-mknew')) {   // 秒杀/拼团「＋新建」等营销新建按钮：尚未接入线上
+      e.preventDefault();
+      wipToast('功能开发中，敬请期待');
+      return;
+    }
     var key = el.getAttribute('data-act') || el.getAttribute('data-co');
     if (key && WIP[key]) {
       e.preventDefault();
