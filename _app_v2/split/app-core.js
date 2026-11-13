@@ -428,6 +428,54 @@ function AppGo(u) {
     togglePriceZone: function (id) {
       return request('/merchant/api/app/price-zones/' + id + '/toggle',
         { method: 'POST', body: {} });
+    },
+    // 自动化任务（s-agenttask）：GET /merchant/api/app/ai/automation
+    //   成功 {success:true, tasks:[{id,name,type,freq,keywords,contentType,platform,status,lastRun}],
+    //          history:[{time,task,ok,result,duration,count}], sched, generatedAt}
+    aiAutomation: function () {
+      return request('/merchant/api/app/ai/automation');
+    },
+    // 内容监测（s-monitor）：GET /merchant/api/app/ai/monitor
+    //   成功 {success:true, summary:{total,published,failed,pending,platformCount},
+    //          byPlatform:[{platform,platformZh,total,published,failed}],
+    //          recent:[{id,taskId,platform,platformZh,title,status,statusZh,result,createdAt}],
+    //          caliber, appStoreId, appRole}
+    //   ★ 口径是发布台账 lc_ai_publish_task（真的发出去没有），不是流水线进度。
+    aiMonitor: function () {
+      return request('/merchant/api/app/ai/monitor');
+    },
+    // 成员与微信绑定（s-aimember）：GET /merchant/api/app/ai/members
+    //   成功 {success:true, stats:{total,active,bound,unbound},
+    //          members:[{id,name,username,roleCode,roleZh,phone,active,statusZh,wxBound,openidTail,joined}],
+    //          binds:[{staffId,name,bound,statusZh,at,openidTail}], note, appStoreId, appRole}
+    //   ★ 员工名单本体在 s-staff（/merchant/api/app/staff）；这里补的是它没有的「微信绑定」维度。
+    aiMembers: function () {
+      return request('/merchant/api/app/ai/members');
+    },
+    // GEO 巡检总览（s-ai）：GET /merchant/api/app/ai/geo
+    //   成功 {success:true, kpi:{projectCount,sampleTotal,mentionRate,recommendRate,lastRunAt,running},
+    //          projects:[{id,name,platforms,sampleTotal,mentionRate,recommendRate,lastRunAt}],
+    //          recent:[{at,projectName,sampled,mentioned,statusZh}], caliber, appStoreId}
+    //   ★ 比率分母为 0 时后端给 null（前端显示「—」），不要当成 0。
+    aiGeo: function () {
+      return request('/merchant/api/app/ai/geo');
+    },
+    // 数字员工名册（s-airoster）：GET /merchant/api/app/ai/roster
+    //   成功 {success:true, agents:[{code,label,realized,source,tone,statusText,
+    //          metrics:[{label,value}], failures:[{id,at,error}],
+    //          stuck:[{id,title,hours,stuckText,reason}], busy, busyCount, lastRunAt}],
+    //          realizedCount, pendingCount, failedCount, stuckCount, busyCount, appStoreId}
+    //   ★ realized 由后端「查不查得到产出表」判定，前端不自己拼「已上线」。
+    aiRoster: function () {
+      return request('/merchant/api/app/ai/roster');
+    },
+    // Agent 营销（s-wxagent）：GET /merchant/api/app/ai/wx
+    //   成功 {success:true, stats:{accountTotal,online,running,done,failed},
+    //          accounts:[{id,name,platform,status,statusZh,online,lastActiveAt,contactTotal,groupTotal,autoReply}],
+    //          tasks:[{id,accountName,status,statusZh,progress,roundLimit,at,brief}], note, appStoreId}
+    //   ★ 只读：新建群发=真发给顾客、应急停止=kill 微信进程，都不上 App。
+    aiWx: function () {
+      return request('/merchant/api/app/ai/wx');
     }
   };
 

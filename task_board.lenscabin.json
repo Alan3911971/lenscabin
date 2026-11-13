@@ -1,9 +1,58 @@
 {
  "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
- "updated_at": "2026-11-12 21:56",
+ "updated_at": "2026-11-13 13:40",
  "hermes_wake": true,
  "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
  "tasks": [
+  {
+   "id": "LC-APP-AIDATA-1113",
+   "title": "App 端 6 个 AI 模块接真数据并发版上线（自动化/监测/成员/GEO/名册/Agent营销），3 屏明确不做",
+   "status": "done",
+   "priority": "P0",
+   "owner": "workbuddy-agent",
+   "created_at": "2026-11-13 13:40",
+   "updated": "2026-11-13 13:40",
+   "progress": 100,
+   "tags": [
+    "App店员端",
+    "6屏接真数据",
+    "发版",
+    "2026-11-13",
+    "门禁",
+    "FACTORY_ADMIN",
+    "零新增失败"
+   ],
+   "summary": "用户「授权部署」= 本项目首次发版授权。后端新增 5 个 App 只读控制器（monitor/members/geo/roster/wx）+ 抽取 DigitalEmployeeRosterService + PC 控制器 681→230 行瘦身；前端 ai.html/page-ai.js 把 6 屏换成真结构（KPI+分组+列表+口径说明），3 屏（aiconf/wxwork/techop）改写为「App 端不提供…」说明屏并删死按钮。门禁 8 节全绿（tests=518 bad=65 baseline=65 new=0）；jar sha256=4f241cb4…f386b9 上线，静态层 9 文件按 md5 逐位核对上线。",
+   "next": "① 带 MANAGER 账号真机过 6 个屏（无 token 时 app-core.js:60 会跳 login，假 token 首个 401 即清 token，无法替代）；② 第 3 批「营销 9 + 装修 4 + 系统 7」未开工；③ PC 侧 4 处 storeId 回落 1L 需单独一轮 + PC 回归。",
+   "evidence": [
+    "门禁：CHANGE_TYPE=java APPROVED=1 → 退出码 0，8 节全 PASS（WARN×2：窗口外已审批 / mvn test 基线内存量失败）",
+    "单元测试棘轮：SUMMARY tests=518 reports=56 bad=65 baseline=65 new=0 fixed=0",
+    "远端 jar：/opt/lenscabin/mod-merchant.jar sha256=4f241cb4a6145f36059232a0d1edec235071ed4771b921b8bcd1189f92f386b9 size=97682039B（与本地逐位一致）",
+    "服务：DEPLOY_TS=20261113-130535，12.2s 启动，active / NRestarts=0 / 重启后 ERROR=0",
+    "接口：6 个新路由未登录一律 401（非 404）⇒ 已注册；无 account_name 列事故重演",
+    "真库 SQL：6 组查询在 store 1 实跑通过（台账 61 条 / 店员 6 人 / GEO 项目 5 与 run 14 / 微信号 47 个状态含 WAIT_SCAN / 群发单 57）",
+    "静态层：9 文件 200 + md5 与本地 LF 版逐位一致（ai.html 424a2fc4 / app-core 31ebd639 / biz b9c690af / page-ai dcbf5adf / page-biz 838543d6 等）；node --check 三个 JS 全 SYNTAX_OK",
+    "版本戳：app-core/page-ai/page-biz = 20261113h，screens.js = 20261113b，app-split.css = 20261113a，每资源仅一种戳",
+    "回滚点：jar /opt/lenscabin/backup/mod-merchant.jar.bak-20261113-000020；静态 /www/wwwroot/lenscabin.com/storeapp.bak-20261113-130057"
+   ],
+   "notes": [
+    {
+     "at": "2026-11-13 13:40",
+     "by": "workbuddy-agent",
+     "msg": "发版过程四连坑已入踩坑日志 2026-11-13-07：① 漏 -Pprod 会走 dev profile（h2）② 二次 package 不重写 jar，mtime 不可作判据 ③ 线上 biz/home/orders.html 比本地大 121~513B，md5 会误判成「线上有本地没有」，必须 diff 双向看「线上独有行」④ 本地 JS 是 CRLF、线上 LF，上传须 tr -d CR 且按归一化 md5 比对。另：mvn_run.bat 里的 JDK/Maven 路径本机已不存在。"
+    },
+    {
+     "at": "2026-11-13 13:40",
+     "by": "workbuddy-agent",
+     "msg": "对账结论（无功能丢失）：ai.html 线上独有 18 行全是待替换的 scr-wip 占位屏；page-ai.js 独有 1 行 `if (d.id==='chat') enterChat(...)` 本地 L1457 已有等价实现（多 return）；page-biz.js 独有 3 行是旧 BATCH3 名单（本轮正是把 6 屏移入 READY）。"
+    },
+    {
+     "at": "2026-11-13 13:40",
+     "by": "workbuddy-agent",
+     "msg": "真实数据反证一处修复：库里 lc_wx_agent_account 存在 WAIT_SCAN 状态（47 个号），若只认 PENDING 会把真实「待扫码」显示成红灯「离线」；本轮已按六码映射。"
+    }
+   ]
+  },
   {
    "id": "LC-SITE-LOGINREWORK-1111",
    "title": "PC 登录页改版：只留公众号验证码登录（按用户截图形态，黑白主题）",
@@ -3011,6 +3060,67 @@
     "缓存键",
     "回滚点",
     "2026-11-12"
+   ]
+  },
+  {
+   "id": "LC-APP-TOASTFIX-1112",
+   "priority": "P1",
+   "status": "done",
+   "progress": 100,
+   "owner": "workbuddy-agent",
+   "title": "split 页 toast 全局不可见修复：.toast 用 opacity 控显隐而 toast() 从不加 .on（QA 发版验收 FAIL）",
+   "summary": "6 个 split 页所有 AppToast 文案正确但 opacity:0，用户看不到任何提示；补 classList.add('on')+reflow，6 页缓存键升 20261112b，像素级验收 opacity=1 且截图 md5 前后不同。",
+   "next": "真机复核：点权限三行/放行台按钮应看到深色提示条。同类页若后续新增 toast 用法，沿用 AppToast 即可自动可见。",
+   "updated": "2026-11-12 22:06",
+   "notes": "[2026-11-12 22:06 修复并上线] ① 根因：app-split.css:602 .toast{opacity:0}，:606 .toast.on{opacity:1}；app-core.js:549 toast() 只设 textContent+display:block，从不加 .on ⇒ 6 个 split 页（ai/biz/goods/home/login/orders）所有提示隐形，含本轮修的权限三行、放行台两按钮、既有目录「第 N 批做」拦截提示。老版页走 app.css .toast{display:none}，display:block 就可见，故只有 split 页中招。② 修法：加 classList.add('on')、超时 remove('on')+display:none、中间 void offsetWidth 强制 reflow。③ 发布：app-core.js + 6 个 HTML 缓存键升 20261112b，备份 /opt/lenscabin/backup/storeapp-20261112-2205(.tgz)，回读 sha 7/7 一致。④ 验收（像素级，不再只看文案）：登录错误提示走 login.html 自己的 #err 与 toast 无关；权限三行+放行台两按钮 5 个场景 opacity=1、class=\"toast on\"、截图 md5 前后不同、console 零错误。⑤ 教训见踩坑日志 坑 2026-11-12-06：可见性验收必须 DOM+计算样式+像素 md5 三层。",
+   "tags": [
+    "发版",
+    "toast",
+    "opacity",
+    "假阳性",
+    "像素验收",
+    "20261112b",
+    "坑2026-11-12-06",
+    "QA验收FAIL"
+   ]
+  },
+  {
+   "id": "LC-APP-RADARHEIGHT-1112",
+   "priority": "P2",
+   "status": "done",
+   "progress": 100,
+   "owner": "workbuddy-agent",
+   "title": "首页雷达格子虚高：.radar div 后代选择器把 k/v/d 也加了内边距（单格 158→67，两行 302→137）",
+   "summary": "用户报「雷达下面两行的营收和试戴窗口高度变小点」。根因是选择器写错（后代 vs 直接子元素），不是高度参数大；已修并上线 20261112e，六格等高。",
+   "next": "真机复核视觉即可；若还想更紧凑可再降 .radar > div 的 padding。",
+   "updated": "2026-11-12 22:26",
+   "notes": "[2026-11-12 22:26 已上线] ① 根因：app-split.css:633 `.radar div{padding:10px 8px 9px}` 是后代选择器，命中格内 .k/.v/.d 三个 div，每格多 3×19px；实测单格 158、总高 302。② 修法：改 `.radar > div` + `.radar > div > div{padding:0}`；.v 18px/1.25；.d 10px/1.35 + nowrap/ellipsis；文案「累计业绩 · 本月 0 单」→「累计 · 本月 0 单」防拆行。③ 结果：单格 158→67、总高 302→137、六格等高、说明单行；9 页冒烟零错误。④ 三轮微调备份 2215/2220/2225，tag storeapp-20261112e。⑤ 判据：截图压缩会把 10px 小字看成被裁，要用 scrollWidth/字符数复核。",
+   "tags": [
+    "视觉",
+    "首页雷达",
+    "CSS选择器",
+    "后代选择器",
+    "20261112e",
+    "发版"
+   ]
+  },
+  {
+   "id": "LC-APP-RADARREDESIGN-1112",
+   "priority": "P2",
+   "status": "done",
+   "progress": 100,
+   "owner": "workbuddy-agent",
+   "title": "经营雷达重新排版：眉标 + 20px 等宽数字 + 灰色说明三层级，中文改回无衬线（20261112g）",
+   "summary": "用户「重新排版下，太难看了」。6 格原为 1px 线拼接 + 三行同色同重 + 中文挂 mono 字体；重排为三层级并放大留白，六格等高 81px；空值格只弱化文字不再改底色。",
+   "next": "真机看观感；若仍不满意，下一档可改「4 真指标 + 1 条通栏说明」结构（需同步改 setRadar 索引与店长口径 fillRadarStore 两条填充路径，且店长路径无凭据实测，风险高于视觉收益）。",
+   "updated": "2026-11-12 22:42",
+   "notes": "[2026-11-12 22:42 已上线] ① .k 9.5px/letter-spacing .08em/--sub-2；.v 20px/lh1.1/mt6；.d 10.5px/--sans/单行省略；格内 padding 12/10/11；网格线 --line-2。② 空值格先试浅底再撤（同行一白一浅不对称），改为只弱化数字与说明，setRadar 打 data-empty。③ 第一格文案「累计 · 本月 0 单」→「累计实收」。④ 单格 81、六格等高、说明单行、总高 165；9 页零错误。⑤ 依次上线 f（三层级+浅底）、g（撤浅底+改文案），备份 2235/2240，tag storeapp-20261112g。",
+   "tags": [
+    "视觉",
+    "首页雷达",
+    "重新排版",
+    "20261112g",
+    "发版"
    ]
   }
  ]

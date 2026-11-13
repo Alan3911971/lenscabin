@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.merchant.service.AgentTaskRunService;
 import com.lenscabin.merchant.service.AgentTaskScheduler;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,9 +20,14 @@ import java.util.*;
 @RequestMapping("/merchant/api/ai")
 public class MerchantAiAutomationController extends AiCenterBaseController {
 
+    /** 2026-11-13：读 SQL 收敛到唯一取数口（PC 与 App 共用，全部带 store_id 过滤） */
+    private final AiAutomationQueryService queryService;
+
     public MerchantAiAutomationController(JdbcTemplate jdbc, AgentTaskRunService runner,
-                                          ObjectProvider<AgentTaskScheduler> schedulerProvider) {
+                                          ObjectProvider<AgentTaskScheduler> schedulerProvider,
+                                          AiAutomationQueryService queryService) {
         super(jdbc, runner, schedulerProvider);
+        this.queryService = queryService;
     }
 
     /** 自动化任务：任务定义（SCHEDULED/PAUSED）+ 执行历史（COMPLETED/FAILED） */
@@ -29,46 +35,21 @@ public class MerchantAiAutomationController extends AiCenterBaseController {
     public Map<String, Object> automation() {
         Map<String, Object> r = new LinkedHashMap<>();
         try {
-            Long factoryId = requireLogin(r);
-            if (factoryId == null) return r;
-            List<Map<String, Object>> rows = jdbc.queryForList(
-                    "SELECT id, title, IFNULL(agent_type,'') AS atype, status, IFNULL(input_content,'') AS inp, "
-                            + "IFNULL(triggered_by,'') AS tby, IFNULL(output_content,'') AS outc, tokens_used, started_at, completed_at, created_at, "
-                            + "IFNULL(error_message,'') AS err FROM lc_agent_task ORDER BY id DESC LIMIT 100");
-            List<Object> tasks = new ArrayList<>();
-            List<Object> history = new ArrayList<>();
-            for (Map<String, Object> m : rows) {
-                String status = str(m.get("status")).toUpperCase();
-                Map<String, String> inp = parseKv(str(m.get("inp")));
-                boolean isDef = "SCHEDULED".equals(status) || "PAUSED".equals(status) || "RUNNING".equals(status);
-                if (isDef) {
-                    Map<String, Object> t = new LinkedHashMap<>();
-                    t.put("id", m.get("id"));
-                    t.put("name", str(m.get("title")));
-                    t.put("type", "AUTO_PUBLISH".equals(str(m.get("atype"))) ? "自动发布" : "定时生成");
-                    t.put("freq", inp.getOrDefault("freq", "每天") + " " + inp.getOrDefault("time", "09:00"));
-                    t.put("keywords", inp.getOrDefault("keywords", "—"));
-                    t.put("contentType", inp.getOrDefault("contentType", "文章"));
-                    t.put("platform", inp.getOrDefault("platform", "—"));
-                    t.put("status", "PAUSED".equals(status) ? "PAUSED" : "RUNNING");
-                    t.put("lastRun", m.get("completed_at") == null ? "—" : ft(m.get("completed_at")));
-                    tasks.add(t);
-                } else if ("COMPLETED".equals(status) || "FAILED".equals(status) || "SUCCESS".equals(status)) {
-                    Map<String, Object> h = new LinkedHashMap<>();
-                    h.put("time", m.get("completed_at") == null ? ft(m.get("created_at")) : ft(m.get("completed_at")));
-                    h.put("task", str(m.get("title")));
-                    h.put("ok", !"FAILED".equals(status));
-                    h.put("result", "FAILED".equals(status) ? str(m.get("err")) : "成功");
-                    h.put("duration", AgentTaskRunService.parseSeconds(str(m.get("outc"))));
-                    h.put("count", m.get("tokens_used") == null ? "" : ("消耗 " + m.get("tokens_used") + " tokens"));
-                    history.add(h);
-                }
+            /* 厂商管理员登录时 session storeId 实际等于 factoryId（MerchantAuthController:139），
+               身份只能看 session 角色；storeId/factoryId 都取不到才拒绝，且绝不查全表 */
+            Long storeId = MerchantSessionUtils.currentStoreId();
+            Long factoryId = MerchantSessionUtils.currentFactoryId();
+            String role = MerchantSessionUtils.currentRole();
+            if (storeId == null && factoryId == null) {
+                r.put("success", false);
+                /* PC 页读 j.error、App 读 message：两个键都给，别让用户看到「接口异常」而不是真实原因 */
+                r.put("error", "未取到门店/商家归属");
+                r.put("message", "未取到门店/商家归属");
+                return r;
             }
-            r.put("tasks", tasks);
-            r.put("sched", schedStatus());
-            r.put("history", history);
+            r.putAll(queryService.snapshot(storeId, factoryId, role));
             r.put("success", true);
-            r.put("generatedAt", FT.format(new Date()));
+            return r;
         } catch (Exception e) {
             r.put("success", false);
             r.put("error", "自动化数据读取失败：" + e.getMessage());
@@ -84,11 +65,38 @@ public class MerchantAiAutomationController extends AiCenterBaseController {
             Long factoryId = requireLogin(r);
             if (factoryId == null) return r;
             Long storeId = MerchantSessionUtils.currentStoreId();
+            String role = MerchantSessionUtils.currentRole();
             String name = f.getOrDefault("name", "").trim();
             if (name.isEmpty()) {
                 r.put("success", false);
                 r.put("error", "任务名称不能为空");
                 return r;
+            }
+            /* 任务必须落到具体门店：厂商管理员身份下 session storeId 是 factoryId（不是门店），
+               会展开成整厂商门店集合；集合不唯一时就没人能承接这条任务。绝不猜一个门店插进去
+               —— 猜错的代价是把 A 店的任务写进 B 店，且原实现会把 store_id 写成 factoryId 造成孤儿数据。 */
+            List<Long> scope = queryService.scopeStores(storeId, factoryId, role);
+            Long targetStoreId;
+            if (scope.size() == 1) {
+                targetStoreId = scope.get(0);
+            } else {
+                /* 多店账号：允许调用方显式指定 storeId（必须落在自己可见范围内），否则拒绝并说明原因 */
+                String pick = f.getOrDefault("storeId", "").trim();
+                Long pickId = null;
+                if (!pick.isEmpty()) {
+                    try {
+                        pickId = Long.valueOf(pick);
+                    } catch (NumberFormatException ignore) {
+                        pickId = null;
+                    }
+                }
+                if (pickId == null || !scope.contains(pickId)) {
+                    r.put("success", false);
+                    r.put("error", "当前账号管理 " + scope.size() + " 家门店，任务必须指定具体门店"
+                            + "（本账号不是门店账号，无法自动归属）；请用门店账号创建，或指定 storeId");
+                    return r;
+                }
+                targetStoreId = pickId;
             }
             String type = f.getOrDefault("type", "定时生成");
             String input = "freq=" + f.getOrDefault("freq", "每天")
@@ -101,7 +109,7 @@ public class MerchantAiAutomationController extends AiCenterBaseController {
                             + "(agent_type, title, status, store_id, input_content, triggered_by, tokens_used, created_at) "
                             + "VALUES (?,?,?,?,?,?,?,NOW())",
                     "定时生成".equals(type) ? "SCHEDULE_GEN" : "AUTO_PUBLISH", name,
-                    startNow ? "SCHEDULED" : "PAUSED", storeId, input, "page", 0);
+                    startNow ? "SCHEDULED" : "PAUSED", targetStoreId, input, "page", 0);
             r.put("id", jdbc.queryForObject("SELECT LAST_INSERT_ID()", Long.class));
             r.put("success", true);
             r.put("scheduled", startNow);
@@ -119,8 +127,15 @@ public class MerchantAiAutomationController extends AiCenterBaseController {
         try {
             Long factoryId = requireLogin(r);
             if (factoryId == null) return r;
+            Long storeId = MerchantSessionUtils.currentStoreId();
+            List<Long> scope = queryService.scopeStores(storeId, factoryId, MerchantSessionUtils.currentRole());
             String st = "pause".equalsIgnoreCase(action) ? "PAUSED" : "SCHEDULED";
-            int n = jdbc.update("UPDATE lc_agent_task SET status=? WHERE id=?", st, id);
+            List<Object> args = new ArrayList<>();
+            args.add(st);
+            args.add(id);
+            args.addAll(scope);
+            int n = jdbc.update("UPDATE lc_agent_task SET status=? WHERE id=? AND store_id IN ("
+                    + placeholders(scope.size()) + ")", args.toArray());
             r.put("success", n > 0);
             r.put("status", st);
             if (n == 0) r.put("error", "任务不存在");
@@ -138,7 +153,13 @@ public class MerchantAiAutomationController extends AiCenterBaseController {
         try {
             Long factoryId = requireLogin(r);
             if (factoryId == null) return r;
-            int n = jdbc.update("DELETE FROM lc_agent_task WHERE id=?", id);
+            Long storeId = MerchantSessionUtils.currentStoreId();
+            List<Long> scope = queryService.scopeStores(storeId, factoryId, MerchantSessionUtils.currentRole());
+            List<Object> args = new ArrayList<>();
+            args.add(id);
+            args.addAll(scope);
+            int n = jdbc.update("DELETE FROM lc_agent_task WHERE id=? AND store_id IN ("
+                    + placeholders(scope.size()) + ")", args.toArray());
             r.put("success", n > 0);
             if (n == 0) r.put("error", "任务不存在");
         } catch (Exception e) {
@@ -155,6 +176,20 @@ public class MerchantAiAutomationController extends AiCenterBaseController {
         try {
             Long factoryId = requireLogin(r);
             if (factoryId == null) return r;
+            Long storeId = MerchantSessionUtils.currentStoreId();
+            List<Long> scope = queryService.scopeStores(storeId, factoryId, MerchantSessionUtils.currentRole());
+            /* 执行前先按「id + 允许的门店集合」确认归属：runner.runTask 只按 id 取定义，不校验门店 */
+            List<Object> args = new ArrayList<>();
+            args.add(id);
+            args.addAll(scope);
+            Integer owned = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM lc_agent_task WHERE id=? AND store_id IN ("
+                            + placeholders(scope.size()) + ")", Integer.class, args.toArray());
+            if (owned == null || owned == 0) {
+                r.put("success", false);
+                r.put("error", "任务不存在");
+                return r;
+            }
             return runner.runTask(id, "manual-run");
         } catch (Exception e) {
             r.put("success", false);
@@ -188,32 +223,33 @@ public class MerchantAiAutomationController extends AiCenterBaseController {
     public Map<String, Object> automationTasks() {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("ok", true);
-        List<Map<String, Object>> list = new ArrayList<>();
+        List<Map<String, Object>> list;
         try {
-            List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT id, title, agent_type, status, started_at, completed_at, error_message " +
-                "FROM lc_agent_task WHERE agent_type IN ('AUTOMATION','SCHEDULED') " +
-                "ORDER BY id DESC LIMIT 50");
-            for (Map<String, Object> row : rows) {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("id", row.get("id"));
-                m.put("name", row.get("title"));
-                m.put("agentType", row.get("agent_type"));
-                m.put("status", row.get("status"));
-                m.put("lastRunAt", ft(row.get("started_at")));
-                m.put("lastStatus", row.get("status"));
-                m.put("lastError", row.get("error_message"));
-                m.put("completedAt", ft(row.get("completed_at")));
-                list.add(m);
+            Long storeId = MerchantSessionUtils.currentStoreId();
+            Long factoryId = MerchantSessionUtils.currentFactoryId();
+            /* 同 automation()：身份看 session 角色（厂商管理员 storeId 实为 factoryId） */
+            if (storeId == null && factoryId == null) {
+                r.put("ok", false);
+                r.put("error", "未取到门店/商家归属");
+                r.put("list", new ArrayList<>());
+                r.put("count", 0);
+                return r;
             }
+            list = queryService.tasks(storeId, factoryId, MerchantSessionUtils.currentRole());
         } catch (Exception e) {
             /* 2026-11-02：原来这里失败会吐 5 条编出来的任务（每日后台量身体重报表等）当真实任务列表，
                页面看起来「有任务在跑」其实是假的。现在只报错、列表为空。 */
             r.put("ok", false);
             r.put("error", e.getMessage());
+            list = new ArrayList<>();
         }
         r.put("list", list);
         r.put("count", list.size());
         return r;
+    }
+
+    /** 生成 n 个逗号分隔的「?」占位符；门店 id 只走参数绑定，绝不拼进 SQL */
+    private static String placeholders(int n) {
+        return String.join(",", Collections.nCopies(n, "?"));
     }
 }

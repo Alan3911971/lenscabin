@@ -148,6 +148,10 @@ body .modal-mask.show .modal { display: block !important; }
                 <select><option>定时生成内容</option><option>自动发布内容</option></select>
             </div>
             <div class="form-group"><label>任务名称</label><input placeholder="如：每周一生成 3 篇种草文章"></div>
+            <!-- 2026-11-13：厂商管理员（session 无具体门店）建任务必须选门店，单店账号下此行自动隐藏 -->
+            <div class="form-group" id="autoStoreGroup" style="display:none"><label>所属门店</label>
+                <select id="autoStoreSel"></select>
+            </div>
             <div class="form-row">
                 <div class="form-group"><label>触发频率</label><select><option>每天</option><option>每周</option><option>每月</option></select></div>
                 <div class="form-group"><label>触发时间</label><input type="time" value="09:00"></div>
@@ -286,6 +290,19 @@ document.querySelectorAll('.modal-mask').forEach(function(m){
     window.__aiAuto = D;
     findTables();
     renderSched(D.sched);
+    /* 多店账号（厂商管理员）才显示门店选择器：任务必须落到具体门店，后端不会替用户猜 */
+    var sg = document.getElementById('autoStoreGroup'), ss = document.getElementById('autoStoreSel');
+    if (sg && ss) {
+      if (D.stores && D.stores.length > 1) {
+        ss.innerHTML = D.stores.map(function (s) {
+          return '<option value="' + esc(s.id) + '">' + esc(s.name || ('门店 #' + s.id)) + '</option>';
+        }).join('');
+        sg.style.display = '';
+      } else {
+        ss.innerHTML = '';
+        sg.style.display = 'none';
+      }
+    }
     if (TASK_TBODY) {
       if (!D.tasks || !D.tasks.length) { TASK_TBODY.innerHTML = '<tr><td colspan="8" style="padding:20px 0;text-align:center;color:var(--text-3);font-size:13px;">本店暂无自动化任务</td></tr>'; }
       else {
@@ -326,7 +343,8 @@ document.querySelectorAll('.modal-mask').forEach(function(m){
             type: valOf(fieldByLabel('任务类型', m)), name: name,
             freq: valOf(fieldByLabel('触发频率', m)), time: valOf(fieldByLabel('触发时间', m)),
             keywords: valOf(fieldByLabel('关联关键词组', m)), contentType: valOf(fieldByLabel('内容类型', m)),
-            platform: valOf(fieldByLabel('目标平台', m)), status: valOf(fieldByLabel('状态', m))
+            platform: valOf(fieldByLabel('目标平台', m)), status: valOf(fieldByLabel('状态', m)),
+            storeId: valOf(fieldByLabel('所属门店', m))
           }, '自动化任务「' + name + '」已创建');
         };
         break;

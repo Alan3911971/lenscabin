@@ -821,6 +821,589 @@
     }
   }
 
+  /* ==================== 数字员工屏：自动化任务（s-agenttask，App 只读） ====================
+   * 数据源 GET /merchant/api/app/ai/automation（s-agenttask 在 ai.html）。
+   * ★ 新建 / 启停都在电脑端，App 端只读：不弹假表单、不拿本地对象冒充任务。
+   * ★ 只登记真正接了数据的屏，其余数字员工屏保持占位，绝不假装有数据。
+   */
+
+  function agMsg(r, dft) { return (r && (r.message || r.error)) || dft; }
+
+  function agLoading(text) {
+    return '<div class="block" style="padding:18px 14px;text-align:center;color:var(--sub);font-size:12px">' +
+      esc(text) + '</div>';
+  }
+
+  /* 每屏的分区标题（<em id>）：错误态要连标题一起藏 —— 留着空标题比不渲染更难看 */
+  var AG_GRP = {
+    agenttask: ['agenttaskN', 'agenthistN'],
+    monitor: ['monitorPlatN', 'monitorRecentN'],
+    aimember: ['memberN', 'memberBindN'],
+    ai: ['geoProjN', 'geoRunN'],
+    airoster: ['rosterN', 'rosterBadN'],
+    wxagent: ['wxAcctN', 'wxTaskN']
+  };
+
+  function agGrpShow(sid, show) {
+    var ids = AG_GRP[sid] || [];
+    for (var i = 0; i < ids.length; i++) {
+      var e = el(ids[i]);
+      if (e && e.parentNode) e.parentNode.style.display = show ? '' : 'none';
+    }
+  }
+
+  function agErr(box, text, sid) {
+    if (!box) return;
+    agGrpShow(sid, false);
+    box.innerHTML = '<div class="block" style="padding:16px 14px;text-align:center;color:var(--sub);font-size:12px">' +
+      esc(text) + '<div class="inline-in" style="margin-top:10px">' +
+      '<button data-agact="reload" data-ag="' + esc(sid) + '">重新加载</button></div></div>';
+  }
+
+  function agStatusTag(s) {
+    if (s === 'SCHEDULED') return '<span class="tag jade">定时中</span>';
+    if (s === 'PAUSED') return '<span class="tag ghost">已暂停</span>';
+    if (s === 'RUNNING') return '<span class="tag seal">运行中</span>';
+    return '<span class="tag ghost">' + esc(s || '—') + '</span>';
+  }
+
+  function renderAgentTask() {
+    var box = el('agenttaskList');
+    if (!box) return;
+    box.innerHTML = agLoading('正在读取本店自动化任务…');
+    agGrpShow('agenttask', true);
+
+    AppApi.aiAutomation().then(function (r) {
+      if (!r || !r.success) {
+        agErr(box, agMsg(r, '自动化任务没拉到'), 'agenttask');
+        return;
+      }
+
+      /* ---------- 定时任务 ---------- */
+      var tasks = r.tasks || [];
+      var tn = el('agenttaskN');
+      if (tn) tn.textContent = tasks.length ? tasks.length + ' 个' : '';
+
+      if (!tasks.length) {
+        box.innerHTML = '<div class="block" style="padding:18px 14px;text-align:center;color:var(--sub);font-size:12px">' +
+          '本店还没有定时任务' +
+          '<br><span style="font-size:11px">任务在电脑端「经营 › 数字员工 › 自动化任务」创建；App 端只读</span></div>';
+      } else {
+        box.innerHTML = '<div class="block">' + tasks.map(function (t) {
+          /* 后端空值返回 "—"：别把它当时间渲染成「上次 —」 */
+          var last = t && t.lastRun && t.lastRun !== '—'
+            ? '<br><span style="font-size:11px">上次 ' + esc(F.ago(t.lastRun)) + '</span>'
+            : '';
+          return '<div class="gdrow"><span style="flex:1;min-width:0">' + esc(t && t.name) + last +
+            '</span><span>' + agStatusTag(t && t.status) + '</span></div>';
+        }).join('') + '</div>';
+      }
+
+      /* ---------- 执行历史 ----------
+       * 后端与 PC 同窗口返回最近 100 条（不牺牲数据），App 只展示最近 20 条并明示总数 */
+      var histAll = r.history || [];
+      var hist = histAll.slice(0, 20);
+      var hn = el('agenthistN');
+      if (hn) hn.textContent = histAll.length ? histAll.length + ' 条' : '';
+      var hbox = el('agenthistList');
+      if (hbox) {
+        if (!histAll.length) {
+          hbox.innerHTML = '<div class="block" style="padding:14px;text-align:center;color:var(--sub);font-size:12px">' +
+            '最近没有执行记录</div>';
+        } else {
+          hbox.innerHTML = '<div class="block">' + hist.map(function (x) {
+            var title = String((x && x.task) || '').replace('[立即执行] ', '');
+            var meta = esc((x && x.time) || '');
+            if (x && x.result) meta += ' · ' + esc(x.result);
+            return '<div class="gdrow"><span style="flex:1;min-width:0;color:var(--ink)">' + esc(title) +
+              '<br><span style="font-size:11px;color:var(--sub)">' + meta + '</span></span><span>' +
+              (x && x.ok ? '<span class="tag jade">成功</span>' : '<span class="tag seal">失败</span>') +
+              '</span></div>';
+          }).join('') + '</div>'
+            + (histAll.length > hist.length
+              ? '<div class="menote">仅显示最近 ' + hist.length + ' 条，共 ' + histAll.length + ' 条</div>'
+              : '');
+        }
+      }
+
+      var note = el('agenttaskNote');
+      if (note) {
+        note.textContent = '数据来自本店 lc_agent_task（定义行 SCHEDULED/PAUSED/RUNNING 与执行行 ' +
+          '[立即执行]）；App 端只读，新建与启停请在电脑端操作。';
+      }
+    }).catch(function () {
+      agErr(box, '网络异常，自动化任务没拉到', 'agenttask');
+    });
+  }
+
+  /* ==================== 数字员工屏：内容监测（s-monitor） ====================
+   * 数据源 GET /merchant/api/app/ai/monitor（发布台账 lc_ai_publish_task，只统计本店）。
+   * ★ 这里回答的是「真的发到平台上了没有」，不是「流水线跑到第几步」——
+   *   两者不是一回事，绝不拿流水线进度冒充发布结果。
+   * ★ 台账由发布器执行后回写，存在执行中的延迟，页面要自己说清这一点。
+   */
+
+  function monStatusTag(s) {
+    if (s === 'PUBLISHED') return '<span class="tag jade">已发布</span>';
+    if (s === 'FAILED') return '<span class="tag seal">发布失败</span>';
+    if (s === 'SKIPPED') return '<span class="tag ghost">已跳过</span>';
+    return '<span class="tag ghost">待发布</span>';
+  }
+
+  /* .led3 的一行：名称(定宽) + 说明 + 数值。名称超过 4 字会被 56px 定宽裁掉，只放短词 */
+  function monRow(nm, mid, v) {
+    return '<div class="lr"><span class="nm">' + esc(nm) + '</span>' +
+      '<span class="mid">' + esc(mid) + '</span>' +
+      '<span class="amt">' + esc(v == null ? 0 : v) + '</span></div>';
+  }
+
+  function monEmpty(text) {
+    return '<div class="block" style="padding:14px;text-align:center;color:var(--sub);font-size:12px">' +
+      esc(text) + '</div>';
+  }
+
+  function renderMonitor() {
+    var kpi = el('monitorKpi'), pl = el('monitorPlatList'), rc = el('monitorRecentList');
+    if (!kpi || !pl || !rc) return;
+    /* .led3 空着会留一个 0 高度空边框：先藏起来，拿到数据再显示 */
+    kpi.innerHTML = '';
+    kpi.style.display = 'none';
+    pl.innerHTML = agLoading('正在读取本店发布台账…');
+    agGrpShow('monitor', true);
+    rc.innerHTML = '';
+
+    AppApi.aiMonitor().then(function (r) {
+      if (!r || !r.success) {
+        pl.innerHTML = '';
+        agErr(pl, agMsg(r, '发布台账没拉到'), 'monitor');
+        return;
+      }
+
+      /* ---------- 台账总量 ---------- */
+      var s = r.summary || {};
+      kpi.style.display = '';
+      kpi.innerHTML = monRow('台账总数', '发布器回写', s.total)
+        + monRow('已发布', '平台确认成功', s.published)
+        + monRow('未完成', '待执行/待确认', s.pending)
+        + monRow('失败', '发布器报错', s.failed);
+
+      /* ---------- 按平台 ---------- */
+      var ps = r.byPlatform || [];
+      var pn = el('monitorPlatN');
+      if (pn) pn.textContent = ps.length ? ps.length + ' 个平台' : '';
+      pl.innerHTML = ps.length
+        ? '<div class="led3">' + ps.map(function (p) {
+            return monRow(p.platformZh || p.platform,
+              '已发 ' + (p.published == null ? 0 : p.published) + ' · 失败 ' + (p.failed == null ? 0 : p.failed),
+              p.total);
+          }).join('') + '</div>'
+        : monEmpty('本店还没有发布记录');
+
+      /* ---------- 最近发布（后端已按 id 倒序取 20 条） ---------- */
+      var rs = r.recent || [];
+      var rn = el('monitorRecentN');
+      if (rn) rn.textContent = rs.length ? rs.length + ' 条' : '';
+      rc.innerHTML = rs.length
+        ? '<div class="block">' + rs.map(function (t) {
+            var sub = esc(t.platformZh || t.platform || '') + ' · ' + esc(t.createdAt || '');
+            /* 失败行的 result 是发布器原始报错，可能很长：截 60 字，别把整块撑爆 */
+            var why = (t.status === 'FAILED' && t.result)
+              ? '<br><span style="font-size:11px;color:var(--seal)">'
+                + esc(String(t.result).slice(0, 60)) + '</span>'
+              : '';
+            return '<div class="gdrow"><span style="flex:1;min-width:0;color:var(--ink)">' +
+              esc(t.title || '（无标题）') +
+              '<br><span style="font-size:11px;color:var(--sub)">' + sub + '</span>' + why +
+              '</span><span>' + monStatusTag(t.status) + '</span></div>';
+          }).join('') + '</div>'
+        : monEmpty('本店还没有发布记录');
+
+      var note = el('monitorNote');
+      if (note) {
+        note.textContent = '口径：' + (r.caliber || '发布台账 lc_ai_publish_task') +
+          '。数据由发布器执行后回写，正在执行的发布可能还没落到台账里。';
+      }
+    }).catch(function () {
+      pl.innerHTML = '';
+      agErr(pl, '网络异常，发布台账没拉到', 'monitor');
+    });
+  }
+
+  /* ==================== 数字员工屏：成员管理（s-aimember） ====================
+   * 数据源 GET /merchant/api/app/ai/members（后端 MerchantAppAiMemberController）。
+   * ★ 只读：新增成员 / 改角色 / 重置密码 / 解绑都在电脑端「门店与员工」。
+   * ★ 与 s-staff（门店与员工）的分工：那屏回答「谁在本店」，这屏回答
+   *   「谁把微信绑上了、谁没绑」—— 没绑的人，微信里跟 Agent 下单这条路是断的。
+   */
+
+  function renderMember() {
+    var kpi = el('memberKpi'), lst = el('memberList'),
+        bnd = el('memberBindList');
+    if (!kpi || !lst || !bnd) return;
+    kpi.innerHTML = '';
+    kpi.style.display = 'none';
+    lst.innerHTML = agLoading('正在读取本店成员…');
+    agGrpShow('aimember', true);
+    bnd.innerHTML = '';
+
+    AppApi.aiMembers().then(function (r) {
+      if (!r || !r.success) {
+        lst.innerHTML = '';
+        agErr(lst, agMsg(r, '成员列表没拉到'), 'aimember');
+        return;
+      }
+
+      var s = r.stats || {};
+      kpi.style.display = '';
+      kpi.innerHTML = monRow('员工总数', '含已停用', s.total)
+        + monRow('在职', 'status=ACTIVE', s.active)
+        + monRow('已绑微信', '公众号绑定生效', s.bound)
+        + monRow('未绑', '在职未绑', s.unbound);
+
+      /* ---------- 成员 ---------- */
+      var ms = r.members || [];
+      var mn = el('memberN');
+      if (mn) mn.textContent = ms.length ? ms.length + ' 人' : '';
+      lst.innerHTML = ms.length
+        ? '<div class="block">' + ms.map(function (m) {
+            var sub = esc(m.roleZh || '角色未设置') + ' · ' + esc(m.statusZh || '');
+            if (m.phone) sub += ' · ' + esc(m.phone);
+            /* 停用的人不该因为「没绑微信」被当成待办：状态本身已经说明他不在岗 */
+            var tag = m.wxBound
+              ? '<span class="tag jade">已绑</span>'
+              : (m.active ? '<span class="tag ghost">未绑</span>' : '<span class="tag ghost">停用</span>');
+            return '<div class="gdrow"><span style="flex:1;min-width:0;color:var(--ink)">' +
+              esc(m.name || m.username || '（未命名）') +
+              '<br><span style="font-size:11px;color:var(--sub)">' + sub + '</span></span><span>' +
+              tag + '</span></div>';
+          }).join('') + '</div>'
+        : monEmpty('本店还没有员工记录');
+
+      /* ---------- 绑定变更（最近 10 条，含已解绑） ---------- */
+      var bs = r.binds || [];
+      var bn = el('memberBindN');
+      if (bn) bn.textContent = bs.length ? bs.length + ' 条' : '';
+      bnd.innerHTML = bs.length
+        ? '<div class="block">' + bs.map(function (b) {
+            var sub = esc(b.at || '时间未记录');
+            if (b.openidTail) sub += ' · openid …' + esc(b.openidTail);
+            return '<div class="gdrow"><span style="flex:1;min-width:0;color:var(--ink)">' +
+              esc(b.name || '') +
+              '<br><span style="font-size:11px;color:var(--sub)">' + sub + '</span></span><span>' +
+              (b.bound ? '<span class="tag jade">已绑定</span>' : '<span class="tag seal">已解绑</span>') +
+              '</span></div>';
+          }).join('') + '</div>'
+        : monEmpty('还没有绑定记录');
+
+      var note = el('memberNote');
+      if (note) note.textContent = r.note || '数据来自本店 lc_store_staff 与 lc_staff_wx_binding。';
+    }).catch(function () {
+      lst.innerHTML = '';
+      agErr(lst, '网络异常，成员列表没拉到', 'aimember');
+    });
+  }
+
+  /* ==================== 数字员工屏：GEO 巡检（s-ai） ====================
+   * 数据源 GET /merchant/api/app/ai/geo（后端 MerchantAppAiGeoController）。
+   * ★ 口径：API 口径采样值（模型回答里提到/推荐本店的比例），不是搜索排名，
+   *   也不承诺必被推荐 —— 页面底部原文照抄后端 caliber，不改写。
+   * ★ 只读：触发巡检要调模型、扣 token、并发池只有 1，App 不做（PC 端操作）。
+   * ★ 比率分母为 0 时后端返回 null，这里必须显示「—」，绝不用 0% 冒充「没被提到」。
+   */
+
+  function geoPct(v) {
+    return (v === null || v === undefined || v === '') ? '—' : (v + '%');
+  }
+
+  function renderGeo() {
+    var kpi = el('geoKpi'), pl = el('geoProjList'), rl = el('geoRunList');
+    if (!kpi || !pl || !rl) return;
+    kpi.innerHTML = '';
+    kpi.style.display = 'none';
+    pl.innerHTML = agLoading('正在读取本店 GEO 巡检结果…');
+    agGrpShow('ai', true);
+    rl.innerHTML = '';
+
+    AppApi.aiGeo().then(function (r) {
+      if (!r || !r.success) {
+        pl.innerHTML = '';
+        agErr(pl, agMsg(r, 'GEO 巡检结果没拉到'), 'ai');
+        return;
+      }
+
+      var k = r.kpi || {};
+      kpi.style.display = '';
+      kpi.innerHTML = monRow('项目数', '本店 GEO 项目', k.projectCount)
+        + monRow('累计采样', '全历史', k.sampleTotal)
+        + monRow('提及率', 'API 口径', geoPct(k.mentionRate))
+        + monRow('推荐率', 'API 口径', geoPct(k.recommendRate));
+
+      /* ---------- 项目 ---------- */
+      var ps = r.projects || [];
+      var pn = el('geoProjN');
+      if (pn) pn.textContent = ps.length ? ps.length + ' 个' : '';
+      pl.innerHTML = ps.length
+        ? '<div class="block">' + ps.map(function (p) {
+            var sub = esc(p.platforms || '未设采样模型');
+            if (p.lastRunAt) sub += ' · 上次 ' + esc(p.lastRunAt);
+            return '<div class="gdrow"><span style="flex:1;min-width:0;color:var(--ink)">' +
+              esc(p.name || ('项目#' + p.id)) +
+              '<br><span style="font-size:11px;color:var(--sub)">' + sub + '</span></span>' +
+              '<span>' + esc(geoPct(p.mentionRate)) + '<br>' +
+              '<span style="font-size:10.5px;color:var(--sub)">采样 ' + esc(p.sampleTotal == null ? 0 : p.sampleTotal) +
+              '</span></span></div>';
+          }).join('') + '</div>'
+        : monEmpty('本店还没有 GEO 巡检项目（在电脑端「经营 › 数字员工 › GEO 巡检」建项目）');
+
+      /* ---------- 最近巡检 ---------- */
+      var rs = r.recent || [];
+      var rn = el('geoRunN');
+      if (rn) rn.textContent = rs.length ? rs.length + ' 轮' : '';
+      rl.innerHTML = rs.length
+        ? '<div class="block">' + rs.map(function (x) {
+            var line = '采样 ' + esc(x.sampled == null ? 0 : x.sampled) +
+              ' · 提及 ' + esc(x.mentioned == null ? 0 : x.mentioned);
+            return '<div class="gdrow"><span style="flex:1;min-width:0;color:var(--ink)">' +
+              esc(x.projectName || '') +
+              '<br><span style="font-size:11px;color:var(--sub)">' + esc(x.at || '时间未记录') +
+              ' · ' + line + '</span></span><span>' +
+              '<span class="tag ' + (x.statusZh === '已完成' ? 'jade' : (x.statusZh === '失败' ? 'seal' : 'ghost')) + '">' +
+              esc(x.statusZh || '—') + '</span></span></div>';
+          }).join('') + '</div>'
+        : monEmpty('还没有巡检记录');
+
+      var note = el('geoNote');
+      if (note) {
+        note.textContent = (r.caliber || '') + (k.running ? ' 最近一轮仍在巡检中，结果可能还没跑完。' : '');
+      }
+    }).catch(function () {
+      pl.innerHTML = '';
+      agErr(pl, '网络异常，GEO 巡检结果没拉到', 'ai');
+    });
+  }
+
+  /* ==================== 数字员工屏：名册（s-airoster） ====================
+   * 数据源 GET /merchant/api/app/ai/roster（后端 MerchantAppAiEmployeeController，
+   * 逻辑来自 DigitalEmployeeRosterService —— 与 PC 名册同一份取数代码，不是抄一遍）。
+   * ★ 口径：realized（是否上线）由「这张卡查不查得到自己的产出」决定，
+   *   不是靠标签写的。所以这里直接渲染后端给的 statusText / tone，
+   *   前端**不自己**拼「运作中 / 已上线」这类话。
+   * ★ 只读：下达任务会跑 4 轮模型、扣 token、耗时 20~48s，只保留在电脑端。
+   */
+
+  function rosterTag(tone, text) {
+    var cls = tone === 'green' ? 'jade' : (tone === 'red' ? 'seal' : 'ghost');
+    return '<span class="tag ' + cls + '">' + esc(text || '—') + '</span>';
+  }
+
+  function renderRoster() {
+    var kpi = el('rosterKpi'), lst = el('rosterList'), bad = el('rosterBadList');
+    if (!kpi || !lst || !bad) return;
+    kpi.innerHTML = '';
+    kpi.style.display = 'none';
+    lst.innerHTML = agLoading('正在核对每个岗位有没有真在干活…');
+    agGrpShow('airoster', true);
+    bad.innerHTML = '';
+
+    AppApi.aiRoster().then(function (r) {
+      if (!r || !r.success) {
+        lst.innerHTML = '';
+        agErr(lst, agMsg(r, '名册没拉到'), 'airoster');
+        return;
+      }
+
+      kpi.style.display = '';
+      kpi.innerHTML = monRow('已上线', '查得到产出', r.realizedCount)
+        + monRow('未上线', '查不到产出', r.pendingCount)
+        + monRow('失败', '任务失败记录', r.failedCount)
+        + monRow('卡住', '跑到一半没动', r.stuckCount);
+
+      var as = r.agents || [];
+      var an = el('rosterN');
+      if (an) an.textContent = as.length ? as.length + ' 个岗位' : '';
+      lst.innerHTML = as.length
+        ? '<div class="block">' + as.map(function (a) {
+            /* metrics 是 [{label,value}]，取前 3 条拼一行；多了手机上会挤成两行 */
+            var ms = (a.metrics || []).slice(0, 3).map(function (m) {
+              return esc(m.label) + ' ' + esc(m.value);
+            }).join(' · ');
+            var sub = esc(a.statusText || '');
+            if (ms) sub += '<br>' + ms;
+            if (a.busy && a.busyCount) sub += ' · 此刻在跑 ' + esc(a.busyCount);
+            return '<div class="gdrow"><span style="flex:1;min-width:0;color:var(--ink)">' +
+              esc(a.label || a.code) +
+              '<br><span style="font-size:11px;color:var(--sub)">' + sub + '</span></span>' +
+              '<span>' + rosterTag(a.tone, a.realized ? '已上线' : '未上线') + '</span></div>';
+          }).join('') + '</div>'
+        : monEmpty('名册为空（后端没返回任何岗位）');
+
+      /* ---------- 失败与卡住：这两类过去在 PC 上是隐形的，App 直接摊开 ---------- */
+      var items = [];
+      as.forEach(function (a) {
+        (a.failures || []).forEach(function (f) {
+          items.push({ kind: '失败', who: a.label || a.code, at: f.at, msg: f.error });
+        });
+        /* stuck 的字段是 {title, stuckText, reason}，没有 at/msg —— 别按失败行套 */
+        (a.stuck || []).forEach(function (s) {
+          items.push({
+            kind: '卡住', who: a.label || a.code,
+            at: s.stuckText, msg: (s.title ? s.title + '：' : '') + (s.reason || '')
+          });
+        });
+      });
+      var bn = el('rosterBadN');
+      if (bn) bn.textContent = items.length ? items.length + ' 条' : '';
+      bad.innerHTML = items.length
+        ? '<div class="block">' + items.slice(0, 15).map(function (x) {
+            return '<div class="gdrow"><span style="flex:1;min-width:0;color:var(--ink)">' +
+              esc(x.who) +
+              '<br><span style="font-size:11px;color:var(--sub)">' + esc(x.at || '') +
+              (x.msg ? ' · ' + esc(String(x.msg).slice(0, 60)) : '') + '</span></span><span>' +
+              (x.kind === '失败' ? '<span class="tag seal">失败</span>' : '<span class="tag amber">卡住</span>') +
+              '</span></div>';
+          }).join('') + '</div>'
+            + (items.length > 15 ? '<div class="menote">仅显示最近 15 条，共 ' + items.length + ' 条</div>' : '')
+        : monEmpty('没有失败或卡住的任务');
+
+      var note = el('rosterNote');
+      if (note) {
+        note.textContent = '「已上线」的判据是这张卡查得到自己的产出表（lc_agent_task / 草稿表 / 通道账号），'
+          + '查不到就一律未上线，不按标签算。下达任务、配置提示词请在电脑端「经营 › 数字员工」。';
+      }
+    }).catch(function () {
+      lst.innerHTML = '';
+      agErr(lst, '网络异常，名册没拉到', 'airoster');
+    });
+  }
+
+  /* ==================== 数字员工屏：Agent 营销（s-wxagent） ====================
+   * 数据源 GET /merchant/api/app/ai/wx（后端 MerchantAppAiWxController）。
+   * ★ 只读：下发群发是真发给顾客（每轮上限 100、去重），应急停止是 kill 微信进程，
+   *   两件事都不上 App —— 所以这屏没有「新建群发」按钮，也不假装有。
+   * ★ 号掉线 = 一条也发不出去：在线判据由后端给（未解绑 + 3 分钟内有活跃），前端不重算。
+   */
+
+  /* 状态码与 PC 写入值对齐：WAIT_SCAN/PENDING/CREATED=待出码待扫码、SCANNED=已扫码待确认、
+     ONLINE=在线、OFFLINE=离线、UNBOUND=已解绑。只认 PENDING 会把真实待扫码的号显示成红灯离线。 */
+  function wxStatusTag(a) {
+    if (a.online) return '<span class="tag jade">在线</span>';
+    var st = String(a.status || '').toUpperCase();
+    if (st === 'UNBOUND') return '<span class="tag ghost">已解绑</span>';
+    if (st === 'SCANNED') return '<span class="tag amber">待确认</span>';
+    if (st === 'WAIT_SCAN' || st === 'PENDING' || st === 'CREATED') {
+      return '<span class="tag amber">待扫码</span>';
+    }
+    return '<span class="tag seal">离线</span>';
+  }
+
+  /* RUNNING（PC 实际写入）与 PROCESSING（名册统计口径）都算发送中 */
+  function wxTaskTag(st) {
+    if (st === 'DONE') return '<span class="tag jade">已完成</span>';
+    if (st === 'PROCESSING' || st === 'RUNNING') return '<span class="tag amber">发送中</span>';
+    if (st === 'FAILED') return '<span class="tag seal">失败</span>';
+    if (st === 'CANCELED') return '<span class="tag ghost">已取消</span>';
+    return '<span class="tag ghost">待执行</span>';
+  }
+
+  function renderWx() {
+    var kpi = el('wxKpi'), acct = el('wxAcctList'), tsk = el('wxTaskList');
+    if (!kpi || !acct || !tsk) return;
+    kpi.innerHTML = '';
+    kpi.style.display = 'none';
+    acct.innerHTML = agLoading('正在读取本店营销账号…');
+    agGrpShow('wxagent', true);
+    tsk.innerHTML = '';
+
+    AppApi.aiWx().then(function (r) {
+      if (!r || !r.success) {
+        acct.innerHTML = '';
+        agErr(acct, agMsg(r, '营销账号没拉到'), 'wxagent');
+        return;
+      }
+
+      var s = r.stats || {};
+      kpi.style.display = '';
+      kpi.innerHTML = monRow('营销账号', '绑定总数', s.accountTotal)
+        + monRow('在线', '3 分钟内有活跃', s.online)
+        + monRow('发送中', '群发单进行中', s.running)
+        + monRow('已发送', '群发单已完成', s.done);
+
+      /* ---------- 账号 ---------- */
+      var as = r.accounts || [];
+      var an = el('wxAcctN');
+      if (an) an.textContent = as.length ? as.length + ' 个' : '';
+      acct.innerHTML = as.length
+        ? '<div class="block">' + as.map(function (a) {
+            var sub = (a.platformZh ? esc(a.platformZh) + ' · ' : '') +
+              '好友 ' + esc(a.contactTotal == null ? 0 : a.contactTotal) +
+              ' · 群 ' + esc(a.groupTotal == null ? 0 : a.groupTotal);
+            if (a.autoReply) sub += ' · 已接管自动回复';
+            if (a.lastActiveAt) sub += '<br>最近活跃 ' + esc(a.lastActiveAt);
+            return '<div class="gdrow"><span style="flex:1;min-width:0;color:var(--ink)">' +
+              esc(a.name) +
+              '<br><span style="font-size:11px;color:var(--sub)">' + sub + '</span></span>' +
+              '<span>' + wxStatusTag(a) + '</span></div>';
+          }).join('') + '</div>'
+        : monEmpty('本店还没有绑定营销账号（在电脑端扫码绑定）');
+
+      /* ---------- 群发单 ---------- */
+      var ts = r.tasks || [];
+      var tn = el('wxTaskN');
+      if (tn) tn.textContent = ts.length ? ts.length + ' 单' : '';
+      tsk.innerHTML = ts.length
+        ? '<div class="block">' + ts.map(function (t) {
+            var line = esc(t.accountName || '') + ' · ' + esc(t.at || '');
+            if (t.roundLimit) line += ' · 进度 ' + esc(t.progress == null ? 0 : t.progress) + '/' + esc(t.roundLimit);
+            return '<div class="gdrow"><span style="flex:1;min-width:0;color:var(--ink)">' +
+              esc(t.brief || '（无正文）') +
+              '<br><span style="font-size:11px;color:var(--sub)">' + line + '</span></span>' +
+              '<span>' + wxTaskTag(t.status) + '</span></div>';
+          }).join('') + '</div>'
+        : monEmpty('还没有群发单');
+
+      var note = el('wxNote');
+      if (note) note.textContent = r.note || '';
+    }).catch(function () {
+      acct.innerHTML = '';
+      agErr(acct, '网络异常，营销账号没拉到', 'wxagent');
+    });
+  }
+
+  /* 只登记真正接了数据的屏 */
+  var AG_RENDER = {
+    agenttask: renderAgentTask, monitor: renderMonitor,
+    aimember: renderMember, ai: renderGeo, airoster: renderRoster,
+    wxagent: renderWx
+  };
+
+  /* 数字员工各屏内的点击：重新加载 / 新建提示。
+     必须按 data-ag 指定的屏分发 —— ai.html 有 11 个屏，别把事件串到别的屏。 */
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var rl = t.closest('[data-agact="reload"]');
+    if (rl) {
+      e.preventDefault();
+      var sid = rl.getAttribute('data-ag');
+      var fn = AG_RENDER[sid];
+      if (fn) fn();
+      return;
+    }
+    var nw = t.closest('[data-agentnew]');
+    if (nw && nw.closest('#s-agenttask')) {
+      e.preventDefault();
+      toastMsg('新建任务请在电脑端「经营 › 数字员工 › 自动化任务」完成');
+      return;
+    }
+    var am = t.closest('[data-amact="new"]');
+    if (am && am.closest('#s-aimember')) {
+      e.preventDefault();
+      /* 新增成员=建登录账号（默认密码 123456、首登强制改密、不发短信邀请）：
+         这类账号开通不该在手机上完成，如实说去哪做 */
+      toastMsg('新增成员请在电脑端「系统设置 › 门店与员工 › 新增成员」完成（默认密码 123456，首登强制改密）');
+    }
+  });
+
   /* ==================== 启动 ==================== */
 
   window.aiRecalc = recalc;
@@ -871,9 +1454,13 @@
   /* 进屏钩子：页内切换由 screens.js 广播；跨页深链读 __screenId 兜底 */
   document.addEventListener('screen:enter', function (e) {
     var d = (e && e.detail) || {};
-    if (d.id === 'chat') enterChat(d.params || {});
+    if (d.id === 'chat') { enterChat(d.params || {}); return; }
+    var fn = AG_RENDER[d.id];
+    if (fn) fn(d.params || {});
   });
   if (window.__screenId === 'chat') {
     enterChat(window.__screenParams || {});
+  } else if (window.__screenId && AG_RENDER[window.__screenId]) {
+    AG_RENDER[window.__screenId](window.__screenParams || {});
   }
 })();

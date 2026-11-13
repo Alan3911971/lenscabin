@@ -56,7 +56,19 @@
        erpnew  手动建单（入库 / 出库 / 盘点），写 /inventory/inbound|outbound + /stocktake
        aierp   单据文字解析（非 OCR / 非大模型）→ 草稿 → 复用 erpnew 同一落库路径
        pricezone 专区列表 / 新建编辑 / 启停，写权限由服务端 403 裁决 */
-    erpnew: 1, aierp: 1, pricezone: 1
+    erpnew: 1, aierp: 1, pricezone: 1,
+    /* 2026-11-13 接入 App 只读列表（后端 /merchant/api/app/ai/automation） */
+    agenttask: 1,
+    /* 2026-11-13 接入 App 只读总览（后端 /merchant/api/app/ai/monitor，发布台账口径） */
+    monitor: 1,
+    /* 2026-11-13 接入成员与微信绑定（后端 /merchant/api/app/ai/members，只读） */
+    aimember: 1,
+    /* 2026-11-13 接入 GEO 巡检总览（后端 /merchant/api/app/ai/geo，只读；触发巡检仍在 PC） */
+    ai: 1,
+    /* 2026-11-13 接入数字员工名册（后端 /merchant/api/app/ai/roster，与 PC 同一份取数代码） */
+    airoster: 1,
+    /* 2026-11-13 接入 Agent 营销只读快照（后端 /merchant/api/app/ai/wx；群发与应急仍在 PC） */
+    wxagent: 1
   };
 
   /* 未实现屏的批次归属（照 docs/App开发计划_基于预览稿_v1.md 的批次表）
@@ -67,8 +79,7 @@
     mkt: 1, mktc: 1, mktnew: 1, mktgap: 1, mktflow: 1, mktaudit: 1, mktpub: 1, mktbuy: 1,
     coupon: 1, seckill: 1, groupbuy: 1, box: 1, boxdraw: 1,
     deco: 1, sys: 1, charge: 1, publish: 1, scanx: 1,
-    ai: 1, airoster: 1, aiconf: 1,
-    monitor: 1, agenttask: 1, aimember: 1, wxagent: 1, wxwork: 1, techop: 1
+    aiconf: 1, wxwork: 1, techop: 1
   };
 
   function batchOf(key) {
