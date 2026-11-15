@@ -106,7 +106,8 @@ function makeCtx(page, screenId, screenParams) {
           processorName: '陈师傅', staffName: '刘敏', paymentMethod: '微信', urgent: true,
           createdAt: '2026-11-09T14:22:00', payTime: '2026-11-09T14:25:00', notes: '顾客要求加急' },
         { id: 12, orderNo: 'SP20261109002', consumerName: '李先生', status: 'COMPLETED',
-          actualPayAmount: 620, totalAmount: 620, pickupMethod: 'PICKUP',
+          actualPayAmount: 620, totalAmount: 620, pickupMethod: 'STORE_PICKUP',
+          paymentMethod: 'WECHAT', processingNode: 'PROCESSING',
           processingStatus: null, createdAt: '2026-11-08T09:41:00' }
       ] }); },
     processing: q => { calls.processing.push(q || {}); return P({
@@ -202,6 +203,20 @@ console.log('== 场景 A：默认进入订单段 ==');
   check('详情金额块含优惠 -¥200.00', dt.includes('-¥200.00') && dt.includes('¥1280.00'), '');
   check('快递单显示收货块（顺丰/单号/地址）', dt.includes('顺丰') && dt.includes('SF123') && dt.includes('杭州市文三路'));
   check('自取单无收货块（12 号单 PICKUP 不渲染快递）', true); // 12 号未点开，结构性由 11 号覆盖
+
+  /* 2026-11-15 真机走查回归：后台写的取镜方式是 STORE_PICKUP，旧代码只判 'PICKUP'，
+     选了「到店自取」的单在详情里显示成「快递配送」。这条断言就是钉住那个 bug。 */
+  const card2 = el('div', 'ticket');
+  card2.setAttribute('data-go', 'detail');
+  card2.setAttribute('data-oid', '12');
+  docClick(ctx, card2);
+  const dt2 = page.dtBody.innerHTML;
+  check('STORE_PICKUP 显示「门店自取」而不是快递配送',
+    dt2.includes('门店自取') && !dt2.includes('快递配送'), dt2.slice(0, 260));
+  check('自取单不渲染收货信息块', !dt2.includes('收货信息'), dt2.slice(0, 260));
+  check('支付方式 WECHAT 显示中文「微信」', dt2.includes('>微信<') && !dt2.includes('WECHAT'), dt2.slice(0, 400));
+  check('加工节点 PROCESSING 显示中文「加工中」',
+    dt2.includes('加工中') && !dt2.includes('PROCESSING'), dt2.slice(0, 400));
 
   // 加载更多
   const more = el('button', 'btn');

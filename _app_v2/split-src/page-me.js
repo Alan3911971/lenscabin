@@ -189,21 +189,15 @@
     var box = el('meNote');
     if (!box) return;
     var perf = (my && my.performance) || {};
-    var html =
-      '<b>业绩口径</b>：只算导购档案名下的订单（<code>lc_spectacle_order.guide_id</code>）。' +
-      '「累计销售额」对应的后端字段叫 <code>monthSales</code>，但它把本人全部历史订单的实付额都加了，' +
-      '只有单数按本月过滤（生产实测：本月 0 单却返回 ¥2375.00）—— ' +
-      '所以本月维度只给单数，等后端修好再上本月额。<br>' +
-      '<b>试戴转化率不上屏</b>：后端算法是「本人全部订单数 ÷ 试戴记录数」，不是「试戴后开单率」，' +
-      '可能超过 100%。<br>';
+    /* 商家要看的是「为什么没有数、怎么才有数」，不是表名和字段名。
+       2026-11-15 真机走查：这一段原来把 lc_spectacle_order.guide_id / monthSales /
+       生产实测数字都印在店员端，属于内部口径外泄，已收成两句业务话。 */
+    var html = '<b>业绩</b>：按导购档案归属统计，账号没绑定档案就不计个人业绩' +
+      '（由店长在电脑端「门店与员工」绑定）。<br>';
     if (perf.tryonCount !== null && perf.tryonCount !== undefined) {
-      html += '<b>本人名下试戴记录</b>：' + esc(perf.tryonCount) + ' 条' +
-        (perf.tryonCount ? '' : '（试戴记录要认领后才归属到人）') + '。<br>';
+      html += '<b>试戴记录</b>：本人名下 ' + esc(perf.tryonCount) + ' 条。<br>';
     }
-    html += '<b>没有入口的东西</b>：门店切换、设备管理、模型充值 / 字典配置 / 系统参数 / 监控日志，' +
-      'App 端都没有接口（只在电脑端后台），这里不放按钮，避免点进空屏。<br>' +
-      '<b>刚改的档案要重新登录</b>：角色和导购档案是签发 token 时写进去的（' +
-      '<code>sid/storeId/role/gp</code>），后台改完不会推给已登录的手机 —— 退出重进才生效。';
+    html += '<b>角色或档案刚改过</b>：需要退出重进才生效。';
     box.innerHTML = html;
   }
 

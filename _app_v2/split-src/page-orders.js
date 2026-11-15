@@ -65,13 +65,30 @@
 
   function esc(s) { return F.esc(String(s == null ? '' : s)); }
 
+  /* 取镜方式：后台写的是 STORE_PICKUP / EXPRESS（同 page-order.js 的 PICK_CN），
+     历史数据里还留过 PICKUP 这种写法。这里两种都按门店自取认，其余走快递分支
+     —— 2026-11-15 真机走查发现只判 'PICKUP' 时「到店自取」的单会显示成快递配送。 */
+  function isPickup(o) {
+    var m = o && o.pickupMethod;
+    return m === 'STORE_PICKUP' || m === 'PICKUP';
+  }
+
+  /* 枚举转中文：只翻已知值，未知值原样显示（不猜、不吞） */
+  var NODE_CN = { PROCESSING: '加工中', PENDING: '待接单', DONE: '已完工' };
+  var PAY_CN = { WECHAT: '微信', ALIPAY: '支付宝', CASH: '现金', CARD: '银行卡', BALANCE: '储值余额' };
+
+  function cn(map, v) {
+    if (v == null || v === '') return null;
+    return map[v] || String(v);
+  }
+
   /* ---------- 卡片渲染（真实字段） ---------- */
 
   function orderCard(o) {
     var spec = '';
     if (o.frameName) spec += '<span>' + esc(o.frameName) + '</span>';
     if (o.lensName) spec += '<span>' + esc(o.lensName) + '</span>';
-    if (o.pickupMethod === 'PICKUP') spec += '<span>门店自取</span>';
+    if (isPickup(o)) spec += '<span>门店自取</span>';
     else if (o.deliveryMode === 'EXPRESS') spec += '<span>快递配送</span>';
     return '<div class="ticket" data-go="detail" data-oid="' + o.id + '">' +
       '<div class="t-top"><div class="t-who">' +
@@ -104,7 +121,7 @@
   }
 
   function shipCard(o) {
-    var pickup = o.pickupMethod === 'PICKUP';
+    var pickup = isPickup(o);
     var spec = '<span>' + (pickup ? '门店自取' : (o.expressCompany ? esc(o.expressCompany) : '快递待发')) + '</span>';
     if (!pickup && o.expressNo) spec += '<span>' + esc(o.expressNo) + '</span>';
     if (!pickup && o.receiverName) {
@@ -303,7 +320,7 @@
       kv('手机号', esc(o.consumerPhone), true) +
       kv('导购', esc(o.staffName)) +
       kv('订单来源', o.orderSource === 'ONLINE' ? '线上单' : '门店单') +
-      kv('配送方式', o.pickupMethod === 'PICKUP' ? '门店自取' : '快递配送') +
+      kv('配送方式', isPickup(o) ? '门店自取' : '快递配送') +
       '</div>';
 
     if (o.frameName || o.lensName) {
@@ -318,12 +335,12 @@
     h += '<div class="ticket">' +
       '<div class="bh" style="margin-bottom:6px"><b>加工进度</b></div>' +
       kv('加工状态', F.procStatus(o.processingStatus)) +
-      kv('加工节点', o.processingNode ? esc(o.processingNode) : null) +
+      kv('加工节点', esc(cn(NODE_CN, o.processingNode))) +
       kv('加工师', o.processorName ? esc(o.processorName) : null) +
       kv('加急', o.urgent ? '是' : '否') +
       '</div>';
 
-    if (o.pickupMethod !== 'PICKUP') {
+    if (!isPickup(o)) {
       h += '<div class="ticket">' +
         '<div class="bh" style="margin-bottom:6px"><b>收货信息</b></div>' +
         kv('收件人', esc(o.receiverName) + (o.receiverPhone ? ' · ' + esc(o.receiverPhone) : '')) +
@@ -337,7 +354,7 @@
       kv('商品合计', F.money(o.totalAmount), true) +
       (o.discountAmount ? kv('优惠', '-' + F.money(o.discountAmount), true) : '') +
       kv('实收', F.money(o.actualPayAmount != null ? o.actualPayAmount : o.totalAmount), true) +
-      kv('支付方式', esc(o.paymentMethod)) +
+      kv('支付方式', esc(cn(PAY_CN, o.paymentMethod))) +
       (o.payTime ? kv('支付时间', fmtTime(o.payTime)) : '') +
       '</div>';
 

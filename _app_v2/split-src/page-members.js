@@ -28,6 +28,11 @@
   var LEVEL_CLS = {
     NORMAL: 'ghost', SILVER: 'steel', GOLD: 'amber', PLATINUM: 'seal', DIAMOND: 'seal'
   };
+  /* 会员来源渠道：库里是 MANUAL / ONLINE 这类枚举，界面要说人话。
+     未知值原样显示，不猜。 */
+  var CH_CN = {
+    MANUAL: '手工建档', ONLINE: '线上下单', WECHAT: '微信', MINIAPP: '小程序', STORE: '门店'
+  };
 
   var state = { kw: '', seq: 0, timer: null, list: [], cache: {} };
 
@@ -173,7 +178,7 @@
       }
       row('手机号', esc(info.phone), true);
       row('标签', info.tags ? esc(info.tags) : null);
-      row('渠道', info.channel ? esc(info.channel) : null);
+      row('渠道', info.channel ? esc(CH_CN[info.channel] || info.channel) : null);
       row('最近到店', info.lastVisitAt ? fmtDate(info.lastVisitAt) : null);
       if (info.wechatNickname) row('微信昵称', esc(info.wechatNickname));
       row('试戴次数', info.tryonCount != null ? info.tryonCount + ' 次' : null);

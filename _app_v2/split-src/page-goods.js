@@ -168,7 +168,7 @@
         ? null : p.stock + ' 件') +
       row('条码', p.barcode) +
       row('货号', p.productNo) +
-      row('分类码', p.productCategory) +
+      row('分类码', p.productCategory ? esc(catOf(p)) : null) +
       row('是否参与折扣', p.notDiscountable === true
         ? '不参与（整单折扣不含它）'
         : (p.notDiscountable === false ? '参与' : null)) +

@@ -249,6 +249,10 @@ console.log('== 场景 A：进会员列表（空关键词 = 最近到店）==');
   check('kv 含手机号/标签/渠道/试戴次数',
     page.dom.memKv.innerHTML.includes('13800000001') && page.dom.memKv.innerHTML.includes('高散光') &&
     page.dom.memKv.innerHTML.includes('3 次'), page.dom.memKv.innerHTML.slice(0, 240));
+  /* 2026-11-15 真机走查：渠道原来直接把 MANUAL/WECHAT 这类枚举印给商家 */
+  check('渠道枚举转中文（WECHAT → 微信，不出现原始值）',
+    page.dom.memKv.innerHTML.includes('微信') && !page.dom.memKv.innerHTML.includes('WECHAT'),
+    page.dom.memKv.innerHTML.slice(0, 240));
   check('验光历史 1 条（右/左/PD 格式化）',
     page.dom.memRxN.textContent === '1' && page.dom.memRxHist.innerHTML.includes('右 -3.25/-0.75×180') &&
     page.dom.memRxHist.innerHTML.includes('PD 62'), page.dom.memRxHist.innerHTML.slice(0, 200));

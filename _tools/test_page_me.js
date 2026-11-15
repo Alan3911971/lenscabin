@@ -210,7 +210,14 @@ function makeCtx(page, opts) {
     const ev = { detail: { id: id, params: {} } };
     (docHandlers['screen:enter'] || []).forEach(fn => fn(ev));
   };
-  ctx._setConfirm = v => { ctx.window.confirm = () => { calls.confirm.push(v); return v; }; };
+  /* 退出登录 2026-11-12 已从原生 confirm 改成站内弹层 AppConfirm（返回 Promise<boolean>）。
+     这里把 then 做成同步执行，测试才能保持同步断言；window.confirm 一并保留，
+     用于兜住「AppConfirm 缺失」的旧壳分支。 */
+  ctx._setConfirm = v => {
+    calls.confirm.push(v);
+    ctx.window.confirm = () => v;
+    ctx.window.AppConfirm = () => ({ then: fn => { fn(v); } });
+  };
   return { ctx, calls };
 }
 
@@ -354,19 +361,23 @@ console.log('== 场景 E：权限三项来自 /my permissions ==');
   check('标题标注「未绑定档案」', page.mePermTag.textContent === '未绑定档案', page.mePermTag.textContent);
 }
 
-console.log('== 场景 F：口径说明块（没上屏的数与原因都写出来）==');
+console.log('== 场景 F：口径说明块（改成商家话，且不得外泄内部字段）==');
 {
   const page = buildPage();
   const { ctx } = makeCtx(page);
   run(ctx); ctx._screenEnter('me');
   const h = page.meNote.innerHTML;
-  check('说明 monthSales 是累计口径（本月 0 单却返 2375）', h.includes('monthSales') && h.includes('2375'));
-  check('说明试戴转化率不上屏的原因（全部订单数 ÷ 试戴记录数）',
-    h.includes('试戴转化率') && h.includes('不是「试戴后开单率」'), h);
-  check('说明本人名下试戴记录 0 条', h.includes('本人名下试戴记录'), h);
-  check('说明门店切换/设备/模型充值等无 App 接口', h.includes('门店切换') && h.includes('设备管理'));
-  check('说明角色/档案变化要重新登录（token 里是签发时快照）',
-    h.includes('重新登录') && h.includes('token'), h);
+  check('说明业绩按导购档案归属、未绑定不计个人业绩',
+    h.includes('导购档案') && h.includes('不计个人业绩'), h);
+  check('说明档案由店长在电脑端绑定', h.includes('电脑端'), h);
+  check('说明本人名下试戴记录条数', h.includes('试戴记录'), h);
+  check('说明角色/档案改过要退出重进',
+    h.includes('退出重进'), h);
+  /* 反向断言：2026-11-15 真机走查发现这段原来直接把表名/字段名/生产实测数字
+     印在店员端，改文案时不许再带回来。 */
+  check('不得出现内部表名/字段名/token 等开发口径',
+    !h.includes('lc_spectacle_order') && !h.includes('monthSales') &&
+    !h.includes('token') && !h.includes('sid/storeId'), h);
 }
 
 console.log('== 场景 G：修改密码弹层 ==');

@@ -335,6 +335,10 @@ console.log('== 场景 F：详情弹层（含 bit 三态）==');
   check('不参与折扣（notDiscountable=true）', mask && mask.innerHTML.includes('不参与'));
   check('需加工', mask && mask.innerHTML.includes('需要'));
   check('弹层显示条码', mask && mask.innerHTML.includes('69014'));
+  /* 2026-11-15 真机走查：分类码原来把 FRAME 这种枚举直接印给商家 */
+  check('分类码转中文（FRAME → 镜框，不出现原始值）',
+    mask && mask.innerHTML.includes('镜框') && !mask.innerHTML.includes('FRAME'),
+    mask && mask.innerHTML.slice(0, 400));
 }
 {
   const page = buildPage();
