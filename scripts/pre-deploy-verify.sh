@@ -223,26 +223,42 @@ if [ -f "$JAR_LOCAL" ] && command -v unzip >/dev/null 2>&1; then
           | sed 's|^mod-[a-z-]*/src/main/java/||; s|\.java$||; s|/|.|g'
         # 一个 .java 里可以有多个顶层类（如 MerchantWebConfig.java 里包私有的
         # MerchantAuthInterceptor），只按文件名推会把它误判成幽灵类 ⇒ 补抓顶层声明。
-        # 一次 awk 扫全部文件（逐文件起 grep/awk 在 Windows 上要 600+ 进程，卡到超时）。
-        find mod-*/src/main/java -type f -name '*.java' -print0 2>/dev/null \
-          | xargs -0 -r awk '
-              /^package / { pkg = $2; sub(/;.*/, "", pkg); next }
-              /^[[:space:]]*(public[[:space:]]+|abstract[[:space:]]+|final[[:space:]]+)*(class|interface|enum|record)[[:space:]]+[A-Za-z_$]/ {
-                line = $0
-                if (match(line, /(class|interface|enum|record)[[:space:]]+[A-Za-z_$][A-Za-z0-9_$]*/)) {
-                  n = substr(line, RSTART, RLENGTH)
-                  sub(/^(class|interface|enum|record)[[:space:]]+/, "", n)
-                  print (pkg == "" ? n : pkg "." n)
-                }
-              }' 2>/dev/null
+        # 2026-11-15 改：原来用 find|xargs awk，本机实测 awk 会被系统杀掉
+        # （日志里只剩 "Broken pipe"/"Aborted"），于是「没扫到」被当成「源码里不存在」，
+        # 报出 MerchantAuthInterceptor 幽灵类假 FAIL（坑 2026-11-15-02）。改用 python 抽取，
+        # 崩溃时会打印 PYCLS_FAILED 让本节显式 FAIL，不再静默降级成假结论。
+        PY3B="$(command -v python3 || command -v python || true)"
+        if [ -n "$PY3B" ]; then
+          "$PY3B" - <<'PYCLS' || echo 'PYCLS_FAILED'
+import re, sys, glob
+sys.stdout.reconfigure(newline='\n')   # Windows 默认 CRLF，会让 comm 的每一行都匹配不上
+cls = re.compile(r'^(?:public[ \t]+|abstract[ \t]+|final[ \t]+|strictfp[ \t]+)*(?:@?interface|class|enum|record)[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)', re.M)
+pkg = re.compile(r'^[ \t]*package[ \t]+([A-Za-z0-9_.$]+)', re.M)
+for f in glob.glob('mod-*/src/main/java/**/*.java', recursive=True):
+    try:
+        src = open(f, encoding='utf-8', errors='ignore').read()
+    except OSError:
+        continue
+    m = pkg.search(src)
+    p = m.group(1) if m else ''
+    for n in cls.findall(src):
+        print((p + '.' + n) if p else n)
+PYCLS
+        else
+          echo 'PYCLS_FAILED'
+        fi
       } | LC_ALL=C sort -u
     )
-    GHOST=$(comm -23 <(printf '%s\n' "$JAR_FQCN") <(printf '%s\n' "$SRC_FQCN") | sed '/^$/d')
-    if [ -n "$GHOST" ]; then
-      ng "jar 里有 $(printf '%s\n' "$GHOST" | wc -l | tr -d ' ') 个类在源码中不存在（产物残留或源码未提交）：
-$(printf '%s\n' "$GHOST" | head -5 | sed 's/^/         /')"
+    if printf '%s\n' "$SRC_FQCN" | grep -qx 'PYCLS_FAILED'; then
+      ng "3b 源码类清单抽取失败（python 不可用或崩溃）——不能当作「jar 无幽灵类」"
     else
-      ok "jar 内自有类全部有源码（$(printf '%s\n' "$JAR_FQCN" | wc -l | tr -d ' ') 个，已排除内部类）"
+      GHOST=$(comm -23 <(printf '%s\n' "$JAR_FQCN") <(printf '%s\n' "$SRC_FQCN") | sed '/^$/d')
+      if [ -n "$GHOST" ]; then
+        ng "jar 里有 $(printf '%s\n' "$GHOST" | wc -l | tr -d ' ') 个类在源码中不存在（产物残留或源码未提交）：
+$(printf '%s\n' "$GHOST" | head -5 | sed 's/^/         /')"
+      else
+        ok "jar 内自有类全部有源码（$(printf '%s\n' "$JAR_FQCN" | wc -l | tr -d ' ') 个，已排除内部类）"
+      fi
     fi
   fi
 fi

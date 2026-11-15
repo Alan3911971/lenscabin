@@ -6,13 +6,13 @@
   "tasks": [
     {
       "id": "LC-PC-STORESCOPE-1113",
-      "title": "PC 端门店归属收口：22 个静默回落调用点 + 4 个特权角色写入口 + TryonMedia 写 IDOR（开发完成，待用户正式通知上线；时间窗口仅作必要条件）",
-      "status": "in_progress",
+      "title": "PC 端门店归属收口：22 个静默回落调用点 + 4 个特权角色写入口 + TryonMedia 写 IDOR（2026-11-15 11:51 已上线）",
+      "status": "done",
       "priority": "P0",
       "owner": "workbuddy-agent",
       "created_at": "2026-11-13 14:50",
-      "updated": "2026-11-15 11:35",
-      "progress": 90,
+      "updated": "2026-11-15 11:58",
+      "progress": 100,
       "tags": [
         "PC商家后台",
         "越权",
@@ -25,8 +25,11 @@
         "QA三轮"
       ],
       "summary": "起点只是 4 处 storeId==null?1L；QA 两轮族扫描把范围扩到 22 个调用点（含发版门禁签字/批量放行、平台账号 bind/unbind/rename、公众号 AppSecret、发布任务批量补发）+ 4 个 role 写入口（含 @ModelAttribute 隐藏入口）+ 3 个 TryonMedia 写 IDOR。统一规则 AiAutomationQueryService#resolvePcStore（身份看 merchantRole，FACTORY_ADMIN 取商家第一家店，否则必须真实门店，失败即拒），白名单 MerchantRoles.STORE_ROLES，异常统一 409 中文出口。19 源码 + 2 新增（常量/单测），384+/82-。",
-      "next": "① 20:00-23:00 窗口内、用户正式通知后发版：传 /tmp 校验 sha → 落位 → deploy_merchant.sh → 健康检查 → 抽测商家后台（放行台签字、平台账号绑定、公众号配置、试穿屏保）；② 发版后记账（踩坑 2026-11-13-08/09/10 已写）+ commit + 双推；③ 下轮：mod-admin 两个 role 入口、无 session 回调三处、WechatPay:67 定价。",
+      "next": "①（需真人会话）4 处业务抽测：放行台签字、平台账号绑定、公众号配置、试穿屏保增删——仓库无测试账号；② 下轮固定清单：mod-admin 两个 role 入口、无 session 回调三处、WechatPayController:67 定价硬编码 1L、视图 409 分流、flowStoreId 读 IDOR、App 6 屏 MANAGER 验收、第 3 批 App 屏",
       "evidence": [
+        "发版：2026-11-15 11:51 用户 11:35「部署」授权，窗口外 APPROVED=1（批准人=用户本人），jar ff382083…015003 → /opt/lenscabin/mod-merchant.jar，DEPLOY 20261115-115145/115322",
+        "验活：Started MerchantApplication in 12.302s、active、NRestarts=0、11:53 后 ERROR=0；类清单 old=177/new=178/LOST=0/ADDED=1(MerchantRoles)",
+        "负向：无会话+伪造 JSESSIONID 打 4 个写入口全 401/302 无 500；lc_release_decision 今日 0 条、lc_tryon_media 今日 0 改动",
         "编译：mvn -Pprod -DskipTests -pl mod-merchant -am package → BUILD SUCCESS（5 模块全绿）",
         "产物：jar sha256=ff382083a95af18d58ec3dd32d87c43954d5906fcd730fd6b0295a4318015003 / 97,685,831B / 14:12 打包，QA 独立 sha256sum+stat 复核，class 时间戳晚于源码",
         "门禁：8 节仅 1 条 FAIL = 禁止发布时段 14:00-17:00（§10.2 不受 APPROVED 豁免）；棘轮 tests=523 bad=65 baseline=65 new=0",
@@ -34,6 +37,11 @@
         "存量影响：lc_store_staff 内 0 个 FACTORY_ADMIN/ADMIN/OWNER 账号，白名单不锁死既有账号；lc_agent_task 内 0 条 store_id IS NULL 任务，调度行为变更零影响"
       ],
       "notes": [
+        {
+          "at": "2026-11-15 11:58",
+          "by": "workbuddy-agent",
+          "msg": "已上线。回滚点 backup/mod-merchant.jar.bak-PRE-20261115-115145（字节与替换前运行包相同）。注意 deploy_merchant.sh 第 5 行的备份在替换之后执行，bak-20261113-130535 是新包不是回滚点（坑 2026-11-15-01）。发版记录 docs/发版记录_20261115_merchant_storescope.md。"
+        },
         {
           "at": "2026-11-15 11:35",
           "by": "workbuddy-agent",
