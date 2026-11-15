@@ -255,7 +255,7 @@ function AppGo(u) {
        ★ 成功后订单变 COMPLETED，并置 processingStatus=SHIPPED 从加工段移出
          （与 /ship 同口径，不然取完镜的单会一直留在加工段里）。 */
     completeOrder: function (id, data) {
-      return request('/merchant/api/app/orders/' + id + '/complete',
+      return request(`/merchant/api/app/orders/${id}/complete`,
         { method: 'POST', body: data || {} });
     },
     auditRefund: function (data) { return request('/merchant/api/app/refund/audit', { method: 'POST', body: data }); },
@@ -289,7 +289,7 @@ function AppGo(u) {
     },
     // 进销存单据列表（2026-11-09 新增，第 2 批第 2 屏 s-erp）
     //   type: 'IN' 入库 / 'OUT' 出库 / 'PD' 盘点
-    //   ★ 只读：确认入库、驳回、完成盘点都在 PC 端，App 没有对应写接口
+    //   ★ 只读列表：确认上架 / 完成盘点由 App 另有两个写接口（见下方 confirmInbound / completeStocktake，2026-11-15 补）
     //   ★ 金额是成本金额；后端整节限 OPERATOR（不含 GUIDE 导购）
     inventoryOrders: function (type, size) {
       return request('/merchant/api/app/inventory/orders',
@@ -302,11 +302,11 @@ function AppGo(u) {
        （电脑端盘点那版把解析与改库存包在同一个 try 里、catch 不报错，会出现
        「状态已 COMPLETED 但库存没改」的静默不一致，App 这版没沿用）。 */
     confirmInbound: function (id) {
-      return request('/merchant/api/app/inventory/inbound/' + id + '/confirm',
+      return request(`/merchant/api/app/inventory/inbound/${id}/confirm`,
         { method: 'POST', body: {} });
     },
     completeStocktake: function (id, data) {
-      return request('/merchant/api/app/inventory/stocktake/' + id + '/complete',
+      return request(`/merchant/api/app/inventory/stocktake/${id}/complete`,
         { method: 'POST', body: data || {} });
     },
     // 收款流水（2026-11-09 新增，第 2 批 s-paylist；MerchantAppFinanceController）
@@ -390,7 +390,7 @@ function AppGo(u) {
     //   ★ hasWallet=false 表示这位顾客从没充过值（生产 lc_member_wallet 目前 0 行）。
     //     后端「只读不建」，所以看详情不会凭空造出空钱包。
     memberWallet: function (id) {
-      return request('/merchant/api/app/members/' + id + '/wallet');
+      return request(`/merchant/api/app/members/${id}/wallet`);
     },
     // 会员储值充值
     //   body: {amount, paymentMethod(CASH|WECHAT|ALIPAY|CARD), reqNo}
@@ -399,7 +399,7 @@ function AppGo(u) {
     //     不会给顾客多充一笔 —— 4G 抖动下双击提交，钱是要不回来的。
     //   ★ 只充现金余额，没有「赠送金」参数：赠送档位属产品规则，未定不做（两本账不能混）。
     rechargeMember: function (id, body) {
-      return request('/merchant/api/app/members/' + id + '/recharge',
+      return request(`/merchant/api/app/members/${id}/recharge`,
         { method: 'POST', body: body || {} });
     },
     // 试戴记录列表（2026-11-09 新增）
