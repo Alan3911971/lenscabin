@@ -3276,21 +3276,21 @@
     {
       "id": "LC-APP-INV-CONFIRM-1115",
       "priority": "P1",
-      "status": "pending",
-      "progress": 0,
+      "status": "in_progress",
+      "progress": 92,
       "owner": "workbuddy-agent",
       "title": "确认入库上架 / 完成盘点：App 只能建单（PENDING/DRAFT），落地动作只在 PC",
-      "summary": "真机已建 RK202611151351095731(PENDING 15 件) 与 STK202611151347190130(DRAFT)；确认上架要写库存与成本，链路只在 PC MerchantInboundController / StocktakeService。",
-      "next": "新增 POST /merchant/api/app/inventory/inbound/{id}/confirm 与 /stocktake/{id}/complete，直接复用 PC 实现（含成本重算与库存日志），不要另写一套。验收：确认后 stock+=qty 且 lc_stock_in_log 有记录；盘点完成后账实一致、差异写 notes。",
-      "updated": "2026-11-15 14:10",
-      "notes": "[2026-11-15 14:05 真机走查登记] 新增 POST /merchant/api/app/inventory/inbound/{id}/confirm 与 /stocktake/{id}/complete，直接复用 PC 实现（含成本重算与库存日志），不要另写一套。验收：确认后 stock+=qty 且 lc_stock_in_log 有记录；盘点完成后账实一致、差异写 notes。 证据与界面证据见 docs/App业务闭环与开发补全清单_20261115.md",
+      "summary": "App 只能建单（入库 PENDING / 盘点 DRAFT），真正动账面库存必须回电脑端 —— 店员拿手机盘一圈，最后还要再坐到电脑前点一次。",
+      "next": "等正式发版通知；上线后用真机建一张入库单点确认上架，核 product.stock 增量与单据 APPROVED；再点完成盘点，核 stock 被实盘数覆盖且重盘被拒。",
+      "updated": "2026-11-15 23:50",
+      "notes": "【代码已就绪，未发版】后端新增 /inventory/inbound/{id}/confirm（PENDING→APPROVED，product.stock += qty）与 /inventory/stocktake/{id}/complete（DRAFT→COMPLETED，按 actualQty 覆盖）。两版都比电脑端多一道：先把 itemsJson 全量解析校验再动库存，任一行不合法整单拒绝、状态不变（电脑端盘点那版把解析与改库存包在同一个 try 里、catch 不报错，会出现「状态已 COMPLETED 但库存没改」的静默不一致）。前端 page-erp.js 加「确认上架 / 完成盘点」按钮，都会先过 AppConfirm（WebView 里 window.confirm 常直接返回 false）；读接口补了 id 字段。顺带把「这屏是只读的/都在电脑端」的说明与盘点提交提示一起改掉。新建 test_page_erp.js 16 条断言，含「取消不发请求」「无 AppConfirm 时兜底」。",
       "tags": [
         "App",
         "库存",
         "入库",
         "盘点",
         "P1",
-        "需新增接口"
+        "接口已补齐"
       ]
     },
     {

@@ -103,14 +103,13 @@
     var note = el('erNote');
     if (note) {
       note.innerHTML =
-        '<div class="hh"><b>这屏是只读的</b><span class="tag ghost"><i></i>照实</span></div>' +
+        '<div class="hh"><b>入库和盘点能在手机上收尾</b><span class="tag ghost"><i></i>照实</span></div>' +
         '<p>列表读 <code>lc_inbound_order</code> / <code>lc_outbound_order</code> / <code>lc_stocktake</code>；' +
         '「库存」读 <code>lc_merchant_product.stock</code> 与 <code>safety_stock</code>。<br>' +
-        '<b>确认入库、驳回、完成盘点都在电脑端</b>：确认入库要同时写库存与成本，' +
-        '出库必须绑加工单或报损单才追得到账实差 —— App 端没有这些写接口，' +
-        '所以这里不放按钮，省得点了没反应。<br>' +
-        '金额是<b>成本金额</b>不是售价；导购（GUIDE）看不到这一屏。' +
-        '要盘库用「扫码盘点」建单，提交后是草稿，等电脑端复核。</p>';
+        '<b>入库单点「确认上架」</b>才把货加进账面库存；<b>盘点单点「完成盘点」</b>按实盘数覆盖账面库存。' +
+        '这两个动作都会直接改库存，点之前先核对件数。<br>' +
+        '<b>出库单在手机上只读</b>：出库必须绑加工单或报损单才追得到账实差，没有单据的空挂出库不做。<br>' +
+        '金额是<b>成本金额</b>不是售价；导购（GUIDE）看不到这一屏。</p>';
     }
 
     state.patched = true;
@@ -150,6 +149,20 @@
           (d > 0 ? '+' + d : String(d)) + ' 件</span>';
     }
 
+    /* 落地动作（2026-11-15 新增）：入库 PENDING → 确认上架；盘点 DRAFT → 完成盘点。
+       在此之前这两张单在 App 里只能看，真要动账面库存必须回电脑端。
+       只给「待处理」状态出按钮，已完成/已驳回不出现（后端也会拒重复提交）。 */
+    var acts = '';
+    if (x.id !== null && x.id !== undefined) {
+      if (state.tab === 'in' && x.status === 'PENDING') {
+        acts = '<div style="margin-top:9px"><button class="btn sm" data-inbconf="' + x.id + '">' +
+          '确认上架</button></div>';
+      } else if (state.tab === 'pd' && x.status === 'DRAFT') {
+        acts = '<div style="margin-top:9px"><button class="btn sm" data-pdconf="' + x.id + '">' +
+          '完成盘点</button></div>';
+      }
+    }
+
     return '<div class="block" style="padding:12px 14px; margin-bottom:8px">' +
       '<div class="kv"><span class="k">' + head + '</span>' +
         '<span class="tag ' + stCls(x.status) + '"><i></i>' + esc(stName(x.status)) + '</span></div>' +
@@ -159,6 +172,7 @@
         : '<div style="font-size:12px; color:var(--sub-2); margin-top:4px">这张单没有明细</div>') +
       '<div style="font-size:11px; color:var(--sub-2); margin-top:3px">' +
         esc(meta.join(' · ')) + diffHtml + '</div>' +
+      acts +
       '</div>';
   }
 
@@ -353,6 +367,68 @@
 
   /* ---------- 事件 ---------- */
 
+  /* ---------- 落地动作：确认上架 / 完成盘点（2026-11-15 新增）----------
+   * 两个动作都会**直接改账面库存**，所以都要先让店员在站内弹层点头。
+   * 不用 window.confirm：WebView 缺 WebChromeClient 时它直接返回 false，
+   * 真机上会表现为「点了没反应」（app-core 的 AppConfirm 就是为这个场景加的）。
+   * 成功后一律 load(state.tab) 重拉，不就地改本地状态 —— 库里才是准的。
+   */
+  function doConfirmInbound(id, btn) {
+    function go() {
+      if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
+      AppApi.confirmInbound(id).then(function (r) {
+        if (!r || !r.success) {
+          if (btn) { btn.disabled = false; btn.textContent = '确认上架'; }
+          toast((r && r.message) || '上架失败');
+          return;
+        }
+        toast(r.message || '已上架');
+        load(state.tab);
+      }).catch(function () {
+        if (btn) { btn.disabled = false; btn.textContent = '确认上架'; }
+        toast('网络异常，未提交');
+      });
+    }
+    if (typeof window.AppConfirm === 'function') {
+      window.AppConfirm({
+        title: '确认上架',
+        message: '确认后这批货会加到账面库存，单据变「已入库」。\n上错了要再走一张反单，先核对件数。',
+        okText: '确认上架'
+      }).then(function (ok) { if (ok) go(); });
+    } else {
+      go();
+    }
+  }
+
+  function doCompleteStocktake(id, btn) {
+    function go() {
+      if (btn) { btn.disabled = true; btn.textContent = '提交中…'; }
+      AppApi.completeStocktake(id, {}).then(function (r) {
+        if (!r || !r.success) {
+          if (btn) { btn.disabled = false; btn.textContent = '完成盘点'; }
+          toast((r && r.message) || '完成盘点失败');
+          return;
+        }
+        toast(r.message || '盘点已完成');
+        load(state.tab);
+      }).catch(function () {
+        if (btn) { btn.disabled = false; btn.textContent = '完成盘点'; }
+        toast('网络异常，未提交');
+      });
+    }
+    if (typeof window.AppConfirm === 'function') {
+      window.AppConfirm({
+        title: '完成盘点',
+        message: '确认后按实盘数覆盖账面库存，单据变「已完成」。\n' +
+          '已完成的盘点单不能再点一次（会把这期间的销售又抹回去）。',
+        okText: '完成盘点',
+        danger: true
+      }).then(function (ok) { if (ok) go(); });
+    } else {
+      go();
+    }
+  }
+
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
@@ -368,6 +444,13 @@
 
     var rl = t.closest('#s-erp [data-eract="reload"]');
     if (rl) { e.preventDefault(); load(); return; }
+
+    // 落地动作（2026-11-15）：库存会变，先过站内确认弹层
+    var inb = t.closest('#s-erp [data-inbconf]');
+    if (inb) { e.preventDefault(); doConfirmInbound(inb.getAttribute('data-inbconf'), inb); return; }
+
+    var pd = t.closest('#s-erp [data-pdconf]');
+    if (pd) { e.preventDefault(); doCompleteStocktake(pd.getAttribute('data-pdconf'), pd); return; }
   });
 
   document.addEventListener('screen:enter', function (e) {

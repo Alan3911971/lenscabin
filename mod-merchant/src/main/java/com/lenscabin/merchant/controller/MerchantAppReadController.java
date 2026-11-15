@@ -852,6 +852,7 @@ public class MerchantAppReadController {
                 if (st != null && !st.equals(x.getStatus())) continue;
                 if (list.size() >= lim) break;
                 Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", x.getId());
                 m.put("no", x.getStocktakeNo());
                 m.put("status", x.getStatus());
                 m.put("kind", x.getStocktakeType());
@@ -876,6 +877,7 @@ public class MerchantAppReadController {
                 if (st != null && !st.equals(x.getStatus())) continue;
                 if (list.size() >= lim) break;
                 Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", x.getId());
                 m.put("no", x.getOrderNo());
                 m.put("status", x.getStatus());
                 m.put("kind", x.getOutboundType());
@@ -902,6 +904,7 @@ public class MerchantAppReadController {
                 if (st != null && !st.equals(x.getStatus())) continue;
                 if (list.size() >= lim) break;
                 Map<String, Object> m = new LinkedHashMap<>();
+                m.put("id", x.getId());
                 m.put("no", x.getOrderNo());
                 m.put("status", x.getStatus());
                 m.put("kind", x.getInboundType());

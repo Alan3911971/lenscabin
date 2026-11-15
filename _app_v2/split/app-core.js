@@ -295,6 +295,20 @@ function AppGo(u) {
       return request('/merchant/api/app/inventory/orders',
         { query: { type: type || 'IN', size: size || 30 } });
     },
+    /* 确认入库上架 / 完成盘点（2026-11-15 新增）
+       —— 在此之前 App 只能建单（入库 PENDING / 盘点 DRAFT），真正动账面库存必须回电脑端：
+       店员拿手机盘一圈，最后还要再坐到电脑前点一次，等于半件事。
+       两个接口都在同一事务里「先解析校验、再动库存」，任一行不合法整单拒绝、状态不变
+       （电脑端盘点那版把解析与改库存包在同一个 try 里、catch 不报错，会出现
+       「状态已 COMPLETED 但库存没改」的静默不一致，App 这版没沿用）。 */
+    confirmInbound: function (id) {
+      return request('/merchant/api/app/inventory/inbound/' + id + '/confirm',
+        { method: 'POST', body: {} });
+    },
+    completeStocktake: function (id, data) {
+      return request('/merchant/api/app/inventory/stocktake/' + id + '/complete',
+        { method: 'POST', body: data || {} });
+    },
     // 收款流水（2026-11-09 新增，第 2 批 s-paylist；MerchantAppFinanceController）
     //   status: 空/ALL=全部，PAID=已收款，CREATED=待支付（已发起未支付），REFUNDED=已退款
     //   返回 {summary(全店累计口径，不受分页/筛选影响), total, page, size, list[]}

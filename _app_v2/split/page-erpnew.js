@@ -126,7 +126,7 @@
         '确认上架仍在电脑端做；出库写 <code>POST /merchant/api/app/inventory/outbound</code>，' +
         '<b>关联单据号由服务端强校验</b>——前端只给提示，能不能建单以服务端返回的原文为准；' +
         '盘点写 <code>POST /merchant/api/app/stocktake</code>，<b>只建 DRAFT、不改账面数</b>，' +
-        '差异由电脑端复核。<br>' +
+        '差异由你复核后再提交。<br>' +
         '提交结果一律按服务端 <code>message</code> 原文回显；建完的单据能在「进销存」列表里查到。</p>';
     }
     S.patched = true;
@@ -281,7 +281,7 @@
         '<option value="FULL"' + (S.form.stocktakeType === 'FULL' ? ' selected' : '') + '>全盘（FULL）</option>' +
         '</select>' +
         '<div style="font-size:11px;color:var(--sub-2);margin-top:4px;line-height:1.6">' +
-        '只建 DRAFT，不改账面数；下面的「实盘数」就是提交值，差异由电脑端复核。</div></div>';
+        '只建 DRAFT，不改账面数；下面的「实盘数」就是提交值。提交后到「进销存 · 盘点」点完成盘点，账面数才按实盘覆盖。</div></div>';
     }
     return h + '</div>';
   }

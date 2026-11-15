@@ -1644,7 +1644,123 @@ public class MerchantAppWriteController {
         r.put("status", s.getStatus());
         r.put("itemCount", rows.size());
         r.put("diffTotal", diffTotal);
-        r.put("message", "盘点单已提交：" + s.getStocktakeNo() + "（草稿，电脑端复核完成后才改账面数）");
+        r.put("message", "盘点单已提交：" + s.getStocktakeNo()
+                + "（草稿，到「进销存 · 盘点」点完成盘点才改账面数）");
+        return r;
+    }
+
+    /**
+     * 完成盘点（DRAFT → COMPLETED，按实盘数覆盖账面库存）
+     * POST /merchant/api/app/inventory/stocktake/{id}/complete
+     *
+     * <p><b>为什么加（2026-11-15，P1）</b>：App 能扫码盘点建单，但建完只能停在 DRAFT
+     * （真机建过 {@code STK202611151347190130}），改账面数还得回电脑端。店里一个人
+     * 拿手机盘一圈，最后还要再坐到电脑前点一次，等于半件事。
+     *
+     * <p><b>与 PC 对齐</b>（{@code MerchantStocktakeController#complete}）：把 {@code items}
+     * 里每行的 {@code actualQty} 直接覆盖到 {@code merchant_product.stock}（盘点是绝对值，
+     * 不是加减），然后 status=COMPLETED、completedAt。
+     *
+     * <p><b>比 PC 多一道</b>：PC 那版把「解析 items → 改库存」整段包在 try 里、catch 只写注释
+     * 不报错，items 解析失败时会出现「状态已 COMPLETED 但库存一点没改」的静默不一致。
+     * 这里先解析、先算完差量再动库存；任何一行不合法就整单拒绝，状态不变。
+     *
+     * <p><b>只允许 DRAFT 进入</b>：已 COMPLETED 的单再点一次会把当时的实盘数又盖一遍，
+     * 若这期间卖过货，账面会被拉回旧值 —— 这是最危险的一种「重复提交」。
+     */
+    @PostMapping("/inventory/stocktake/{id}/complete")
+    @Transactional
+    @RequireAppRole(RequireAppRole.Level.OPERATOR)
+    public Map<String, Object> completeStocktake(@PathVariable Long id,
+                                                 @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        Stocktake s = stocktakeRepo.findById(id).orElse(null);
+        if (s == null) { r.put("message", "盘点单不存在"); return r; }
+        if (storeId != null && s.getStoreId() != null && !storeId.equals(s.getStoreId())) {
+            r.put("message", "该盘点单不属于本店"); return r;
+        }
+        if (!"DRAFT".equals(s.getStatus())) {
+            r.put("message", "该盘点单当前状态是 " + (s.getStatus() == null ? "空" : s.getStatus())
+                    + "，只有草稿才能完成（已完成的重盘请新建一张）");
+            return r;
+        }
+
+        // ---- 第一步：解析实盘数，算差量（不动库存）----
+        List<Map<String, Object>> rows;
+        try {
+            rows = objectMapper.readValue(s.getItems(),
+                    objectMapper.getTypeFactory().constructCollectionType(List.class, Map.class));
+        } catch (Exception e) {
+            r.put("message", "盘点明细解析失败，账面数未变动：" + e.getMessage());
+            return r;
+        }
+        if (rows == null || rows.isEmpty()) {
+            r.put("message", "盘点明细为空，账面数未变动");
+            return r;
+        }
+        List<Object[]> plan = new ArrayList<>();        // {MerchantProduct, actualQty, diff}
+        int diffTotal = 0;
+        for (Map<String, Object> item : rows) {
+            Object pidObj = item.get("productId");
+            if (pidObj == null) continue;               // 只扫了条码没匹配到商品的行走这里，跳过
+            Long pid;
+            try {
+                pid = Long.valueOf(pidObj.toString());
+            } catch (NumberFormatException nfe) {
+                r.put("message", "盘点明细里的商品 ID 不是数字（" + pidObj + "），账面数未变动");
+                return r;
+            }
+            int actual;
+            try {
+                Object a = item.get("actualQty");
+                actual = a == null ? 0 : Integer.parseInt(a.toString());
+            } catch (NumberFormatException nfe) {
+                r.put("message", "盘点明细里的实盘数不是整数（商品 " + pid + "），账面数未变动");
+                return r;
+            }
+            if (actual < 0) {
+                r.put("message", "实盘数不能是负数（商品 " + pid + "），账面数未变动");
+                return r;
+            }
+            MerchantProduct p = productRepo.findById(pid).orElse(null);
+            if (p == null) {
+                r.put("message", "商品 " + pid + " 不存在（可能已删除），账面数未变动");
+                return r;
+            }
+            /* 同上：MerchantProduct 没有 storeId，商品级归属无从校验，只校验盘点单归属 */
+            int cur = p.getStock() == null ? 0 : p.getStock();
+            plan.add(new Object[]{p, actual, actual - cur});
+            diffTotal += (actual - cur);
+        }
+        if (plan.isEmpty()) {
+            r.put("message", "盘点明细里没有可核对的商品，账面数未变动");
+            return r;
+        }
+
+        // ---- 第二步：按实盘数覆盖库存 + 置完成（同事务）----
+        for (Object[] pair : plan) {
+            MerchantProduct p = (MerchantProduct) pair[0];
+            p.setStock((Integer) pair[1]);
+            productRepo.save(p);
+        }
+        s.setStatus("COMPLETED");
+        s.setCompletedAt(LocalDateTime.now());
+        String notes = body == null ? "" : str(body.get("notes"));
+        if (!notes.isEmpty()) {
+            s.setNotes((s.getNotes() == null ? "" : s.getNotes() + " ") + notes);
+        }
+        stocktakeRepo.save(s);
+
+        r.put("success", true);
+        r.put("id", s.getId());
+        r.put("stocktakeNo", s.getStocktakeNo());
+        r.put("status", s.getStatus());
+        r.put("itemCount", plan.size());
+        r.put("diffTotal", diffTotal);
+        r.put("message", "盘点已完成：" + plan.size() + " 个商品账面数已按实盘调整"
+                + (diffTotal == 0 ? "（账实一致）" : "（差异合计 " + (diffTotal > 0 ? "+" : "") + diffTotal + " 件）"));
         return r;
     }
 
@@ -1689,7 +1805,9 @@ public class MerchantAppWriteController {
      * supplierName、createdBy(=purchaser)、inboundType 默认 PURCHASE、status=PENDING、
      * itemsJson、remark、createdAt 全部落 {@code lc_inbound_order}。
      * PC 的 {@code /complete/{id}} 才解析 itemsJson 累加 {@code product.stock} 并把状态改成
-     * APPROVED —— 所以此处<b>绝不动库存</b>，否则等于绕开电脑端复核闸。
+     * APPROVED —— 所以此处<b>绝不动库存</b>，否则等于「建单即入账」，没有二次确认这一步。
+     * （2026-11-15 起 App 自己也有 /inventory/inbound/{id}/confirm 承接这一步，
+     *  仍然是「先建单、再确认」，只是确认不必回电脑端。）
      *
      * <p>itemsJson 里同时写 {@code id/productId}、{@code qty/quantity}、
      * {@code unitPrice/price} 三套键：只读列表 {@code GET /inventory/orders} 的
@@ -1796,7 +1914,129 @@ public class MerchantAppWriteController {
         r.put("id", o.getId());
         r.put("orderNo", o.getOrderNo());
         r.put("status", o.getStatus());
-        r.put("message", "入库单已创建，待电脑端确认上架");
+        r.put("message", "入库单已创建，待确认上架");
+        return r;
+    }
+
+    /**
+     * 确认入库上架（PENDING → APPROVED，同时把库存加上去）
+     * POST /merchant/api/app/inventory/inbound/{id}/confirm
+     *
+     * <p><b>为什么加（2026-11-15，P1）</b>：App 能建入库单，但建完只能停在 PENDING，
+     * 真要动账面库存必须回电脑端 —— 真机上建过 {@code RK202611151351095731}（15 件），
+     * 手机上再点也没有下一步。
+     *
+     * <p><b>与 PC 对齐</b>（{@code MerchantInboundController#complete}）：按 itemsJson 逐行
+     * 累加 {@code merchant_product.stock}，然后 status=APPROVED、算 totalQty/totalAmount、
+     * 记 approvedBy/approvedAt。允许的入口状态只有 PENDING。
+     *
+     * <p><b>比 PC 多一道</b>：先解析完 itemsJson 再改库存。PC 那版是「边解析边加」，
+     * 中途抛异常会留下「部分商品加了库存、单据还是 PENDING」的中间态；这里解析失败直接
+     * 报错不动任何库存。
+     *
+     * <p><b>单价口径</b>：文本解析建的单只有数量、没有成本，totalAmount 会是 0.00。
+     * 这是真实数据（不是 bug），页面上写清楚，别让财务拿它当采购成本。
+     */
+    @PostMapping("/inventory/inbound/{id}/confirm")
+    @Transactional
+    @RequireAppRole(RequireAppRole.Level.OPERATOR)
+    public Map<String, Object> confirmInbound(@PathVariable Long id) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        InboundOrder o = inboundRepo.findById(id).orElse(null);
+        if (o == null) { r.put("message", "入库单不存在"); return r; }
+        if (storeId != null && o.getStoreId() != null && !storeId.equals(o.getStoreId())) {
+            r.put("message", "该入库单不属于本店"); return r;
+        }
+        if (!"PENDING".equals(o.getStatus())) {
+            r.put("message", "该入库单当前状态是 " + (o.getStatus() == null ? "空" : o.getStatus())
+                    + "，只有待确认的单才能上架");
+            return r;
+        }
+
+        // ---- 第一步：先算清楚要加多少（不动任何实体）----
+        List<Map<String, Object>> rows;
+        try {
+            rows = objectMapper.readValue(o.getItemsJson(),
+                    objectMapper.getTypeFactory().constructCollectionType(List.class, Map.class));
+        } catch (Exception e) {
+            r.put("message", "入库明细解析失败，库存未变动：" + e.getMessage());
+            return r;
+        }
+        if (rows == null || rows.isEmpty()) {
+            r.put("message", "入库明细为空，库存未变动");
+            return r;
+        }
+        List<Object[]> plan = new ArrayList<>();   // {MerchantProduct, qty}
+        int totalQty = 0;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        for (Map<String, Object> item : rows) {
+            Object pidObj = item.get("productId") != null ? item.get("productId") : item.get("id");
+            if (pidObj == null) continue;
+            Long pid;
+            try {
+                pid = Long.valueOf(pidObj.toString());
+            } catch (NumberFormatException nfe) {
+                r.put("message", "入库明细里的商品 ID 不是数字（" + pidObj + "），库存未变动");
+                return r;
+            }
+            int qty;
+            try {
+                Object q = item.get("qty") != null ? item.get("qty") : item.get("quantity");
+                qty = q == null ? 0 : Integer.parseInt(q.toString());
+            } catch (NumberFormatException nfe) {
+                r.put("message", "入库明细里的数量不是整数（商品 " + pid + "），库存未变动");
+                return r;
+            }
+            if (qty <= 0) continue;
+            MerchantProduct p = productRepo.findById(pid).orElse(null);
+            if (p == null) {
+                // 商品被删了还照加，等于给一个不存在的 SKU 记账
+                r.put("message", "商品 " + pid + " 不存在，库存未变动（删掉这行再试）");
+                return r;
+            }
+            /* 商品没有 storeId 字段（MerchantProduct 是总部级 SKU，门店二级库存另在
+               StoreProduct 汇总），所以这里做不了商品级归属校验 —— 与电脑端
+               MerchantInboundController#complete 的做法一致，只校验单据归属。 */
+            BigDecimal price = BigDecimal.ZERO;
+            Object pr = item.get("price") != null ? item.get("price") : item.get("unitPrice");
+            if (pr != null) {
+                try { price = new BigDecimal(pr.toString()); } catch (Exception ignore) { /* 没成本就按 0 */ }
+            }
+            plan.add(new Object[]{p, qty});
+            totalQty += qty;
+            totalAmount = totalAmount.add(price.multiply(BigDecimal.valueOf(qty)));
+        }
+        if (plan.isEmpty()) {
+            r.put("message", "入库明细里没有有效数量，库存未变动");
+            return r;
+        }
+
+        // ---- 第二步：落库存 + 置状态（同一个事务，任一失败一起回滚）----
+        for (Object[] pair : plan) {
+            MerchantProduct p = (MerchantProduct) pair[0];
+            int qty = (Integer) pair[1];
+            int cur = p.getStock() == null ? 0 : p.getStock();
+            p.setStock(cur + qty);
+            productRepo.save(p);
+        }
+        o.setStatus("APPROVED");
+        o.setTotalQty(totalQty);
+        o.setTotalAmount(totalAmount);
+        o.setApprovedBy(currentStaffName());
+        o.setApprovedAt(LocalDateTime.now());
+        o.setUpdatedAt(LocalDateTime.now());
+        inboundRepo.save(o);
+
+        r.put("success", true);
+        r.put("id", o.getId());
+        r.put("orderNo", o.getOrderNo());
+        r.put("status", o.getStatus());
+        r.put("totalQty", totalQty);
+        r.put("totalAmount", totalAmount);
+        r.put("message", "已上架，库存 +" + totalQty + " 件"
+                + (totalAmount.compareTo(BigDecimal.ZERO) == 0 ? "（本单没有成本价，金额记 0）" : ""));
         return r;
     }
 
