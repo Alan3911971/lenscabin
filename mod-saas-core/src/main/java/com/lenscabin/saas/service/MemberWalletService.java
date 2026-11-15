@@ -37,13 +37,43 @@ public class MemberWalletService {
 
     /**
      * 现金充值
+     *
+     * <p><b>★ 2026-11-15 改：原子 UPDATE + 返回落地后的钱包</b>
+     * 原实现是「读实体 → add → save」，与本类 {@link #pay} 注释里点出的竞态是同一个：
+     * 两名店员同时给同一顾客充值，双方都读到旧余额、各自加一笔、后写覆盖先写 ——
+     * <b>顾客交了两次钱，账上只多一次</b>。充值比扣款更难被发现：扣款出问题还有「余额不足」
+     * 这种硬信号，充值出问题只能在对账时看到「钱包总额」比「RECHARGE 流水合计」少一截。
+     * 顺手修掉 {@code wallet.getCashBalance().add(...)} 在库里 {@code cash_balance} 为 NULL 时的 NPE
+     * （实体字段默认值是 ZERO，但生产存量行可以整列 NULL）。
+     *
+     * <p>返回充值后的钱包：调用方要回显余额、写 {@code balance_after}，不该自己再算一遍。
      */
     @Transactional
-    public void recharge(Long memberId, Long storeId, BigDecimal amount) {
+    public MemberWallet recharge(Long memberId, Long storeId, BigDecimal amount) {
+        return recharge(memberId, storeId, amount, "现金充值");
+    }
+
+    /**
+     * 现金充值（带备注，供门店 App 记录「谁收的钱 / 哪种收款方式」）
+     *
+     * @param remark 写进 {@code lc_wallet_transaction.remark}，仅作人读留痕
+     */
+    @Transactional
+    public MemberWallet recharge(Long memberId, Long storeId, BigDecimal amount, String remark) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("充值金额必须大于 0");
+        }
+        // 钱包不存在就建（flushAutomatically 会把这条 INSERT 先刷下去，后面的原子 UPDATE 才打得中）
         MemberWallet wallet = getOrCreate(memberId, storeId);
-        wallet.setCashBalance(wallet.getCashBalance().add(amount));
-        walletRepo.save(wallet);
-        recordTx(wallet.getId(), "RECHARGE", amount, "CASH", null, "现金充值");
+        int rows = walletRepo.addCash(wallet.getId(), amount);
+        if (rows == 0) {
+            throw new IllegalStateException("钱包不存在，充值未入账");
+        }
+        // clearAutomatically 让上面的实体失效，必须重新读一次拿真实余额
+        MemberWallet fresh = walletRepo.findById(wallet.getId()).orElse(wallet);
+        recordTx(fresh.getId(), "RECHARGE", amount, "CASH", null,
+                remark == null ? "现金充值" : remark, nullSafe(fresh.getCashBalance()));
+        return fresh;
     }
 
     /**
@@ -245,6 +275,18 @@ public class MemberWalletService {
     }
 
     private void recordTx(Long walletId, String type, BigDecimal amount, String accountType, Long orderId, String remark) {
+        recordTx(walletId, type, amount, accountType, orderId, remark, null);
+    }
+
+    /**
+     * 写流水。
+     *
+     * @param balanceAfter 记账后的账户余额。老调用方（{@link #pay} / {@link #refundCapped}）传 null，
+     *                     沿用历史口径不填；充值这条链路明确填上，因为「充了多少 / 充完还有多少」
+     *                     是店员当场要核对的，事后从流水反推要连加多行。
+     */
+    private void recordTx(Long walletId, String type, BigDecimal amount, String accountType,
+                          Long orderId, String remark, BigDecimal balanceAfter) {
         WalletTransaction tx = new WalletTransaction();
         tx.setWalletId(walletId);
         tx.setTxType(type);
@@ -252,6 +294,7 @@ public class MemberWalletService {
         tx.setAccountType(accountType);
         tx.setSourceOrderId(orderId);
         tx.setRemark(remark);
+        tx.setBalanceAfter(balanceAfter);
         txRepo.save(tx);
     }
 }

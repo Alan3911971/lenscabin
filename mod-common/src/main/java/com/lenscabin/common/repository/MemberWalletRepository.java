@@ -46,4 +46,25 @@ public interface MemberWalletRepository extends JpaRepository<MemberWallet, Long
             + "   AND (IFNULL(bonus_balance,0) + IFNULL(cash_balance,0) - IFNULL(frozen_balance,0)) >= :amt",
             nativeQuery = true)
     int deductIfEnough(@Param("wid") Long walletId, @Param("amt") BigDecimal amount);
+
+    /**
+     * ★ 2026-11-15 新增：原子加款（充值）。
+     *
+     * <p>与 {@link #deductIfEnough} 同一个理由 ——「读余额 → add → save」是读-改-写竞态，
+     * 两名店员同时给同一顾客充值会互相覆盖，顾客交两次钱只入账一次。
+     * 充值没有「余额不足」这种硬信号，出问题只能在对账时发现，所以这里必须是单条 UPDATE。
+     *
+     * <p>只加现金余额（{@code cash_balance}）：消费金（{@code bonus_balance}）是营销赠送，
+     * 走 {@code BONUS_GRANT} 那套规则发放，不由店员手工充进来 —— 两本账不能混。
+     *
+     * <p>{@code IFNULL} 不是可有可无：生产存量行 {@code cash_balance} 可能整列 NULL，
+     * 直接 {@code cash_balance + :amt} 会算出 NULL 把余额冲掉。
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "UPDATE lc_member_wallet SET "
+            + " cash_balance = IFNULL(cash_balance,0) + :amt, "
+            + " updated_at = NOW() "
+            + " WHERE id = :wid",
+            nativeQuery = true)
+    int addCash(@Param("wid") Long walletId, @Param("amt") BigDecimal amount);
 }

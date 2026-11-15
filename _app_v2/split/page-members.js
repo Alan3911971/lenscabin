@@ -34,7 +34,7 @@
     MANUAL: '手工建档', ONLINE: '线上下单', WECHAT: '微信', MINIAPP: '小程序', STORE: '门店'
   };
 
-  var state = { kw: '', seq: 0, timer: null, list: [], cache: {} };
+  var state = { kw: '', seq: 0, timer: null, list: [], cache: {}, curId: null, curName: '', wallet: null, reqNo: '' };
 
   function el(id) { return document.getElementById(id); }
   function esc(s) { return F.esc(String(s == null ? '' : s)); }
@@ -230,21 +230,171 @@
 
   function openMember(id) {
     if (!id) return;
+    state.curId = id;
+    state.wallet = null;
     // 先用列表缓存预填姓名（点进去不闪空白），随后以详情接口为准
     var cached = state.cache[id];
     if (cached) {
+      state.curName = cached.name || '';
       var nameEl = el('memName');
       if (nameEl) nameEl.textContent = cached.name || '会员详情';
     }
+    // 余额与消费记录是两条独立请求：任何一条失败都不该拖垮另一条
+    loadWallet(id);
     AppApi.customer(id).then(function (r) {
       if (!r || !r.success) { renderMemberEmpty(r && r.message); return; }
-      renderMember(r.member || {});
+      var info = r.member || {};
+      state.curName = info.name || state.curName;
+      renderMember(info);
     }).catch(function () {
       renderMemberEmpty('网络异常，稍后重试');
     });
   }
 
+  /* ---------- 会员储值（2026-11-15 新增，P1-3） ----------
+   *
+   * 为什么这块必须补：MemberWalletService#recharge 全仓零调用方，而 pay（余额支付）
+   * 与 refund（退款回钱包）都已接 —— 结果「余额能花、能退，就是充不进来」，
+   * 会员储值在真机上是一条死路（原来那屏还是「功能开发中」占位）。
+   *
+   * 三条口径（与后端一致，改一处必须改两处）：
+   *   ① 只充现金余额。赠送金（bonus_balance）走营销规则发放，不给店员手工充 —— 两本账混了，
+   *      退款按原路退回时就分不清退哪种。这里刻意没有「赠送金额」输入框。
+   *   ② 收到钱就要进「今日实收」：后端同事务写 lc_payment_record（out_trade_no=RCG-<reqNo>）。
+   *   ③ reqNo 是幂等键：开弹层时生成一次，提交期间重试带同一个值。
+   *      4G 抖动下双击提交，后端只会认第一笔 —— 多充出去的钱是要不回来的。
+   */
+
+  var TX_CN = {
+    RECHARGE: '充值', CONSUME: '消费', REFUND: '退款',
+    BONUS_GRANT: '赠送', BONUS_EXPIRE: '赠送过期', FREEZE: '冻结', UNFREEZE: '解冻'
+  };
+
+  /** select 没有 .mecard input 的样式，内联一套，不为这个弹层去改 CSS（样式表带版本戳，多改一个文件就多一处发布风险） */
+  var SEL_STYLE = 'width:100%;box-sizing:border-box;height:42px;border:1px solid var(--line);'
+    + 'border-radius:9px;background:var(--card);color:var(--ink);font-size:14px;padding:0 10px;';
+
+  function closeMask() {
+    var m = el('memMask');
+    if (m && m.parentNode) m.parentNode.removeChild(m);
+  }
+
+  function openMask(html) {
+    closeMask();
+    var d = document.createElement('div');
+    d.className = 'memask';
+    d.id = 'memMask';
+    d.innerHTML = '<div class="mecard">' + html + '</div>';
+    document.body.appendChild(d);
+    d.addEventListener('click', function (e) {
+      if (e.target === d || (e.target.closest && e.target.closest('[data-omclose]'))) closeMask();
+    });
+    return d;
+  }
+
+  function v(id) { var n = el(id); return n ? String(n.value || '').trim() : ''; }
+
+  function txLine(t) {
+    var cn = TX_CN[t.type] || t.type || '';
+    var acc = t.accountType === 'BONUS' ? '消费金' : (t.accountType === 'CASH' ? '现金' : '');
+    var sign = (t.type === 'CONSUME' || t.type === 'BONUS_EXPIRE' || t.type === 'FREEZE') ? '-' : '+';
+    return '<div class="kv"><span class="k">' + fmtDate(t.createdAt) + ' · ' + esc(cn) +
+      (acc ? '（' + esc(acc) + '）' : '') + '</span>' +
+      '<span class="v mono">' + sign + moneyOr0(t.amount) + '</span></div>';
+  }
+
+  /** 渲染「会员储值」卡：余额 + 近 3 笔流水 + 充值入口 */
+  function renderWallet(w) {
+    var box = el('memWallet');
+    if (!box) return;
+    var has = w && w.success;
+    var cash = has ? Number(w.cashBalance || 0) : 0;
+    var bonus = has ? Number(w.bonusBalance || 0) : 0;
+    var total = has ? Number(w.totalBalance != null ? w.totalBalance : cash + bonus) : 0;
+    var txs = (has && w.transactions) || [];
+
+    var nEl = el('memWalletN');
+    if (nEl) nEl.textContent = txs.length ? String(txs.length) : '';
+
+    var rows = '<div class="kv"><span class="k">可用余额</span><span class="v mono">' + moneyOr0(total) + '</span></div>';
+    if (bonus > 0) {
+      rows += '<div class="kv"><span class="k">其中消费金</span><span class="v mono">' + moneyOr0(bonus) + '</span></div>';
+    }
+    if (txs.length) {
+      rows += txs.slice(0, 3).map(txLine).join('');
+    } else {
+      rows += '<div class="kv"><span class="k">流水</span><span class="v">还没有充值 / 消费记录</span></div>';
+    }
+    rows += '<button class="btn" data-rchg="1" style="margin-top:10px;width:100%">充值</button>';
+    box.innerHTML = rows;
+  }
+
+  function loadWallet(id) {
+    AppApi.memberWallet(id).then(function (r) {
+      if (!r || !r.success) {
+        // 拿不到就照实说拿不到，不显示 0 让店员以为顾客余额是零
+        var box = el('memWallet');
+        if (box) box.innerHTML = '<div class="mempty" style="padding:12px 0">' +
+          esc((r && r.message) || '余额加载失败') + '<br><span>下拉刷新再试</span></div>';
+        return;
+      }
+      state.wallet = r;
+      renderWallet(r);
+    }).catch(function () {
+      var box = el('memWallet');
+      if (box) box.innerHTML = '<div class="mempty" style="padding:12px 0">网络异常<br><span>稍后重试</span></div>';
+    });
+  }
+
+  function openRecharge() {
+    var w = state.wallet || {};
+    var cur = Number(w.totalBalance != null ? w.totalBalance : 0);
+    // 幂等键：这一次弹层 = 一笔充值。重复提交带同一个值，后端只会认第一笔
+    state.reqNo = 'T' + Date.now() + String(Math.floor(Math.random() * 1000));
+    openMask('<h3>会员储值充值</h3>' +
+      '<p>' + esc(state.curName || '顾客') + ' · 当前余额 ' + moneyOr0(cur) + '</p>' +
+      '<label>充值金额（元）</label>' +
+      '<input id="rcAmt" type="number" inputmode="decimal" placeholder="如 500">' +
+      '<label>收款方式</label>' +
+      '<select id="rcPay" style="' + SEL_STYLE + '">' +
+        '<option value="CASH">现金</option>' +
+        '<option value="WECHAT">微信</option>' +
+        '<option value="ALIPAY">支付宝</option>' +
+        '<option value="CARD">刷卡</option>' +
+      '</select>' +
+      '<p style="color:var(--sub-2);font-size:11.5px;margin:8px 0 0">' +
+        '充进的是现金余额，可用于后续开单的余额支付；赠送金按营销规则发放，这里不充。</p>' +
+      '<div class="mebtn"><button class="btn ghost" data-omclose="1">取消</button>' +
+      '<button class="btn" id="rcGo">确认入账</button></div>');
+
+    el('rcGo').addEventListener('click', function () {
+      var amt = Number(v('rcAmt'));
+      // 前端先拦一遍只为省一次往返；金额上限、小数位由服务端判，它才是权威
+      if (!amt || amt <= 0) { window.AppToast('请填写充值金额'); return; }
+      var btn = el('rcGo');
+      btn.disabled = true; btn.textContent = '提交中…';
+      AppApi.rechargeMember(state.curId, {
+        amount: amt,
+        paymentMethod: v('rcPay') || 'CASH',
+        reqNo: state.reqNo
+      }).then(function (r) {
+        if (!r || !r.success) {
+          btn.disabled = false; btn.textContent = '确认入账';
+          window.AppToast((r && r.message) || '充值失败');
+          return;
+        }
+        closeMask();
+        window.AppToast(r.message || '充值成功');
+        loadWallet(state.curId);      // 余额以服务端为准，不就地加一遍
+      }).catch(function () {
+        btn.disabled = false; btn.textContent = '确认入账';
+        window.AppToast('网络异常，未提交（重试不会重复扣款）');
+      });
+    });
+  }
+
   /* ---------- 事件 ---------- */
+
 
   var searchEl = el('memSearch');
   if (searchEl) {
@@ -264,6 +414,14 @@
   }
 
   document.addEventListener('click', function (e) {
+    // 充值按钮先判：它在详情卡里，没有 data-mid，不能被下面的会员跳转分支吃掉
+    var rc = e.target.closest ? e.target.closest('[data-rchg]') : null;
+    if (rc) {
+      e.preventDefault();
+      if (!state.curId) return;
+      openRecharge();
+      return;
+    }
     var hit = e.target.closest ? e.target.closest('[data-mid]') : null;
     if (!hit) return;
     if (hit.getAttribute('data-go') === 'member') openMember(hit.getAttribute('data-mid'));

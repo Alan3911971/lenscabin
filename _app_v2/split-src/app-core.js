@@ -295,6 +295,20 @@ function AppGo(u) {
       return request('/merchant/api/app/inventory/orders',
         { query: { type: type || 'IN', size: size || 30 } });
     },
+    /* 确认入库上架 / 完成盘点（2026-11-15 新增）
+       —— 在此之前 App 只能建单（入库 PENDING / 盘点 DRAFT），真正动账面库存必须回电脑端：
+       店员拿手机盘一圈，最后还要再坐到电脑前点一次，等于半件事。
+       两个接口都在同一事务里「先解析校验、再动库存」，任一行不合法整单拒绝、状态不变
+       （电脑端盘点那版把解析与改库存包在同一个 try 里、catch 不报错，会出现
+       「状态已 COMPLETED 但库存没改」的静默不一致，App 这版没沿用）。 */
+    confirmInbound: function (id) {
+      return request('/merchant/api/app/inventory/inbound/' + id + '/confirm',
+        { method: 'POST', body: {} });
+    },
+    completeStocktake: function (id, data) {
+      return request('/merchant/api/app/inventory/stocktake/' + id + '/complete',
+        { method: 'POST', body: data || {} });
+    },
     // 收款流水（2026-11-09 新增，第 2 批 s-paylist；MerchantAppFinanceController）
     //   status: 空/ALL=全部，PAID=已收款，CREATED=待支付（已发起未支付），REFUNDED=已退款
     //   返回 {summary(全店累计口径，不受分页/筛选影响), total, page, size, list[]}
@@ -371,6 +385,23 @@ function AppGo(u) {
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },
+    // 会员储值余额 + 近 20 笔流水（2026-11-15 新增，P1-3）
+    //   返回 {success, hasWallet, cashBalance, bonusBalance, frozenBalance, totalBalance, transactions[]}
+    //   ★ hasWallet=false 表示这位顾客从没充过值（生产 lc_member_wallet 目前 0 行）。
+    //     后端「只读不建」，所以看详情不会凭空造出空钱包。
+    memberWallet: function (id) {
+      return request('/merchant/api/app/members/' + id + '/wallet');
+    },
+    // 会员储值充值
+    //   body: {amount, paymentMethod(CASH|WECHAT|ALIPAY|CARD), reqNo}
+    //   ★ reqNo 是幂等键：开弹层时生成一次，提交重试要带同一个值。
+    //     后端按 out_trade_no=RCG-<reqNo> 查重，重复提交只会返回 duplicated=true，
+    //     不会给顾客多充一笔 —— 4G 抖动下双击提交，钱是要不回来的。
+    //   ★ 只充现金余额，没有「赠送金」参数：赠送档位属产品规则，未定不做（两本账不能混）。
+    rechargeMember: function (id, body) {
+      return request('/merchant/api/app/members/' + id + '/recharge',
+        { method: 'POST', body: body || {} });
+    },
     // 试戴记录列表（2026-11-09 新增）
     //
     // 返回：{success, total, page, size, list[], stats{today, week7, unassigned, members}}

@@ -92,6 +92,10 @@ function buildPage() {
   const memName = el('div', 'nm'); memName.id = 'memName'; head.appendChild(memName);
   const memMt = el('div', 'mt'); memMt.id = 'memMt'; head.appendChild(memMt);
   const memKv = el('div', 'block'); memKv.id = 'memKv'; mscroll.appendChild(memKv);
+  // 会员储值卡（2026-11-15 新增）
+  const g0 = el('div', 'grp'); mscroll.appendChild(g0);
+  const memWalletN = el('em', '', ''); memWalletN.id = 'memWalletN'; g0.appendChild(memWalletN);
+  const memWallet = el('div', 'block'); memWallet.id = 'memWallet'; mscroll.appendChild(memWallet);
   const g1 = el('div', 'grp'); mscroll.appendChild(g1);
   const memRxN = el('em', '', '0'); memRxN.id = 'memRxN'; g1.appendChild(memRxN);
   const memRxHist = el('div', 'block'); memRxHist.id = 'memRxHist'; mscroll.appendChild(memRxHist);
@@ -108,14 +112,14 @@ function buildPage() {
   member.querySelectorAll = sel => (sel === '[data-go="order"]' ? orderBtns : []);
 
   page.dom = { members, member, memSearch, memSeg, memAi, memSort, memNew, memGrp, memSum, memList, memMore,
-               memName, memMt, memKv, memRxN, memRxHist, memRecN, memRec, orderBtns };
+               memName, memMt, memKv, memWallet, memWalletN, memRxN, memRxHist, memRecN, memRec, orderBtns };
   return page;
 }
 
 /* ---------- 桩全局 ---------- */
 function makeCtx(page, opts) {
   opts = opts || {};
-  const calls = { search: [], customer: [], go: [] };
+  const calls = { search: [], customer: [], go: [], wallet: [], recharge: [] };
   const pending = [];    // 未决 then 回调（模拟网络迟到的响应）
   const timers = [];
   const byId = {
@@ -124,7 +128,8 @@ function makeCtx(page, opts) {
     memList: page.dom.memList, memMore: page.dom.memMore, memNew: page.dom.memNew,
     memName: page.dom.memName, memMt: page.dom.memMt, memKv: page.dom.memKv,
     memRxN: page.dom.memRxN, memRxHist: page.dom.memRxHist, memRecN: page.dom.memRecN,
-    memRec: page.dom.memRec, 's-member': page.dom.member
+    memRec: page.dom.memRec, 's-member': page.dom.member,
+    memWallet: page.dom.memWallet, memWalletN: page.dom.memWalletN
   };
   const AppFmt = {
     esc: s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
@@ -174,11 +179,49 @@ function makeCtx(page, opts) {
         return { then(fn) { fn({ success: false, message: '该顾客不属于本店' }); return { catch() {} }; }, catch() {} };
       }
       return { then(fn) { fn({ success: true, member: DETAIL }); return { catch() {} }; }, catch() {} };
+    },
+    // 会员储值（2026-11-15 新增）：默认「没充过值」—— 生产 lc_member_wallet 就是 0 行
+    memberWallet: id => {
+      calls.wallet.push(String(id));
+      const r = opts.wallet || {
+        success: true, hasWallet: false,
+        cashBalance: 0, bonusBalance: 0, frozenBalance: 0, totalBalance: 0, transactions: []
+      };
+      if (r === 'fail') {
+        return { then(fn) { fn({ success: false, message: '顾客不存在或不属于本店' }); return { catch() {} }; }, catch() {} };
+      }
+      return { then(fn) { fn(r); return { catch() {} }; }, catch() {} };
+    },
+    rechargeMember: (id, body) => {
+      calls.recharge.push({ id: String(id), body: body });
+      const resp = opts.rechargeFail
+        ? { success: false, message: '不能用会员余额给余额充值' }
+        : { success: true, duplicated: !!opts.rechargeDup,
+            cashBalance: Number(body.amount), outTradeNo: 'RCG-' + body.reqNo,
+            message: opts.rechargeDup ? '这笔充值已经入账，未重复记账' : '充值成功' };
+      return { then(fn) { fn(resp); return { catch() {} }; }, catch() {} };
     }
   };
   const docHandlers = [];
+  // 弹层里动态创建的控件（innerHTML 里的 id 迷你 DOM 解析不到，按需给占位节点）
+  const dyn = {};
+  const DYN_IDS = ['rcAmt', 'rcPay', 'rcGo'];
+  function dynEl(id) {
+    if (!dyn[id]) { dyn[id] = el(id === 'rcAmt' || id === 'rcPay' ? 'input' : 'button'); dyn[id].id = id; }
+    return dyn[id];
+  }
+  const toasts = [];
+  const bodyNode = {
+    children: [],
+    appendChild(c) { c.parentNode = bodyNode; bodyNode.children.push(c); if (c.id) byId[c.id] = c; return c; },
+    removeChild(c) {
+      const i = bodyNode.children.indexOf(c);
+      if (i >= 0) bodyNode.children.splice(i, 1);
+      if (c.id && byId[c.id] === c) delete byId[c.id];
+    }
+  };
   const ctx = {
-    window: { __screenId: 'members', __screenParams: {} },
+    window: { __screenId: 'members', __screenParams: {}, AppToast: m => toasts.push(String(m)) },
     AppFmt, AppApi,
     AppToken: { get: () => (opts.loggedOut ? null : 'tok') },
     AppGo: u => { calls.go.push(String(u)); },
@@ -186,12 +229,15 @@ function makeCtx(page, opts) {
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
     clearTimeout: id => { if (timers[id - 1]) timers[id - 1].fn = null; },
     document: {
-      getElementById: id => byId[id] || null,
+      getElementById: id => byId[id] || (DYN_IDS.indexOf(id) >= 0 ? dynEl(id) : null),
       createElement: t => el(t),
+      body: bodyNode,
       addEventListener: (t, fn) => docHandlers.push(fn)
     },
     console
   };
+  ctx._toasts = toasts;
+  ctx._body = bodyNode;
   ctx._pending = pending;
   ctx._timers = timers;
   ctx._docHandlers = docHandlers;
@@ -334,6 +380,102 @@ console.log('== 场景 E：未登录守卫 ==');
   run(ctx);
   check('未登录跳 login 带 ret', calls.go.length === 1 && /login\.html\?ret=home\.html/.test(calls.go[0]), JSON.stringify(calls.go));
   check('未登录不发数据请求', calls.search.length === 0, JSON.stringify(calls.search));
+}
+
+/* ================= 会员储值（2026-11-15 新增 P1-3） ================= */
+console.log('== 场景 F：储值卡（没充过值） ==');
+{
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page);
+  run(ctx);
+  const row = el('button');
+  row.setAttribute('data-go', 'member'); row.setAttribute('data-mid', '1');
+  ctx._docClick(row);
+
+  check('进详情就拉一次钱包 /members/1/wallet',
+    calls.wallet.length === 1 && calls.wallet[0] === '1', JSON.stringify(calls.wallet));
+  check('余额显示 ¥0.00（不是空白也不是 —）',
+    page.dom.memWallet.innerHTML.includes('¥0.00'), page.dom.memWallet.innerHTML.slice(0, 160));
+  check('无流水时如实写「还没有充值 / 消费记录」',
+    page.dom.memWallet.innerHTML.includes('还没有充值'), page.dom.memWallet.innerHTML.slice(0, 200));
+  check('储值卡有「充值」入口',
+    page.dom.memWallet.innerHTML.includes('data-rchg="1"'), page.dom.memWallet.innerHTML.slice(0, 240));
+}
+
+console.log('== 场景 G：充值弹层（金额必填 / 幂等键 / 成功后重拉余额） ==');
+{
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page);
+  run(ctx);
+  const row = el('button');
+  row.setAttribute('data-go', 'member'); row.setAttribute('data-mid', '1');
+  ctx._docClick(row);
+
+  const btn = el('button');
+  btn.setAttribute('data-rchg', '1');
+  ctx._docClick(btn);
+  check('点「充值」弹出弹层', ctx._body.children.length === 1 &&
+    ctx._body.children[0].className.indexOf('memask') >= 0, String(ctx._body.children.length));
+  check('弹层文案点明只充现金余额（不出现赠送金额输入框）',
+    ctx._body.children[0].innerHTML.includes('现金余额') &&
+    !ctx._body.children[0].innerHTML.includes('赠送金额'),
+    ctx._body.children[0].innerHTML.slice(0, 200));
+
+  // 金额空 → 不提交
+  ctx.document.getElementById('rcAmt').value = '';
+  ctx.document.getElementById('rcGo')._listeners.click.forEach(fn => fn());
+  check('金额为空不提交（不白打一次接口）', calls.recharge.length === 0, JSON.stringify(calls.recharge));
+  check('金额为空给出提示', ctx._toasts.length === 1 && ctx._toasts[0].includes('充值金额'), JSON.stringify(ctx._toasts));
+
+  // 正常提交
+  ctx.document.getElementById('rcAmt').value = '500';
+  ctx.document.getElementById('rcPay').value = 'WECHAT';
+  ctx.document.getElementById('rcGo')._listeners.click.forEach(fn => fn());
+  check('提交带 amount / paymentMethod / reqNo',
+    calls.recharge.length === 1 && calls.recharge[0].id === '1' &&
+    calls.recharge[0].body.amount === 500 && calls.recharge[0].body.paymentMethod === 'WECHAT' &&
+    /^T\d{13}\d{1,3}$/.test(String(calls.recharge[0].body.reqNo)),
+    JSON.stringify(calls.recharge));
+  check('成功后关弹层', ctx._body.children.length === 0, String(ctx._body.children.length));
+  check('成功后重拉钱包（余额以服务端为准，不就地加一遍）',
+    calls.wallet.length === 2, JSON.stringify(calls.wallet));
+
+  // 幂等：后端返回 duplicated 也要当成功处理，且不能再拉一次充值
+  const page2 = buildPage();
+  const r2 = makeCtx(page2, { rechargeDup: true });
+  run(r2.ctx);
+  const row2 = el('button');
+  row2.setAttribute('data-go', 'member'); row2.setAttribute('data-mid', '1');
+  r2.ctx._docClick(row2);
+  const b2 = el('button'); b2.setAttribute('data-rchg', '1');
+  r2.ctx._docClick(b2);
+  r2.ctx.document.getElementById('rcAmt').value = '500';
+  r2.ctx.document.getElementById('rcGo')._listeners.click.forEach(fn => fn());
+  check('重复提交只发一次请求，提示「已入账」不改写成失败',
+    r2.calls.recharge.length === 1 && r2.ctx._toasts.join('|').includes('已经入账'),
+    r2.ctx._toasts.join('|'));
+}
+
+console.log('== 场景 H：钱包接口失败 / 充值被服务端拒绝 ==');
+{
+  const page = buildPage();
+  const { ctx } = makeCtx(page, { wallet: 'fail', rechargeFail: true });
+  run(ctx);
+  const row = el('button');
+  row.setAttribute('data-go', 'member'); row.setAttribute('data-mid', '9');
+  ctx._docClick(row);
+  check('钱包拉不到时如实显示后端消息，不显示 ¥0.00 冒充零余额',
+    page.dom.memWallet.innerHTML.includes('顾客不存在或不属于本店') &&
+    !page.dom.memWallet.innerHTML.includes('¥0.00'),
+    page.dom.memWallet.innerHTML.slice(0, 160));
+
+  const b = el('button'); b.setAttribute('data-rchg', '1');
+  ctx._docClick(b);
+  ctx.document.getElementById('rcAmt').value = '100';
+  ctx.document.getElementById('rcGo')._listeners.click.forEach(fn => fn());
+  check('服务端拒绝时弹层不关、原文回显',
+    ctx._body.children.length === 1 && ctx._toasts.join('|').includes('不能用会员余额给余额充值'),
+    ctx._toasts.join('|'));
 }
 
 console.log('');

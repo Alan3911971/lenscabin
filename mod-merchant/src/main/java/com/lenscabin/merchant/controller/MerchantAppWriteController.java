@@ -456,15 +456,7 @@ public class MerchantAppWriteController {
             // site_id NOT NULL，而财务与流水页是按「本店全部站点」IN 查的。
             // 门店与站点是 1:N，取 id 最小的那个；一站点都没配时退回 storeId
             // —— 与 MerchantAppFinanceController#siteIdsOf 的兜底保持一致。
-            Long siteId = null;
-            try {
-                siteId = jdbc.queryForObject(
-                        "SELECT id FROM lc_site WHERE store_id = ? ORDER BY id LIMIT 1",
-                        Long.class, o.getStoreId());
-            } catch (Exception ignore) {
-                // 没配站点 / 查询异常都退回 storeId，不因为站点表缺失丢流水
-            }
-            if (siteId == null) siteId = o.getStoreId();
+            Long siteId = firstSiteId(o.getStoreId());
 
             String who = o.getConsumerName() == null ? "" : o.getConsumerName().trim();
             if (who.length() > 20) who = who.substring(0, 20);
@@ -482,6 +474,225 @@ public class MerchantAppWriteController {
                     o.getOrderNo(), platform, amount, e);
             throw new IllegalArgumentException("收款流水写入失败，本单已回滚：" + e.getMessage());
         }
+    }
+
+    /**
+     * 门店 → 收款流水要挂的站点 id。
+     *
+     * <p>{@code lc_payment_record.site_id} 是 NOT NULL，而财务「今日实收 / 收款流水」是按
+     * 「本店全部站点」IN 查的（{@code MerchantAppFinanceController#siteIdsOf}）。门店与站点是 1:N，
+     * 统一取 id 最小的那个；一个站点都没配（或站点表查询异常）就退回 storeId —— 宁可挂个
+     * 不存在的站点也不要丢流水：丢流水意味着这笔钱在财务上不存在。
+     */
+    private Long firstSiteId(Long storeId) {
+        Long siteId = null;
+        try {
+            siteId = jdbc.queryForObject(
+                    "SELECT id FROM lc_site WHERE store_id = ? ORDER BY id LIMIT 1",
+                    Long.class, storeId);
+        } catch (Exception ignore) {
+            // 没配站点 / 查询异常都退回 storeId
+        }
+        return siteId == null ? storeId : siteId;
+    }
+
+    // =================================================================
+    // 会员储值（P1-3：余额只能花、不能充 —— 2026-11-15 补上充值入口）
+    // =================================================================
+
+    /**
+     * 会员钱包余额 + 最近流水。
+     * GET /merchant/api/app/members/{id}/wallet
+     *
+     * <p><b>为什么读接口放在写控制器里</b>：它和 {@link #rechargeMember} 必须共用同一套
+     * 「这个顾客属不属于本店」的判定。拆到 {@code MerchantAppReadController} 就会出现两份口径，
+     * 将来只改一处时，读得到余额、充不进去（或者反过来越权充值），线上极难发现。
+     * 放在一起，改校验只需要动一个方法。
+     *
+     * <p><b>不建钱包</b>：顾客没充过值时<b>只读不建</b>（返回 0），
+     * 否则每个点开会员详情的人都会给库里插一行空钱包 —— {@code lc_member_wallet} 现在生产 0 行，
+     * 别让「看一眼」变成「建了 2000 个空钱包」。
+     */
+    @GetMapping("/members/{id}/wallet")
+    public Map<String, Object> memberWallet(@PathVariable Long id) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) { r.put("message", "未登录或门店信息缺失"); return r; }
+        StoreMember m = findStoreMember(id, storeId);
+        if (m == null) { r.put("message", "顾客不存在或不属于本店"); return r; }
+
+        com.lenscabin.common.entity.MemberWallet w = walletService.getByStore(id, storeId);
+        BigDecimal cash = w == null ? BigDecimal.ZERO : nz(w.getCashBalance());
+        BigDecimal bonus = w == null ? BigDecimal.ZERO : nz(w.getBonusBalance());
+        BigDecimal frozen = w == null ? BigDecimal.ZERO : nz(w.getFrozenBalance());
+        r.put("success", true);
+        r.put("hasWallet", w != null);
+        r.put("cashBalance", cash);
+        r.put("bonusBalance", bonus);
+        r.put("frozenBalance", frozen);
+        r.put("totalBalance", cash.add(bonus).subtract(frozen));
+
+        // 流水：@Transactional 只包读，不需要；walletId 为空直接给空表，不查库
+        List<Map<String, Object>> txs = new ArrayList<>();
+        if (w != null) {
+            List<com.lenscabin.common.entity.WalletTransaction> rows =
+                    walletService.getTransactions(w.getId());
+            int n = 0;
+            for (com.lenscabin.common.entity.WalletTransaction t : rows) {
+                if (n++ >= 20) break;   // 详情页只列近 20 笔，多的让电脑端查
+                Map<String, Object> o = new LinkedHashMap<>();
+                o.put("id", t.getId());
+                o.put("type", t.getTxType());
+                o.put("amount", t.getAmount());
+                o.put("accountType", t.getAccountType());
+                o.put("balanceAfter", t.getBalanceAfter());
+                o.put("remark", t.getRemark());
+                o.put("createdAt", t.getCreatedAt());
+                txs.add(o);
+            }
+        }
+        r.put("transactions", txs);
+        return r;
+    }
+
+    /**
+     * 会员储值充值（现金 / 微信 / 支付宝 / 刷卡收款后入账）。
+     * POST /merchant/api/app/members/{id}/recharge
+     * body: {amount, paymentMethod, reqNo, remark}
+     *
+     * <p><b>为什么必须有这个接口（2026-11-15，P1-3）</b>：
+     * {@code MemberWalletService#recharge} 全仓<b>零调用方</b>，而 {@code pay}（开单余额支付）
+     * 与 {@code refund}（退款回钱包）都已接 —— 结果就是<b>余额只能花、能退，但充不进来</b>，
+     * 「用余额支付」在真实门店里是条死路。真机走查时「知遇会员」屏还是「功能开发中」占位。
+     *
+     * <p><b>口径三条</b>：
+     * <ol>
+     *   <li>充的是<b>现金余额</b>（{@code cash_balance}）。消费金（{@code bonus_balance}，即赠送）
+     *       由营销规则发放，店员不能手工充 —— 两本账混起来，退款按原路退回时就分不清该退哪种。
+     *       这也是本次<b>刻意不提供「赠送金」输入框</b>的原因：赠送档位属产品规则，未定不实现。</li>
+     *   <li>收到钱就要进「今日实收」：同事务写一条 {@code lc_payment_record}
+     *       （{@code out_trade_no = RCG-<reqNo>}），与开单收款同一张表同一个聚合口径。</li>
+     *   <li><b>幂等</b>：前端开弹层时生成一次 {@code reqNo}，提交期间重试带同一个值。
+     *       先按 {@code out_trade_no} 查重，命中就直接返回「已入账」且<b>不再加钱</b>。
+     *       这不是防呆，是防重复收款：4G 抖动下双击提交给顾客多充一次，钱是要不回来的。</li>
+     * </ol>
+     *
+     * <p><b>拒绝余额充余额</b>：{@code paymentMethod=BALANCE} 直接拒。那等于把钱从自己搬到
+     * 自己，却能凭空多一条充值流水。
+     */
+    @PostMapping("/members/{id}/recharge")
+    @RequireAppRole(RequireAppRole.Level.OPERATOR)
+    @Transactional
+    public Map<String, Object> rechargeMember(@PathVariable Long id,
+                                              @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) { r.put("message", "未登录或门店信息缺失"); return r; }
+        Map<String, Object> b = body == null ? new LinkedHashMap<>() : body;
+
+        // ---------- ① 金额：先判空再判范围，一步都不碰实体 ----------
+        BigDecimal amount = dec(b.get("amount"));
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            r.put("message", "充值金额必须大于 0");
+            return r;
+        }
+        if (amount.compareTo(new BigDecimal("50000")) > 0) {
+            r.put("message", "单笔充值不能超过 50000 元");
+            return r;
+        }
+        if (amount.stripTrailingZeros().scale() > 2) {
+            r.put("message", "充值金额最多两位小数");
+            return r;
+        }
+
+        // ---------- ② 收款方式：白名单，且不许拿余额充余额 ----------
+        String pay = str(b.get("paymentMethod")).toUpperCase(Locale.ROOT);
+        if (pay.isEmpty()) pay = "CASH";
+        if ("BALANCE".equals(pay)) {
+            r.put("message", "不能用会员余额给余额充值");
+            return r;
+        }
+        if (!STORE_PAY_PLATFORMS.contains(pay)) {
+            r.put("message", "不支持的收款方式：" + pay);
+            return r;
+        }
+
+        // ---------- ③ 门店隔离 ----------
+        StoreMember m = findStoreMember(id, storeId);
+        if (m == null) { r.put("message", "顾客不存在或不属于本店"); return r; }
+
+        // ---------- ④ 幂等键 ----------
+        String reqNo = str(b.get("reqNo")).replaceAll("[^A-Za-z0-9-]", "");
+        if (reqNo.length() > 32) reqNo = reqNo.substring(0, 32);
+        if (reqNo.isEmpty()) {
+            reqNo = "T" + System.currentTimeMillis()
+                    + String.format("%03d", ThreadLocalRandom.current().nextInt(1000));
+        }
+        String outTradeNo = "RCG-" + reqNo;
+        Integer dup = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM lc_payment_record WHERE out_trade_no = ?",
+                Integer.class, outTradeNo);
+        if (dup != null && dup > 0) {
+            com.lenscabin.common.entity.MemberWallet w0 = walletService.getByStore(id, storeId);
+            r.put("success", true);
+            r.put("duplicated", true);
+            r.put("cashBalance", w0 == null ? BigDecimal.ZERO : nz(w0.getCashBalance()));
+            r.put("outTradeNo", outTradeNo);
+            r.put("message", "这笔充值已经入账，未重复记账");
+            return r;
+        }
+
+        // ---------- ⑤ 入账（原子加款 + 流水），再写收款流水 ----------
+        String who = m.getName() == null || m.getName().trim().isEmpty()
+                ? (m.getPhone() == null ? "" : m.getPhone()) : m.getName().trim();
+        if (who.length() > 20) who = who.substring(0, 20);
+        String remark = "储值充值 · " + (who.isEmpty() ? "顾客" : who);
+        com.lenscabin.common.entity.MemberWallet w;
+        try {
+            w = walletService.recharge(id, storeId, amount, remark);
+        } catch (Exception e) {
+            LOG.error("[AppMember] 充值入账失败 memberId={} storeId={} amount={}", id, storeId, amount, e);
+            r.put("message", "充值失败，未入账：" + e.getMessage());
+            return r;
+        }
+
+        try {
+            LocalDateTime now = LocalDateTime.now();
+            jdbc.update("INSERT INTO lc_payment_record "
+                            + "(site_id, order_id, out_trade_no, platform, amount, description, "
+                            + " status, paid_at, created_at, updated_at) "
+                            + "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    firstSiteId(storeId), null, outTradeNo, pay, amount,
+                    remark, "PAID", now, now, now);
+        } catch (Exception e) {
+            // 钱已经加进钱包了，流水写不进去必须整体回滚 —— 否则「钱包多了钱、财务看不到这笔收入」
+            LOG.error("[AppMember] 充值收款流水写入失败 outTradeNo={} amount={}", outTradeNo, amount, e);
+            throw new IllegalArgumentException("充值流水写入失败，本次充值已回滚：" + e.getMessage());
+        }
+
+        r.put("success", true);
+        r.put("duplicated", false);
+        r.put("memberId", id);
+        r.put("amount", amount);
+        r.put("cashBalance", nz(w.getCashBalance()));
+        r.put("bonusBalance", nz(w.getBonusBalance()));
+        r.put("outTradeNo", outTradeNo);
+        r.put("message", "充值成功 · 当前余额 " + nz(w.getCashBalance()) + " 元");
+        return r;
+    }
+
+    /** 按「会员 id + 本店」取会员；不属本店一律返回 null（越权与不存在同样处理，不泄露是否存在） */
+    private StoreMember findStoreMember(Long memberId, Long storeId) {
+        if (memberId == null || storeId == null) return null;
+        StoreMember m = memberRepo.findById(memberId).orElse(null);
+        if (m == null) return null;
+        return storeId.equals(m.getStoreId()) ? m : null;
+    }
+
+    private BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 
     // =================================================================
