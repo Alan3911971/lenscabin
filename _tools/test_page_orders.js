@@ -116,7 +116,12 @@ function makeCtx(page, screenId, screenParams) {
       list: [
         { id: 13, orderNo: 'SP20261109003', consumerName: '赵先生', status: 'PROCESSING',
           actualPayAmount: 899, processingStatus: 'PROCESSING', processingNode: '切割',
-          processorName: '周师傅', outsourced: true, frameName: 'TR90', createdAt: '2026-11-07T10:00:00' }
+          processorName: '周师傅', outsourced: true, frameName: 'TR90', createdAt: '2026-11-07T10:00:00' },
+        /* 2026-11-15 真机：库里 processing_node 存的是英文 PROCESSING，
+           列表卡片直接把它打到屏上（详情页早就翻译了，列表漏了）。 */
+        { id: 14, orderNo: 'SP20261109005', consumerName: '钱女士', status: 'PROCESSING',
+          actualPayAmount: 260, processingStatus: 'PROCESSING', processingNode: 'PROCESSING',
+          processorName: null, outsourced: false, frameName: 'TR90', createdAt: '2026-11-07T11:00:00' }
       ] }); },
     refunds: q => { calls.refunds.push(q || {}); return P({
       success: true, total: 1,
@@ -248,6 +253,10 @@ console.log('== 场景 B：段切换各自走对接口 ==');
   check('加工段走 /processing', calls.processing.length === 1, JSON.stringify(calls.processing));
   check('加工卡含加工中文（加工中）+ 加工师', page.billList.innerHTML.includes('加工中') && page.billList.innerHTML.includes('周师傅'), page.billList.innerHTML.slice(0, 160));
   check('外发单带外发 tag', page.billList.innerHTML.includes('外发'));
+  /* 反向断言：列表卡片不得出现裸枚举 PROCESSING（台账里 1 单就是这个值） */
+  check('加工列表节点也翻译成中文（不出现裸 PROCESSING）',
+    page.billList.innerHTML.includes('节点 <b>加工中</b>') && !page.billList.innerHTML.includes('>PROCESSING<'),
+    page.billList.innerHTML.slice(0, 400));
 
   clickSeg('ship');
   check('发货段走 /orders?status=PENDING_DELIVERY', calls.orders.length === 2 && calls.orders[1].status === 'PENDING_DELIVERY', JSON.stringify(calls.orders[1]));

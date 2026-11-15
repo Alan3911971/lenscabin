@@ -155,7 +155,9 @@ function makeCtx(home) {
   };
   const P = resp => ({ then(fn) { fn(resp); return { catch() {} }; }, catch() {} });
   const AppApi = {
-    my: () => P({ success: true, profile: { realName: '李四', role: 'MANAGER', staffId: 12 } }),
+    /* performance 必须给（哪怕是空对象）：page-home 只有在 minePerf 非空时才
+       降级填雷达，否则 6 格停在静态占位「…」 */
+    my: () => P({ success: true, profile: { realName: '李四', role: 'MANAGER', staffId: 12 }, performance: {} }),
     todo: () => P({
       success: true,
       counts: { pendingProcess: 3, pendingDelivery: 2, refundReview: 1, readyPickup: 0 },
@@ -166,7 +168,13 @@ function makeCtx(home) {
       refundReviewList: [{ id: 201, orderNo: 'SP1024004', consumerName: '孙女士', refundAmount: 350 }]
     }),
     fissionWithdraws: () => P({ success: true, pendingCount: 2,
-      list: [{ amount: 150, userId: 88, payMethod: '微信', realName: '王五' }] })
+      list: [{ amount: 150, userId: 88, payMethod: '微信', realName: '王五' }] }),
+    /* page-home.js:270 经营雷达走门店口径 /board/stats；之前桩里没这个键，
+       整个 home 套件在加载阶段就 TypeError 退出（不是断言失败，是跑不起来）。
+       这里按「接口不可用」返回，保留本套件原本要验的降级路径（雷达 6 格 —）。 */
+    boardStats: () => P({ success: false }),
+    /* page-home.js:458 待确认入库那格读 /inventory/orders?type=IN */
+    inventoryOrders: () => P({ success: true, total: 0, list: [] })
   };
   const ctx = {
     window, AppFmt, AppApi,
@@ -221,9 +229,27 @@ check('待办条·待发货 = 2', ns[1].textContent === '2');
 check('待办条·待退款 = 1 且带 alert', ns[2].textContent === '1' && /alert/.test(ns[2].className));
 check('待办条·待确认 = —（接口未建）', ns[3].textContent === '—' && !/alert/.test(ns[3].className));
 
+function radarEmText(root) {
+  const gs = root.querySelectorAll('.scroll .grp');
+  for (const g of gs) {
+    const b = g.querySelector('b');
+    if (b && /经营雷达/.test(b.textContent)) { const em = g.querySelector('em'); return em ? em.textContent : ''; }
+  }
+  return '';
+}
+
 const radarCells = qs(home, '.radar').children;
-check('雷达 6 格全部 —', radarCells.length === 6 && radarCells.every(c => c.querySelector('.v').textContent === '—'));
-check('雷达 6 格原因 = 接口未返回', radarCells.every(c => c.querySelector('.d').textContent === '接口未返回'));
+/* 2026-11-15：page-home.js 已改成「门店口径 /board/stats 优先，失败降级个人口径」。
+   桩里 boardStats 返回 success:false、/my 无 performance ⇒ 6 格仍全是 —，
+   但口径标签会切成「我的」，副标题也换成个人口径文案。原断言写死在
+   「接口未返回」那一版静态 HTML 上，属于测试比代码旧。 */
+/* 迷你 DOM 的 .v 是 innerHTML 赋值，桩里接不住 ⇒ 改看 setRadar 打的 data-empty 标记
+   （setRadar 判定空值时 setAttribute('data-empty','1')，CSS 也靠它降底色）。 */
+check('雷达 6 格全部判空（data-empty 全命中）',
+  radarCells.length === 6 && radarCells.every(c => c.getAttribute('data-empty') === '1'),
+  radarCells.map(c => c.getAttribute('data-empty')).join(','));
+check('board/stats 不可用时降级为个人口径（首格副标题=累计实收）',
+  radarCells[0].querySelector('.d').textContent === '累计实收', radarCells[0].querySelector('.d').textContent);
 
 const kids = scroll.children;
 const visible = kids.filter(k => k.style.display !== 'none');

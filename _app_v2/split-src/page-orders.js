@@ -106,7 +106,9 @@
     if (o.frameName) spec += '<span>' + esc(o.frameName) + '</span>';
     if (o.lensName) spec += '<span>' + esc(o.lensName) + '</span>';
     if (o.processorName) spec += '<span>加工 <b>' + esc(o.processorName) + '</b></span>';
-    if (o.processingNode) spec += '<span>节点 <b>' + esc(o.processingNode) + '</b></span>';
+    /* 节点也要过中文表：生产只出现过 PROCESSING（1 单），其余 88 单为 NULL。
+       未知值原样输出，不吞成「—」，免得把新节点类型藏起来。 */
+    if (o.processingNode) spec += '<span>节点 <b>' + esc(cn(NODE_CN, o.processingNode)) + '</b></span>';
     var isOut = !!o.outsourced;
     return '<div class="ticket" data-go="detail" data-oid="' + o.id + '">' +
       '<div class="t-top"><div class="t-who">' +

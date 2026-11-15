@@ -545,6 +545,9 @@ function AppGo(u) {
         QC: '质检完成', READY: '待取货', SHIPPED: '已发货'
       };
       if (!s) return '—';
+      /* 生产里有历史脏值把中文直接写进了枚举列（processing_status='已发货' 2 单），
+         包成「其他(已发货)」等于给商家看一句病句 —— 已经是中文就原样出。 */
+      if (/[\u4e00-\u9fa5]/.test(s)) return s;
       return map[s] || ('其他(' + s + ')');
     },
     /** 售后类型 → 中文（后台 6 个真实枚举） */
