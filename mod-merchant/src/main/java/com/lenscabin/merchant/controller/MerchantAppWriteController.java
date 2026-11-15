@@ -92,6 +92,18 @@ public class MerchantAppWriteController {
         PROCESSING_STATUS_PROGRESS.put("READY", 100);                 // 待取货
     }
 
+    /**
+     * 能写进 {@code lc_payment_record.platform} 的收款方式。
+     *
+     * <p>取值与订单 {@code payment_method} 完全同枚举（App 开单页传的就是这四个 + BALANCE/空），
+     * 也与 PC 财务「收款方式」下拉一致（微信 / 支付宝 / 现金 / 刷卡）。
+     *
+     * <p><b>刻意不含 BALANCE</b>：储值余额是「先充值、后消费」，收入在充值那一刻就已确认，
+     * 余额支付时再记一笔「今日实收」等于同一笔钱算两次。也不含空串 —— 挂单根本没收到钱。
+     */
+    private static final java.util.Set<String> STORE_PAY_PLATFORMS =
+            java.util.Set.of("WECHAT", "ALIPAY", "CASH", "CARD");
+
     private final SpectacleOrderRepository orderRepo;
     private final OrderItemRepository itemRepo;
     private final TryonRecordRepository tryonRepo;
@@ -385,6 +397,11 @@ public class MerchantAppWriteController {
             r.put("paidByBalance", true);
         }
 
+        // ★ 2026-11-15 新增（P0）：门店收款写收款流水（详见 writeStorePaymentRecord 注释）
+        //   放在余额扣款之后是有意的：余额不足会抛异常回滚，那种情况下不该留下
+        //   任何「已收款」痕迹。方法自己按白名单跳过挂单与余额支付，这里无条件调一次。
+        writeStorePaymentRecord(o, paymentMethod);
+
         r.put("success", true);
         r.put("orderId", o.getId());
         r.put("orderNo", o.getOrderNo());
@@ -394,6 +411,77 @@ public class MerchantAppWriteController {
         r.put("status", o.getStatus());
         r.put("message", "PAID".equals(o.getStatus()) ? "开单成功并已收款" : "开单成功，待收费");
         return r;
+    }
+
+    /**
+     * 门店开单收款 → 写收款流水 {@code lc_payment_record}。
+     *
+     * <p><b>为什么加这个方法（2026-11-15，P0）</b>：在此之前 App「收款开单」只把订单置
+     * {@code PAID}，从不写流水 —— 这张表原先只有顾客扫码（{@code WechatPayService}）、
+     * PC 收款（{@code MerchantMemberOrderController#collectOrderPayment}）和模拟支付在写。
+     * 后果是真机实测：门店收 ¥486 之后，财务「今日实收」仍是 ¥0.00、收款流水最新还停在
+     * 10-15，而同屏「收入结构」又能用订单算出 1 单 486 —— 同一页自相矛盾，商家日结直接错。
+     *
+     * <p><b>口径</b>：一条收款一条流水，{@code status=PAID}、{@code paid_at=now}，
+     * 与财务聚合（{@code IFNULL(paid_at, created_at) >= CURDATE()} 且 {@code status='PAID'}）
+     * 完全对齐，不另立口径。
+     *
+     * <p><b>幂等</b>：{@code out_trade_no = "STORE-" + 订单号}，表上该列有唯一索引，
+     * 也用它先查重 —— 重复提交同一单不会插出第二条；顾客扫码的流水用的是微信商户单号，
+     * 前缀不同，不会撞。
+     *
+     * <p><b>写失败就抛</b>：宁可这笔单整体回滚（店员当场看得见报错，顾客还在柜台，
+     * 重开一次即可），也不要「单成了但财务永远看不到这笔钱」—— 后者只会在月底对账时才暴露，
+     * 且无法反查是哪一笔。
+     *
+     * <p><b>不改订单状态</b>：状态在 createOrder 里已经按支付方式置好了，这里只补流水，
+     * 避免两处都写状态导致口径分叉。
+     */
+    private void writeStorePaymentRecord(SpectacleOrder o, String paymentMethod) {
+        String platform = paymentMethod == null ? "" : paymentMethod.trim().toUpperCase();
+        if (!STORE_PAY_PLATFORMS.contains(platform)) return;   // 挂单 / 余额支付不写
+        if (o == null || o.getId() == null || o.getOrderNo() == null) return;
+
+        String outTradeNo = "STORE-" + o.getOrderNo();
+        BigDecimal amount = o.getActualPayAmount() != null
+                ? o.getActualPayAmount() : o.getActualAmount();
+        if (amount == null) amount = BigDecimal.ZERO;
+
+        try {
+            Integer dup = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM lc_payment_record WHERE out_trade_no = ?",
+                    Integer.class, outTradeNo);
+            if (dup != null && dup > 0) return;
+
+            // site_id NOT NULL，而财务与流水页是按「本店全部站点」IN 查的。
+            // 门店与站点是 1:N，取 id 最小的那个；一站点都没配时退回 storeId
+            // —— 与 MerchantAppFinanceController#siteIdsOf 的兜底保持一致。
+            Long siteId = null;
+            try {
+                siteId = jdbc.queryForObject(
+                        "SELECT id FROM lc_site WHERE store_id = ? ORDER BY id LIMIT 1",
+                        Long.class, o.getStoreId());
+            } catch (Exception ignore) {
+                // 没配站点 / 查询异常都退回 storeId，不因为站点表缺失丢流水
+            }
+            if (siteId == null) siteId = o.getStoreId();
+
+            String who = o.getConsumerName() == null ? "" : o.getConsumerName().trim();
+            if (who.length() > 20) who = who.substring(0, 20);
+            String desc = who.isEmpty() ? "门店开单收款" : "门店开单·" + who;
+
+            LocalDateTime now = LocalDateTime.now();
+            jdbc.update("INSERT INTO lc_payment_record "
+                            + "(site_id, order_id, out_trade_no, platform, amount, description, "
+                            + " status, paid_at, created_at, updated_at) "
+                            + "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    siteId, o.getId(), outTradeNo, platform, amount,
+                    desc, "PAID", now, now, now);
+        } catch (Exception e) {
+            LOG.error("[AppOrder] 收款流水写入失败 orderNo={} platform={} amount={}",
+                    o.getOrderNo(), platform, amount, e);
+            throw new IllegalArgumentException("收款流水写入失败，本单已回滚：" + e.getMessage());
+        }
     }
 
     // =================================================================
@@ -721,9 +809,103 @@ public class MerchantAppWriteController {
     }
 
     // =================================================================
-    // 售后审核
+    // 取镜 / 签收完成
     // =================================================================
 
+    /**
+     * 确认取镜（自取） / 确认签收（快递）
+     * POST /merchant/api/app/orders/{id}/complete
+     * body: {pickupCode, remark}（都可选）
+     *
+     * <p><b>为什么新增（2026-11-15，P1）</b>：订单状态机里有 {@code COMPLETED}，但整个仓库
+     * <b>没有任何一处把订单写成 COMPLETED</b> —— 加工置 READY、发货置 SHIPPED 之后就断了。
+     * 真机上「待取镜」的单在顾客拿走眼镜后没法核销，快递单签收也做不了，
+     * 会员消费记录与门店完成单数就一直停在旧值。
+     *
+     * <p><b>允许的入口状态</b>：
+     * <ul>
+     *   <li>{@code PENDING_DELIVERY} 待交付 —— 自取单在这里取镜；</li>
+     *   <li>{@code SHIPPED} 已发货 —— 快递单在这里签收。</li>
+     * </ul>
+     * 未收款（PENDING）、还在加工（PROCESSING）等状态一律拒绝并回显当前状态，
+     * 免得把「还没做好的单」点成已完成。
+     *
+     * <p><b>快递单没发货不能签收</b>：{@code pickup_method} 只有明确写 EXPRESS 才算快递；
+     * 生产存量 86 单该字段为 NULL（老数据），按自取处理 —— 眼镜零售绝大多数是到店取，
+     * 而且新开单的默认值就是 STORE_PICKUP。把 NULL 当快递会把老单全卡住。
+     *
+     * <p><b>processingStatus 置 SHIPPED</b>：加工段列表的过滤条件是「processingStatus 非空
+     * 且不在 (SHIPPED, 已发货)」，与 {@code /ship} 完全同口径。不置的话这单取完镜还会
+     * 赖在加工段里，越积越多。
+     *
+     * <p><b>取镜码只在传了才校验</b>：门店日常就是当着顾客面确认，硬要扫码反而添乱；
+     * 传了就必须对上（忽略大小写与空格）。订单没有取镜码时不做拦截。
+     *
+     * <p>不新增字段、不改表结构：完成时间记在 notes 留痕 + updatedAt（ddl-auto=update
+     * 会反向改表，铁律不允许为一个字段动表）。
+     */
+    @PostMapping("/orders/{id}/complete")
+    @Transactional
+    @RequireAppRole(RequireAppRole.Level.OPERATOR)
+    public Map<String, Object> completeOrder(@PathVariable Long id,
+                                             @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        SpectacleOrder o = orderRepo.findById(id).orElse(null);
+        if (o == null) { r.put("message", "订单不存在"); return r; }
+        if (storeId != null && o.getStoreId() != null && !storeId.equals(o.getStoreId())) {
+            r.put("message", "该订单不属于本店"); return r;
+        }
+
+        String st = o.getStatus() == null ? "" : o.getStatus();
+        if ("COMPLETED".equals(st)) { r.put("message", "这单已经完成过了"); return r; }
+        if (!"PENDING_DELIVERY".equals(st) && !"SHIPPED".equals(st)) {
+            r.put("message", "当前状态是 " + (st.isEmpty() ? "空" : st)
+                    + "，只有「待交付」或「已发货」的单才能确认完成");
+            return r;
+        }
+
+        boolean express = "EXPRESS".equals(o.getPickupMethod());
+        boolean pickup = !express;
+        if (express && "PENDING_DELIVERY".equals(st)) {
+            r.put("message", "这单是快递配送但还没发货，请先点「确认发货」");
+            return r;
+        }
+
+        String code = body == null ? "" : str(body.get("pickupCode")).replace(" ", "");
+        if (!code.isEmpty()) {
+            String real = o.getPickupCode() == null ? "" : o.getPickupCode().trim().replace(" ", "");
+            if (!real.isEmpty() && !real.equalsIgnoreCase(code)) {
+                r.put("message", "取镜码不对，请核对小票上的码");
+                return r;
+            }
+        }
+
+        o.setStatus("COMPLETED");
+        o.setProcessingStatus("SHIPPED");      // 与 /ship 同口径：离开加工段
+        String remark = body == null ? "" : str(body.get("remark"));
+        StringBuilder note = new StringBuilder(o.getNotes() == null ? "" : o.getNotes());
+        note.append(pickup ? " [取镜完成" : " [签收完成");
+        String who = MerchantAppContext.currentRealName();
+        if (who != null && !who.isBlank()) note.append("·").append(who.trim());
+        note.append("]");
+        if (!remark.isEmpty()) note.append(" ").append(remark);
+        o.setNotes(note.toString().trim());
+        o.setUpdatedAt(LocalDateTime.now());
+        orderRepo.save(o);
+
+        r.put("success", true);
+        r.put("orderId", o.getId());
+        r.put("orderNo", o.getOrderNo());
+        r.put("status", o.getStatus());
+        r.put("message", pickup ? "已确认取镜" : "已确认签收");
+        return r;
+    }
+
+    // =================================================================
+    // 售后审核
+    // =================================================================
     /**
      * 售后审核
      * POST /merchant/api/app/refund/audit

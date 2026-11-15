@@ -248,6 +248,16 @@ function AppGo(u) {
     // 写
     createOrder: function (data) { return request('/merchant/api/app/orders', { method: 'POST', body: data }); },
     ship: function (data) { return request('/merchant/api/app/ship', { method: 'POST', body: data }); },
+    /* 确认取镜 / 签收完成（2026-11-15 新增）
+       POST /merchant/api/app/orders/{id}/complete
+       body 两个字段都可选：pickupCode（传了就必须对上）、remark。
+       允许入口状态：PENDING_DELIVERY（自取取镜）/ SHIPPED（快递签收）。
+       ★ 成功后订单变 COMPLETED，并置 processingStatus=SHIPPED 从加工段移出
+         （与 /ship 同口径，不然取完镜的单会一直留在加工段里）。 */
+    completeOrder: function (id, data) {
+      return request('/merchant/api/app/orders/' + id + '/complete',
+        { method: 'POST', body: data || {} });
+    },
     auditRefund: function (data) { return request('/merchant/api/app/refund/audit', { method: 'POST', body: data }); },
     assignProcessor: function (data) { return request('/merchant/api/app/processing/assign', { method: 'POST', body: data }); },
     outsource: function (data) { return request('/merchant/api/app/outsource', { method: 'POST', body: data }); },

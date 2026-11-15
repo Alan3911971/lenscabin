@@ -84,7 +84,7 @@ function buildPage() {
 
 /* ---------- 桩全局 ---------- */
 function makeCtx(page, screenId, screenParams) {
-  const calls = { orders: [], processing: [], refunds: [], go: [] };
+  const calls = { orders: [], processing: [], refunds: [], go: [], ship: [], auditRefund: [], assign: [], outsource: [], complete: [] };
   const window = { __screenId: screenId || 'orders', __screenParams: screenParams || {} };
   const AppFmt = {
     esc: s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
@@ -108,7 +108,13 @@ function makeCtx(page, screenId, screenParams) {
         { id: 12, orderNo: 'SP20261109002', consumerName: '李先生', status: 'COMPLETED',
           actualPayAmount: 620, totalAmount: 620, pickupMethod: 'STORE_PICKUP',
           paymentMethod: 'WECHAT', processingNode: 'PROCESSING',
-          processingStatus: null, createdAt: '2026-11-08T09:41:00' }
+          processingStatus: null, createdAt: '2026-11-08T09:41:00' },
+        /* 已发货待签收：验证订单段的「确认签收」入口（发货段只查待交付，看不到这张单） */
+        { id: 15, orderNo: 'SP20261109007', consumerName: '吴先生', status: 'SHIPPED',
+          actualPayAmount: 780, totalAmount: 780, pickupMethod: 'EXPRESS', deliveryMode: 'EXPRESS',
+          expressCompany: '中通', expressNo: 'ZT888', receiverName: '吴先生',
+          receiverPhone: '13900000002', receiverAddress: '杭州市拱墅区',
+          processingStatus: 'SHIPPED', createdAt: '2026-11-06T15:00:00' }
       ] }); },
     processing: q => { calls.processing.push(q || {}); return P({
       success: true, total: 3, page: (q && q.page) || 0, size: 20,
@@ -124,25 +130,48 @@ function makeCtx(page, screenId, screenParams) {
           processorName: null, outsourced: false, frameName: 'TR90', createdAt: '2026-11-07T11:00:00' }
       ] }); },
     refunds: q => { calls.refunds.push(q || {}); return P({
-      success: true, total: 1,
+      success: true, total: 2,
       list: [
         { id: 21, customerName: '孙女士', status: 'SUBMITTED', refundAmount: 350,
-          reason: '镜片崩边', orderNo: 'SP20261109004', relatedOrderNo: 'SP20261109004', createdAt: '2026-11-09T10:12:00' }
-      ] }); }
+          afterSaleType: 'RETURN_REFUND', refundType: 'REFUND',
+          reason: '镜片崩边', orderNo: 'SP20261109004', relatedOrderNo: 'SP20261109004',
+          relatedActualPayAmount: 620, createdAt: '2026-11-09T10:12:00' },
+        /* 待收货单：用来验证「确认收货」按钮，以及已完成/已驳回不给动作 */
+        { id: 22, customerName: '周先生', status: 'RETURN_SHIPPED', refundAmount: 200,
+          afterSaleType: 'ONLY_REFUND', refundType: 'REFUND',
+          reason: '度数不适', orderNo: 'SP20261109006', relatedOrderNo: 'SP20261109006',
+          returnExpressCompany: '顺丰', returnExpressNo: 'SF999',
+          createdAt: '2026-11-08T09:00:00' }
+      ] }); },
+    /* 发货 / 售后审核（2026-11-15 新增入口，接口本体早就存在） */
+    ship: b => { calls.ship.push(b); return P({ success: true, orderNo: 'SP20261109001', message: '已发货' }); },
+    auditRefund: b => { calls.auditRefund.push(b); return P({ success: true, message: '已通过审核' }); },
+    /* 加工推进（2026-11-15 新增入口）：assign 本身就支持 processingStatus 推进状态 */
+    assignProcessor: b => { calls.assign.push(b); return P({ success: true, message: '已更新：状态→加工中' }); },
+    outsource: b => { calls.outsource.push(b); return P({ success: true, message: b.outsourced ? '已标记为外包' : '已取消外包，改为本店加工' }); },
+    /* 取镜 / 签收完成（2026-11-15 新增接口） */
+    completeOrder: (id, b) => { calls.complete.push({ id, body: b || {} }); return P({ success: true, message: '已确认取镜' }); }
   };
   const docHandlers = [];
   const byId = {
     billSeg: page.billSeg, billFbar: page.billFbar, billList: page.billList,
     billFilter: page.billFilter, dtTitle: page.dtTitle, dtBody: page.dtBody, dtMore: page.dtMore
   };
+  /* 弹层是运行时 createElement + innerHTML 拼出来的，迷你 DOM 不解析 HTML，
+     getElementById 拿不到里面的 shGo / rfOk 等控件。这里给一个占位节点：
+     能挂监听、能赋 value —— 足以验证「按钮是否接到了对的接口和字段」，
+     像素层不归这个套件管。 */
+  const dynId = {};
   const ctx = {
     window, AppFmt, AppApi,
     AppToken: { get: () => 'tok', set() {}, clear() {} },
     AppGo: u => { calls.go.push(String(u)); },
     location: { pathname: '/orders.html', hash: '', search: '', href: '' },
     document: {
-      getElementById: id => byId[id] || (id === 'billKw' ? ctxKw : null),
+      getElementById: id => byId[id] || (id === 'billKw' ? ctxKw
+        : (dynId[id] || (dynId[id] = el('input')))),
       createElement: t => el(t),
+      body: { children: [], appendChild(c) { this.children.push(c); return c; } },
       addEventListener: (t, fn) => docHandlers.push(fn)
     },
     console
@@ -296,6 +325,219 @@ console.log('== 场景 E：深链直开 detail（无缓存）==');
   const { ctx } = makeCtx(page, 'detail', {});
   run(ctx);
   check('detail 空态有回列表出口', page.dtBody.innerHTML.includes('回单据列表'), page.dtBody.innerHTML.slice(0, 120));
+}
+
+console.log('== 场景 F：发货段「确认发货」接 /ship（2026-11-15 之前零入口）==');
+{
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, 'orders', { seg: 'ship' });
+  run(ctx);
+  check('快递单有「确认发货」按钮', page.billList.innerHTML.includes('data-ship="11"'),
+    page.billList.innerHTML.slice(0, 240));
+  check('自取单不给发货按钮、给「确认取镜」',
+    page.billList.innerHTML.includes('data-pickup="12"') && !page.billList.innerHTML.includes('data-ship="12"'),
+    page.billList.innerHTML.slice(0, 240));
+
+  // 点确认发货 → 弹层
+  const b = el('button'); b.setAttribute('data-ship', '11');
+  docClick(ctx, b);
+  check('弹层挂到 body 且带表单', ctx.document.body.children.length === 1 &&
+    ctx.document.body.children[0].innerHTML.includes('快递公司') &&
+    ctx.document.body.children[0].innerHTML.includes('收件手机号'),
+    String(ctx.document.body.children[0] && ctx.document.body.children[0].innerHTML).slice(0, 200));
+
+  ctx.document.getElementById('shCompany').value = '顺丰速运';
+  ctx.document.getElementById('shNo').value = 'SF20261115001';
+  ctx.document.getElementById('shPhone').value = '13800000001';
+  ctx.document.getElementById('shAddr').value = '杭州市文三路 100 号';
+  const go = ctx.document.getElementById('shGo');
+  dispatch(go, 'click', { target: go });
+  check('调 /ship 且 orderId/公司/单号/手机/地址齐全',
+    calls.ship.length === 1 && calls.ship[0].orderId === 11 &&
+    calls.ship[0].expressCompany === '顺丰速运' && calls.ship[0].expressNo === 'SF20261115001' &&
+    calls.ship[0].receiverPhone === '13800000001' && calls.ship[0].receiverAddress === '杭州市文三路 100 号',
+    JSON.stringify(calls.ship));
+  check('成功后重拉本段（不就地猜「现在应该是已发货」）', calls.orders.length === 2,
+    'orders=' + calls.orders.length);
+}
+
+console.log('== 场景 G：自取单「确认取镜」接 /orders/{id}/complete（2026-11-15 新增接口）==');
+{
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, 'orders', { seg: 'ship' });
+  run(ctx);
+  const b = el('button'); b.setAttribute('data-pickup', '12');
+  docClick(ctx, b);
+  const html = String(ctx.document.body.children[0].innerHTML);
+  check('取镜弹层说明确认后变已完成并从加工段移出',
+    html.includes('已完成') && html.includes('加工段'), html.slice(0, 240));
+  check('取镜码是可选校验（不强制扫）', html.includes('可不填'), html.slice(0, 240));
+
+  const go = ctx.document.getElementById('cpGo');
+  ctx.document.getElementById('cpCode').value = '';
+  dispatch(go, 'click', { target: go });
+  check('确认取镜调 completeOrder 且不误调发货接口',
+    calls.complete.length === 1 && calls.complete[0].id === 12 &&
+    calls.complete[0].body.pickupCode === '' && calls.ship.length === 0,
+    JSON.stringify(calls.complete) + ' ship=' + calls.ship.length);
+  check('取镜成功后重拉本段', calls.orders.length === 2, 'orders=' + calls.orders.length);
+}
+
+console.log('== 场景 L：订单段「确认签收」接 complete（已发货单）==');
+{
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, 'orders', {});
+  run(ctx);
+  check('已发货单在订单段有「确认签收」', page.billList.innerHTML.includes('data-sign="15"'),
+    page.billList.innerHTML.slice(0, 200));
+  check('已完成/待交付单不给签收按钮',
+    !page.billList.innerHTML.includes('data-sign="12"') &&
+    !page.billList.innerHTML.includes('data-sign="11"'),
+    page.billList.innerHTML.slice(0, 200));
+
+  const b = el('button'); b.setAttribute('data-sign', '15');
+  docClick(ctx, b);
+  const go = ctx.document.getElementById('cpGo');
+  dispatch(go, 'click', { target: go });
+  check('签收调 completeOrder（不传取镜码）',
+    calls.complete.length === 1 && calls.complete[0].id === 15 &&
+    calls.complete[0].body.pickupCode === '',
+    JSON.stringify(calls.complete));
+}
+
+console.log('== 场景 H：售后待审单接 /refund/audit（此前卡片点了没反应）==');
+{
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, 'orders', { seg: 'refund' });
+  run(ctx);
+  check('待审单可点（data-refund）', page.billList.innerHTML.includes('data-refund="21"'),
+    page.billList.innerHTML.slice(0, 200));
+  check('待收货单给「确认收货」', page.billList.innerHTML.includes('确认收货'));
+
+  const b = el('button'); b.setAttribute('data-refund', '21');
+  docClick(ctx, b);
+  const html = String(ctx.document.body.children[0].innerHTML);
+  check('弹层带原单号 / 申请原因 / 原单实付',
+    html.includes('SP20261109004') && html.includes('镜片崩边') && html.includes('620'), html.slice(0, 300));
+
+  ctx.document.getElementById('rfAmt').value = '350';
+  ctx.document.getElementById('rfAfter').value = 'RETURN_REFUND';
+  ctx.document.getElementById('rfDir').value = 'REFUND';
+  const ok = ctx.document.getElementById('rfOk');
+  dispatch(ok, 'click', { target: ok });
+  check('通过传 APPROVE + 金额 / 售后类型 / 处理方向',
+    calls.auditRefund.length === 1 && calls.auditRefund[0].action === 'APPROVE' &&
+    calls.auditRefund[0].refundAmount === 350 &&
+    calls.auditRefund[0].afterSaleType === 'RETURN_REFUND' &&
+    calls.auditRefund[0].refundType === 'REFUND',
+    JSON.stringify(calls.auditRefund));
+}
+
+console.log('== 场景 I：驳回必须填原因 / 待收货传 RECEIVE ==');
+{
+  // 驳回：不填原因不许发请求（后端也会拦，前端先挡省一次往返）
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, 'orders', { seg: 'refund' });
+  run(ctx);
+  const b = el('button'); b.setAttribute('data-refund', '21');
+  docClick(ctx, b);
+  const no = ctx.document.getElementById('rfNo');
+  dispatch(no, 'click', { target: no });
+  check('驳回不填原因不发请求', calls.auditRefund.length === 0, JSON.stringify(calls.auditRefund));
+  ctx.document.getElementById('rfReject').value = '已过三包期';
+  dispatch(no, 'click', { target: no });
+  check('填了原因才传 REJECT + rejectReason',
+    calls.auditRefund.length === 1 && calls.auditRefund[0].action === 'REJECT' &&
+    calls.auditRefund[0].rejectReason === '已过三包期',
+    JSON.stringify(calls.auditRefund));
+}
+{
+  // 待收货 → 确认收货传 RECEIVE
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, 'orders', { seg: 'refund' });
+  run(ctx);
+  const b = el('button'); b.setAttribute('data-refund', '22');
+  docClick(ctx, b);
+  const recv = ctx.document.getElementById('rfRecv');
+  dispatch(recv, 'click', { target: recv });
+  check('待收货单传 RECEIVE',
+    calls.auditRefund.length === 1 && calls.auditRefund[0].action === 'RECEIVE' &&
+    calls.auditRefund[0].refundId === 22,
+    JSON.stringify(calls.auditRefund));
+}
+
+console.log('== 场景 J：加工段「处理」推进状态（此前整页无按钮）==');
+{
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, 'orders', { seg: 'process' });
+  run(ctx);
+  check('加工卡有「处理」按钮', page.billList.innerHTML.includes('data-proc="13"'),
+    page.billList.innerHTML.slice(0, 200));
+
+  const b = el('button'); b.setAttribute('data-proc', '13');
+  docClick(ctx, b);
+  const html = String(ctx.document.body.children[0].innerHTML);
+  check('弹层显示当前状态中文 + 加工师', html.includes('加工中') && html.includes('周师傅'), html.slice(0, 300));
+  check('状态下拉用中文标签（不出现裸 PROCESSING 选项文字）',
+    !html.includes('>PROCESSING<'), html.slice(0, 400));
+
+  // 什么都不改 → 不发请求（后端也会报「没有需要更新的内容」）
+  const go = ctx.document.getElementById('prGo');
+  ctx.document.getElementById('prName').value = '周师傅';
+  dispatch(go, 'click', { target: go });
+  check('无改动不发请求', calls.assign.length === 0, JSON.stringify(calls.assign));
+
+  // 推进到质检完成
+  ctx.document.getElementById('prStatus').value = 'QC';
+  dispatch(go, 'click', { target: go });
+  check('推进传 processingStatus=QC 且不带多余字段',
+    calls.assign.length === 1 && calls.assign[0].orderId === 13 &&
+    calls.assign[0].processingStatus === 'QC' && calls.assign[0].processorName === undefined,
+    JSON.stringify(calls.assign));
+  check('推进成功后重拉加工段', calls.processing.length === 2, 'processing=' + calls.processing.length);
+}
+
+console.log('== 场景 K：加工外发 / 取消外发 ==');
+{
+  // 14 号单未外发 → 弹层给外发表单
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, 'orders', { seg: 'process' });
+  run(ctx);
+  const b = el('button'); b.setAttribute('data-proc', '14');
+  docClick(ctx, b);
+  const html = String(ctx.document.body.children[0].innerHTML);
+  check('未外发单给「标记外发」表单', html.includes('标记外发') && !html.includes('取消外发'), html.slice(0, 300));
+
+  ctx.document.getElementById('prTo').value = '城东加工厂';
+  ctx.document.getElementById('prCost').value = '35';
+  ctx.document.getElementById('prWhy').value = '本店没有磨边机';
+  const out = ctx.document.getElementById('prOut');
+  dispatch(out, 'click', { target: out });
+  check('外发传 outsourced:true + 外发方 / 成本 / 原因',
+    calls.outsource.length === 1 && calls.outsource[0].outsourced === true &&
+    calls.outsource[0].outsourcedTo === '城东加工厂' &&
+    calls.outsource[0].outsourceCost === 35 &&
+    calls.outsource[0].outsourceReason === '本店没有磨边机',
+    JSON.stringify(calls.outsource));
+}
+{
+  // 13 号单已外发 → 弹层给「取消外发」
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, 'orders', { seg: 'process' });
+  run(ctx);
+  const b = el('button'); b.setAttribute('data-proc', '13');
+  docClick(ctx, b);
+  const no = ctx.document.getElementById('prNoOut');
+  /* 注意：迷你 DOM 对任何 id 都给占位节点，所以不能用「prTo 取不到」来判断，
+     要看弹层正文里有没有「标记外发」这段表单。 */
+  check('已外发单给「取消外发」（不重复给外发表单）',
+    !!no && !String(ctx.document.body.children[0].innerHTML).includes('标记外发'),
+    String(ctx.document.body.children[0].innerHTML).slice(0, 300));
+  dispatch(no, 'click', { target: no });
+  check('取消外发传 outsourced:false',
+    calls.outsource.length === 1 && calls.outsource[0].outsourced === false &&
+    calls.outsource[0].orderId === 13,
+    JSON.stringify(calls.outsource));
 }
 
 console.log('');
