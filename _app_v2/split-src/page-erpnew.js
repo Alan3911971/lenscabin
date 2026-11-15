@@ -34,6 +34,16 @@
   var TABS = ['in', 'out', 'pd'];
   var TITLE = { in: '新建入库单', out: '新建出库单', pd: '新建盘点单' };
 
+  /* 出库类型（2026-11-16）：与电脑端 outbound-create.html 的下拉逐项一致，
+     改一处必须改两处（PC 三处列表模板也要同步 PROCESS_USE）。 */
+  var OUTBOUND_TYPES = [
+    { v: 'PROCESS_USE', t: '加工领用' },
+    { v: 'SALE', t: '销售出库' },
+    { v: 'TRANSFER', t: '调拨出库' },
+    { v: 'STOCKTAKE_LOSS', t: '盘亏出库' },
+    { v: 'DAMAGE', t: '损耗出库' }
+  ];
+
   var S = {
     tab: 'in',
     products: [],                     // 平铺去重后的本店商品
@@ -264,9 +274,25 @@
         '填供应商，可留空', '入库单生成后是 PENDING，确认上架在电脑端。', false);
       h += fieldHtml('备注', 'remark', S.form.remark, '可留空', '', false);
     } else if (S.tab === 'out') {
-      h += fieldHtml('出库类型', 'outboundType', S.form.outboundType,
-        '按电脑端口径填写（如 SALE / DAMAGE）',
-        '取值由服务端校验，前端不预判哪个类型可用。', false);
+      /* 2026-11-16（P2-4）：出库类型从手打英文改成下拉。
+       * 原来是 placeholder「如 SALE / DAMAGE」的自由输入——店员手打枚举必错，
+       * 而且加工领料根本没有对应类型，只能错填 SALE，出库台账口径就脏了。
+       * 取值与电脑端 outbound-create.html 同一套（新增的 PROCESS_USE 也已同步 PC
+       * 的 outbounds / overview / product-detail 三处列表），改一处必须改两处。 */
+      var ot = S.form.outboundType || 'SALE';   // 空值沿用后端默认 SALE，不悄悄变成第一项
+      h += '<div style="padding:9px 0;border-bottom:1px solid var(--line-2)">' +
+        '<div style="font-size:11.5px;color:var(--sub);margin-bottom:5px">出库类型</div>' +
+        '<select data-nf="outboundType" style="width:100%;box-sizing:border-box;height:36px;' +
+        'border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 10px;' +
+        'font:inherit;font-size:12.5px;color:var(--ink)">' +
+        OUTBOUND_TYPES.map(function (o) {
+          return '<option value="' + o.v + '"' + (ot === o.v ? ' selected' : '') + '>' +
+            o.t + '（' + o.v + '）</option>';
+        }).join('') +
+        '</select>' +
+        '<div style="font-size:11px;color:var(--sub-2);margin-top:4px;line-height:1.6">' +
+        '与电脑端同一套口径。加工领用绑订单号、报损绑报损单号 —— 出库绑单据由服务端强校验，' +
+        '为空或无效时服务端会拒绝，原文会回显在这里。</div></div>';
       h += fieldHtml('关联单据号', 'relatedOrderNo', S.form.relatedOrderNo,
         '加工领用绑订单号 / 报损绑报损单号',
         '必填提示：出库绑单据由服务端强校验；为空或无效时服务端会拒绝，原文会回显在这里。', false);
