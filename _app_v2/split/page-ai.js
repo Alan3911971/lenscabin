@@ -15,7 +15,7 @@
  *      点击给「去电脑端」的出口，不做假对话。
  *   - 预览稿写「12 · 需授权 1」，两个数都是编的 → 换成真实口径。
  *   - 处方缺字段就是 null，显「未提供」，绝不拿相邻数字推算。
- *   - ADD 在草稿表里没有对应列，恒「未提供」并标注原因，不让店员以为是漏识别。
+ *   - 只列草稿表真实存在的字段（姓名/手机/处方/镜架/镜片/实收）；表里没有的项不展示。
  *
  * ★ 确认开单是两段式（2026-10-22 定稿）：
  *   第一段 aiConfirm(draftId) → needConfirm + 整单快照（商品/套餐/券/余额/取镜/缺项）
@@ -149,9 +149,6 @@
     }
     h += row('实收', (pay === null || pay === undefined) ? '待导购确认' : money(pay),
       pay === null || pay === undefined);
-    /* ADD 在 lc_ai_sales_agent_order_draft 里没有对应列 —— 恒无，标出来免得当成漏识别 */
-    h += '<div class="row"><div class="k">ADD</div>'
-      + '<div class="v warn">未提供（草稿表无此列）</div></div>';
 
     if (miss.length) {
       h += '<div class="extract-miss">还缺 ' + miss.length + ' 项：' + esc(miss.join(' · '))
@@ -928,8 +925,7 @@
 
       var note = el('agenttaskNote');
       if (note) {
-        note.textContent = '数据来自本店 lc_agent_task（定义行 SCHEDULED/PAUSED/RUNNING 与执行行 ' +
-          '[立即执行]）；App 端只读，新建与启停请在电脑端操作。';
+        note.textContent = '数据来自本店的自动化任务与执行记录；App 端只读，新建与启停请在电脑端操作。';
       }
     }).catch(function () {
       agErr(box, '网络异常，自动化任务没拉到', 'agenttask');
@@ -1020,7 +1016,7 @@
 
       var note = el('monitorNote');
       if (note) {
-        note.textContent = '口径：' + (r.caliber || '发布台账 lc_ai_publish_task') +
+        note.textContent = '口径：' + (r.caliber || '发布记录') +
           '。数据由发布器执行后回写，正在执行的发布可能还没落到台账里。';
       }
     }).catch(function () {
@@ -1056,7 +1052,7 @@
       var s = r.stats || {};
       kpi.style.display = '';
       kpi.innerHTML = monRow('员工总数', '含已停用', s.total)
-        + monRow('在职', 'status=ACTIVE', s.active)
+        + monRow('在职', '正常在职', s.active)
         + monRow('已绑微信', '公众号绑定生效', s.bound)
         + monRow('未绑', '在职未绑', s.unbound);
 
@@ -1096,7 +1092,7 @@
         : monEmpty('还没有绑定记录');
 
       var note = el('memberNote');
-      if (note) note.textContent = r.note || '数据来自本店 lc_store_staff 与 lc_staff_wx_binding。';
+      if (note) note.textContent = r.note || '数据取自本店员工档案与微信绑定记录。';
     }).catch(function () {
       lst.innerHTML = '';
       agErr(lst, '网络异常，成员列表没拉到', 'aimember');
@@ -1267,7 +1263,7 @@
 
       var note = el('rosterNote');
       if (note) {
-        note.textContent = '「已上线」的判据是这张卡查得到自己的产出表（lc_agent_task / 草稿表 / 通道账号），'
+        note.textContent = '「已上线」的判据是这张卡能查到自己的实际产出（任务记录 / 草稿 / 通道账号），'
           + '查不到就一律未上线，不按标签算。下达任务、配置提示词请在电脑端「经营 › 数字员工」。';
       }
     }).catch(function () {

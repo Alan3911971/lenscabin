@@ -512,7 +512,10 @@ function tick() { return new Promise(r => setImmediate(r)); }
   check('右眼三联格式化', cardHtml.indexOf('-3.5 / -1 / 180') >= 0, cardHtml);
   check('PD 显示 mm', cardHtml.indexOf('31.5 mm') >= 0 || cardHtml.indexOf('32 mm') >= 0);
   check('实收金额带 ¥', cardHtml.indexOf('¥1280.00') >= 0);
-  check('ADD 标明「草稿表无此列」而不是空着', cardHtml.indexOf('草稿表无此列') >= 0);
+  // 2026-11-15 用户裁定：ADD（下加光）不是本项目要求的字段，草稿卡不得出现该行，
+  // 更不能把「草稿表无此列」这种表结构说明暴露给店员。
+  check('草稿卡不出现 ADD 行', cardHtml.indexOf('ADD') < 0 && cardHtml.indexOf('草稿表无此列') < 0,
+    cardHtml.slice(0, 300));
   check('齐全时给「确认开单」且不显示缺项', cardHtml.indexOf('确认开单') >= 0 && cardHtml.indexOf('还缺') < 0,
     cardHtml.slice(-260));
   check('输入框发送后清空', d2.aiInput.value === '');

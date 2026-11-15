@@ -428,6 +428,54 @@ function AppGo(u) {
     togglePriceZone: function (id) {
       return request('/merchant/api/app/price-zones/' + id + '/toggle',
         { method: 'POST', body: {} });
+    },
+    // 自动化任务（s-agenttask）：GET /merchant/api/app/ai/automation
+    //   成功 {success:true, tasks:[{id,name,type,freq,keywords,contentType,platform,status,lastRun}],
+    //          history:[{time,task,ok,result,duration,count}], sched, generatedAt}
+    aiAutomation: function () {
+      return request('/merchant/api/app/ai/automation');
+    },
+    // 内容监测（s-monitor）：GET /merchant/api/app/ai/monitor
+    //   成功 {success:true, summary:{total,published,failed,pending,platformCount},
+    //          byPlatform:[{platform,platformZh,total,published,failed}],
+    //          recent:[{id,taskId,platform,platformZh,title,status,statusZh,result,createdAt}],
+    //          caliber, appStoreId, appRole}
+    //   ★ 口径是发布台账 lc_ai_publish_task（真的发出去没有），不是流水线进度。
+    aiMonitor: function () {
+      return request('/merchant/api/app/ai/monitor');
+    },
+    // 成员与微信绑定（s-aimember）：GET /merchant/api/app/ai/members
+    //   成功 {success:true, stats:{total,active,bound,unbound},
+    //          members:[{id,name,username,roleCode,roleZh,phone,active,statusZh,wxBound,openidTail,joined}],
+    //          binds:[{staffId,name,bound,statusZh,at,openidTail}], note, appStoreId, appRole}
+    //   ★ 员工名单本体在 s-staff（/merchant/api/app/staff）；这里补的是它没有的「微信绑定」维度。
+    aiMembers: function () {
+      return request('/merchant/api/app/ai/members');
+    },
+    // GEO 巡检总览（s-ai）：GET /merchant/api/app/ai/geo
+    //   成功 {success:true, kpi:{projectCount,sampleTotal,mentionRate,recommendRate,lastRunAt,running},
+    //          projects:[{id,name,platforms,sampleTotal,mentionRate,recommendRate,lastRunAt}],
+    //          recent:[{at,projectName,sampled,mentioned,statusZh}], caliber, appStoreId}
+    //   ★ 比率分母为 0 时后端给 null（前端显示「—」），不要当成 0。
+    aiGeo: function () {
+      return request('/merchant/api/app/ai/geo');
+    },
+    // 数字员工名册（s-airoster）：GET /merchant/api/app/ai/roster
+    //   成功 {success:true, agents:[{code,label,realized,source,tone,statusText,
+    //          metrics:[{label,value}], failures:[{id,at,error}],
+    //          stuck:[{id,title,hours,stuckText,reason}], busy, busyCount, lastRunAt}],
+    //          realizedCount, pendingCount, failedCount, stuckCount, busyCount, appStoreId}
+    //   ★ realized 由后端「查不查得到产出表」判定，前端不自己拼「已上线」。
+    aiRoster: function () {
+      return request('/merchant/api/app/ai/roster');
+    },
+    // Agent 营销（s-wxagent）：GET /merchant/api/app/ai/wx
+    //   成功 {success:true, stats:{accountTotal,online,running,done,failed},
+    //          accounts:[{id,name,platform,status,statusZh,online,lastActiveAt,contactTotal,groupTotal,autoReply}],
+    //          tasks:[{id,accountName,status,statusZh,progress,roundLimit,at,brief}], note, appStoreId}
+    //   ★ 只读：新建群发=真发给顾客、应急停止=kill 微信进程，都不上 App。
+    aiWx: function () {
+      return request('/merchant/api/app/ai/wx');
     }
   };
 
@@ -546,6 +594,16 @@ function AppGo(u) {
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
 
   // ---------- toast ----------
+  /* 2026-11-12 修复「toast 文案对但屏幕上什么都看不到」：
+     app-split.css:602 的 .toast 是 opacity:0，只有 .toast.on 才把 opacity 抬到 1
+     （:606，配 transform 过渡）。而这里原来只做 textContent + display:block，
+     从不加 .on —— 于是在 6 个 split 页（ai/biz/goods/home/login/orders）里
+     所有 AppToast 提示都是「DOM 里文案正确、像素上完全不可见」：
+     「我的权限」三行说明、放行台两按钮说明、目录「第 N 批做」拦截提示全都白给；
+     login 页的登录失败提示同理（老版页走 app.css 的 .toast{display:none}，
+     display:block 就够了，所以只有 split 页中招）。
+     修法：加 .on 让 opacity 过渡到 1，超时同时摘掉类和 display；
+     中间强制一次 reflow，保证 display 与 class 同帧设置时过渡仍会真正跑起来。 */
   function toast(msg, ms) {
     var el = document.getElementById('toast');
     if (!el) {
@@ -556,8 +614,13 @@ function AppGo(u) {
     }
     el.textContent = msg;
     el.style.display = 'block';
+    el.classList.add('on');
+    void el.offsetWidth;                       // 强制 reflow，别让过渡被同帧样式合并吃掉
     if (el._tm) clearTimeout(el._tm);
-    el._tm = setTimeout(function () { el.style.display = 'none'; }, ms || 2200);
+    el._tm = setTimeout(function () {
+      el.classList.remove('on');
+      el.style.display = 'none';
+    }, ms || 2200);
   }
 
   // ---------- 空态渲染 ----------

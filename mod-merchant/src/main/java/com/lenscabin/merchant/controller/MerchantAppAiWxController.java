@@ -1,5 +1,7 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.merchant.support.AppErrorText;
+
 import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -108,7 +110,7 @@ public class MerchantAppAiWxController {
                     "SELECT a.id, IFNULL(a.name,'') AS nm, IFNULL(a.platform,'') AS pf, "
                             + "IFNULL(a.status,'') AS st, a.last_active_at, "
                             + "IFNULL(a.contact_total,0) AS ct, IFNULL(a.group_total,0) AS gt, "
-                            + "IFNULL(a.auto_reply,0) AS ar, "
+                            + "CAST(IFNULL(a.auto_reply,0) AS UNSIGNED) AS ar, "
                             + "CASE WHEN IFNULL(a.status,'') <> 'UNBOUND' "
                             + "     AND a.last_active_at IS NOT NULL "
                             + "     AND a.last_active_at > DATE_SUB(NOW(), INTERVAL 3 MINUTE) "
@@ -185,14 +187,14 @@ public class MerchantAppAiWxController {
             r.put("stats", stats);
             r.put("accounts", accounts);
             r.put("tasks", tasks);
-            r.put("note", "账号与群发单来自本店 lc_wx_agent_account / lc_wx_send_task（微信营销通道）。"
+            r.put("note", "账号与群发单取自本店的微信营销通道记录。"
                     + "在线 = 未解绑且 3 分钟内有活跃；号掉线时一条也发不出去，需在电脑端重新扫码。"
                     + "新建群发、应急停止都在电脑端「经营 › 数字员工 › Agent 营销」操作。");
             r.put("appStoreId", storeId);
             r.put("appRole", MerchantAppContext.currentRole());
             return r;
         } catch (Exception e) {
-            return fail(e.getMessage());
+            return fail(AppErrorText.safe(e, "Agent 营销", "营销账号读取失败，请稍后重试"));
         }
     }
 
@@ -209,8 +211,25 @@ public class MerchantAppAiWxController {
         return o == null ? "" : String.valueOf(o);
     }
 
+    /**
+     * 数值兜底。**不能直接 (Number) 强转**：MySQL 的 {@code BIT(1)} 列（如
+     * {@code lc_wx_agent_account.auto_reply}）经 JDBC 取回来是 {@code byte[]}，
+     * 强转会抛 {@code class [B cannot be cast to class java.lang.Number}，
+     * 整个接口 500、屏上只剩异常原文（2026-11-15 真机实测）。
+     */
     private static long num(Object o) {
-        return o == null ? 0L : ((Number) o).longValue();
+        if (o == null) return 0L;
+        if (o instanceof Number) return ((Number) o).longValue();
+        if (o instanceof Boolean) return ((Boolean) o) ? 1L : 0L;
+        if (o instanceof byte[]) {
+            byte[] b = (byte[]) o;
+            return (b.length > 0 && b[b.length - 1] != 0) ? 1L : 0L;
+        }
+        try {
+            return Long.parseLong(String.valueOf(o).trim());
+        } catch (NumberFormatException ignore) {
+            return 0L;
+        }
     }
 
     /** 时间格式化 yyyy-MM-dd HH:mm —— 与 AiAutomationQueryService#ft 同一写法 */

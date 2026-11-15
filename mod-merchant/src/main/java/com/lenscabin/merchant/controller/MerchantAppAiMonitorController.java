@@ -1,5 +1,7 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.merchant.support.AppErrorText;
+
 import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -74,6 +76,18 @@ public class MerchantAppAiMonitorController {
     }};
 
     /**
+     * 当前支持的发布通道（产品红线：只有抖音/快手/小红书/哔哩哔哩/头条号/视频号 6 个）。
+     *
+     * <p>台账里混着蚁小二时代灌入的 26 个其它通道（钉钉/陌陌/Soul/梨视频…），每行 1 条，
+     * 2026-11-15 真机实测「按平台」列出 32 个平台，店员会以为这些还能发。
+     * App 侧只统计这 6 个；历史其它通道的数据仍在库里，不删不改。
+     * 中英文两套写法都认（台账历史上两种都写过）。
+     */
+    private static final String SUPPORTED_PLATFORM_IN =
+            "'抖音','快手','小红书','哔哩哔哩','B站','头条号','视频号',"
+            + "'DOUYIN','KUAISHOU','XIAOHONGSHU','BILIBILI','TOUTIAO','CHANNELS'";
+
+    /**
      * 台账 status 的中文说明。语义来源：db/alter_publish_task.sql status 列注释
      * （PENDING待执行/UPLOADED已上传/AWAIT_CONFIRM待确认/PUBLISHED已发布/FAILED失败）
      * 与 distribute.html 的状态标签（已发布/发布失败/待发布）；SKIPPED 见状态机。
@@ -109,7 +123,7 @@ public class MerchantAppAiMonitorController {
                             + ", SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END) AS failed"
                             + ", SUM(CASE WHEN status IN ('PENDING','UPLOADED','AWAIT_CONFIRM') THEN 1 ELSE 0 END) AS pending"
                             + ", COUNT(DISTINCT platform) AS platformCount"
-                            + " FROM lc_ai_publish_task WHERE store_id = ?",
+                            + " FROM lc_ai_publish_task WHERE store_id = ? AND platform IN (" + SUPPORTED_PLATFORM_IN + ")",
                     storeId);
             Map<String, Object> summary = new LinkedHashMap<>();
             summary.put("total", num(row.get("total")));
@@ -125,7 +139,7 @@ public class MerchantAppAiMonitorController {
                             + ", COUNT(*) AS total"
                             + ", SUM(CASE WHEN status = 'PUBLISHED' THEN 1 ELSE 0 END) AS published"
                             + ", SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END) AS failed"
-                            + " FROM lc_ai_publish_task WHERE store_id = ?"
+                            + " FROM lc_ai_publish_task WHERE store_id = ? AND platform IN (" + SUPPORTED_PLATFORM_IN + ")"
                             + " GROUP BY platform ORDER BY total DESC",
                     storeId)) {
                 String platform = String.valueOf(p.get("platform"));
@@ -144,7 +158,7 @@ public class MerchantAppAiMonitorController {
             List<Map<String, Object>> recent = new ArrayList<>();
             for (Map<String, Object> t : jdbc.queryForList(
                     "SELECT id, task_id, platform, title, status, result, created_at"
-                            + " FROM lc_ai_publish_task WHERE store_id = ?"
+                            + " FROM lc_ai_publish_task WHERE store_id = ? AND platform IN (" + SUPPORTED_PLATFORM_IN + ")"
                             + " ORDER BY id DESC LIMIT 20",
                     storeId)) {
                 String platform = String.valueOf(t.get("platform"));
@@ -167,15 +181,15 @@ public class MerchantAppAiMonitorController {
             r.put("summary", summary);
             r.put("byPlatform", byPlatform);
             r.put("recent", recent);
-            r.put("caliber", "发布台账口径（lc_ai_publish_task，store_id 过滤只统计本店）："
-                    + "PENDING/UPLOADED/AWAIT_CONFIRM 计为未完成（pending），"
-                    + "PUBLISHED 为发布器执行回填的发布成功，FAILED 为失败；"
-                    + "数据由发布器执行后回写，存在执行中的延迟");
+            r.put("caliber", "发布口径：只统计本店、且只统计当前支持的 6 个平台"
+                    + "（抖音/快手/小红书/哔哩哔哩/头条号/视频号），早期其它通道的历史记录不计入；"
+                    + "待执行/已上传/待确认都算未完成，已发布为发布器执行回填的成功，失败为发布器报错；"
+                    + "数据由发布器执行后回写，执行中的发布可能还没落到记录里");
             r.put("appStoreId", storeId);
             r.put("appRole", MerchantAppContext.currentRole());
             return r;
         } catch (Exception e) {
-            return fail(e.getMessage());
+            return fail(AppErrorText.safe(e, "内容监测", "内容监测数据读取失败，请稍后重试"));
         }
     }
 
@@ -185,9 +199,23 @@ public class MerchantAppAiMonitorController {
         return PLATFORM_ZH.getOrDefault(p, p);
     }
 
-    /** 聚合值兜底：无行时 SUM 为 NULL，按 0 报（规矩：不喂 null 给前端） */
+    /**
+     * 聚合值兜底：无行时 SUM 为 NULL，按 0 报（规矩：不喂 null 给前端）。
+     * 同 {@code MerchantAppAiWxController#num}：BIT 列是 byte[]，不能直接 (Number) 强转。
+     */
     private static long num(Object o) {
-        return o == null ? 0L : ((Number) o).longValue();
+        if (o == null) return 0L;
+        if (o instanceof Number) return ((Number) o).longValue();
+        if (o instanceof Boolean) return ((Boolean) o) ? 1L : 0L;
+        if (o instanceof byte[]) {
+            byte[] b = (byte[]) o;
+            return (b.length > 0 && b[b.length - 1] != 0) ? 1L : 0L;
+        }
+        try {
+            return Long.parseLong(String.valueOf(o).trim());
+        } catch (NumberFormatException ignore) {
+            return 0L;
+        }
     }
 
     /** 时间格式化 yyyy-MM-dd HH:mm —— 照抄 AiAutomationQueryService#ft 的写法 */

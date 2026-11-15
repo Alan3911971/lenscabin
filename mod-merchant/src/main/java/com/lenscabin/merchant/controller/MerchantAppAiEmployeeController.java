@@ -1,5 +1,7 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.merchant.support.AppErrorText;
+
 import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.DigitalEmployeeRosterService;
 import com.lenscabin.merchant.service.MerchantAppContext;
@@ -63,7 +65,7 @@ public class MerchantAppAiEmployeeController {
             r.put("appStoreId", storeId);
             return r;
         } catch (Exception e) {
-            return fail(e.getMessage());
+            return fail(AppErrorText.safe(e, "数字员工名册", "数字员工名册读取失败，请稍后重试"));
         }
     }
 

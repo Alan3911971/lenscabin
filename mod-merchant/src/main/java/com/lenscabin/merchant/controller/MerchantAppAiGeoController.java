@@ -1,5 +1,7 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.merchant.support.AppErrorText;
+
 import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -192,7 +194,7 @@ public class MerchantAppAiGeoController {
             r.put("appStoreId", storeId);
             return r;
         } catch (Exception e) {
-            return fail(e.getMessage());
+            return fail(AppErrorText.safe(e, "GEO 巡检", "GEO 巡检数据读取失败，请稍后重试"));
         }
     }
 

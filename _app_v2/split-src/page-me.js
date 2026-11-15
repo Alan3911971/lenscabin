@@ -140,8 +140,12 @@
 
   /* ---------- 权限 ---------- */
 
+  /* 权限三行（改价 / 操作设备 / 查看库存）原来渲染成 .entry 卡片但只写 cursor:default、
+     没有任何点击处理 —— 手机上 cursor 无意义，用户看到入口样式就会点，点了完全没反应
+     （2026-11-12 用户报障）。改为可点并给出明确反馈：这是店长在电脑端分配的只读权限位。 */
   function permRow(ic, title, sub, text, colorVar) {
-    return '<div class="entry" style="cursor:default">' +
+    return '<div class="entry" data-me="perm" data-perm="' + esc(title) +
+      '" data-perm-val="' + esc(text) + '" style="cursor:pointer">' +
       '<span class="ic">' + esc(ic) + '</span>' +
       '<span class="tx"><b>' + esc(title) + '</b><small>' + esc(sub) + '</small></span>' +
       '<span class="rt"><b' + (colorVar ? ' style="color:var(--' + colorVar + ')"' : '') + '>' +
@@ -165,10 +169,18 @@
     var a = st(pm.canChangePrice);
     var b = st(pm.canOperateDevice);
     var c = st(pm.canViewInventory);
+    // 蓝牙打印机入口（v1.0.7）：只有壳里注入了打印桥才显示，普通浏览器不放
+    var printerRow = (window.LcPrint && window.LcPrint.available())
+      ? '<div class="entry" style="cursor:pointer" data-me="printer">' +
+        '<span class="ic">打</span>' +
+        '<span class="tx"><b>蓝牙打印机</b><small>选设备 / 纸宽 58 或 80mm</small></span>' +
+        '<span class="rt"><b style="color:var(--sub)">选</b></span></div>'
+      : '';
     box.innerHTML =
       permRow('价', '改价', '订单里改实际成交价', a[0], a[1]) +
       permRow('设', '操作设备', '试戴舱等门店设备', b[0], b[1]) +
-      permRow('库', '查看库存', '商品可售数量', c[0], c[1]);
+      permRow('库', '查看库存', '商品可售数量', c[0], c[1]) +
+      printerRow;
   }
 
   /* ---------- 口径说明 ---------- */
@@ -299,11 +311,26 @@
 
   /* ---------- 退出登录 ---------- */
 
+  /* 2026-11-12 修复「点退出没反应」：原来用原生 confirm()。
+     App 跑在 Android WebView 壳里，壳没实现 WebChromeClient.onJsConfirm 时
+     confirm() 不弹窗、直接返回 false，于是 `!confirm(...)` 为 true 直接 return，
+     用户点「退出登录」什么都不发生（生产实测：点击后 URL 不动、token 还在、零报错）。
+     app-core.js:889 的 AppConfirm 就是 2026-10-21 为这类场景加的站内弹层，这里改用它；
+     只有 AppConfirm 不可用（旧壳 / 缓存了老 app-core.js）才直接退出，
+     不让这个入口再退化成死按钮。 */
   function logout() {
-    if (typeof window.confirm === 'function' &&
-        !window.confirm('退出登录？下次要用账号密码重新登录。')) return;
-    AppToken.clear();
-    AppGo('login.html');
+    function doOut() {
+      AppToken.clear();
+      AppGo('login.html');
+    }
+    if (typeof window.AppConfirm !== 'function') { doOut(); return; }
+    window.AppConfirm({
+      title: '退出登录',
+      message: '下次要用账号密码重新登录。',
+      okText: '退出',
+      cancelText: '取消',
+      danger: true
+    }).then(function (ok) { if (ok) doOut(); });
   }
 
   /* ---------- 事件 ---------- */
@@ -317,6 +344,19 @@
       var act = me.getAttribute('data-me');
       if (act === 'pwd-cancel') { closePwd(); return; }
       if (act === 'pwd-save') { savePwd(); return; }
+      if (act === 'printer') { if (window.LcPrint) window.LcPrint.chooseDevice(); return; }
+      if (act === 'perm') {
+        var what = me.getAttribute('data-perm') || '该项';
+        var val = me.getAttribute('data-perm-val') || '';
+        if (val === '—') {
+          toast('「' + what + '」看不到状态：这个账号没绑导购档案，档案由店长在电脑端分配');
+        } else if (val === '可') {
+          toast('「' + what + '」已开启。权限由店长在电脑端「角色权限」统一分配，App 内只能查看');
+        } else {
+          toast('「' + what + '」当前未开启，需要店长在电脑端「角色权限」里分配');
+        }
+        return;
+      }
       return;
     }
 

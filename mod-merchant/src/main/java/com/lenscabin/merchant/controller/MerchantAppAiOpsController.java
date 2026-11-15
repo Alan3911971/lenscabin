@@ -1,5 +1,7 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.merchant.support.AppErrorText;
+
 import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.AiAutomationQueryService;
 import com.lenscabin.merchant.service.MerchantAppContext;
@@ -60,7 +62,7 @@ public class MerchantAppAiOpsController {
             r.put("appRole", MerchantAppContext.currentRole());
             return r;
         } catch (Exception e) {
-            return fail(e.getMessage());
+            return fail(AppErrorText.safe(e, "经营看板", "经营数据读取失败，请稍后重试"));
         }
     }
 
@@ -85,7 +87,7 @@ public class MerchantAppAiOpsController {
             r.put("count", list.size());
             return r;
         } catch (Exception e) {
-            return fail(e.getMessage());
+            return fail(AppErrorText.safe(e, "经营看板", "经营数据读取失败，请稍后重试"));
         }
     }
 

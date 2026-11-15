@@ -146,7 +146,9 @@ check('READY 里的屏都没有横幅（白名单里不该有静态屏）',
 // 2026-11-09：s-bizana 已接真数据（/board/stats）→ 移出本名单
 // 2026-11-09：s-biz 经营首页已接真数据（/todo + /board/stats + 提现列表）→ 移出本名单，
 //             并在下面补一条反向断言：它现在必须**没有**横幅（有横幅说明生成器忘了移出名单）。
-for (const id of ['s-ai', 's-airoster', 's-aiconf']) {
+// 2026-11-13：s-ai（GEO）与 s-airoster（名册）已接 App 真数据 → 横幅应已移除，
+// 只剩 s-aiconf 仍是静态屏（2026-11-15 修正本名单）
+for (const id of ['s-aiconf']) {
   check(`${id} 必须带横幅（含写死的经营/数字员工指标）`,
     withBar.some(s => s.id === id), '缺少横幅');
 }

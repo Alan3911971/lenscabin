@@ -1,5 +1,7 @@
 package com.lenscabin.merchant.controller;
 
+import com.lenscabin.merchant.support.AppErrorText;
+
 import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -147,7 +149,7 @@ public class MerchantAppAiMemberController {
             r.put("appRole", MerchantAppContext.currentRole());
             return r;
         } catch (Exception e) {
-            return fail(e.getMessage());
+            return fail(AppErrorText.safe(e, "成员管理", "成员列表读取失败，请稍后重试"));
         }
     }
 

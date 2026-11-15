@@ -32,6 +32,7 @@ import com.lenscabin.saas.service.MemberWalletService;
 import com.lenscabin.saas.agentcore.MediaProcessor;
 import com.lenscabin.merchant.service.GuideOrderPricingService;
 import com.lenscabin.merchant.service.MerchantAppContext;
+import com.lenscabin.merchant.support.AppErrorText;
 import com.lenscabin.merchant.service.MerchantWechatPayService;
 import com.lenscabin.common.entity.PaymentRecord;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -432,7 +433,7 @@ public class MerchantAppAiController {
             r.putAll(draftFromText(msg));
         } catch (Exception e) {
             r.put("success", false);
-            r.put("message", "处理失败：" + e.getMessage());
+            r.put("message", "处理失败：" + AppErrorText.safe(e, "智能开单-文本", "请稍后重试"));
         }
         return r;
     }
@@ -492,7 +493,7 @@ public class MerchantAppAiController {
                     storeId, Math.round(asr.duration), asr.costMs, asr.text.length());
         } catch (Exception e) {
             r.put("success", false);
-            r.put("message", "语音处理失败：" + e.getMessage());
+            r.put("message", "语音处理失败：" + AppErrorText.safe(e, "智能开单-语音", "请稍后重试"));
         }
         return r;
     }
@@ -518,6 +519,22 @@ public class MerchantAppAiController {
         }
         AiSalesAgentOrderDraft latest = draftByIdOf(agentResp);
         r.put("success", true);
+        if (latest != null && isEmptyDraft(latest)) {
+            /* 2026-11-15 真机实测：店员说了一句没有可解析要素的话，Agent 仍建了一条全空草稿
+               （生产草稿 #18：姓名/手机/处方/镜架/镜片全 null、金额 0），App 把它渲染成
+               一整屏「识别结果 · 全是未提供 · 还缺 5 项」，店员以为系统坏了。
+               全空草稿没有任何价值，删掉并直接告诉店员该怎么说。 */
+            try {
+                draftRepo.delete(latest);
+            } catch (Exception ignore) {
+                // 删不掉不影响本次回复（草稿列表另有 PENDING 过滤）
+            }
+            r.put("draft", null);
+            r.put("emptyDraft", true);
+            r.put("summary", "没听清具体信息。请直接说：客户姓名 + 手机号 + 左右眼度数，"
+                    + "例如「张女士 13800000001 右眼 350 散光 100，左眼 325」。");
+            return r;
+        }
         if (latest != null) {
             r.put("draft", toDraftJson(latest));
             r.put("summary", "草稿 #" + latest.getId() + " 已更新");
@@ -526,6 +543,30 @@ public class MerchantAppAiController {
             r.put("summary", str(agentResp.get("message")));
         }
         return r;
+    }
+
+    /**
+     * 「全空草稿」判定：姓名/手机/处方/镜架/镜片全无、金额为 0。
+     *
+     * <p>只认「全空」—— 店员只说了一个姓名也该出卡（那是真实的部分识别），
+     * 这里拦的是「一个要素都没解析出来」的壳草稿。
+     */
+    private static boolean isEmptyDraft(AiSalesAgentOrderDraft d) {
+        if (d == null) return true;
+        if (notBlank(d.getCustomerName()) || notBlank(d.getCustomerPhone())) return false;
+        if (notBlank(d.getFrameName()) || notBlank(d.getLensName())) return false;
+        String rx = d.getPrescription();
+        if (rx != null) {
+            String t = rx.replace(" ", "");
+            boolean noLeft = t.contains("\"leftSph\":null");
+            boolean noRight = t.contains("\"rightSph\":null");
+            if (!noLeft || !noRight) return false;
+        }
+        return d.getTotalAmount() == null || d.getTotalAmount().signum() == 0;
+    }
+
+    private static boolean notBlank(String s) {
+        return s != null && !s.trim().isEmpty();
     }
 
     // ============================================================

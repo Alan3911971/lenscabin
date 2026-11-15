@@ -406,6 +406,21 @@
   }
 
   document.addEventListener('click', function (e) {
+    /* 放行台（#s-gate）两个按钮：2026-11-12 前是哑按钮（data-act 在全站 JS 里 0 处消费，
+       点了零请求、零 toast、零报错）。但该屏不在 BATCH3 拦截名单内、入口又不置灰，
+       用户从 AI 页 / 经营页能正常进到 —— 所以不能只靠「隐藏」了事，必须给明确说明：
+       本屏数字是排版示例，放行与作废都还没有真接口。同页面「更多」dt-more 的处理是
+       直接 display:none（预览稿菜单），但这两个按钮是顶栏与列表主操作，隐藏会让人
+       以为屏坏了，故改为点击即说明。 */
+    var gateBtn = e.target.closest ? e.target.closest('[data-act="gate-refresh"],[data-act="gate-void"]') : null;
+    if (gateBtn) {
+      var isVoid = gateBtn.getAttribute('data-act') === 'gate-void';
+      var msg = isVoid
+        ? '放行台开发中，敬请期待'
+        : '放行台开发中，敬请期待';
+      if (window.AppToast) window.AppToast(msg, 3200);
+      return;
+    }
     // 加载更多
     var more = e.target.closest ? e.target.closest('[data-more]') : null;
     if (more) { loadSeg(true); return; }

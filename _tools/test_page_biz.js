@@ -275,20 +275,24 @@ console.log('== 场景 B：已接真数据的条目不标 · 未实现的标批�
   check('chat 已接（智能开单，不标）',
     page.entries.chat.getAttribute('data-pending') === null,
     String(page.entries.chat.getAttribute('data-pending')));
-  check('ai 数字员工标第 3 批（预览稿硬编码，无脚本渲染）',
-    page.entries.ai.getAttribute('data-pending') === '3',
+  // 2026-11-13：ai（GEO）/ airoster（名册）已接 App 真数据 → 不再标批次（2026-11-15 修正本断言）
+  check('ai 已接真数据（不标 data-pending）',
+    page.entries.ai.getAttribute('data-pending') === null,
     String(page.entries.ai.getAttribute('data-pending')));
-  check('airoster 名册标第 3 批',
-    page.entries.airoster.getAttribute('data-pending') === '3',
+  check('airoster 已接真数据（不标）',
+    page.entries.airoster.getAttribute('data-pending') === null,
     String(page.entries.airoster.getAttribute('data-pending')));
-  check('aiconf 配置标第 3 批',
+  check('aiconf 配置仍标第 3 批',
     page.entries.aiconf.getAttribute('data-pending') === '3',
     String(page.entries.aiconf.getAttribute('data-pending')));
 
   const note = page.scr.querySelector('.allnote');
   check('顶部插入说明块', !!note);
-  check('说明块计数 = 6 个未实现（mkt/sys/unknown/ai/airoster/aiconf）',
-    note && note.innerHTML.indexOf('6 个入口') > 0, note && note.innerHTML);
+  // 计数不许写死：按 DOM 里真正带 data-pending 的条目算，加了/接了屏都能自证
+  const pendingCnt = Array.prototype.filter.call(
+    page.scr.querySelectorAll('[data-go]'), e => e.getAttribute('data-pending')).length;
+  check('说明块计数 = DOM 实际未实现数（' + pendingCnt + ' 个）',
+    note && note.innerHTML.indexOf(pendingCnt + ' 个入口') >= 0, note && note.innerHTML);
   check('说明块列出已接的模块', note && note.innerHTML.includes('工作台') && note.innerHTML.includes('商品'));
   check('pricezone 已接真数据，不再被补「第 2 批」副标题',
     !page.entries.pricezone.querySelector('.tx small'),
