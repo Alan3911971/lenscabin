@@ -180,6 +180,7 @@
     var n = el('tyNote');
     if (!n) return;
     n.innerHTML = '「未归属」= 记录还没挂到任何导购，认领后归入你的业绩。' +
+      '没有导购档案也不拦你：认领时会自动建档（默认无改价/设备权限，调权限到电脑端）。' +
       '试戴记录表<b>没有「是否已开单」字段</b>，所以这里不显示「已转化」——' +
       '成交与否请看单据页。面部数据不上手机屏。';
   }
@@ -330,19 +331,60 @@
 
   /* ---------- 认领 ---------- */
 
+  /* 2026-11-16（P1-4）：认领失败原因是「没有导购档案」时，一键建档后自动重试。
+   *
+   * 原来 125 条未归属记录的业绩链路断在这：/tryon/claim 按 lc_guide_profile.staff_id 校验，
+   * 店长/店员没建过档案，点「认领」只得到一句「你还没有导购档案，无法认领业绩」，
+   * 而 App 里没有任何能建档的入口。
+   *
+   * 不弹中间确认：用户点「认领」的意图已经明确（业绩归自己名下），
+   * 再弹一层「要不要建档」是打断。建档是幂等的（已有档案不重复建），
+   * toast 里说明发生了什么。档案默认无改价/设备权限，权限调整仍在电脑端。 */
   function claim(id, btn) {
     if (!id || btn.getAttribute('data-busy')) return;
     btn.setAttribute('data-busy', '1');
     btn.textContent = '认领中…';
     AppApi.claimTryon(id).then(function (r) {
-      btn.removeAttribute('data-busy');
       if (r && r.success) {
+        btn.removeAttribute('data-busy');
         if (typeof AppToast === 'function') AppToast(r.message || '已认领');
         load(false);       // 重新拉：认领后该条会从「只看未归属」里消失
-      } else {
-        btn.textContent = '认领';
-        if (typeof AppToast === 'function') AppToast((r && r.message) || '认领失败');
+        return;
       }
+      var msg = (r && r.message) || '认领失败';
+      if (msg.indexOf('导购档案') >= 0) {
+        AppApi.createGuideProfile().then(function (g) {
+          if (!g || !g.success) {
+            btn.removeAttribute('data-busy');
+            btn.textContent = '认领';
+            if (typeof AppToast === 'function') AppToast((g && g.message) || '建档失败，请在电脑端建立导购档案');
+            return;
+          }
+          if (typeof AppToast === 'function') AppToast(g.message || '已建立导购档案');
+          AppApi.claimTryon(id).then(function (r2) {
+            btn.removeAttribute('data-busy');
+            if (r2 && r2.success) {
+              if (typeof AppToast === 'function') AppToast(r2.message || '已认领');
+              load(false);
+            } else {
+              btn.textContent = '认领';
+              if (typeof AppToast === 'function') AppToast((r2 && r2.message) || '认领失败');
+            }
+          }).catch(function () {
+            btn.removeAttribute('data-busy');
+            btn.textContent = '认领';
+            if (typeof AppToast === 'function') AppToast('网络异常，认领失败，稍后再试');
+          });
+        }).catch(function () {
+          btn.removeAttribute('data-busy');
+          btn.textContent = '认领';
+          if (typeof AppToast === 'function') AppToast('网络异常，建档失败，稍后再试');
+        });
+        return;
+      }
+      btn.removeAttribute('data-busy');
+      btn.textContent = '认领';
+      if (typeof AppToast === 'function') AppToast(msg);
     }).catch(function () {
       btn.removeAttribute('data-busy');
       btn.textContent = '认领';

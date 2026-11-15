@@ -696,6 +696,128 @@ public class MerchantAppWriteController {
     }
 
     // =================================================================
+    // 导购档案（P1-4：试戴认领被「你还没有导购档案」拦住）
+    // =================================================================
+
+    /**
+     * 我的导购档案。
+     * GET /merchant/api/app/guide-profile
+     *
+     * <p>没有档案时返回 {@code hasProfile=false}（不报错）—— 前端据此给「建立档案」入口。
+     */
+    @GetMapping("/guide-profile")
+    public Map<String, Object> myGuideProfile() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        Long staffId = MerchantAppContext.currentStaffId();
+        if (storeId == null || staffId == null) { r.put("message", "未登录或门店信息缺失"); return r; }
+
+        StoreStaff me = staffRepo.findById(staffId).orElse(null);
+        if (me == null || !storeId.equals(me.getStoreId())) { r.put("message", "账号不存在或不属于本店"); return r; }
+
+        GuideProfile g = guideRepo.findByStaffId(staffId).orElse(null);
+        r.put("success", true);
+        r.put("hasProfile", g != null);
+        r.put("staffName", me.getRealName());
+        if (g != null) {
+            // staff.guideProfileId 与档案行不一致时如实暴露：认领会用 token 里的 gp，
+            // 链断了就是「有档案却认领不了」，比「没档案」更迷惑
+            r.put("linked", me.getGuideProfileId() != null && me.getGuideProfileId().equals(g.getId()));
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("id", g.getId());
+            p.put("guideType", g.getGuideType());
+            p.put("status", g.getStatus());
+            p.put("canChangePrice", g.isCanChangePrice());
+            p.put("canViewInventory", g.isCanViewInventory());
+            p.put("canOperateDevice", g.isCanOperateDevice());
+            p.put("tryonDeviceId", g.getTryonDeviceId());
+            r.put("profile", p);
+        }
+        return r;
+    }
+
+    /**
+     * 一键建立自己的导购档案（自助建档，2026-11-16，P1-4）。
+     * POST /merchant/api/app/guide-profile
+     *
+     * <p><b>为什么必须有这个接口</b>：`/tryon/claim` 按 {@code lc_guide_profile.staff_id}
+     * 校验，而生产上店长/店员往往没有档案行 —— 点「认领」只得到
+     * 「你还没有导购档案，无法认领业绩」，且 App 里没有任何能建档的入口，
+     * 125 条未归属试戴的业绩链路就这么断在手机上。
+     *
+     * <p><b>为什么是「一键」而不是表单</b>：档案里真正需要人决定的只有
+     * 可改价 / 可操作设备两个权限位 —— 那是<b>店长对别人的授权</b>，本人自助勾选等于自己给自己放权。
+     * 所以这里全走默认（不可改价、可看库存、不可操作设备），权限调整仍走电脑端。
+     * guideType 按登录角色推导：管理角色（MANAGER 族）建 MANAGER 型，其余建 GUIDE 型。
+     *
+     * <p><b>幂等</b>：已有档案时不再建第二行，只把 {@code staff.guide_profile_id} 补链上
+     * （历史上档案行建了但员工没挂上的情况，认领一样是断的）。
+     * 建完**当场生效**：token 校验时 `gp` 是每请求从库里重读的（见 MerchantAppTokenService#verify
+     * 「权限以 DB 为准」），不需要退出重登。
+     */
+    @PostMapping("/guide-profile")
+    @RequireAppRole(RequireAppRole.Level.OPERATOR)
+    @Transactional
+    public Map<String, Object> createGuideProfile() {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("success", false);
+        Long storeId = MerchantAppContext.currentStoreId();
+        Long staffId = MerchantAppContext.currentStaffId();
+        if (storeId == null || staffId == null) { r.put("message", "未登录或门店信息缺失"); return r; }
+
+        StoreStaff me = staffRepo.findById(staffId).orElse(null);
+        if (me == null || !storeId.equals(me.getStoreId())) { r.put("message", "账号不存在或不属于本店"); return r; }
+        if (!"ACTIVE".equals(me.getStatus())) { r.put("message", "账号已停用，不能建档"); return r; }
+
+        try {
+            GuideProfile g = guideRepo.findByStaffId(staffId).orElse(null);
+            boolean existed = g != null;
+            if (g == null) {
+                g = new GuideProfile();
+                g.setStoreId(storeId);
+                g.setStaffId(staffId);
+                // guideType 按角色推导，不许前端传 —— 传了就能把自己写成 SENIOR/MANAGER 档
+                g.setGuideType(isManagerLevel(me.getRole()) ? "MANAGER" : "GUIDE");
+                g.setStatus("ACTIVE");
+                g.setCanChangePrice(false);
+                g.setCanViewInventory(true);
+                g.setCanOperateDevice(false);
+                g.setNotes("App 自助建档（" + LocalDateTime.now().toLocalDate() + "）");
+                g = guideRepo.save(g);
+            }
+
+            // 补链：档案行在而 staff.guide_profile_id 断着 → token 里 gp=null，认领照样失败
+            boolean relinked = false;
+            if (!g.getId().equals(me.getGuideProfileId())) {
+                me.setGuideProfileId(g.getId());
+                staffRepo.save(me);
+                relinked = true;
+            }
+
+            r.put("success", true);
+            r.put("profileId", g.getId());
+            r.put("guideType", g.getGuideType());
+            r.put("existed", existed);
+            r.put("relinked", relinked);
+            r.put("message", existed
+                    ? (relinked ? "档案已存在，已挂回你的账号" : "档案已存在")
+                    : "导购档案已建立，现在可以认领业绩了");
+        } catch (Exception e) {
+            LOG.error("[AppGuideProfile] 建档失败 staffId={} storeId={}", staffId, storeId, e);
+            r.put("message", "建档失败：" + e.getMessage());
+        }
+        return r;
+    }
+
+    /** 是否管理级角色（与 RequireAppRole.Level.MANAGER 的判定口径一致） */
+    private boolean isManagerLevel(String role) {
+        if (role == null) return false;
+        return "MANAGER".equals(role) || "STORE_ADMIN".equals(role)
+                || "FACTORY_ADMIN".equals(role) || "OWNER".equals(role);
+    }
+
+    // =================================================================
     // 验光处置单（补录 / 核对）
     // =================================================================
 

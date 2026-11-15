@@ -119,7 +119,7 @@ function buildPage() {
 /* ---------- 桩全局 ---------- */
 function makeCtx(page, opts) {
   opts = opts || {};
-  const calls = { list: [], claim: [], go: [], toast: [] };
+  const calls = { list: [], claim: [], go: [], toast: [], gpCreate: [] };
   const pending = [];
   const docHandlers = [];
   const byId = {
@@ -175,7 +175,15 @@ function makeCtx(page, opts) {
     claimTryon: (id, guideId) => {
       calls.claim.push({ id: String(id), guideId: guideId || null });
       if (opts.claimFail) return resp({ success: false, message: '这条记录已归属其他导购，不能重复认领' });
+      if (opts.noProfile && calls.claim.length === 1) return resp({ success: false, message: '你还没有导购档案，无法认领业绩' });
       return resp({ success: true, message: '已认领，业绩归到你名下' });
+    },
+    // 2026-11-16（P1-4）：一键建导购档案
+    createGuideProfile: () => {
+      calls.gpCreate.push(1);
+      if (opts.gpCreateFail) return resp({ success: false, message: '建档失败：账号已停用' });
+      return resp({ success: true, profileId: 42, guideType: 'MANAGER', existed: false,
+        message: '导购档案已建立，现在可以认领业绩了' });
     }
   };
 
@@ -383,8 +391,37 @@ console.log('== 场景 G：认领失败要给回原因，按钮要恢复 ==');
   check('按钮文案恢复为「认领」', btn.textContent === '认领', btn.textContent);
 }
 
-console.log('== 场景 H：统计 tab 只放接口给得出的数 ==');
+console.log('== 场景 G2：没导购档案 → 一键建档后自动重试认领（2026-11-16 P1-4） ==');
 {
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, { total: 2, noProfile: true });
+  run(ctx); ctx._screenEnter('tryon');
+  const btn = el('button', 'btn ghost', '认领'); btn.setAttribute('data-claim', '7');
+  ctx._docClick(btn);
+  check('第一次认领被档案拦截，触发建档', calls.gpCreate.length === 1, String(calls.gpCreate.length));
+  check('建档后自动重试认领（第二次 claim）',
+    calls.claim.length === 2 && calls.claim[1].id === '7', JSON.stringify(calls.claim));
+  check('toast 先说建档、再说已认领',
+    calls.toast.join('|').includes('导购档案已建立') && calls.toast.join('|').includes('已认领'),
+    calls.toast.join('|'));
+  check('认领成功后重拉列表', calls.list.length === 2, String(calls.list.length));
+  check('说明文案提到认领会自动建档', page.tyNote.innerHTML.includes('自动建档'), page.tyNote.innerHTML.slice(0, 90));
+}
+
+console.log('== 场景 G3：建档也失败 → 不吞错，按钮恢复 ==');
+{
+  const page = buildPage();
+  const { ctx, calls } = makeCtx(page, { total: 2, noProfile: true, gpCreateFail: true });
+  run(ctx); ctx._screenEnter('tryon');
+  const btn = el('button', 'btn ghost', '认领'); btn.setAttribute('data-claim', '7');
+  ctx._docClick(btn);
+  check('建档失败原文透出（含电脑端指引）',
+    calls.toast.join('|').includes('建档失败'), calls.toast.join('|'));
+  check('建档失败不重试认领', calls.claim.length === 1, JSON.stringify(calls.claim));
+  check('按钮文案恢复为「认领」', btn.textContent === '认领', btn.textContent);
+}
+
+console.log('== 场景 H：统计 tab 只放接口给得出的数 ==');{
   const page = buildPage();
   const { ctx } = makeCtx(page, { total: 25 });
   run(ctx); ctx._screenEnter('tryon');

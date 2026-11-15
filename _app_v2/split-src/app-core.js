@@ -421,6 +421,20 @@ function AppGo(u) {
       if (guideId) b.guideId = guideId;
       return request('/merchant/api/app/tryon/claim', { method: 'POST', body: b });
     },
+    // 我的导购档案（2026-11-16 新增，P1-4）
+    //   返回 {success, hasProfile, staffName, linked, profile{}}
+    //   ★ hasProfile=false 不是错误：店长/店员没建过档案就是这个值，前端据此给「建立档案」入口。
+    myGuideProfile: function () {
+      return request('/merchant/api/app/guide-profile');
+    },
+    // 一键建立自己的导购档案。
+    //   ★ 一键（无参数）：可改价/可操作设备是店长对别人的授权，本人自助勾选等于自己给自己放权，
+    //     所以全走默认，权限调整仍在电脑端。guideType 后端按登录角色推导，前端传什么都不认。
+    //   ★ 建完当场生效不用重登：token 里的 gp 是每个请求都从库里重读的（权限以 DB 为准）。
+    //   ★ 幂等：已有档案不建第二行，只补挂 staff.guide_profile_id。
+    createGuideProfile: function () {
+      return request(`/merchant/api/app/guide-profile`, { method: 'POST', body: {} });
+    },
     unassignedCount: function () { return request('/merchant/api/app/tryon-unassigned-count'); },
 
     /* ==================================================================
