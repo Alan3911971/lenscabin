@@ -8,7 +8,7 @@
 - **11-15 已上线**：08:47 门店端测试说明状态清除；PC 端门店归属收口 `LC-PC-STORESCOPE-1113`（11-15 11:51 窗口外 APPROVED=1，jar `ff382083…`）。App 端 6 个 AI 屏是 11-13 上线的。
 - **新增必看坑**：`2026-11-15-05`（`mvn | tail` 的 `$?` 是 tail 的退出码，必须 pipefail+日志文件）/ `-06`（`MerchantProduct` 无 storeId，门店库存查 `StoreProduct`）/ `-07`（`recharge()` 读-改-写竞态，加钱必须原子 UPDATE+IFNULL）/ `-08`（充值幂等键在开弹层时生成，成功后重拉余额）。
 - **新公共口径（写代码前先看）**：① 收款流水 `lc_payment_record.platform` 白名单 `WECHAT/ALIPAY/CASH/CARD`，**BALANCE 不写**（充值时已确认，消费再记=算两次）；充值 `RCG-` 前缀、开单 `STORE-` 前缀。② App 新「按门店取数/写数据」一律引 `MerchantAppContext.currentStoreId()`（null 即 fail，禁止回落默认店）+ PC 侧 `AiAutomationQueryService#resolvePcStore` + `MerchantRoles.STORE_ROLES`。③ `split` 与 `split-src` 双目录必须同步（测试读 `split-src`，只改 `split` 会假红）。
-- **git**：GitHub 与 NAS 均已到 `692db46f`（今晚 7 个提交全推完，无欠账）。工作区 3 个脏文件（`_build_v2/out/login.html`、miniapp 两个 config）是构建/私有配置残留，非本轮改动，未提交。
+- **git**：NAS 已到 `e09f1378`（交接提交在内）；**GitHub 只到 `692db46f`，欠 1 条交接提交**——本机代理 502 推不动（与 11-13 同症状），网络恢复后 `git push origin main` 补推。工作区 3 个脏文件（`_build_v2/out/login.html`、miniapp 两个 config）是构建/私有配置残留，非本轮改动，未提交。
 - **下轮固定清单**（不要再问要不要做）：发版（见上）、`LC-APP-PIPELINE-1115` 内容流水线 App 化（最后一个 P1，需 2 个接口+接回 s-pipe 屏+首页计数换口径）、真机验收 6 条（发版后：充值 ¥500 对账/试戴建档/发货/售后/加工/入库盘点）、mod-admin 两个 role 入口、无 session 回调三处、`WechatPayController:67` 定价硬编码、第 3 批 App 屏（营销 9+装修 4+系统 7）。
 - **用户偏好（必须遵守）**：不主动推进密钥轮换/擦除类安全项（11-10 明确取消）；交付不要弹屏、不自动开预览面板，只在文字里给路径与结论；审美负反馈=做减法。
 
