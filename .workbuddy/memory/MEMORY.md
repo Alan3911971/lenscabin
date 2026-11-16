@@ -1,5 +1,17 @@
 # LensCabin 项目长期记忆（2026-10-30 精简重写）
 
+## ★ 2026-11-16 23:05 交接（换账号，必读，覆盖 11-13 版）
+
+- **接手第一步（与铁律一致）**：真读项目根五件套（`规矩文档.txt`、`踩坑日志.md`、`共享记忆.md`、`知识图谱.md`、`工作面板.md`——先看「下次开工从这里挑」）+ `运维接入与发版规范.md` / `运维手册.md`，要 `wc -l` + `sha256sum` 比指纹，别只扫标题。有未完成项直接接着做，别反问用户。
+- **当前第 1 件事：发版待命（不是写代码）**。11-15~11-16 三批 App 业务闭环补全**全部代码就绪、已提交、已双推、未发版**：P0×4（收款流水/发货/售后审核/加工推进）+ P1-1/2/3/4（取镜签收/入库确认/盘点完成/会员储值/试戴建档）+ P2-4（出库类型下拉+PROCESS_USE）。**jar `778f359f12a05fe3fca0552465c2efce7616103fa761943af725ad18ccea437d`**（97,698,784B，11-16 00:32，已 `javap`/`unzip -p` 验真含新方法与模板）。静态层版本戳 `20261116a`（app-core 6 处 / page-members / page-tryon / page-erpnew + goods.html）。门禁唯一 FAIL 是「不在发布窗口」。
+- **发版触发（规矩 292，别自作主张）**：只认用户**正式通知**；窗口只做否决（工作日 20:00-23:00）。用户通知时：门禁 `APPROVED=1` 放行 → jar 先传 `/tmp` 再 `deploy_merchant.sh` → 静态层传 `/www/wwwroot/lenscabin.com/storeapp`（先备份 `storeapp.bak-<yyyyMMdd-HHMMss>`）→ 带 session curl 验 HTTP 码 → 写发版记录。
+- **11-15 已上线**：08:47 门店端测试说明状态清除；PC 端门店归属收口 `LC-PC-STORESCOPE-1113`（11-15 11:51 窗口外 APPROVED=1，jar `ff382083…`）。App 端 6 个 AI 屏是 11-13 上线的。
+- **新增必看坑**：`2026-11-15-05`（`mvn | tail` 的 `$?` 是 tail 的退出码，必须 pipefail+日志文件）/ `-06`（`MerchantProduct` 无 storeId，门店库存查 `StoreProduct`）/ `-07`（`recharge()` 读-改-写竞态，加钱必须原子 UPDATE+IFNULL）/ `-08`（充值幂等键在开弹层时生成，成功后重拉余额）。
+- **新公共口径（写代码前先看）**：① 收款流水 `lc_payment_record.platform` 白名单 `WECHAT/ALIPAY/CASH/CARD`，**BALANCE 不写**（充值时已确认，消费再记=算两次）；充值 `RCG-` 前缀、开单 `STORE-` 前缀。② App 新「按门店取数/写数据」一律引 `MerchantAppContext.currentStoreId()`（null 即 fail，禁止回落默认店）+ PC 侧 `AiAutomationQueryService#resolvePcStore` + `MerchantRoles.STORE_ROLES`。③ `split` 与 `split-src` 双目录必须同步（测试读 `split-src`，只改 `split` 会假红）。
+- **git**：GitHub 与 NAS 均已到 `692db46f`（今晚 7 个提交全推完，无欠账）。工作区 3 个脏文件（`_build_v2/out/login.html`、miniapp 两个 config）是构建/私有配置残留，非本轮改动，未提交。
+- **下轮固定清单**（不要再问要不要做）：发版（见上）、`LC-APP-PIPELINE-1115` 内容流水线 App 化（最后一个 P1，需 2 个接口+接回 s-pipe 屏+首页计数换口径）、真机验收 6 条（发版后：充值 ¥500 对账/试戴建档/发货/售后/加工/入库盘点）、mod-admin 两个 role 入口、无 session 回调三处、`WechatPayController:67` 定价硬编码、第 3 批 App 屏（营销 9+装修 4+系统 7）。
+- **用户偏好（必须遵守）**：不主动推进密钥轮换/擦除类安全项（11-10 明确取消）；交付不要弹屏、不自动开预览面板，只在文字里给路径与结论；审美负反馈=做减法。
+
 ## ★ 2026-11-13 交接（换账号，必读）
 
 - **接手第一步**：读项目根 `工作面板.md` 第一节「下次开工从这里挑」→ 当前第 1 条是 `LC-PC-STORESCOPE-1113`（P0，进度 90%）：PC 端门店归属收口**已开发完成、未上线**，等 20:00-23:00 窗口 + 用户正式通知（规矩 292）。jar 已就绪 `ff382083a95af18d58ec3dd32d87c43954d5906fcd730fd6b0295a4318015003`（97,685,831B），门禁唯一 FAIL 是禁止发布时段。
