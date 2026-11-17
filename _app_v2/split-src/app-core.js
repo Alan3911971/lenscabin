@@ -230,6 +230,16 @@ function AppGo(u) {
         .catch(function (e) { return { success: false, message: '语音上传失败：' + ((e && e.message) || '未知错误') }; });
     },
     aiSendText: function (text) { return request('/merchant/api/app/ai/text', { method: 'POST', body: { text: text } }); },
+    /* 通用 Agent 能力入口（2026-11-17）：只有 ENGINE 岗位会拿到 taskId 并轮询；
+       开单仍走上面的 aiSendText / aiConfirm。无引擎岗位由后端返回重定向提示，不建任务。 */
+    agentChat: function (agentCode, message) {
+      return request('/merchant/api/app/ai/agent/chat', {
+        method: 'POST', body: { agentCode: agentCode, message: message }
+      });
+    },
+    agentTask: function (taskId) {
+      return request('/merchant/api/app/ai/agent/task/' + encodeURIComponent(taskId), {});
+    },
     // 确认开单（2026-10-22 两段式）：不带 extra = 第一段预检（只回待确认单，不建单）；
     // 带 {finalConfirm:true, pickupMethod, shippingAddress, paymentMethod, packageId} = 第二段整单确认
     aiConfirm: function (draftId, extra) {
