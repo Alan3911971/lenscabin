@@ -515,6 +515,32 @@ function AppGo(u) {
     aiGeo: function () {
       return request('/merchant/api/app/ai/geo');
     },
+    /* ===== 内容生产流水线（s-pipe / s-pipeone，2026-11-17 接入）=====
+       后端 MerchantAppContentPipelineController，整类限 MANAGER；
+       门店隔离由服务端按 token 里的 storeId 裁决，前端不传也不猜。
+       口径与首页「本店内容」格 / PC /board/stats 同源（未删除行）。
+       ★ 只做「看任务 + 审步骤」；发起新任务仍在 PC，App 发起屏给诚实引导。 */
+    // 列表 + 计数：GET /merchant/api/app/content/pipeline?filter=
+    //   成功 {success:true, counts:{review,gen,done,failed,rej,total}, filter, total,
+    //         data:[{id,taskId,title,mode,status,currentStep,publishStatus,videoStatus,
+    //                retryCount,lastError,selectedTopic,createdAt,updatedAt,stepStatuses[]}]}
+    pipelineList: function (filter) {
+      return request('/merchant/api/app/content/pipeline', { query: filter ? { filter: filter } : {} });
+    },
+    // 详情（五步产出全文 + 审核记录）：GET /merchant/api/app/content/pipeline/{taskId}
+    //   成功 {success:true, data:{taskId,title,mode,status,currentStep,publishStatus,
+    //         videoStatus,videoUrl,publishPlatforms,retryCount,lastError,selectedTopic,
+    //         finalContent,createdAt,updatedAt,steps:[{step,name,status,output,note,startedAt,completedAt}]}}
+    pipelineDetail: function (taskId) {
+      return request('/merchant/api/app/content/pipeline/' + encodeURIComponent(taskId));
+    },
+    // 审核（写）：POST /merchant/api/app/content/pipeline/{taskId}/review
+    //   body {action:'APPROVE'|'REJECT'|'SELECT', note?, topic?}
+    //   ★ 第 5 步 APPROVE 会触发视频生成，通过即放行不是暂存；REJECT 必须带 note。
+    pipelineReview: function (taskId, body) {
+      return request('/merchant/api/app/content/pipeline/' + encodeURIComponent(taskId) + '/review',
+        { method: 'POST', body: body });
+    },
     // 数字员工名册（s-airoster）：GET /merchant/api/app/ai/roster
     //   成功 {success:true, agents:[{code,label,realized,source,tone,statusText,
     //          metrics:[{label,value}], failures:[{id,at,error}],

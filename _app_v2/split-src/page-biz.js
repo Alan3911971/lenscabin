@@ -31,10 +31,11 @@
   var READY = {
     home: 1, all: 1,
     orders: 1, detail: 1, gate: 1,
-    /* 2026-11-15 真机实测：pipe/pipenew/pipeone 三屏没有任何 page-*.js 接管
-       （pipeFlow/pipeList/plNReview/pnGoals 等元素全仓 0 引用），屏上永远 0/0/0、
-       列表空白，而库里本店有 23 条流水线。已从 READY 摘掉，目录按第 2 批置灰并给
-       电脑端提示 —— 宁可说没做，也不摆一屏假 0 让人以为内容丢了。 */
+    /* 2026-11-17 补全：pipe/pipeone 已由 page-pipe.js 接管真数据
+       （后端 MerchantAppContentPipelineController 三接口，列表/计数/详情/审核），
+       从置灰恢复到 READY。pipenew 发起屏刻意不接 —— 创建链要跑大模型+绑账号，
+       工位级操作仍在电脑端，App 发起屏只给诚实引导，故 pipenew 保持置灰。 */
+    pipe: 1, pipeone: 1,
     member: 1, members: 1, order: 1,
     aipick: 1, chat: 1,
     tryon: 1, me: 1, goods: 1, staff: 1,

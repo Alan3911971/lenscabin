@@ -664,7 +664,10 @@ public class MerchantAppWriteController {
                             + "(site_id, order_id, out_trade_no, platform, amount, description, "
                             + " status, paid_at, created_at, updated_at) "
                             + "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    firstSiteId(storeId), null, outTradeNo, pay, amount,
+                    // ★ order_id 列 NOT NULL：充值没有关联开单，填 0 作哨兵
+                    // （真实订单 id 从 100 起，0 明确区分「非订单收款」）。
+                    // 原来传 null 会让整笔充值回滚（坑 2026-11-17-01，端到端验收抓出）。
+                    firstSiteId(storeId), 0L, outTradeNo, pay, amount,
                     remark, "PAID", now, now, now);
         } catch (Exception e) {
             // 钱已经加进钱包了，流水写不进去必须整体回滚 —— 否则「钱包多了钱、财务看不到这笔收入」
