@@ -1,4 +1,4 @@
-// 服务器版 miniprogram-ci 上传（1.0.102）
+// 服务器版 miniprogram-ci 上传（1.0.106）
 const ci = require('/opt/lenscabin/miniapp-ci/node_modules/miniprogram-ci');
 
 const project = new ci.Project({
@@ -11,8 +11,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.105',
-  desc: '分享有礼新增：好友首次购买成功后分享人再得30元无门槛券（与授权登录得10元券并行，各发各的）；分享卡片落地页改为商城首页口径（原先标题写AI试戴，好友误以为是试戴工具）；结算页每次下单限用一张优惠券；同手机号绑定多个微信号在后台合并为同一条会员记录且两个微信都能正常登录。',
+  version: '1.0.106',
+  desc: '结算页优惠券三项修复：选券面板标注当前选中项、券行显示券名与抵扣金额、无券时不再显示误导箭头；叠加分享有礼全量（好友授权得10元券、首购得30元券、同手机号多微信合并、分享落地页商城口径、每单限用一券）。',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');
