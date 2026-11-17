@@ -139,9 +139,17 @@ public class WechatPayService {
         }
 
         String signed = timestamp + "\n" + nonce + "\n" + body + "\n";
-        if (!verifyCallbackSignature(cfg, serialNo, signed, signature)) {
-            log.error("微信回调签名验证失败 serialNo={}", serialNo);
-            throw new SecurityException("签名验证失败");
+        // 验签失败不直接丢弃回调：商户号切换公钥模式后平台证书接口不可用时，
+        // 回退为主动查单核实（见下方 !signatureVerified 分支），避免丢单
+        boolean signatureVerified;
+        try {
+            signatureVerified = verifyCallbackSignature(cfg, serialNo, signed, signature);
+            if (!signatureVerified) {
+                log.error("微信回调签名验证失败 serialNo={}", serialNo);
+            }
+        } catch (Exception e) {
+            log.warn("微信回调平台证书验签不可用 serialNo={} 原因={}，回退为主动查单核实", serialNo, e.getMessage());
+            signatureVerified = false;
         }
 
         // 解密通知
@@ -157,12 +165,43 @@ public class WechatPayService {
         String transactionId = payResult.get("transaction_id").asText();
         String tradeState = payResult.get("trade_state").asText();
 
+        long queriedTotalCents = -1;
+        if (!signatureVerified) {
+            // 平台证书不可用（商户号已切换公钥模式）时的安全回退：
+            // 不信任回调报文，用商户私钥签名直接调用微信查单接口核实
+            try {
+                ObjectNode queried = (ObjectNode) mapper.readTree(queryOrder(siteId, outTradeNo));
+                if (!"SUCCESS".equals(queried.path("trade_state").asText(""))) {
+                    log.warn("微信回调验签不可用且查单状态非SUCCESS outTradeNo={} state={}，忽略",
+                            outTradeNo, queried.path("trade_state").asText(""));
+                    return;
+                }
+                tradeState = "SUCCESS";
+                if (queried.hasNonNull("transaction_id")) {
+                    transactionId = queried.get("transaction_id").asText();
+                }
+                queriedTotalCents = queried.path("amount").path("total").asLong(-1);
+                log.info("微信回调经查单核实支付成功 outTradeNo={} transactionId={}", outTradeNo, transactionId);
+            } catch (Exception e) {
+                log.error("微信回调验签不可用且查单核实失败 outTradeNo={}", outTradeNo, e);
+                throw e; // 返回FAIL让微信继续重试回调
+            }
+        }
+
         Optional<PaymentRecord> optRecord = payRecordRepo.findByOutTradeNo(outTradeNo);
+        final String txnIdFinal = transactionId; // lambda 引用需 effectively final
         if (optRecord.isPresent()) {
             PaymentRecord record = optRecord.get();
             if ("SUCCESS".equals(tradeState)) {
+                // 金额核对（分）：查单结果与本地支付流水必须一致，防止伪造/串单
+                long expectedCents = record.getAmount().multiply(BigDecimal.valueOf(100)).longValue();
+                if (queriedTotalCents >= 0 && queriedTotalCents != expectedCents) {
+                    log.error("微信回调金额不一致 outTradeNo={} 期望={}分 实查={}分，拒绝落库",
+                            outTradeNo, expectedCents, queriedTotalCents);
+                    return;
+                }
                 record.setStatus("PAID");
-                record.setTransactionId(transactionId);
+                record.setTransactionId(txnIdFinal);
                 record.setPaidAt(java.time.LocalDateTime.now());
                 record.setNotifyRaw(plainText);
                 payRecordRepo.save(record);
@@ -177,10 +216,10 @@ public class WechatPayService {
                     // 同步更新前台订单（Order），通过orderNo关联
                     siteOrderRepo.findByOrderNo(order.getOrderNo()).ifPresent(siteOrder -> {
                         siteOrder.setStatus("PAID");
-                        siteOrder.setTransactionId(transactionId);
+                        siteOrder.setTransactionId(txnIdFinal);
                         siteOrder.setPayTime(java.time.LocalDateTime.now());
                         siteOrderRepo.save(siteOrder);
-                        log.info("微信支付回调: 前台订单{}已支付 transactionId={}", siteOrder.getOrderNo(), transactionId);
+                        log.info("微信支付回调: 前台订单{}已支付 transactionId={}", siteOrder.getOrderNo(), txnIdFinal);
                     });
                 });
             }
