@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-17 22:05",
+  "updated_at": "2026-11-17 22:35",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -114,9 +114,10 @@
       "status": "in_progress",
       "priority": "P1",
       "owner": "workbuddy-agent",
-      "updated": "2026-11-17 22:05",
+      "updated": "2026-11-17 22:35",
       "summary": "用户贴截图拍板：登录页只留公众号验证码一种方式。核对发现功能早已上线（1c66efaf 线上 login.html 与本地 md5 一致），本次纯形态改版。用户决策：① 保持站点黑白主题（不照搬截图墨绿）② 删密码登录 Tab + 社交图标行 + 注册/忘记密码链接。改动 _build_v2/out/login.html（270 行，原 373）：删 Tab/密码表单/social/links/switchLoginType/handleLogin/wechatLogin 及无用 CSS；验证码表单默认显示，placeholder 改『请输入 11 位手机号』『公众号收到的 6 位验证码』，加说明行（含未关注弹二维码提示），加 agreeTerm 协议勾选（默认勾选，未勾选拦截登录）。send/弹层/轮询/mp/login 逻辑与 DOM id 全部不动。JS 语法 node 校验通过；Edge headless 预览截图 _tmp_login_new.png 与截图形态一致。 [2026-11-12 追加] 后端 GET /api/v1/auth/mp/qrcode 已随 82b7f36a 上线并实测可用，视觉稿已增量接入常驻关注二维码；旧 notes 里「无独立取关注二维码接口」的限制作废。",
       "notes": [
+        "[2026-11-17 22:35 by workbuddy-agent(team-lead)] 自主确认轮：R1 黑白主题已修并实证——在 design-system.css 之后追加 :root{--accent:#1a1a1a}（未改全站共享CSS），hover 由 #333 改为可辨的 #3a3a3a 并加 focus-visible。无头浏览器截图 + PIL 采样：改前按钮中心 RGB(179,50,42)=#b3322a 红 → 改后 (26,26,26)=#1a1a1a 纯黑，hover (58,58,58)=#3a3a3a；视觉复核页面黑白、仅手机号+验证码一种入口。预览页 login.preview.html / login.preview.bw.html 已同步。【下一轮第一件事】等用户正式通知发版（规矩 1/292）——单文件静态热修；发前必须先 cp -a 备份当前 login.html（当前版本无同版本备份），覆盖后 md5 校验 + chown www:www + 验活。",
         "[2026-11-17 22:05 by workbuddy-agent(team-lead)] 本轮接手核验（21:35 新账号，software-lenscabin 团队）：①基线已实证——生产 /www/wwwroot/lenscabin.com/login.html md5 0493d1900ec63341fd86da63e27aa392 / 24098B 与 git show HEAD:_build_v2/out/login.html 逐字节一致 ⇒ 静态层真源与仓库 HEAD 同源，工作区改版是干净增量；改版稿 md5 ed79d9b4c2174c63eb8cf8d9db8ed912 / 18351B（11-12 00:16，本轮未改动）。②功能核验通过：保留 11 个 DOM id + 7 个函数（含 mpQrMask 浮层链路），删除 password/mobile/errorMsg/loginBtn + switchLoginType/handleLogin/wechatLogin（符合只留验证码诉求），新增 mpQrInline/mpQrInlineImg/mpQrInlineTip + loadMpQrcode()；删掉的 3 个函数与 4 个 id 在工作区版 grep 全空 ⇒ 零残留引用、无 ReferenceError 风险；DOM(L77-79) 先于 loadMpQrcode() 调用(L145) ⇒ 无静默不显示时序风险；前端读 d.qrUrl/d.mpName 与生产返回一致（200 实测）。③★唯一待拍板项 R1：按钮实为品牌红非黑白——内联 :root{--accent:#1a1a1a}(L9) 被后加载的 design-system.css(L43) 的 :root{--accent:#b3322a} 同特异性覆盖，.login-btn{background:var(--accent)}(L34) 实际 #b3322a；修法二选一：(a) --accent 加 !important，(b) .login-btn 直接写 #1a1a1a。④部署前硬前置：生产 login.html 当前版本无同版本备份（唯一相近的 login.html.bak-20261110-122837 是 11-10 前的旧版 18763B），必须先 cp -a 备份，否则发完无法回滚。⑤静态层发版不适用 jar 门禁（pre-deploy-verify.sh 的 CHANGE_TYPE 硬编码 java|db|both、无 static 模式，第 3/4/5/6 节硬绑 jar/DB 会产生无关 FAIL 噪声）；按规范 §10.1 单文件热修（工作时间随时）+ §10.2 禁发时段人工判 + 备份→覆盖→md5 校验→chown www:www。【下一轮第一件事】等用户拍板 R1 走哪条修法 → 定稿后出静态预览给用户确认 → 用户正式通知发版才动手（规矩 1/292）。",
         {
           "at": "2026-11-12 00:25",
@@ -3378,7 +3379,7 @@
       "title": "结算页优惠券抵扣 + 订单取消退券 + 订单列表下单日期",
       "status": "done",
       "priority": "P1",
-      "notes": "[2026-11-17 22:05 by workbuddy-agent(team-lead)] 本轮接手定位到两个遗留缺陷（均未修，需改代码→编译发版→须用户正式通知）：①★前后端券门槛口径不一致（坑 2026-11-17-12）：前端 order.js:73 用原商品金额判门槛 total>=th，后端 ApiOrderController.java 的 total 在 L266 被首单优惠改成折后价、L334 才 compareTo(threshold) ⇒ 同一张券前端说够得着、后端说不够；L243 已存 originalTotal，修法是 L334 改用 originalTotal 与前端同口径。②「不使用优惠券」不是逻辑 bug 而是反馈缺失（坑 2026-11-17-13）：状态确实清空了（order.js:139 tapIndex===list.length → clearCoupon → recalcPay 算价正确，无覆盖路径），但 actionSheet itemList 无选中态、券行不渲染 couponName ⇒ 用户看不到「已不使用」便再点一次；附带缺陷：couponCount===0 时券行仍绑 bindtap，点了只弹 toast 零变化。最小修法三处（itemList 加 ✓ 选中态、渲染 couponName、无券时置灰/不响应）。 | 后端 site-api jar 5d7b97ee（15:05，越窗经用户批准，审批人 Alan）：create 支持 couponRecordId（归属/状态/有效期/门槛校验，至少留 0.01 元），配镜单落库后走 CouponRedeemService 原子核销（0 行则撤单+恢复库存），核销/退券成对 incUsed/decUsed；新增 POST /orders/{id}/cancel（退券+恢复库存）。前端：结算页「优惠券」行（默认选最优券、可切换/不使用、recalcPay 统一算实付）、订单列表卡头加下单日期、价格缺失显示 ¥--、取消订单改真调后端。真机验证：¥88-¥10=¥78，微信支付面板 ¥78.00；取消后券回 AVAILABLE、used_quantity 1→0、库存复原。小程序 1.0.104 UPLOAD_OK 待提审。坑 06/07。",
+      "notes": "[2026-11-17 22:35 by workbuddy-agent(team-lead)] 本轮三缺陷已修并验证（均未编译/未部署）：①「不使用优惠券」反馈缺失 → order.js 新增 onCouponTap（无券直接 return）、chooseCoupon 的 itemList 给当前项加 ✓ 标记（recordId 按字符串比较）、不使用项固定 list.length 索引禁条件性 push；order.wxml 显示 couponName + 未使用态、去掉误导 ›；order.wxss 加 .cpname/.cparw。② 券门槛前后端口径不一致 → ApiOrderController.java:334 改用 L243 的 originalTotal（原商品金额），与前端 order.js:73 同口径，只改后端一侧。③ 无券时券行仍可点 → onCouponTap 直接 return。验证：node --check OK、全量 wxss 花括号配对 OK、Node 沙箱 13 项断言 PASS=13 FAIL=0（含 tapIndex 映射、不使用回退、选中态标记、抵扣上限 79.99）。【下一轮第一件事】小程序改动(B1/B2)需下次提审、后端改动(B3)需 site-api 编译发版，均待用户正式通知（规矩 1/292）。 | [2026-11-17 22:05 by workbuddy-agent(team-lead)] 本轮接手定位到两个遗留缺陷（均未修，需改代码→编译发版→须用户正式通知）：①★前后端券门槛口径不一致（坑 2026-11-17-12）：前端 order.js:73 用原商品金额判门槛 total>=th，后端 ApiOrderController.java 的 total 在 L266 被首单优惠改成折后价、L334 才 compareTo(threshold) ⇒ 同一张券前端说够得着、后端说不够；L243 已存 originalTotal，修法是 L334 改用 originalTotal 与前端同口径。②「不使用优惠券」不是逻辑 bug 而是反馈缺失（坑 2026-11-17-13）：状态确实清空了（order.js:139 tapIndex===list.length → clearCoupon → recalcPay 算价正确，无覆盖路径），但 actionSheet itemList 无选中态、券行不渲染 couponName ⇒ 用户看不到「已不使用」便再点一次；附带缺陷：couponCount===0 时券行仍绑 bindtap，点了只弹 toast 零变化。最小修法三处（itemList 加 ✓ 选中态、渲染 couponName、无券时置灰/不响应）。 | 后端 site-api jar 5d7b97ee（15:05，越窗经用户批准，审批人 Alan）：create 支持 couponRecordId（归属/状态/有效期/门槛校验，至少留 0.01 元），配镜单落库后走 CouponRedeemService 原子核销（0 行则撤单+恢复库存），核销/退券成对 incUsed/decUsed；新增 POST /orders/{id}/cancel（退券+恢复库存）。前端：结算页「优惠券」行（默认选最优券、可切换/不使用、recalcPay 统一算实付）、订单列表卡头加下单日期、价格缺失显示 ¥--、取消订单改真调后端。真机验证：¥88-¥10=¥78，微信支付面板 ¥78.00；取消后券回 AVAILABLE、used_quantity 1→0、库存复原。小程序 1.0.104 UPLOAD_OK 待提审。坑 06/07。",
       "created": "2026-11-17"
     },
     {
@@ -3386,7 +3387,7 @@
       "title": "分享有礼三项扩展：落地页口径 + 同手机号多微信合并 + 好友首购得30元券",
       "status": "done",
       "priority": "P1",
-      "notes": "[2026-11-17 22:05 by workbuddy-agent(team-lead)] 本轮接手复核：小程序 1.0.105 声称包含的 5 项改动（¥10 授权券 ShareInviteReward / ¥30 首购券 SharePurchaseReward+Trigger / lc_user_openid_bind 多微信绑定 / CouponRedeemService+POST /orders/{id}/cancel / 小程序侧 captureInviter+sharePath+applyShare+promoterId+pages/share-reward）在当前源码里逐项在位，可定位文件:行号；小程序 *.wxss 花括号全部配对、*.js node --check 零错 ⇒ 代码侧无缺口。★但「1.0.105 已 UPLOAD_OK」是证据不足（坑 2026-11-17-11）：upload_history.log 只记到 1.0.101、1.0.102~105 缺且该文件未纳入 git 追踪；server_upload.js:14 的 version 是上传意图非结果，UPLOAD_OK 只打 stdout 不落盘；生产 miniapp-ci 只有 15:52 源码同步痕迹、无上传成功痕迹。提审前需用户在 mp 后台「版本管理」确认版本号+上传时间+包描述。 | ①分享卡片标题改商城口径（原标题写AI试戴，好友误认）。②同手机号多微信：修 bindPhone 用错字段(findBySiteIdAndUsername→findBySiteIdAndPhone，微信+抖音两处)的500 bug；新建 lc_user_openid_bind 绑定表解决覆盖openid踢下线问题；后台 lc_user/lc_store_member 各只 1 条。③好友首购得¥30券：新表 lc_share_purchase_reward + 券模板 SHARE_FIRST_BUY_30(id=3)；触发点挂支付成功后（v3回调/V2回调/门店收款三处），首单判定按订单数=1，幂等独立表；后端显式拦截多券形态(数组/逗号)。发版：site-api jar 6f5f2f18(15:42越窗经批准)、merchant jar 9ff0e32e(15:48)；小程序 1.0.105 UPLOAD_OK 待提审。实测：首单发券成功/重复回调幂等/第二单不发/多券两种绕过均被拒。坑 08/09/10。",
+      "notes": "[2026-11-17 22:35 by workbuddy-agent(team-lead)] ★ 1.0.105 上传状态已实证（上一轮「证据不足」结论已翻转）：22:24 生产机重跑 node server_upload.js 拿到微信真实回执 UPLOAD_OK {\"subPackageInfo\":[{\"name\":\"__FULL__\",\"size\":396239}],\"pluginInfo\":[]}；22:28 用重写后的 server_upload_run.py 跑完整链路（打包→scp→增量覆盖→上传→自动留痕）再次 UPLOAD_OK，FULL size=398914，已落盘到纳入 git 追踪的 lenscabin-miniapp/upload_history.log。★ 关键判据：微信允许同版本号重复上传并刷新开发版本，故「重跑上传」是安全的二值取证（只写开发版本、不碰线上）。上传脚本结构性缺陷已修（坑14）：旧版绑废弃端口5366+旧账号私钥+paramiko（新环境没装）⇒ 换账号跑不通⇒留痕断链；重写为零第三方依赖走 ssh 别名 + GNU tar + 自动留痕 + 包结构自检，本地完整链路实测通过。【下一轮第一件事】用户去 mp 后台「版本管理→开发版本」选 1.0.105 提交审核→通过→发布（规矩104，这三步代劳不了）。 | [2026-11-17 22:05 by workbuddy-agent(team-lead)] 本轮接手复核：小程序 1.0.105 声称包含的 5 项改动（¥10 授权券 ShareInviteReward / ¥30 首购券 SharePurchaseReward+Trigger / lc_user_openid_bind 多微信绑定 / CouponRedeemService+POST /orders/{id}/cancel / 小程序侧 captureInviter+sharePath+applyShare+promoterId+pages/share-reward）在当前源码里逐项在位，可定位文件:行号；小程序 *.wxss 花括号全部配对、*.js node --check 零错 ⇒ 代码侧无缺口。★但「1.0.105 已 UPLOAD_OK」是证据不足（坑 2026-11-17-11）：upload_history.log 只记到 1.0.101、1.0.102~105 缺且该文件未纳入 git 追踪；server_upload.js:14 的 version 是上传意图非结果，UPLOAD_OK 只打 stdout 不落盘；生产 miniapp-ci 只有 15:52 源码同步痕迹、无上传成功痕迹。提审前需用户在 mp 后台「版本管理」确认版本号+上传时间+包描述。 | ①分享卡片标题改商城口径（原标题写AI试戴，好友误认）。②同手机号多微信：修 bindPhone 用错字段(findBySiteIdAndUsername→findBySiteIdAndPhone，微信+抖音两处)的500 bug；新建 lc_user_openid_bind 绑定表解决覆盖openid踢下线问题；后台 lc_user/lc_store_member 各只 1 条。③好友首购得¥30券：新表 lc_share_purchase_reward + 券模板 SHARE_FIRST_BUY_30(id=3)；触发点挂支付成功后（v3回调/V2回调/门店收款三处），首单判定按订单数=1，幂等独立表；后端显式拦截多券形态(数组/逗号)。发版：site-api jar 6f5f2f18(15:42越窗经批准)、merchant jar 9ff0e32e(15:48)；小程序 1.0.105 UPLOAD_OK 待提审。实测：首单发券成功/重复回调幂等/第二单不发/多券两种绕过均被拒。坑 08/09/10。",
       "created": "2026-11-17"
     },
     {
@@ -3398,6 +3399,16 @@
       "updated": "2026-11-17 22:05",
       "created": "2026-11-17 21:35",
       "notes": "[2026-11-17 22:05 by workbuddy-agent(team-lead)] 新账号接手第一轮完成（software-lenscabin 团队：工程师核验 + QA 独立取证，主理人交叉复核）。①指纹核对：七份真源逐位命中交接基线（规矩 3563 / 踩坑 12358 / 共享记忆 9758 / 知识图谱 4917 / 面板 87 / 运维规范 1021）。②生产基线实测（21:36）：四服务全 active、8081/8090 health 200、jar sha256 site-api 6f5f2f18…c674 + merchant 9ff0e32e…6554 与交接逐位一致、三张新表均在库、qrcode 接口 200、share/invite/summary 401（符合 token 鉴权设计）、orders/{id}/cancel GET405=POST 映射在线。③★取证结论：小程序 1.0.105「已 UPLOAD_OK」证据不足（坑 2026-11-17-11）——五处文档同源自述，upload_history.log 只记到 1.0.101 且未纳入 git 追踪，生产端零上传留痕，源码静态检查全绿仅能排除代码问题、不能证明上传成功；定案需用户看 mp 后台版本管理页。④登录页改版核验通过、唯一待拍板 R1（按钮品牌红 vs 黑白主题）；结算页「不使用优惠券」定位为反馈缺失非逻辑 bug（坑 2026-11-17-13），并发现前后端券门槛口径不一致（坑 2026-11-17-12）。⑤记账已落四件套：踩坑日志 +11/12/13、共享记忆、知识图谱、规矩文档（新增 7 条），面板由 task_board 真源重生成。⑥本轮未编译、未部署、未改生产、未写生产业务数据。【下一轮第一件事】用户拍板 R1 → 定稿出预览 → 用户正式通知才发版；用户去 mp 后台确认 1.0.105 是否真在。"
+    },
+    {
+      "id": "LC-SELFVERIFY-1117",
+      "title": "自主确认轮：1.0.105 上传实证 + 上传脚本修复 + 登录页黑白实证 + 结算页三缺陷修复",
+      "status": "done",
+      "priority": "P0",
+      "owner": "workbuddy-agent(team-lead)",
+      "updated": "2026-11-17 22:35",
+      "created": "2026-11-17 22:18",
+      "notes": "[2026-11-17 22:35 by workbuddy-agent(team-lead)] 用户「我需要你自己确认」→ 本轮把所有能自己取证的事全部做完，只把决策/授权留给用户。① 1.0.105 上传实证：两次 UPLOAD_OK + 微信回执，落盘留痕并纳入 git（上一轮「证据不足」翻转）。② 上传脚本 server_upload_run.py 重写（修 port 5366/旧账号/paramiko 依赖/无留痕/rm -rf 删 node_modules 五处），dry-run + 完整链路实测通过；.gitignore 加 upload_history.log 例外。③ 登录页 R1 黑白主题：后加载 style 覆盖 --accent，PIL 实测 #b3322a→#1a1a1a、hover #3a3a3a，视觉+数字双证。④ 结算页三缺陷已修：order.js/wxml/wxss + ApiOrderController.java 门槛口径，node --check + 13 项沙箱断言全绿。⑤ 坑 14（留痕断链机制性根因）+ 坑 15（别把可自证的事推给用户）已落盘；共享记忆/知识图谱已更新。⑥ 未编译、未部署、未改生产业务数据；工程师因 token 上限中断，验证由主理人接手完成。【下一轮第一件事】用户提审 1.0.105 + 拍板登录页发版 + 决定 B1/B2/B3 的提审/发版排期。"
     }
   ]
 }

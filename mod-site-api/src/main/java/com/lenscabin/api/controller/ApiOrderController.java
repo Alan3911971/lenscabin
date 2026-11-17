@@ -331,7 +331,12 @@ public class ApiOrderController {
             } else {
                 BigDecimal threshold = tpl.getThresholdAmount() == null
                         ? BigDecimal.ZERO : tpl.getThresholdAmount();
-                if (total.compareTo(threshold) < 0) {
+                // 券门槛口径：按「原商品金额」判定（坑 2026-11-17-12）。
+                // total 在上面首单优惠里已被改成折后价，若拿折后价比门槛，
+                // 会与小程序结算页 order.js 的 loadCoupons（用 this.data.total = 原商品金额）口径分叉：
+                // 前端说够得着、后端说不够，用户选完券下单直接被拒。
+                // originalTotal 是 L243 存下的原商品金额，与前端同口径。
+                if (originalTotal.compareTo(threshold) < 0) {
                     reject = "订单金额未满 " + threshold.stripTrailingZeros().toPlainString()
                             + " 元，不能使用该券";
                 }

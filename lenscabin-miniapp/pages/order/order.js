@@ -120,7 +120,19 @@ Page({
     this.setData({ payTotal: pay.toFixed(2) });
   },
 
+  // 优惠券行的点击入口（2026-11-17 B2）
+  // 无可用券时整行不响应：不弹 actionSheet、不弹 toast；
+  // 配合 wxml 去掉误导性的「›」，彻底消除「看着能点、点了只弹 toast、实际零变化」。
+  onCouponTap() {
+    if (!this.data.couponCount) return;
+    this.chooseCoupon();
+  },
+
   // 点击「优惠券」行选择
+  // 2026-11-17(B1)：itemList 标注当前选中项（'✓ ' 前缀，未选中补两个空格占位）。
+  //   原来面板只列券名，用户点完「不使用优惠券」后再打开面板看不出当前状态（坑 2026-11-17-13）。
+  //   itemList 与 list 必须同源同序：第 i 项永远是 list[i]，「不使用优惠券」固定在 list.length，
+  //   绝不做条件性 push，否则 tapIndex 会与 list 错位。
   chooseCoupon() {
     var list = this.data.couponList || [];
     if (list.length === 0) {
@@ -128,10 +140,17 @@ Page({
       return;
     }
     var that = this;
+    var curId = this.data.couponRecordId;
+    // recordId 后端是数字、前端缓存可能是字符串，统一按字符串比较避免漏标
+    var isCur = function(rid) {
+      return curId != null && String(rid) === String(curId);
+    };
     var items = list.map(function(c) {
-      return (c.title || '优惠券') + '  -¥' + (parseFloat(c.discountAmount) || 0);
+      return (isCur(c.recordId) ? '✓ ' : '  ') +
+        (c.title || '优惠券') + '  -¥' + (parseFloat(c.discountAmount) || 0);
     });
-    items.push('不使用优惠券');
+    // 「不使用优惠券」固定追加在末尾：索引 = list.length，与 success 里的判断同源
+    items.push((curId == null ? '✓ ' : '  ') + '不使用优惠券');
     wx.showActionSheet({
       itemList: items,
       success: function(res) {
