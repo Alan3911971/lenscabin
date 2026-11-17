@@ -200,8 +200,17 @@
     var tip = action === 'ON'
       ? '把「' + name + '」上架到商城？上架后本厂家下全部门店的顾客都能看到。'
       : '把「' + name + '」从商城下架？顾客端将不再展示。';
+    /* AppConfirm 的真实签名：收 {title,message,okText,danger} 返回 Promise<boolean>。
+       2026-11-18 修：此前按 (字符串, 回调) 调用 —— 弹窗不显示文案、回调永不触发，
+       真机上点了「确定」什么都不会发生。 */
     if (typeof AppConfirm === 'function') {
-      AppConfirm(tip, function () { sendShelf(id, action, btn); });
+      AppConfirm({
+        title: action === 'ON' ? '确认上架' : '确认下架',
+        message: tip,
+        okText: action === 'ON' ? '确认上架' : '确认下架'
+      }).then(function (ok) {
+        if (ok) sendShelf(id, action, btn);
+      });
       return;
     }
     if (!window.confirm(tip)) return;
@@ -300,6 +309,14 @@
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
+    /* 2026-11-18 修：上架按钮的点击委托原本完全没绑（只有 data-gd / data-gdclose 两条），
+       真机上点「上架到商城」毫无反应。放在 data-gd 之前判断：按钮在详情卡里，不在列表行里。 */
+    var sh = t.closest('[data-gdshelf]');
+    if (sh) {
+      doShelf(sh.getAttribute('data-gdshelf'),
+              sh.getAttribute('data-gdshelfact'), sh);
+      return;
+    }
     var one = t.closest('[data-gd]');
     if (one) { openOne(one.getAttribute('data-gd')); return; }
     if (t.closest('[data-gdclose]')) { closeOne(); return; }

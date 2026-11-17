@@ -155,6 +155,8 @@ public class AgentEngine {
         // 跟之前读答案文字判断产出（坑 #167/#168）是同一个错误，只是换了个地方。
         // 交付判定只认成功返回的那一次。
         Set<String> okTools = new HashSet<>();
+        // 上下架驳回闸门只用一次（有界防循环，见 FINAL 分支里的护栏）
+        boolean shelfForceUsed = false;
         result.trace.stopReason = "ERROR";
 
         try {
@@ -236,6 +238,26 @@ public class AgentEngine {
                         userMsg = "你还没有调用任何工具，此时给出的结论没有任何本店数据支撑，属于编造。\n"
                                 + "必须先输出 ACTION 调用至少一个工具拿到真实数据，之后才允许输出 FINAL。\n"
                                 + "可用工具：" + String.join("、", toolMap.keySet());
+                        continue;
+                    }
+                    // ── 护栏：上下架请求不许只「叙述」不执行（2026-11-18 加）──────────
+                    // 实测 Doubao-Seed-2.0-lite 查到商品 id 后会在 FINAL 里写
+                    // 「可直接用 id 调用上架待确认卡片」——知道该调却不调（taskId=112/113）。
+                    // 店长要的是动作，不是说明书。与上方空手护栏同一范式：
+                    // 只驳回一次（shelfForceUsed 有界防循环）；商品不存在时工具抛
+                    // 不可重试错误喂回给模型，下一轮如实 FINAL 照常放行。
+                    if (toolMap.containsKey("shelf_goods")
+                            && !shelfForceUsed
+                            && !okTools.contains("shelf_goods")
+                            && (req.goal.contains("上架") || req.goal.contains("下架")
+                                || req.goal.contains("撤下") || req.goal.contains("放到商城"))) {
+                        shelfForceUsed = true;
+                        step.observation = "[驳回收尾] 上下架请求未登记待确认卡片";
+                        userMsg = "店长要的是上架/下架这个动作，不是一份怎么操作的说明。\n"
+                                + "你还没有调用 shelf_goods，本轮必须输出：\n"
+                                + "ACTION: {\"tool\":\"shelf_goods\",\"args\":{\"productId\":<query_goods返回的id>,\"action\":\"ON\"}}\n"
+                                + "（action=ON 上架 / OFF 下架）。登记出待确认卡片之后才允许输出 FINAL。\n"
+                                + "若商品确实找不到，先调 query_goods 确认后如实说明「未找到该商品」。";
                         continue;
                     }
                     result.answer = fm.group(1).trim() + deliveryNote(req, calledTools, okTools, turn);

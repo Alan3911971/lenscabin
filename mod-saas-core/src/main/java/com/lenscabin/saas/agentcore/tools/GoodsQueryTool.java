@@ -69,7 +69,7 @@ public class GoodsQueryTool implements AgentTool {
            注意：只放开查询口径，不改任何存量行的 status。 */
         StringBuilder sql = new StringBuilder(
                 "SELECT id, name, product_code, type, retail_price, supply_price, stock, safety_stock,"
-                        + " brand, supplier, need_processing, status FROM lc_merchant_product");
+                        + " brand, supplier, need_processing, status FROM lc_merchant_product WHERE 1=1");
         List<Object> params = new ArrayList<>();
         if (!type.isEmpty()) {
             sql.append(" AND type=?");
@@ -108,7 +108,7 @@ public class GoodsQueryTool implements AgentTool {
         }
         sb.append("共 ").append(rows.size()).append(" 款。注意这是总部档案库存，不等于本店货架现存。")
           .append("商城状态「在架」=消费者端能看到，「已下架」=消费者端看不到；")
-          .append("要上架某款就用它的 id 调 shelf_goods（店长确认后才真正生效）。");
+          .append("店长要上架或下架某款（action=ON 上架 / OFF 下架）就用它的 id 调 shelf_goods（店长确认后才真正生效）。");
         return sb.toString();
     }
 
