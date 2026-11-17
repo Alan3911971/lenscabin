@@ -1,6 +1,7 @@
 package com.lenscabin.api.controller;
 
 import com.lenscabin.api.service.WechatPayService;
+import com.lenscabin.api.service.CouponRedeemService;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +31,10 @@ public class ApiOrderController {
     private final StoreWechatConfigRepository wechatConfigRepo;
     private final WechatPayService wechatPayService;
     private final FirstOrderDiscountRepository firstOrderRepo;
+    private final CouponRecordRepository couponRecordRepo;
+    private final CouponRepository couponRepo;
+    private final StoreMemberRepository storeMemberRepo;
+    private final CouponRedeemService couponRedeemService;
 
     public ApiOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo,
                                OrderLogRepository orderLogRepo,
@@ -37,7 +42,11 @@ public class ApiOrderController {
                                UserRepository userRepo, SpectacleOrderRepository spectacleOrderRepo,
                                StoreWechatConfigRepository wechatConfigRepo,
                                WechatPayService wechatPayService,
-                               FirstOrderDiscountRepository firstOrderRepo) {
+                               FirstOrderDiscountRepository firstOrderRepo,
+                               CouponRecordRepository couponRecordRepo,
+                               CouponRepository couponRepo,
+                               StoreMemberRepository storeMemberRepo,
+                               CouponRedeemService couponRedeemService) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.orderLogRepo = orderLogRepo;
@@ -48,10 +57,13 @@ public class ApiOrderController {
         this.wechatConfigRepo = wechatConfigRepo;
         this.wechatPayService = wechatPayService;
         this.firstOrderRepo = firstOrderRepo;
+        this.couponRecordRepo = couponRecordRepo;
+        this.couponRepo = couponRepo;
+        this.storeMemberRepo = storeMemberRepo;
+        this.couponRedeemService = couponRedeemService;
     }
 
-    /** 按商品ID解析展示图：mainImage 优先，其次 images(JSON数组)第一个 */
-    private String resolveProductImage(Long productId) {
+    /** 按商品ID解析展示图：mainImage 优先，其次 images(JSON数组)第一个 */    private String resolveProductImage(Long productId) {
         if (productId == null) return "";
         try {
             var opt = productRepo.findById(productId);
@@ -256,13 +268,75 @@ public class ApiOrderController {
             isFirstOrder = false;
         }
 
+        // ---- 优惠券抵扣（2026-11-17 新增：小程序结算页选券）----
+        // 面额、门槛、有效期、归属一律后端校验，不信任前端传的抵扣金额；
+        // 核销等配镜单生成后再做（lc_coupon_record.order_id 语义是 lc_spectacle_order.id）。
+        BigDecimal couponDiscount = BigDecimal.ZERO;
+        Long couponRecordId = null;
+        Object crObj = body.get("couponRecordId");
+        if (crObj != null) {
+            String crStr = crObj.toString().trim();
+            if (!crStr.isEmpty() && !"null".equalsIgnoreCase(crStr) && !"0".equals(crStr)) {
+                try { couponRecordId = Long.valueOf(crStr); } catch (NumberFormatException ignore) { }
+            }
+        }
+        CouponRecord couponRec = null;
+        Long couponMemberId = null;
+        if (couponRecordId != null) {
+            couponRec = couponRecordRepo.findById(couponRecordId).orElse(null);
+            couponMemberId = storeMemberRepo.findByUserId(userId).stream()
+                    .findFirst().map(StoreMember::getId).orElse(null);
+            Coupon tpl = couponRec == null ? null
+                    : couponRepo.findById(couponRec.getCouponId()).orElse(null);
+            LocalDateTime nowTs = LocalDateTime.now();
+            String reject = null;
+            if (couponRec == null) {
+                reject = "优惠券不存在";
+            } else if (couponMemberId == null || !couponMemberId.equals(couponRec.getMemberId())) {
+                reject = "该优惠券不属于当前账号";
+            } else if (!"AVAILABLE".equals(couponRec.getStatus())) {
+                reject = "优惠券已使用或已失效";
+            } else if (tpl == null || !"ACTIVE".equals(tpl.getStatus())) {
+                reject = "优惠券已下架";
+            } else if (tpl.getStartTime() != null && nowTs.isBefore(tpl.getStartTime())) {
+                reject = "优惠券未到使用时间";
+            } else if (tpl.getEndTime() != null && nowTs.isAfter(tpl.getEndTime())) {
+                reject = "优惠券已过期";
+            } else {
+                BigDecimal threshold = tpl.getThresholdAmount() == null
+                        ? BigDecimal.ZERO : tpl.getThresholdAmount();
+                if (total.compareTo(threshold) < 0) {
+                    reject = "订单金额未满 " + threshold.stripTrailingZeros().toPlainString()
+                            + " 元，不能使用该券";
+                }
+            }
+            if (reject != null) {
+                r.put("success", false);
+                r.put("error", reject);
+                return ResponseEntity.ok(r);
+            }
+            // 抵扣不超过订单金额，且至少保留 0.01 元实付（微信支付不允许 0 元单）
+            BigDecimal off = tpl.getDiscountAmount() == null ? BigDecimal.ZERO : tpl.getDiscountAmount();
+            if (off.compareTo(total) >= 0) {
+                off = total.subtract(new BigDecimal("0.01"));
+            }
+            if (off.compareTo(BigDecimal.ZERO) <= 0) {
+                couponRec = null;
+                couponRecordId = null;
+                off = BigDecimal.ZERO;
+            }
+            couponDiscount = off;
+            total = total.subtract(off);
+            log.info("[ApiOrder] 券抵扣 recordId={} 抵扣={} 应付={}", couponRecordId, couponDiscount, total);
+        }
+
         // 前台订单（lc_order）
         Order order = new Order();
         order.setOrderNo("API" + System.currentTimeMillis());
         order.setSiteId(1L);
         order.setUserId(userId);
         order.setTotalAmount(total);
-        order.setDiscountAmount(firstOrderDiscountAmount);
+        order.setDiscountAmount(firstOrderDiscountAmount.add(couponDiscount));
         order.setIsFirstOrder(isFirstOrder ? 1 : 0);
         order.setStatus("PENDING");
         order.setProcessingStatus("PENDING");
@@ -312,12 +386,19 @@ public class ApiOrderController {
             so.setReceiverPhone(shippingPhone);
             so.setReceiverAddress(addr);
             so.setPaymentMethod(payMethod.toUpperCase());
+            StringBuilder noteSb = new StringBuilder(remark == null ? "" : remark);
             if (isFirstOrder) {
-                so.setNotes((remark == null ? "" : remark)
-                        + " [首单优惠]原价" + originalTotal + "元，立减" + firstOrderDiscountAmount + "元，应付" + total + "元");
-            } else {
-                so.setNotes(remark);
+                noteSb.append(" [首单优惠]原价").append(originalTotal).append("元，立减")
+                        .append(firstOrderDiscountAmount).append("元");
             }
+            if (couponDiscount.compareTo(BigDecimal.ZERO) > 0) {
+                noteSb.append(" [优惠券]抵扣").append(couponDiscount).append("元(recordId=")
+                        .append(couponRecordId).append(")");
+            }
+            if (isFirstOrder || couponDiscount.compareTo(BigDecimal.ZERO) > 0) {
+                noteSb.append("，应付").append(total).append("元");
+            }
+            so.setNotes(noteSb.toString());
             so.setCreatedAt(LocalDateTime.now());
             so.setUpdatedAt(LocalDateTime.now());
             if (!items.isEmpty()) {
@@ -329,6 +410,32 @@ public class ApiOrderController {
             spectacleOrderId = so.getId();
         } catch (Exception soe) {
             log.warn("[ApiOrder] 同步后台订单失败: {}", soe.getMessage());
+        }
+
+        // ---- 券核销（原子 UPDATE，影响 0 行 = 券已被并发占用 → 撤销整单）----
+        if (couponRec != null && couponRecordId != null && spectacleOrderId != null) {
+            boolean redeemed = couponRedeemService.redeem(couponRecordId, couponMemberId,
+                    couponRec.getStoreId(), spectacleOrderId, couponDiscount);
+            if (!redeemed) {
+                log.warn("[ApiOrder] 券核销失败，撤销订单 orderNo={} recordId={}",
+                        order.getOrderNo(), couponRecordId);
+                order.setStatus("CANCELLED");
+                orderRepo.save(order);
+                final Long soid = spectacleOrderId;
+                spectacleOrderRepo.findById(soid).ifPresent(so -> {
+                    so.setStatus("CANCELLED");
+                    spectacleOrderRepo.save(so);
+                });
+                for (CartItem ci : items) {
+                    productRepo.findById(ci.getProductId()).ifPresent(p -> {
+                        p.setStock(p.getStock() + ci.getQuantity());
+                        productRepo.save(p);
+                    });
+                }
+                r.put("success", false);
+                r.put("error", "优惠券已被使用，请重新选择");
+                return ResponseEntity.ok(r);
+            }
         }
 
         // 生成微信支付参数（小程序 JSAPI v3）——有 openid 才拉起真实支付，否则前端降级模拟支付
@@ -346,7 +453,71 @@ public class ApiOrderController {
         r.put("success", true);
         r.put("orderId", order.getId());
         r.put("orderNo", order.getOrderNo());
+        r.put("couponDiscount", couponDiscount);
         r.put("payParams", payParams);
+        return ResponseEntity.ok(r);
+    }
+
+    /**
+     * POST /api/v1/orders/{id}/cancel — 取消待付款订单（退还优惠券 + 恢复库存）。
+     *
+     * <p><b>2026-11-17 新增</b>：此前小程序「取消订单」只弹了一个提示、后端没有取消接口。
+     * 加上优惠券抵扣后这就成了权益漏洞 —— 用券下单又不付款，券被永久占用退不回来。
+     * 取消动作必须把券退回（核销的逆向操作），库存也要还回去。</p>
+     *
+     * <p>只有 PENDING 可取消；已支付订单要走退款流程，不在这里处理（防止误取消吃掉已付款订单）。</p>
+     */
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<Map<String, Object>> cancel(@PathVariable Long id, HttpServletRequest request) {
+        Map<String, Object> r = new HashMap<>();
+        var opt = spectacleOrderRepo.findById(id);
+        if (opt.isEmpty()) {
+            r.put("success", false);
+            r.put("error", "订单不存在");
+            return ResponseEntity.ok(r);
+        }
+        SpectacleOrder so = opt.get();
+        Long authUserId = ApiAuthController.resolveUserId(request);
+        String boundPhone = authUserId == null ? null : userRepo.findById(authUserId)
+                .map(u -> u.getPhone()).filter(p -> p != null && !p.isBlank()).orElse(null);
+        boolean owned = authUserId != null && (authUserId.equals(so.getMemberId())
+                || (boundPhone != null && boundPhone.equals(so.getConsumerPhone())));
+        if (!owned) {
+            r.put("success", false);
+            r.put("error", "无权操作该订单");
+            return ResponseEntity.ok(r);
+        }
+        if (!"PENDING".equalsIgnoreCase(so.getStatus())) {
+            r.put("success", false);
+            r.put("error", "只有待付款订单可以取消");
+            return ResponseEntity.ok(r);
+        }
+
+        so.setStatus("CANCELLED");
+        so.setUpdatedAt(LocalDateTime.now());
+        spectacleOrderRepo.save(so);
+
+        // 前台订单同步取消，并按订单项恢复库存
+        orderRepo.findByOrderNo(so.getOrderNo()).ifPresent(lo -> {
+            lo.setStatus("CANCELLED");
+            lo.setUpdatedAt(LocalDateTime.now());
+            orderRepo.save(lo);
+            for (OrderItem oi : itemRepo.findByOrderId(lo.getId())) {
+                if (oi.getFrameId() != null) {
+                    productRepo.findById(oi.getFrameId()).ifPresent(p -> {
+                        p.setStock(p.getStock() + (oi.getQuantity() == null ? 1 : oi.getQuantity()));
+                        productRepo.save(p);
+                    });
+                }
+            }
+        });
+
+        // 退券（幂等：只退本单核销的券，重复取消不会多退）
+        int refunded = couponRedeemService.restoreByOrder(so.getId());
+        log.info("[ApiOrder] 取消订单 spectacleOrderId={} orderNo={} 退券={} 张",
+                id, so.getOrderNo(), refunded);
+        r.put("success", true);
+        r.put("refundedCoupons", refunded);
         return ResponseEntity.ok(r);
     }
 

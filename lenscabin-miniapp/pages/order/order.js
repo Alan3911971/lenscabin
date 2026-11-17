@@ -15,6 +15,12 @@ Page({
     // 新用户首单优惠：读后台「营销中心 → 首单优惠」配置（真正打折在后端下单接口计算，此处仅展示）
     firstOrderTag: false,
     firstOrderDiscount: '0.00',
+    // 优惠券（2026-11-17）：结算页可用券列表 + 当前选中券的抵扣额
+    couponList: [],
+    couponCount: 0,
+    couponRecordId: null,
+    couponDiscount: '0.00',
+    couponName: '',
     payTotal: '0.00'
   },
 
@@ -47,6 +53,95 @@ Page({
 
     // 首单优惠展示（停用/过期/非首单 → 不打折，实付 = 原价）
     this.loadFirstOrderDiscount();
+    // 可用优惠券（未登录/无券时静默跳过，不打扰下单）
+    this.loadCoupons();
+  },
+
+  // 我的可用优惠券（token 取，筛状态+门槛，按面额降序）
+  loadCoupons() {
+    var that = this;
+    var token = wx.getStorageSync('token') || (app.globalData && app.globalData.token) || '';
+    if (!token) return;
+    wx.request({
+      url: app.globalData.apiBase + '/coupons',
+      header: { Authorization: 'Bearer ' + token },
+      success: function(res) {
+        var list = (res.data && res.data.list) || [];
+        var total = parseFloat(that.data.total) || 0;
+        var usable = list.filter(function(c) {
+          if (c.status !== 'AVAILABLE') return false;
+          var th = c.thresholdAmount == null ? 0 : parseFloat(c.thresholdAmount);
+          return total >= th;
+        });
+        usable.sort(function(a, b) {
+          return (parseFloat(b.discountAmount) || 0) - (parseFloat(a.discountAmount) || 0);
+        });
+        that.setData({ couponList: usable, couponCount: usable.length });
+        // 默认帮用户选最优的一张（不想用可点开切换为「不使用」）
+        if (usable.length > 0) {
+          that.applyCoupon(usable[0]);
+        }
+      },
+      fail: function() {}
+    });
+  },
+
+  // 应用一张券并重算实付
+  applyCoupon(c) {
+    if (!c) return;
+    var total = parseFloat(this.data.total) || 0;
+    var off = parseFloat(c.discountAmount) || 0;
+    var fo = parseFloat(this.data.firstOrderDiscount) || 0;
+    // 与后端同口径：抵扣后至少留 0.01 元
+    var maxOff = total - fo - 0.01;
+    if (maxOff < 0) maxOff = 0;
+    if (off > maxOff) off = maxOff;
+    this.setData({
+      couponRecordId: c.recordId,
+      couponDiscount: off.toFixed(2),
+      couponName: c.title || '优惠券'
+    });
+    this.recalcPay();
+  },
+
+  // 不使用优惠券
+  clearCoupon() {
+    this.setData({ couponRecordId: null, couponDiscount: '0.00', couponName: '' });
+    this.recalcPay();
+  },
+
+  // 实付 = 商品金额 − 首单立减 − 券抵扣（最低 0.01 元）
+  recalcPay() {
+    var total = parseFloat(this.data.total) || 0;
+    var fo = parseFloat(this.data.firstOrderDiscount) || 0;
+    var cp = parseFloat(this.data.couponDiscount) || 0;
+    var pay = total - fo - cp;
+    if (pay < 0.01) pay = 0.01;
+    this.setData({ payTotal: pay.toFixed(2) });
+  },
+
+  // 点击「优惠券」行选择
+  chooseCoupon() {
+    var list = this.data.couponList || [];
+    if (list.length === 0) {
+      wx.showToast({ title: '暂无可用优惠券', icon: 'none' });
+      return;
+    }
+    var that = this;
+    var items = list.map(function(c) {
+      return (c.title || '优惠券') + '  -¥' + (parseFloat(c.discountAmount) || 0);
+    });
+    items.push('不使用优惠券');
+    wx.showActionSheet({
+      itemList: items,
+      success: function(res) {
+        if (res.tapIndex === list.length) {
+          that.clearCoupon();
+        } else {
+          that.applyCoupon(list[res.tapIndex]);
+        }
+      }
+    });
   },
 
   // 首单优惠：拉后台配置 + 判定当前用户是否首单，算出展示用的立减与实付
@@ -65,22 +160,15 @@ Page({
           var rate = parseFloat(d.discountRate) || 0.8;
           var pay = Math.round(total * rate * 100) / 100;
           var cut = Math.round((total - pay) * 100) / 100;
-          that.setData({
-            firstOrderTag: true,
-            firstOrderDiscount: cut.toFixed(2),
-            payTotal: pay.toFixed(2)
-          });
+          that.setData({ firstOrderTag: true, firstOrderDiscount: cut.toFixed(2) });
         } else {
-          that.setData({
-            firstOrderTag: false,
-            firstOrderDiscount: '0.00',
-            payTotal: total.toFixed(2)
-          });
+          that.setData({ firstOrderTag: false, firstOrderDiscount: '0.00' });
         }
+        that.recalcPay();
       },
       fail: function() {
-        var t = parseFloat(that.data.total) || 0;
-        that.setData({ firstOrderTag: false, firstOrderDiscount: '0.00', payTotal: t.toFixed(2) });
+        that.setData({ firstOrderTag: false, firstOrderDiscount: '0.00' });
+        that.recalcPay();
       }
     });
   },
@@ -231,7 +319,9 @@ Page({
       shippingAddress: d.address,
       remark: d.remark,
       payMethod: d.payMethod,
-      deliveryType: d.deliveryType
+      deliveryType: d.deliveryType,
+      // 选中的券（后端按 recordId 重新校验归属/状态/门槛，并原子核销）
+      couponRecordId: that.data.couponRecordId || null
     };
 
     // 提交订单

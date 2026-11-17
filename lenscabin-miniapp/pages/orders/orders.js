@@ -61,9 +61,17 @@ Page({
               if (item.image && item.image.indexOf('http') !== 0) {
                 item.image = 'https://lenscabin.com' + item.image;
               }
+              // 价格缺失时不要渲染成「¥null」（会员卡类商品无单价）
+              if (item.price === null || item.price === undefined || item.price === '') {
+                item.price = '--';
+              }
               return item;
             });
           }
+          // 下单日期：接口 createdAt 为 ISO 字符串（2026-11-17T12:12:40.164629）
+          order.dateText = that.formatOrderDate(
+            order.createdAt || order.createTime || order.created_at
+          );
           return order;
         });
 
@@ -78,6 +86,22 @@ Page({
         wx.showToast({ title: '订单加载失败', icon: 'none' });
       }
     });
+  },
+
+  // 下单日期格式化：ISO 字符串 / 时间戳 / 已是可读格式，统一成 yyyy-MM-dd HH:mm
+  formatOrderDate(v) {
+    if (!v) return '';
+    var s = String(v);
+    var m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+    if (m) return m[1] + '-' + m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    var d = new Date(v);
+    if (!isNaN(d.getTime())) {
+      var p = function(n) { return n < 10 ? '0' + n : '' + n; };
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+        + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+    return '';
   },
 
   // 切换标签
@@ -140,19 +164,40 @@ Page({
     wx.navigateTo({ url: '/pages/order-detail/order-detail?id=' + id });
   },
 
-  // 取消订单
+  // 取消订单（2026-11-17：改为真调后端，取消会退还优惠券并恢复库存）
   cancelOrder(e) {
     var id = e.currentTarget.dataset.id;
     var that = this;
+    var token = wx.getStorageSync('token') || (app.globalData && app.globalData.token) || '';
     wx.showModal({
       title: '确认取消',
-      content: '确定要取消这个订单吗？',
+      content: '确定要取消这个订单吗？已使用的优惠券会退回。',
       confirmColor: '#e74c3c',
       success: function(res) {
-        if (res.confirm) {
-          wx.showToast({ title: '订单已取消', icon: 'success' });
-          that.loadOrders();
-        }
+        if (!res.confirm) return;
+        wx.showLoading({ title: '正在取消...', mask: true });
+        wx.request({
+          url: app.globalData.apiBase + '/orders/' + id + '/cancel',
+          method: 'POST',
+          header: token ? { Authorization: 'Bearer ' + token } : {},
+          success: function(r) {
+            wx.hideLoading();
+            var d = r.data || {};
+            if (d.success) {
+              wx.showToast({
+                title: d.refundedCoupons > 0 ? '已取消，优惠券已退回' : '订单已取消',
+                icon: 'none'
+              });
+              that.loadOrders();
+            } else {
+              wx.showToast({ title: d.error || '取消失败', icon: 'none' });
+            }
+          },
+          fail: function() {
+            wx.hideLoading();
+            wx.showToast({ title: '取消失败，请重试', icon: 'none' });
+          }
+        });
       }
     });
   },

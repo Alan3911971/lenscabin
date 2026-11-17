@@ -1,4 +1,4 @@
-// 服务器版 miniprogram-ci 上传（1.0.99）
+// 服务器版 miniprogram-ci 上传（1.0.102）
 const ci = require('/opt/lenscabin/miniapp-ci/node_modules/miniprogram-ci');
 
 const project = new ci.Project({
@@ -11,8 +11,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.101',
-  desc: '分享有礼上线：登录后将小程序分享给好友，好友授权登录成功即自动获得一张10元无门槛奖励券（上不封顶，同一好友仅计一次）。我的服务新增「分享有礼」入口（邀请记录+规则+一键分享）；所有页面分享卡片自动携带邀请人标识；奖励券实时到账，下单可直接抵扣。',
+  version: '1.0.104',
+  desc: '订单取消改为真实生效：取消待付款订单会退还优惠券并恢复库存（此前仅弹提示）。结算页支持优惠券抵扣、订单列表显示下单日期。',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');
