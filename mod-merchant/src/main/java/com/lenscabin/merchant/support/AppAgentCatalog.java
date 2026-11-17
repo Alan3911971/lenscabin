@@ -1,6 +1,5 @@
 package com.lenscabin.merchant.support;
 
-import com.lenscabin.merchant.security.RequireAppRole;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -9,23 +8,26 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 店员端 App 可用数字员工白名单（2026-11-17 新建）。
+ * 店员端 App 数字员工能力目录（2026-11-17 新建，v1.1 最终口径）。
  *
- * <p><b>为什么单独建一份，不直接读 {@code DigitalEmployeeService.Profile}</b>：
- * Profile 只覆盖 9 个有执行引擎的岗位；App 还要额外暴露 6 个「只出建议文本」的岗位
- * （CONTENT/GEO/WECHAT/WXWORK/FINANCE/HR）。两处口径必须有一个唯一权威，
- * 否则「前端卡片能点、后端说不认识」会反复出现。本类就是这个权威：
- * 前端渲染与后端 {@code /ai/agent/chat} 都按这份清单校验。
+ * <p><b>为什么要有这张表</b>：App 不能「界面比能力大」。卡片能不能点、
+ * 点了是真对话还是跳只读屏、哪些岗位压根没接入，全以这里为唯一权威：
+ * 后端按 kind 决定 submit 行为，前端按 kind 决定卡片交互。
  *
- * <p>两种运行模式：
+ * <p>四类能力：
  * <ul>
- *   <li>{@link Mode#ENGINE} —— 有 {@code Profile}，走 {@code DigitalEmployeeService.submit()}，
- *       复用已经上线的执行引擎与任务轨迹；</li>
- *   <li>{@link Mode#LITE_CHAT} —— 没有引擎，用固定人设 systemPrompt + 模型单轮对话，
- *       只返回建议文本。<b>不执行工具、不产生真实业务动作</b>，答案里不得声称已发送/已建单。</li>
+ *   <li>{@link Kind#ORDER} —— 智能开单走原有 /ai/text + /ai/confirm，本目录只收录不调用；</li>
+ *   <li>{@link Kind#ENGINE} —— 有 Profile 与执行引擎，走 {@code DigitalEmployeeService.submit()}；</li>
+ *   <li>{@link Kind#REDIRECT} —— App 没有任务下达能力，只能跳到本店只读屏看真数据；</li>
+ *   <li>{@link Kind#UNAVAILABLE} —— App 端尚未接入，卡片置灰去电脑端。</li>
  * </ul>
  *
- * <p>本类只声明「有哪些、怎么跑」，不查库、不调模型，无副作用。
+ * <p><b>刻意不做的事</b>：不给无引擎岗位编一个通用 LLM 对话。那类岗位没有工具、没有产出表，
+ * 模型只会凭空说「已帮你分析/发送」，正是本屏头注记录过的事故。
+ * TECH 在后端保留 ENGINE 能力（redirectScreen=techop 供前端只读入口使用），
+ * 但本期前端TECH卡片按只读重定向呈现，不进会话屏。
+ *
+ * <p>本类只声明能力，不查库、不调模型，无副作用。
  */
 @Component
 public final class AppAgentCatalog {
@@ -33,29 +35,32 @@ public final class AppAgentCatalog {
     public AppAgentCatalog() {
     }
 
-    /** 运行模式 */
-    public enum Mode {
-        /** 有执行引擎：复用公共引擎 submit() */
+    /** 能力类别 */
+    public enum Kind {
+        /** 走原开单链路，新端点拒绝 */
+        ORDER,
+        /** 有执行引擎，可提交任务 */
         ENGINE,
-        /** 无引擎：固定人设 + 单轮文本对话 */
-        LITE_CHAT
+        /** 不进会话屏，跳只读屏 */
+        REDIRECT,
+        /** App 端未接入 */
+        UNAVAILABLE
     }
 
     /** 一个 Agent 的声明式规格 */
     public static final class AgentSpec {
         private final String code;
         private final String label;
-        private final Mode mode;
-        private final String systemPrompt;
-        private final RequireAppRole.Level minRole;
+        private final Kind kind;
+        private final String redirectScreen;
+        private final String notice;
 
-        public AgentSpec(String code, String label, Mode mode, String systemPrompt,
-                         RequireAppRole.Level minRole) {
+        public AgentSpec(String code, String label, Kind kind, String redirectScreen, String notice) {
             this.code = code;
             this.label = label;
-            this.mode = mode;
-            this.systemPrompt = systemPrompt;
-            this.minRole = minRole;
+            this.kind = kind;
+            this.redirectScreen = redirectScreen;
+            this.notice = notice;
         }
 
         public String getCode() {
@@ -66,58 +71,59 @@ public final class AppAgentCatalog {
             return label;
         }
 
-        public Mode getMode() {
-            return mode;
+        public Kind getKind() {
+            return kind;
         }
 
-        public String getSystemPrompt() {
-            return systemPrompt;
+        public String getRedirectScreen() {
+            return redirectScreen;
         }
 
-        public RequireAppRole.Level getMinRole() {
-            return minRole;
+        public String getNotice() {
+            return notice;
         }
     }
 
-    /** 无引擎岗位的统一人设后缀：把「只给建议、不做事」写进 system，而不是靠前端提示 */
-    private static final String NO_ACTION =
-            "你只提供建议文本，不执行发送短信、发微信、发券、建单、发布内容等真实动作；"
-                    + "不得声称已经发送、已经建单或已经发布。涉及执行时只给出建议文案，并提示需要到电脑端确认。";
+    private static final String NOT_AVAILABLE = "该岗位在 App 端尚未接入，请到电脑端使用";
 
     private static final List<AgentSpec> SPECS = build();
 
     private static List<AgentSpec> build() {
         List<AgentSpec> list = new ArrayList<>();
-        RequireAppRole.Level op = RequireAppRole.Level.OPERATOR;
 
-        // ── 9 个有执行引擎的岗位：systemPrompt 仅作说明，实际人设由引擎内部 Profile 决定 ──
-        list.add(new AgentSpec("CHIEF", "总管家", Mode.ENGINE, "把一句话拆给专业同事并汇总。", op));
-        list.add(new AgentSpec("MARKETING", "营销推广", Mode.ENGINE, "圈人、出方案、生成待确认发送单。", op));
-        list.add(new AgentSpec("OPERATIONS", "智能运营官", Mode.ENGINE, "只读经营数据，诊断问题并给建议。", op));
-        list.add(new AgentSpec("CONCIERGE", "会员关怀", Mode.ENGINE, "找该联系的老客并起草关怀话术，不代发。", op));
-        list.add(new AgentSpec("ORDER", "智能开单", Mode.ENGINE, "识别验光信息并生成开单草稿。", op));
-        list.add(new AgentSpec("GOODS", "进销存", Mode.ENGINE, "查库存、给补货建议、排查批次异常。", op));
-        list.add(new AgentSpec("SERVICE", "业务客服", Mode.ENGINE, "退款与补偿话术草案，不代执行。", op));
-        list.add(new AgentSpec("DATA", "数据运营", Mode.ENGINE, "只读问数并给经营分析。", op));
-        list.add(new AgentSpec("TECH", "技术运维", Mode.ENGINE, "只做系统体检与排障建议，不改代码、不发布。", op));
+        // 1. 开单：目录收录，前端与新端点都不走它
+        list.add(new AgentSpec("ORDER", "智能开单", Kind.ORDER, "",
+                "智能开单请走原有开单会话"));
 
-        // ── 6 个无引擎岗位：固定人设 + 单轮对话，只出文本 ──
-        list.add(new AgentSpec("CONTENT", "内容创作", Mode.LITE_CHAT,
-                "你是内容创作助手，帮店员写选题、脚本、朋友圈与短视频文案。" + NO_ACTION, op));
-        list.add(new AgentSpec("GEO", "GEO优化", Mode.LITE_CHAT,
-                "你是 GEO 优化助手，帮店员分析门店在本地搜索与推荐中的可见度并给出优化建议。" + NO_ACTION, op));
-        list.add(new AgentSpec("WECHAT", "微信营销", Mode.LITE_CHAT,
-                "你是微信营销助手，帮店员写朋友圈、群发与客户跟进话术。" + NO_ACTION, op));
-        list.add(new AgentSpec("WXWORK", "企业微信", Mode.LITE_CHAT,
-                "你是企业微信运营助手，帮店员设计客户标签、SOP 与沟通话术。" + NO_ACTION, op));
-        list.add(new AgentSpec("FINANCE", "财务助手", Mode.LITE_CHAT,
-                "你是财务助手，帮店员解释流水、对账口径与结算规则，只给说明不做账。" + NO_ACTION, op));
-        list.add(new AgentSpec("HR", "人事助手", Mode.LITE_CHAT,
-                "你是人事助手，帮店长写排班建议、通知与沟通话术，不改员工数据。" + NO_ACTION, op));
+        // 2. 有执行引擎：复用公共引擎，异步任务 + 轮询
+        list.add(new AgentSpec("CHIEF", "总管家", Kind.ENGINE, "", ""));
+        list.add(new AgentSpec("MARKETING", "营销推广", Kind.ENGINE, "", ""));
+        list.add(new AgentSpec("OPERATIONS", "智能运营官", Kind.ENGINE, "", ""));
+        list.add(new AgentSpec("CONCIERGE", "会员关怀", Kind.ENGINE, "", ""));
+        list.add(new AgentSpec("GOODS", "进销存", Kind.ENGINE, "", ""));
+        list.add(new AgentSpec("SERVICE", "业务客服", Kind.ENGINE, "", ""));
+        list.add(new AgentSpec("DATA", "数据运营", Kind.ENGINE, "", ""));
+        // TECH 后端仍可 submit；前端按只读 techop 屏呈现，本期不启用会话
+        list.add(new AgentSpec("TECH", "技术运维", Kind.ENGINE, "techop",
+                "技术运维在 App 端只提供只读巡检视图，变更与发布请到电脑端"));
+
+        // 3. 无引擎但有本店真数据可看：只跳只读屏，零模型调用
+        list.add(new AgentSpec("CONTENT", "内容创作", Kind.REDIRECT, "monitor",
+                "内容创作在 App 端提供只读「内容监测」，任务下达请到电脑端"));
+        list.add(new AgentSpec("GEO", "GEO优化", Kind.REDIRECT, "ai",
+                "GEO 巡检在 App 端只提供只读报告，优化任务请到电脑端"));
+        list.add(new AgentSpec("WECHAT", "微信营销", Kind.REDIRECT, "wxagent",
+                "微信营销在 App 端只提供只读数据，群发任务请到电脑端"));
+        list.add(new AgentSpec("WXWORK", "企业微信", Kind.REDIRECT, "wxagent",
+                "企业微信在 App 端可查看客户数据，运营任务请到电脑端"));
+
+        // 4. 尚未接入：置灰 + 实话
+        list.add(new AgentSpec("FINANCE", "财务助手", Kind.UNAVAILABLE, "", NOT_AVAILABLE));
+        list.add(new AgentSpec("HR", "人事助手", Kind.UNAVAILABLE, "", NOT_AVAILABLE));
         return Collections.unmodifiableList(list);
     }
 
-    /** 全部受支持岗位（不可修改），顺序即卡片展示顺序 */
+    /** 全部受支持岗位（不可修改），顺序即展示顺序 */
     public static List<AgentSpec> all() {
         return SPECS;
     }

@@ -9,9 +9,9 @@
  *   POST /merchant/api/app/ai/confirm          两段式：不带 finalConfirm = 预检；带 = 建单 + 出付款码
  *
  * ★ 本屏最容易犯的错是「界面比能力大」：
- *   - 预览稿的 12 张 Agent 卡里，ORDER 走「智能开单」原链路（/ai/text + /ai/confirm），
- *     其余 11 个走通用对话端点 /ai/agent/chat + /ai/agent/task/{id}；
- *     未知 code 才置灰，绝不拿卡片冒充能力。
+ *   - 12 张卡片按能力分流：7 个 ENGINE 真对话（/ai/agent/chat + /ai/agent/task/{id}），
+ *     4 个 REDIRECT 跳本店只读屏看真数据，ORDER 走原开单链路；没有引擎的岗位
+ *     绝不编一个通用 LLM 对话冒充能力。
  *   - 预览稿写「12 · 需授权 1」，两个数都是编的 → 换成真实口径。
  *   - 处方缺字段就是 null，显「未提供」，绝不拿相邻数字推算。
  *   - 只列草稿表真实存在的字段（姓名/手机/处方/镜架/镜片/实收）；表里没有的项不展示。
@@ -32,12 +32,26 @@
   }
 
   var PICKUP_CN = { STORE_PICKUP: '到店自取', AGENT_DELIVERY: '代发货', EXPRESS: '快递' };
-  /* App 内可用 = 卡片上真实有的 12 个；ORDER 走原开单链路，其余 11 个走通用对话端点。
-     WXWORK/FINANCE/HR 后端已支持，但本期 ai.html 没有卡片，暂不在前端露出。 */
+  /* App 能力表（与后端 AppAgentCatalog 同源口径）：
+     ORDER 走原开单；ENGINE 才进会话屏；REDIRECT 跳本店只读屏；UNAVAILABLE 置灰。
+     WXWORK/FINANCE/HR 本期无卡片，仍写进口径，避免点击未知 code 时弹裸码。 */
   var APP_AGENTS = {
-    ORDER: '智能开单', CHIEF: '总管家', MARKETING: '营销推广', OPERATIONS: '智能运营官',
-    CONCIERGE: '会员关怀', CONTENT: '内容创作', GOODS: '进销存', SERVICE: '服务质检',
-    DATA: '经营分析', GEO: 'GEO 优化', WECHAT: '微信营销', TECH: '技术运维'
+    ORDER: { kind: 'ORDER' },
+    CHIEF: { kind: 'ENGINE' }, MARKETING: { kind: 'ENGINE' }, OPERATIONS: { kind: 'ENGINE' },
+    CONCIERGE: { kind: 'ENGINE' }, GOODS: { kind: 'ENGINE' }, SERVICE: { kind: 'ENGINE' },
+    DATA: { kind: 'ENGINE' },
+    CONTENT: { kind: 'REDIRECT', go: 'monitor',
+      notice: '内容创作在 App 端提供只读「内容监测」，任务下达请到电脑端' },
+    GEO: { kind: 'REDIRECT', go: 'ai',
+      notice: 'GEO 巡检在 App 端只提供只读报告，优化任务请到电脑端' },
+    WECHAT: { kind: 'REDIRECT', go: 'wxagent',
+      notice: '微信营销在 App 端只提供只读数据，群发任务请到电脑端' },
+    WXWORK: { kind: 'REDIRECT', go: 'wxagent',
+      notice: '企业微信在 App 端可查看客户数据，运营任务请到电脑端' },
+    TECH: { kind: 'REDIRECT', go: 'techop',
+      notice: '技术运维在 App 端只提供只读巡检视图，变更与发布请到电脑端' },
+    FINANCE: { kind: 'UNAVAILABLE', notice: '该岗位在 App 端尚未接入，请到电脑端使用' },
+    HR: { kind: 'UNAVAILABLE', notice: '该岗位在 App 端尚未接入，请到电脑端使用' }
   };
   var AGENT_CN = {
     ORDER: '智能开单', CHIEF: '总管家', MARKETING: '营销推广', OPERATIONS: '智能运营官',
@@ -497,10 +511,7 @@
     if (inp2) inp2.value = '';
     var tip2 = thinking();
     var seq2 = ++S.seq;
-    var history = (S.chatHist[agent] || []).slice(-6).map(function (m) {
-      return { role: m.role === 'me' ? 'user' : 'assistant', content: m.text };
-    });
-    AppApi.agentChat(agent, text, history).then(function (r) {
+    AppApi.agentChat(agent, text).then(function (r) {
       if (seq2 !== S.seq) return;
       drop(tip2);
       if (!r || !r.success) { sayAi((r && r.message) || '任务没提交成功，稍后再试'); return; }
@@ -873,24 +884,49 @@
     jumper.click();
   }
 
+  /* REDIRECT 岗位跳本店只读屏：复用 screens.js 的 data-go 点击委托，不改 location.hash。
+     monitor/ai/wxagent/techop 已在 screens.js 的 NAV_SCREENS 登记且都在 ai.html。 */
+  var redirJumper = null;
+  function goReadonly(screen) {
+    if (!screen) return;
+    var host = el('s-aipick') || document.body;
+    if (!redirJumper) {
+      redirJumper = document.createElement('button');
+      redirJumper.style.display = 'none';
+      host.appendChild(redirJumper);
+    }
+    redirJumper.setAttribute('data-go', screen);
+    redirJumper.click();
+  }
+
   function wirePick() {
     var screen = el('s-aipick');
     if (!screen) return;
 
     /* 1) 预览稿写「12 · 需授权 1」，两处都不是真实数据 → 换成真实口径 */
     var em = screen.querySelector('.grp em');
-    if (em) em.textContent = 'App 内可用 ' + Object.keys(APP_AGENTS).length + ' 个';
+    if (em) em.textContent = 'App 内可对话 7 个 · 可查询 4 个';
 
-    /* 2) 网格：白名单内都能点；未知 code 才置灰 */
+    /* 2) 网格按能力分流：ENGINE/ORDER 进会话，REDIRECT 跳只读屏，UNAVAILABLE 置灰 */
     var cards = screen.querySelectorAll('.ag[data-agent]');
     for (var i = 0; i < cards.length; i++) {
       (function (card) {
         var key = card.getAttribute('data-agent');
-        var usable = !!APP_AGENTS[key];
-        if (!usable) card.classList.add('off');
+        var spec = APP_AGENTS[key];
+        if (!spec || spec.kind === 'UNAVAILABLE') card.classList.add('off');
         card.addEventListener('click', function () {
-          if (!usable) {
+          if (!spec) {
             toastMsg('「' + (AGENT_CN[key] || key) + '」暂未开放，请到电脑端使用');
+            return;
+          }
+          if (spec.kind === 'UNAVAILABLE') {
+            toastMsg(spec.notice);
+            return;
+          }
+          if (spec.kind === 'REDIRECT') {
+            /* 只给实话 + 跳只读屏，不建任务、不进会话，杜绝「已帮你分析」式假对话 */
+            toastMsg(spec.notice);
+            goReadonly(spec.go);
             return;
           }
           S.currentAgent = key;
@@ -919,7 +955,9 @@
     function submitAsk() {
       var v = inp ? String(inp.value || '').trim() : '';
       if (inp) inp.value = '';
-      goChat(v, APP_AGENTS[S.currentAgent] ? S.currentAgent : 'ORDER');
+      var cur = APP_AGENTS[S.currentAgent];
+      var chatCode = cur && (cur.kind === 'ENGINE' || cur.kind === 'ORDER') ? S.currentAgent : 'ORDER';
+      goChat(v, chatCode);
     }
     if (go) go.addEventListener('click', submitAsk);
     if (inp) {
