@@ -107,7 +107,9 @@ Page({
         wx.request({
           url: app.globalData.apiBase + '/wechat/mini-login',
           method: 'POST',
-          data: { code: loginRes.code, storeId: app.globalData.storeId || 1, nickName: that.data.nickName || '' },
+          data: { code: loginRes.code, storeId: app.globalData.storeId || 1, nickName: that.data.nickName || '',
+                  // 2026-11-17 分享有礼：从分享卡片进来的人，登录时上送分享人 ID（后端首次锁定 invite_by）
+                  promoterId: wx.getStorageSync('pendingInviter') || undefined },
           success: function(loginData) {
             if (loginData.data && loginData.data.success) {
               var openid = loginData.data.openid;
@@ -174,6 +176,12 @@ Page({
       success: function(res) {
         that.setData({ logging: false });
         if (res.data && res.data.success) {
+          // 2026-11-17 分享有礼：手机号授权成功若触发了奖励发放（说明本人是被邀请来的），
+          // 提示一下确认链路跑通，奖励券直接进分享人账户
+          if (res.data.shareReward && res.data.shareReward.issued) {
+            wx.showToast({ title: '邀请奖励已发放给你的好友', icon: 'none', duration: 2500 });
+            wx.removeStorageSync('pendingInviter');
+          }
           // 保存手机号到本地用户信息
           var user = app.globalData.userInfo || {};
           user.phone = res.data.phone;
@@ -248,7 +256,9 @@ Page({
               code: loginRes.code,
               storeId: app.globalData.storeId || 1,
               avatar: avatar,
-              nickName: nickName
+              nickName: nickName,
+              // 2026-11-17 分享有礼：分享卡片进入者登录时上送分享人 ID
+              promoterId: wx.getStorageSync('pendingInviter') || undefined
             },
             success: function(res) {
               that.setData({ logging: false });
@@ -400,7 +410,7 @@ Page({
   onShareAppMessage() {
     return {
       title: 'LensCabin 试镜舱 - 精选眼镜商城',
-      path: '/pages/index/index'
+      path: app.sharePath('/pages/index/index')
     };
   }
 });

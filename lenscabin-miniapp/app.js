@@ -30,6 +30,21 @@ App({
   navFail: navFail,
   backOrHome: backOrHome,
 
+  /**
+   * 2026-11-17 分享有礼：给分享路径附加 inviter=<userId>（登录态才带）。
+   * 页面 onShareAppMessage 里包一层：path: app.sharePath('/pages/index/index')。
+   * 好友点开卡片 → captureInviter 捕获 → 登录授权成功 → 分享人得 ¥10 券。
+   */
+  sharePath: function (path) {
+    try {
+      var uid = wx.getStorageSync('userId');
+      if (uid && path && path.indexOf('inviter=') === -1) {
+        return path + (path.indexOf('?') === -1 ? '?' : '&') + 'inviter=' + uid;
+      }
+    } catch (e) { /* 分享绝不能被参数搞挂 */ }
+    return path;
+  },
+
   globalData: {
     // API基础地址
     apiBase: 'https://lenscabin.com/api/v1',
@@ -52,8 +67,12 @@ App({
     featureFlags: { aiTryon: false }
   },
 
-  onLaunch() {
+  onLaunch(options) {
     var that = this;
+
+    // 2026-11-17 分享有礼：好友点开分享卡片进小程序时，捕获分享人 ID 存为「待绑定邀请人」。
+    // 必须在恢复登录态之前跑：已登录用户点开卡片也可能重锁关系（后端 inviteBy 首次锁定幂等）。
+    this.captureInviter(options);
 
     // 隐私授权处理：当调用隐私接口（chooseAvatar / getPhoneNumber 等）时，
     // 微信会拦截并回调此函数。弹窗让用户确认后调用 resolve 继续；拒绝则不调用。
@@ -112,9 +131,35 @@ App({
     that.updateCartCount();
   },
 
-  onShow() {
+  onShow(options) {
+    // 2026-11-17 分享有礼：小程序已在后台运行时，从分享卡片再次进入也走 onShow（onLaunch 不会再触发）
+    this.captureInviter(options);
     // 页面显示时更新购物车数量
     this.updateCartCount();
+  },
+
+  /**
+   * 2026-11-17 分享有礼：从启动/显示参数里捕获分享人。
+   * 兼容三种入口：
+   *   1. 分享卡片 path 查询参数 inviter=<userId>（onShareAppMessage 统一附加）
+   *   2. 扫小程序码 scene=pt:<userId>（fission 推广码，同一套邀请关系）
+   *   3. 分享卡片转发时的 query 原样透传
+   * 自己点自己的分享卡片不记录；拿到后写入 pendingInviter，登录时作为 promoterId 上送后端。
+   */
+  captureInviter: function (options) {
+    try {
+      var q = (options && options.query) || {};
+      var inviter = q.inviter || '';
+      if (!inviter && q.scene) {
+        var scene = decodeURIComponent(q.scene);
+        if (scene.indexOf('pt:') === 0) inviter = scene.substring(3);
+      }
+      inviter = String(inviter || '').trim();
+      if (!/^\d+$/.test(inviter)) return;
+      var myId = wx.getStorageSync('userId');
+      if (myId && String(myId) === inviter) return; // 自己分享→自己点，不算邀请
+      wx.setStorageSync('pendingInviter', inviter);
+    } catch (e) { /* 不影响启动 */ }
   },
 
   /**

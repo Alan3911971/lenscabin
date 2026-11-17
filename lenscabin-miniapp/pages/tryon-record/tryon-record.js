@@ -233,7 +233,7 @@ Page({
   onShareAppMessage() {
     return {
       title: 'LensCabin 试镜舱 - AI智能试戴',
-      path: '/pages/index/index'
+      path: app.sharePath('/pages/index/index')
     };
   }
 });

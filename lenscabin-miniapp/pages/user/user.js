@@ -526,6 +526,10 @@ Page({
   goCoupon() {
     wx.navigateTo({ url: '/pages/coupon/coupon' });
   },
+  // 2026-11-17 分享有礼：邀请好友授权成功得 ¥10 券
+  goShareReward() {
+    wx.navigateTo({ url: '/pages/share-reward/index' });
+  },
   goPoints() {
     wx.navigateTo({ url: '/pages/points/points' });
   },
@@ -548,7 +552,7 @@ Page({
   goAbout() {
     wx.showModal({
       title: '关于 LensCabin',
-      content: 'LensCabin 试镜舱\n\n精选全球独立眼镜品牌，AI 智能试戴，足不出户选到最适合你的眼镜。\n\n版本：1.0.62',
+      content: 'LensCabin 试镜舱\n\n精选全球独立眼镜品牌，AI 智能试戴，足不出户选到最适合你的眼镜。\n\n版本：1.0.63',
       showCancel: false
     });
   },
@@ -584,7 +588,7 @@ Page({
   onShareAppMessage() {
     return {
       title: 'LensCabin 试镜舱 - 精选眼镜商城',
-      path: '/pages/index/index'
+      path: app.sharePath('/pages/index/index')
     };
   }
 });

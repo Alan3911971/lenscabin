@@ -77,6 +77,17 @@ function applyShare(share, fallback) {
   var s = share || {};
   var cover = get(fallback);
   if (cover) s.imageUrl = cover;
+  // 2026-11-17 分享有礼：登录态下所有走本工具的分享路径统一附加 inviter=<userId>，
+  // 好友点开并授权成功后分享人自动得 ¥10 券（后端 inviteBy 首次锁定 + 幂等发券）。
+  // 没登录不带参数（后端 promoterId 为空不锁关系，不会误绑）。
+  try {
+    if (s.path && s.path.indexOf('inviter=') === -1) {
+      var uid = wx.getStorageSync('userId');
+      if (uid) {
+        s.path = s.path + (s.path.indexOf('?') === -1 ? '?' : '&') + 'inviter=' + uid;
+      }
+    }
+  } catch (e) { /* 分享本身绝不能被这个参数搞挂 */ }
   return s;
 }
 

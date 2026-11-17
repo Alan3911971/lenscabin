@@ -278,7 +278,7 @@ Page({
   onShareAppMessage() {
     return {
       title: 'LensCabin 试镜舱 - 精选眼镜商城',
-      path: '/pages/index/index'
+      path: app.sharePath('/pages/index/index')
     };
   }
 });

@@ -49,6 +49,8 @@ public class WechatMiniProgramService {
     private final HttpClient httpClient;
     private final ObjectMapper json = new ObjectMapper();
     private final com.lenscabin.common.repository.AddressRepository addressRepo;
+    // 2026-11-17：分享拉新奖励（对方授权成功给分享人发 ¥10 券）
+    private final com.lenscabin.saas.service.ShareInviteRewardService shareRewardService;
 
     @Value("${app.storage.upload-dir:./uploads}")
     private String storageUploadDir;
@@ -60,12 +62,14 @@ public class WechatMiniProgramService {
                                     UserRepository customerRepo,
                                     StoreMemberRepository storeMemberRepo,
                                     WechatApiClient apiClient,
-                                    com.lenscabin.common.repository.AddressRepository addressRepo) {
+                                    com.lenscabin.common.repository.AddressRepository addressRepo,
+                                    com.lenscabin.saas.service.ShareInviteRewardService shareRewardService) {
         this.wechatConfigRepo = wechatConfigRepo;
         this.customerRepo = customerRepo;
         this.storeMemberRepo = storeMemberRepo;
         this.apiClient = apiClient;
         this.addressRepo = addressRepo;
+        this.shareRewardService = shareRewardService;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
@@ -368,6 +372,10 @@ public class WechatMiniProgramService {
             member.setUpdatedAt(LocalDateTime.now());
             storeMemberRepo.save(member);
 
+            // 2026-11-17：分享拉新——本次登录若锁定了邀请关系且手机号已绑定（授权完成），
+            // 尝试给分享人发 ¥10 奖励券（幂等；失败绝不影响登录）
+            tryShareReward(storeId, profile.getId(), result);
+
             // 构建用户信息返回给前端
             Map<String, Object> userInfo = new HashMap<>();
             userInfo.put("id", profile.getId());
@@ -468,7 +476,10 @@ public class WechatMiniProgramService {
                     member.setLastVisitAt(LocalDateTime.now());
                     member.setUpdatedAt(LocalDateTime.now());
                     storeMemberRepo.save(member);
-                    
+
+                    // 2026-11-17：分享拉新——手机号授权成功即触发（幂等；失败不影响绑定）
+                    tryShareReward(storeId, existingUser.getId(), result);
+
                     // 删除当前重复的用户记录
                     customerRepo.delete(profile);
                     
@@ -506,7 +517,10 @@ public class WechatMiniProgramService {
                     member.setLastVisitAt(LocalDateTime.now());
                     member.setUpdatedAt(LocalDateTime.now());
                     storeMemberRepo.save(member);
-                    
+
+                    // 2026-11-17：分享拉新——手机号授权成功即触发（幂等；失败不影响绑定）
+                    tryShareReward(storeId, profile.getId(), result);
+
                     result.put("success", true);
                     result.put("phone", phone);
                     result.put("openid", openid);
@@ -523,6 +537,28 @@ public class WechatMiniProgramService {
             result.put("success", false);
             result.put("error", "绑定异常: " + e.getMessage());
             return result;
+        }
+    }
+
+    /**
+     * 2026-11-17 分享拉新奖励触发点（login / bindPhone 成功路径统一收口）。
+     *
+     * <p>条件三缺一不发：① 被邀请人手机号已绑定（=「授权成功」）；
+     * ② 被邀请人存在邀请关系（lc_user.invite_by，首次登录锁定）；③ 尚未为此人发过奖励（幂等）。
+     * REQUIRES_NEW + 全量 try/catch，任何异常只记 warn，绝不让发券问题破坏登录主链路。</p>
+     */
+    private void tryShareReward(Long storeId, Long inviteeUserId, Map<String, Object> result) {
+        try {
+            User u = customerRepo.findById(inviteeUserId).orElse(null);
+            if (u == null || u.getPhone() == null || u.getPhone().isBlank() || u.getInviteBy() == null) {
+                return;
+            }
+            Map<String, Object> rw = shareRewardService.reward(storeId, u.getInviteBy(), u.getId());
+            if (Boolean.TRUE.equals(rw.get("issued"))) {
+                result.put("shareReward", rw);
+            }
+        } catch (Exception e) {
+            log.warn("[ShareReward] 分享奖励发放失败（不影响登录主链路）: {}", e.getMessage());
         }
     }
 

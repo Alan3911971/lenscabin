@@ -254,12 +254,12 @@ Page({
     if (this.data.product) {
       return {
         title: this.data.product.name + ' - LensCabin 试镜舱',
-        path: '/pages/detail/detail?id=' + this.data.product.id
+        path: app.sharePath('/pages/detail/detail?id=' + this.data.product.id)
       };
     }
     return {
       title: 'LensCabin 试镜舱 - 精选眼镜商城',
-      path: '/pages/index/index'
+      path: app.sharePath('/pages/index/index')
     };
   }
 });

@@ -11,8 +11,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.100',
-  desc: '我的页统计五缺陷修复（LC-MP-COUNTER-1117）：①我的页试戴次数/优惠券数/积分改走后端统一统计接口 /member/stats（token 鉴权，一次补齐，原为前端写死 0）；②优惠券页弃用本地 5 张演示假券，改调真实卡券接口 /coupons（状态后端判定，过期券不再混入可用）；③积分商城与我的页积分同源（lc_store_member.points），签到/兑换走后端原子落账（/points/sign 当日幂等 +5、/points/exchange 带余额守卫防负积分）；④会员中心累计消费弃用写死 ¥5280，按已支付订单真实汇总，等级按消费门槛动态判定；⑤试戴记录页登录态下只查自己的记录（原按门店查会看到全店记录）。',
+  version: '1.0.101',
+  desc: '分享有礼上线：登录后将小程序分享给好友，好友授权登录成功即自动获得一张10元无门槛奖励券（上不封顶，同一好友仅计一次）。我的服务新增「分享有礼」入口（邀请记录+规则+一键分享）；所有页面分享卡片自动携带邀请人标识；奖励券实时到账，下单可直接抵扣。',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');
