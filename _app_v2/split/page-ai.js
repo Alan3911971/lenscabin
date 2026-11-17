@@ -850,6 +850,17 @@
           + '我识别完给你一张卡，核对没问题就能开单。');
         loadLatestDraft();
       }
+    } else if (code === 'GOODS') {
+      /* 2026-11-18：进销存新增了上下架能力，开场白如实说明两段式（出卡→你确认才生效） */
+      if (!S.chatInited) {
+        S.chatInited = true;
+        sayAi('你好，我是进销存。直接说出你要做的事：查库存、补货建议、新货建档，'
+          + '或者把某款商品上架/下架到商城——上下架我会先生成待确认卡片，'
+          + '你点了「确认上架」才会真正生效。');
+      } else if (switched) {
+        var hist = S.chatHist[code] || [];
+        for (var k = 0; k < hist.length; k++) push(hist[k].role, esc(hist[k].text));
+      }
     } else {
       if (!S.chatInited) {
         S.chatInited = true;

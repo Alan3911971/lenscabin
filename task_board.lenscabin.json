@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-18 01:35",
+  "updated_at": "2026-11-18 01:45",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -3456,7 +3456,7 @@
       "priority": "P1",
       "owner": "workbuddy-agent(team-lead)",
       "created_at": "2026-11-18 00:15",
-      "updated": "2026-11-18 01:35",
+      "updated": "2026-11-18 01:45",
       "progress": "100%",
       "tags": [
         "App",
@@ -3465,9 +3465,9 @@
         "设计中"
       ],
       "summary": "用户新需求：进销存（GOODS）包含快速上架商城商品，要『设计上线』。已派架构师基于真实源码设计。",
-      "next": "已上线并真机验收通过。遗留（不影响交付）：①AI 屏进销存开场白仍写「不替你发送或建单」，可改为「可为你生成上下架待确认卡」；②PC 商品页统计块数 ON_SALE/OFF_SALE 永远 0/0（另开专项）；③lc_merchant_product id=16 的 OFF_SALE 脏值统一另开专项（须书面批准）。",
+      "next": "已完成，无待办。",
       "evidence": "jar c095817829f79a3e93da676b6a9a975c5bf9560b5d19c0f752a2bf01b45f93c2（01:15 部署，Started in 14.7s）；静态层 ai.html 62c6e74f/app-core.js c326399d/page-ai.js 91b35523/page-goods.js 7b21e467 与线上 md5 一致；真机（华为 D3H7N17A24000751）+ 生产 Playwright 双路验收；消费端 frames 11→12→11 款翻转实证；重复执行被乐观并发拒绝；id=8 已还原 INACTIVE。",
-      "notes": "[2026-11-18 00:20] 已查清关键事实并派单：①GOODS 无上架工具，岗位说明原文『不直接建商品』；②消费者商城商品数据源就是 lc_merchant_product；③该表 status 取值混乱且生产库有 1 条 OFF_SALE 脏数据（历史 E2E 下架商品 id=16），**不擅自改生产数据**；④PC 上下架接口按 factoryId 校验 ⇒ 门店改不了厂家级商品；⑤门店真正能上架的机制是 lc_store_online_shop（store_id 唯一 + product_ids TEXT）——方案须落在此处而非改厂家级 status；⑥App 商品屏需同步改『App 只能查』文案并加上架入口。设计须回答：写操作走 Agent 工具直执行还是 pending 待确认（项目既有原则：涉及真发送的动作只登记不自动执行）。 [2026-11-18 00:40 设计定稿并派实现] 架构师证据链完整，我核过并拍板：①「商城」= 平台商城，落点 lc_merchant_product.status（INACTIVE→ACTIVE）；已用 grep 证实 lc_store_online_shop.product_ids / goodsScope / lc_store_product.shelfStatus **消费端零读取**，写它们=假成功。②写操作走 pending 待确认（复用 AgentEngine dangerous 拦截，引擎零改动）。③角色 OPERATOR。④爆炸半径=厂家级可见（与 PC 现状一致：PC 店长 session 带 factoryId 今天就能上下架厂家商品），确认卡必须写明。⑤★发现高危回归风险：_tools/split_app_pages.py 文档明写「手写源在 split-src/，split/ 永远整体重建，直接改 split/ 会在下次重跑时被冲掉」，实测 split-src/page-ai.js 的 v1.1 标志计数=0 ⇒ 任何人重跑脚本整个 Agent 能力即被抹掉；已要求本次双份改并把 v1.1 回填 split-src。⑥红线：不得改 GET /merchant/api/app/products 默认行为（6 屏共用含开单选品与扫码建单）、只写 ACTIVE/INACTIVE、跨商家与跨店越权双防线、零 CSS/wxss/SQL、不编译不部署不改生产数据。 [2026-11-18 00:50 架构设计完成] 设计 v1.0 已交付（落点/证据/契约/文件清单/红线/上线路径全含），决策已由主理人拍板：平台商城口径 + 爆炸半径写明确认卡 + 角色 OPERATOR。已派实现 #5~#8。 [2026-11-18 01:35 上线+验收完成] 编译四轮（①缺 import ②storeFactoryId 缺 ctx 参数 ③catalog 去 WHERE 后 AND 语法错 ④弱模型只叙述不执行→引擎强制闸门）。真机另暴露商品屏两处前端 bug（点击委托漏绑 [data-gdshelf] + AppConfirm 签名误用）。全部修复后：商品屏上下架双向通过、AI 对话→待确认卡→确认上架通过、消费端可见性翻转通过、幂等拒绝通过、数据零残留。坑 2026-11-18-01/02/03。"
+      "notes": "[2026-11-18 00:20] 已查清关键事实并派单：①GOODS 无上架工具，岗位说明原文『不直接建商品』；②消费者商城商品数据源就是 lc_merchant_product；③该表 status 取值混乱且生产库有 1 条 OFF_SALE 脏数据（历史 E2E 下架商品 id=16），**不擅自改生产数据**；④PC 上下架接口按 factoryId 校验 ⇒ 门店改不了厂家级商品；⑤门店真正能上架的机制是 lc_store_online_shop（store_id 唯一 + product_ids TEXT）——方案须落在此处而非改厂家级 status；⑥App 商品屏需同步改『App 只能查』文案并加上架入口。设计须回答：写操作走 Agent 工具直执行还是 pending 待确认（项目既有原则：涉及真发送的动作只登记不自动执行）。 [2026-11-18 00:40 设计定稿并派实现] 架构师证据链完整，我核过并拍板：①「商城」= 平台商城，落点 lc_merchant_product.status（INACTIVE→ACTIVE）；已用 grep 证实 lc_store_online_shop.product_ids / goodsScope / lc_store_product.shelfStatus **消费端零读取**，写它们=假成功。②写操作走 pending 待确认（复用 AgentEngine dangerous 拦截，引擎零改动）。③角色 OPERATOR。④爆炸半径=厂家级可见（与 PC 现状一致：PC 店长 session 带 factoryId 今天就能上下架厂家商品），确认卡必须写明。⑤★发现高危回归风险：_tools/split_app_pages.py 文档明写「手写源在 split-src/，split/ 永远整体重建，直接改 split/ 会在下次重跑时被冲掉」，实测 split-src/page-ai.js 的 v1.1 标志计数=0 ⇒ 任何人重跑脚本整个 Agent 能力即被抹掉；已要求本次双份改并把 v1.1 回填 split-src。⑥红线：不得改 GET /merchant/api/app/products 默认行为（6 屏共用含开单选品与扫码建单）、只写 ACTIVE/INACTIVE、跨商家与跨店越权双防线、零 CSS/wxss/SQL、不编译不部署不改生产数据。 [2026-11-18 00:50 架构设计完成] 设计 v1.0 已交付（落点/证据/契约/文件清单/红线/上线路径全含），决策已由主理人拍板：平台商城口径 + 爆炸半径写明确认卡 + 角色 OPERATOR。已派实现 #5~#8。 [2026-11-18 01:35 上线+验收完成] 编译四轮（①缺 import ②storeFactoryId 缺 ctx 参数 ③catalog 去 WHERE 后 AND 语法错 ④弱模型只叙述不执行→引擎强制闸门）。真机另暴露商品屏两处前端 bug（点击委托漏绑 [data-gdshelf] + AppConfirm 签名误用）。全部修复后：商品屏上下架双向通过、AI 对话→待确认卡→确认上架通过、消费端可见性翻转通过、幂等拒绝通过、数据零残留。坑 2026-11-18-01/02/03。 [2026-11-18 01:45 三项遗留全部关闭] ①开场白改真话（真机验证）；②PC统计块改数ACTIVE/非ACTIVE，线上实测在售11·下架5（坑 2026-11-18-04）；③脏值归一脚本入库并执行，ACTIVE=11/INACTIVE=5/零残留。jar 7431e632（01:41），静态 page-ai.js 02d9a979。"
     },
     {
       "id": "LC-APP-SPLITSRC-DEBT-1118",

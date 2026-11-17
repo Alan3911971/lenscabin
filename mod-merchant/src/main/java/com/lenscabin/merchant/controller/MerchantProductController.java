@@ -118,8 +118,13 @@ public class MerchantProductController {
         int total = products.size();
 
         // 商品统计数据
-        long onSaleCount = products.stream().filter(p -> "ON_SALE".equals(p.getStatus())).count();
-        long offSaleCount = products.stream().filter(p -> "OFF_SALE".equals(p.getStatus())).count();
+        // 2026-11-18 修复：以前数 ON_SALE/OFF_SALE —— 但本表状态的真实写入口只有
+        // ACTIVE/INACTIVE（toggle-status 白名单、App shelf 端点、quick-create 默认值），
+        // ON_SALE/OFF_SALE 是历史遗留取值（toggle 不接受、写入即对消费者不可见），
+        // 按它们统计导致生产永远显示「在售 0 / 下架 0」，界面在骗人（坑 2026-11-18-04）。
+        long onSaleCount = products.stream().filter(p -> "ACTIVE".equals(p.getStatus())).count();
+        long offSaleCount = products.stream().filter(p -> p != null && p.getStatus() != null
+                && !"ACTIVE".equals(p.getStatus())).count();
         long totalStock = products.stream()
                 .filter(p -> p.getStock() != null)
                 .mapToLong(MerchantProduct::getStock)
