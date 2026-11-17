@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${agent.agentName} + ' - AI 工作台'">Agent 对话</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/bootstrap/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/static/merchant/vendor/fontawesome/css/all.min.css}">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f7fa; height: 100vh; overflow: hidden; }
+
+        /* 顶部导航 */
+        .ai-topbar { height: 56px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; display: flex; align-items: center; padding: 0 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .ai-topbar .back-btn { color: #fff; text-decoration: none; margin-right: 16px; opacity: 0.9; }
+        .ai-topbar .back-btn:hover { opacity: 1; }
+        .ai-topbar .agent-title { display: flex; align-items: center; flex: 1; }
+        .ai-topbar .agent-title .agent-icon { font-size: 24px; margin-right: 10px; }
+        .ai-topbar .agent-title h1 { font-size: 18px; font-weight: 600; margin: 0; }
+        .ai-topbar .agent-title .agent-desc { font-size: 12px; opacity: 0.8; margin-left: 12px; }
+        .ai-topbar .token-info { font-size: 13px; opacity: 0.9; }
+
+        /* 主体布局 */
+        .ai-main { display: flex; height: calc(100vh - 108px); }
+
+        /* 左侧 Agent 列表 */
+        .ai-sidebar { width: 220px; background: #fff; border-right: 1px solid #e8e8e8; overflow-y: auto; padding: 12px 0; }
+        .ai-sidebar .section-title { padding: 8px 16px; font-size: 11px; color: #999; text-transform: uppercase; letter-spacing: 1px; font-weight: 600; }
+        .agent-item { display: flex; align-items: center; padding: 10px 16px; cursor: pointer; transition: all 0.2s; border-left: 3px solid transparent; text-decoration: none; color: #333; }
+        .agent-item:hover { background: #f0f2ff; }
+        .agent-item.active { background: #f0f2ff; border-left-color: #667eea; color: #667eea; }
+        .agent-item .agent-icon { font-size: 18px; margin-right: 10px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; background: #f5f7fa; border-radius: 6px; }
+        .agent-item.active .agent-icon { background: #667eea; color: #fff; }
+        .agent-item .agent-name { font-size: 13px; font-weight: 600; }
+
+        .sidebar-divider { height: 1px; background: #e8e8e8; margin: 10px 16px; }
+
+        /* 右侧对话区 */
+        .ai-chat-area { flex: 1; display: flex; flex-direction: column; background: #fff; }
+
+        /* 对话消息区 */
+        .chat-messages { flex: 1; overflow-y: auto; padding: 24px; }
+        .message { display: flex; margin-bottom: 20px; max-width: 85%; }
+        .message.user { margin-left: auto; flex-direction: row-reverse; }
+        .message .avatar { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+        .message.assistant .avatar { background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; margin-right: 10px; }
+        .message.user .avatar { background: #e8e8e8; margin-left: 10px; }
+        .message .bubble { padding: 12px 16px; border-radius: 12px; line-height: 1.7; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+        .message.assistant .bubble { background: #f5f7fa; border-top-left-radius: 4px; }
+        .message.user .bubble { background: #667eea; color: #fff; border-top-right-radius: 4px; }
+        .message .time { font-size: 11px; color: #ccc; margin-top: 4px; }
+
+        /* 草稿卡片 */
+        .draft-card { background: #fff; border: 1px solid #e8e8e8; border-radius: 12px; padding: 16px; margin-top: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+        .draft-card .draft-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #f0f0f0; }
+        .draft-card .draft-title { font-size: 15px; font-weight: 600; color: #333; }
+        .draft-card .draft-badge { font-size: 11px; padding: 3px 8px; border-radius: 4px; background: #fff3cd; color: #856404; }
+        .draft-card .draft-field { display: flex; padding: 6px 0; font-size: 13px; }
+        .draft-card .draft-field .label { width: 100px; color: #999; flex-shrink: 0; }
+        .draft-card .draft-field .value { color: #333; flex: 1; }
+        .draft-card .draft-actions { margin-top: 14px; display: flex; gap: 10px; }
+        .draft-card .btn { padding: 8px 16px; border-radius: 6px; font-size: 13px; cursor: pointer; border: none; transition: all 0.2s; }
+        .draft-card .btn-primary { background: #667eea; color: #fff; }
+        .draft-card .btn-primary:hover { background: #5568d3; }
+        .draft-card .btn-outline { background: #fff; color: #667eea; border: 1px solid #667eea; }
+        .draft-card .btn-outline:hover { background: #f0f2ff; }
+
+        /* 建议按钮 */
+        .suggestions { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; }
+        .suggestion-btn { padding: 6px 14px; background: #f0f2ff; color: #667eea; border: 1px solid #d0d7ff; border-radius: 20px; font-size: 12px; cursor: pointer; transition: all 0.2s; }
+        .suggestion-btn:hover { background: #667eea; color: #fff; }
+
+        /* 输入区 */
+        .chat-input-area { border-top: 1px solid #e8e8e8; padding: 16px 24px; background: #fafafa; }
+        .chat-input-wrapper { display: flex; gap: 12px; align-items: flex-end; }
+        .chat-input { flex: 1; padding: 12px 16px; border: 1px solid #ddd; border-radius: 10px; font-size: 14px; resize: none; min-height: 48px; max-height: 150px; font-family: inherit; outline: none; transition: border-color 0.2s; }
+        .chat-input:focus { border-color: #667eea; box-shadow: 0 0 0 3px rgba(102,126,234,0.1); }
+        .send-btn { width: 48px; height: 48px; border-radius: 10px; background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; border: none; cursor: pointer; font-size: 18px; transition: all 0.2s; display: flex; align-items: center; justify-content: center; }
+        .send-btn:hover { transform: scale(1.05); }
+        .send-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .input-hint { font-size: 11px; color: #999; margin-top: 8px; }
+        .input-hint i { margin-right: 4px; }
+
+        /* 加载动画 */
+        .typing-indicator { display: flex; gap: 4px; padding: 12px 16px; }
+        .typing-indicator span { width: 8px; height: 8px; background: #667eea; border-radius: 50%; animation: typing 1.4s infinite; }
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes typing { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-8px); opacity: 1; } }
+
+        /* 空状态 */
+        .empty-state { text-align: center; padding: 60px 20px; color: #999; }
+        .empty-state .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
+        .empty-state p { font-size: 14px; line-height: 1.8; }
+    </style>
+</head>
+<body>
+    <!-- 顶部导航 -->
+    <div class="ai-topbar">
+        <a th:href="@{/merchant/ai/workbench}" class="back-btn">
+            <i class="fas fa-arrow-left"></i> 工作台
+        </a>
+        <div class="agent-title">
+            <span class="agent-icon" th:text="${agent.icon}">🤖</span>
+            <h1 th:text="${agent.agentName}">Agent名称</h1>
+            <span class="agent-desc" th:text="${agent.description}">描述</span>
+        </div>
+        <div class="token-info">
+            <i class="fas fa-coins"></i> <span id="tokenBalance">--</span> Token
+        </div>
+    </div>
+
+    <!-- 二级导航 -->
+    <div style="background:#fff;border-bottom:1px solid #e8e8e8;display:flex;align-items:center;padding:0 24px;height:52px;gap:6px;">
+        <a href="/merchant/ai/pipeline" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">🧠</span>创作</a>
+        <a href="/merchant/ai/monitor" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">📊</span>监测</a>
+        <a href="/merchant/ai/automation" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">⚙️</span>自动化</a>
+        <a href="/merchant/ai/config" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">🔧</span>配置</a>
+        <a href="/merchant/ai/member" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">🏠</span>成员</a>
+        <a href="/merchant/ai/distribute" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;"><i class="fa-solid fa-paper-plane"></i></span>分发</a>
+        <a href="/merchant/ai/launch" style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:80px;height:44px;border-radius:8px;text-decoration:none;color:#71717a;font-size:11px;gap:2px;cursor:pointer;" onmouseover="this.style.background='#f0f2ff';this.style.color='#667eea'" onmouseout="this.style.background='transparent';this.style.color='#71717a'"><span style="font-size:17px;">📢</span>投放</a>
+    </div>
+
+    <!-- 主体 -->
+    <div class="ai-main">
+        <!-- 左侧 Agent 列表 -->
+        <div class="ai-sidebar">
+            <div class="section-title">业务 Agent</div>
+            <a th:each="a : ${agents}" th:href="@{/merchant/ai/chat/{type}(type=${a.agentType})}"
+               class="agent-item" th:classappend="${a.agentType == agent.agentType} ? 'active'">
+                <div class="agent-icon" th:text="${a.icon}">🤖</div>
+                <div class="agent-name" th:text="${a.agentName}">名称</div>
+            </a>
+            <div class="sidebar-divider"></div>
+            <div class="section-title">工具</div>
+            <a th:href="@{/merchant/ai/drafts}" class="agent-item">
+                <div class="agent-icon"><i class="fas fa-clipboard-list"></i></div>
+                <div class="agent-name">草稿待办</div>
+            </a>
+        </div>
+
+        <!-- 右侧对话区 -->
+        <div class="ai-chat-area">
+            <!-- 消息区 -->
+            <div class="chat-messages" id="chatMessages">
+                <div class="empty-state">
+                    <div class="empty-icon" th:text="${agent.icon}">🤖</div>
+                    <p th:text="${agent.agentName} + '已就绪'">Agent已就绪</p>
+                    <p style="font-size:12px;margin-top:8px;">请在下方输入您的需求，AI 将为您生成草稿方案</p>
+                </div>
+            </div>
+
+            <!-- 输入区 -->
+            <div class="chat-input-area">
+                <div class="chat-input-wrapper">
+                    <textarea class="chat-input" id="chatInput" placeholder="请输入您的需求..." rows="1"></textarea>
+                    <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+                        <i class="fas fa-paper-plane"></i>
+                    </button>
+                </div>
+                <div class="input-hint">
+                    <i class="fas fa-info-circle"></i>
+                    Agent 仅生成草稿，所有操作需人工审核后生效。按 Enter 发送，Shift+Enter 换行。
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script th:inline="javascript">
+        const AGENT_TYPE = /*[[${agent.agentType}]]*/ '';
+        const STORE_ID = /*[[${storeId}]]*/ null;
+        const USER_ID = /*[[${userId}]]*/ null;
+        const USERNAME = /*[[${username}]]*/ '';
+        const USER_ROLE = /*[[${merchantRole}]]*/ '';
+    </script>
+    <script th:src="@{/static/ai/js/ai-chat.js}"></script>
+</body>
+</html>

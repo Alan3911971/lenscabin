@@ -1,0 +1,1804 @@
+Compiled from "ModelRouterService.java"
+public class com.lenscabin.saas.service.ModelRouterService {
+  private static final org.slf4j.Logger log;
+
+  private static final com.fasterxml.jackson.databind.ObjectMapper JSON;
+
+  private static final java.lang.String DEFAULT_API_URL;
+
+  private static final java.lang.String DEFAULT_MODEL;
+
+  private static final int DEFAULT_TIMEOUT_SECONDS;
+
+  private static final java.lang.String DEFAULT_API_KEY;
+
+  private static final java.lang.String CONFIG_API_URL;
+
+  private static final java.lang.String CONFIG_MODEL;
+
+  private static final java.lang.String CONFIG_API_KEY;
+
+  private static final java.lang.String CONFIG_TIMEOUT;
+
+  private static final java.lang.String CONFIG_IMAGE_PUBLIC_BASE;
+
+  private static final java.lang.String DEFAULT_IMAGE_PUBLIC_BASE;
+
+  private final java.net.http.HttpClient httpClient;
+
+  private final com.lenscabin.common.repository.StoreQuotaModelRepository quotaRepo;
+
+  private final com.lenscabin.common.repository.QuotaConsumptionRepository consumptionRepo;
+
+  private final com.lenscabin.saas.service.AiCallLogWriter aiCallLogWriter;
+
+  private final com.lenscabin.common.repository.SaasConfigRepository configRepo;
+
+  public com.lenscabin.saas.service.ModelRouterService(com.lenscabin.common.repository.StoreQuotaModelRepository, com.lenscabin.common.repository.QuotaConsumptionRepository, com.lenscabin.saas.service.AiCallLogWriter, com.lenscabin.common.repository.SaasConfigRepository);
+    Code:
+       0: aload_0
+       1: invokespecial #1                  // Method java/lang/Object."<init>":()V
+       4: aload_0
+       5: aload_1
+       6: putfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+       9: aload_0
+      10: aload_2
+      11: putfield      #13                 // Field consumptionRepo:Lcom/lenscabin/common/repository/QuotaConsumptionRepository;
+      14: aload_0
+      15: aload_3
+      16: putfield      #17                 // Field aiCallLogWriter:Lcom/lenscabin/saas/service/AiCallLogWriter;
+      19: aload_0
+      20: aload         4
+      22: putfield      #21                 // Field configRepo:Lcom/lenscabin/common/repository/SaasConfigRepository;
+      25: aload_0
+      26: invokestatic  #25                 // Method java/net/http/HttpClient.newBuilder:()Ljava/net/http/HttpClient$Builder;
+      29: getstatic     #31                 // Field java/net/http/HttpClient$Version.HTTP_1_1:Ljava/net/http/HttpClient$Version;
+      32: invokeinterface #37,  2           // InterfaceMethod java/net/http/HttpClient$Builder.version:(Ljava/net/http/HttpClient$Version;)Ljava/net/http/HttpClient$Builder;
+      37: ldc2_w        #43                 // long 30l
+      40: invokestatic  #45                 // Method java/time/Duration.ofSeconds:(J)Ljava/time/Duration;
+      43: invokeinterface #51,  2           // InterfaceMethod java/net/http/HttpClient$Builder.connectTimeout:(Ljava/time/Duration;)Ljava/net/http/HttpClient$Builder;
+      48: invokeinterface #55,  1           // InterfaceMethod java/net/http/HttpClient$Builder.build:()Ljava/net/http/HttpClient;
+      53: putfield      #59                 // Field httpClient:Ljava/net/http/HttpClient;
+      56: return
+
+  private void ensureStoreQuotaRow(java.lang.Long);
+    Code:
+       0: aload_1
+       1: ifnull        20
+       4: aload_0
+       5: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+       8: aload_1
+       9: invokeinterface #63,  2           // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.findByStoreId:(Ljava/lang/Long;)Ljava/util/Optional;
+      14: invokevirtual #69                 // Method java/util/Optional.isPresent:()Z
+      17: ifeq          21
+      20: return
+      21: new           #75                 // class com/lenscabin/common/entity/StoreQuotaModel
+      24: dup
+      25: invokespecial #77                 // Method com/lenscabin/common/entity/StoreQuotaModel."<init>":()V
+      28: astore_2
+      29: aload_2
+      30: aload_1
+      31: invokevirtual #78                 // Method com/lenscabin/common/entity/StoreQuotaModel.setStoreId:(Ljava/lang/Long;)V
+      34: aload_2
+      35: lconst_0
+      36: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+      39: invokevirtual #88                 // Method com/lenscabin/common/entity/StoreQuotaModel.setTotalRecharged:(Ljava/lang/Long;)V
+      42: aload_2
+      43: lconst_0
+      44: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+      47: invokevirtual #91                 // Method com/lenscabin/common/entity/StoreQuotaModel.setTotalConsumed:(Ljava/lang/Long;)V
+      50: aload_2
+      51: lconst_0
+      52: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+      55: invokevirtual #94                 // Method com/lenscabin/common/entity/StoreQuotaModel.setBalance:(Ljava/lang/Long;)V
+      58: aload_0
+      59: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+      62: aload_2
+      63: invokeinterface #97,  2           // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.saveAndFlush:(Ljava/lang/Object;)Ljava/lang/Object;
+      68: pop
+      69: goto          84
+      72: astore_2
+      73: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+      76: ldc           #107                // String [ModelRouter] 并发创建模型额度行冲突（可忽略）storeId={}
+      78: aload_1
+      79: invokeinterface #109,  3          // InterfaceMethod org/slf4j/Logger.warn:(Ljava/lang/String;Ljava/lang/Object;)V
+      84: return
+    Exception table:
+       from    to  target type
+          21    69    72   Class java/lang/Exception
+
+  public java.lang.String chatCompletionWithImages(java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.util.List<java.lang.String>, java.util.List<com.lenscabin.saas.service.ModelRouterService$ChatMessage>, int);
+    Code:
+       0: aload         5
+       2: ifnull        15
+       5: aload         5
+       7: invokeinterface #115,  1          // InterfaceMethod java/util/List.isEmpty:()Z
+      12: ifeq          29
+      15: aload_0
+      16: aload_1
+      17: aload_2
+      18: aload_3
+      19: aload         4
+      21: aload         6
+      23: iload         7
+      25: invokevirtual #120                // Method chatCompletion:(Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)Ljava/lang/String;
+      28: areturn
+      29: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+      32: ldc           #124                // String 多模态调用: storeId={}, agentType={}, imageCount={}
+      34: iconst_3
+      35: anewarray     #2                  // class java/lang/Object
+      38: dup
+      39: iconst_0
+      40: aload_1
+      41: aastore
+      42: dup
+      43: iconst_1
+      44: aload_2
+      45: aastore
+      46: dup
+      47: iconst_2
+      48: aload         5
+      50: invokeinterface #126,  1          // InterfaceMethod java/util/List.size:()I
+      55: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+      58: aastore
+      59: invokeinterface #135,  3          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;[Ljava/lang/Object;)V
+      64: aload_0
+      65: aload         5
+      67: invokevirtual #139                // Method normalizeImageUrls:(Ljava/util/List;)Ljava/util/List;
+      70: astore        8
+      72: aload_0
+      73: aload_1
+      74: invokevirtual #143                // Method ensureStoreQuotaRow:(Ljava/lang/Long;)V
+      77: aload_0
+      78: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+      81: aload_1
+      82: iload         7
+      84: i2l
+      85: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+      88: invokeinterface #146,  3          // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.deductBalanceAtomic:(Ljava/lang/Long;Ljava/lang/Long;)I
+      93: ifne          137
+      96: aload_0
+      97: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+     100: aload_1
+     101: invokeinterface #150,  2          // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.readBalance:(Ljava/lang/Long;)Ljava/lang/Long;
+     106: astore        9
+     108: new           #154                // class com/lenscabin/saas/service/ModelRouterService$QuotaInsufficientException
+     111: dup
+     112: aload         9
+     114: ifnull        125
+     117: aload         9
+     119: invokevirtual #156                // Method java/lang/Long.longValue:()J
+     122: goto          126
+     125: lconst_0
+     126: iload         7
+     128: invokedynamic #160,  0            // InvokeDynamic #0:makeConcatWithConstants:(JI)Ljava/lang/String;
+     133: invokespecial #164                // Method com/lenscabin/saas/service/ModelRouterService$QuotaInsufficientException."<init>":(Ljava/lang/String;)V
+     136: athrow
+     137: lconst_0
+     138: lstore        9
+     140: iconst_0
+     141: istore        11
+     143: aconst_null
+     144: astore        12
+     146: aconst_null
+     147: astore        13
+     149: aload_0
+     150: aload_3
+     151: aload         4
+     153: aload         8
+     155: aload         6
+     157: iload         7
+     159: invokevirtual #167                // Method callOmniRouteApiWithImages:(Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;I)Lcom/lenscabin/saas/service/ModelRouterService$OmniRouteResult;
+     162: astore        14
+     164: aload         14
+     166: getfield      #171                // Field com/lenscabin/saas/service/ModelRouterService$OmniRouteResult.content:Ljava/lang/String;
+     169: astore        13
+     171: aload         14
+     173: getfield      #177                // Field com/lenscabin/saas/service/ModelRouterService$OmniRouteResult.usageTokens:Ljava/lang/Long;
+     176: ifnull        190
+     179: aload         14
+     181: getfield      #177                // Field com/lenscabin/saas/service/ModelRouterService$OmniRouteResult.usageTokens:Ljava/lang/Long;
+     184: invokevirtual #156                // Method java/lang/Long.longValue:()J
+     187: goto          199
+     190: aload_0
+     191: aload         13
+     193: aload         4
+     195: aload_3
+     196: invokevirtual #181                // Method estimateTokens:(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)J
+     199: lstore        15
+     201: lload         15
+     203: aload         8
+     205: invokeinterface #126,  1          // InterfaceMethod java/util/List.size:()I
+     210: sipush        200
+     213: imul
+     214: i2l
+     215: ladd
+     216: lstore        9
+     218: iconst_1
+     219: istore        11
+     221: goto          260
+     224: astore        14
+     226: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     229: ldc           #185                // String OmniRoute多模态API调用失败: agentType={}, storeId={}
+     231: iconst_3
+     232: anewarray     #2                  // class java/lang/Object
+     235: dup
+     236: iconst_0
+     237: aload_2
+     238: aastore
+     239: dup
+     240: iconst_1
+     241: aload_1
+     242: aastore
+     243: dup
+     244: iconst_2
+     245: aload         14
+     247: aastore
+     248: invokeinterface #187,  3          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;[Ljava/lang/Object;)V
+     253: aload         14
+     255: invokevirtual #190                // Method java/lang/Exception.getMessage:()Ljava/lang/String;
+     258: astore        12
+     260: iload         7
+     262: i2l
+     263: lload         9
+     265: lsub
+     266: lstore        14
+     268: lload         14
+     270: lconst_0
+     271: lcmp
+     272: ifle          317
+     275: iload         11
+     277: ifeq          317
+     280: aload_0
+     281: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+     284: aload_1
+     285: lload         14
+     287: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     290: invokeinterface #194,  3          // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.refundBalanceAtomic:(Ljava/lang/Long;Ljava/lang/Long;)I
+     295: ifne          415
+     298: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     301: ldc           #197                // String [ModelRouter] 多模态退还预扣额度失败 storeId={} diff={}
+     303: aload_1
+     304: lload         14
+     306: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     309: invokeinterface #199,  4          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V
+     314: goto          415
+     317: lload         14
+     319: lconst_0
+     320: lcmp
+     321: ifge          375
+     324: iload         11
+     326: ifeq          375
+     329: lload         14
+     331: lneg
+     332: lstore        16
+     334: aload_0
+     335: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+     338: aload_1
+     339: lload         16
+     341: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     344: invokeinterface #146,  3          // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.deductBalanceAtomic:(Ljava/lang/Long;Ljava/lang/Long;)I
+     349: istore        18
+     351: iload         18
+     353: ifne          372
+     356: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     359: ldc           #202                // String [ModelRouter] 多模态补扣超额额度失败(余额不足) storeId={} extra={}
+     361: aload_1
+     362: lload         16
+     364: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     367: invokeinterface #204,  4          // InterfaceMethod org/slf4j/Logger.warn:(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V
+     372: goto          415
+     375: iload         11
+     377: ifne          415
+     380: aload_0
+     381: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+     384: aload_1
+     385: iload         7
+     387: i2l
+     388: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     391: invokeinterface #194,  3          // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.refundBalanceAtomic:(Ljava/lang/Long;Ljava/lang/Long;)I
+     396: ifne          415
+     399: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     402: ldc           #206                // String [ModelRouter] 多模态调用失败后退还额度异常 storeId={} maxTokens={}
+     404: aload_1
+     405: iload         7
+     407: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     410: invokeinterface #199,  4          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V
+     415: iload         11
+     417: ifeq          503
+     420: lload         9
+     422: lconst_0
+     423: lcmp
+     424: ifle          503
+     427: new           #208                // class com/lenscabin/common/entity/QuotaConsumption
+     430: dup
+     431: invokespecial #210                // Method com/lenscabin/common/entity/QuotaConsumption."<init>":()V
+     434: astore        16
+     436: aload         16
+     438: aload_1
+     439: invokevirtual #211                // Method com/lenscabin/common/entity/QuotaConsumption.setStoreId:(Ljava/lang/Long;)V
+     442: aload         16
+     444: ldc           #212                // String MODEL
+     446: invokevirtual #214                // Method com/lenscabin/common/entity/QuotaConsumption.setQuotaType:(Ljava/lang/String;)V
+     449: aload         16
+     451: aload_2
+     452: invokevirtual #217                // Method com/lenscabin/common/entity/QuotaConsumption.setAgentType:(Ljava/lang/String;)V
+     455: aload         16
+     457: lload         9
+     459: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     462: invokevirtual #220                // Method com/lenscabin/common/entity/QuotaConsumption.setModelTokens:(Ljava/lang/Long;)V
+     465: aload         16
+     467: aload_2
+     468: invokedynamic #223,  0            // InvokeDynamic #1:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     473: invokevirtual #226                // Method com/lenscabin/common/entity/QuotaConsumption.setRemark:(Ljava/lang/String;)V
+     476: aload         16
+     478: ldc           #229                // String AGENT
+     480: invokevirtual #231                // Method com/lenscabin/common/entity/QuotaConsumption.setSource:(Ljava/lang/String;)V
+     483: aload         16
+     485: invokestatic  #234                // Method java/time/LocalDateTime.now:()Ljava/time/LocalDateTime;
+     488: invokevirtual #240                // Method com/lenscabin/common/entity/QuotaConsumption.setCreatedAt:(Ljava/time/LocalDateTime;)V
+     491: aload_0
+     492: getfield      #13                 // Field consumptionRepo:Lcom/lenscabin/common/repository/QuotaConsumptionRepository;
+     495: aload         16
+     497: invokeinterface #244,  2          // InterfaceMethod com/lenscabin/common/repository/QuotaConsumptionRepository.save:(Ljava/lang/Object;)Ljava/lang/Object;
+     502: pop
+     503: new           #249                // class com/lenscabin/common/entity/AiCallLog
+     506: dup
+     507: invokespecial #251                // Method com/lenscabin/common/entity/AiCallLog."<init>":()V
+     510: astore        16
+     512: aload         16
+     514: aload_1
+     515: ifnull        525
+     518: aload_1
+     519: invokevirtual #156                // Method java/lang/Long.longValue:()J
+     522: goto          526
+     525: lconst_0
+     526: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     529: invokevirtual #252                // Method com/lenscabin/common/entity/AiCallLog.setSiteId:(Ljava/lang/Long;)V
+     532: aload         16
+     534: aload_0
+     535: invokevirtual #255                // Method getModel:()Ljava/lang/String;
+     538: invokevirtual #258                // Method com/lenscabin/common/entity/AiCallLog.setModelName:(Ljava/lang/String;)V
+     541: aload         16
+     543: aload_2
+     544: invokedynamic #261,  0            // InvokeDynamic #2:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     549: invokevirtual #262                // Method com/lenscabin/common/entity/AiCallLog.setCallType:(Ljava/lang/String;)V
+     552: aload         16
+     554: new           #265                // class java/math/BigDecimal
+     557: dup
+     558: lload         9
+     560: invokespecial #267                // Method java/math/BigDecimal."<init>":(J)V
+     563: invokevirtual #270                // Method com/lenscabin/common/entity/AiCallLog.setCost:(Ljava/math/BigDecimal;)V
+     566: aload         16
+     568: aload         8
+     570: invokeinterface #126,  1          // InterfaceMethod java/util/List.size:()I
+     575: aload_3
+     576: aload         4
+     578: invokedynamic #274,  0            // InvokeDynamic #3:makeConcatWithConstants:(ILjava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+     583: sipush        500
+     586: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     589: invokevirtual #281                // Method com/lenscabin/common/entity/AiCallLog.setRequestBody:(Ljava/lang/String;)V
+     592: aload         16
+     594: aload         13
+     596: ifnull        604
+     599: aload         13
+     601: goto          606
+     604: aload         12
+     606: sipush        500
+     609: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     612: invokevirtual #284                // Method com/lenscabin/common/entity/AiCallLog.setResponseBody:(Ljava/lang/String;)V
+     615: aload         16
+     617: iload         11
+     619: ifeq          628
+     622: ldc_w         #287                // String SUCCESS
+     625: goto          631
+     628: ldc_w         #289                // String FAILED
+     631: invokevirtual #291                // Method com/lenscabin/common/entity/AiCallLog.setStatus:(Ljava/lang/String;)V
+     634: aload         16
+     636: invokestatic  #234                // Method java/time/LocalDateTime.now:()Ljava/time/LocalDateTime;
+     639: invokevirtual #294                // Method com/lenscabin/common/entity/AiCallLog.setCreatedAt:(Ljava/time/LocalDateTime;)V
+     642: aload_0
+     643: getfield      #17                 // Field aiCallLogWriter:Lcom/lenscabin/saas/service/AiCallLogWriter;
+     646: aload         16
+     648: invokevirtual #295                // Method com/lenscabin/saas/service/AiCallLogWriter.saveIndependent:(Lcom/lenscabin/common/entity/AiCallLog;)V
+     651: goto          674
+     654: astore        17
+     656: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     659: ldc_w         #301                // String [ModelRouter] AI调用日志独立事务写入失败(不影响业务) callType={}
+     662: aload         16
+     664: invokevirtual #303                // Method com/lenscabin/common/entity/AiCallLog.getCallType:()Ljava/lang/String;
+     667: aload         17
+     669: invokeinterface #199,  4          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V
+     674: iload         11
+     676: ifne          694
+     679: new           #306                // class com/lenscabin/saas/service/ModelRouterService$ModelCallException
+     682: dup
+     683: aload         12
+     685: invokedynamic #308,  0            // InvokeDynamic #4:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     690: invokespecial #309                // Method com/lenscabin/saas/service/ModelRouterService$ModelCallException."<init>":(Ljava/lang/String;)V
+     693: athrow
+     694: aload         13
+     696: areturn
+    Exception table:
+       from    to  target type
+         149   221   224   Class java/lang/Exception
+         642   651   654   Class java/lang/Exception
+
+  public java.lang.String chatCompletion(java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.util.List<com.lenscabin.saas.service.ModelRouterService$ChatMessage>, int);
+    Code:
+       0: aload_0
+       1: aload_1
+       2: aload_2
+       3: aload_3
+       4: aload         4
+       6: aload         5
+       8: iload         6
+      10: aconst_null
+      11: invokevirtual #310                // Method chatCompletion:(Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Long;)Ljava/lang/String;
+      14: areturn
+
+  public java.lang.String chatCompletion(java.lang.Long, java.lang.String, java.lang.String, java.lang.String, java.util.List<com.lenscabin.saas.service.ModelRouterService$ChatMessage>, int, java.lang.Long);
+    Code:
+       0: aload_0
+       1: aload_1
+       2: invokevirtual #143                // Method ensureStoreQuotaRow:(Ljava/lang/Long;)V
+       5: aload_0
+       6: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+       9: aload_1
+      10: iload         6
+      12: i2l
+      13: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+      16: invokeinterface #146,  3          // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.deductBalanceAtomic:(Ljava/lang/Long;Ljava/lang/Long;)I
+      21: ifne          65
+      24: aload_0
+      25: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+      28: aload_1
+      29: invokeinterface #150,  2          // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.readBalance:(Ljava/lang/Long;)Ljava/lang/Long;
+      34: astore        8
+      36: new           #154                // class com/lenscabin/saas/service/ModelRouterService$QuotaInsufficientException
+      39: dup
+      40: aload         8
+      42: ifnull        53
+      45: aload         8
+      47: invokevirtual #156                // Method java/lang/Long.longValue:()J
+      50: goto          54
+      53: lconst_0
+      54: iload         6
+      56: invokedynamic #160,  0            // InvokeDynamic #0:makeConcatWithConstants:(JI)Ljava/lang/String;
+      61: invokespecial #164                // Method com/lenscabin/saas/service/ModelRouterService$QuotaInsufficientException."<init>":(Ljava/lang/String;)V
+      64: athrow
+      65: lconst_0
+      66: lstore        8
+      68: iconst_0
+      69: istore        10
+      71: aconst_null
+      72: astore        11
+      74: aconst_null
+      75: astore        12
+      77: aload_0
+      78: aload_3
+      79: aload         4
+      81: aload         5
+      83: iload         6
+      85: invokevirtual #313                // Method callOmniRouteApi:(Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)Lcom/lenscabin/saas/service/ModelRouterService$OmniRouteResult;
+      88: astore        13
+      90: aload         13
+      92: getfield      #171                // Field com/lenscabin/saas/service/ModelRouterService$OmniRouteResult.content:Ljava/lang/String;
+      95: astore        12
+      97: aload         13
+      99: getfield      #177                // Field com/lenscabin/saas/service/ModelRouterService$OmniRouteResult.usageTokens:Ljava/lang/Long;
+     102: ifnull        116
+     105: aload         13
+     107: getfield      #177                // Field com/lenscabin/saas/service/ModelRouterService$OmniRouteResult.usageTokens:Ljava/lang/Long;
+     110: invokevirtual #156                // Method java/lang/Long.longValue:()J
+     113: goto          125
+     116: aload_0
+     117: aload         12
+     119: aload         4
+     121: aload_3
+     122: invokevirtual #181                // Method estimateTokens:(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)J
+     125: lstore        8
+     127: iconst_1
+     128: istore        10
+     130: goto          170
+     133: astore        13
+     135: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     138: ldc_w         #317                // String OmniRoute API调用失败: agentType={}, storeId={}
+     141: iconst_3
+     142: anewarray     #2                  // class java/lang/Object
+     145: dup
+     146: iconst_0
+     147: aload_2
+     148: aastore
+     149: dup
+     150: iconst_1
+     151: aload_1
+     152: aastore
+     153: dup
+     154: iconst_2
+     155: aload         13
+     157: aastore
+     158: invokeinterface #187,  3          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;[Ljava/lang/Object;)V
+     163: aload         13
+     165: invokevirtual #190                // Method java/lang/Exception.getMessage:()Ljava/lang/String;
+     168: astore        11
+     170: iload         6
+     172: i2l
+     173: lload         8
+     175: lsub
+     176: lstore        13
+     178: lload         13
+     180: lconst_0
+     181: lcmp
+     182: ifle          246
+     185: iload         10
+     187: ifeq          246
+     190: aload_0
+     191: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+     194: aload_1
+     195: lload         13
+     197: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     200: invokeinterface #194,  3          // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.refundBalanceAtomic:(Ljava/lang/Long;Ljava/lang/Long;)I
+     205: istore        15
+     207: iload         15
+     209: ifne          243
+     212: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     215: ldc_w         #319                // String [ModelRouter] 退还预扣额度失败 storeId={} diff={} agentType={}
+     218: iconst_3
+     219: anewarray     #2                  // class java/lang/Object
+     222: dup
+     223: iconst_0
+     224: aload_1
+     225: aastore
+     226: dup
+     227: iconst_1
+     228: lload         13
+     230: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     233: aastore
+     234: dup
+     235: iconst_2
+     236: aload_2
+     237: aastore
+     238: invokeinterface #187,  3          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;[Ljava/lang/Object;)V
+     243: goto          378
+     246: lload         13
+     248: lconst_0
+     249: lcmp
+     250: ifge          319
+     253: iload         10
+     255: ifeq          319
+     258: lload         13
+     260: lneg
+     261: lstore        15
+     263: aload_0
+     264: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+     267: aload_1
+     268: lload         15
+     270: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     273: invokeinterface #146,  3          // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.deductBalanceAtomic:(Ljava/lang/Long;Ljava/lang/Long;)I
+     278: istore        17
+     280: iload         17
+     282: ifne          316
+     285: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     288: ldc_w         #321                // String [ModelRouter] 补扣超额额度失败(余额不足) storeId={} extra={} agentType={}
+     291: iconst_3
+     292: anewarray     #2                  // class java/lang/Object
+     295: dup
+     296: iconst_0
+     297: aload_1
+     298: aastore
+     299: dup
+     300: iconst_1
+     301: lload         15
+     303: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     306: aastore
+     307: dup
+     308: iconst_2
+     309: aload_2
+     310: aastore
+     311: invokeinterface #323,  3          // InterfaceMethod org/slf4j/Logger.warn:(Ljava/lang/String;[Ljava/lang/Object;)V
+     316: goto          378
+     319: iload         10
+     321: ifne          378
+     324: aload_0
+     325: getfield      #7                  // Field quotaRepo:Lcom/lenscabin/common/repository/StoreQuotaModelRepository;
+     328: aload_1
+     329: iload         6
+     331: i2l
+     332: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     335: invokeinterface #194,  3          // InterfaceMethod com/lenscabin/common/repository/StoreQuotaModelRepository.refundBalanceAtomic:(Ljava/lang/Long;Ljava/lang/Long;)I
+     340: istore        15
+     342: iload         15
+     344: ifne          378
+     347: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     350: ldc_w         #325                // String [ModelRouter] 调用失败后退还额度异常 storeId={} maxTokens={} agentType={}
+     353: iconst_3
+     354: anewarray     #2                  // class java/lang/Object
+     357: dup
+     358: iconst_0
+     359: aload_1
+     360: aastore
+     361: dup
+     362: iconst_1
+     363: iload         6
+     365: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     368: aastore
+     369: dup
+     370: iconst_2
+     371: aload_2
+     372: aastore
+     373: invokeinterface #187,  3          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;[Ljava/lang/Object;)V
+     378: iload         10
+     380: ifeq          473
+     383: lload         8
+     385: lconst_0
+     386: lcmp
+     387: ifle          473
+     390: new           #208                // class com/lenscabin/common/entity/QuotaConsumption
+     393: dup
+     394: invokespecial #210                // Method com/lenscabin/common/entity/QuotaConsumption."<init>":()V
+     397: astore        15
+     399: aload         15
+     401: aload_1
+     402: invokevirtual #211                // Method com/lenscabin/common/entity/QuotaConsumption.setStoreId:(Ljava/lang/Long;)V
+     405: aload         15
+     407: ldc           #212                // String MODEL
+     409: invokevirtual #214                // Method com/lenscabin/common/entity/QuotaConsumption.setQuotaType:(Ljava/lang/String;)V
+     412: aload         15
+     414: aload_2
+     415: invokevirtual #217                // Method com/lenscabin/common/entity/QuotaConsumption.setAgentType:(Ljava/lang/String;)V
+     418: aload         15
+     420: lload         8
+     422: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     425: invokevirtual #220                // Method com/lenscabin/common/entity/QuotaConsumption.setModelTokens:(Ljava/lang/Long;)V
+     428: aload         15
+     430: aload_2
+     431: invokedynamic #327,  0            // InvokeDynamic #5:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     436: invokevirtual #226                // Method com/lenscabin/common/entity/QuotaConsumption.setRemark:(Ljava/lang/String;)V
+     439: aload         15
+     441: ldc           #229                // String AGENT
+     443: invokevirtual #231                // Method com/lenscabin/common/entity/QuotaConsumption.setSource:(Ljava/lang/String;)V
+     446: aload         15
+     448: aload         7
+     450: invokevirtual #328                // Method com/lenscabin/common/entity/QuotaConsumption.setRefId:(Ljava/lang/Long;)V
+     453: aload         15
+     455: invokestatic  #234                // Method java/time/LocalDateTime.now:()Ljava/time/LocalDateTime;
+     458: invokevirtual #240                // Method com/lenscabin/common/entity/QuotaConsumption.setCreatedAt:(Ljava/time/LocalDateTime;)V
+     461: aload_0
+     462: getfield      #13                 // Field consumptionRepo:Lcom/lenscabin/common/repository/QuotaConsumptionRepository;
+     465: aload         15
+     467: invokeinterface #244,  2          // InterfaceMethod com/lenscabin/common/repository/QuotaConsumptionRepository.save:(Ljava/lang/Object;)Ljava/lang/Object;
+     472: pop
+     473: new           #249                // class com/lenscabin/common/entity/AiCallLog
+     476: dup
+     477: invokespecial #251                // Method com/lenscabin/common/entity/AiCallLog."<init>":()V
+     480: astore        15
+     482: aload         15
+     484: aload_1
+     485: ifnull        495
+     488: aload_1
+     489: invokevirtual #156                // Method java/lang/Long.longValue:()J
+     492: goto          496
+     495: lconst_0
+     496: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     499: invokevirtual #252                // Method com/lenscabin/common/entity/AiCallLog.setSiteId:(Ljava/lang/Long;)V
+     502: aload         15
+     504: aload_0
+     505: invokevirtual #255                // Method getModel:()Ljava/lang/String;
+     508: invokevirtual #258                // Method com/lenscabin/common/entity/AiCallLog.setModelName:(Ljava/lang/String;)V
+     511: aload         15
+     513: aload_2
+     514: invokedynamic #331,  0            // InvokeDynamic #6:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     519: invokevirtual #262                // Method com/lenscabin/common/entity/AiCallLog.setCallType:(Ljava/lang/String;)V
+     522: aload         15
+     524: new           #265                // class java/math/BigDecimal
+     527: dup
+     528: lload         8
+     530: invokespecial #267                // Method java/math/BigDecimal."<init>":(J)V
+     533: invokevirtual #270                // Method com/lenscabin/common/entity/AiCallLog.setCost:(Ljava/math/BigDecimal;)V
+     536: aload         15
+     538: aload_3
+     539: aload         4
+     541: invokedynamic #332,  0            // InvokeDynamic #7:makeConcatWithConstants:(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+     546: sipush        500
+     549: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     552: invokevirtual #281                // Method com/lenscabin/common/entity/AiCallLog.setRequestBody:(Ljava/lang/String;)V
+     555: aload         15
+     557: aload         12
+     559: ifnull        567
+     562: aload         12
+     564: goto          569
+     567: aload         11
+     569: sipush        500
+     572: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     575: invokevirtual #284                // Method com/lenscabin/common/entity/AiCallLog.setResponseBody:(Ljava/lang/String;)V
+     578: aload         15
+     580: iload         10
+     582: ifeq          591
+     585: ldc_w         #287                // String SUCCESS
+     588: goto          594
+     591: ldc_w         #289                // String FAILED
+     594: invokevirtual #291                // Method com/lenscabin/common/entity/AiCallLog.setStatus:(Ljava/lang/String;)V
+     597: aload         15
+     599: invokestatic  #234                // Method java/time/LocalDateTime.now:()Ljava/time/LocalDateTime;
+     602: invokevirtual #294                // Method com/lenscabin/common/entity/AiCallLog.setCreatedAt:(Ljava/time/LocalDateTime;)V
+     605: aload_0
+     606: getfield      #17                 // Field aiCallLogWriter:Lcom/lenscabin/saas/service/AiCallLogWriter;
+     609: aload         15
+     611: invokevirtual #295                // Method com/lenscabin/saas/service/AiCallLogWriter.saveIndependent:(Lcom/lenscabin/common/entity/AiCallLog;)V
+     614: goto          637
+     617: astore        16
+     619: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     622: ldc_w         #301                // String [ModelRouter] AI调用日志独立事务写入失败(不影响业务) callType={}
+     625: aload         15
+     627: invokevirtual #303                // Method com/lenscabin/common/entity/AiCallLog.getCallType:()Ljava/lang/String;
+     630: aload         16
+     632: invokeinterface #199,  4          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V
+     637: iload         10
+     639: ifne          657
+     642: new           #306                // class com/lenscabin/saas/service/ModelRouterService$ModelCallException
+     645: dup
+     646: aload         11
+     648: invokedynamic #308,  0            // InvokeDynamic #4:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     653: invokespecial #309                // Method com/lenscabin/saas/service/ModelRouterService$ModelCallException."<init>":(Ljava/lang/String;)V
+     656: athrow
+     657: aload         12
+     659: areturn
+    Exception table:
+       from    to  target type
+          77   130   133   Class java/lang/Exception
+         605   614   617   Class java/lang/Exception
+
+  public java.lang.String chatCompletionNoQuota(java.lang.String, java.lang.String, java.util.List<com.lenscabin.saas.service.ModelRouterService$ChatMessage>, int) throws java.lang.Exception;
+    Code:
+       0: aload_0
+       1: aload_1
+       2: aload_2
+       3: aload_3
+       4: iload         4
+       6: invokevirtual #313                // Method callOmniRouteApi:(Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)Lcom/lenscabin/saas/service/ModelRouterService$OmniRouteResult;
+       9: astore        5
+      11: aload         5
+      13: getfield      #171                // Field com/lenscabin/saas/service/ModelRouterService$OmniRouteResult.content:Ljava/lang/String;
+      16: areturn
+      17: astore        5
+      19: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+      22: ldc_w         #335                // String OmniRoute API调用失败(无配额)
+      25: aload         5
+      27: invokeinterface #337,  3          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;Ljava/lang/Throwable;)V
+      32: new           #306                // class com/lenscabin/saas/service/ModelRouterService$ModelCallException
+      35: dup
+      36: aload         5
+      38: invokevirtual #190                // Method java/lang/Exception.getMessage:()Ljava/lang/String;
+      41: invokedynamic #308,  0            // InvokeDynamic #4:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+      46: invokespecial #309                // Method com/lenscabin/saas/service/ModelRouterService$ModelCallException."<init>":(Ljava/lang/String;)V
+      49: athrow
+    Exception table:
+       from    to  target type
+           0    16    17   Class java/lang/Exception
+
+  private com.lenscabin.saas.service.ModelRouterService$OmniRouteResult callOmniRouteApi(java.lang.String, java.lang.String, java.util.List<com.lenscabin.saas.service.ModelRouterService$ChatMessage>, int) throws java.lang.Exception;
+    Code:
+       0: new           #340                // class java/util/ArrayList
+       3: dup
+       4: invokespecial #342                // Method java/util/ArrayList."<init>":()V
+       7: astore        5
+       9: aload_1
+      10: ifnull        32
+      13: aload_1
+      14: invokevirtual #343                // Method java/lang/String.isEmpty:()Z
+      17: ifne          32
+      20: aload         5
+      22: aload_1
+      23: invokestatic  #346                // Method com/lenscabin/saas/service/ModelRouterService$ChatMessage.system:(Ljava/lang/String;)Lcom/lenscabin/saas/service/ModelRouterService$ChatMessage;
+      26: invokeinterface #352,  2          // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+      31: pop
+      32: aload_3
+      33: ifnull        45
+      36: aload         5
+      38: aload_3
+      39: invokeinterface #356,  2          // InterfaceMethod java/util/List.addAll:(Ljava/util/Collection;)Z
+      44: pop
+      45: aload         5
+      47: aload_2
+      48: invokestatic  #360                // Method com/lenscabin/saas/service/ModelRouterService$ChatMessage.user:(Ljava/lang/String;)Lcom/lenscabin/saas/service/ModelRouterService$ChatMessage;
+      51: invokeinterface #352,  2          // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+      56: pop
+      57: aload_0
+      58: aload         5
+      60: iload         4
+      62: invokevirtual #363                // Method buildRequestBody:(Ljava/util/List;I)Ljava/lang/String;
+      65: astore        6
+      67: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+      70: ldc_w         #367                // String OmniRoute请求: url={}, model={}, bodySize={}bytes
+      73: iconst_3
+      74: anewarray     #2                  // class java/lang/Object
+      77: dup
+      78: iconst_0
+      79: aload_0
+      80: invokevirtual #369                // Method getApiUrl:()Ljava/lang/String;
+      83: aastore
+      84: dup
+      85: iconst_1
+      86: aload_0
+      87: invokevirtual #255                // Method getModel:()Ljava/lang/String;
+      90: aastore
+      91: dup
+      92: iconst_2
+      93: aload         6
+      95: invokevirtual #372                // Method java/lang/String.length:()I
+      98: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     101: aastore
+     102: invokeinterface #135,  3          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;[Ljava/lang/Object;)V
+     107: invokestatic  #375                // Method java/net/http/HttpRequest.newBuilder:()Ljava/net/http/HttpRequest$Builder;
+     110: aload_0
+     111: invokevirtual #369                // Method getApiUrl:()Ljava/lang/String;
+     114: invokestatic  #380                // Method java/net/URI.create:(Ljava/lang/String;)Ljava/net/URI;
+     117: invokeinterface #386,  2          // InterfaceMethod java/net/http/HttpRequest$Builder.uri:(Ljava/net/URI;)Ljava/net/http/HttpRequest$Builder;
+     122: ldc_w         #392                // String Content-Type
+     125: ldc_w         #394                // String application/json
+     128: invokeinterface #396,  3          // InterfaceMethod java/net/http/HttpRequest$Builder.header:(Ljava/lang/String;Ljava/lang/String;)Ljava/net/http/HttpRequest$Builder;
+     133: ldc_w         #400                // String Authorization
+     136: aload_0
+     137: invokevirtual #402                // Method getApiKey:()Ljava/lang/String;
+     140: invokedynamic #405,  0            // InvokeDynamic #8:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     145: invokeinterface #396,  3          // InterfaceMethod java/net/http/HttpRequest$Builder.header:(Ljava/lang/String;Ljava/lang/String;)Ljava/net/http/HttpRequest$Builder;
+     150: aload_0
+     151: invokevirtual #406                // Method getTimeout:()I
+     154: i2l
+     155: invokestatic  #45                 // Method java/time/Duration.ofSeconds:(J)Ljava/time/Duration;
+     158: invokeinterface #409,  2          // InterfaceMethod java/net/http/HttpRequest$Builder.timeout:(Ljava/time/Duration;)Ljava/net/http/HttpRequest$Builder;
+     163: aload         6
+     165: invokestatic  #413                // Method java/net/http/HttpRequest$BodyPublishers.ofString:(Ljava/lang/String;)Ljava/net/http/HttpRequest$BodyPublisher;
+     168: invokeinterface #419,  2          // InterfaceMethod java/net/http/HttpRequest$Builder.POST:(Ljava/net/http/HttpRequest$BodyPublisher;)Ljava/net/http/HttpRequest$Builder;
+     173: invokeinterface #423,  1          // InterfaceMethod java/net/http/HttpRequest$Builder.build:()Ljava/net/http/HttpRequest;
+     178: astore        7
+     180: aconst_null
+     181: astore        8
+     183: aload_0
+     184: ldc_w         #426                // String ai.omniroute.retry.classified.enabled
+     187: ldc_w         #428                // String false
+     190: invokevirtual #430                // Method getConfigValue:(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+     193: invokestatic  #433                // Method retryFlagEnabled:(Ljava/lang/String;)Z
+     196: istore        9
+     198: iload         9
+     200: ifeq          207
+     203: iconst_3
+     204: goto          208
+     207: iconst_5
+     208: istore        10
+     210: aconst_null
+     211: astore        11
+     213: iconst_1
+     214: istore        12
+     216: iload         12
+     218: iload         10
+     220: if_icmpgt     591
+     223: aconst_null
+     224: astore        11
+     226: aload_0
+     227: getfield      #59                 // Field httpClient:Ljava/net/http/HttpClient;
+     230: aload         7
+     232: invokestatic  #437                // Method java/net/http/HttpResponse$BodyHandlers.ofString:()Ljava/net/http/HttpResponse$BodyHandler;
+     235: invokevirtual #442                // Method java/net/http/HttpClient.send:(Ljava/net/http/HttpRequest;Ljava/net/http/HttpResponse$BodyHandler;)Ljava/net/http/HttpResponse;
+     238: astore        13
+     240: aload         13
+     242: invokeinterface #446,  1          // InterfaceMethod java/net/http/HttpResponse.statusCode:()I
+     247: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     250: astore        11
+     252: aload         11
+     254: invokevirtual #451                // Method java/lang/Integer.intValue:()I
+     257: sipush        200
+     260: if_icmpne     294
+     263: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     266: ldc_w         #454                // String OmniRoute API调用成功, attempt={}
+     269: iload         12
+     271: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     274: invokeinterface #456,  3          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;Ljava/lang/Object;)V
+     279: aload_0
+     280: aload         13
+     282: invokeinterface #458,  1          // InterfaceMethod java/net/http/HttpResponse.body:()Ljava/lang/Object;
+     287: checkcast     #344                // class java/lang/String
+     290: invokevirtual #462                // Method parseResponse:(Ljava/lang/String;)Lcom/lenscabin/saas/service/ModelRouterService$OmniRouteResult;
+     293: areturn
+     294: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     297: ldc_w         #466                // String OmniRoute API返回错误: attempt={}, status={}, body={}
+     300: iconst_3
+     301: anewarray     #2                  // class java/lang/Object
+     304: dup
+     305: iconst_0
+     306: iload         12
+     308: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     311: aastore
+     312: dup
+     313: iconst_1
+     314: aload         11
+     316: aastore
+     317: dup
+     318: iconst_2
+     319: aload         13
+     321: invokeinterface #458,  1          // InterfaceMethod java/net/http/HttpResponse.body:()Ljava/lang/Object;
+     326: checkcast     #344                // class java/lang/String
+     329: sipush        200
+     332: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     335: aastore
+     336: invokeinterface #187,  3          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;[Ljava/lang/Object;)V
+     341: new           #468                // class java/lang/RuntimeException
+     344: dup
+     345: aload         11
+     347: aload         13
+     349: invokeinterface #458,  1          // InterfaceMethod java/net/http/HttpResponse.body:()Ljava/lang/Object;
+     354: checkcast     #344                // class java/lang/String
+     357: sipush        200
+     360: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     363: invokedynamic #470,  0            // InvokeDynamic #9:makeConcatWithConstants:(Ljava/lang/Integer;Ljava/lang/String;)Ljava/lang/String;
+     368: invokespecial #473                // Method java/lang/RuntimeException."<init>":(Ljava/lang/String;)V
+     371: athrow
+     372: astore        13
+     374: aload         13
+     376: astore        8
+     378: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     381: ldc_w         #474                // String OmniRoute API调用失败(attempt={}/{}): {}
+     384: iconst_3
+     385: anewarray     #2                  // class java/lang/Object
+     388: dup
+     389: iconst_0
+     390: iload         12
+     392: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     395: aastore
+     396: dup
+     397: iconst_1
+     398: iload         10
+     400: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     403: aastore
+     404: dup
+     405: iconst_2
+     406: aload         13
+     408: invokevirtual #190                // Method java/lang/Exception.getMessage:()Ljava/lang/String;
+     411: aastore
+     412: invokeinterface #323,  3          // InterfaceMethod org/slf4j/Logger.warn:(Ljava/lang/String;[Ljava/lang/Object;)V
+     417: iload         9
+     419: ifne          460
+     422: iload         12
+     424: iload         10
+     426: if_icmpge     585
+     429: iload         12
+     431: invokestatic  #476                // Method legacyBackoffMs:(I)J
+     434: lstore        14
+     436: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     439: ldc_w         #480                // String 等待{}ms后重试...
+     442: lload         14
+     444: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     447: invokeinterface #456,  3          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;Ljava/lang/Object;)V
+     452: lload         14
+     454: invokestatic  #482                // Method java/lang/Thread.sleep:(J)V
+     457: goto          585
+     460: aload         11
+     462: aload         13
+     464: aload         13
+     466: invokevirtual #190                // Method java/lang/Exception.getMessage:()Ljava/lang/String;
+     469: invokestatic  #487                // Method com/lenscabin/saas/service/TryonErrorClassifier.classify:(Ljava/lang/Integer;Ljava/lang/Throwable;Ljava/lang/String;)Lcom/lenscabin/saas/service/TryonErrorClassifier$Kind;
+     472: astore        14
+     474: aload         14
+     476: iload         12
+     478: invokestatic  #493                // Method com/lenscabin/saas/ai/route/TextRetryPolicy.decide:(Lcom/lenscabin/saas/service/TryonErrorClassifier$Kind;I)Lcom/lenscabin/saas/ai/route/TextRetryPolicy$RetryDecision;
+     481: astore        15
+     483: aload         15
+     485: invokevirtual #499                // Method com/lenscabin/saas/ai/route/TextRetryPolicy$RetryDecision.retry:()Z
+     488: ifne          530
+     491: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     494: ldc_w         #504                // String [分类重试] 放弃重试 kind={}, attempt={}, reason={}
+     497: iconst_3
+     498: anewarray     #2                  // class java/lang/Object
+     501: dup
+     502: iconst_0
+     503: aload         14
+     505: aastore
+     506: dup
+     507: iconst_1
+     508: iload         12
+     510: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     513: aastore
+     514: dup
+     515: iconst_2
+     516: aload         15
+     518: invokevirtual #506                // Method com/lenscabin/saas/ai/route/TextRetryPolicy$RetryDecision.reason:()Ljava/lang/String;
+     521: aastore
+     522: invokeinterface #135,  3          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;[Ljava/lang/Object;)V
+     527: goto          591
+     530: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     533: ldc_w         #509                // String [分类重试] kind={}, attempt={}, waitMs={}, reason={}
+     536: iconst_4
+     537: anewarray     #2                  // class java/lang/Object
+     540: dup
+     541: iconst_0
+     542: aload         14
+     544: aastore
+     545: dup
+     546: iconst_1
+     547: iload         12
+     549: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     552: aastore
+     553: dup
+     554: iconst_2
+     555: aload         15
+     557: invokevirtual #511                // Method com/lenscabin/saas/ai/route/TextRetryPolicy$RetryDecision.backoffMs:()J
+     560: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     563: aastore
+     564: dup
+     565: iconst_3
+     566: aload         15
+     568: invokevirtual #506                // Method com/lenscabin/saas/ai/route/TextRetryPolicy$RetryDecision.reason:()Ljava/lang/String;
+     571: aastore
+     572: invokeinterface #135,  3          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;[Ljava/lang/Object;)V
+     577: aload         15
+     579: invokevirtual #511                // Method com/lenscabin/saas/ai/route/TextRetryPolicy$RetryDecision.backoffMs:()J
+     582: invokestatic  #482                // Method java/lang/Thread.sleep:(J)V
+     585: iinc          12, 1
+     588: goto          216
+     591: aload         8
+     593: athrow
+    Exception table:
+       from    to  target type
+         226   293   372   Class java/lang/Exception
+         294   372   372   Class java/lang/Exception
+
+  private com.lenscabin.saas.service.ModelRouterService$OmniRouteResult callOmniRouteApiWithImages(java.lang.String, java.lang.String, java.util.List<java.lang.String>, java.util.List<com.lenscabin.saas.service.ModelRouterService$ChatMessage>, int) throws java.lang.Exception;
+    Code:
+       0: new           #340                // class java/util/ArrayList
+       3: dup
+       4: invokespecial #342                // Method java/util/ArrayList."<init>":()V
+       7: astore        6
+       9: aload_1
+      10: ifnull        32
+      13: aload_1
+      14: invokevirtual #343                // Method java/lang/String.isEmpty:()Z
+      17: ifne          32
+      20: aload         6
+      22: aload_1
+      23: invokestatic  #346                // Method com/lenscabin/saas/service/ModelRouterService$ChatMessage.system:(Ljava/lang/String;)Lcom/lenscabin/saas/service/ModelRouterService$ChatMessage;
+      26: invokeinterface #352,  2          // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+      31: pop
+      32: aload         4
+      34: ifnull        47
+      37: aload         6
+      39: aload         4
+      41: invokeinterface #356,  2          // InterfaceMethod java/util/List.addAll:(Ljava/util/Collection;)Z
+      46: pop
+      47: aload         6
+      49: aload_2
+      50: aload_3
+      51: invokestatic  #514                // Method com/lenscabin/saas/service/ModelRouterService$ChatMessage.userWithImages:(Ljava/lang/String;Ljava/util/List;)Lcom/lenscabin/saas/service/ModelRouterService$ChatMessage;
+      54: invokeinterface #352,  2          // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+      59: pop
+      60: aload_0
+      61: aload         6
+      63: iload         5
+      65: invokevirtual #363                // Method buildRequestBody:(Ljava/util/List;I)Ljava/lang/String;
+      68: astore        7
+      70: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+      73: ldc_w         #518                // String 多模态请求体: {}
+      76: aload         7
+      78: sipush        300
+      81: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+      84: invokeinterface #456,  3          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;Ljava/lang/Object;)V
+      89: aload_3
+      90: invokeinterface #115,  1          // InterfaceMethod java/util/List.isEmpty:()Z
+      95: ifne          133
+      98: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     101: ldc_w         #520                // String 多模态图片地址: count={}, first={}
+     104: aload_3
+     105: invokeinterface #126,  1          // InterfaceMethod java/util/List.size:()I
+     110: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     113: aload_3
+     114: iconst_0
+     115: invokeinterface #522,  2          // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+     120: checkcast     #344                // class java/lang/String
+     123: bipush        120
+     125: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     128: invokeinterface #526,  4          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V
+     133: invokestatic  #375                // Method java/net/http/HttpRequest.newBuilder:()Ljava/net/http/HttpRequest$Builder;
+     136: aload_0
+     137: invokevirtual #369                // Method getApiUrl:()Ljava/lang/String;
+     140: invokestatic  #380                // Method java/net/URI.create:(Ljava/lang/String;)Ljava/net/URI;
+     143: invokeinterface #386,  2          // InterfaceMethod java/net/http/HttpRequest$Builder.uri:(Ljava/net/URI;)Ljava/net/http/HttpRequest$Builder;
+     148: ldc_w         #392                // String Content-Type
+     151: ldc_w         #394                // String application/json
+     154: invokeinterface #396,  3          // InterfaceMethod java/net/http/HttpRequest$Builder.header:(Ljava/lang/String;Ljava/lang/String;)Ljava/net/http/HttpRequest$Builder;
+     159: ldc_w         #400                // String Authorization
+     162: aload_0
+     163: invokevirtual #402                // Method getApiKey:()Ljava/lang/String;
+     166: invokedynamic #405,  0            // InvokeDynamic #8:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     171: invokeinterface #396,  3          // InterfaceMethod java/net/http/HttpRequest$Builder.header:(Ljava/lang/String;Ljava/lang/String;)Ljava/net/http/HttpRequest$Builder;
+     176: aload_0
+     177: invokevirtual #406                // Method getTimeout:()I
+     180: i2l
+     181: invokestatic  #45                 // Method java/time/Duration.ofSeconds:(J)Ljava/time/Duration;
+     184: invokeinterface #409,  2          // InterfaceMethod java/net/http/HttpRequest$Builder.timeout:(Ljava/time/Duration;)Ljava/net/http/HttpRequest$Builder;
+     189: aload         7
+     191: invokestatic  #413                // Method java/net/http/HttpRequest$BodyPublishers.ofString:(Ljava/lang/String;)Ljava/net/http/HttpRequest$BodyPublisher;
+     194: invokeinterface #419,  2          // InterfaceMethod java/net/http/HttpRequest$Builder.POST:(Ljava/net/http/HttpRequest$BodyPublisher;)Ljava/net/http/HttpRequest$Builder;
+     199: invokeinterface #423,  1          // InterfaceMethod java/net/http/HttpRequest$Builder.build:()Ljava/net/http/HttpRequest;
+     204: astore        8
+     206: aload_0
+     207: getfield      #59                 // Field httpClient:Ljava/net/http/HttpClient;
+     210: aload         8
+     212: invokestatic  #437                // Method java/net/http/HttpResponse$BodyHandlers.ofString:()Ljava/net/http/HttpResponse$BodyHandler;
+     215: invokevirtual #442                // Method java/net/http/HttpClient.send:(Ljava/net/http/HttpRequest;Ljava/net/http/HttpResponse$BodyHandler;)Ljava/net/http/HttpResponse;
+     218: astore        9
+     220: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     223: ldc_w         #528                // String 多模态响应: status={}, len={}, body={}
+     226: iconst_3
+     227: anewarray     #2                  // class java/lang/Object
+     230: dup
+     231: iconst_0
+     232: aload         9
+     234: invokeinterface #446,  1          // InterfaceMethod java/net/http/HttpResponse.statusCode:()I
+     239: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     242: aastore
+     243: dup
+     244: iconst_1
+     245: aload         9
+     247: invokeinterface #458,  1          // InterfaceMethod java/net/http/HttpResponse.body:()Ljava/lang/Object;
+     252: ifnonnull     259
+     255: iconst_0
+     256: goto          272
+     259: aload         9
+     261: invokeinterface #458,  1          // InterfaceMethod java/net/http/HttpResponse.body:()Ljava/lang/Object;
+     266: checkcast     #344                // class java/lang/String
+     269: invokevirtual #372                // Method java/lang/String.length:()I
+     272: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     275: aastore
+     276: dup
+     277: iconst_2
+     278: aload         9
+     280: invokeinterface #458,  1          // InterfaceMethod java/net/http/HttpResponse.body:()Ljava/lang/Object;
+     285: checkcast     #344                // class java/lang/String
+     288: sipush        240
+     291: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     294: aastore
+     295: invokeinterface #135,  3          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;[Ljava/lang/Object;)V
+     300: aload         9
+     302: invokeinterface #446,  1          // InterfaceMethod java/net/http/HttpResponse.statusCode:()I
+     307: sipush        200
+     310: if_icmpne     328
+     313: aload_0
+     314: aload         9
+     316: invokeinterface #458,  1          // InterfaceMethod java/net/http/HttpResponse.body:()Ljava/lang/Object;
+     321: checkcast     #344                // class java/lang/String
+     324: invokevirtual #462                // Method parseResponse:(Ljava/lang/String;)Lcom/lenscabin/saas/service/ModelRouterService$OmniRouteResult;
+     327: areturn
+     328: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     331: ldc_w         #530                // String OmniRoute多模态API返回错误: status={}, body={}
+     334: aload         9
+     336: invokeinterface #446,  1          // InterfaceMethod java/net/http/HttpResponse.statusCode:()I
+     341: invokestatic  #130                // Method java/lang/Integer.valueOf:(I)Ljava/lang/Integer;
+     344: aload         9
+     346: invokeinterface #458,  1          // InterfaceMethod java/net/http/HttpResponse.body:()Ljava/lang/Object;
+     351: checkcast     #344                // class java/lang/String
+     354: sipush        200
+     357: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     360: invokeinterface #199,  4          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V
+     365: new           #468                // class java/lang/RuntimeException
+     368: dup
+     369: aload         9
+     371: invokeinterface #446,  1          // InterfaceMethod java/net/http/HttpResponse.statusCode:()I
+     376: aload         9
+     378: invokeinterface #458,  1          // InterfaceMethod java/net/http/HttpResponse.body:()Ljava/lang/Object;
+     383: checkcast     #344                // class java/lang/String
+     386: sipush        200
+     389: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     392: invokedynamic #532,  0            // InvokeDynamic #9:makeConcatWithConstants:(ILjava/lang/String;)Ljava/lang/String;
+     397: invokespecial #473                // Method java/lang/RuntimeException."<init>":(Ljava/lang/String;)V
+     400: athrow
+
+  private java.lang.String buildRequestBody(java.util.List<com.lenscabin.saas.service.ModelRouterService$ChatMessage>, int);
+    Code:
+       0: new           #535                // class java/lang/StringBuilder
+       3: dup
+       4: invokespecial #537                // Method java/lang/StringBuilder."<init>":()V
+       7: astore_3
+       8: aload_3
+       9: ldc_w         #538                // String {\"model\":\"
+      12: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      15: aload_0
+      16: invokevirtual #255                // Method getModel:()Ljava/lang/String;
+      19: invokestatic  #544                // Method escapeJson:(Ljava/lang/String;)Ljava/lang/String;
+      22: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      25: ldc_w         #547                // String \",
+      28: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      31: pop
+      32: aload_3
+      33: ldc_w         #549                // String \"messages\":[
+      36: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      39: pop
+      40: iconst_0
+      41: istore        4
+      43: iload         4
+      45: aload_1
+      46: invokeinterface #126,  1          // InterfaceMethod java/util/List.size:()I
+      51: if_icmpge     283
+      54: aload_1
+      55: iload         4
+      57: invokeinterface #522,  2          // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+      62: checkcast     #347                // class com/lenscabin/saas/service/ModelRouterService$ChatMessage
+      65: astore        5
+      67: iload         4
+      69: ifle          80
+      72: aload_3
+      73: ldc_w         #551                // String ,
+      76: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      79: pop
+      80: aload_3
+      81: ldc_w         #553                // String {\"role\":\"
+      84: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      87: aload         5
+      89: invokevirtual #555                // Method com/lenscabin/saas/service/ModelRouterService$ChatMessage.getRole:()Ljava/lang/String;
+      92: invokestatic  #544                // Method escapeJson:(Ljava/lang/String;)Ljava/lang/String;
+      95: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      98: ldc_w         #547                // String \",
+     101: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     104: pop
+     105: aload         5
+     107: invokevirtual #558                // Method com/lenscabin/saas/service/ModelRouterService$ChatMessage.hasImages:()Z
+     110: ifeq          244
+     113: aload_3
+     114: ldc_w         #561                // String \"content\":[
+     117: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     120: pop
+     121: aload_3
+     122: ldc_w         #563                // String {\"type\":\"text\",\"text\":\"
+     125: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     128: aload         5
+     130: invokevirtual #565                // Method com/lenscabin/saas/service/ModelRouterService$ChatMessage.getContent:()Ljava/lang/String;
+     133: ifnull        144
+     136: aload         5
+     138: invokevirtual #565                // Method com/lenscabin/saas/service/ModelRouterService$ChatMessage.getContent:()Ljava/lang/String;
+     141: goto          147
+     144: ldc_w         #568                // String
+     147: invokestatic  #544                // Method escapeJson:(Ljava/lang/String;)Ljava/lang/String;
+     150: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     153: ldc_w         #570                // String \"},
+     156: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     159: pop
+     160: aload         5
+     162: invokevirtual #572                // Method com/lenscabin/saas/service/ModelRouterService$ChatMessage.getImageUrls:()Ljava/util/List;
+     165: astore        6
+     167: iconst_0
+     168: istore        7
+     170: iload         7
+     172: aload         6
+     174: invokeinterface #126,  1          // InterfaceMethod java/util/List.size:()I
+     179: if_icmpge     233
+     182: iload         7
+     184: ifle          195
+     187: aload_3
+     188: ldc_w         #551                // String ,
+     191: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     194: pop
+     195: aload_3
+     196: ldc_w         #576                // String {\"type\":\"image_url\",\"image_url\":{\"url\":\"
+     199: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     202: aload         6
+     204: iload         7
+     206: invokeinterface #522,  2          // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+     211: checkcast     #344                // class java/lang/String
+     214: invokestatic  #544                // Method escapeJson:(Ljava/lang/String;)Ljava/lang/String;
+     217: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     220: ldc_w         #578                // String \"}}
+     223: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     226: pop
+     227: iinc          7, 1
+     230: goto          170
+     233: aload_3
+     234: ldc_w         #580                // String ]
+     237: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     240: pop
+     241: goto          269
+     244: aload_3
+     245: ldc_w         #582                // String \"content\":\"
+     248: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     251: aload         5
+     253: invokevirtual #565                // Method com/lenscabin/saas/service/ModelRouterService$ChatMessage.getContent:()Ljava/lang/String;
+     256: invokestatic  #544                // Method escapeJson:(Ljava/lang/String;)Ljava/lang/String;
+     259: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     262: ldc_w         #584                // String \"
+     265: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     268: pop
+     269: aload_3
+     270: ldc_w         #586                // String }
+     273: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     276: pop
+     277: iinc          4, 1
+     280: goto          43
+     283: aload_3
+     284: ldc_w         #588                // String ],
+     287: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     290: pop
+     291: aload_3
+     292: ldc_w         #590                // String \"max_tokens\":
+     295: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     298: iload_2
+     299: invokevirtual #592                // Method java/lang/StringBuilder.append:(I)Ljava/lang/StringBuilder;
+     302: ldc_w         #551                // String ,
+     305: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     308: pop
+     309: aload_3
+     310: ldc_w         #595                // String \"temperature\":0.7,
+     313: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     316: pop
+     317: aload_0
+     318: invokevirtual #255                // Method getModel:()Ljava/lang/String;
+     321: ifnonnull     330
+     324: ldc_w         #568                // String
+     327: goto          334
+     330: aload_0
+     331: invokevirtual #255                // Method getModel:()Ljava/lang/String;
+     334: astore        4
+     336: aload         4
+     338: ldc_w         #597                // String doubao-seed
+     341: invokevirtual #599                // Method java/lang/String.startsWith:(Ljava/lang/String;)Z
+     344: ifeq          355
+     347: aload_3
+     348: ldc_w         #602                // String \"thinking\":{\"type\":\"disabled\"},
+     351: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     354: pop
+     355: aload_3
+     356: ldc_w         #604                // String \"stream\":false}
+     359: invokevirtual #540                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     362: pop
+     363: aload_3
+     364: invokevirtual #606                // Method java/lang/StringBuilder.toString:()Ljava/lang/String;
+     367: areturn
+     368: astore_3
+     369: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     372: ldc_w         #609                // String 构建请求体失败
+     375: aload_3
+     376: invokeinterface #337,  3          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;Ljava/lang/Throwable;)V
+     381: ldc_w         #611                // String {}
+     384: areturn
+    Exception table:
+       from    to  target type
+           0   367   368   Class java/lang/Exception
+
+  private com.lenscabin.saas.service.ModelRouterService$OmniRouteResult parseResponse(java.lang.String);
+    Code:
+       0: getstatic     #613                // Field JSON:Lcom/fasterxml/jackson/databind/ObjectMapper;
+       3: aload_1
+       4: invokevirtual #617                // Method com/fasterxml/jackson/databind/ObjectMapper.readTree:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+       7: astore_2
+       8: aload_0
+       9: aload_2
+      10: invokevirtual #623                // Method extractContentFrom:(Lcom/fasterxml/jackson/databind/JsonNode;)Ljava/lang/String;
+      13: astore_3
+      14: aload_0
+      15: aload_2
+      16: invokevirtual #627                // Method extractUsageTokens:(Lcom/fasterxml/jackson/databind/JsonNode;)Ljava/lang/Long;
+      19: astore        4
+      21: new           #172                // class com/lenscabin/saas/service/ModelRouterService$OmniRouteResult
+      24: dup
+      25: aload_3
+      26: aload         4
+      28: invokespecial #631                // Method com/lenscabin/saas/service/ModelRouterService$OmniRouteResult."<init>":(Ljava/lang/String;Ljava/lang/Long;)V
+      31: areturn
+      32: astore_2
+      33: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+      36: ldc_w         #634                // String 解析AI响应失败
+      39: aload_2
+      40: invokeinterface #337,  3          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;Ljava/lang/Throwable;)V
+      45: new           #172                // class com/lenscabin/saas/service/ModelRouterService$OmniRouteResult
+      48: dup
+      49: aload_1
+      50: aconst_null
+      51: invokespecial #631                // Method com/lenscabin/saas/service/ModelRouterService$OmniRouteResult."<init>":(Ljava/lang/String;Ljava/lang/Long;)V
+      54: areturn
+    Exception table:
+       from    to  target type
+           0    31    32   Class java/lang/Exception
+
+  private java.lang.String extractContentFrom(com.fasterxml.jackson.databind.JsonNode);
+    Code:
+       0: aload_1
+       1: ldc_w         #636                // String choices
+       4: invokevirtual #638                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+       7: astore_2
+       8: aload_2
+       9: ifnull        62
+      12: aload_2
+      13: invokevirtual #642                // Method com/fasterxml/jackson/databind/JsonNode.isArray:()Z
+      16: ifeq          62
+      19: aload_2
+      20: invokevirtual #645                // Method com/fasterxml/jackson/databind/JsonNode.size:()I
+      23: ifle          62
+      26: aload_2
+      27: iconst_0
+      28: invokevirtual #646                // Method com/fasterxml/jackson/databind/JsonNode.get:(I)Lcom/fasterxml/jackson/databind/JsonNode;
+      31: ldc_w         #649                // String message
+      34: invokevirtual #638                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+      37: astore_3
+      38: aload_3
+      39: ifnull        62
+      42: aload_3
+      43: ldc_w         #651                // String content
+      46: invokevirtual #638                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+      49: astore        4
+      51: aload         4
+      53: ifnull        62
+      56: aload         4
+      58: invokevirtual #652                // Method com/fasterxml/jackson/databind/JsonNode.asText:()Ljava/lang/String;
+      61: areturn
+      62: aconst_null
+      63: areturn
+
+  private java.lang.Long extractUsageTokens(com.fasterxml.jackson.databind.JsonNode);
+    Code:
+       0: aload_1
+       1: ldc_w         #655                // String usage
+       4: invokevirtual #638                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+       7: astore_2
+       8: aload_2
+       9: ifnull        19
+      12: aload_2
+      13: invokevirtual #657                // Method com/fasterxml/jackson/databind/JsonNode.isObject:()Z
+      16: ifne          21
+      19: aconst_null
+      20: areturn
+      21: aload_2
+      22: ldc_w         #660                // String prompt_tokens
+      25: invokestatic  #662                // Method optLong:(Lcom/fasterxml/jackson/databind/JsonNode;Ljava/lang/String;)J
+      28: lstore_3
+      29: aload_2
+      30: ldc_w         #666                // String completion_tokens
+      33: invokestatic  #662                // Method optLong:(Lcom/fasterxml/jackson/databind/JsonNode;Ljava/lang/String;)J
+      36: lstore        5
+      38: aload_2
+      39: ldc_w         #668                // String reasoning_tokens
+      42: invokestatic  #662                // Method optLong:(Lcom/fasterxml/jackson/databind/JsonNode;Ljava/lang/String;)J
+      45: lstore        7
+      47: lload_3
+      48: lload         5
+      50: ladd
+      51: lload         7
+      53: ladd
+      54: lstore        9
+      56: lload         9
+      58: lconst_0
+      59: lcmp
+      60: ifle          71
+      63: lload         9
+      65: invokestatic  #82                 // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+      68: goto          72
+      71: aconst_null
+      72: areturn
+
+  private static long optLong(com.fasterxml.jackson.databind.JsonNode, java.lang.String);
+    Code:
+       0: aload_0
+       1: aload_1
+       2: invokevirtual #638                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+       5: astore_2
+       6: aload_2
+       7: ifnull        24
+      10: aload_2
+      11: invokevirtual #670                // Method com/fasterxml/jackson/databind/JsonNode.isNumber:()Z
+      14: ifeq          24
+      17: aload_2
+      18: invokevirtual #673                // Method com/fasterxml/jackson/databind/JsonNode.asLong:()J
+      21: goto          25
+      24: lconst_0
+      25: lreturn
+
+  private long estimateTokens(java.lang.String, java.lang.String, java.lang.String);
+    Code:
+       0: iconst_0
+       1: istore        4
+       3: aload_1
+       4: ifnull        16
+       7: iload         4
+       9: aload_1
+      10: invokevirtual #372                // Method java/lang/String.length:()I
+      13: iadd
+      14: istore        4
+      16: aload_2
+      17: ifnull        29
+      20: iload         4
+      22: aload_2
+      23: invokevirtual #372                // Method java/lang/String.length:()I
+      26: iadd
+      27: istore        4
+      29: aload_3
+      30: ifnull        42
+      33: iload         4
+      35: aload_3
+      36: invokevirtual #372                // Method java/lang/String.length:()I
+      39: iadd
+      40: istore        4
+      42: iconst_1
+      43: iload         4
+      45: iconst_4
+      46: idiv
+      47: invokestatic  #676                // Method java/lang/Math.max:(II)I
+      50: i2l
+      51: lreturn
+
+  private java.lang.String getApiUrl();
+    Code:
+       0: aload_0
+       1: ldc_w         #682                // String ai.omniroute.api_url
+       4: ldc_w         #684                // String http://lingdie.com:20128/v1/chat/completions
+       7: invokevirtual #430                // Method getConfigValue:(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+      10: areturn
+
+  private java.lang.String getModel();
+    Code:
+       0: aload_0
+       1: ldc_w         #686                // String ai.omniroute.model
+       4: ldc_w         #688                // String high-availability
+       7: invokevirtual #430                // Method getConfigValue:(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+      10: areturn
+
+  private java.lang.String getApiKey();
+    Code:
+       0: aload_0
+       1: ldc_w         #690                // String ai.omniroute.api_key
+       4: ldc_w         #692                // String omniroute
+       7: invokevirtual #430                // Method getConfigValue:(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+      10: areturn
+
+  private int getTimeout();
+    Code:
+       0: aload_0
+       1: ldc_w         #694                // String ai.omniroute.timeout
+       4: bipush        60
+       6: invokestatic  #696                // Method java/lang/String.valueOf:(I)Ljava/lang/String;
+       9: invokevirtual #430                // Method getConfigValue:(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+      12: astore_1
+      13: aload_1
+      14: invokestatic  #699                // Method java/lang/Integer.parseInt:(Ljava/lang/String;)I
+      17: ireturn
+      18: astore_2
+      19: bipush        60
+      21: ireturn
+    Exception table:
+       from    to  target type
+          13    17    18   Class java/lang/Exception
+
+  static boolean retryFlagEnabled(java.lang.String);
+    Code:
+       0: aload_0
+       1: ifnonnull     6
+       4: iconst_0
+       5: ireturn
+       6: aload_0
+       7: invokevirtual #703                // Method java/lang/String.trim:()Ljava/lang/String;
+      10: invokevirtual #706                // Method java/lang/String.toLowerCase:()Ljava/lang/String;
+      13: astore_1
+      14: aload_1
+      15: ldc_w         #709                // String true
+      18: invokevirtual #711                // Method java/lang/String.equals:(Ljava/lang/Object;)Z
+      21: ifne          54
+      24: aload_1
+      25: ldc_w         #714                // String 1
+      28: invokevirtual #711                // Method java/lang/String.equals:(Ljava/lang/Object;)Z
+      31: ifne          54
+      34: aload_1
+      35: ldc_w         #716                // String on
+      38: invokevirtual #711                // Method java/lang/String.equals:(Ljava/lang/Object;)Z
+      41: ifne          54
+      44: aload_1
+      45: ldc_w         #718                // String yes
+      48: invokevirtual #711                // Method java/lang/String.equals:(Ljava/lang/Object;)Z
+      51: ifeq          58
+      54: iconst_1
+      55: goto          59
+      58: iconst_0
+      59: ireturn
+
+  static long legacyBackoffMs(int);
+    Code:
+       0: ldc2_w        #720                // double 2.0d
+       3: iload_0
+       4: i2d
+       5: invokestatic  #722                // Method java/lang/Math.pow:(DD)D
+       8: d2l
+       9: ldc2_w        #726                // long 1000l
+      12: lmul
+      13: lreturn
+
+  private java.lang.String getConfigValue(java.lang.String, java.lang.String);
+    Code:
+       0: aload_0
+       1: getfield      #21                 // Field configRepo:Lcom/lenscabin/common/repository/SaasConfigRepository;
+       4: ifnull        55
+       7: aload_0
+       8: getfield      #21                 // Field configRepo:Lcom/lenscabin/common/repository/SaasConfigRepository;
+      11: aload_1
+      12: invokeinterface #728,  2          // InterfaceMethod com/lenscabin/common/repository/SaasConfigRepository.findByConfigKey:(Ljava/lang/String;)Ljava/util/Optional;
+      17: aconst_null
+      18: invokevirtual #734                // Method java/util/Optional.orElse:(Ljava/lang/Object;)Ljava/lang/Object;
+      21: checkcast     #737                // class com/lenscabin/common/entity/SaasConfig
+      24: astore_3
+      25: aload_3
+      26: ifnull        51
+      29: aload_3
+      30: invokevirtual #739                // Method com/lenscabin/common/entity/SaasConfig.getConfigValue:()Ljava/lang/String;
+      33: ifnull        51
+      36: aload_3
+      37: invokevirtual #739                // Method com/lenscabin/common/entity/SaasConfig.getConfigValue:()Ljava/lang/String;
+      40: invokevirtual #343                // Method java/lang/String.isEmpty:()Z
+      43: ifne          51
+      46: aload_3
+      47: invokevirtual #739                // Method com/lenscabin/common/entity/SaasConfig.getConfigValue:()Ljava/lang/String;
+      50: areturn
+      51: goto          55
+      54: astore_3
+      55: aload_2
+      56: areturn
+    Exception table:
+       from    to  target type
+           7    50    54   Class java/lang/Exception
+
+  private java.util.List<java.lang.String> normalizeImageUrls(java.util.List<java.lang.String>);
+    Code:
+       0: new           #340                // class java/util/ArrayList
+       3: dup
+       4: invokespecial #342                // Method java/util/ArrayList."<init>":()V
+       7: astore_2
+       8: aload_1
+       9: ifnull        21
+      12: aload_1
+      13: invokeinterface #115,  1          // InterfaceMethod java/util/List.isEmpty:()Z
+      18: ifeq          23
+      21: aload_2
+      22: areturn
+      23: aload_0
+      24: invokevirtual #741                // Method getImagePublicBase:()Ljava/lang/String;
+      27: astore_3
+      28: aload_1
+      29: invokeinterface #744,  1          // InterfaceMethod java/util/List.iterator:()Ljava/util/Iterator;
+      34: astore        4
+      36: aload         4
+      38: invokeinterface #748,  1          // InterfaceMethod java/util/Iterator.hasNext:()Z
+      43: ifeq          192
+      46: aload         4
+      48: invokeinterface #753,  1          // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+      53: checkcast     #344                // class java/lang/String
+      56: astore        5
+      58: aload         5
+      60: ifnonnull     69
+      63: ldc_w         #568                // String
+      66: goto          74
+      69: aload         5
+      71: invokevirtual #703                // Method java/lang/String.trim:()Ljava/lang/String;
+      74: astore        6
+      76: aload         6
+      78: invokevirtual #343                // Method java/lang/String.isEmpty:()Z
+      81: ifeq          87
+      84: goto          36
+      87: aload         6
+      89: ldc_w         #756                // String http://
+      92: invokevirtual #599                // Method java/lang/String.startsWith:(Ljava/lang/String;)Z
+      95: ifne          120
+      98: aload         6
+     100: ldc_w         #758                // String https://
+     103: invokevirtual #599                // Method java/lang/String.startsWith:(Ljava/lang/String;)Z
+     106: ifne          120
+     109: aload         6
+     111: ldc_w         #760                // String data:
+     114: invokevirtual #599                // Method java/lang/String.startsWith:(Ljava/lang/String;)Z
+     117: ifeq          132
+     120: aload_2
+     121: aload         6
+     123: invokeinterface #352,  2          // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+     128: pop
+     129: goto          189
+     132: aload         6
+     134: ldc_w         #762                // String /
+     137: invokevirtual #599                // Method java/lang/String.startsWith:(Ljava/lang/String;)Z
+     140: ifeq          180
+     143: aload_2
+     144: aload_3
+     145: aload         6
+     147: invokedynamic #764,  0            // InvokeDynamic #10:makeConcatWithConstants:(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+     152: invokeinterface #352,  2          // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+     157: pop
+     158: getstatic     #103                // Field log:Lorg/slf4j/Logger;
+     161: ldc_w         #765                // String [ModelRouter] 图片相对路径已补全为公网地址: {} -> {}/…
+     164: aload         6
+     166: bipush        60
+     168: invokestatic  #277                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     171: aload_3
+     172: invokeinterface #526,  4          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V
+     177: goto          189
+     180: aload_2
+     181: aload         6
+     183: invokeinterface #352,  2          // InterfaceMethod java/util/List.add:(Ljava/lang/Object;)Z
+     188: pop
+     189: goto          36
+     192: aload_2
+     193: areturn
+
+  private java.lang.String getImagePublicBase();
+    Code:
+       0: aload_0
+       1: ldc_w         #767                // String ai.image.public_base
+       4: ldc_w         #769                // String https://lenscabin.com
+       7: invokevirtual #430                // Method getConfigValue:(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+      10: astore_1
+      11: aload_1
+      12: ifnonnull     21
+      15: ldc_w         #568                // String
+      18: goto          25
+      21: aload_1
+      22: invokevirtual #703                // Method java/lang/String.trim:()Ljava/lang/String;
+      25: astore_1
+      26: aload_1
+      27: ldc_w         #762                // String /
+      30: invokevirtual #771                // Method java/lang/String.endsWith:(Ljava/lang/String;)Z
+      33: ifeq          51
+      36: aload_1
+      37: iconst_0
+      38: aload_1
+      39: invokevirtual #372                // Method java/lang/String.length:()I
+      42: iconst_1
+      43: isub
+      44: invokevirtual #774                // Method java/lang/String.substring:(II)Ljava/lang/String;
+      47: astore_1
+      48: goto          26
+      51: aload_1
+      52: areturn
+
+  private static java.lang.String escapeJson(java.lang.String);
+    Code:
+       0: aload_0
+       1: ifnonnull     8
+       4: ldc_w         #568                // String
+       7: areturn
+       8: aload_0
+       9: ldc_w         #778                // String \\
+      12: ldc_w         #780                // String \\\\
+      15: invokevirtual #782                // Method java/lang/String.replace:(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;
+      18: ldc_w         #584                // String \"
+      21: ldc_w         #786                // String \\\"
+      24: invokevirtual #782                // Method java/lang/String.replace:(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;
+      27: ldc_w         #788                // String \n
+      30: ldc_w         #790                // String \\n
+      33: invokevirtual #782                // Method java/lang/String.replace:(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;
+      36: ldc_w         #792                // String \r
+      39: ldc_w         #794                // String \\r
+      42: invokevirtual #782                // Method java/lang/String.replace:(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;
+      45: ldc_w         #796                // String \t
+      48: ldc_w         #798                // String \\t
+      51: invokevirtual #782                // Method java/lang/String.replace:(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;
+      54: areturn
+
+  private static java.lang.String abbrev(java.lang.String, int);
+    Code:
+       0: aload_0
+       1: ifnonnull     8
+       4: ldc_w         #568                // String
+       7: areturn
+       8: aload_0
+       9: invokevirtual #372                // Method java/lang/String.length:()I
+      12: iload_1
+      13: if_icmpgt     20
+      16: aload_0
+      17: goto          31
+      20: aload_0
+      21: iconst_0
+      22: iload_1
+      23: invokevirtual #774                // Method java/lang/String.substring:(II)Ljava/lang/String;
+      26: invokedynamic #800,  0            // InvokeDynamic #11:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+      31: areturn
+
+  static {};
+    Code:
+       0: ldc           #8                  // class com/lenscabin/saas/service/ModelRouterService
+       2: invokestatic  #801                // Method org/slf4j/LoggerFactory.getLogger:(Ljava/lang/Class;)Lorg/slf4j/Logger;
+       5: putstatic     #103                // Field log:Lorg/slf4j/Logger;
+       8: new           #618                // class com/fasterxml/jackson/databind/ObjectMapper
+      11: dup
+      12: invokespecial #807                // Method com/fasterxml/jackson/databind/ObjectMapper."<init>":()V
+      15: putstatic     #613                // Field JSON:Lcom/fasterxml/jackson/databind/ObjectMapper;
+      18: return
+}

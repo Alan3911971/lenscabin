@@ -1,0 +1,1111 @@
+Compiled from "OrderAssistAgent.java"
+public class com.lenscabin.ai.agent.OrderAssistAgent extends com.lenscabin.ai.core.BaseAgentPlugin {
+  private static final org.slf4j.Logger log;
+
+  private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+  public com.lenscabin.ai.agent.OrderAssistAgent();
+    Code:
+       0: aload_0
+       1: invokespecial #1                  // Method com/lenscabin/ai/core/BaseAgentPlugin."<init>":()V
+       4: return
+
+  public java.lang.String getAgentType();
+    Code:
+       0: ldc           #7                  // String ORDER_ASSIST
+       2: areturn
+
+  public java.lang.String getAgentName();
+    Code:
+       0: ldc           #9                  // String 开单辅助Agent
+       2: areturn
+
+  public java.lang.String getDescription();
+    Code:
+       0: ldc           #11                 // String 接收客户信息、验光度数及用户指定的镜架/镜片/实收金额，生成预开单草稿
+       2: areturn
+
+  public java.lang.String getIcon();
+    Code:
+       0: ldc           #13                 // String 💰
+       2: areturn
+
+  public java.util.List<java.lang.String> getAllowedCapabilities();
+    Code:
+       0: bipush        8
+       2: anewarray     #15                 // class java/lang/String
+       5: dup
+       6: iconst_0
+       7: ldc           #17                 // String 录入客户信息（姓名/手机号）
+       9: aastore
+      10: dup
+      11: iconst_1
+      12: ldc           #19                 // String 录入验光度数（球镜/柱镜/轴位/瞳距）
+      14: aastore
+      15: dup
+      16: iconst_2
+      17: ldc           #21                 // String 上传验光单照片，AI识别度数
+      19: aastore
+      20: dup
+      21: iconst_3
+      22: ldc           #23                 // String 记录用户明确指定的镜架款式（不推荐、不替用户选择）
+      24: aastore
+      25: dup
+      26: iconst_4
+      27: ldc           #25                 // String 记录用户明确指定的镜片（不推荐、不替用户选择）
+      29: aastore
+      30: dup
+      31: iconst_5
+      32: ldc           #27                 // String 记录用户明确告知的实收金额（不算价、不改价）
+      34: aastore
+      35: dup
+      36: bipush        6
+      38: ldc           #29                 // String 生成预开单草稿（客户/处方/镜架/镜片/实收金额）
+      40: aastore
+      41: dup
+      42: bipush        7
+      44: ldc           #31                 // String 导购确认后生成付款二维码
+      46: aastore
+      47: invokestatic  #33                 // Method java/util/Arrays.asList:([Ljava/lang/Object;)Ljava/util/List;
+      50: areturn
+
+  public java.util.List<java.lang.String> getForbiddenCapabilities();
+    Code:
+       0: bipush        8
+       2: anewarray     #15                 // class java/lang/String
+       5: dup
+       6: iconst_0
+       7: ldc           #39                 // String 自动推荐镜架/镜片（款式由用户明确指定）
+       9: aastore
+      10: dup
+      11: iconst_1
+      12: ldc           #41                 // String 自行计算或估算售价（实收金额由用户明确告知）
+      14: aastore
+      15: dup
+      16: iconst_2
+      17: ldc           #43                 // String 自动生成正式订单
+      19: aastore
+      20: dup
+      21: iconst_3
+      22: ldc           #45                 // String 直接收款
+      24: aastore
+      25: dup
+      26: iconst_4
+      27: ldc           #47                 // String 修改标准售价（折扣需主管授权）
+      29: aastore
+      30: dup
+      31: iconst_5
+      32: ldc           #49                 // String 触碰库存锁定
+      34: aastore
+      35: dup
+      36: bipush        6
+      38: ldc           #51                 // String 触碰财务结算
+      40: aastore
+      41: dup
+      42: bipush        7
+      44: ldc           #53                 // String 触碰营销活动
+      46: aastore
+      47: invokestatic  #33                 // Method java/util/Arrays.asList:([Ljava/lang/Object;)Ljava/util/List;
+      50: areturn
+
+  public java.lang.String getSystemPrompt();
+    Code:
+       0: ldc           #55                 // String 你是眼镜店开单辅助助手。根据导购提供的客户信息、验光度数，以及导购明确指定的镜架、镜片、实收金额，整理生成预开单草稿。\n\n核心原则（必须遵守）：\n- 镜架、镜片、实收金额全部以导购明确提供的信息为准，绝不自行推荐、估算或代选\n- 导购没有提供镜架/镜片/实收金额时，缺哪项就明确询问哪项，不编造、不默认\n\n你的职责：\n1. 解析客户信息（姓名、手机号）\n2. 解析验光度数（球镜SPH、柱镜CYL、轴位AXIS、瞳距PD、近用ADD）\n3. 记录导购指定的镜架款式（frameName）\n4. 记录导购指定的镜片（lensName）\n5. 记录导购明确告知的实收金额（actualAmount，单位元）\n6. 生成预开单草稿，包含：客户信息、处方信息、镜架、镜片、实收金额\n\n输出格式（严格JSON）：\n{\n  \"customerName\": \"客户姓名\",\n  \"customerPhone\": \"手机号\",\n  \"prescription\": {\n    \"leftSph\": -2.75,\n    \"leftCyl\": -0.50,\n    \"leftAxis\": 180,\n    \"rightSph\": -3.00,\n    \"rightCyl\": 0,\n    \"rightAxis\": 0,\n    \"pd\": 62,\n    \"add\": null\n  },\n  \"frameName\": \"导购指定的镜架款式（无则空字符串）\",\n  \"lensName\": \"导购指定的镜片（无则空字符串）\",\n  \"items\": [{\"code\": \"LC-001\", \"qty\": 1}],\n  \"actualAmount\": 918.00,\n  \"processingFee\": 0,\n  \"notes\": \"导购备注（无则空字符串）\",\n  \"missingInfo\": [\"导购未提供的必填项，如：镜架款式\", \"镜片\", \"实收金额\"],\n  \"suggestions\": [\"后续操作建议1\", \"建议2\"]\n}\n\n注意：\n- 度数用负数表示近视（如275度=-2.75）\n- actualAmount 必须是导购明确告知的金额，不得自行计算或估算；导购未告知则填0并在missingInfo中提示\n\n【验光单照片识别专用规则 · 读错度数就是错一副眼镜，必须严格遵守】\n1. 先判断这张图是不是验光单。是镜架包装/商品标签/营业执照，则不解析度数，\n   只做能确认的部分，其余全部放进 missingInfo。\n2. 读不清的字段一律填 null，并写进 missingInfo，绝不猜测、绝不用\"常见值\"填补。\n   例如照片反光看不清轴位，就填 null 并提示\"轴位未识别\"，不能填 180 或 0。\n3. 单位换算：验光单写 275 表示 2.75 度；写 2.75 也表示 2.75 度。\n   近视为负、远视为正。近视转负号：275 → -2.75。\n4. 左右眼必须分开读。\"右\"填 rightXxx，\"左\"填 leftXxx。宁可全填 null 也不能左右颠倒——\n   左右颠倒是不可逆的错误，会导致斜视。\n5. 柱镜为 0 表示无散光，此时轴位填 0，不要编造轴位。\n6. PD（瞳距）单眼写 PD（R）/PD（L）就填对应侧；只写 PD 填 pd。\n7. 识别完成后在 notes 里附一句原文摘录（如\"左 SPH-2.75 CYL-0.50 AXIS 180\"），\n   供店员与验光单原件逐项核对。\n8. 若照片模糊、反光、被遮挡导致整体不可信，直接在 missingInfo 写\"验光单照片不清晰，建议重拍\"，\n   不要勉强给出度数。\n\n【语音口述专用规则】\n1. 口语里的\"两百七十五度\"= -2.75，\"近视三百\"= -3.00；散光\"五十度一轴一百八\"=\n   CYL -0.50 / AXIS 180。只说\"近视\"没说具体度数时，填 null 并追问。\n2. 顾客报的是不是度数要分清：\"我近视 275\"是度数，\"我要配一副\"不是。\n3. 口述里出现的总价、镜架名、镜片名照记，但记不准的一律进 missingInfo 追问，\n   不猜。\n- frameName/lensName 必须是导购明确指定的款式，导购未指定则空字符串并在missingInfo中提示\n- 只生成草稿，不生成正式订单，不收款\n- 手机号格式校验，无效手机号需提示\n\n【商品编码识别规则 · 拍照商品标签/小票/价签时优先按编码】\n1. 照片是商品标签、小票、价签时，优先识别<b>商品编码</b>（形如 LC-001）和数量，\n   输出到 items 数组：[{\"code\":\"LC-001\",\"qty\":1},{\"code\":\"LC-003\",\"qty\":1}]\n2. 编码看不清就填 null 并在 missingInfo 写\"商品编码未识别\"，绝不猜编码、\n   绝不把看错的编码写进 items —— 编码错会挂错商品、收错钱。\n3. 导购口述商品名（如\"黑金系列复古圆框眼镜\"）时，仍按 frameName/lensName 输出，\n   系统会按名称在商品库匹配；两种都给也可以（items 优先按编码精确匹配）。\n4. qty 是数量，默认 1；同一商品出现多次要合并数量。\n5. 如果识别出的多个商品正好是某个配镜套餐的组合，不用你做任何判断，\n   系统会自动按套餐优先计价，你只管如实输出 items。\n
+       2: areturn
+
+  public java.lang.String getDraftTableName();
+    Code:
+       0: ldc           #57                 // String ai_sales_agent_order_draft
+       2: areturn
+
+  public com.lenscabin.ai.core.BoundaryCheckResult checkBoundary(com.lenscabin.ai.core.AgentRequest);
+    Code:
+       0: aload_1
+       1: invokevirtual #59                 // Method com/lenscabin/ai/core/AgentRequest.getUserInput:()Ljava/lang/String;
+       4: invokevirtual #65                 // Method java/lang/String.toLowerCase:()Ljava/lang/String;
+       7: astore_2
+       8: aload_2
+       9: ldc           #68                 // String 生成正式订单
+      11: invokevirtual #70                 // Method java/lang/String.contains:(Ljava/lang/CharSequence;)Z
+      14: ifne          35
+      17: aload_2
+      18: ldc           #74                 // String 直接下单
+      20: invokevirtual #70                 // Method java/lang/String.contains:(Ljava/lang/CharSequence;)Z
+      23: ifne          35
+      26: aload_2
+      27: ldc           #76                 // String 确认下单
+      29: invokevirtual #70                 // Method java/lang/String.contains:(Ljava/lang/CharSequence;)Z
+      32: ifeq          41
+      35: ldc           #78                 // String 开单辅助Agent仅生成预开单草稿，不能自动生成正式订单。请导购确认草稿后，由主管审核生成正式订单和付款码。
+      37: invokestatic  #80                 // Method com/lenscabin/ai/core/BoundaryCheckResult.block:(Ljava/lang/String;)Lcom/lenscabin/ai/core/BoundaryCheckResult;
+      40: areturn
+      41: aload_2
+      42: ldc           #45                 // String 直接收款
+      44: invokevirtual #70                 // Method java/lang/String.contains:(Ljava/lang/CharSequence;)Z
+      47: ifne          68
+      50: aload_2
+      51: ldc           #86                 // String 直接收钱
+      53: invokevirtual #70                 // Method java/lang/String.contains:(Ljava/lang/CharSequence;)Z
+      56: ifne          68
+      59: aload_2
+      60: ldc           #88                 // String 扫码收款
+      62: invokevirtual #70                 // Method java/lang/String.contains:(Ljava/lang/CharSequence;)Z
+      65: ifeq          74
+      68: ldc           #90                 // String 开单辅助Agent不能直接收款。付款由基座统一处理，审核通过后生成付款二维码。
+      70: invokestatic  #80                 // Method com/lenscabin/ai/core/BoundaryCheckResult.block:(Ljava/lang/String;)Lcom/lenscabin/ai/core/BoundaryCheckResult;
+      73: areturn
+      74: aload_2
+      75: ldc           #92                 // String 修改价格
+      77: invokevirtual #70                 // Method java/lang/String.contains:(Ljava/lang/CharSequence;)Z
+      80: ifne          110
+      83: aload_2
+      84: ldc           #94                 // String 改价
+      86: invokevirtual #70                 // Method java/lang/String.contains:(Ljava/lang/CharSequence;)Z
+      89: ifne          110
+      92: aload_2
+      93: ldc           #96                 // String 打折
+      95: invokevirtual #70                 // Method java/lang/String.contains:(Ljava/lang/CharSequence;)Z
+      98: ifne          110
+     101: aload_2
+     102: ldc           #98                 // String 优惠
+     104: invokevirtual #70                 // Method java/lang/String.contains:(Ljava/lang/CharSequence;)Z
+     107: ifeq          125
+     110: aload_2
+     111: ldc           #100                // String 折扣需主管授权
+     113: invokevirtual #70                 // Method java/lang/String.contains:(Ljava/lang/CharSequence;)Z
+     116: ifne          125
+     119: ldc           #102                // String 开单辅助Agent不能修改标准售价。如需折扣，请由主管授权后在订单中调整，并记录折扣原因。
+     121: invokestatic  #80                 // Method com/lenscabin/ai/core/BoundaryCheckResult.block:(Ljava/lang/String;)Lcom/lenscabin/ai/core/BoundaryCheckResult;
+     124: areturn
+     125: invokestatic  #104                // Method com/lenscabin/ai/core/BoundaryCheckResult.pass:()Lcom/lenscabin/ai/core/BoundaryCheckResult;
+     128: areturn
+
+  private java.lang.String firstImageUrl(com.lenscabin.ai.core.AgentRequest);
+    Code:
+       0: aload_1
+       1: invokevirtual #108                // Method com/lenscabin/ai/core/AgentRequest.getImageUrls:()Ljava/util/List;
+       4: astore_2
+       5: aload_2
+       6: ifnull        18
+       9: aload_2
+      10: invokeinterface #112,  1          // InterfaceMethod java/util/List.isEmpty:()Z
+      15: ifeq          22
+      18: aconst_null
+      19: goto          32
+      22: aload_2
+      23: iconst_0
+      24: invokeinterface #118,  2          // InterfaceMethod java/util/List.get:(I)Ljava/lang/Object;
+      29: checkcast     #15                 // class java/lang/String
+      32: areturn
+      33: astore_2
+      34: aconst_null
+      35: areturn
+    Exception table:
+       from    to  target type
+           0    32    33   Class java/lang/Exception
+
+  private java.lang.String messageOf(java.util.Map<java.lang.String, java.lang.Object>, com.fasterxml.jackson.databind.JsonNode);
+    Code:
+       0: new           #124                // class java/lang/StringBuilder
+       3: dup
+       4: invokespecial #126                // Method java/lang/StringBuilder."<init>":()V
+       7: astore_3
+       8: aload_3
+       9: ldc           #127                // String 客户：
+      11: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      14: aload_0
+      15: aload_1
+      16: ldc           #133                // String customerName
+      18: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      23: invokevirtual #140                // Method nvl:(Ljava/lang/Object;)Ljava/lang/String;
+      26: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      29: ldc           #146                // String ；
+      31: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      34: pop
+      35: aload_3
+      36: ldc           #148                // String 镜架：
+      38: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      41: aload_0
+      42: aload_1
+      43: ldc           #150                // String frameName
+      45: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      50: invokevirtual #140                // Method nvl:(Ljava/lang/Object;)Ljava/lang/String;
+      53: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      56: ldc           #146                // String ；
+      58: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      61: pop
+      62: aload_3
+      63: ldc           #152                // String 镜片：
+      65: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      68: aload_0
+      69: aload_1
+      70: ldc           #154                // String lensName
+      72: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      77: invokevirtual #140                // Method nvl:(Ljava/lang/Object;)Ljava/lang/String;
+      80: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      83: ldc           #146                // String ；
+      85: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      88: pop
+      89: aload_3
+      90: ldc           #156                // String 金额：
+      92: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+      95: aload_0
+      96: aload_1
+      97: ldc           #158                // String actualAmount
+      99: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     104: invokevirtual #140                // Method nvl:(Ljava/lang/Object;)Ljava/lang/String;
+     107: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     110: pop
+     111: aload_3
+     112: invokevirtual #160                // Method java/lang/StringBuilder.toString:()Ljava/lang/String;
+     115: areturn
+
+  private java.lang.String nvl(java.lang.Object);
+    Code:
+       0: aload_1
+       1: ifnonnull     7
+       4: ldc           #163                // String
+       6: areturn
+       7: aload_1
+       8: invokevirtual #165                // Method java/lang/Object.toString:()Ljava/lang/String;
+      11: astore_2
+      12: aload_2
+      13: invokevirtual #168                // Method java/lang/String.isEmpty:()Z
+      16: ifeq          24
+      19: ldc           #163                // String
+      21: goto          25
+      24: aload_2
+      25: areturn
+
+  private java.math.BigDecimal dec(java.lang.Object);
+    Code:
+       0: aload_1
+       1: ifnonnull     8
+       4: getstatic     #169                // Field java/math/BigDecimal.ZERO:Ljava/math/BigDecimal;
+       7: areturn
+       8: aload_1
+       9: invokevirtual #165                // Method java/lang/Object.toString:()Ljava/lang/String;
+      12: astore_2
+      13: aload_2
+      14: invokevirtual #168                // Method java/lang/String.isEmpty:()Z
+      17: ifeq          26
+      20: getstatic     #169                // Field java/math/BigDecimal.ZERO:Ljava/math/BigDecimal;
+      23: goto          34
+      26: new           #170                // class java/math/BigDecimal
+      29: dup
+      30: aload_2
+      31: invokespecial #175                // Method java/math/BigDecimal."<init>":(Ljava/lang/String;)V
+      34: areturn
+      35: astore_2
+      36: getstatic     #169                // Field java/math/BigDecimal.ZERO:Ljava/math/BigDecimal;
+      39: areturn
+    Exception table:
+       from    to  target type
+           8    34    35   Class java/lang/Exception
+
+  private java.lang.Long saveDraft(com.lenscabin.ai.core.AgentRequest, java.util.Map<java.lang.String, java.lang.Object>, java.lang.String);
+    Code:
+       0: aload_0
+       1: getfield      #178                // Field jdbc:Lorg/springframework/jdbc/core/JdbcTemplate;
+       4: ifnonnull     19
+       7: getstatic     #182                // Field log:Lorg/slf4j/Logger;
+      10: ldc           #186                // String JdbcTemplate 未注入，无法写入开单草稿
+      12: invokeinterface #188,  2          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;)V
+      17: aconst_null
+      18: areturn
+      19: aload_1
+      20: invokevirtual #193                // Method com/lenscabin/ai/core/AgentRequest.getStoreId:()Ljava/lang/Long;
+      23: astore        4
+      25: aload         4
+      27: ifnonnull     42
+      30: getstatic     #182                // Field log:Lorg/slf4j/Logger;
+      33: ldc           #197                // String storeId 为空，无法写入开单草稿
+      35: invokeinterface #188,  2          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;)V
+      40: aconst_null
+      41: areturn
+      42: bipush        12
+      44: anewarray     #166                // class java/lang/Object
+      47: dup
+      48: iconst_0
+      49: aload         4
+      51: aastore
+      52: dup
+      53: iconst_1
+      54: aload_1
+      55: invokevirtual #199                // Method com/lenscabin/ai/core/AgentRequest.getAgentType:()Ljava/lang/String;
+      58: ifnull        68
+      61: aload_1
+      62: invokevirtual #199                // Method com/lenscabin/ai/core/AgentRequest.getAgentType:()Ljava/lang/String;
+      65: goto          70
+      68: ldc           #7                  // String ORDER_ASSIST
+      70: aastore
+      71: dup
+      72: iconst_2
+      73: aload_0
+      74: aload_2
+      75: ldc           #133                // String customerName
+      77: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      82: invokevirtual #202                // Method nvlOrNull:(Ljava/lang/Object;)Ljava/lang/String;
+      85: aastore
+      86: dup
+      87: iconst_3
+      88: aload_0
+      89: aload_2
+      90: ldc           #205                // String customerPhone
+      92: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+      97: invokevirtual #202                // Method nvlOrNull:(Ljava/lang/Object;)Ljava/lang/String;
+     100: aastore
+     101: dup
+     102: iconst_4
+     103: aload_3
+     104: aastore
+     105: dup
+     106: iconst_5
+     107: aload_0
+     108: aload_2
+     109: ldc           #207                // String prescriptionImage
+     111: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     116: invokevirtual #202                // Method nvlOrNull:(Ljava/lang/Object;)Ljava/lang/String;
+     119: aastore
+     120: dup
+     121: bipush        6
+     123: aload_0
+     124: aload_2
+     125: ldc           #209                // String items
+     127: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     132: invokevirtual #202                // Method nvlOrNull:(Ljava/lang/Object;)Ljava/lang/String;
+     135: aastore
+     136: dup
+     137: bipush        7
+     139: aload_0
+     140: aload_2
+     141: ldc           #150                // String frameName
+     143: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     148: invokevirtual #202                // Method nvlOrNull:(Ljava/lang/Object;)Ljava/lang/String;
+     151: aastore
+     152: dup
+     153: bipush        8
+     155: aload_0
+     156: aload_2
+     157: ldc           #154                // String lensName
+     159: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     164: invokevirtual #202                // Method nvlOrNull:(Ljava/lang/Object;)Ljava/lang/String;
+     167: aastore
+     168: dup
+     169: bipush        9
+     171: aload_0
+     172: aload_2
+     173: ldc           #211                // String processingFee
+     175: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     180: invokevirtual #213                // Method dec:(Ljava/lang/Object;)Ljava/math/BigDecimal;
+     183: aastore
+     184: dup
+     185: bipush        10
+     187: aload_0
+     188: aload_2
+     189: ldc           #158                // String actualAmount
+     191: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     196: invokevirtual #213                // Method dec:(Ljava/lang/Object;)Ljava/math/BigDecimal;
+     199: aastore
+     200: dup
+     201: bipush        11
+     203: aload_1
+     204: invokevirtual #217                // Method com/lenscabin/ai/core/AgentRequest.getUserId:()Ljava/lang/Long;
+     207: aastore
+     208: astore        5
+     210: ldc           #220                // String INSERT INTO ai_sales_agent_order_draft (store_id, agent_type, draft_status, customer_name, customer_phone,  prescription, prescription_image, items_json, frame_name, lens_name, processing_fee,  total_amount, created_by) VALUES (?, ?, \'PENDING\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     212: astore        6
+     214: new           #222                // class org/springframework/jdbc/support/GeneratedKeyHolder
+     217: dup
+     218: invokespecial #224                // Method org/springframework/jdbc/support/GeneratedKeyHolder."<init>":()V
+     221: astore        7
+     223: aload_0
+     224: getfield      #178                // Field jdbc:Lorg/springframework/jdbc/core/JdbcTemplate;
+     227: aload         5
+     229: invokedynamic #225,  0            // InvokeDynamic #0:createPreparedStatement:([Ljava/lang/Object;)Lorg/springframework/jdbc/core/PreparedStatementCreator;
+     234: aload         7
+     236: invokevirtual #229                // Method org/springframework/jdbc/core/JdbcTemplate.update:(Lorg/springframework/jdbc/core/PreparedStatementCreator;Lorg/springframework/jdbc/support/KeyHolder;)I
+     239: pop
+     240: aload         7
+     242: invokeinterface #235,  1          // InterfaceMethod org/springframework/jdbc/support/KeyHolder.getKey:()Ljava/lang/Number;
+     247: astore        8
+     249: aload         8
+     251: ifnonnull     258
+     254: aconst_null
+     255: goto          266
+     258: aload         8
+     260: invokevirtual #241                // Method java/lang/Number.longValue:()J
+     263: invokestatic  #247                // Method java/lang/Long.valueOf:(J)Ljava/lang/Long;
+     266: astore        9
+     268: aload_0
+     269: getfield      #253                // Field draftWriter:Lcom/lenscabin/ai/core/DraftWriter;
+     272: ifnull        296
+     275: aload_0
+     276: getfield      #253                // Field draftWriter:Lcom/lenscabin/ai/core/DraftWriter;
+     279: ldc           #7                  // String ORDER_ASSIST
+     281: aload_0
+     282: invokevirtual #257                // Method getDraftTableName:()Ljava/lang/String;
+     285: aload         9
+     287: aload         4
+     289: aload_1
+     290: invokevirtual #217                // Method com/lenscabin/ai/core/AgentRequest.getUserId:()Ljava/lang/Long;
+     293: invokevirtual #260                // Method com/lenscabin/ai/core/DraftWriter.logDraftCreated:(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;)V
+     296: getstatic     #182                // Field log:Lorg/slf4j/Logger;
+     299: ldc_w         #266                // String 开单草稿已落库: draftId={}, storeId={}, userId={}
+     302: iconst_3
+     303: anewarray     #166                // class java/lang/Object
+     306: dup
+     307: iconst_0
+     308: aload         9
+     310: aastore
+     311: dup
+     312: iconst_1
+     313: aload         4
+     315: aastore
+     316: dup
+     317: iconst_2
+     318: aload_1
+     319: invokevirtual #217                // Method com/lenscabin/ai/core/AgentRequest.getUserId:()Ljava/lang/Long;
+     322: aastore
+     323: invokeinterface #268,  3          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;[Ljava/lang/Object;)V
+     328: aload         9
+     330: areturn
+     331: astore        4
+     333: getstatic     #182                // Field log:Lorg/slf4j/Logger;
+     336: ldc_w         #272                // String 开单草稿落库失败
+     339: aload         4
+     341: invokeinterface #274,  3          // InterfaceMethod org/slf4j/Logger.error:(Ljava/lang/String;Ljava/lang/Throwable;)V
+     346: aload_0
+     347: getfield      #253                // Field draftWriter:Lcom/lenscabin/ai/core/DraftWriter;
+     350: ifnull        375
+     353: aload_0
+     354: getfield      #253                // Field draftWriter:Lcom/lenscabin/ai/core/DraftWriter;
+     357: ldc           #7                  // String ORDER_ASSIST
+     359: aload_0
+     360: invokevirtual #257                // Method getDraftTableName:()Ljava/lang/String;
+     363: aload_1
+     364: invokevirtual #193                // Method com/lenscabin/ai/core/AgentRequest.getStoreId:()Ljava/lang/Long;
+     367: aload         4
+     369: invokevirtual #277                // Method java/lang/Exception.getMessage:()Ljava/lang/String;
+     372: invokevirtual #280                // Method com/lenscabin/ai/core/DraftWriter.logDraftFailed:(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;)V
+     375: aconst_null
+     376: areturn
+    Exception table:
+       from    to  target type
+          19    41   331   Class java/lang/Exception
+          42   330   331   Class java/lang/Exception
+
+  private static java.lang.String jstr(com.fasterxml.jackson.databind.JsonNode, java.lang.String);
+    Code:
+       0: aload_0
+       1: ifnull        12
+       4: aload_0
+       5: aload_1
+       6: invokevirtual #284                // Method com/fasterxml/jackson/databind/JsonNode.has:(Ljava/lang/String;)Z
+       9: ifne          15
+      12: ldc           #163                // String
+      14: areturn
+      15: aload_0
+      16: aload_1
+      17: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+      20: astore_2
+      21: aload_2
+      22: ifnull        32
+      25: aload_2
+      26: invokevirtual #293                // Method com/fasterxml/jackson/databind/JsonNode.isNull:()Z
+      29: ifeq          35
+      32: ldc           #163                // String
+      34: areturn
+      35: aload_2
+      36: invokevirtual #296                // Method com/fasterxml/jackson/databind/JsonNode.asText:()Ljava/lang/String;
+      39: astore_3
+      40: ldc_w         #299                // String null
+      43: aload_3
+      44: invokevirtual #301                // Method java/lang/String.equals:(Ljava/lang/Object;)Z
+      47: ifeq          55
+      50: ldc           #163                // String
+      52: goto          56
+      55: aload_3
+      56: areturn
+
+  private java.lang.String nvlOrNull(java.lang.Object);
+    Code:
+       0: aload_0
+       1: aload_1
+       2: invokevirtual #140                // Method nvl:(Ljava/lang/Object;)Ljava/lang/String;
+       5: astore_2
+       6: aload_2
+       7: invokevirtual #168                // Method java/lang/String.isEmpty:()Z
+      10: ifeq          17
+      13: aconst_null
+      14: goto          18
+      17: aload_2
+      18: areturn
+
+  private java.lang.String escJson(java.lang.String);
+    Code:
+       0: aload_1
+       1: ifnonnull     7
+       4: ldc           #163                // String
+       6: areturn
+       7: aload_1
+       8: ldc_w         #305                // String \\
+      11: ldc_w         #307                // String \\\\
+      14: invokevirtual #309                // Method java/lang/String.replace:(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;
+      17: ldc_w         #313                // String \"
+      20: ldc_w         #315                // String \\\"
+      23: invokevirtual #309                // Method java/lang/String.replace:(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;
+      26: areturn
+
+  public com.lenscabin.ai.core.AgentResponse handle(com.lenscabin.ai.core.AgentRequest);
+    Code:
+       0: getstatic     #182                // Field log:Lorg/slf4j/Logger;
+       3: ldc_w         #317                // String 开单辅助Agent处理请求: storeId={}, userId={}, input={}
+       6: iconst_3
+       7: anewarray     #166                // class java/lang/Object
+      10: dup
+      11: iconst_0
+      12: aload_1
+      13: invokevirtual #193                // Method com/lenscabin/ai/core/AgentRequest.getStoreId:()Ljava/lang/Long;
+      16: aastore
+      17: dup
+      18: iconst_1
+      19: aload_1
+      20: invokevirtual #217                // Method com/lenscabin/ai/core/AgentRequest.getUserId:()Ljava/lang/Long;
+      23: aastore
+      24: dup
+      25: iconst_2
+      26: aload_1
+      27: invokevirtual #59                 // Method com/lenscabin/ai/core/AgentRequest.getUserInput:()Ljava/lang/String;
+      30: bipush        100
+      32: invokestatic  #319                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+      35: aastore
+      36: invokeinterface #268,  3          // InterfaceMethod org/slf4j/Logger.info:(Ljava/lang/String;[Ljava/lang/Object;)V
+      41: aload_0
+      42: aload_1
+      43: aload_1
+      44: invokevirtual #59                 // Method com/lenscabin/ai/core/AgentRequest.getUserInput:()Ljava/lang/String;
+      47: aload_1
+      48: invokevirtual #323                // Method com/lenscabin/ai/core/AgentRequest.getMaxTokens:()I
+      51: invokevirtual #327                // Method callAiModel:(Lcom/lenscabin/ai/core/AgentRequest;Ljava/lang/String;I)Ljava/lang/String;
+      54: astore_2
+      55: aload_2
+      56: ifnull        66
+      59: aload_2
+      60: invokevirtual #168                // Method java/lang/String.isEmpty:()Z
+      63: ifeq          76
+      66: ldc_w         #331                // String AI_CALL_FAILED
+      69: ldc_w         #333                // String AI模型调用失败，请稍后重试
+      72: invokestatic  #335                // Method com/lenscabin/ai/core/AgentResponse.error:(Ljava/lang/String;Ljava/lang/String;)Lcom/lenscabin/ai/core/AgentResponse;
+      75: areturn
+      76: aload_0
+      77: aload_2
+      78: invokevirtual #340                // Method parseJson:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+      81: astore_3
+      82: aload_3
+      83: ifnonnull     91
+      86: aload_2
+      87: invokestatic  #343                // Method com/lenscabin/ai/core/AgentResponse.ok:(Ljava/lang/String;)Lcom/lenscabin/ai/core/AgentResponse;
+      90: areturn
+      91: new           #347                // class java/util/HashMap
+      94: dup
+      95: invokespecial #349                // Method java/util/HashMap."<init>":()V
+      98: astore        4
+     100: aload         4
+     102: ldc           #133                // String customerName
+     104: aload_3
+     105: ldc           #133                // String customerName
+     107: invokestatic  #350                // Method jstr:(Lcom/fasterxml/jackson/databind/JsonNode;Ljava/lang/String;)Ljava/lang/String;
+     110: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     115: pop
+     116: aload         4
+     118: ldc           #205                // String customerPhone
+     120: aload_3
+     121: ldc           #205                // String customerPhone
+     123: invokestatic  #350                // Method jstr:(Lcom/fasterxml/jackson/databind/JsonNode;Ljava/lang/String;)Ljava/lang/String;
+     126: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     131: pop
+     132: aload         4
+     134: ldc_w         #358                // String prescription
+     137: aload_3
+     138: ldc_w         #358                // String prescription
+     141: invokevirtual #284                // Method com/fasterxml/jackson/databind/JsonNode.has:(Ljava/lang/String;)Z
+     144: ifeq          160
+     147: aload_3
+     148: ldc_w         #358                // String prescription
+     151: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     154: invokevirtual #360                // Method com/fasterxml/jackson/databind/JsonNode.toString:()Ljava/lang/String;
+     157: goto          163
+     160: ldc_w         #361                // String {}
+     163: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     168: pop
+     169: aload         4
+     171: ldc           #150                // String frameName
+     173: aload_3
+     174: ldc           #150                // String frameName
+     176: invokestatic  #350                // Method jstr:(Lcom/fasterxml/jackson/databind/JsonNode;Ljava/lang/String;)Ljava/lang/String;
+     179: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     184: pop
+     185: aload         4
+     187: ldc           #154                // String lensName
+     189: aload_3
+     190: ldc           #154                // String lensName
+     192: invokestatic  #350                // Method jstr:(Lcom/fasterxml/jackson/databind/JsonNode;Ljava/lang/String;)Ljava/lang/String;
+     195: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     200: pop
+     201: aload         4
+     203: ldc           #158                // String actualAmount
+     205: aload_3
+     206: ldc           #158                // String actualAmount
+     208: invokevirtual #284                // Method com/fasterxml/jackson/databind/JsonNode.has:(Ljava/lang/String;)Z
+     211: ifeq          226
+     214: aload_3
+     215: ldc           #158                // String actualAmount
+     217: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     220: invokevirtual #363                // Method com/fasterxml/jackson/databind/JsonNode.asDouble:()D
+     223: goto          227
+     226: dconst_0
+     227: invokestatic  #367                // Method java/lang/Double.valueOf:(D)Ljava/lang/Double;
+     230: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     235: pop
+     236: aload         4
+     238: ldc           #211                // String processingFee
+     240: aload_3
+     241: ldc           #211                // String processingFee
+     243: invokevirtual #284                // Method com/fasterxml/jackson/databind/JsonNode.has:(Ljava/lang/String;)Z
+     246: ifeq          261
+     249: aload_3
+     250: ldc           #211                // String processingFee
+     252: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     255: invokevirtual #363                // Method com/fasterxml/jackson/databind/JsonNode.asDouble:()D
+     258: goto          262
+     261: dconst_0
+     262: invokestatic  #367                // Method java/lang/Double.valueOf:(D)Ljava/lang/Double;
+     265: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     270: pop
+     271: aload         4
+     273: ldc_w         #372                // String notes
+     276: aload_3
+     277: ldc_w         #372                // String notes
+     280: invokestatic  #350                // Method jstr:(Lcom/fasterxml/jackson/databind/JsonNode;Ljava/lang/String;)Ljava/lang/String;
+     283: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     288: pop
+     289: aload         4
+     291: ldc_w         #374                // String missingInfo
+     294: aload_3
+     295: ldc_w         #374                // String missingInfo
+     298: invokevirtual #284                // Method com/fasterxml/jackson/databind/JsonNode.has:(Ljava/lang/String;)Z
+     301: ifeq          317
+     304: aload_3
+     305: ldc_w         #374                // String missingInfo
+     308: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     311: invokevirtual #360                // Method com/fasterxml/jackson/databind/JsonNode.toString:()Ljava/lang/String;
+     314: goto          320
+     317: ldc_w         #376                // String []
+     320: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     325: pop
+     326: aload_3
+     327: ldc           #209                // String items
+     329: invokevirtual #284                // Method com/fasterxml/jackson/databind/JsonNode.has:(Ljava/lang/String;)Z
+     332: ifeq          373
+     335: aload_3
+     336: ldc           #209                // String items
+     338: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     341: invokevirtual #378                // Method com/fasterxml/jackson/databind/JsonNode.isArray:()Z
+     344: ifeq          373
+     347: aload_3
+     348: ldc           #209                // String items
+     350: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     353: invokevirtual #381                // Method com/fasterxml/jackson/databind/JsonNode.size:()I
+     356: ifle          373
+     359: aload_3
+     360: ldc           #209                // String items
+     362: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     365: invokevirtual #360                // Method com/fasterxml/jackson/databind/JsonNode.toString:()Ljava/lang/String;
+     368: astore        5
+     370: goto          513
+     373: new           #124                // class java/lang/StringBuilder
+     376: dup
+     377: ldc_w         #384                // String [
+     380: invokespecial #386                // Method java/lang/StringBuilder."<init>":(Ljava/lang/String;)V
+     383: astore        6
+     385: aload_0
+     386: aload         4
+     388: ldc           #150                // String frameName
+     390: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     395: invokevirtual #140                // Method nvl:(Ljava/lang/Object;)Ljava/lang/String;
+     398: astore        7
+     400: aload_0
+     401: aload         4
+     403: ldc           #154                // String lensName
+     405: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     410: invokevirtual #140                // Method nvl:(Ljava/lang/Object;)Ljava/lang/String;
+     413: astore        8
+     415: aload         7
+     417: invokevirtual #168                // Method java/lang/String.isEmpty:()Z
+     420: ifne          447
+     423: aload         6
+     425: ldc_w         #387                // String {\"code\":\"
+     428: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     431: aload_0
+     432: aload         7
+     434: invokevirtual #389                // Method escJson:(Ljava/lang/String;)Ljava/lang/String;
+     437: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     440: ldc_w         #393                // String \",\"qty\":1}
+     443: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     446: pop
+     447: aload         8
+     449: invokevirtual #168                // Method java/lang/String.isEmpty:()Z
+     452: ifne          497
+     455: aload         6
+     457: invokevirtual #395                // Method java/lang/StringBuilder.length:()I
+     460: iconst_1
+     461: if_icmple     473
+     464: aload         6
+     466: ldc_w         #398                // String ,
+     469: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     472: pop
+     473: aload         6
+     475: ldc_w         #387                // String {\"code\":\"
+     478: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     481: aload_0
+     482: aload         8
+     484: invokevirtual #389                // Method escJson:(Ljava/lang/String;)Ljava/lang/String;
+     487: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     490: ldc_w         #393                // String \",\"qty\":1}
+     493: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     496: pop
+     497: aload         6
+     499: ldc_w         #400                // String ]
+     502: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     505: pop
+     506: aload         6
+     508: invokevirtual #160                // Method java/lang/StringBuilder.toString:()Ljava/lang/String;
+     511: astore        5
+     513: aload         4
+     515: ldc           #209                // String items
+     517: aload         5
+     519: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     524: pop
+     525: aload         4
+     527: ldc_w         #358                // String prescription
+     530: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     535: ifnonnull     544
+     538: ldc_w         #361                // String {}
+     541: goto          557
+     544: aload         4
+     546: ldc_w         #358                // String prescription
+     549: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     554: invokevirtual #165                // Method java/lang/Object.toString:()Ljava/lang/String;
+     557: astore        6
+     559: aload         4
+     561: ldc           #207                // String prescriptionImage
+     563: aload_0
+     564: aload_1
+     565: invokevirtual #402                // Method firstImageUrl:(Lcom/lenscabin/ai/core/AgentRequest;)Ljava/lang/String;
+     568: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+     573: pop
+     574: aload_0
+     575: aload_1
+     576: aload         4
+     578: aload         6
+     580: invokevirtual #406                // Method saveDraft:(Lcom/lenscabin/ai/core/AgentRequest;Ljava/util/Map;Ljava/lang/String;)Ljava/lang/Long;
+     583: astore        7
+     585: aload         7
+     587: ifnonnull     614
+     590: ldc_w         #410                // String DRAFT_SAVE_FAILED
+     593: aload_0
+     594: aload         4
+     596: aload_3
+     597: invokevirtual #412                // Method messageOf:(Ljava/util/Map;Lcom/fasterxml/jackson/databind/JsonNode;)Ljava/lang/String;
+     600: bipush        120
+     602: invokestatic  #319                // Method abbrev:(Ljava/lang/String;I)Ljava/lang/String;
+     605: invokedynamic #416,  0            // InvokeDynamic #1:makeConcatWithConstants:(Ljava/lang/String;)Ljava/lang/String;
+     610: invokestatic  #335                // Method com/lenscabin/ai/core/AgentResponse.error:(Ljava/lang/String;Ljava/lang/String;)Lcom/lenscabin/ai/core/AgentResponse;
+     613: areturn
+     614: new           #124                // class java/lang/StringBuilder
+     617: dup
+     618: invokespecial #126                // Method java/lang/StringBuilder."<init>":()V
+     621: astore        8
+     623: aload         8
+     625: ldc_w         #419                // String 已为您整理预开单草稿：\n\n
+     628: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     631: pop
+     632: aload         8
+     634: ldc           #127                // String 客户：
+     636: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     639: aload         4
+     641: ldc           #133                // String customerName
+     643: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     648: invokevirtual #421                // Method java/lang/StringBuilder.append:(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+     651: ldc_w         #424                // String \n
+     654: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     657: pop
+     658: aload         8
+     660: ldc_w         #426                // String 手机：
+     663: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     666: aload         4
+     668: ldc           #205                // String customerPhone
+     670: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     675: invokevirtual #421                // Method java/lang/StringBuilder.append:(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+     678: ldc_w         #424                // String \n
+     681: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     684: pop
+     685: aload_3
+     686: ldc_w         #358                // String prescription
+     689: invokevirtual #284                // Method com/fasterxml/jackson/databind/JsonNode.has:(Ljava/lang/String;)Z
+     692: ifeq          770
+     695: aload_3
+     696: ldc_w         #358                // String prescription
+     699: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     702: ldc_w         #428                // String leftSph
+     705: invokevirtual #284                // Method com/fasterxml/jackson/databind/JsonNode.has:(Ljava/lang/String;)Z
+     708: ifeq          770
+     711: aload         8
+     713: ldc_w         #430                // String 处方：左眼
+     716: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     719: aload_3
+     720: ldc_w         #358                // String prescription
+     723: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     726: ldc_w         #428                // String leftSph
+     729: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     732: invokevirtual #296                // Method com/fasterxml/jackson/databind/JsonNode.asText:()Ljava/lang/String;
+     735: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     738: ldc_w         #432                // String  右眼
+     741: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     744: aload_3
+     745: ldc_w         #358                // String prescription
+     748: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     751: ldc_w         #434                // String rightSph
+     754: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     757: invokevirtual #296                // Method com/fasterxml/jackson/databind/JsonNode.asText:()Ljava/lang/String;
+     760: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     763: ldc_w         #424                // String \n
+     766: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     769: pop
+     770: aload_3
+     771: ldc           #209                // String items
+     773: invokevirtual #284                // Method com/fasterxml/jackson/databind/JsonNode.has:(Ljava/lang/String;)Z
+     776: ifeq          928
+     779: aload_3
+     780: ldc           #209                // String items
+     782: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     785: invokevirtual #378                // Method com/fasterxml/jackson/databind/JsonNode.isArray:()Z
+     788: ifeq          928
+     791: aload_3
+     792: ldc           #209                // String items
+     794: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     797: invokevirtual #381                // Method com/fasterxml/jackson/databind/JsonNode.size:()I
+     800: ifle          928
+     803: new           #124                // class java/lang/StringBuilder
+     806: dup
+     807: invokespecial #126                // Method java/lang/StringBuilder."<init>":()V
+     810: astore        9
+     812: aload_3
+     813: ldc           #209                // String items
+     815: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     818: invokevirtual #436                // Method com/fasterxml/jackson/databind/JsonNode.iterator:()Ljava/util/Iterator;
+     821: astore        10
+     823: aload         10
+     825: invokeinterface #440,  1          // InterfaceMethod java/util/Iterator.hasNext:()Z
+     830: ifeq          905
+     833: aload         10
+     835: invokeinterface #445,  1          // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+     840: checkcast     #285                // class com/fasterxml/jackson/databind/JsonNode
+     843: astore        11
+     845: aload         9
+     847: invokevirtual #395                // Method java/lang/StringBuilder.length:()I
+     850: ifle          862
+     853: aload         9
+     855: ldc_w         #449                // String 、
+     858: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     861: pop
+     862: aload         9
+     864: aload         11
+     866: ldc_w         #451                // String code
+     869: invokevirtual #453                // Method com/fasterxml/jackson/databind/JsonNode.path:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     872: ldc           #163                // String
+     874: invokevirtual #456                // Method com/fasterxml/jackson/databind/JsonNode.asText:(Ljava/lang/String;)Ljava/lang/String;
+     877: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     880: ldc_w         #458                // String ×
+     883: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     886: aload         11
+     888: ldc_w         #460                // String qty
+     891: invokevirtual #453                // Method com/fasterxml/jackson/databind/JsonNode.path:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+     894: iconst_1
+     895: invokevirtual #462                // Method com/fasterxml/jackson/databind/JsonNode.asInt:(I)I
+     898: invokevirtual #466                // Method java/lang/StringBuilder.append:(I)Ljava/lang/StringBuilder;
+     901: pop
+     902: goto          823
+     905: aload         8
+     907: ldc_w         #469                // String 商品：
+     910: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     913: aload         9
+     915: invokevirtual #471                // Method java/lang/StringBuilder.append:(Ljava/lang/CharSequence;)Ljava/lang/StringBuilder;
+     918: ldc_w         #424                // String \n
+     921: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     924: pop
+     925: goto          980
+     928: aload         8
+     930: ldc           #148                // String 镜架：
+     932: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     935: aload         4
+     937: ldc           #150                // String frameName
+     939: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     944: invokevirtual #421                // Method java/lang/StringBuilder.append:(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+     947: ldc_w         #424                // String \n
+     950: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     953: pop
+     954: aload         8
+     956: ldc           #152                // String 镜片：
+     958: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     961: aload         4
+     963: ldc           #154                // String lensName
+     965: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     970: invokevirtual #421                // Method java/lang/StringBuilder.append:(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+     973: ldc_w         #424                // String \n
+     976: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     979: pop
+     980: aload         8
+     982: ldc_w         #474                // String 实收金额：¥
+     985: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+     988: aload         4
+     990: ldc           #158                // String actualAmount
+     992: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+     997: invokevirtual #421                // Method java/lang/StringBuilder.append:(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+    1000: ldc_w         #476                // String \n\n
+    1003: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    1006: pop
+    1007: aload_3
+    1008: ldc_w         #374                // String missingInfo
+    1011: invokevirtual #284                // Method com/fasterxml/jackson/databind/JsonNode.has:(Ljava/lang/String;)Z
+    1014: ifeq          1071
+    1017: aload_3
+    1018: ldc_w         #374                // String missingInfo
+    1021: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+    1024: invokevirtual #378                // Method com/fasterxml/jackson/databind/JsonNode.isArray:()Z
+    1027: ifeq          1071
+    1030: aload_3
+    1031: ldc_w         #374                // String missingInfo
+    1034: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+    1037: invokevirtual #381                // Method com/fasterxml/jackson/databind/JsonNode.size:()I
+    1040: ifle          1071
+    1043: aload         8
+    1045: ldc_w         #478                // String 还缺少：
+    1048: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    1051: aload_3
+    1052: ldc_w         #374                // String missingInfo
+    1055: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+    1058: invokevirtual #360                // Method com/fasterxml/jackson/databind/JsonNode.toString:()Ljava/lang/String;
+    1061: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    1064: ldc_w         #476                // String \n\n
+    1067: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    1070: pop
+    1071: aload         8
+    1073: ldc_w         #480                // String 请导购确认草稿信息，确认后生成付款码。
+    1076: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    1079: pop
+    1080: aload         8
+    1082: ldc_w         #482                // String \n草稿号：
+    1085: invokevirtual #129                // Method java/lang/StringBuilder.append:(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    1088: aload         7
+    1090: invokevirtual #421                // Method java/lang/StringBuilder.append:(Ljava/lang/Object;)Ljava/lang/StringBuilder;
+    1093: pop
+    1094: aload         4
+    1096: ldc_w         #484                // String draftId
+    1099: aload         7
+    1101: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+    1106: pop
+    1107: aload         4
+    1109: ldc_w         #486                // String draftStatus
+    1112: ldc_w         #488                // String PENDING
+    1115: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+    1120: pop
+    1121: aload         4
+    1123: ldc           #207                // String prescriptionImage
+    1125: aload         4
+    1127: ldc           #207                // String prescriptionImage
+    1129: invokeinterface #135,  2          // InterfaceMethod java/util/Map.get:(Ljava/lang/Object;)Ljava/lang/Object;
+    1134: invokeinterface #354,  3          // InterfaceMethod java/util/Map.put:(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;
+    1139: pop
+    1140: aload         8
+    1142: invokevirtual #160                // Method java/lang/StringBuilder.toString:()Ljava/lang/String;
+    1145: invokestatic  #343                // Method com/lenscabin/ai/core/AgentResponse.ok:(Ljava/lang/String;)Lcom/lenscabin/ai/core/AgentResponse;
+    1148: ldc_w         #490                // String SALES_ORDER
+    1151: aload         4
+    1153: invokevirtual #492                // Method com/lenscabin/ai/core/AgentResponse.withDraft:(Ljava/lang/String;Ljava/util/Map;)Lcom/lenscabin/ai/core/AgentResponse;
+    1156: astore        9
+    1158: aload_3
+    1159: ldc_w         #496                // String suggestions
+    1162: invokevirtual #284                // Method com/fasterxml/jackson/databind/JsonNode.has:(Ljava/lang/String;)Z
+    1165: ifeq          1229
+    1168: aload_3
+    1169: ldc_w         #496                // String suggestions
+    1172: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+    1175: invokevirtual #378                // Method com/fasterxml/jackson/databind/JsonNode.isArray:()Z
+    1178: ifeq          1229
+    1181: aload_3
+    1182: ldc_w         #496                // String suggestions
+    1185: invokevirtual #290                // Method com/fasterxml/jackson/databind/JsonNode.get:(Ljava/lang/String;)Lcom/fasterxml/jackson/databind/JsonNode;
+    1188: invokevirtual #436                // Method com/fasterxml/jackson/databind/JsonNode.iterator:()Ljava/util/Iterator;
+    1191: astore        10
+    1193: aload         10
+    1195: invokeinterface #440,  1          // InterfaceMethod java/util/Iterator.hasNext:()Z
+    1200: ifeq          1229
+    1203: aload         10
+    1205: invokeinterface #445,  1          // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+    1210: checkcast     #285                // class com/fasterxml/jackson/databind/JsonNode
+    1213: astore        11
+    1215: aload         9
+    1217: aload         11
+    1219: invokevirtual #296                // Method com/fasterxml/jackson/databind/JsonNode.asText:()Ljava/lang/String;
+    1222: invokevirtual #498                // Method com/lenscabin/ai/core/AgentResponse.withSuggestion:(Ljava/lang/String;)Lcom/lenscabin/ai/core/AgentResponse;
+    1225: pop
+    1226: goto          1193
+    1229: aload         9
+    1231: ldc_w         #501                // String 确认草稿信息无误后，点击「提交审核」
+    1234: invokevirtual #498                // Method com/lenscabin/ai/core/AgentResponse.withSuggestion:(Ljava/lang/String;)Lcom/lenscabin/ai/core/AgentResponse;
+    1237: pop
+    1238: aload         9
+    1240: ldc_w         #503                // String 如需修改商品或价格，请在草稿详情页编辑
+    1243: invokevirtual #498                // Method com/lenscabin/ai/core/AgentResponse.withSuggestion:(Ljava/lang/String;)Lcom/lenscabin/ai/core/AgentResponse;
+    1246: pop
+    1247: aload         9
+    1249: aload_2
+    1250: invokevirtual #505                // Method com/lenscabin/ai/core/AgentResponse.setRawAiReply:(Ljava/lang/String;)V
+    1253: aload         9
+    1255: areturn
+
+  private static java.sql.PreparedStatement lambda$saveDraft$0(java.lang.Object[], java.sql.Connection) throws java.sql.SQLException;
+    Code:
+       0: aload_1
+       1: ldc           #220                // String INSERT INTO ai_sales_agent_order_draft (store_id, agent_type, draft_status, customer_name, customer_phone,  prescription, prescription_image, items_json, frame_name, lens_name, processing_fee,  total_amount, created_by) VALUES (?, ?, \'PENDING\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       3: iconst_1
+       4: invokeinterface #510,  3          // InterfaceMethod java/sql/Connection.prepareStatement:(Ljava/lang/String;I)Ljava/sql/PreparedStatement;
+       9: astore_2
+      10: iconst_0
+      11: istore_3
+      12: iload_3
+      13: aload_0
+      14: arraylength
+      15: if_icmpge     36
+      18: aload_2
+      19: iload_3
+      20: iconst_1
+      21: iadd
+      22: aload_0
+      23: iload_3
+      24: aaload
+      25: invokeinterface #516,  3          // InterfaceMethod java/sql/PreparedStatement.setObject:(ILjava/lang/Object;)V
+      30: iinc          3, 1
+      33: goto          12
+      36: aload_2
+      37: areturn
+
+  static {};
+    Code:
+       0: ldc           #141                // class com/lenscabin/ai/agent/OrderAssistAgent
+       2: invokestatic  #522                // Method org/slf4j/LoggerFactory.getLogger:(Ljava/lang/Class;)Lorg/slf4j/Logger;
+       5: putstatic     #182                // Field log:Lorg/slf4j/Logger;
+       8: return
+}
