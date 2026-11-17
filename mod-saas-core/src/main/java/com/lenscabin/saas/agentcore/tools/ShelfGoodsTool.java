@@ -101,7 +101,7 @@ public class ShelfGoodsTool implements AgentTool {
         Map<String, Object> p = rows.get(0);
         Long productFactoryId = asLong(p.get("factory_id"));
 
-        Long storeFactoryId = storeFactoryId(ctx.storeId);
+        Long storeFactoryId = storeFactoryId(ctx);
         if (storeFactoryId == null) {
             throw new NonRetryable("本店归属商家取不到，无法校验商品归属");
         }
@@ -138,10 +138,10 @@ public class ShelfGoodsTool implements AgentTool {
     }
 
     /** 本店所属商家；取不到返回 null */
-    private Long storeFactoryId(Long storeId) {
-        if (storeId == null) return null;
+    private Long storeFactoryId(AgentToolContext ctx) {
+        if (ctx.storeId == null) return null;
         List<Map<String, Object>> rows = ctx.jdbc.queryForList(
-                "SELECT factory_id FROM lc_store WHERE id=?", storeId);
+                "SELECT factory_id FROM lc_store WHERE id=?", ctx.storeId);
         if (rows.isEmpty()) return null;
         return asLong(rows.get(0).get("factory_id"));
     }

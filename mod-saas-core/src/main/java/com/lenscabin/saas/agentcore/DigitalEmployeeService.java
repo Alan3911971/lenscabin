@@ -16,6 +16,7 @@ import com.lenscabin.saas.agentcore.tools.OrderQueryTool;
 import com.lenscabin.saas.agentcore.tools.ReachOutTool;
 import com.lenscabin.saas.agentcore.tools.SalesQueryTool;
 import com.lenscabin.saas.agentcore.tools.SegmentAudienceTool;
+import com.lenscabin.saas.agentcore.tools.ShelfGoodsTool;
 import com.lenscabin.saas.agentcore.tools.SendMessageTool;
 import com.lenscabin.saas.agentcore.tools.ServiceQueryTool;
 import com.lenscabin.saas.agentcore.tools.SystemHealthTool;
