@@ -32,11 +32,16 @@ public class PaymentNotifyController {
     private final OrderRepository orderRepo;
     private final PaymentRecordRepository paymentRecordRepo;
     private final SpectacleOrderRepository spectacleOrderRepo;
+    // 2026-11-17（LC-SHARE-FIRSTBUY-1117）：好友首次购买 → 分享人得 ¥30 券
+    private final com.lenscabin.saas.service.SharePurchaseRewardTrigger sharePurchaseRewardTrigger;
 
-    public PaymentNotifyController(OrderRepository orderRepo, PaymentRecordRepository paymentRecordRepo, SpectacleOrderRepository spectacleOrderRepo) {
+    public PaymentNotifyController(OrderRepository orderRepo, PaymentRecordRepository paymentRecordRepo,
+                                   SpectacleOrderRepository spectacleOrderRepo,
+                                   com.lenscabin.saas.service.SharePurchaseRewardTrigger sharePurchaseRewardTrigger) {
         this.orderRepo = orderRepo;
         this.paymentRecordRepo = paymentRecordRepo;
         this.spectacleOrderRepo = spectacleOrderRepo;
+        this.sharePurchaseRewardTrigger = sharePurchaseRewardTrigger;
     }
 
     /**
@@ -98,6 +103,8 @@ public class PaymentNotifyController {
                         spectacleOrderRepo.save(so);
                         System.out.println("[WX Notify] 后台订单已更新为PAID: " + orderNo);
                     }
+                    // 2026-11-17（LC-SHARE-FIRSTBUY-1117）：好友首次购买 → 分享人得 ¥30 券
+                    sharePurchaseRewardTrigger.onOrderPaid(so.getId(), orderNo);
                 } else {
                     System.out.println("[WX Notify] 后台订单不存在，创建同步: " + orderNo);
                 }

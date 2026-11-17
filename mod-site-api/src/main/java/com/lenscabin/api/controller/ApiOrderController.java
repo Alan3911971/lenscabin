@@ -271,11 +271,37 @@ public class ApiOrderController {
         // ---- 优惠券抵扣（2026-11-17 新增：小程序结算页选券）----
         // 面额、门槛、有效期、归属一律后端校验，不信任前端传的抵扣金额；
         // 核销等配镜单生成后再做（lc_coupon_record.order_id 语义是 lc_spectacle_order.id）。
+        //
+        // ★ 业务规则（LC-SHARE-FIRSTBUY-1117）：**每次下单只能使用一张券**。
+        // 后端只接受单个 couponRecordId；这里显式拒收数组/多值形态，
+        // 防止有人构造 couponRecordIds 之类的参数绕过「一张券」的规则。
         BigDecimal couponDiscount = BigDecimal.ZERO;
         Long couponRecordId = null;
         Object crObj = body.get("couponRecordId");
+        // 多券形态检测：数组、逗号分隔字符串、或另一个常见字段名，都按「违规」处理
+        for (String badKey : List.of("couponRecordIds", "couponIds", "coupons")) {
+            Object bad = body.get(badKey);
+            if (bad instanceof List<?> lst && !lst.isEmpty()) {
+                r.put("success", false);
+                r.put("error", "每次下单只能使用一张优惠券");
+                return ResponseEntity.ok(r);
+            }
+        }
+        if (crObj instanceof List<?> lst) {
+            if (lst.size() > 1) {
+                r.put("success", false);
+                r.put("error", "每次下单只能使用一张优惠券");
+                return ResponseEntity.ok(r);
+            }
+            if (lst.size() == 1) crObj = lst.get(0);
+        }
         if (crObj != null) {
             String crStr = crObj.toString().trim();
+            if (crStr.contains(",")) {
+                r.put("success", false);
+                r.put("error", "每次下单只能使用一张优惠券");
+                return ResponseEntity.ok(r);
+            }
             if (!crStr.isEmpty() && !"null".equalsIgnoreCase(crStr) && !"0".equals(crStr)) {
                 try { couponRecordId = Long.valueOf(crStr); } catch (NumberFormatException ignore) { }
             }

@@ -55,7 +55,15 @@ public interface UserRepository extends JpaRepository<User, Long> {
     /** 按门店ID和角色查询第一个 */
     Optional<User> findFirstBySiteIdAndRole(Long siteId, String role);
 
-    /** 按门店ID和手机号查询 */
+    /**
+     * 按门店ID和手机号查询。
+     *
+     * <p><b>★ 2026-11-17 提醒：合并同手机号用户必须用这个方法，
+     * 不能用 {@link #findBySiteIdAndUsername}（siteId, phone）</b>——
+     * 后者按 username 查，而 username 在小程序注册链路里基本是 NULL（手机号在 phone 列），
+     * 用它查手机号永远查不到 → 同手机号第二个微信授权时走不到合并分支，
+     * 直接撞 {@code lc_user.uk_phone} 唯一索引抛 500。</p>
+     */
     Optional<User> findBySiteIdAndPhone(Long siteId, String phone);
 
     /** 检查用户名是否存在 */

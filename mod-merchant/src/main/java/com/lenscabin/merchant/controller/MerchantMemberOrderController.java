@@ -30,17 +30,21 @@ public class MerchantMemberOrderController {
     private final StoreMemberRepository memberRepo;
     private final PaymentRecordRepository paymentRepo;
     private final OrderSyncService orderSyncService;
+    // 2026-11-17（LC-SHARE-FIRSTBUY-1117）：好友首次购买 → 分享人得 ¥30 券
+    private final com.lenscabin.saas.service.SharePurchaseRewardTrigger sharePurchaseRewardTrigger;
 
     public MerchantMemberOrderController(StoreStaffRepository staffRepository,
                                          SpectacleOrderRepository orderRepo,
                                          StoreMemberRepository memberRepo,
                                          PaymentRecordRepository paymentRepo,
-                                         OrderSyncService orderSyncService) {
+                                         OrderSyncService orderSyncService,
+                                         com.lenscabin.saas.service.SharePurchaseRewardTrigger sharePurchaseRewardTrigger) {
         this.staffRepository = staffRepository;
         this.orderRepo = orderRepo;
         this.memberRepo = memberRepo;
         this.paymentRepo = paymentRepo;
         this.orderSyncService = orderSyncService;
+        this.sharePurchaseRewardTrigger = sharePurchaseRewardTrigger;
     }
 
     /**
@@ -258,6 +262,10 @@ public class MerchantMemberOrderController {
         order.setActualPayAmount(amount);
         order.setPayTime(LocalDateTime.now());
         orderRepo.save(order);
+
+        // 2026-11-17（LC-SHARE-FIRSTBUY-1117）：好友首次购买 → 分享人得 ¥30 券。
+        // 门店确认收款也是「购买成功」，走同一个触发点（内部已做首单判定与幂等）。
+        sharePurchaseRewardTrigger.onOrderPaid(order.getId(), order.getOrderNo());
 
         result.put("success", true);
         result.put("paymentId", record.getId());

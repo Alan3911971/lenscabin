@@ -3,6 +3,7 @@ package com.lenscabin.saas.service;
 import com.lenscabin.common.entity.Coupon;
 import com.lenscabin.common.entity.CouponRecord;
 import com.lenscabin.common.entity.ShareInviteReward;
+import com.lenscabin.common.entity.SharePurchaseReward;
 import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.entity.User;
 import com.lenscabin.common.repository.CouponRecordRepository;
@@ -54,17 +55,21 @@ public class ShareInviteRewardService {
     private final CouponRecordRepository recordRepo;
     private final StoreMemberRepository storeMemberRepo;
     private final UserRepository userRepo;
+    // 2026-11-17（LC-SHARE-FIRSTBUY-1117）：首购奖励统计用
+    private final com.lenscabin.common.repository.SharePurchaseRewardRepository sharePurchaseRewardRepo;
 
     public ShareInviteRewardService(ShareInviteRewardRepository rewardRepo,
                                     CouponRepository couponRepo,
                                     CouponRecordRepository recordRepo,
                                     StoreMemberRepository storeMemberRepo,
-                                    UserRepository userRepo) {
+                                    UserRepository userRepo,
+                                    com.lenscabin.common.repository.SharePurchaseRewardRepository sharePurchaseRewardRepo) {
         this.rewardRepo = rewardRepo;
         this.couponRepo = couponRepo;
         this.recordRepo = recordRepo;
         this.storeMemberRepo = storeMemberRepo;
         this.userRepo = userRepo;
+        this.sharePurchaseRewardRepo = sharePurchaseRewardRepo;
     }
 
     /**
@@ -179,6 +184,30 @@ public class ShareInviteRewardService {
         r.put("rewardAmount", REWARD_AMOUNT);
         r.put("couponCount", items.size());
         r.put("rewards", items);
+
+        // 2026-11-17（LC-SHARE-FIRSTBUY-1117）：叠加「好友首购得 ¥30 券」的统计
+        try {
+            var purchaseRewards = sharePurchaseRewardRepo
+                    .findByInviterIdOrderByCreatedAtDesc(inviterUserId);
+            var purchaseItems = new java.util.ArrayList<Map<String, Object>>();
+            for (SharePurchaseReward pw : purchaseRewards) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                User invitee = userRepo.findById(pw.getInviteeId()).orElse(null);
+                m.put("inviteeId", pw.getInviteeId());
+                m.put("name", invitee != null && invitee.getNickname() != null
+                        && !invitee.getNickname().isBlank() ? invitee.getNickname() : "微信好友");
+                m.put("amount", pw.getRewardAmount());
+                m.put("couponRecordId", pw.getCouponRecordId());
+                m.put("status", pw.getStatus());
+                m.put("createdAt", pw.getCreatedAt() != null ? pw.getCreatedAt().toString() : "");
+                purchaseItems.add(m);
+            }
+            r.put("purchaseRewardAmount", com.lenscabin.saas.service.SharePurchaseRewardService.REWARD_AMOUNT);
+            r.put("purchaseCouponCount", purchaseItems.size());
+            r.put("purchaseRewards", purchaseItems);
+        } catch (Exception e) {
+            log.warn("[ShareReward] 首购奖励统计失败: {}", e.getMessage());
+        }
         return r;
     }
 

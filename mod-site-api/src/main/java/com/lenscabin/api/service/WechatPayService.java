@@ -56,17 +56,21 @@ public class WechatPayService {
     private final PaymentRecordRepository payRecordRepo;
     private final SpectacleOrderRepository orderRepo;
     private final OrderRepository siteOrderRepo;
+    // 2026-11-17（LC-SHARE-FIRSTBUY-1117）：好友首次购买 → 分享人得 ¥30 券
+    private final com.lenscabin.saas.service.SharePurchaseRewardTrigger sharePurchaseRewardTrigger;
 
     public WechatPayService(SitePayConfigRepository payConfigRepo,
                            StoreWechatConfigRepository storeWechatConfigRepo,
                            PaymentRecordRepository payRecordRepo,
                            SpectacleOrderRepository orderRepo,
-                           OrderRepository siteOrderRepo) {
+                           OrderRepository siteOrderRepo,
+                           com.lenscabin.saas.service.SharePurchaseRewardTrigger sharePurchaseRewardTrigger) {
         this.payConfigRepo = payConfigRepo;
         this.storeWechatConfigRepo = storeWechatConfigRepo;
         this.payRecordRepo = payRecordRepo;
         this.orderRepo = orderRepo;
         this.siteOrderRepo = siteOrderRepo;
+        this.sharePurchaseRewardTrigger = sharePurchaseRewardTrigger;
     }
 
     /**
@@ -220,6 +224,10 @@ public class WechatPayService {
                         siteOrder.setPayTime(java.time.LocalDateTime.now());
                         siteOrderRepo.save(siteOrder);
                         log.info("微信支付回调: 前台订单{}已支付 transactionId={}", siteOrder.getOrderNo(), txnIdFinal);
+
+                        // 2026-11-17（LC-SHARE-FIRSTBUY-1117）：好友首次购买 → 分享人得 ¥30 券。
+                        // 放在订单落库之后：只有钱到账才算「购买成功」，未付款不发券。
+                        sharePurchaseRewardTrigger.onOrderPaid(order.getId(), siteOrder.getOrderNo());
                     });
                 });
             }

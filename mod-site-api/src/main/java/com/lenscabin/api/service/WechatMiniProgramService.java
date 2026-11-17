@@ -3,6 +3,7 @@ package com.lenscabin.api.service;
 import com.lenscabin.common.entity.User;
 import com.lenscabin.common.entity.StoreWechatConfig;
 import com.lenscabin.common.entity.StoreMember;
+import com.lenscabin.common.entity.UserOpenidBind;
 import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.UserRepository;
 import com.lenscabin.common.repository.StoreWechatConfigRepository;
@@ -51,6 +52,8 @@ public class WechatMiniProgramService {
     private final com.lenscabin.common.repository.AddressRepository addressRepo;
     // 2026-11-17：分享拉新奖励（对方授权成功给分享人发 ¥10 券）
     private final com.lenscabin.saas.service.ShareInviteRewardService shareRewardService;
+    // 2026-11-17（LC-MULTI-WX-1117）：用户↔微信 openid 绑定（一个用户可绑多个微信）
+    private final com.lenscabin.common.repository.UserOpenidBindRepository openidBindRepo;
 
     @Value("${app.storage.upload-dir:./uploads}")
     private String storageUploadDir;
@@ -63,13 +66,15 @@ public class WechatMiniProgramService {
                                     StoreMemberRepository storeMemberRepo,
                                     WechatApiClient apiClient,
                                     com.lenscabin.common.repository.AddressRepository addressRepo,
-                                    com.lenscabin.saas.service.ShareInviteRewardService shareRewardService) {
+                                    com.lenscabin.saas.service.ShareInviteRewardService shareRewardService,
+                                    com.lenscabin.common.repository.UserOpenidBindRepository openidBindRepo) {
         this.wechatConfigRepo = wechatConfigRepo;
         this.customerRepo = customerRepo;
         this.storeMemberRepo = storeMemberRepo;
         this.apiClient = apiClient;
         this.addressRepo = addressRepo;
         this.shareRewardService = shareRewardService;
+        this.openidBindRepo = openidBindRepo;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
@@ -314,7 +319,9 @@ public class WechatMiniProgramService {
             String openid = tree.get("openid").asText();
 
             // 查找或创建用户
-            User profile = customerRepo.findByOpenid(openid).orElse(null);
+            // ★ 2026-11-17（LC-MULTI-WX-1117）：先查 openid 绑定表（一个用户可绑多个微信），
+            // 再回退老的 lc_user.openid 单值列。老数据零迁移，新数据走绑定表。
+            User profile = resolveUserByOpenid(storeId, openid, "WECHAT");
             if (profile == null) {
                 profile = new User();
                 profile.setOpenid(openid);
@@ -329,6 +336,8 @@ public class WechatMiniProgramService {
                 profile.setLastVisitAt(LocalDateTime.now());
                 profile.setCreatedAt(LocalDateTime.now());
                 profile = customerRepo.save(profile);
+                // 新用户：把这个微信登记进绑定表
+                bindOpenid(profile.getId(), openid, "WECHAT");
             } else {
                 profile.setLastVisitAt(LocalDateTime.now());
                 profile.setUnionId(tree.has("unionid") ? tree.get("unionid").asText() : unionId);
@@ -445,21 +454,42 @@ public class WechatMiniProgramService {
             }
             
             // 先检查这个手机号是否已经存在用户
-            User existingUser = customerRepo.findBySiteIdAndUsername(storeId, phone).orElse(null);
+            // ★ 2026-11-17 修正：原来查的是 findBySiteIdAndUsername(storeId, phone)，
+            // 但 lc_user.username 在小程序注册链路里基本是 NULL（手机号存在 phone 列），
+            // 这个查询几乎永远查不到 → 同手机号第二个微信授权时走不到合并分支，
+            // 直接撞 lc_user.uk_phone 唯一索引抛 500。必须按 phone 查。
+            User existingUser = customerRepo.findBySiteIdAndPhone(storeId, phone).orElse(null);
+            if (existingUser == null) {
+                // 兜底：跨门店的历史数据可能 site_id 为空或不一致，用 phone 兜一次
+                existingUser = customerRepo.findByPhone(phone).orElse(null);
+            }
             
             // 更新用户手机号
-            User profile = customerRepo.findByOpenid(openid).orElse(null);
+            // ★ 2026-11-17（LC-MULTI-WX-1117）：走绑定表解析，一个用户可绑多个微信。
+            User profile = resolveUserByOpenid(storeId, openid, "WECHAT");
             if (profile != null) {
                 if (existingUser != null && !existingUser.getId().equals(profile.getId())) {
-                    // 手机号已经存在，合并用户记录
-                    // 把当前用户的 openid 更新到已存在的用户上
-                    existingUser.setOpenid(openid);
+                    // ★ 手机号已经存在 → 合并到已有的那个 lc_user（后台显示为同一条会员记录）。
+                    //
+                    // 老逻辑的问题：existingUser.setOpenid(openid) 把新微信的 openid 覆盖上去，
+                    // 于是「先登录的微信」被踢下线（它再打开就成了新用户，订单/积分全对不上）。
+                    // 现在改成：openid 单值列保持不动（留着第一个微信），
+                    // 新微信通过 lc_user_openid_bind 绑到同一个 user_id —— 两个微信都登得进去，
+                    // 看到的是同一份订单/积分/券，后台也只有一条会员记录。
                     existingUser.setPhone(phone);
                     existingUser.setSiteId(storeId);
                     existingUser.setLastVisitAt(LocalDateTime.now());
+                    // 邀请关系继承：第二个微信可能是从某个分享链接进来的，
+                    // profile 上带着 invite_by，合并时不能丢（丢了分享人拿不到 ¥10 券）
+                    if (existingUser.getInviteBy() == null && profile.getInviteBy() != null) {
+                        existingUser.setInviteBy(profile.getInviteBy());
+                    }
                     customerRepo.save(existingUser);
-                    
-                    // 更新会员表
+
+                    // 把当前这个微信绑定到合并后的用户
+                    bindOpenid(existingUser.getId(), openid, "WECHAT");
+
+                    // 更新会员表（合并到已有会员记录，不新建）
                     StoreMember member = storeMemberRepo.findByStoreIdAndUserId(storeId, existingUser.getId()).orElse(null);
                     if (member == null) {
                         member = new StoreMember();
@@ -473,21 +503,48 @@ public class WechatMiniProgramService {
                         member.setStatus("ACTIVE");
                         member.setCreatedAt(LocalDateTime.now());
                     }
+                    member.setPhone(phone);
                     member.setLastVisitAt(LocalDateTime.now());
                     member.setUpdatedAt(LocalDateTime.now());
                     storeMemberRepo.save(member);
+
+                    // ★ 清理孤儿会员记录：login 阶段已经为 profile 建过一条 lc_store_member，
+                    // 现在 profile 要被删了，那条记录会变成指向已删除用户的孤儿行 ——
+                    // 后台「客户列表」会多出一条空会员。删前先把积分并到合并后的会员上。
+                    StoreMember profileMember = storeMemberRepo
+                            .findByStoreIdAndUserId(storeId, profile.getId()).orElse(null);
+                    if (profileMember != null) {
+                        if (profileMember.getPoints() != null && profileMember.getPoints() != 0) {
+                            member.setPoints((member.getPoints() == null ? 0 : member.getPoints())
+                                    + profileMember.getPoints());
+                            storeMemberRepo.save(member);
+                        }
+                        storeMemberRepo.delete(profileMember);
+                    }
 
                     // 2026-11-17：分享拉新——手机号授权成功即触发（幂等；失败不影响绑定）
                     tryShareReward(storeId, existingUser.getId(), result);
 
                     // 删除当前重复的用户记录
+                    // ★ 注意：先把该 openid 的绑定行迁到合并后的用户上再删用户，
+                    // 否则绑定表会残留指向已删除用户的脏行。
+                    // existingUser 前面被赋值过，不是 effectively final，lambda 里要用副本。
+                    final Long mergedUserId = existingUser.getId();
+                    openidBindRepo.findByMpTypeAndOpenid("WECHAT", openid).ifPresent(b -> {
+                        if (profile.getId() != null) {
+                            b.setUserId(mergedUserId);
+                            b.setUpdatedAt(LocalDateTime.now());
+                            openidBindRepo.save(b);
+                        }
+                    });
                     customerRepo.delete(profile);
-                    
+
                     // 返回合并后的用户ID
                     result.put("success", true);
                     result.put("phone", phone);
                     result.put("openid", openid);
                     result.put("userId", existingUser.getId());
+                    result.put("merged", true);
                     return result;
                 } else {
                     // 正常更新手机号
@@ -537,6 +594,61 @@ public class WechatMiniProgramService {
             result.put("success", false);
             result.put("error", "绑定异常: " + e.getMessage());
             return result;
+        }
+    }
+
+    /**
+     * ★ 2026-11-17（LC-MULTI-WX-1117）：按 openid 解析用户（一个用户可绑多个微信）。
+     *
+     * <p>查找顺序：① openid 绑定表（{@code lc_user_openid_bind}）——新逻辑，
+     * 支持同一手机号绑多个微信都指向同一个 lc_user；
+     * ② 回退 {@code lc_user.openid} 单值列——老数据（绑定表建立前注册的用户）零迁移。</p>
+     *
+     * <p>命中老字段时顺手把绑定补录进绑定表，下次就走新路径。</p>
+     */
+    private User resolveUserByOpenid(Long storeId, String openid, String mpType) {
+        if (openid == null || openid.isBlank()) return null;
+        // ① 绑定表
+        try {
+            Long uid = openidBindRepo.findUserIdByMpTypeAndOpenid(mpType, openid);
+            if (uid != null) {
+                User u = customerRepo.findById(uid).orElse(null);
+                if (u != null) return u;
+                // 绑定指向的用户已被删除：清掉这条脏绑定，继续回退
+                openidBindRepo.findByMpTypeAndOpenid(mpType, openid).ifPresent(openidBindRepo::delete);
+            }
+        } catch (Exception e) {
+            log.warn("[WechatMini] openid 绑定表查询失败，回退老字段: {}", e.getMessage());
+        }
+        // ② 老字段回退
+        User legacy = customerRepo.findByOpenid(openid).orElse(null);
+        if (legacy != null) {
+            bindOpenid(legacy.getId(), openid, mpType);
+        }
+        return legacy;
+    }
+
+    /**
+     * 登记 openid → user_id 绑定（幂等：唯一键冲突时忽略）。
+     *
+     * <p>幂等靠唯一键 {@code uk_mp_type_openid}，不靠「先查再插」——
+     * 并发登录时两个请求都会查到「不存在」，然后一个插成功一个撞键，后者忽略即可。</p>
+     */
+    private void bindOpenid(Long userId, String openid, String mpType) {
+        if (userId == null || openid == null || openid.isBlank()) return;
+        try {
+            if (openidBindRepo.findByMpTypeAndOpenid(mpType, openid).isPresent()) return;
+            UserOpenidBind b = new UserOpenidBind();
+            b.setUserId(userId);
+            b.setOpenid(openid);
+            b.setMpType(mpType);
+            b.setBindSource("AUTHORIZE");
+            b.setCreatedAt(LocalDateTime.now());
+            b.setUpdatedAt(LocalDateTime.now());
+            openidBindRepo.save(b);
+        } catch (Exception e) {
+            // 唯一键冲突 = 别人已绑，忽略；其它异常只记 warn，绝不影响登录
+            log.warn("[WechatMini] openid 绑定登记失败 userId={} openid={}: {}", userId, openid, e.getMessage());
         }
     }
 

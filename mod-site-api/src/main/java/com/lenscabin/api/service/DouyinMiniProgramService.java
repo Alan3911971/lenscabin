@@ -221,7 +221,13 @@ public class DouyinMiniProgramService {
             }
 
             // 先检查该手机号是否已存在用户（合并逻辑，与微信端一致）
-            User existingUser = customerRepo.findBySiteIdAndUsername(storeId, phone).orElse(null);
+            // ★ 2026-11-17 修正：原来查 findBySiteIdAndUsername(storeId, phone)，
+            // 但 lc_user.username 在小程序注册链路基本为 NULL（手机号在 phone 列），
+            // 查不到 → 同手机号第二个抖音账号授权时撞 lc_user.uk_phone 唯一索引抛 500。
+            User existingUser = customerRepo.findBySiteIdAndPhone(storeId, phone).orElse(null);
+            if (existingUser == null) {
+                existingUser = customerRepo.findByPhone(phone).orElse(null);
+            }
             User profile = customerRepo.findByOpenid(openid).orElse(null);
             if (profile == null) {
                 result.put("success", false);
