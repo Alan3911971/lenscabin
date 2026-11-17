@@ -240,6 +240,22 @@ function AppGo(u) {
     agentTask: function (taskId) {
       return request('/merchant/api/app/ai/agent/task/' + encodeURIComponent(taskId), {});
     },
+    /* 执行一条待确认动作（2026-11-18）：Agent 只登记 pending，店长点「确认上架」才真的写库 */
+    agentPendingExecute: function (taskId, index) {
+      return request('/merchant/api/app/ai/agent/pending/execute', {
+        method: 'POST', body: { taskId: taskId, index: index }
+      });
+    },
+    /* 商品上架/下架到商城（2026-11-18）：ON=上架 INACTIVE→ACTIVE，OFF=下架 ACTIVE→INACTIVE */
+    productShelf: function (productId, action) {
+      return request('/merchant/api/app/products/shelf', {
+        method: 'POST', body: { productId: productId, action: action }
+      });
+    },
+    /* 在架 + 已下架商品清单：已下架商品只从这里拿，绝不混进 /products */
+    productShelfList: function () {
+      return request('/merchant/api/app/products/shelf-list', {});
+    },
     // 确认开单（2026-10-22 两段式）：不带 extra = 第一段预检（只回待确认单，不建单）；
     // 带 {finalConfirm:true, pickupMethod, shippingAddress, paymentMethod, packageId} = 第二段整单确认
     aiConfirm: function (draftId, extra) {

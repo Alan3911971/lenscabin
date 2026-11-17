@@ -772,6 +772,31 @@ public class AgentEngine {
                         + "1. 该补什么：品名 + 现存/安全线 + 建议补货量\n"
                         + "2. 依据：库存或到货情况，没有数据就明说「按安全库存线判断」\n"
                         + "3. 待确认动作：本次没建档就写「无需确认」；要把新货录进系统时再调 draft_goods_batch"));
+
+        /* 2026-11-18 新增：上架/下架的示例。
+           为什么必须给示例：shelf_goods 是 dangerous 工具，闸门只登记不执行，
+           模型看不到「店长说上架」时该调它，就会永远只给口头建议、工具形同虚设。
+           ★ 示例里绝不能写真实商品名与 id —— 模型会把示例里的假数据抄进结论
+           （与下方 ORDER/MARKETING 同一教训），所以全部用「工具返回的…」占位。 */
+        history.add(ModelRouterService.ChatMessage.user("目标：把刚才查到的那款上架到商城"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"query_goods\",\"args\":{\"mode\":\"catalog\",\"keyword\":\"工具返回的商品名关键词\"}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「query_goods」返回：\n（真实的商品清单：id、名称、商城状态；示例里不写具体数字）\n\n"
+                        + "继续：还需要别的工具就输出 ACTION，信息够了就输出 FINAL。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "ACTION: {\"tool\":\"shelf_goods\",\"args\":{"
+                        + "\"productId\":\"工具返回的该商品id数字\","
+                        + "\"action\":\"ON\"}}"));
+        history.add(ModelRouterService.ChatMessage.user(
+                "工具「shelf_goods」返回：\n（已生成待确认卡片，未上架；需店长在 App 上点「确认上架」才会真的生效）\n\n"
+                        + "继续：信息够了就输出 FINAL，不要再调工具。"));
+        history.add(ModelRouterService.ChatMessage.assistant(
+                "FINAL: 商品上架安排\n"
+                        + "1. 要上架什么：商品名称 + 商城状态（已下架 → 在架）\n"
+                        + "2. 依据：工具返回的商品 id 与名称\n"
+                        + "3. 待确认动作：已生成待确认卡片，需店长在 App 上点「确认上架」才会真正生效；"
+                        + "商城是本厂家统一可见，上架后本厂家下全部门店的顾客都能看到"));
     }
 
     /** 客服：产出就是方案草稿，示例必须走到 draft_refund_plan */

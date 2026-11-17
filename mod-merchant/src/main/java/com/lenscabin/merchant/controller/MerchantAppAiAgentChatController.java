@@ -64,6 +64,31 @@ public class MerchantAppAiAgentChatController {
         }
     }
 
+    /**
+     * 执行一条待确认动作：POST /merchant/api/app/ai/agent/pending/execute
+     *
+     * <p>形态照 PC 的 {@code POST /merchant/api/ai/marketing/confirm}，只是把 Session 鉴权换成 App token。
+     * 请求 {@code {taskId, index}}；<b>不接前端传的 storeId</b>，一律取 token 里的当前门店。
+     */
+    @PostMapping("/pending/execute")
+    public Map<String, Object> executePending(@RequestBody Map<String, Object> body) {
+        try {
+            Map<String, Object> b = body == null ? Collections.emptyMap() : body;
+            Long taskId = null;
+            Integer index = null;
+            try {
+                taskId = Long.valueOf(String.valueOf(b.get("taskId")).trim());
+                index = Integer.valueOf(String.valueOf(b.get("index")).trim());
+            } catch (Exception e) {
+                return fail(SUBMIT_FAILED, "参数错误：需要 taskId 和 index");
+            }
+            return chatService.executePending(taskId, index);
+        } catch (Exception e) {
+            return fail(SUBMIT_FAILED,
+                    AppErrorText.safe(e, "商品上架", "上架失败，请稍后重试"));
+        }
+    }
+
     /** 轮询任务结果：GET /merchant/api/app/ai/agent/task/{id} */
     @GetMapping("/task/{id}")
     public Map<String, Object> task(@PathVariable Long id) {

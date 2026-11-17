@@ -110,7 +110,7 @@
     if (!state.list.length) {
       box.innerHTML = '<div class="mempty">' +
         (state.kw ? '没搜到匹配「' + esc(state.kw) + '」的商品' : '这家店还没有在售商品') +
-        '<br><span>' + (state.kw ? '换个名称 / 条码 / 货号 / 品牌再试' : '商品由电脑端建好上架，App 只能查') +
+        '<br><span>' + (state.kw ? '换个名称 / 条码 / 货号 / 品牌再试' : '商品由电脑端建档，App 可上架/下架到商城') +
         '</span></div>';
       return;
     }
@@ -157,6 +157,7 @@
     var p = state.byId[id];
     if (!p) return;
     closeOne();
+    var on = p.shelfLabel === '在架';
     var d = document.createElement('div');
     d.className = 'memask';
     d.id = 'gdMask';
@@ -164,6 +165,7 @@
       '<h3>' + esc(p.name || '未命名商品') + '</h3>' +
       '<p>' + esc(catOf(p)) + (p.brand ? ' · ' + esc(p.brand) : '') +
       ' · 售价 ' + esc(F.money(p.retailPrice) || '—') + '</p>' +
+      row('商城状态', p.shelfLabel || '已下架') +
       row('库存', (p.stock === null || p.stock === undefined || p.stock === '')
         ? null : p.stock + ' 件') +
       row('条码', p.barcode) +
@@ -175,11 +177,57 @@
       row('是否需加工', p.needProcessing === true
         ? '需要'
         : (p.needProcessing === false ? '不需要' : '未设置（bit 三态：NULL 不等于否）')) +
-      '<div class="mebtn"><button class="btn ghost" data-gdclose="1">关闭</button></div>' +
+      /* 上架按钮放详情卡，不放列表行：列表行整块是 <button class="entry">，
+         套 button 是非法 HTML 且会抢点击事件。 */
+      '<div class="mebtn">' +
+      '<button class="btn ' + (on ? 'ghost' : '') + '" data-gdshelf="' + esc(p.id) + '"' +
+      ' data-gdshelfact="' + (on ? 'OFF' : 'ON') + '">' +
+      (on ? '从商城下架' : '上架到商城') + '</button>' +
+      '<button class="btn ghost" data-gdclose="1">关闭</button></div>' +
       '</div>';
     document.body.appendChild(d);
     d.addEventListener('click', function (e) {
       if (e.target === d || (e.target.closest && e.target.closest('[data-gdclose]'))) closeOne();
+    });
+  }
+
+  /* 执行上架/下架：ON=上架 INACTIVE→ACTIVE，OFF=下架 ACTIVE→INACTIVE。
+     动作不可逆（顾客端立刻可见），所以执行前再确认一次，不做「一点就生效」。 */
+  function doShelf(id, action, btn) {
+    var p = state.byId[id];
+    if (!p || state.shelfBusy) return;
+    var name = p.name || '该商品';
+    var tip = action === 'ON'
+      ? '把「' + name + '」上架到商城？上架后本厂家下全部门店的顾客都能看到。'
+      : '把「' + name + '」从商城下架？顾客端将不再展示。';
+    if (typeof AppConfirm === 'function') {
+      AppConfirm(tip, function () { sendShelf(id, action, btn); });
+      return;
+    }
+    if (!window.confirm(tip)) return;
+    sendShelf(id, action, btn);
+  }
+
+  function sendShelf(id, action, btn) {
+    if (state.shelfBusy) return;
+    state.shelfBusy = true;
+    var old = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '处理中…'; }
+    AppApi.productShelf(id, action).then(function (r) {
+      state.shelfBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = old; }
+      if (!r || !r.success) {
+        toast((r && r.message) || '操作失败，请稍后重试');
+        return;
+      }
+      toast(r.message || '已完成');
+      if (r.scopeNotice) toast(r.scopeNotice);
+      closeOne();
+      load(state.kw);
+    }).catch(function () {
+      state.shelfBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = old; }
+      toast('网络异常，操作没执行');
     });
   }
 
@@ -188,14 +236,18 @@
   function load(kw) {
     var my = ++state.seq;
     state.kw = kw || '';
-    AppApi.products(state.kw, SIZE).then(function (r) {
+    /* 2026-11-18：改用 /products/shelf-list。
+       为什么不用原来的 /products：那个端点被 6 个屏共用（开单选品 / 扫码建单 / 进销存…），
+       内部是 findByStatus("ACTIVE")，只给在架商品 —— 那是营收关键路径，混入已下架商品
+       会让店员给已下架商品开单。要上架的货恰恰是「已下架」的那批，只能从新端点拿。 */
+    AppApi.productShelfList().then(function (r) {
       if (my !== state.seq) return;             // 竞态：只认最后一次
       if (!r || !r.success) {
         toast((r && r.message) || '商品加载失败，下拉重试');
         return;
       }
-      var all = (r.frames || []).concat(r.lenses || []);
-      // 防御：同 id 在两个分组里都出现时只留一条（服务端是 if/else，理论上不会）
+      var all = r.list || [];
+      // 防御：同 id 重复时只留一条
       var seen = {}, list = [];
       for (var i = 0; i < all.length; i++) {
         var id = all[i].id;
@@ -204,6 +256,16 @@
           seen[id] = 1;
         }
         list.push(all[i]);
+      }
+      // 关键词过滤放在前端：AppApi.productShelfList() 按签名只取全量，
+      // 搜索框原来依赖服务端 keyword，现在改成本地过滤同一份清单（口径不变）。
+      var kw = state.kw;
+      if (kw) {
+        var lower = kw.toLowerCase();
+        list = list.filter(function (p) {
+          var hay = [p.name, p.brand, p.productCode, p.productNo].join(' ');
+          return String(hay).toLowerCase().indexOf(lower) >= 0;
+        });
       }
       // 按名称排序（接口无 ORDER BY，前端给一个稳定且不伪造时间的顺序）
       list.sort(function (a, b) {

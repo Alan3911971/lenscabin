@@ -67,7 +67,8 @@
     chatInited: false,
     currentAgent: 'ORDER', // 当前会话的 Agent；默认走原开单链路
     chatHist: {},          // 非开单 Agent 的会话记忆 { code: [{role,text}] }
-    pollTimer: null        // 通用 Agent 任务轮询句柄
+    pollTimer: null,       // 通用 Agent 任务轮询句柄
+    shelfBusy: false       // 上架确认中，防连点（不可逆写操作）
   };
 
   function el(id) { return document.getElementById(id); }
@@ -559,11 +560,24 @@
           sayAi(answer);
           remember(who, 'ai', answer);
           if (r.pending && r.pending.length) {
-            var lines = ['以下动作只生成了建议，需到电脑端确认：'];
+            /* shelf_goods 是本 App 支持执行的动作 → 给「确认上架」按钮；
+               其它工具的 pending 仍是纯文本「需到电脑端确认」（它们在 PC 侧才有执行通道）。 */
+            var lines = [];
             for (var i = 0; i < r.pending.length; i++) {
-              lines.push((i + 1) + '. ' + (r.pending[i].confirmText || r.pending[i].tool || '待确认动作'));
+              var item = r.pending[i];
+              var txt = item.confirmText || item.tool || '待确认动作';
+              if (item.tool === 'shelf_goods') {
+                push('ai', '<div style="margin:6px 0">' +
+                  '<div style="font-size:13px;line-height:1.6">' + esc(txt) + '</div>' +
+                  '<button class="btn" data-shelvexec="' + esc(taskId) + ':' + i + '"' +
+                  ' style="margin-top:6px;font-size:13px">确认上架</button></div>');
+              } else {
+                lines.push((lines.length + 1) + '. ' + txt);
+              }
             }
-            sayAi(lines.join('；'));
+            if (lines.length) {
+              sayAi('以下动作只生成了建议，需到电脑端确认：' + lines.join('；'));
+            }
           }
           if (r.children && r.children.length) {
             var ids = [];
@@ -1557,7 +1571,39 @@
          这类账号开通不该在手机上完成，如实说去哪做 */
       toastMsg('新增成员请在电脑端「系统设置 › 门店与员工 › 新增成员」完成（默认密码 123456，首登强制改密）');
     }
+    var sh = t.closest('[data-shelvexec]');
+    if (sh) {
+      e.preventDefault();
+      execShelfPending(sh.getAttribute('data-shelvexec'), sh);
+    }
   });
+
+  /* 「确认上架」按钮：执行 Agent 登记的 shelf_goods 待确认动作。
+     S.shelfBusy 防连点 —— 上架是不可逆写操作，连点会重复发请求。 */
+  function execShelfPending(spec, btn) {
+    if (S.shelfBusy) return;
+    var parts = String(spec || '').split(':');
+    var taskId = parts[0];
+    var index = parseInt(parts[1], 10);
+    if (!taskId || isNaN(index)) return;
+    S.shelfBusy = true;
+    if (btn) { btn.disabled = true; btn.textContent = '上架中…'; }
+    AppApi.agentPendingExecute(taskId, index).then(function (r) {
+      S.shelfBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = '确认上架'; }
+      if (r && r.success) {
+        sayAi(r.message || '已上架，顾客端立即可见');
+        if (r.scopeNotice) sayAi(r.scopeNotice);
+        if (btn && btn.parentNode) btn.parentNode.parentNode.removeChild(btn.parentNode);
+      } else {
+        sayAi((r && r.message) || '上架失败，请稍后重试');
+      }
+    }).catch(function () {
+      S.shelfBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = '确认上架'; }
+      sayAi('网络异常，上架没执行');
+    });
+  }
 
   /* ==================== 启动 ==================== */
 

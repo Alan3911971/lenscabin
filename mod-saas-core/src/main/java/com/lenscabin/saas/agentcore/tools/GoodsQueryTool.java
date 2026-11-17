@@ -30,9 +30,11 @@ public class GoodsQueryTool implements AgentTool {
 
     @Override
     public String description() {
-        return "进销存查询：①商品档案（镜架/镜片/成品，库存与进货价）；②低库存预警（库存≤安全库存）；"
+        return "进销存查询：①商品档案（镜架/镜片/成品，库存与进货价，mode=catalog 带 id 与商城状态）；"
+                + "②低库存预警（库存≤安全库存）；"
                 + "③本店近期入库单（供应商、数量、金额）。"
-                + "要补货、要建档、要判断某款还能不能卖时用；查销量不要用这个（用 query_sales）。";
+                + "要补货、要建档、要判断某款还能不能卖时用；查销量不要用这个（用 query_sales）。"
+                + "注意：mode=catalog 会同时给出在架与已下架的商品，想上架某款时用它拿到 id。";
     }
 
     @Override
@@ -60,9 +62,14 @@ public class GoodsQueryTool implements AgentTool {
     }
 
     private String catalog(AgentToolContext ctx, String type, String keyword, int limit) {
+        /* 2026-11-18：catalog 模式必须能看到「已下架」的商品 ——
+           「上架」这件事的对象恰恰是已下架商品（status='ACTIVE' 时它压根不在列表里）。
+           以前这里写死 status='ACTIVE'，模型永远看不到待上架的货，shelf_goods 也就无从下手。
+           同时补上 id：以前连主键都不返回，模型没法定位商品。
+           注意：只放开查询口径，不改任何存量行的 status。 */
         StringBuilder sql = new StringBuilder(
-                "SELECT name, product_code, type, retail_price, supply_price, stock, safety_stock,"
-                        + " brand, supplier, need_processing FROM lc_merchant_product WHERE status='ACTIVE'");
+                "SELECT id, name, product_code, type, retail_price, supply_price, stock, safety_stock,"
+                        + " brand, supplier, need_processing, status FROM lc_merchant_product");
         List<Object> params = new ArrayList<>();
         if (!type.isEmpty()) {
             sql.append(" AND type=?");
@@ -87,7 +94,8 @@ public class GoodsQueryTool implements AgentTool {
             return sb.toString();
         }
         for (Map<String, Object> r : rows) {
-            sb.append("  - ").append(nvl(r.get("name")))
+            sb.append("  - id=").append(nvl(r.get("id")))
+              .append(" ").append(nvl(r.get("name")))
               .append("（").append(nvl(r.get("product_code"))).append("）")
               .append(" 类型 ").append(nvl(r.get("type")))
               .append(" 品牌 ").append(emptyAs(r, "brand", "-"))
@@ -95,10 +103,19 @@ public class GoodsQueryTool implements AgentTool {
               .append("/安全 ").append(nvl(r.get("safety_stock")))
               .append(" 进货 ").append(nvl(r.get("supply_price")))
               .append(" 零售 ").append(nvl(r.get("retail_price")))
+              .append(" 商城状态 ").append(shelfLabel(r.get("status")))
               .append('\n');
         }
-        sb.append("共 ").append(rows.size()).append(" 款。注意这是总部档案库存，不等于本店货架现存。");
+        sb.append("共 ").append(rows.size()).append(" 款。注意这是总部档案库存，不等于本店货架现存。")
+          .append("商城状态「在架」=消费者端能看到，「已下架」=消费者端看不到；")
+          .append("要上架某款就用它的 id 调 shelf_goods（店长确认后才真正生效）。");
         return sb.toString();
+    }
+
+    /** 商城状态只两种说法：ACTIVE=在架，其余一律已下架（不暴露第三种说法） */
+    private static String shelfLabel(Object status) {
+        String s = status == null ? "" : String.valueOf(status).trim();
+        return "ACTIVE".equalsIgnoreCase(s) ? "在架" : "已下架";
     }
 
     private String low(AgentToolContext ctx, int limit) {

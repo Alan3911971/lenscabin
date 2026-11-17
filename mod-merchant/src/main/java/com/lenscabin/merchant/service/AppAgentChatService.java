@@ -7,6 +7,8 @@ import com.lenscabin.common.repository.AgentTaskRepository;
 import com.lenscabin.merchant.support.AppAgentCatalog;
 import com.lenscabin.merchant.support.AppErrorText;
 import com.lenscabin.saas.agentcore.DigitalEmployeeService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -37,6 +39,8 @@ import java.util.Map;
 @Service
 public class AppAgentChatService {
 
+    private static final Logger log = LoggerFactory.getLogger(AppAgentChatService.class);
+
     private static final String INVALID_AGENT = "INVALID_AGENT";
     private static final String CAPABILITY_REDIRECT = "CAPABILITY_REDIRECT";
     private static final String AGENT_NOT_AVAILABLE = "AGENT_NOT_AVAILABLE";
@@ -47,16 +51,19 @@ public class AppAgentChatService {
     private final DigitalEmployeeService employeeService;
     private final AgentTaskRepository taskRepo;
     private final AppAgentCatalog catalog;
+    private final StoreShelfService shelfService;
     private final ObjectMapper json;
 
     @Autowired
     public AppAgentChatService(DigitalEmployeeService employeeService,
                                AgentTaskRepository taskRepo,
                                AppAgentCatalog catalog,
+                               StoreShelfService shelfService,
                                ObjectMapper json) {
         this.employeeService = employeeService;
         this.taskRepo = taskRepo;
         this.catalog = catalog;
+        this.shelfService = shelfService;
         this.json = json;
     }
 
@@ -181,6 +188,101 @@ public class AppAgentChatService {
             return m;
         } catch (Exception e) {
             return failPlain(AppErrorText.safe(e, "Agent对话", "任务状态读取失败，请稍后重试"));
+        }
+    }
+
+    /**
+     * 执行一条待确认动作（App 端版，形态照 PC {@code /merchant/api/ai/marketing/confirm}，
+     * 只把 Session 鉴权换成 App token 鉴权）。
+     *
+     * <p><b>安全边界</b>：
+     * <ul>
+     *   <li>storeId 只从 {@link MerchantAppContext} 取，<b>不接前端传的 storeId</b>；</li>
+     *   <li>任务必须属于当前门店（跨店越权直接拒）；</li>
+     *   <li>只执行本 App 支持的动作类型（目前只有 {@code shelf_goods}），
+     *       其它工具一律「该动作需在电脑端确认」，绝不代执行 PC 侧的写动作。</li>
+     * </ul>
+     *
+     * @param taskId 任务 ID
+     * @param index  pending 数组下标
+     */
+    public Map<String, Object> executePending(Long taskId, Integer index) {
+        Long storeId = MerchantAppContext.currentStoreId();
+        if (storeId == null) {
+            return failPlain("登录态缺失门店");
+        }
+        if (taskId == null || index == null) {
+            return failPlain("参数错误：需要 taskId 和 index");
+        }
+        try {
+            AgentTask task = taskRepo.findById(taskId).orElse(null);
+            if (task == null) {
+                return failPlain("任务不存在");
+            }
+            if (!storeId.equals(task.getStoreId())) {
+                return failPlain("任务不属于当前门店");
+            }
+
+            JsonNode pending;
+            try {
+                JsonNode out = json.readTree(task.getOutputContent());
+                pending = out.path("pending");
+            } catch (Exception e) {
+                return failPlain("该任务没有可执行的动作");
+            }
+            if (!pending.isArray() || index < 0 || index >= pending.size()) {
+                return failPlain("待确认动作不存在（可能已被执行或任务已过期）");
+            }
+
+            JsonNode action = pending.get(index);
+            String tool = action.path("tool").asText();
+            if (!"shelf_goods".equals(tool)) {
+                return failPlain("该动作需在电脑端确认");
+            }
+            Map<String, Object> args = json.convertValue(action.path("args"), Map.class);
+
+            Long productId = asLong(args.get("productId"));
+            if (productId == null) {
+                return failPlain("商品不存在");
+            }
+            String act = args.get("action") == null ? "" : String.valueOf(args.get("action")).trim();
+            String target;
+            if ("ON".equalsIgnoreCase(act)) {
+                target = StoreShelfService.STATUS_ACTIVE;
+            } else if ("OFF".equalsIgnoreCase(act)) {
+                target = StoreShelfService.STATUS_INACTIVE;
+            } else {
+                return failPlain("不支持的状态值");
+            }
+            // 乐观并发：拿登记时读到的状态比对，期间被别人改过就拒绝
+            String expected = args.get("expectedStatus") == null
+                    ? null : String.valueOf(args.get("expectedStatus")).trim();
+
+            Map<String, Object> result = shelfService.shelf(productId, target, storeId, expected);
+            if (Boolean.FALSE.equals(result.get("success"))) {
+                return failPlain(String.valueOf(result.get("message")));
+            }
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("success", true);
+            r.put("productId", result.get("productId"));
+            r.put("name", result.get("name"));
+            r.put("status", result.get("status"));
+            r.put("scopeNotice", result.get("scopeNotice"));
+            r.put("message", result.get("message"));
+            return r;
+        } catch (Exception e) {
+            log.error("[App Agent] 待确认动作执行失败 taskId={} index={}", taskId, index, e);
+            return failPlain(AppErrorText.safe(e, "商品上架", "上架失败，请稍后重试"));
+        }
+    }
+
+    private static Long asLong(Object o) {
+        if (o == null) return null;
+        if (o instanceof Number) return ((Number) o).longValue();
+        try {
+            return Long.valueOf(String.valueOf(o).trim());
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 

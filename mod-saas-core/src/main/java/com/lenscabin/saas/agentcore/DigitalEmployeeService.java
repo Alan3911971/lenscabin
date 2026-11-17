@@ -115,6 +115,8 @@ public class DigitalEmployeeService {
     private final DraftOrderTool draftOrderTool;
     private final GoodsQueryTool goodsQueryTool;
     private final DraftGoodsTool draftGoodsTool;
+    /** 2026-11-18 新增：商品上架/下架到商城（dangerous=true，只登记待确认动作） */
+    private final ShelfGoodsTool shelfGoodsTool;
     private final ServiceQueryTool serviceQueryTool;
     private final DraftRefundTool draftRefundTool;
     private final SystemHealthTool systemHealthTool;
@@ -133,6 +135,7 @@ public class DigitalEmployeeService {
                                   SendMessageTool sendMessageTool,
                                   OrderQueryTool orderQueryTool, DraftOrderTool draftOrderTool,
                                   GoodsQueryTool goodsQueryTool, DraftGoodsTool draftGoodsTool,
+                                  ShelfGoodsTool shelfGoodsTool,
                                   ServiceQueryTool serviceQueryTool, DraftRefundTool draftRefundTool,
                                   SystemHealthTool systemHealthTool,
                                   ChiefDispatchTool chiefDispatchTool,
@@ -155,6 +158,7 @@ public class DigitalEmployeeService {
         this.draftOrderTool = draftOrderTool;
         this.goodsQueryTool = goodsQueryTool;
         this.draftGoodsTool = draftGoodsTool;
+        this.shelfGoodsTool = shelfGoodsTool;
         this.serviceQueryTool = serviceQueryTool;
         this.draftRefundTool = draftRefundTool;
         this.systemHealthTool = systemHealthTool;
@@ -570,6 +574,9 @@ public class DigitalEmployeeService {
             case GOODS:
                 t.add(goodsQueryTool);
                 t.add(draftGoodsTool);
+                // 2026-11-18 新增：上架/下架到商城。dangerous=true，引擎闸门只登记不执行，
+                // 店长在 App 上点「确认上架」后才真的写库。
+                t.add(shelfGoodsTool);
                 break;
             case SERVICE:
                 t.add(serviceQueryTool);
@@ -741,14 +748,18 @@ public class DigitalEmployeeService {
                         + "\n## 流程（3 步，第 1 步必须调工具）\n"
                         + "1）query_goods（mode=low）—— 看哪些低于安全库存\n"
                         + "2）需要知道货从哪来时再调一次（mode=inbound 或 catalog）\n"
-                        + "3）要把新货录进系统时调 draft_goods_batch 出建档草稿；之后输出 FINAL\n"
+                        + "3）要把新货录进系统时调 draft_goods_batch 出建档草稿；"
+                        + "店长明确说「把某款上架/下架」时才调 shelf_goods（action=ON 上架 / OFF 下架，"
+                        + "productId 用 query_goods catalog 返回的 id）；之后输出 FINAL\n"
                         + "\n## FINAL 必须包含这三段\n"
                         + "1. 该补什么：品名 + 现存/安全线 + 建议补货量\n"
                         + "2. 依据：动销或到货情况，没有数据就明说「按安全库存线判断」\n"
-                        + "3. 待确认动作：建档草稿需店长审核；没建档就写「无需确认」\n"
+                        + "3. 待确认动作：建档草稿需店长审核；上架动作需店长在 App 上点「确认上架」；"
+                        + "都没做就写「无需确认」\n"
                         + "\n## 不做的事\n"
                         + "· 不编商品名与价格：档案里没有的，价格留空并标「待确认」\n"
-                        + "· 不直接建商品：你只有 query_goods / draft_goods_batch 两个工具\n"
+                        + "· 不直接建商品：你只有 query_goods / draft_goods_batch / shelf_goods 三个工具，"
+                        + "建档只能出草稿、上架只能出待确认卡片\n"
                         + "· 不把总部库存当成门店现货，对客承诺前必须写清口径\n"
                         + "\n## 静默规则\n"
                         + "没有低于安全线的商品时，直接说「当前无需补货」，\n"
