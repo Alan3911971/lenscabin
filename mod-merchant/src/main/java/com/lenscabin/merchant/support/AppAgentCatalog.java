@@ -103,8 +103,13 @@ public final class AppAgentCatalog {
         list.add(new AgentSpec("GOODS", "进销存", Kind.ENGINE, "", ""));
         list.add(new AgentSpec("SERVICE", "业务客服", Kind.ENGINE, "", ""));
         list.add(new AgentSpec("DATA", "数据运营", Kind.ENGINE, "", ""));
-        // TECH 后端仍可 submit；前端按只读 techop 屏呈现，本期不启用会话
-        list.add(new AgentSpec("TECH", "技术运维", Kind.ENGINE, "techop",
+        // 2026-11-18：TECH 从 ENGINE 改为 REDIRECT（QA 发现 1）。
+        //   原来后端标 ENGINE、前端标 REDIRECT，两边不一致 ⇒ 直接 POST /ai/agent/chat
+        //   传 agentCode=TECH 会真的建一个技术体检任务（消耗额度、且与本 notice 自相矛盾，
+        //   也违反「技术运维在手机端不开放入口」的既有产品决策 s-techop）。
+        //   改为 REDIRECT 后：前后端口径一致，直调接口只返回 CAPABILITY_REDIRECT、
+        //   不带 taskId、零模型调用零扣费；将来产品要放开时改回 ENGINE 即可。
+        list.add(new AgentSpec("TECH", "技术运维", Kind.REDIRECT, "techop",
                 "技术运维在 App 端只提供只读巡检视图，变更与发布请到电脑端"));
 
         // 3. 无引擎但有本店真数据可看：只跳只读屏，零模型调用
