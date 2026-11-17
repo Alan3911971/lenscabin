@@ -9,10 +9,9 @@
  *   POST /merchant/api/app/ai/confirm          两段式：不带 finalConfirm = 预检；带 = 建单 + 出付款码
  *
  * ★ 本屏最容易犯的错是「界面比能力大」：
- *   - 预览稿 Agent 网格有 14 个，App 端**只有「智能开单」有会话接口**
- *     （/ai/text 固定 agentType=ORDER_ASSIST；其余在 PC 后台 /merchant/api/ai/**，
- *      那条前缀是 Session 鉴权，App 带 token 会 401）。所以其余 13 个显式置灰 +
- *      点击给「去电脑端」的出口，不做假对话。
+ *   - 预览稿的 12 张 Agent 卡里，ORDER 走「智能开单」原链路（/ai/text + /ai/confirm），
+ *     其余 11 个走通用对话端点 /ai/agent/chat + /ai/agent/task/{id}；
+ *     未知 code 才置灰，绝不拿卡片冒充能力。
  *   - 预览稿写「12 · 需授权 1」，两个数都是编的 → 换成真实口径。
  *   - 处方缺字段就是 null，显「未提供」，绝不拿相邻数字推算。
  *   - 只列草稿表真实存在的字段（姓名/手机/处方/镜架/镜片/实收）；表里没有的项不展示。
@@ -33,20 +32,28 @@
   }
 
   var PICKUP_CN = { STORE_PICKUP: '到店自取', AGENT_DELIVERY: '代发货', EXPRESS: '快递' };
-  /* 只有 ORDER 在 App 端有会话接口；其余是 PC 后台链路 */
-  var APP_AGENTS = { ORDER: '智能开单' };
+  /* App 内可用 = 卡片上真实有的 12 个；ORDER 走原开单链路，其余 11 个走通用对话端点。
+     WXWORK/FINANCE/HR 后端已支持，但本期 ai.html 没有卡片，暂不在前端露出。 */
+  var APP_AGENTS = {
+    ORDER: '智能开单', CHIEF: '总管家', MARKETING: '营销推广', OPERATIONS: '智能运营官',
+    CONCIERGE: '会员关怀', CONTENT: '内容创作', GOODS: '进销存', SERVICE: '服务质检',
+    DATA: '经营分析', GEO: 'GEO 优化', WECHAT: '微信营销', TECH: '技术运维'
+  };
   var AGENT_CN = {
     ORDER: '智能开单', CHIEF: '总管家', MARKETING: '营销推广', OPERATIONS: '智能运营官',
     CONCIERGE: '会员关怀', CONTENT: '内容创作', GOODS: '进销存', SERVICE: '服务质检',
     DATA: '经营分析', GEO: 'GEO 优化', WECHAT: '微信营销', WXWORK: '企业微信',
-    FINANCE: '财务助手', HR: '人事助手'
+    FINANCE: '财务助手', HR: '人事助手', TECH: '技术运维'
   };
 
   var S = {
     draft: null,      // 当前草稿（AiSalesAgentOrderDraft 的 JSON）
     busy: false,      // 确认中，防连点
     seq: 0,           // 请求序号，丢弃过期响应
-    chatInited: false
+    chatInited: false,
+    currentAgent: 'ORDER', // 当前会话的 Agent；默认走原开单链路
+    chatHist: {},          // 非开单 Agent 的会话记忆 { code: [{role,text}] }
+    pollTimer: null        // 通用 Agent 任务轮询句柄
   };
 
   function el(id) { return document.getElementById(id); }
@@ -455,29 +462,116 @@
   function sendText(raw) {
     var text = String(raw == null ? '' : raw).trim();
     if (!text) return;
+    if (S.currentAgent === 'ORDER') {
+      sayMe(text);
+      var inp = el('aiInput');
+      if (inp) inp.value = '';
+      var tip = thinking();
+      var seq = ++S.seq;
+      AppApi.aiSendText(text).then(function (r) {
+        if (seq !== S.seq) return;      // 过期响应丢掉（连发时旧结果不能盖新结果）
+        drop(tip);
+        if (!r || !r.success) {
+          sayAi((r && r.message) || '没听懂。补一句就行，比如「张三 13800000000 右眼 350 散光 100 左眼 325」');
+          return;
+        }
+        if (r.draft) {
+          sayAi(r.summary || '已按你说的更新草稿');
+          showDraft(r.draft);
+        } else {
+          sayAi(r.summary || '这句没识别出开单信息，换个说法试试');
+        }
+      }).catch(function () {
+        if (seq !== S.seq) return;
+        drop(tip);
+        sayAi('网络异常，这句没发出去');
+      });
+      return;
+    }
+
+    /* 通用 Agent：只提交文本任务，不触发任何开单/发送/发布动作 */
+    var agent = S.currentAgent;
     sayMe(text);
-    var inp = el('aiInput');
-    if (inp) inp.value = '';
-    var tip = thinking();
-    var seq = ++S.seq;
-    AppApi.aiSendText(text).then(function (r) {
-      if (seq !== S.seq) return;      // 过期响应丢掉（连发时旧结果不能盖新结果）
-      drop(tip);
-      if (!r || !r.success) {
-        sayAi((r && r.message) || '没听懂。补一句就行，比如「张三 13800000000 右眼 350 散光 100 左眼 325」');
-        return;
-      }
-      if (r.draft) {
-        sayAi(r.summary || '已按你说的更新草稿');
-        showDraft(r.draft);
-      } else {
-        sayAi(r.summary || '这句没识别出开单信息，换个说法试试');
-      }
+    remember(agent, 'me', text);
+    var inp2 = el('aiInput');
+    if (inp2) inp2.value = '';
+    var tip2 = thinking();
+    var seq2 = ++S.seq;
+    var history = (S.chatHist[agent] || []).slice(-6).map(function (m) {
+      return { role: m.role === 'me' ? 'user' : 'assistant', content: m.text };
+    });
+    AppApi.agentChat(agent, text, history).then(function (r) {
+      if (seq2 !== S.seq) return;
+      drop(tip2);
+      if (!r || !r.success) { sayAi((r && r.message) || '任务没提交成功，稍后再试'); return; }
+      sayAi('已接到任务，正在执行…');
+      pollAgentTask(r.taskId, seq2, agent);
     }).catch(function () {
-      if (seq !== S.seq) return;
-      drop(tip);
+      if (seq2 !== S.seq) return;
+      drop(tip2);
       sayAi('网络异常，这句没发出去');
     });
+  }
+
+  /* 非开单会话的记忆：只留最近 40 条，避免长会话撑大内存与请求体 */
+  function remember(agent, role, text) {
+    if (!agent || !text) return;
+    if (!S.chatHist[agent]) S.chatHist[agent] = [];
+    S.chatHist[agent].push({ role: role, text: text });
+    if (S.chatHist[agent].length > 40) S.chatHist[agent].shift();
+  }
+
+  /* 通用 Agent 任务轮询：1.5s 一次、上限 225s；seq 变化或离屏立即停 */
+  function pollAgentTask(taskId, seq, agent) {
+    if (!taskId) return;
+    if (S.pollTimer) { clearTimeout(S.pollTimer); S.pollTimer = null; }
+    var started = Date.now();
+    var who = agent || S.currentAgent;
+    var mySeq = seq == null ? S.seq : seq;
+    function offScreen() { return window.__screenId && window.__screenId !== 'chat'; }
+    function tick() {
+      S.pollTimer = null;
+      if (mySeq !== S.seq || offScreen()) return;
+      if (Date.now() - started > 225000) {
+        sayAi('任务还在执行，稍后到「经营 › 数字员工」看结果');
+        return;
+      }
+      AppApi.agentTask(taskId).then(function (r) {
+        if (mySeq !== S.seq || offScreen()) return;
+        if (!r || !r.success) {
+          sayAi((r && r.message) || '任务状态读取失败，稍后再试');
+          S.pollTimer = setTimeout(tick, 1500);
+          return;
+        }
+        if (r.status === 'COMPLETED') {
+          var answer = r.answer || '任务已完成，没有返回文本';
+          sayAi(answer);
+          remember(who, 'ai', answer);
+          if (r.pending && r.pending.length) {
+            var lines = ['以下动作只生成了建议，需到电脑端确认：'];
+            for (var i = 0; i < r.pending.length; i++) {
+              lines.push((i + 1) + '. ' + (r.pending[i].confirmText || r.pending[i].tool || '待确认动作'));
+            }
+            sayAi(lines.join('；'));
+          }
+          if (r.children && r.children.length) {
+            var ids = [];
+            for (var j = 0; j < r.children.length; j++) ids.push('#' + r.children[j].taskId);
+            sayAi('已派出子任务：' + ids.join('、'));
+          }
+          return;
+        }
+        if (r.status === 'FAILED') {
+          sayAi('执行失败：' + (r.error || '未知原因'));
+          return;
+        }
+        S.pollTimer = setTimeout(tick, 1500);
+      }).catch(function () {
+        if (mySeq !== S.seq || offScreen()) return;
+        S.pollTimer = setTimeout(tick, 1500);
+      });
+    }
+    S.pollTimer = setTimeout(tick, 1500);
   }
 
   function pickFile(kind) {
@@ -709,13 +803,37 @@
 
   function enterChat(params) {
     var p = params || {};
+    var prev = S.currentAgent;
+    /* screens.js 的 EXTRA 没登记 data-agent-chat（不能改那个公共文件），
+       所以 jumper 上的编码在这里直接读；params.agent 供深链/其它入口使用。 */
+    var code = p.agent || (jumper && jumper.getAttribute('data-agent-chat')) || S.currentAgent || 'ORDER';
+    if (!APP_AGENTS[code]) code = 'ORDER';
+    S.currentAgent = code;
+    var switched = code !== prev;
     var h = el('aiTitle');
-    if (h) h.textContent = '智能开单';
-    if (!S.chatInited) {
-      S.chatInited = true;
-      sayAi('把验光处置单拍给我，或者直接说：谁、配什么镜架镜片、多少钱。'
-        + '我识别完给你一张卡，核对没问题就能开单。');
-      loadLatestDraft();
+    if (h) h.textContent = AGENT_CN[code] || APP_AGENTS[code] || code;
+    if (switched) {
+      var body = chatBody();
+      if (body) body.innerHTML = '';
+      if (S.pollTimer) { clearTimeout(S.pollTimer); S.pollTimer = null; }
+    }
+
+    if (code === 'ORDER') {
+      if (!S.chatInited) {
+        S.chatInited = true;
+        sayAi('把验光处置单拍给我，或者直接说：谁、配什么镜架镜片、多少钱。'
+          + '我识别完给你一张卡，核对没问题就能开单。');
+        loadLatestDraft();
+      }
+    } else {
+      if (!S.chatInited) {
+        S.chatInited = true;
+        sayAi('你好，我是' + (AGENT_CN[code] || code) + '。直接说出你要做的事，'
+          + '我会给出建议文本，不替你发送或建单。');
+      } else if (switched) {
+        var hist = S.chatHist[code] || [];
+        for (var k = 0; k < hist.length; k++) push(hist[k].role, esc(hist[k].text));
+      }
     }
     if (p.msg) {
       /* 从选 Agent 屏带过来的那句话，直接当用户输入发出去 */
@@ -739,7 +857,7 @@
   /* 同页跳屏不能直接改 location.hash（screens.js 只监听 popstate，改 hash 不激活屏）。
      造一个隐藏的 data-go 按钮走它的点击委托：pushState + 广播 screen:enter + 返回键都正常。 */
   var jumper = null;
-  function goChat(msg) {
+  function goChat(msg, agentCode) {
     var screen = el('s-aipick');
     if (!screen) return;
     if (!jumper) {
@@ -748,6 +866,8 @@
       jumper.style.display = 'none';
       screen.appendChild(jumper);
     }
+    /* 不传时默认 ORDER：保留既有调用点的开单行为 */
+    jumper.setAttribute('data-agent-chat', agentCode || 'ORDER');
     if (msg) jumper.setAttribute('data-msg', msg);
     else jumper.removeAttribute('data-msg');
     jumper.click();
@@ -759,9 +879,9 @@
 
     /* 1) 预览稿写「12 · 需授权 1」，两处都不是真实数据 → 换成真实口径 */
     var em = screen.querySelector('.grp em');
-    if (em) em.textContent = 'App 内可用 1 个';
+    if (em) em.textContent = 'App 内可用 ' + Object.keys(APP_AGENTS).length + ' 个';
 
-    /* 2) 网格：只有 ORDER 在 App 端有会话接口，其余置灰并给出口 */
+    /* 2) 网格：白名单内都能点；未知 code 才置灰 */
     var cards = screen.querySelectorAll('.ag[data-agent]');
     for (var i = 0; i < cards.length; i++) {
       (function (card) {
@@ -770,24 +890,25 @@
         if (!usable) card.classList.add('off');
         card.addEventListener('click', function () {
           if (!usable) {
-            toastMsg('「' + (AGENT_CN[key] || key) + '」的 App 端会话接口未建，请到电脑端使用');
+            toastMsg('「' + (AGENT_CN[key] || key) + '」暂未开放，请到电脑端使用');
             return;
           }
-          goChat('');
+          S.currentAgent = key;
+          goChat('', key);
         });
       })(cards[i]);
     }
 
-    /* 3) 快捷语：只有「拍验光单开单」落在开单助手能力内，其余是 PC 后台 Agent 的事 */
+    /* 3) 快捷语：开单相关的仍进开单链路，其余要先选 Agent */
     var chips = screen.querySelectorAll('.ask .chips span');
     for (var j = 0; j < chips.length; j++) {
       (function (chip) {
         var text = (chip.textContent || '').trim();
         var orderish = text.indexOf('验光') >= 0 || text.indexOf('开单') >= 0;
-        if (!orderish) chip.style.opacity = '.55';
+        if (!orderish) chip.style.opacity = '.6';
         chip.addEventListener('click', function () {
-          if (orderish) { goChat(''); pickFile('cam'); return; }
-          toastMsg('「' + text + '」要走 PC 后台的 Agent，App 端接口未建');
+          if (orderish) { S.currentAgent = 'ORDER'; goChat('', 'ORDER'); pickFile('cam'); return; }
+          toastMsg('先选一个 Agent 再发这句话');
         });
       })(chips[j]);
     }
@@ -798,7 +919,7 @@
     function submitAsk() {
       var v = inp ? String(inp.value || '').trim() : '';
       if (inp) inp.value = '';
-      goChat(v);
+      goChat(v, APP_AGENTS[S.currentAgent] ? S.currentAgent : 'ORDER');
     }
     if (go) go.addEventListener('click', submitAsk);
     if (inp) {
@@ -813,7 +934,7 @@
       hist.textContent = '最近草稿';
       hist.addEventListener('click', function (e) {
         if (e) e.stopPropagation();
-        goChat('');
+        goChat('', 'ORDER');
       });
     }
   }
