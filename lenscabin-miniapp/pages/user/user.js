@@ -92,7 +92,28 @@ Page({
         });
       }
     });
-    // 拉取会员钱包与积分（真实数据）
+    // 2026-11-17（LC-MP-COUNTER-1117）：统一统计接口，一次补齐试戴次数/优惠券数/积分/钱包
+    // （此前 tryonCount、couponCount 从未赋值、积分与积分商城不同源）
+    var token = wx.getStorageSync('token') || (app.globalData && app.globalData.token) || '';
+    if (token) {
+      wx.request({
+        url: app.globalData.apiBase + '/member/stats',
+        header: { Authorization: 'Bearer ' + token },
+        success: function(res) {
+          var d = res.data || {};
+          if (d.success) {
+            that.setData({
+              tryonCount: d.tryonCount || 0,
+              couponCount: d.couponCount || 0,
+              points: d.points || 0,
+              cashBalance: d.cashBalance !== undefined ? d.cashBalance : that.data.cashBalance,
+              bonusBalance: d.bonusBalance !== undefined ? d.bonusBalance : that.data.bonusBalance
+            });
+          }
+        }
+      });
+    }
+    // 拉取会员钱包与积分（无 token 时的 openid 兜底通道）
     var openid = wx.getStorageSync('openid') || '';
     if (openid) {
       wx.request({
@@ -527,7 +548,7 @@ Page({
   goAbout() {
     wx.showModal({
       title: '关于 LensCabin',
-      content: 'LensCabin 试镜舱\n\n精选全球独立眼镜品牌，AI 智能试戴，足不出户选到最适合你的眼镜。\n\n版本：1.0.61',
+      content: 'LensCabin 试镜舱\n\n精选全球独立眼镜品牌，AI 智能试戴，足不出户选到最适合你的眼镜。\n\n版本：1.0.62',
       showCancel: false
     });
   },

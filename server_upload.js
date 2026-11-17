@@ -11,8 +11,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.99',
-  desc: '恢复试镜舱扫码授权落地页 pages/kiosk-confirm（10-23 误删导致试戴机扫码后无承接页、iPad 卡在登录页）：①重新加回该页四个文件并在 app.json 注册（24→25 页）；②逻辑照旧——解析小程序码 scene=kiosk:{sessionId}，wx.login 换 code 后调 /kiosk/session/{id}/confirm，成功后静默登录小程序并回首页，试戴机端同步进入试戴；③其余 24 页与业务逻辑零改动。',
+  version: '1.0.100',
+  desc: '我的页统计五缺陷修复（LC-MP-COUNTER-1117）：①我的页试戴次数/优惠券数/积分改走后端统一统计接口 /member/stats（token 鉴权，一次补齐，原为前端写死 0）；②优惠券页弃用本地 5 张演示假券，改调真实卡券接口 /coupons（状态后端判定，过期券不再混入可用）；③积分商城与我的页积分同源（lc_store_member.points），签到/兑换走后端原子落账（/points/sign 当日幂等 +5、/points/exchange 带余额守卫防负积分）；④会员中心累计消费弃用写死 ¥5280，按已支付订单真实汇总，等级按消费门槛动态判定；⑤试戴记录页登录态下只查自己的记录（原按门店查会看到全店记录）。',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');

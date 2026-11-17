@@ -21,15 +21,20 @@ Page({
     }
   },
 
-  // 加载试戴记录（与门店后台 tryon-sessions 同一数据源：按门店查）
+  // 加载试戴记录（2026-11-17：登录态优先查「我的」——原来按门店查会看到全店所有人的记录）
   loadRecords() {
     var that = this;
     this.setData({ loading: true });
 
-    // 优先按门店查（与商家后台 tryon-sessions 一致），拿不到 storeId 再按设备查
+    // 登录态优先按会员查（token → 后端 scope=mine），未登录再按门店/设备查
+    var token = wx.getStorageSync('token') || '';
     var storeId = app.globalData.storeId;
     var url;
-    if (storeId) {
+    var header = {};
+    if (token) {
+      header.Authorization = 'Bearer ' + token;
+      url = API_BASE + '/records?limit=50';
+    } else if (storeId) {
       url = API_BASE + '/records?storeId=' + storeId + '&limit=50';
     } else {
       url = API_BASE + '/records?deviceSn=TC-MINIAPP&limit=50';
@@ -39,6 +44,7 @@ Page({
     wx.request({
       url: url,
       method: 'GET',
+      header: header,
       success: function(res) {
         console.log('试戴记录API返回:', JSON.stringify(res.data).substring(0, 500));
         var records = [];

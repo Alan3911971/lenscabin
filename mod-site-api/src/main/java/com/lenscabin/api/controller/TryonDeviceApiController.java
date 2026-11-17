@@ -165,7 +165,8 @@ public class TryonDeviceApiController {
     }
 
     @PostMapping("/tryon")
-    public ResponseEntity<Map<String, Object>> reportTryon(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<Map<String, Object>> reportTryon(@RequestBody Map<String, Object> body,
+                                                           jakarta.servlet.http.HttpServletRequest request) {
         String deviceSn = (String) body.get("deviceSn");
         Number fidNum = body.get("frameId") instanceof Number ? (Number) body.get("frameId") : null;
         Long frameId = fidNum != null ? fidNum.longValue() : null;
@@ -175,6 +176,17 @@ public class TryonDeviceApiController {
         String faceData = (String) body.get("faceData");
         Number cidNum = body.get("customerId") instanceof Number ? (Number) body.get("customerId") : null;
         Long customerId = cidNum != null ? cidNum.longValue() : null;
+
+        // 2026-11-17（LC-MP-COUNTER-1117）：小程序登录态下带 token，试戴记录归属到会员（customerId = lc_user.id），
+        // 否则「我的」页试戴次数永远是 0。customerId 语义与 /bind 一致（User.id）。
+        if (customerId == null) {
+            try {
+                Long tokenUserId = ApiAuthController.resolveUserId(request);
+                if (tokenUserId != null) customerId = tokenUserId;
+            } catch (Exception ignored) {
+                // token 解析失败按未登录处理，不阻塞试戴主流程
+            }
+        }
 
         if (deviceSn == null || userPhoto == null)
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "missing deviceSn or userPhoto"));
@@ -336,11 +348,18 @@ public class TryonDeviceApiController {
     @GetMapping("/records")
     public ResponseEntity<Map<String, Object>> getRecords(@RequestParam(required = false) String deviceSn,
                                                           @RequestParam(required = false) Long storeId,
-                                                          @RequestParam(defaultValue = "50") int limit) {
+                                                          @RequestParam(defaultValue = "50") int limit,
+                                                          jakarta.servlet.http.HttpServletRequest request) {
         limit = Math.min(Math.max(limit, 1), 100);
         List<TryonRecord> records;
         String scope;
-        if (storeId != null) {
+        // 2026-11-17：带 token 时优先按会员查（customerId = lc_user.id），小程序「试戴记录」只看自己的
+        Long tokenUserId = null;
+        try { tokenUserId = ApiAuthController.resolveUserId(request); } catch (Exception ignored) {}
+        if (tokenUserId != null) {
+            scope = "mine:" + tokenUserId;
+            records = new ArrayList<>(recordRepo.findByCustomerIdOrderByCreatedAtDesc(tokenUserId));
+        } else if (storeId != null) {
             // 按门店查（含 web 试戴 store_id 为 null 的记录，与商家后台 tryon-sessions 逻辑一致）
             scope = "store:" + storeId;
             records = new ArrayList<>(recordRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
@@ -354,6 +373,7 @@ public class TryonDeviceApiController {
         } else {
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "storeId 或 deviceSn 至少传一个"));
         }
+        int total = records.size();
         if (records.size() > limit) records = records.subList(0, limit);
 
         List<Map<String, Object>> list = records.stream().map(rec -> {
@@ -371,6 +391,7 @@ public class TryonDeviceApiController {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true);
         r.put("scope", scope);
+        r.put("total", total);
         r.put("records", list);
         return ResponseEntity.ok(r);
     }

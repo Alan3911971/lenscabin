@@ -1,19 +1,33 @@
 package com.lenscabin.api.controller;
 
 import com.lenscabin.api.service.WechatApiClient;
+import com.lenscabin.common.entity.Coupon;
+import com.lenscabin.common.entity.CouponRecord;
+import com.lenscabin.common.entity.MemberWallet;
+import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.util.MemberNames;
+import com.lenscabin.common.repository.CouponRecordRepository;
+import com.lenscabin.common.repository.CouponRepository;
+import com.lenscabin.common.repository.MemberWalletRepository;
+import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
+import com.lenscabin.common.repository.TryonRecordRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import jakarta.servlet.http.HttpServletRequest;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -33,11 +47,106 @@ public class ApiMemberController {
 
     private final StoreMemberRepository storeMemberRepo;
     private final WechatApiClient wechatApiClient;
+    private final TryonRecordRepository tryonRecordRepo;
+    private final CouponRecordRepository couponRecordRepo;
+    private final CouponRepository couponRepo;
+    private final OrderRepository orderRepo;
+    private final MemberWalletRepository memberWalletRepo;
 
     public ApiMemberController(StoreMemberRepository storeMemberRepo,
-                               WechatApiClient wechatApiClient) {
+                               WechatApiClient wechatApiClient,
+                               TryonRecordRepository tryonRecordRepo,
+                               CouponRecordRepository couponRecordRepo,
+                               CouponRepository couponRepo,
+                               OrderRepository orderRepo,
+                               MemberWalletRepository memberWalletRepo) {
         this.storeMemberRepo = storeMemberRepo;
         this.wechatApiClient = wechatApiClient;
+        this.tryonRecordRepo = tryonRecordRepo;
+        this.couponRecordRepo = couponRecordRepo;
+        this.couponRepo = couponRepo;
+        this.orderRepo = orderRepo;
+        this.memberWalletRepo = memberWalletRepo;
+    }
+
+    /**
+     * 小程序「我的」页统一统计接口（LC-MP-COUNTER-1117）
+     * GET /api/v1/member/stats   （Authorization: Bearer site_...）
+     *
+     * 一次请求补齐五个原来各处写死/缺失的数字：
+     * tryonCount（试戴次数，按 TryonRecord.customerId=user_id 统计）、
+     * couponCount（可用券数，AVAILABLE 且未过期）、points（lc_store_member.points，
+     * 与积分商城同源）、totalSpent（已支付订单实付合计，替代写死的 ¥5280）、
+     * cashBalance / bonusBalance（会员钱包）。
+     */
+    @GetMapping("/stats")
+    public ResponseEntity<Map<String, Object>> stats(HttpServletRequest request) {
+        Map<String, Object> r = new HashMap<>();
+        Long userId = ApiAuthController.resolveUserId(request);
+        if (userId == null) {
+            r.put("success", false);
+            r.put("error", "未登录或登录已过期");
+            return ResponseEntity.status(401).body(r);
+        }
+        // 试戴次数：miniapp 试戴记录 customerId = lc_user.id（2026-11-17 起带 token 落库）
+        long tryonCount = tryonRecordRepo.countByCustomerId(userId);
+        r.put("success", true);
+        r.put("userId", userId);
+        r.put("tryonCount", tryonCount);
+
+        // 会员维度（积分/等级/钱包/券）
+        List<StoreMember> members = storeMemberRepo.findByUserId(userId);
+        if (members.isEmpty()) {
+            r.put("memberId", 0);
+            r.put("points", 0);
+            r.put("memberLevel", "NORMAL");
+            r.put("couponCount", 0);
+            r.put("totalSpent", BigDecimal.ZERO);
+            r.put("cashBalance", BigDecimal.ZERO);
+            r.put("bonusBalance", BigDecimal.ZERO);
+            return ResponseEntity.ok(r);
+        }
+        StoreMember member = members.get(0);
+        r.put("memberId", member.getId());
+        r.put("points", member.getPoints() != null ? member.getPoints() : 0);
+        r.put("memberLevel", member.getMemberLevel() != null ? member.getMemberLevel() : "NORMAL");
+
+        // 可用券数（AVAILABLE 且券未过期）
+        LocalDateTime now = LocalDateTime.now();
+        long couponCount = 0;
+        try {
+            for (CouponRecord rec : couponRecordRepo.findByMemberIdOrderByClaimedAtDesc(member.getId())) {
+                if (!"AVAILABLE".equals(rec.getStatus())) continue;
+                Coupon c = rec.getCouponId() != null ? couponRepo.findById(rec.getCouponId()).orElse(null) : null;
+                if (c == null || c.getEndTime() == null || c.getEndTime().isAfter(now)) couponCount++;
+            }
+        } catch (Exception ignored) {
+            // 券统计失败不阻塞其余统计
+        }
+        r.put("couponCount", couponCount);
+
+        // 累计消费：已支付口径（PAID/SHIPPED/DELIVERED/COMPLETED）实付合计
+        BigDecimal totalSpent = BigDecimal.ZERO;
+        try {
+            List<Order> paid = orderRepo.findByUserIdAndStatusIn(userId,
+                    Arrays.asList("PAID", "SHIPPED", "DELIVERED", "COMPLETED"));
+            for (Order o : paid) {
+                if (o.getTotalAmount() != null) totalSpent = totalSpent.add(o.getTotalAmount());
+            }
+        } catch (Exception ignored) {
+        }
+        r.put("totalSpent", totalSpent);
+
+        // 钱包
+        try {
+            MemberWallet wallet = memberWalletRepo.findByMemberIdAndStoreId(member.getId(), member.getStoreId()).orElse(null);
+            r.put("cashBalance", wallet != null && wallet.getCashBalance() != null ? wallet.getCashBalance() : BigDecimal.ZERO);
+            r.put("bonusBalance", wallet != null && wallet.getBonusBalance() != null ? wallet.getBonusBalance() : BigDecimal.ZERO);
+        } catch (Exception ignored) {
+            r.put("cashBalance", BigDecimal.ZERO);
+            r.put("bonusBalance", BigDecimal.ZERO);
+        }
+        return ResponseEntity.ok(r);
     }
 
     /**

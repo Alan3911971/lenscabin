@@ -599,10 +599,15 @@ Page({
       frame = this.data.productInfo;
     }
 
+    // 2026-11-17：带登录态，试戴记录归属到会员（后端按 token 解析 customerId），否则试戴次数永远 0
+    var tryonToken = wx.getStorageSync('token') || '';
+    var tryonHeader = { 'content-type': 'application/json' };
+    if (tryonToken) tryonHeader.Authorization = 'Bearer ' + tryonToken;
+
     wx.request({
       url: API_BASE + '/tryon',
       method: 'POST',
-      header: { 'content-type': 'application/json' },
+      header: tryonHeader,
       data: {
         deviceSn: 'TC-MINIAPP',
         frameId: that.data.selectedFrame,

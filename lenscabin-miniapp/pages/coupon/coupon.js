@@ -1,9 +1,15 @@
 // pages/coupon/coupon.js
+// 2026-11-17（LC-MP-COUNTER-1117）：改走后端真实卡券接口 /api/v1/coupons（token 鉴权）。
+// 原来是本地写死的 5 张演示券（含已过期券混在「可用」里、使用也只是弹窗假动作）。
+var app = getApp();
+
 Page({
   data: {
     activeTab: 'available',
     coupons: [],
-    filteredCoupons: []
+    filteredCoupons: [],
+    loaded: false,
+    loggedIn: false
   },
 
   onLoad() {
@@ -14,23 +20,49 @@ Page({
     this.loadCoupons();
   },
 
-  // 加载优惠券
+  // 加载真实卡券（coupon_record + 券面；状态由后端判定：AVAILABLE / USED / EXPIRED）
   loadCoupons() {
-    var coupons = wx.getStorageSync('coupons');
-    if (!coupons || coupons.length === 0) {
-      // 默认优惠券
-      coupons = [
-        { id: 1, name: '新人专享券', amount: 50, minAmount: 500, validTime: '2026.12.31到期', status: 'available' },
-        { id: 2, name: '会员专享券', amount: 100, minAmount: 1000, validTime: '2026.12.31到期', status: 'available' },
-        { id: 3, name: '限时优惠卷', amount: 300, minAmount: 2000, validTime: '2026.10.31到期', status: 'available' },
-        { id: 4, name: '中秋特惠券', amount: 80, minAmount: 800, validTime: '2026.09.30到期', status: 'used' },
-        { id: 5, name: '国庆特惠券', amount: 120, minAmount: 1200, validTime: '2026.08.31到期', status: 'expired' }
-      ];
-      wx.setStorageSync('coupons', coupons);
+    var that = this;
+    var token = wx.getStorageSync('token') || '';
+    if (!token) {
+      this.setData({
+        coupons: [], filteredCoupons: [], loaded: true, loggedIn: false
+      });
+      return;
     }
-    this.setData({ coupons: coupons });
-    this.filterCoupons();
-    console.log('加载优惠券，共' + coupons.length + '张');
+    wx.request({
+      url: app.globalData.apiBase + '/coupons',
+      header: { Authorization: 'Bearer ' + token },
+      success: function(res) {
+        var d = res.data || {};
+        var list = [];
+        if (d.success && d.list) {
+          list = d.list.map(function(item) {
+            var status = (item.status || 'AVAILABLE').toLowerCase();
+            var end = item.endTime || '';
+            // 2026-11-17T23:59:59 → 2026.11.17
+            var endText = '';
+            if (end && end.length >= 10) {
+              endText = end.substring(0, 10).replace(/-/g, '.') + '到期';
+            }
+            return {
+              recordId: item.recordId,
+              title: item.title || '优惠券',
+              amount: item.discountAmount || 0,
+              minAmount: item.thresholdAmount || 0,
+              validTime: endText,
+              status: status === 'available' ? 'available' : (status === 'used' ? 'used' : 'expired')
+            };
+          });
+        }
+        that.setData({ coupons: list, loaded: true, loggedIn: true });
+        that.filterCoupons();
+      },
+      fail: function() {
+        that.setData({ loaded: true, loggedIn: true });
+        that.filterCoupons();
+      }
+    });
   },
 
   // 切换标签
@@ -48,14 +80,14 @@ Page({
     this.setData({ filteredCoupons: filtered });
   },
 
-  // 使用优惠券
+  // 使用优惠券（跳转商品页选购）
   useCoupon(e) {
     var id = e.currentTarget.dataset.id;
-    var coupon = this.data.coupons.find(function(c) { return c.id == id; });
+    var coupon = this.data.coupons.find(function(c) { return c.recordId == id; });
     if (coupon && coupon.status === 'available') {
       wx.showModal({
         title: '使用优惠券',
-        content: '确定要使用"' + coupon.name + '"吗？\n\n优惠金额：¥' + coupon.amount + '\n使用条件：满' + coupon.minAmount + '可用',
+        content: '确定要使用"' + coupon.title + '"吗？\n\n优惠金额：¥' + coupon.amount + '\n使用条件：满' + coupon.minAmount + '可用',
         success: function(res) {
           if (res.confirm) {
             wx.switchTab({ url: '/pages/products/products' });
@@ -63,5 +95,10 @@ Page({
         }
       });
     }
+  },
+
+  // 未登录去登录
+  goLogin() {
+    wx.navigateTo({ url: '/pages/login/login' });
   }
 });
