@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-18 01:45",
+  "updated_at": "2026-11-18 20:35",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -3488,6 +3488,47 @@
       "next": "单独立项：把 WIP 兜底块与 page-print.js 补进脚本模板或明确改为 split-src 手写真源；补完后重跑脚本必须 git diff 为 0。",
       "evidence": "①split/screens.js:109 的 var WIP = {（8 个交互降级开关 mf-rule/co-share/co-solo/co-shop/order|FLASH/order|GROUP/pay/again）在 committed split/ 里存在，而脚本模板 _tools/split_app_pages.py 里 'WIP = {' 计数=0 ⇒ 重跑会删掉它；②split/page-print.js 只存在于 committed split/，split-src/ 无此文件 ⇒ 重跑会删掉；③pay-qr.html 在 split-src/ 是未跟踪新文件 ⇒ 重跑会带进 split/。",
       "notes": "[2026-11-18 00:45] 工程师发现并已回滚未夹带提交；我独立复核属实（grep 计数与文件存在性双向确认）。处置共识：**本期不碰脚本模板**（属他人模块，改它扩大爆炸半径），只把本次改动双份同步到 split-src 与 split、且**禁止跑重建脚本**。已回填的 v1.1（commit de2dd1c2）已消除『重跑即抹掉整个 Agent 对话能力』这一最严重后果，但 WIP 块与 page-print.js 仍会掉。另：本次上架实现期间同样禁止跑重建脚本，验收改为人工核对两份逐字节一致。 [2026-11-18 01:35] 本次上架功能全程遵守「双份改 + 禁跑重建脚本 + 逐字节 cmp」，split-src 与 split 6 文件全一致；债务本身未处理。"
+    },
+    {
+      "id": "LC-MP-TRYON-TAB-FLAG-1118",
+      "title": "修复小程序「AI试戴」tab 在后台开关关闭时仍常驻（恢复自定义tabBar+清残留+上传前置断言）",
+      "status": "done",
+      "priority": "P0",
+      "owner": "software-architect(设计已定)→software-engineer(实施)",
+      "created_at": "2026-11-18 18:50",
+      "updated": "2026-11-18 20:35",
+      "progress": "100%",
+      "tags": [
+        "小程序",
+        "AI试戴",
+        "功能开关",
+        "违反规矩7",
+        "上线事故"
+      ],
+      "summary": "用户 18:19 质问「后台关闭了怎么给打开了」。查清：我 11-17 上传的 1.0.106 开发包源自 22:27 同步的快照，该快照 app.json 无 custom、custom-tab-bar/ 目录已删 ⇒ 退回原生 tabBar ⇒ 原生不支持按开关隐藏单项 ⇒ AI试戴 入口常驻。线上正式版 1.0.85（9-29 22:42 发布）源码含 custom=true + custom-tab-bar/ 齐全，正式版是好的。生产库 feature_ai_tryon=false、线上接口返回 aiTryon:false 均正确。违反的是我自己定的规矩第7条（提交前必须实测关闭态入口隐藏）。",
+      "next": "代码已修复并同步服务器快照（131文件/custom=true/自检PASSED），预览码已生成待用户扫码验证。遗留：①抖音端同源缺陷P1（守卫完整、只是入口常驻）②用户需在mp后台删除有缺陷的1.0.106开发版本或不提审③正式版1.0.85不受影响。",
+      "evidence": "commit a5aa05be（18文件）；包体 233文件1.5M → 130文件151KB零垃圾；服务器快照自检 PASSED（131文件、custom=true、tabBar组件四件齐全、tabBar.list仍5项）；预览码已生成（desc=AI试戴入口修复版，robot=1，zip 448KB）；线上正式版1.0.85发布提交 b2a75ed4 实测含 custom=true+custom-tab-bar/ ⇒ 正式版不受影响。",
+      "notes": "[2026-11-18 18:50 设计定稿+主理人拍板4点] 架构师设计 v1.0 已交付（根因链独立复核全属实；确认官方原生 tabBar 无按开关隐藏单项的能力，wx.hideTabBar 隐藏整栏、wx.setTabBarItem 改不了项数、wx.setTabBarList 官方文档 404 标记未查证）。★主理人拍板：①购物车角标**恢复**（1.0.61 原设计，app.js:updateCartCount 本就是为它写的，代码已在，不恢复等于功能倒退）；②极老基础库<2.5.0 **不动**（2019 年版本，影响可忽略，且不劣于当前原生方案；公众平台最低版本设置属用户账号操作，不值得为此打扰）；③抖音端 **P1 单独排期**（成本高于微信端：tt.* API 命名不同、无可复用实现），但要求实施前先查证抖音端 tryon 页有无守卫——若无守卫则功能可被真实使用，比入口常驻严重，须先补守卫；④1.0.106 缺陷包 **重新上传修复版覆盖**（不动线上正式版），但要如实告知用户：微信后台开发版本列表是并存不是覆盖，旧 1.0.106 需用户在后台自行删除或不切体验版。★关键事实：被删实现逐字节还在 hidden-test/ ⇒ 恢复是 git mv + 加一行，不是重写；app.js 刷新管线（getTabBar/updateFromApp/refreshTabBar/updateCartCount）全套还在 ⇒ 复活即用。★9 处 wx.switchTab 依赖 tryon 必须是 tabBar 页 ⇒ app.json 的 tabBar.list 必须完整保留 5 项。★主要回归面：自定义底栏 fixed 不预留空间 ⇒ 5 个 tab 页 .page 要补 padding-bottom: calc(50px + env(safe-area-inset-bottom))。★开关注释：生产开关保持 false 不改 ⇒ 「开关打开态」无法在生产验证，只能静态断言或本地环境。 [2026-11-18 20:35 修复完成] 架构师设计v1.1已定（主理人拍板：购物车角标恢复/极老基础库不动/抖音端P1/上传由主理人做）。架构师与工程师中途402额度耗尽，主理人接手实施：修selected错位、5页留白、首帧闪烁、守卫去缓存兜底、白名单打包（发现GNU tar无--include选项，改为显式成员路径）、远端递归清残留（增量解包不删旧文件是真元凶）、新增包体自检脚本并做反向测试（29项违规→非零退出；清理后PASSED）。"
+    },
+    {
+      "id": "LC-APP-SHELF-EXECUTABLE-1118",
+      "title": "修复上架待确认卡片的死按钮：体检未通过的动作仍渲染「确认上架」按钮 + 商品屏补厂家级口径说明",
+      "status": "done",
+      "priority": "P0",
+      "owner": "software-engineer",
+      "created_at": "2026-11-18 18:45",
+      "updated": "2026-11-18 20:20",
+      "progress": "100%",
+      "tags": [
+        "上架",
+        "死按钮",
+        "口径说明",
+        "架构师复核"
+      ],
+      "summary": "架构师复核上架功能时发现我方引入的 UX 缺陷：引擎对 dangerous 工具无条件入 pending（AgentEngine.java:353-361），safeConfirmText 吞异常，ShelfGoodsTool.confirmText 捕获 NonRetryable 后返回「✗ 无法生成上架卡片」；前端 page-ai.js:569 只判 tool==='shelf_goods' 就渲染按钮 ⇒ 体检失败的卡片也给出可点按钮，点下去必然失败。",
+      "next": "已上线并实测通过。",
+      "evidence": "commit 292f05c4；jar d8fb63be6e446920ebc6e039b8ecc685afd4e391638e8442a7df9b55c8112531（20:23 部署）；静态层 page-ai.js 27b149cd / page-goods.js 2918e5f7 与本地一致；线上实测：正常卡片 executable=true、异常卡片 executable=false且执行端点返回「该动作未通过上架前检查」、shelf-list 返回 scopeNotice（3家门店）；门禁棘轮 PASS（523 tests / 65 存量失败 / new=0）。",
+      "notes": "[2026-11-18 18:45 已派工] 执行端点仍会全量重校验 ⇒ 点错也不会写错库，安全无洞，纯 UX 死按钮。约束：不改引擎闸门逻辑、不改 /products 默认行为、前端双份同步、禁跑重建脚本、零 CSS/wxss 改动、不编译不部署（由主理人统一发版）。★架构师另报两条：①既有缺口（下架不阻止加购/下单，ApiCartController.java:48 与 ApiOrderController.java:234-239 不校验 status，PC toggle-status 同样如此，非本次引入）→ 另开专项，不混进本批；②shelf-list 是厂家级口径 → 本批补界面说明。"
     }
   ]
 }
