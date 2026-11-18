@@ -39,7 +39,7 @@
   var SIZE = 200;          // 接口无分页，一次拉够；到顶就提示可能截断
   var DEBOUNCE = 300;
 
-  var state = { list: [], byId: {}, kw: '', seq: 0, loaded: false };
+  var state = { list: [], byId: {}, kw: '', seq: 0, loaded: false, shelfBusy: false };
 
   function el(id) { return document.getElementById(id); }
   function esc(s) { return F.esc(String(s == null ? '' : s)); }
@@ -96,6 +96,27 @@
       '<b' + (zero ? ' style="color:var(--seal)"' : '') + '>' +
       esc(hasStock ? (isNaN(n) ? '—' : n + ' 件') : '—') + '</b></span>' +
       '</button>';
+  }
+
+  /* 厂家级口径说明：列表里的商品是本厂家下全部门店共用的，
+     不加这句店员会以为这是「本店商品清单」。
+     容器由 JS 动态插在列表上方（不改编 goods.html 的 DOM，零 html 改动），
+     复用既有 .tag amber + .menote，不新增任何 CSS 规则。 */
+  function paintScope(notice) {
+    var list = el('gdList');
+    if (!list) return;
+    var box = el('gdScope');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'gdScope';
+      box.style.display = 'none';
+      box.style.margin = '0 2px 8px';
+      if (list.parentNode) list.parentNode.insertBefore(box, list);
+    }
+    if (!notice) { box.innerHTML = ''; box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    box.innerHTML = '<span class="tag amber">厂家级口径</span> ' +
+      '<span class="menote" style="display:inline;margin:0">' + esc(notice) + '</span>';
   }
 
   function renderList() {
@@ -286,6 +307,7 @@
       state.byId = byId;
       state.loaded = true;
       var truncated = all.length >= SIZE;
+      paintScope(r.scopeNotice);
       paintLedger(list, truncated);
       renderList();
       paintNote(list, truncated);

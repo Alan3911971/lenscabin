@@ -30,11 +30,13 @@ public class GoodsQueryTool implements AgentTool {
 
     @Override
     public String description() {
-        return "进销存查询：①商品档案（镜架/镜片/成品，库存与进货价，mode=catalog 带 id 与商城状态）；"
+        return "进销存查询：①商品档案（镜架/镜片/成品，库存与进货价）；"
                 + "②低库存预警（库存≤安全库存）；"
                 + "③本店近期入库单（供应商、数量、金额）。"
-                + "要补货、要建档、要判断某款还能不能卖时用；查销量不要用这个（用 query_sales）。"
-                + "注意：mode=catalog 会同时给出在架与已下架的商品，想上架某款时用它拿到 id。";
+                + "要补货、要建档、要查某款商品是什么时用；查销量不要用这个（用 query_sales）。"
+                + "★ mode=catalog 会同时给出在架与已下架的商品，每行带 id 与「商城状态」"
+                + "（在架=消费者端能看到，已下架=看不到），想上架某款时用它拿 id；"
+                + "mode=low 不给商城状态。库存是总部口径，不等于本店货架现存。";
     }
 
     @Override

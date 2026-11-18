@@ -42,8 +42,9 @@ public class ShelfGoodsTool implements AgentTool {
     @Override
     public String description() {
         return "把商品上架/下架到平台商城（消费者小程序与官网可见的那批）。"
-                + "店长明确说「把这款上架」「把某款下架」时才用它；"
-                + "店长只是问「这款还能不能卖」「哪些该补货」时用 query_goods，不要用这个。"
+                + "★ 只有店长明确说了「把这款上架」「把某款下架」才用它；"
+                + "店长只是问「这款现在在不在架」「哪些该补货」时用 query_goods"
+                + "（mode=catalog 的每行带 id 与商城状态），不要用这个。"
                 + "本工具不会真的改状态，只生成一张待确认卡片，店长点了「确认上架」才生效。";
     }
 

@@ -7,6 +7,7 @@ import com.lenscabin.common.repository.AgentTaskRepository;
 import com.lenscabin.merchant.support.AppAgentCatalog;
 import com.lenscabin.merchant.support.AppErrorText;
 import com.lenscabin.saas.agentcore.DigitalEmployeeService;
+import com.lenscabin.saas.agentcore.tools.ShelfGoodsTool;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -176,6 +177,18 @@ public class AppAgentChatService {
                             pm.put("confirmText", p.path("confirmText").asText());
                             pm.put("args", json.convertValue(p.path("args"), Map.class));
                             pm.put("executed", false);
+                            /* executable：这条待确认动作能不能真的执行。
+                               ★ 为什么必须给机器判据（2026-11-18 QA 发现）：
+                               引擎的闸门是「无条件入队」的 —— 工具体检失败（商品不存在 /
+                               跨商家越权 / 状态值非法 / 已在架或已下架）时，
+                               ShelfGoodsTool.check() 在写 args.expectedStatus 之前就抛了，
+                               但引擎照样把这条动作塞进 pending，卡面文案是
+                               「✗ 无法生成上架卡片：……」。前端若只按 tool 名渲染按钮，
+                               就会给用户一个点下去必然失败的死按钮。
+                               判据取 args 里有没有 expectedStatus ——
+                               它由 ShelfGoodsTool.check() 在体检通过后才写入，
+                               与 confirmText 的文案解耦（不靠「✗」前缀猜）。 */
+                            pm.put("executable", isExecutable(p));
                             pending.add(pm);
                         }
                     }
@@ -189,6 +202,21 @@ public class AppAgentChatService {
         } catch (Exception e) {
             return failPlain(AppErrorText.safe(e, "Agent对话", "任务状态读取失败，请稍后重试"));
         }
+    }
+
+    /**
+     * 这条待确认动作能不能真的执行。
+     *
+     * <p>机器判据：args 里存在 {@code expectedStatus} —— 它由
+     * {@code ShelfGoodsTool.check()} 在体检全部通过后写入，体检失败时根本写不进去。
+     * 不靠 confirmText 的文案前缀猜（「✗」是给人看的，不是契约）。
+     */
+    @SuppressWarnings("rawtypes")
+    private boolean isExecutable(JsonNode action) {
+        JsonNode args = action.path("args");
+        if (!args.isObject()) return false;
+        JsonNode expected = args.get(ShelfGoodsTool.ARG_EXPECTED_STATUS);
+        return expected != null && !expected.asText("").trim().isEmpty();
     }
 
     /**
@@ -238,6 +266,12 @@ public class AppAgentChatService {
             String tool = action.path("tool").asText();
             if (!"shelf_goods".equals(tool)) {
                 return failPlain("该动作需在电脑端确认");
+            }
+            /* 体检未通过的动作直接拒，不去跑一遍必然失败的校验 ——
+               这类动作本来就不该有可点按钮（前端按 executable 隐藏），
+               这里再挡一道，防止有人绕过前端直接调接口。 */
+            if (!isExecutable(action)) {
+                return failPlain("该动作未通过上架前检查，无法执行，请重新让 Agent 生成一次");
             }
             Map<String, Object> args = json.convertValue(action.path("args"), Map.class);
 

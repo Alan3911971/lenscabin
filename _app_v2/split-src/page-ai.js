@@ -561,16 +561,27 @@
           remember(who, 'ai', answer);
           if (r.pending && r.pending.length) {
             /* shelf_goods 是本 App 支持执行的动作 → 给「确认上架」按钮；
-               其它工具的 pending 仍是纯文本「需到电脑端确认」（它们在 PC 侧才有执行通道）。 */
+               其它工具的 pending 仍是纯文本「需到电脑端确认」（它们在 PC 侧才有执行通道）。
+               ★ 只有后端标了 executable=true 的才给按钮（2026-11-18 QA 发现）：
+               引擎的闸门是无条件入队的，工具体检失败时也会塞一条进来，
+               那种动作点下去必然失败 —— 渲染死按钮比不渲染更糟。
+               判据只认后端的 executable 字段，不靠文案前缀猜。 */
             var lines = [];
             for (var i = 0; i < r.pending.length; i++) {
               var item = r.pending[i];
               var txt = item.confirmText || item.tool || '待确认动作';
               if (item.tool === 'shelf_goods') {
-                push('ai', '<div style="margin:6px 0">' +
-                  '<div style="font-size:13px;line-height:1.6">' + esc(txt) + '</div>' +
-                  '<button class="btn" data-shelvexec="' + esc(taskId) + ':' + i + '"' +
-                  ' style="margin-top:6px;font-size:13px">确认上架</button></div>');
+                if (item.executable === true) {
+                  push('ai', '<div style="margin:6px 0">' +
+                    '<div style="font-size:13px;line-height:1.6">' + esc(txt) + '</div>' +
+                    '<button class="btn" data-shelvexec="' + esc(taskId) + ':' + i + '"' +
+                    ' style="margin-top:6px;font-size:13px">确认上架</button></div>');
+                } else {
+                  /* 体检未通过：只显示原因，不给任何执行入口 */
+                  push('ai', '<div style="margin:6px 0;font-size:13px;line-height:1.6">' +
+                    esc(txt) + '<br><span style="font-size:12px;color:var(--sub)">' +
+                    '这个动作没通过上架前检查，不能在这里执行，请让 Agent 重新生成一次。</span></div>');
+                }
               } else {
                 lines.push((lines.length + 1) + '. ' + txt);
               }
