@@ -82,6 +82,24 @@ Page({
     });
   },
 
+  // 2026-11-18：点击历史试戴照片 → 微信原生全屏预览。
+  // urls 传全部记录照片，用户可左右滑动切换；双指缩放、单击关闭由原生提供。
+  // processRecords 已把相对路径补成完整域名，此处只剔除不支持预览的 data URI 与空值。
+  previewTryonPhoto: function (e) {
+    var current = (e.currentTarget.dataset && e.currentTarget.dataset.src) || '';
+    if (!current || String(current).indexOf('data:') === 0) {
+      wx.showToast({ title: '图片暂不可预览', icon: 'none' });
+      return;
+    }
+    var urls = (this.data.records || []).map(function (r) {
+      return r.photoUrl || '';
+    }).filter(function (u) {
+      return !!u && String(u).indexOf('data:') !== 0;
+    });
+    if (urls.indexOf(current) < 0) urls.unshift(current);
+    wx.previewImage({ current: current, urls: urls });
+  },
+
   // 处理记录数据
   processRecords(records) {
     var that = this;

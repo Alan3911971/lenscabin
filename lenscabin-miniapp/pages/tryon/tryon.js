@@ -227,6 +227,21 @@ Page({
     }
   },
 
+  // 2026-11-18：试戴成功后点击结果照片 → 微信原生全屏预览。
+  // previewImage 原生提供双指缩放、单指拖动、单击关闭，无需自绘手势组件。
+  previewResultImage: function () {
+    var url = this.data.resultImage;
+    if (!url) return;
+    // 后端可能返回 /uploads/tryon/... 相对路径；本地临时路径（http://tmp、wxfile://）原样可用
+    var u = String(url);
+    if (u.indexOf('data:') === 0) {
+      wx.showToast({ title: '图片暂不可预览', icon: 'none' });
+      return;
+    }
+    if (u.indexOf('/') === 0 && u.indexOf('//') !== 0) u = 'https://lenscabin.com' + u;
+    wx.previewImage({ current: u, urls: [u] });
+  },
+
   chooseImage: function() {
     var that = this;
     wx.chooseImage({
