@@ -32,15 +32,22 @@ Component({
         return !t.feature || flags[t.feature] === true;
       });
 
-      var selected = this.data.selected;
+      /* selected 的取值必须以「本次渲染出来的 list」为准。
+         坑（2026-11-18 修复）：后台把 aiTryon 关掉后，试戴页不再出现在 list 里，
+         原写法匹配不到当前 route 就保留旧下标 2 ⇒ 第 3 项（购物车）被误高亮。
+         现在匹配不到一律回落 0，并 clamp 到合法范围。 */
+      var selected = 0;
+      var matched = false;
       try {
         var pages = getCurrentPages();
         var cur = pages[pages.length - 1];
         var route = '/' + cur.route;
         for (var i = 0; i < list.length; i++) {
-          if (list[i].pagePath === route) { selected = i; break; }
+          if (list[i].pagePath === route) { selected = i; matched = true; break; }
         }
       } catch (e) {}
+      if (!matched) selected = 0;
+      if (list.length > 0 && selected > list.length - 1) selected = list.length - 1;
 
       var cartBadge = (app && app.globalData) ? (app.globalData.cartCount || 0) : 0;
       this.setData({ list: list, selected: selected, cartBadge: cartBadge });

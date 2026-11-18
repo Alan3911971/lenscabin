@@ -57,7 +57,10 @@ Page({
   // 功能开关拦截：AI 试戴关闭时，无论从哪进入都退回首页
   guardTryon: function() {
     var app = getApp();
-    var flags = (app && app.globalData && app.globalData.featureFlags) || wx.getStorageSync('featureFlags') || {};
+    /* 2026-11-18：不再兜底读缓存。缓存里若残留 aiTryon:true 会被当成真值放行，
+       而 globalData.featureFlags 初值是 { aiTryon: false }（安全向），接口成功后才写真值。
+       守卫只认 globalData —— 后端真值。 */
+    var flags = (app && app.globalData && app.globalData.featureFlags) || {};
     if (flags.aiTryon !== true) {
       wx.showToast({ title: 'AI试戴暂未开放', icon: 'none' });
       wx.switchTab({ url: '/pages/index/index' });

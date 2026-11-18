@@ -26,7 +26,8 @@ Page({
     this._pollTimer = null;
     this._recordingStart = 0;
     // 客服多媒体（图片/视频/文件/语音）功能开关：提审隐藏、通过后后台远程开启
-    var flags = (app && app.globalData && app.globalData.featureFlags) || wx.getStorageSync('featureFlags') || {};
+    /* 2026-11-18：与 tryon.js 同口径 —— 只认 globalData，不兜底读缓存（缓存可能残留脏真值） */
+    var flags = (app && app.globalData && app.globalData.featureFlags) || {};
     this.setData({ multimediaEnabled: flags.customerMultimedia === true });
     // 商品详情页「咨询客服」带入的商品上下文（与PC端 cs_consult_product 一致）
     var cp = wx.getStorageSync('cs_consult_product');

@@ -6,7 +6,8 @@ const project = new ci.Project({
   type: 'miniProgram',
   projectPath: 'D:\\workspace-java\\lenscabin-platform\\lenscabin-miniapp',
   privateKeyPath: 'D:\\workspace-java\\lenscabin-platform\\private.wx9f54c7127b829f57.key',
-  ignores: ['node_modules/**/*']
+  ignores: ['node_modules/**/*', '**/*.bak*/**', '**/*.sql/**', '**/*.log/**',
+    'custom-tab-bar-hidden-test/**', 'custom-tab-bar.bak-*/**', 'upload_history.log']
 });
 
 ci.upload({

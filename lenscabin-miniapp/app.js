@@ -240,7 +240,12 @@ App({
     var that = this;
     var cached = wx.getStorageSync('featureFlags');
     if (cached) {
-      that.globalData.featureFlags = cached;
+      /* 2026-11-18：缓存里可能残留 aiTryon=true（后台关掉后缓存没清），
+         直接用缓存会让首帧先渲染出「AI试戴」入口、再被接口拉回来变 4 项 ——
+         正是「先露出来再消失」的暴露窗口。
+         对 aiTryon 一律按关闭渲染首帧：接口返回 true 才变 5 项，方向变成「后出现」。
+         其它开关保留缓存值，避免首帧抖动。 */
+      that.globalData.featureFlags = Object.assign({}, cached, { aiTryon: false });
     }
     wx.request({
       url: that.globalData.apiBase + '/store/feature-flags?storeId=' + (that.globalData.storeId || 1),
