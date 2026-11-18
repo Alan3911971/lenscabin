@@ -97,7 +97,16 @@ Page({
       return !!u && String(u).indexOf('data:') !== 0;
     });
     if (urls.indexOf(current) < 0) urls.unshift(current);
-    wx.previewImage({ current: current, urls: urls });
+    /* 真机上网络图若未配置 downloadFile 合法域名、证书异常或图片 404，
+       previewImage 会走 fail 且默认静默 —— 用户只看到「点了没反应」。 */
+    wx.previewImage({
+      current: current,
+      urls: urls,
+      fail: function (err) {
+        console.warn('[tryon-record] previewImage fail:', err);
+        wx.showToast({ title: '图片预览失败，请检查网络后重试', icon: 'none' });
+      }
+    });
   },
 
   // 处理记录数据
