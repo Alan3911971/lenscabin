@@ -61,10 +61,9 @@ Page({
               if (item.image && item.image.indexOf('http') !== 0) {
                 item.image = 'https://lenscabin.com' + item.image;
               }
-              // 价格缺失时不要渲染成「¥null」（会员卡类商品无单价）
-              if (item.price === null || item.price === undefined || item.price === '') {
-                item.price = '--';
-              }
+              // 2026-11-18 LC-ORDER-PRICE-1118：价格缺失时不再塞 '--' 让模板拼成「¥--」。
+              // 改为显式标记 hasPrice，由 wxml 条件渲染成可读文案（会员卡类商品本就无单价）。
+              item.hasPrice = !(item.price === null || item.price === undefined || item.price === '');
               return item;
             });
           }

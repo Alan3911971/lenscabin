@@ -219,10 +219,45 @@ public class ApiOrderController {
         List<Map<String, Object>> itemList = (List<Map<String, Object>>) body.get("items");
         if (itemList != null && !itemList.isEmpty()) {
             for (Map<String, Object> it : itemList) {
+                /* 2026-11-18 LC-ORDER-PRICE-1118：单价与数量一律由服务端裁定，不采信前端传值。
+                   之前 ci.setPrice(new BigDecimal(it.getOrDefault("price","0").toString())) 直接采信前端，
+                   而 total / SpectacleOrder.totalAmount / 微信支付金额全部基于该值累加 ——
+                   构造请求把 price 改成 0.01（或 quantity 改成负数）即可低价甚至负价买走商品。
+                   现在 productId 必须能在 lc_merchant_product 查到且 retail_price > 0，否则整单拒绝；
+                   前端传来的 price / totalAmount 仅作展示，不参与任何金额计算。 */
+                Object pidObj = it.get("productId");
+                Long productId;
+                try {
+                    productId = Long.valueOf(pidObj == null ? "" : pidObj.toString().trim());
+                } catch (NumberFormatException nfe) {
+                    r.put("success", false);
+                    r.put("error", "商品编号缺失或不合法，请返回购物车重新下单");
+                    return ResponseEntity.ok(r);
+                }
+                MerchantProduct product = productRepo.findById(productId).orElse(null);
+                if (product == null || product.getRetailPrice() == null
+                        || product.getRetailPrice().compareTo(BigDecimal.ZERO) <= 0) {
+                    r.put("success", false);
+                    r.put("error", "商品 " + productId + " 不存在或未设置售价，请联系门店");
+                    return ResponseEntity.ok(r);
+                }
+                int quantity;
+                try {
+                    quantity = Integer.parseInt(it.getOrDefault("quantity", "1").toString());
+                } catch (NumberFormatException nfe) {
+                    r.put("success", false);
+                    r.put("error", "商品数量不合法，请返回购物车重新下单");
+                    return ResponseEntity.ok(r);
+                }
+                if (quantity < 1 || quantity > 99) {
+                    r.put("success", false);
+                    r.put("error", "商品数量须在 1~99 之间，请返回购物车重新下单");
+                    return ResponseEntity.ok(r);
+                }
                 CartItem ci = new CartItem();
-                ci.setProductId(Long.valueOf(it.get("productId").toString()));
-                ci.setQuantity(Integer.parseInt(it.getOrDefault("quantity", "1").toString()));
-                ci.setPrice(new BigDecimal(it.getOrDefault("price", "0").toString()));
+                ci.setProductId(productId);
+                ci.setQuantity(quantity);
+                ci.setPrice(product.getRetailPrice());
                 // 兼容前端字段 productName / name
                 Object nameObj = it.getOrDefault("productName", it.getOrDefault("name", ""));
                 ci.setProductName(nameObj != null ? nameObj.toString() : "");
@@ -234,6 +269,14 @@ public class ApiOrderController {
             items = cartRepo.findBySiteIdAndUserIdOrderByCreatedAtDesc(1L, userId);
             if (items.isEmpty()) { r.put("success", false); r.put("error", "购物车为空"); return ResponseEntity.ok(r); }
             for (CartItem ci : items) {
+                /* 购物车价格由 ApiCartController 落库时取自商品表，此处仍做 null/非正/数量防御，
+                   避免历史脏数据把金额算成 0 或负数。 */
+                if (ci.getPrice() == null || ci.getPrice().compareTo(BigDecimal.ZERO) <= 0
+                        || ci.getQuantity() == null || ci.getQuantity() < 1 || ci.getQuantity() > 99) {
+                    r.put("success", false);
+                    r.put("error", "购物车中存在无售价商品或数量异常，请删除后重新加入");
+                    return ResponseEntity.ok(r);
+                }
                 total = total.add(ci.getPrice().multiply(BigDecimal.valueOf(ci.getQuantity())));
             }
         }
