@@ -49,6 +49,11 @@
        多副折扣生产 0 行且结算不读这张表 → 只读；首单折扣真生效 → 可改。
        目录里「多副折扣」「首单折扣」两条入口靠 data-tab 各落各的页签。 */
     discount: 1,
+    /* 2026-11-19：优惠券 / 秒杀 / 拼团三屏由 page-mktops.js 接真数据
+       （MerchantAppMarketingController 三个只读 GET）。按本文件开头立的规矩
+       「新接完一屏就把它的 key 加进 READY」同步登记：否则目录里仍标「第 3 批」、
+       点击仍被捕获阶段拦住，等于屏做完了却点不进去。写操作仍在 PC 商家后台。 */
+    coupon: 1, seckill: 1, groupbuy: 1,
     /* 2026-11-09：经营首页（page-bizhome.js），biz 页默认屏。
        四个已上线接口聚合，零新增后端；board/stats 限 MANAGER ⇒ 导购静默降级。 */
     biz: 1,
@@ -82,7 +87,9 @@
   var BATCH2 = {};
   var BATCH3 = {
     mkt: 1, mktc: 1, mktnew: 1, mktgap: 1, mktflow: 1, mktaudit: 1, mktpub: 1, mktbuy: 1,
-    coupon: 1, seckill: 1, groupbuy: 1, box: 1, boxdraw: 1,
+    /* 2026-11-19：coupon / seckill / groupbuy 已移入上面的 READY，此处同步删掉，
+       避免同一个 key 既算「已接」又算「第 3 批」（batchOf 先看 READY，留着也会误导读代码的人）。 */
+    box: 1, boxdraw: 1,
     deco: 1, sys: 1, charge: 1, publish: 1, scanx: 1,
     aiconf: 1, wxwork: 1, techop: 1
   };

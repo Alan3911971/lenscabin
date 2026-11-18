@@ -408,6 +408,23 @@ function AppGo(u) {
     saveFirstOrderDiscount: function (body) {
       return request('/merchant/api/app/discounts/first-order', { method: 'PUT', body: body });
     },
+    /* 经营页 3 个营销只读屏（2026-11-19，page-mktops.js / MerchantAppMarketingController）
+       ★ 三个都是 GET，没有任何写入口：新建 / 编辑 / 结束活动仍在 PC 商家后台。
+       ★ 类级 @RequireAppRole(MANAGER)：店员（STAFF）会拿到
+         {success:false,code:403,message:'…'}，前端原样贴出，不自己预判角色。
+       ★ hasData=false 时后端给 emptyReason 一句人话 + 空 list；前端照原文显示，
+         不造数、不补 0、不出现「功能开发中」。
+       ★ 状态中文（statusCn）与 running 都由服务端按「后台状态 + 当前时间」算，
+         前端只显示，不自己拼「进行中」。 */
+    coupons: function () {
+      return request('/merchant/api/app/coupons');
+    },
+    flashSales: function () {
+      return request('/merchant/api/app/flash-sales');
+    },
+    groupBuys: function () {
+      return request('/merchant/api/app/group-buys');
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },
