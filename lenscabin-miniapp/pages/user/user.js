@@ -401,8 +401,20 @@ Page({
   // ===== 已登录：更换头像（顶部头像按钮），上传后端 =====
   onChooseAvatar(e) {
     var that = this;
-    var path = e.detail.avatarUrl;
-    if (!path) return;
+    var path = e.detail && e.detail.avatarUrl;
+    if (!path) {
+      /* 2026-11-18：失败要有明确反馈。之前直接 return，用户点了毫无反应。
+         最常见原因：MP 后台《用户隐私保护指引》未声明头像收集类型
+         （'chooseAvatar:fail api scope is not declared in the privacy agreement'）。 */
+      var errMsg = (e.detail && e.detail.errMsg) || '';
+      var scopeMissing = errMsg.indexOf('scope is not declared') >= 0
+        || errMsg.indexOf('privacy') >= 0;
+      wx.showToast({
+        title: scopeMissing ? '头像授权暂不可用，请联系门店' : '未能获取头像，请重试',
+        icon: 'none'
+      });
+      return;
+    }
     var openid = wx.getStorageSync('openid');
     if (!openid) {
       var u0 = this.data.user || {};

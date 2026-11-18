@@ -87,7 +87,16 @@ Page({
   // 第一步：选择/更换头像
   onAuthChooseAvatar: function (e) {
     var url = e.detail && e.detail.avatarUrl;
-    if (url) this.setData({ authAvatar: url });
+    if (url) { this.setData({ authAvatar: url }); return; }
+    /* 2026-11-18：失败明确反馈（原先静默忽略，用户点了以为卡死）。
+       最常见原因：MP 后台《用户隐私保护指引》未声明头像收集类型。 */
+    var errMsg = (e.detail && e.detail.errMsg) || '';
+    var scopeMissing = errMsg.indexOf('scope is not declared') >= 0
+      || errMsg.indexOf('privacy') >= 0;
+    wx.showToast({
+      title: scopeMissing ? '头像授权暂不可用，可跳过头像' : '未能获取头像，可跳过头像',
+      icon: 'none'
+    });
   },
 
   // 第一步：昵称（input type="nickname" 会由微信自动填充）

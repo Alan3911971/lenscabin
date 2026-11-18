@@ -75,13 +75,28 @@ Page({
 
   // 一键授权头像（微信原生头像选择器），选完即自动进入
   onChooseAvatar(e) {
-    var url = e.detail.avatarUrl;
+    var url = e.detail && e.detail.avatarUrl;
     if (url) {
       this.setData({ authAvatar: url });
       wx.showToast({ title: '头像已选', icon: 'success' });
       // 头像选好后直接完成登录流程进入小程序
       this.finishProfile();
+      return;
     }
+    /* 2026-11-18：chooseAvatar 失败必须有明确出路。
+       之前只有 if(url) 一个分支 —— 微信报错（最常见是
+       'chooseAvatar:fail api scope is not declared in the privacy agreement'
+       即 MP 后台《用户隐私保护指引》没声明头像收集类型）时 avatarUrl 为空，
+       函数走完什么都不做，用户点了毫无反应，以为卡死。
+       现在：明确告知原因 + 直接走「跳过头像」的降级路径，不让登录卡住。 */
+    var errMsg = (e.detail && e.detail.errMsg) || '';
+    var scopeMissing = errMsg.indexOf('scope is not declared') >= 0
+      || errMsg.indexOf('privacy') >= 0;
+    wx.showToast({
+      title: scopeMissing ? '头像授权暂不可用，可跳过头像' : '未能获取头像，可跳过头像',
+      icon: 'none'
+    });
+    this.finishProfile();
   },
 
   // 手机号快捷登录（getPhoneNumber 授权 + 绑定）
