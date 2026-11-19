@@ -436,7 +436,7 @@
 
   function ztCn(zt) {
     if (zt === 'withdraw') return '提现记录';
-    if (zt === 'pay') return '扫码收款';
+    if (zt === 'pay') return '收款流水';
     if (zt === 'settle') return '分润结算';
     if (zt === 'members') return '会员名单';
     if (zt === 'fission') return '裂变拉新';
@@ -510,6 +510,8 @@
         }
         h += '</div>';
       }
+      h += '<div class="menote">这里显示收款记录明细；扫码收款码在「收款流水」屏，' +
+        '那边是真正的扫码收款入口。</div>';
       return h;
     }
 
