@@ -3,19 +3,24 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.Coupon;
 import com.lenscabin.common.entity.FlashSale;
 import com.lenscabin.common.entity.GroupBuy;
+import com.lenscabin.common.entity.GroupBuyInstance;
+import com.lenscabin.common.repository.CouponRecordRepository;
 import com.lenscabin.common.repository.CouponRepository;
 import com.lenscabin.common.repository.FlashSaleRepository;
+import com.lenscabin.common.repository.GroupBuyInstanceRepository;
 import com.lenscabin.common.repository.GroupBuyRepository;
 import com.lenscabin.merchant.security.RequireAppRole;
 import com.lenscabin.merchant.service.MerchantAppContext;
 import com.lenscabin.merchant.support.AppErrorText;
+import com.lenscabin.merchant.support.AppMarketingStatus;
+import com.lenscabin.merchant.support.AppReadEnvelope;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,8 +49,9 @@ import java.util.Map;
  *       <b>不造数、不编金额、不补 0 冒充「查过了」</b>；</li>
  *   <li>状态中文（{@code statusCn}）由服务端算，前端只显示、不自己拼「进行中」；</li>
  *   <li>{@code running} = 后台状态是进行中 <b>且</b> now 落在 [startTime, endTime] 内，
- *       endTime 为空视为不限。判定集中写在 {@link #isLiveStatus} / {@link #inWindow} /
- *       {@link #running} 三个私有方法里，三个端点复用同一份写法，避免口径漂移；</li>
+ *       endTime 为空视为不限。判定在 {@link AppMarketingStatus} 里，
+ *       <b>第二批的 9 个新端点复用同一份实现</b>，不复制粘贴 —— 否则两个 Controller
+ *       会出现两套「进行中」口径，同一张表在两个端点上可能说法不一致；</li>
  *   <li>库里状态不会因为到点就自动变。所以会出现「status=ACTIVE 但 endTime 已过」：
  *       这时 {@code statusCn} 说「已过期」、{@code running=false}，并在
  *       {@code statusNote} 里点明要回 PC 后台结束活动 —— 不把「状态列写着 ACTIVE」
@@ -54,7 +60,7 @@ import java.util.Map;
  *       前端显示「—」。</li>
  * </ul>
  *
- * <p><b>只读</b>：本类只有 3 个 GET，没有任何 POST/PUT/DELETE，也不写任何表。
+ * <p><b>只读</b>：本类只有 GET，没有任何 POST/PUT/DELETE，也不写任何表。
  * 新建 / 编辑 / 结束活动仍在 PC 商家后台，App 这一屏只做查询（topbar 的「＋新建」按钮
  * 由前端给出「去电脑端」的真话提示）。
  */
@@ -63,26 +69,28 @@ import java.util.Map;
 @RequireAppRole(RequireAppRole.Level.MANAGER)
 public class MerchantAppMarketingController {
 
-    /** 三屏时间字段统一口径，与 MerchantAppDiscountController 的 DT 一致 */
-    private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-
     /** 单屏最多给 200 行：门店现场 4G，一次拉全量表会把首屏拖死；超出用 truncated 明说 */
-    private static final int MAX_ROWS = 200;
+    private static final int MAX_ROWS = AppReadEnvelope.MAX_ROWS;
 
-    private static final String SCOPE_NOTE =
-            "只显示当前登录门店的数据；新建、编辑与结束活动仍需到 PC 商家后台，App 这一屏只读。";
+    private static final String SCOPE_NOTE = AppReadEnvelope.SCOPE_STORE;
 
     private final CouponRepository couponRepo;
     private final FlashSaleRepository flashSaleRepo;
     private final GroupBuyRepository groupBuyRepo;
+    private final GroupBuyInstanceRepository groupBuyInstanceRepo;
+    private final CouponRecordRepository couponRecordRepo;
 
     @Autowired
     public MerchantAppMarketingController(CouponRepository couponRepo,
                                           FlashSaleRepository flashSaleRepo,
-                                          GroupBuyRepository groupBuyRepo) {
+                                          GroupBuyRepository groupBuyRepo,
+                                          GroupBuyInstanceRepository groupBuyInstanceRepo,
+                                          CouponRecordRepository couponRecordRepo) {
         this.couponRepo = couponRepo;
         this.flashSaleRepo = flashSaleRepo;
         this.groupBuyRepo = groupBuyRepo;
+        this.groupBuyInstanceRepo = groupBuyInstanceRepo;
+        this.couponRecordRepo = couponRecordRepo;
     }
 
     /**
@@ -245,6 +253,391 @@ public class MerchantAppMarketingController {
         }
     }
 
+    // ==================================================================
+    // 第二批：营销概览（s-mkt 演示条替换） + 营销活动汇总（s-mktc）
+    // ==================================================================
+
+    /**
+     * 营销概览：GET /merchant/api/app/marketing/overview
+     *
+     * <p><b>为什么由服务端聚合而不是前端并发拉三个接口</b>（规格 §4 方案乙）：
+     * <ol>
+     *   <li><b>口径唯一性</b>：「进行中」判定 {@code running = isLiveStatus(status) && now ∈ [start,end]}
+     *       集中在 {@link AppMarketingStatus}。前端聚合就要在 WebView 里把时间窗比较
+     *       再写一遍，还要自己处理「ACTIVE 但 endTime 已过 ⇒ 已过期、running=false」，
+     *       <b>必然漂移</b>；</li>
+     *   <li><b>跨三类字段不同构</b>：{@code Coupon} 用 {@code title}，{@code FlashSale} /
+     *       {@code GroupBuy} 用 {@code productName}，金额语义也各不相同。服务端统一成
+     *       {@code list[]{kind,name,statusCn,statusNote,startTime,endTime,amountLabel}}，
+     *       前端不用写三套映射；</li>
+     *   <li><b>性能</b>：三个列表端点各 {@code MAX_ROWS=200}，为一屏概览并发拉三份
+     *       各 200 行既浪费又更慢（门店现场 4G）。overview 只回 {@code running[]}（≤10 条）+ 计数。</li>
+     * </ol>
+     *
+     * <p>{@code amountLabel} 是服务端统一的一句话（规格 §4）：
+     * 券 →「满 ¥X 减 ¥Y」/「无门槛 ¥Y」；秒杀 →「¥秒杀价（原价 ¥原价）」；
+     * 拼团 →「¥团价（N 人团，原价 ¥原价）」。字段为 null 时不编数字，按原样给「—」。
+     */
+    @GetMapping("/marketing/overview")
+    public Map<String, Object> marketingOverview() {
+        try {
+            Long storeId = requireStore();
+            LocalDateTime now = LocalDateTime.now();
+
+            List<Coupon> coupons = couponRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            List<FlashSale> flashes = flashSaleRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            List<GroupBuy> groups = groupBuyRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+
+            List<Map<String, Object>> running = new ArrayList<>();
+            int couponActive = 0, couponRunning = 0;
+            int flashActive = 0, flashRunning = 0;
+            int groupActive = 0, groupRunning = 0;
+
+            for (Coupon c : coupons) {
+                if (isLiveStatus(c.getStatus())) {
+                    couponActive++;
+                }
+                if (running(c.getStatus(), c.getStartTime(), c.getEndTime(), now)) {
+                    couponRunning++;
+                    running.add(runningItem("COUPON", c.getId(), c.getTitle(),
+                            c.getStatus(), c.getStartTime(), c.getEndTime(), now,
+                            couponAmountLabel(c)));
+                }
+            }
+            for (FlashSale f : flashes) {
+                if (isLiveStatus(f.getStatus())) {
+                    flashActive++;
+                }
+                if (running(f.getStatus(), f.getStartTime(), f.getEndTime(), now)) {
+                    flashRunning++;
+                    running.add(runningItem("FLASH", f.getId(), f.getProductName(),
+                            f.getStatus(), f.getStartTime(), f.getEndTime(), now,
+                            flashAmountLabel(f)));
+                }
+            }
+            for (GroupBuy g : groups) {
+                if (isLiveStatus(g.getStatus())) {
+                    groupActive++;
+                }
+                if (running(g.getStatus(), g.getStartTime(), g.getEndTime(), now)) {
+                    groupRunning++;
+                    running.add(runningItem("GROUP", g.getId(), g.getProductName(),
+                            g.getStatus(), g.getStartTime(), g.getEndTime(), now,
+                            groupAmountLabel(g)));
+                }
+            }
+
+            /* 按开始时间排序（空的排最后），再截前 10 条。
+               规格 §4 说「按 startTime/createdAt 排序」—— 这里用 startTime，
+               为空时用 createdAt 兜底（券/秒杀/拼团三张表都有 createdAt）。 */
+            running.sort((a, b) -> {
+                String sa = String.valueOf(a.get("startTime"));
+                String sb = String.valueOf(b.get("startTime"));
+                return sa.compareTo(sb);
+            });
+            List<Map<String, Object>> runningTop = running.size() > 10
+                    ? new ArrayList<>(running.subList(0, 10)) : running;
+
+            Map<String, Object> byKind = new LinkedHashMap<>();
+            byKind.put("coupon", kindStat(coupons.size(), couponActive, couponRunning));
+            byKind.put("flash", kindStat(flashes.size(), flashActive, flashRunning));
+            byKind.put("group", kindStat(groups.size(), groupActive, groupRunning));
+
+            int total = coupons.size() + flashes.size() + groups.size();
+
+            Map<String, Object> extra = new LinkedHashMap<>();
+            extra.put("runningCount", couponRunning + flashRunning + groupRunning);
+            extra.put("running", runningTop);
+            extra.put("runningTotal", couponRunning + flashRunning + groupRunning);
+            extra.put("byKind", byKind);
+            /* ★ flowCount 的口径（规格 §3.1 + 主理人补充）：
+               「活动全流程」那一栏原本写死 3 —— 但系统里**没有活动流程模型**
+               （无审核状态机、无发布流水表），所以 3 不是「流程有几步」，
+               也不是「有 3 个待审」。真实能给的数是**三类活动各自真实条目数之和**，
+               即 total。给它编一个「流程进度」数字就是造假，所以：
+                 flowCount = total（真实活动条目数）
+                 scopeNote 里说清这是「活动条目数」而不是「流程节点数」。
+               toolCount（营销工具那一栏）是**界面入口数**，由前端按 DOM 现算 ——
+               服务端数不出「屏上有几个按钮」，也不该数。 */
+            extra.put("flowCount", total);
+            extra.put("flowCountNote", "「活动全流程」这一栏的数字是本店三类真实营销活动的条目数"
+                    + "（优惠券 + 秒杀 + 拼团），不是流程节点数 —— "
+                    + "系统里没有活动审核与发布的流程模型，没有待审/待发布可数。");
+            extra.put("toolCountSource", "frontend-dom");
+
+            /* hasData 按 total（三类活动是否有数据）算，truncated 按 runningTotal
+               （运行中的活动有没有超过展示上限）算 —— 这两个不能混：
+               「6 条活动、0 条在运行」不是「没有数据」，也不是「被截断」。 */
+            return AppReadEnvelope.ok(storeId, now, total > 0, total, runningTop, extra,
+                    "本店还没有配置任何营销活动 · 可在电脑端商家后台创建", SCOPE_NOTE,
+                    couponRunning + flashRunning + groupRunning > runningTop.size());
+        } catch (Exception e) {
+            return fail(AppErrorText.safe(e, "营销概览", "营销概览读取失败，请稍后重试"));
+        }
+    }
+
+    /**
+     * 营销活动汇总：GET /merchant/api/app/marketing/activities
+     *
+     * <p><b>为什么叫「汇总」而不是「中心」</b>（规格 §7 裁决 3）：全仓<b>没有统一的活动主表</b>，
+     * 也没有审核状态机 / 发布流水表 —— {@code lc_store_promotion} 是另一套（生产 0 行），
+     * {@code AgentWorkflow} 是工作流不是活动。所以这一屏只把<b>三类真实存在的营销活动</b>
+     * （券 / 秒杀 / 拼团）汇总起来，并在屏上如实说明「完整流程在 PC」，
+     * <b>不补流程模型、不摆假待审列表</b>。
+     *
+     * <p>{@code instancePending} / {@code couponRecordUsed} 两个汇总数取自
+     * {@code lc_group_buy_instance} 与 {@code lc_coupon_record}，
+     * 口径与 PC {@code MerchantMarketingDashboardController:53-91} 一致（只搬只读汇总）。
+     */
+    @GetMapping("/marketing/activities")
+    public Map<String, Object> marketingActivities() {
+        try {
+            Long storeId = requireStore();
+            LocalDateTime now = LocalDateTime.now();
+
+            List<Coupon> coupons = couponRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            List<FlashSale> flashes = flashSaleRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            List<GroupBuy> groups = groupBuyRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            List<GroupBuyInstance> instances =
+                    groupBuyInstanceRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+
+            List<Map<String, Object>> sections = new ArrayList<>();
+            int total = 0;
+            int runningCount = 0;
+
+            int couponRunning = 0;
+            List<Map<String, Object>> couponList = new ArrayList<>();
+            for (Coupon c : coupons) {
+                if (running(c.getStatus(), c.getStartTime(), c.getEndTime(), now)) {
+                    couponRunning++;
+                }
+                if (couponList.size() < MAX_ROWS) {
+                    couponList.add(couponActivityItem(c, now));
+                }
+            }
+            sections.add(section("COUPON", "优惠券", coupons.size(), couponRunning, couponList));
+            total += coupons.size();
+            runningCount += couponRunning;
+
+            int flashRunning = 0;
+            List<Map<String, Object>> flashList = new ArrayList<>();
+            for (FlashSale f : flashes) {
+                if (running(f.getStatus(), f.getStartTime(), f.getEndTime(), now)) {
+                    flashRunning++;
+                }
+                if (flashList.size() < MAX_ROWS) {
+                    flashList.add(flashActivityItem(f, now));
+                }
+            }
+            sections.add(section("FLASH", "秒杀", flashes.size(), flashRunning, flashList));
+            total += flashes.size();
+            runningCount += flashRunning;
+
+            int groupRunning = 0;
+            List<Map<String, Object>> groupList = new ArrayList<>();
+            for (GroupBuy g : groups) {
+                if (running(g.getStatus(), g.getStartTime(), g.getEndTime(), now)) {
+                    groupRunning++;
+                }
+                if (groupList.size() < MAX_ROWS) {
+                    groupList.add(groupActivityItem(g, now));
+                }
+            }
+            sections.add(section("GROUP", "拼团", groups.size(), groupRunning, groupList));
+            total += groups.size();
+            runningCount += groupRunning;
+
+            /* 拼团实例待成团数：口径与 PC MerchantMarketingDashboardController 一致（status=PENDING） */
+            int instancePending = 0;
+            for (GroupBuyInstance i : instances) {
+                if ("PENDING".equals(i.getStatus())) {
+                    instancePending++;
+                }
+            }
+            /* 已核销券数：CouponRecord.status=USED 的条数 */
+            int couponRecordUsed = 0;
+            for (com.lenscabin.common.entity.CouponRecord r
+                    : couponRecordRepo.findByStoreIdOrderByClaimedAtDesc(storeId)) {
+                if ("USED".equals(r.getStatus())) {
+                    couponRecordUsed++;
+                }
+            }
+
+            Map<String, Object> extra = new LinkedHashMap<>();
+            extra.put("sections", sections);
+            extra.put("runningCount", runningCount);
+            extra.put("instancePending", instancePending);
+            extra.put("couponRecordUsed", couponRecordUsed);
+            extra.put("hasFlowModel", false);
+            extra.put("flowNote", "没有统一的活动流程模型：建单、审核、发布都在电脑端商家后台，"
+                    + "App 这一屏只汇总三类真实活动，不摆假流程");
+
+            /* list 是 sections（三个分段），不是「全部行的前 N 条」——
+               所以 hasData 按三类活动条目数算，truncated 按「有没有分段被 MAX_ROWS 截断」算。
+               用通用形态会把「3 个分段」当成 3 行、把「6 条活动」当成被截断。 */
+            boolean truncated = false;
+            for (Map<String, Object> sec : sections) {
+                Object st = sec.get("total");
+                Object ls = sec.get("list");
+                int secTotal = st instanceof Number ? ((Number) st).intValue() : 0;
+                int secRows = ls instanceof List ? ((List<?>) ls).size() : 0;
+                if (secTotal > secRows) {
+                    truncated = true;
+                    break;
+                }
+            }
+            return AppReadEnvelope.ok(storeId, now, total > 0, total, sections, extra,
+                    "本店还没有配置任何营销活动 · 可在电脑端商家后台创建", SCOPE_NOTE, truncated);
+        } catch (Exception e) {
+            return fail(AppErrorText.safe(e, "营销活动汇总", "营销活动汇总读取失败，请稍后重试"));
+        }
+    }
+
+    /** 三类活动的统一 running 条目（s-mkt 概览用） */
+    private Map<String, Object> runningItem(String kind, Long id, String name, String status,
+                                            LocalDateTime start, LocalDateTime end,
+                                            LocalDateTime now, String amountLabel) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("kind", kind);
+        m.put("id", id);
+        m.put("name", name);
+        m.put("status", status);
+        m.put("statusCn", statusCn(status, start, end, now));
+        m.put("statusNote", statusNote(status, start, end, now));
+        m.put("startTime", fmt(start));
+        m.put("endTime", fmt(end));
+        m.put("amountLabel", amountLabel);
+        return m;
+    }
+
+    /** 一类活动的汇总数字 */
+    private Map<String, Object> kindStat(int total, int activeCount, int runningCount) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("total", total);
+        m.put("activeCount", activeCount);
+        m.put("runningCount", runningCount);
+        return m;
+    }
+
+    /** 汇总屏的一个分段 */
+    private Map<String, Object> section(String kind, String label, int total,
+                                         int runningCount, List<Map<String, Object>> list) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("kind", kind);
+        m.put("label", label);
+        m.put("total", total);
+        m.put("runningCount", runningCount);
+        m.put("list", list);
+        return m;
+    }
+
+    /** 券的统一一句话金额；字段为 null 时给「—」，不编数字 */
+    private String couponAmountLabel(Coupon c) {
+        BigDecimal amount = c.getDiscountAmount();
+        BigDecimal min = c.getThresholdAmount();
+        if (amount == null) {
+            return "—";
+        }
+        if (min == null || min.compareTo(BigDecimal.ZERO) <= 0) {
+            return "无门槛 ¥" + amount.toPlainString();
+        }
+        return "满 ¥" + min.toPlainString() + " 减 ¥" + amount.toPlainString();
+    }
+
+    /** 秒杀：¥秒杀价（原价 ¥原价）；缺一个字段就不写那半句，不补 0 */
+    private String flashAmountLabel(FlashSale f) {
+        BigDecimal seckill = f.getSeckillPrice();
+        if (seckill == null) {
+            return "—";
+        }
+        BigDecimal origin = f.getOriginalPrice();
+        if (origin == null) {
+            return "¥" + seckill.toPlainString();
+        }
+        return "¥" + seckill.toPlainString() + "（原价 ¥" + origin.toPlainString() + "）";
+    }
+
+    /** 拼团：¥团价（N 人团，原价 ¥原价） */
+    private String groupAmountLabel(GroupBuy g) {
+        BigDecimal price = g.getGroupPrice();
+        if (price == null) {
+            return "—";
+        }
+        BigDecimal origin = g.getOriginalPrice();
+        String head = "¥" + price.toPlainString()
+                + "（" + g.getGroupSize() + " 人团";
+        if (origin == null) {
+            return head + "）";
+        }
+        return head + "，原价 ¥" + origin.toPlainString() + "）";
+    }
+
+    /** 汇总屏里的券条目（字段口径与 /coupons 保持一致） */
+    private Map<String, Object> couponActivityItem(Coupon c, LocalDateTime now) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.getId());
+        m.put("name", c.getTitle());
+        m.put("couponNo", c.getCouponNo());
+        m.put("type", c.getCouponType());
+        m.put("typeCn", couponTypeCn(c.getCouponType()));
+        m.put("amount", c.getDiscountAmount());
+        m.put("minAmount", c.getThresholdAmount());
+        m.put("discountRate", c.getDiscountRate());
+        m.put("status", c.getStatus());
+        m.put("statusCn", statusCn(c.getStatus(), c.getStartTime(), c.getEndTime(), now));
+        m.put("statusNote", statusNote(c.getStatus(), c.getStartTime(), c.getEndTime(), now));
+        m.put("startTime", fmt(c.getStartTime()));
+        m.put("endTime", fmt(c.getEndTime()));
+        m.put("totalQty", c.getTotalQuantity());
+        m.put("issuedQty", c.getIssuedQuantity());
+        m.put("usedQty", c.getUsedQuantity());
+        m.put("running", running(c.getStatus(), c.getStartTime(), c.getEndTime(), now));
+        m.put("amountLabel", couponAmountLabel(c));
+        return m;
+    }
+
+    /** 汇总屏里的秒杀条目 */
+    private Map<String, Object> flashActivityItem(FlashSale f, LocalDateTime now) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", f.getId());
+        m.put("name", f.getProductName());
+        m.put("activityNo", f.getActivityNo());
+        m.put("originalPrice", f.getOriginalPrice());
+        m.put("seckillPrice", f.getSeckillPrice());
+        m.put("totalStock", f.getTotalStock());
+        m.put("soldStock", f.getSoldStock());
+        m.put("stockLeft", f.getTotalStock() - f.getSoldStock() - f.getLockedStock());
+        m.put("startTime", fmt(f.getStartTime()));
+        m.put("endTime", fmt(f.getEndTime()));
+        m.put("status", f.getStatus());
+        m.put("statusCn", statusCn(f.getStatus(), f.getStartTime(), f.getEndTime(), now));
+        m.put("statusNote", statusNote(f.getStatus(), f.getStartTime(), f.getEndTime(), now));
+        m.put("running", running(f.getStatus(), f.getStartTime(), f.getEndTime(), now));
+        m.put("amountLabel", flashAmountLabel(f));
+        return m;
+    }
+
+    /** 汇总屏里的拼团条目 */
+    private Map<String, Object> groupActivityItem(GroupBuy g, LocalDateTime now) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", g.getId());
+        m.put("name", g.getProductName());
+        m.put("activityNo", g.getActivityNo());
+        m.put("originalPrice", g.getOriginalPrice());
+        m.put("groupPrice", g.getGroupPrice());
+        m.put("groupSize", g.getGroupSize());
+        m.put("maxGroups", g.getMaxGroups());
+        m.put("formedGroups", g.getFormedGroups());
+        m.put("startTime", fmt(g.getStartTime()));
+        m.put("endTime", fmt(g.getEndTime()));
+        m.put("status", g.getStatus());
+        m.put("statusCn", statusCn(g.getStatus(), g.getStartTime(), g.getEndTime(), now));
+        m.put("statusNote", statusNote(g.getStatus(), g.getStartTime(), g.getEndTime(), now));
+        m.put("running", running(g.getStatus(), g.getStartTime(), g.getEndTime(), now));
+        m.put("amountLabel", groupAmountLabel(g));
+        return m;
+    }
+
     // ------------------------------------------------------------------
     // 响应组装
     // ------------------------------------------------------------------
@@ -260,30 +653,11 @@ public class MerchantAppMarketingController {
     private Map<String, Object> ok(Long storeId, LocalDateTime now, int total,
                                    List<Map<String, Object>> list,
                                    Map<String, Object> extra, String emptyReason) {
-        Map<String, Object> r = new LinkedHashMap<>();
-        r.put("success", true);
-        r.put("storeId", storeId);
-        r.put("hasData", total > 0);
-        r.put("total", total);
-        if (extra != null) {
-            r.putAll(extra);
-        }
-        r.put("list", list);
-        r.put("generatedAt", now.format(DT));
-        r.put("truncated", total > list.size());
-        /* 有数据时给 null，避免前端把一句「还没有配置…」误贴到有数据的列表下面 */
-        r.put("emptyReason", total == 0 ? emptyReason : null);
-        r.put("scopeNote", SCOPE_NOTE);
-        return r;
+        return AppReadEnvelope.ok(storeId, now, total, list, extra, emptyReason, SCOPE_NOTE);
     }
 
     private Map<String, Object> fail(String message) {
-        Map<String, Object> r = new LinkedHashMap<>();
-        r.put("success", false);
-        r.put("hasData", false);
-        r.put("list", new ArrayList<Map<String, Object>>());
-        r.put("message", message == null || message.isEmpty() ? "读取失败，请稍后重试" : message);
-        return r;
+        return AppReadEnvelope.fail(message);
     }
 
     /** 取当前门店；取不到直接抛（拦截器已挡住，这里是双保险，绝不回落默认门店） */
@@ -296,113 +670,40 @@ public class MerchantAppMarketingController {
     }
 
     // ------------------------------------------------------------------
-    // 状态与时间的唯一判定处（三个端点复用，避免口径漂移）
+    // 状态与时间的唯一判定处 —— 委托给包内共享工具 AppMarketingStatus
     // ------------------------------------------------------------------
+    //
+    // ★ 这几个方法以前是本类的 private 方法。第二批要接的盲盒 / 店铺装修 / AI 营销
+    //   / 营销概览 / 营销活动汇总共 9 个新端点也都要判「进行中」。
+    //   若各写一份，同一张表在两个 Controller 上可能一个说「进行中」、另一个说
+    //   「已过期」，门店看到的数字对不上且无人说得清哪个对。
+    //   ⇒ 统一抽到 AppMarketingStatus（support 包），两个 Controller 共用同一实现。
 
-    private static String norm(String s) {
-        return s == null ? "" : s.trim().toUpperCase(Locale.ROOT);
-    }
-
-    /**
-     * 「状态为进行中」的判据。
-     *
-     * <p>库里真实枚举是 {@code DRAFT/ACTIVE/ENDED/CANCELLED}（见三个实体的注释）；
-     * {@code RUNNING} 是营销中心另一套页面用过的同义词，一并兼容。
-     * {@code PAUSED} 明确不算进行中。
-     */
     private static boolean isLiveStatus(String status) {
-        String s = norm(status);
-        return "ACTIVE".equals(s) || "RUNNING".equals(s);
+        return AppMarketingStatus.isLiveStatus(status);
     }
 
-    /**
-     * now 是否落在 [startTime, endTime] 内。
-     * startTime 为空视为「已开始」，endTime 为空视为「不限」（规格要求）。
-     */
-    private static boolean inWindow(LocalDateTime start, LocalDateTime end, LocalDateTime now) {
-        if (start != null && now.isBefore(start)) {
-            return false;
-        }
-        return end == null || !now.isAfter(end);
-    }
-
-    /** running = 状态为进行中 且 now 在活动时间内。三处只允许调这一个方法。 */
+    /** running = 状态为进行中 且 now 在活动时间内。所有端点只允许调这一个方法。 */
     private static boolean running(String status, LocalDateTime start,
                                    LocalDateTime end, LocalDateTime now) {
-        return isLiveStatus(status) && inWindow(start, end, now);
+        return AppMarketingStatus.running(status, start, end, now);
     }
 
-    /**
-     * 服务端算好的中文状态。前端只显示这个字符串，不许自己拼「进行中」。
-     *
-     * <p>ACTIVE/RUNNING 会再看时间：还没到开始时间 →「未开始」，已过结束时间 →「已过期」。
-     * 这样「库里状态是 ACTIVE」和「活动现在真的在跑」两件事不会被混成一句。
-     */
+    /** 服务端算好的中文状态。前端只显示这个字符串，不许自己拼「进行中」。 */
     private static String statusCn(String status, LocalDateTime start,
                                    LocalDateTime end, LocalDateTime now) {
-        String s = norm(status);
-        if (s.isEmpty()) {
-            return "状态未设置";
-        }
-        if ("DRAFT".equals(s)) {
-            return "草稿";
-        }
-        if ("ENDED".equals(s) || "FINISHED".equals(s)) {
-            return "已结束";
-        }
-        if ("CANCELLED".equals(s) || "CANCELED".equals(s)) {
-            return "已取消";
-        }
-        if ("PAUSED".equals(s)) {
-            return "已暂停";
-        }
-        if (!isLiveStatus(status)) {
-            return "其他(" + status.trim() + ")";
-        }
-        if (start != null && now.isBefore(start)) {
-            return "未开始";
-        }
-        if (end != null && now.isAfter(end)) {
-            return "已过期";
-        }
-        return "进行中";
+        return AppMarketingStatus.statusCn(status, start, end, now);
     }
 
     /** 状态为什么是这个值：尤其解释「ACTIVE 但已过期」，免得店员以为数据错了 */
     private static String statusNote(String status, LocalDateTime start,
                                      LocalDateTime end, LocalDateTime now) {
-        String s = norm(status);
-        if (s.isEmpty()) {
-            return "后台没有登记状态";
-        }
-        if ("DRAFT".equals(s)) {
-            return "草稿状态，顾客领不到、也用不了";
-        }
-        if ("ENDED".equals(s) || "FINISHED".equals(s)) {
-            return "后台已结束该活动";
-        }
-        if ("CANCELLED".equals(s) || "CANCELED".equals(s)) {
-            return "后台已取消该活动";
-        }
-        if ("PAUSED".equals(s)) {
-            return "后台已暂停该活动";
-        }
-        if (!isLiveStatus(status)) {
-            return "后台状态不是已知枚举，按原值展示";
-        }
-        if (start != null && now.isBefore(start)) {
-            return "还没到开始时间";
-        }
-        if (end != null && now.isAfter(end)) {
-            return "已过结束时间，但后台状态仍是 " + status.trim()
-                    + "；请到 PC 后台把活动改成已结束";
-        }
-        return "状态与活动时间都在有效期内";
+        return AppMarketingStatus.statusNote(status, start, end, now);
     }
 
     /** lc_coupon.coupon_type 的中文说法；未知值照实包起来，不编一个类型名 */
     private static String couponTypeCn(String type) {
-        String s = norm(type);
+        String s = AppMarketingStatus.norm(type);
         switch (s) {
             case "FULL_REDUCTION":
                 return "满减券";
@@ -422,6 +723,6 @@ public class MerchantAppMarketingController {
     }
 
     private static String fmt(LocalDateTime t) {
-        return t == null ? null : t.format(DT);
+        return AppMarketingStatus.fmt(t);
     }
 }

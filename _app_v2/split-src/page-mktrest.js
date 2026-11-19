@@ -286,7 +286,7 @@
     var rn = el('mkRunN');
     if (rn) rn.textContent = r.runningCount ? String(r.runningCount) : '0';
 
-    countEntries();
+    countEntries(r);
   }
 
   function kindCn(kind) {
@@ -297,16 +297,20 @@
   }
 
   /**
-   * 「活动全流程」「营销工具」两个计数：数 DOM 里这两组各有几个 .entry。
+   * 「活动全流程」「营销工具」两个计数。
    *
-   * <p>为什么用 DOM 数而不是服务端给：这两个数字说的是「这个分组下面有几个入口」，
-   * 是界面事实；写死在 markup 里必然过期（规格 §0 实测：营销工具那行写死的数
-   * 早就和实际条目对不上了）。照 page-biz.js 的 syncCounts 规矩现算。
-   *
-   * <p>口径：<b>数分组自己的条目</b> —— 「活动全流程」标题下面有几个按钮就写几，
-   * 「营销工具」同理。这样店长看到的数字和屏幕上能点的按钮数一致。
+   * <p>两个口径不同源，**不能都用 DOM 数**：
+   * <ul>
+   *   <li><b>toolCount（营销工具）</b> = 屏上那个分组下面有几个入口 ⇒ <b>界面事实</b>，
+   *       只能按 DOM 现算（写死必然过期 —— 规格 §0 实测那行写死的数早就和实际对不上了）。
+   *       服务端数不出「屏上有几个按钮」，也不该数。</li>
+   *   <li><b>flowCount（活动全流程）</b> = <b>数据事实</b>，由服务端给
+   *       （三类真实活动条目数之和）—— 因为系统里<b>没有活动流程模型</b>
+   *       （无审核状态机、无发布流水表），DOM 里那个分组的按钮数只是「几个入口」，
+   *       拿它当「流程数」是编数字。服务端的 flowCountNote 写清了这个口径。</li>
+   * </ul>
    */
-  function countEntries() {
+  function countEntries(r) {
     var scr = el('s-mkt');
     if (!scr) return;
     var scroll = scr.querySelector('.scroll');
@@ -331,8 +335,11 @@
         else if (cur === 'tool') toolN++;
       }
     }
+    /* flowCount 取服务端的数据事实；DOM 分组按钮数只作为服务端没给时的兜底 */
+    var flow = (r && r.flowCount !== undefined && r.flowCount !== null)
+        ? r.flowCount : flowN;
     var f = el('mkFlowN');
-    if (f) f.textContent = flowN ? String(flowN) : '—';
+    if (f) f.textContent = flow ? String(flow) : '0';
     var t = el('mkToolN');
     if (t) t.textContent = toolN ? String(toolN) : '—';
   }

@@ -425,6 +425,43 @@ function AppGo(u) {
     groupBuys: function () {
       return request('/merchant/api/app/group-buys');
     },
+    /* 经营页第二批 · 9 个只读端点（2026-11-19，page-mktrest.js / page-bizrest.js）
+       ★ 全部 GET，零 POST/PUT/DELETE、零写表。新建 / 编辑 / 审核 / 发布 / 暂停
+         这些写操作一律不在 App 端做 —— 前端给「去电脑端」的真话提示，不摆假表单。
+       ★ 类级 @RequireAppRole(MANAGER)：店员（STAFF）会拿到
+         {success:false,code:403,message:'…'}，前端原样贴出，不自己预判角色。
+       ★ hasData=false 时后端给 emptyReason 一句人话 + 空 list；前端照原文显示，
+         不造数、不补 0、不出现「功能开发中」。
+       ★ 状态中文（statusCn）与 running 都由服务端算，前端只显示。
+       ★ 技能目录（marketingSkills）是**平台级**（lc_ai_marketing_skill 没有门店列），
+         scopeNote 会明说「平台级技能目录，非本店数据」，前端必须原样上屏。 */
+    blindBoxes: function () {
+      return request('/merchant/api/app/blind-boxes');
+    },
+    blindBoxPrizes: function (id) {
+      return request('/merchant/api/app/blind-boxes/' + encodeURIComponent(id) + '/prizes');
+    },
+    blindBoxRecords: function () {
+      return request('/merchant/api/app/blind-box-records');
+    },
+    decorations: function () {
+      return request('/merchant/api/app/decorations');
+    },
+    marketingTasks: function () {
+      return request('/merchant/api/app/marketing/tasks');
+    },
+    marketingSkills: function () {
+      return request('/merchant/api/app/marketing/skills');
+    },
+    zyOverview: function () {
+      return request('/merchant/api/app/zy/overview');
+    },
+    marketingOverview: function () {
+      return request('/merchant/api/app/marketing/overview');
+    },
+    marketingActivities: function () {
+      return request('/merchant/api/app/marketing/activities');
+    },
     // 顾客查询（2026-10-19：参数从 phone 改 keyword，后端现在姓名/手机号都能搜）
     // kw 传空字符串时，后端返回本店最近到店顾客（而不是空列表）
     searchMember: function (kw) { return request('/merchant/api/app/members', { query: { keyword: kw || '' } }); },

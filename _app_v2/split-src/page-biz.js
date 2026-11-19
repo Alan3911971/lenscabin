@@ -54,6 +54,20 @@
        「新接完一屏就把它的 key 加进 READY」同步登记：否则目录里仍标「第 3 批」、
        点击仍被捕获阶段拦住，等于屏做完了却点不进去。写操作仍在 PC 商家后台。 */
     coupon: 1, seckill: 1, groupbuy: 1,
+    /* 2026-11-19 第二批：经营页剩余 11 屏 + s-mkt 演示条。
+       ★ 判据是「**是否接了真数据**」，不是「有没有脚本」（规格 §3.4）。
+         只有拿到后台真实记录、有真实接口的屏才放进 READY；
+         只给「去电脑端」真话、不接数据的屏留在 BATCH3 —— 标着「第 3/4 批」
+         比放行更诚实：放行了却点进去是空页，不如一开始就说明还没做。
+       READY 里这 6 个都接了真数据：
+         mkt      营销概览（/marketing/overview，服务端算 runningCount）
+         mktc     营销活动汇总（/marketing/activities，三类真实活动）
+         mktflow  AI 营销（/marketing/tasks 本店任务 + /marketing/skills 平台级技能目录）
+         box      开盲盒（/blind-boxes + /blind-boxes/{id}/prizes + /blind-box-records）
+         deco     店铺装修（/decorations，方案列表）
+         charge   知遇会员（/zy/overview + 六个子态复用既有真端点）
+       写操作一律仍需到 PC 商家后台，App 端只读。 */
+    mkt: 1, mktc: 1, mktflow: 1, box: 1, deco: 1, charge: 1,
     /* 2026-11-09：经营首页（page-bizhome.js），biz 页默认屏。
        四个已上线接口聚合，零新增后端；board/stats 限 MANAGER ⇒ 导购静默降级。 */
     biz: 1,
@@ -86,11 +100,20 @@
      保留空表与 batchOf 的分支，是为了以后新增未实现屏时不用再改函数结构。 */
   var BATCH2 = {};
   var BATCH3 = {
-    mkt: 1, mktc: 1, mktnew: 1, mktgap: 1, mktflow: 1, mktaudit: 1, mktpub: 1, mktbuy: 1,
-    /* 2026-11-19：coupon / seckill / groupbuy 已移入上面的 READY，此处同步删掉，
-       避免同一个 key 既算「已接」又算「第 3 批」（batchOf 先看 READY，留着也会误导读代码的人）。 */
-    box: 1, boxdraw: 1,
-    deco: 1, sys: 1, charge: 1, publish: 1, scanx: 1,
+    /* 2026-11-19 第二批：mkt / mktc / mktflow / box / deco / charge 已移入上面的 READY
+       （它们接了真数据），此处同步删掉，避免同一个 key 既算「已接」又算「第 3 批」
+       —— batchOf 虽然先看 READY，但留着会误导读代码的人。
+       仍在 BATCH3 的是这一批「**没有真数据、只给真话**」的屏：
+         mktnew   新建活动 —— 后端无活动主表，PC 写走 session
+         mktaudit 活动审核 —— 全仓无审核状态机/审核表
+         mktpub   活动发布 —— 无发布流水表
+         mktbuy   顾客怎么买 —— 第 4 批 C 端承接
+         mktgap   还差什么 —— 第 4 批 C 端承接
+         boxdraw  开盒瞬间 —— 开奖接口无 HTTP 出口，做出来必是假动画
+       这几屏在 App 上会显示「去电脑端 / 第 4 批」的真话，而不是占位横幅。 */
+    mktnew: 1, mktgap: 1, mktaudit: 1, mktpub: 1, mktbuy: 1,
+    boxdraw: 1,
+    sys: 1, publish: 1, scanx: 1,
     aiconf: 1, wxwork: 1, techop: 1
   };
 
@@ -163,9 +186,11 @@
       var n = document.createElement('div');
       n.className = 'menote allnote';
       n.style.margin = '0 2px 10px';
-      n.innerHTML = '<b>灰项还没接 App</b>：' + pending + ' 个入口属于第 2~3 批，' +
+      n.innerHTML = '<b>灰项还没接 App</b>：' + pending + ' 个入口属于第 2~4 批，' +
         '现在只有电脑端后台有；点一下会提示批次，不会跳进空页。' +
-        '已接真数据的是工作台、单据、会员、开单、AI 开单、试戴、我的、商品、门店与员工。';
+        '已接真数据的是工作台、单据、会员、开单、AI 开单、试戴、我的、商品、门店与员工，' +
+        '以及经营页的<b>营销概览、营销活动汇总、AI 营销、开盲盒、店铺装修、知遇会员</b>与' +
+        '<b>优惠券、秒杀、拼团</b>。';
       scroll.insertBefore(n, scroll.firstChild);
     }
   }

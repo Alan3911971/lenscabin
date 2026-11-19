@@ -45,7 +45,7 @@ public final class AppReadEnvelope {
     }
 
     /**
-     * 统一成功骨架。
+     * 统一成功骨架（标准形态：{@code hasData = total > 0}、{@code truncated = total > list.size()}）。
      *
      * @param storeId     当前门店
      * @param now         生成时刻（也用于 generatedAt）
@@ -59,19 +59,47 @@ public final class AppReadEnvelope {
                                          List<Map<String, Object>> list,
                                          Map<String, Object> extra,
                                          String emptyReason, String scopeNote) {
+        return ok(storeId, now, total > 0, total, list, extra, emptyReason, scopeNote,
+                total > (list == null ? 0 : list.size()));
+    }
+
+    /**
+     * 统一成功骨架（<b>口径可分别指定</b>的形态）。
+     *
+     * <p>为什么需要这个重载：有些端点的 {@code list} 不是「全部行的前 N 条」，
+     * 而是<b>另一种视角的行</b>，这时「有没有数据」与「列表是否被截断」必须分开算，
+     * 否则会出现两种都在骗人的显示：
+     * <ul>
+     *   <li>{@code hasData} 照 {@code total} 算、{@code list} 是空的 ⇒ 前端以为「没有数据」
+     *       而渲染空态，但后台其实有 6 条活动，只是都没在运行；</li>
+     *   <li>{@code truncated} 照 {@code total > list.size()} 算 ⇒ 「6 条活动里 2 条在运行」
+     *       会被说成「被截断了」，而实际上只是运行中的只有 2 条。</li>
+     * </ul>
+     * 营销概览（B1）与营销活动汇总（C1）就是这种端点 —— 它们显式传这两个值。
+     *
+     * @param hasData   本屏<b>是否</b>有真实数据（与 total 是否为 0 可能不同）
+     * @param total     本屏的真实数据总量（供前端显示「共 N 条」）
+     * @param truncated 列表是否<b>因为超过上限</b>而被截断（不是「总数比列表多」）
+     */
+    public static Map<String, Object> ok(Long storeId, LocalDateTime now,
+                                         boolean hasData, int total,
+                                         List<Map<String, Object>> list,
+                                         Map<String, Object> extra,
+                                         String emptyReason, String scopeNote,
+                                         boolean truncated) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("success", true);
         r.put("storeId", storeId);
-        r.put("hasData", total > 0);
+        r.put("hasData", hasData);
         r.put("total", total);
         if (extra != null) {
             r.putAll(extra);
         }
         r.put("list", list == null ? new ArrayList<Map<String, Object>>() : list);
         r.put("generatedAt", AppMarketingStatus.fmt(now));
-        r.put("truncated", total > (list == null ? 0 : list.size()));
+        r.put("truncated", truncated);
         /* 有数据时给 null，避免前端把一句「还没有配置…」误贴到有数据的列表下面 */
-        r.put("emptyReason", total == 0 ? emptyReason : null);
+        r.put("emptyReason", hasData ? null : emptyReason);
         r.put("scopeNote", scopeNote == null ? SCOPE_STORE : scopeNote);
         return r;
     }
