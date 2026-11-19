@@ -1,6 +1,6 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-11-18 20:35",
+  "updated_at": "2026-11-19 15:13",
   "hermes_wake": true,
   "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
   "tasks": [
@@ -3529,6 +3529,29 @@
       "next": "已上线并实测通过。",
       "evidence": "commit 292f05c4；jar d8fb63be6e446920ebc6e039b8ecc685afd4e391638e8442a7df9b55c8112531（20:23 部署）；静态层 page-ai.js 27b149cd / page-goods.js 2918e5f7 与本地一致；线上实测：正常卡片 executable=true、异常卡片 executable=false且执行端点返回「该动作未通过上架前检查」、shelf-list 返回 scopeNotice（3家门店）；门禁棘轮 PASS（523 tests / 65 存量失败 / new=0）。",
       "notes": "[2026-11-18 18:45 已派工] 执行端点仍会全量重校验 ⇒ 点错也不会写错库，安全无洞，纯 UX 死按钮。约束：不改引擎闸门逻辑、不改 /products 默认行为、前端双份同步、禁跑重建脚本、零 CSS/wxss 改动、不编译不部署（由主理人统一发版）。★架构师另报两条：①既有缺口（下架不阻止加购/下单，ApiCartController.java:48 与 ApiOrderController.java:234-239 不校验 status，PC toggle-status 同样如此，非本次引入）→ 另开专项，不混进本批；②shelf-list 是厂家级口径 → 本批补界面说明。"
+    },
+    {
+      "id": "LC-APP-BIZ-WIP2-1119",
+      "title": "店员端 App 经营页剩余 11 屏 + s-mkt 演示假数据条落地（第二批）：接真实只读数据或如实空态，做到经营页再无「功能开发中」占位",
+      "status": "in_progress",
+      "priority": "P1",
+      "owner": "software-engineer",
+      "created_at": "2026-11-19 15:10",
+      "updated": "2026-11-19 15:25",
+      "progress": "10%",
+      "tags": [
+        "店员端App",
+        "经营页",
+        "占位屏",
+        "第二批",
+        "只读接口",
+        "零写操作",
+        "不造假数据"
+      ],
+      "summary": "用户诉求「app，经营里面还有很多提示没有开发，真机去看下落地」→「解决经营页14个占位问题」。第一批3屏(coupon/seckill/groupbuy)已接真实数据并提交 d01ba1bb（QA 144/144 断言全绿、0 源码Bug）。本批处理剩余11个 scr-wip 占位屏 + s-mkt 演示假数据条，共12处改动。规格已落盘 docs/App经营页剩余11屏落地规格_v1.0_20261119.md（架构师额度耗尽429，规格原本只存在于对话，此文件为唯一留存载体）。",
+      "next": "批1后端9个只读GET(A1-A7+B1+C1) + 批1'前端容器骨架(biz.html 12处 + page-mktrest.js/page-bizrest.js 双份 + app-core.js 9方法) → 批2档A接线(box/deco/mktflow/charge)与s-mkt演示条替换(依赖B1 overview) → 批3档C诚实空态(mktc聚合 + mktnew/mktaudit/mktpub真话) → 批4 page-biz.js READY/BATCH3同步(必须最后) + 目录计数复核。验收：scr-wip 11→0、占位文案零命中、mvn compile exit 0、node --check全OK、cmp -s全IDENTICAL。",
+      "evidence": "生产只读真值(store_id=1, 主理人 2026-11-19 15:05 亲查)：lc_coupon 3 / lc_flash_sale 1 / lc_group_buy 2 / lc_store_decoration 1 / lc_blind_box 0 / lc_blind_box_prize 0 / lc_blind_box_record 0 / lc_store_promotion 0 / lc_agent_task(MARKETING) 38 / lc_ai_marketing_skill 50(全局表无storeId)。⇒ 盲盒三屏上线即真实空态必须emptyReason；装修屏有1行真数据；技能目录scopeNote须写明平台级、不得显示「本店50个技能」。",
+      "notes": "★关键决策(已拍板别重开)：s-mkt演示条删整块+连写死假数据一起换，走服务端marketing/overview聚合端点，前端聚合方案已否决(会在WebView重写时间窗判定必然口径漂移+三接口各200行拖死4G首屏)；9个新端点全部GET零写，新建/审核/发布/暂停一律「去电脑端」真话；三个假按钮 data-act=mf-rule / data-bxact=pause / data-bxact=replay 必须处理；权限一律MANAGER不放宽；s-mktc改名「营销活动汇总」；档D不砍只换批次说明；口径唯一性——第一批isLiveStatus/inWindow/running/statusCn/statusNote必须抽成包内共享工具，新旧Controller共用禁止复制粘贴。★铁律：禁止重跑 _tools/split_app_pages.py(末轮copyfile无git跟踪过滤会注入未跟踪WIP split-src/pay-qr.html)，双份一致靠定向cp；pay-qr.html严禁纳入提交，新增page-*.js必须纳入跟踪；不编译部署(打jar/上传/重启服务/动生产数据是复合动作，唯一触发=用户正式发版通知；本地mvn compile/node --check/cmp/grep -c属校验允许且鼓励)；不造假数据(查不到就是hasData:false+空列表+一句人话)。★s-mkt假数据是真实暴露面：工作台hub biz.html:62 的 data-go=mkt 是.hub卡片、不在s-all内⇒不受markAll()置灰拦截，点进去直接看到写死的「满800减100」「学生配镜套餐¥399」和已过期的「工具10」(该屏实际13个.entry)。★交接已落盘：项目根 交接说明_20261119_经营页占位屏.md + docs/App经营页剩余11屏落地规格_v1.0_20261119.md + 根目录三件套已同步(踩坑日志+3条/共享记忆1条/知识图谱待补)。"
     }
   ]
 }
