@@ -128,6 +128,8 @@
 | B1 | `GET /merchant/api/app/marketing/overview` | 见 §4 | 三个主表 + 共享 status 工具 | MANAGER | 无 |
 | C1 | `GET /merchant/api/app/marketing/activities` | `sections[]{kind,label,total,runningCount,list[]}`（kind = `COUPON/FLASH/GROUP`）、`instancePending`、`couponRecordUsed`、`emptyReason` | 复用第一批三个 `findByStoreIdOrderByCreatedAtDesc` + `GroupBuyInstanceRepo.findByStoreIdOrderByCreatedAtDesc` + `CouponRecordRepo.findByStoreIdAndClaimedAtDesc`。**口径照 `MerchantMarketingDashboardController:53-91`，只搬只读汇总** | MANAGER | 无 |
 
+> **A7 字段注记（2026-11-19 QA 独立回归后修订）**：§2 表格中 A7 `/zy/overview` 所列 `today{…}/month{…}/hasFissionData` 为早期规划字段，源码与前端均未实现（QA 回归实测命中 0）。按 §7 裁决 #2，A7 实际只给「裂变会员与提现摘要」四个字段：`pendingWithdrawCount / pendingWithdrawAmount / memberCount / scopeNote`（源码 `MerchantAppBizController:440-470`，前端 `page-bizrest.js:421-423`，二者自洽）。收款流水、对账单、会员余额、储值走各自既有端点，A7 不重复造。本注记说明表格与实际实现的差异，非源码缺陷。
+
 **`s-charge` 六子态不新建端点**：复用既有 `AppApi.fissionWithdraws`(`app-core.js:267`)/`fissionWithdraw`(`:268`)/`payments`(`:342`)/`settlements`(`:348`)/`financeOverview`(`:354`)/`boardStats`(`:376`)/`members`。
 
 **路径防撞（已实读）**：`/merchant/api/app/` 下已有 `coupons/flash-sales/group-buys`（第一批）、`board/stats`、`payments/settlements/finance/*`、`fission/*`、`products*`、`members`、`todo` 等；上表 9 个路径全不冲突。
