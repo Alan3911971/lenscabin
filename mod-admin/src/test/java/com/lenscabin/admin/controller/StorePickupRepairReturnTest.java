@@ -31,7 +31,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 覆盖: 签收幂等 / 维修状态机 / 退换金额校验 / 店长审核权限
  */
 @SpringBootTest
-@AutoConfigureMockMvc
+// TenantFilter 与被测业务无关，addFilters=false 让请求直达 Controller（同模块 AgentControllerTest 修法）；
+// AdminAuthInterceptor 不受影响，角色白名单仍生效。
+@AutoConfigureMockMvc(addFilters = false)
 @ActiveProfiles("dev")
 class StorePickupRepairReturnTest {
 
@@ -56,7 +58,10 @@ class StorePickupRepairReturnTest {
     }
 
     private MockHttpSession staffSession() {
-        SessionUser u = SessionUser.of(2L, "staff", "STAFF", 1L, 1L);
+        // AdminAuthInterceptor.STORE_STAFF_ROLES 白名单用库里真实取值 STORE_STAFF；
+        // 原夹具写 "STAFF" 不在白名单（注释明确 STAFF/OPTICIAN 维持拒绝），会被 403。
+        // 审核权限在 Controller 层另判断（仅 STORE_MANAGER/SAAS_ADMIN），店员无权审核仍成立。
+        SessionUser u = SessionUser.of(2L, "staff", "STORE_STAFF", 1L, 1L);
         u.setRealName("店员");
         MockHttpSession session = new MockHttpSession();
         session.setAttribute("session_user", u);
@@ -86,7 +91,8 @@ class StorePickupRepairReturnTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$[?(@.orderNo == '" + o.getOrderNo() + "')]").isNotEmpty())
-                .andExpect(jsonPath("$[?(@.orderNo == '" + o.getOrderNo() + "')].receipt[0]").value(false));
+                // list() 的 receipt 字段是布尔值 existsByOrderId，不是数组；原断言 receipt[0] 过时。
+                .andExpect(jsonPath("$[?(@.orderNo == '" + o.getOrderNo() + "')].receipt").value(false));
     }
 
     @Test
@@ -245,7 +251,7 @@ class StorePickupRepairReturnTest {
         // 店员申请
         mockMvc.perform(post("/admin/store/return/create").session(staffSession())
                         .param("orderId", String.valueOf(o.getId()))
-                        .param("returnType", "REFUND")
+                        .param("returnType", "RETURN")
                         .param("reason", "QUALITY")
                         .param("refundAmount", "899")
                         .param("refundMethod", "CASH"))

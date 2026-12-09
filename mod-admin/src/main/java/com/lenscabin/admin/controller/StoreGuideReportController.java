@@ -23,7 +23,7 @@ public class StoreGuideReportController {
 
     @GetMapping({"", "/"})
     public String dashboard(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         Map<String, Object> data = reportService.getOverview(storeId);
         model.addAllAttributes(data);
         model.addAttribute("pageTitle", "导购业绩报表");
@@ -40,7 +40,7 @@ public class StoreGuideReportController {
 
     @GetMapping("/tryon-stats")
     public String tryonStats(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         Map<String, Object> data = reportService.getTryonStats(storeId);
         model.addAllAttributes(data);
         model.addAttribute("pageTitle", "试戴统计");

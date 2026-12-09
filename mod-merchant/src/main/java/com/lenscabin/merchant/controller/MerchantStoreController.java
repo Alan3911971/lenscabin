@@ -78,15 +78,20 @@ public class MerchantStoreController {
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
         List<Store> stores;
         try {
-            // 口径（2026-10-18 修正）：店长只看**自己那一家**门店，不是同工厂的全部门店。
-            // 原因：登录时 session 里其实**有** factoryId（员工表就带 factory 归属），
-            // 所以按 factoryId 查会把同工厂别家店一起列出来 —— 那是工厂管理员的视野。
-            // 合并页现在对店长开放了（见 MerchantWebConfig），这里必须按 storeId 收口。
-            if (sessionStoreId != null && !"FACTORY_ADMIN".equals(MerchantSessionUtils.currentRole())) {
+            // 口径（2026-10-18 修正，2026-12-02 补二级店）：
+            //   · 厂商管理员 → 本工厂全部门店；
+            //   · 母店（store_type=SELF，如 865）→ 本工厂全部门店，含个人开的二级分店，可进去管理；
+            //   · 二级分店自己 → 只有自己那一家。
+            if ("FACTORY_ADMIN".equals(MerchantSessionUtils.currentRole())) {
+                stores = factoryId != null ? storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId) : List.of();
+            } else if (sessionStoreId != null) {
                 Store own = storeRepo.findById(sessionStoreId).orElse(null);
-                stores = (own != null) ? List.of(own) : List.of();
-            } else if (factoryId != null) {
-                stores = storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId);
+                boolean master = com.lenscabin.merchant.config.MerchantScope.isMasterStore(storeRepo, own);
+                if (master && factoryId != null) {
+                    stores = storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId);
+                } else {
+                    stores = (own != null) ? List.of(own) : List.of();
+                }
             } else {
                 stores = List.of();
             }
@@ -95,11 +100,19 @@ public class MerchantStoreController {
             stores = List.of();
         }
         Map<Long, String> managerAccounts = new HashMap<>();
+        // 店主（OWNER）是开店申请通过时总部自动建的账号，和店长（MANAGER）不是同一个人的号。
+        // 两个都摆出来：店主看得到自己的号，老店没有店主时还能退回到店长。
+        Map<Long, String> ownerAccounts = new HashMap<>();
         for (Store store : stores) {
-            staffRepository.findByStoreIdOrderByCreatedAtDesc(store.getId()).stream()
+            List<StoreStaff> storeStaff = staffRepository.findByStoreIdOrderByCreatedAtDesc(store.getId());
+            storeStaff.stream()
                     .filter(staff -> "MANAGER".equals(staff.getRole()))
                     .findFirst()
                     .ifPresent(staff -> managerAccounts.put(store.getId(), staff.getUsername()));
+            storeStaff.stream()
+                    .filter(staff -> "OWNER".equals(staff.getRole()))
+                    .findFirst()
+                    .ifPresent(staff -> ownerAccounts.put(store.getId(), staff.getUsername()));
         }
         Map<Long, com.lenscabin.common.entity.Site> siteMap = new HashMap<>();
         for (Store store : stores) {
@@ -108,6 +121,7 @@ public class MerchantStoreController {
         }
         model.addAttribute("stores", stores);
         model.addAttribute("managerAccounts", managerAccounts);
+        model.addAttribute("ownerAccounts", ownerAccounts);
         model.addAttribute("siteMap", siteMap);
 
         // ============================================================
@@ -135,6 +149,7 @@ public class MerchantStoreController {
         roleNames.put("STAFF", "店员");
         roleNames.put("OPTICIAN", "验光师");
         roleNames.put("MANAGER", "店长");
+        roleNames.put("OWNER", "店主");
         roleNames.put("STORE_ADMIN", "门店管理员");
         roleNames.put("GUIDE", "导购");
         roleNames.put("FACTORY_ADMIN", "工厂管理员");
@@ -235,6 +250,13 @@ public class MerchantStoreController {
                               @RequestParam(required = false) String bindDomain,
                               RedirectAttributes ra) {
         Long factoryId = MerchantSessionUtils.currentFactoryId();
+        // 2026-12-02 提权防护：这个入口建的店是 store_type=SELF，
+        // 门店角色（店长/店主）若能调，等于自己造一家「母店」拿到全商家视野。
+        // 开店统一走「个人申请 → 总部开通」，这里只留给厂商管理员。
+        if (!"FACTORY_ADMIN".equals(MerchantSessionUtils.currentRole())) {
+            ra.addFlashAttribute("error", "新增门店请走开店申请，由总部开通");
+            return "redirect:/merchant/stores";
+        }
         managerUsername = managerUsername == null ? "" : managerUsername.trim();
         if (managerUsername.isEmpty()) {
             ra.addFlashAttribute("error", "请填写店长登录账号");
@@ -288,15 +310,13 @@ public class MerchantStoreController {
     public String resetStoreManagerPassword(@PathVariable Long id, RedirectAttributes ra) {
         Store store = storeRepo.findById(id).orElse(null);
         Long factoryId = MerchantSessionUtils.currentFactoryId();
-        if (store == null || factoryId == null || !factoryId.equals(store.getFactoryId())) {
+        if (store == null || !com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
             ra.addFlashAttribute("error", "无权操作该门店");
             return "redirect:/merchant/stores";
         }
-        StoreStaff manager = staffRepository.findByStoreIdOrderByCreatedAtDesc(id).stream()
-                .filter(staff -> "MANAGER".equals(staff.getRole()))
-                .findFirst().orElse(null);
+        StoreStaff manager = resolveStoreLoginAccount(id);
         if (manager == null) {
-            ra.addFlashAttribute("error", "该门店没有店长账号，请重新创建或联系管理员");
+            ra.addFlashAttribute("error", "该门店既没有店主账号也没有店长账号，请联系总部");
             return "redirect:/merchant/stores";
         }
         String newPassword = generateStoreStaffPwd();
@@ -306,7 +326,7 @@ public class MerchantStoreController {
         AuditLogger.audit(AuditLogger.Module.MERCHANT, "store.manager.reset_password",
                 MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
                 AuditLogger.Result.SUCCESS, null, "store", String.valueOf(id), null, null);
-        ra.addFlashAttribute("success", "店长账号：" + manager.getUsername() + "，新初始密码：" + newPassword);
+        ra.addFlashAttribute("success", roleLabel(manager) + "账号：" + manager.getUsername() + "，新初始密码：" + newPassword);
         return "redirect:/merchant/stores";
     }
 
@@ -317,7 +337,7 @@ public class MerchantStoreController {
                                     RedirectAttributes ra) {
         Store store = storeRepo.findById(id).orElse(null);
         Long factoryId = MerchantSessionUtils.currentFactoryId();
-        if (store == null || factoryId == null || !factoryId.equals(store.getFactoryId())) {
+        if (store == null || !com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
             ra.addFlashAttribute("error", "无权操作该门店");
             return "redirect:/merchant/stores";
         }
@@ -354,7 +374,7 @@ public class MerchantStoreController {
                                             RedirectAttributes ra) {
         Store store = storeRepo.findById(id).orElse(null);
         Long factoryId = MerchantSessionUtils.currentFactoryId();
-        if (store == null || factoryId == null || !factoryId.equals(store.getFactoryId())) {
+        if (store == null || !com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
             ra.addFlashAttribute("error", "无权操作该门店");
             return "redirect:/merchant/stores";
         }
@@ -372,11 +392,9 @@ public class MerchantStoreController {
             ra.addFlashAttribute("error", "账号已被其他门店使用");
             return "redirect:/merchant/stores";
         }
-        StoreStaff manager = staffRepository.findByStoreIdOrderByCreatedAtDesc(id).stream()
-                .filter(staff -> "MANAGER".equals(staff.getRole()))
-                .findFirst().orElse(null);
+        StoreStaff manager = resolveStoreLoginAccount(id);
         if (manager == null) {
-            ra.addFlashAttribute("error", "该门店没有店长账号");
+            ra.addFlashAttribute("error", "该门店既没有店主账号也没有店长账号，请联系总部");
             return "redirect:/merchant/stores";
         }
         manager.setUsername(acc);
@@ -384,7 +402,7 @@ public class MerchantStoreController {
         AuditLogger.audit(AuditLogger.Module.MERCHANT, "store.manager.updateAccount",
                 MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
                 AuditLogger.Result.SUCCESS, null, "store", String.valueOf(id), null, null);
-        ra.addFlashAttribute("success", "店长登录账号已更新为：" + acc);
+        ra.addFlashAttribute("success", roleLabel(manager) + "登录账号已更新为：" + acc);
         return "redirect:/merchant/stores";
     }
 
@@ -395,15 +413,13 @@ public class MerchantStoreController {
                                              RedirectAttributes ra) {
         Store store = storeRepo.findById(id).orElse(null);
         Long factoryId = MerchantSessionUtils.currentFactoryId();
-        if (store == null || factoryId == null || !factoryId.equals(store.getFactoryId())) {
+        if (store == null || !com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
             ra.addFlashAttribute("error", "无权操作该门店");
             return "redirect:/merchant/stores";
         }
-        StoreStaff manager = staffRepository.findByStoreIdOrderByCreatedAtDesc(id).stream()
-                .filter(staff -> "MANAGER".equals(staff.getRole()))
-                .findFirst().orElse(null);
+        StoreStaff manager = resolveStoreLoginAccount(id);
         if (manager == null) {
-            ra.addFlashAttribute("error", "该门店没有店长账号");
+            ra.addFlashAttribute("error", "该门店既没有店主账号也没有店长账号，请联系总部");
             return "redirect:/merchant/stores";
         }
         String pwd = (newPassword != null && !newPassword.isBlank()) ? newPassword : generateStoreStaffPwd();
@@ -413,8 +429,31 @@ public class MerchantStoreController {
         AuditLogger.audit(AuditLogger.Module.MERCHANT, "store.manager.updatePassword",
                 MerchantSessionUtils.currentUserId(), MerchantSessionUtils.currentUsername(),
                 AuditLogger.Result.SUCCESS, null, "store", String.valueOf(id), null, null);
-        ra.addFlashAttribute("success", "店长新密码已生效（仅本次显示）：" + pwd);
+        ra.addFlashAttribute("success", roleLabel(manager) + "新密码已生效（仅本次显示）：" + pwd);
         return "redirect:/merchant/stores";
+    }
+
+    /**
+     * 门店后台能登录的那个人：有店主（OWNER）就用店主，老店没有店主再退回店长（MANAGER）。
+     * <p>2026-12-02：开店申请通过时总部建的是 OWNER，而这里原先只认 MANAGER，
+     * 结果「店长账号」列对这类店永远显示「-」，改账号改密码也点不动。</p>
+     */
+    private StoreStaff resolveStoreLoginAccount(Long storeId) {
+        List<StoreStaff> list = staffRepository.findByStoreIdOrderByCreatedAtDesc(storeId);
+        StoreStaff owner = list.stream()
+                .filter(s -> "OWNER".equals(s.getRole()))
+                .findFirst().orElse(null);
+        if (owner != null) return owner;
+        return list.stream()
+                .filter(s -> "MANAGER".equals(s.getRole()))
+                .findFirst().orElse(null);
+    }
+
+    private String roleLabel(StoreStaff staff) {
+        if (staff == null) return "账号";
+        if ("OWNER".equals(staff.getRole())) return "店主";
+        if ("MANAGER".equals(staff.getRole())) return "店长";
+        return "账号";
     }
 
     private boolean isValidStoreDomain(String d) {
@@ -437,7 +476,9 @@ public class MerchantStoreController {
         }
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
-        if (!"FACTORY_ADMIN".equals(role) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
+        /* 2026-12-02：母店（865 这类 SELF 一级店）可以进本厂二级店的运营大屏，
+           统一按 MerchantScope 判定，不再只放行 FACTORY_ADMIN 和本店。 */
+        if (!com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
             return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/fullscreen" : "redirect:/merchant/board/fullscreen";
         }
         model.addAttribute("storeId", id);
@@ -457,10 +498,10 @@ public class MerchantStoreController {
             Long sid = MerchantSessionUtils.currentStoreId();
             return sid != null ? "redirect:/merchant/stores/" + sid : "redirect:/merchant/board/fullscreen";
         }
-        // 越权防护: 门店员工只能看自己门店
+        // 越权防护: 二级分店只能看自己门店；母店/厂商管理员可看本商家其他门店
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
-        if (!"FACTORY_ADMIN".equals(role) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
+        if (!com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
             return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/board" : "redirect:/merchant/board/fullscreen";
         }
         // ── 经营统计 ──
@@ -500,6 +541,7 @@ public class MerchantStoreController {
                 .mapToLong(QuotaConsumption::getModelTokens).sum();
 
         model.addAttribute("store", store);
+        model.addAttribute("storeName", store.getStoreName());
         model.addAttribute("orderTotal", orderTotal);
         model.addAttribute("orderToday", orderToday);
         model.addAttribute("salesTotal", salesTotal);
@@ -532,23 +574,21 @@ public class MerchantStoreController {
             Long sid = MerchantSessionUtils.currentStoreId();
             return sid != null ? "redirect:/merchant/stores/" + sid : "redirect:/merchant/board/fullscreen";
         }
-        // 越权防护: StoreStaff(MANAGER/STAFF/OPTICIAN/GUIDE) 只能访问自己的门店
+        // 越权防护: 二级分店只能访问自己的门店；母店/厂商管理员可进本商家其他门店
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
-        if (!"FACTORY_ADMIN".equals(role)) {
-            // 越权: StoreStaff 只能访问自己的门店, 否则重定向到自己门店
-            if (sessionStoreId == null || !sessionStoreId.equals(id)) {
-                if (sessionStoreId != null) {
-                    return "redirect:/merchant/stores/" + sessionStoreId;
-                }
-                return "redirect:/merchant/board/fullscreen";
+        if (!com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
+            if (sessionStoreId != null) {
+                return "redirect:/merchant/stores/" + sessionStoreId;
             }
+            return "redirect:/merchant/board/fullscreen";
         }
         StoreQuotaTryon t = sTryonRepo.findByStoreId(id).orElse(new StoreQuotaTryon());
         StoreQuotaModel m = sModelRepo.findByStoreId(id).orElse(new StoreQuotaModel());
         // 本店员工列表（门店后台视角）
         List<StoreStaff> staffList = staffRepository.findByStoreIdOrderByCreatedAtDesc(id);
         model.addAttribute("store", store);
+        model.addAttribute("storeName", store.getStoreName());
         model.addAttribute("tryon", t);
         model.addAttribute("quotaModel", m);
         model.addAttribute("logs", consumptionRepo.findByStoreIdOrderByCreatedAtDesc(id));

@@ -48,10 +48,8 @@ public class MerchantProcessingController {
      * 与订单管理页同属最重的假分页。现在改为条件下推 + 数据库分页。
      */
     static Set<Long> visibleStoreIds(StoreRepository storeRepo) {
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        return factoryId != null
-                ? storeRepo.findByFactoryId(factoryId).stream().map(Store::getId).collect(Collectors.toSet())
-                : Collections.emptySet();
+        // 2026-12-02 与订单列表保持同一口径：二级分店只看自己，母店/厂商管理员看旗下全部门店
+        return MerchantOrderController.visibleStoreIds(storeRepo);
     }
 
     /** LIKE 里的 % 与 _ 要转义，否则搜「_」会变成通配符（原 contains 是字面匹配） */
@@ -171,7 +169,11 @@ public class MerchantProcessingController {
     private static final Map<String, Integer> PROCESSING_STATUS_PROGRESS = new LinkedHashMap<>();
     static {
         PROCESSING_STATUS_PROGRESS.put("PRESCRIPTION_PENDING", 10);  // 待确认验光处置单
-        PROCESSING_STATUS_PROGRESS.put("PENDING", 20);                // 待加工
+        PROCESSING_STATUS_PROGRESS.put("PENDING", 20);                // 待加工（门店已备料、待送厂）
+        // 2026-12-01 用户口径：门店开单拿好镜架镜片派人送到加工店，工厂看到订单接单再加工。
+        // 「已送厂 / 工厂已接单」是真实存在的两段在途，原来没有落点，只能全塞在 PENDING 里。
+        PROCESSING_STATUS_PROGRESS.put("SENT", 30);                    // 已送厂（门店已派单送出）
+        PROCESSING_STATUS_PROGRESS.put("ACCEPTED", 40);                // 工厂已接单
         PROCESSING_STATUS_PROGRESS.put("PROCESSING", 50);             // 加工中
         PROCESSING_STATUS_PROGRESS.put("QC", 80);                     // 质检完成
         PROCESSING_STATUS_PROGRESS.put("READY", 100);                 // 待取货

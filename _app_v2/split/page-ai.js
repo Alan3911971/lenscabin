@@ -68,7 +68,18 @@
     currentAgent: 'ORDER', // 当前会话的 Agent；默认走原开单链路
     chatHist: {},          // 非开单 Agent 的会话记忆 { code: [{role,text}] }
     pollTimer: null,       // 通用 Agent 任务轮询句柄
-    shelfBusy: false       // 上架确认中，防连点（不可逆写操作）
+    shelfBusy: false,      // 上架确认中，防连点（不可逆写操作）
+    intent: '',            // 进销存类型锁（''=自动判断 / INBOUND / OUTBOUND / STOCKTAKE / GOODS / PRODUCT_SHELF）
+    productDraft: null     // 「商品上架」表单当前草稿（识别结果，未落库）
+  };
+
+  /* 进销存类型：中文名 + 该类型下 AI 只做这件事的口径 */
+  var INTENTS = {
+    INBOUND: { cn: '入库', rule: '只做入库：核对单据→生成入库草稿，不要做出库、盘点、上架动作' },
+    OUTBOUND: { cn: '出库', rule: '只做出库：必须绑单据，缺单据先问清楚，不要生成入库或盘点' },
+    STOCKTAKE: { cn: '盘点', rule: '只做盘点：生成盘点单（DRAFT，不改账面数），不要直接调整库存' },
+    GOODS: { cn: '商品管理', rule: '只做商品管理：查商品、查库存、改资料建议；上下架请切「商品上架」' },
+    PRODUCT_SHELF: { cn: '商品上架', rule: '只做商品建档上架：按后台字段出完整表单，等我确认后再落库' }
   };
 
   function el(id) { return document.getElementById(id); }
@@ -109,7 +120,10 @@
 
   function sayAi(text) { return push('ai', esc(text)); }
   function sayMe(text) { return push('me', esc(text)); }
-  function thinking() { return push('ai', '<span class="typing"><i></i><i></i><i></i></span>'); }
+  function thinking(text) {
+    return push('ai', '<span class="typing"><i></i><i></i><i></i></span>'
+      + (text ? '<div style="font-size:12px;color:#6b7280;margin-top:4px">' + esc(text) + '</div>' : ''));
+  }
 
   function drop(node) {
     if (node && node.parentNode) node.parentNode.removeChild(node);
@@ -506,13 +520,35 @@
 
     /* 通用 Agent：只提交文本任务，不触发任何开单/发送/发布动作 */
     var agent = S.currentAgent;
+    /* 选了「商品上架」又只打字：同样走建档识别，出表单卡，而不是让 Agent 空聊 */
+    if (agent === 'GOODS' && S.intent === 'PRODUCT_SHELF') {
+      sayMe(text);
+      var inpP = el('aiInput');
+      if (inpP) inpP.value = '';
+      var tipP = thinking();
+      var seqP = ++S.seq;
+      AppApi.aiProductDraftText(text).then(function (r) {
+        applyProductDraft(r, tipP, seqP);
+      }).catch(function () {
+        if (seqP !== S.seq) return;
+        drop(tipP);
+        sayAi('网络异常，这句没发出去');
+      });
+      return;
+    }
+    /* 进销存类型锁（2026-11-24）：选了类型就把口径塞进这句话，
+       让 Agent 只在这个框子里办事；没选（intent='') 才让它自己判断。 */
+    var sentText = text;
+    if (S.intent && INTENTS[S.intent]) {
+      sentText = '【本次类型：' + INTENTS[S.intent].cn + '】' + INTENTS[S.intent].rule + '。用户说：' + text;
+    }
     sayMe(text);
-    remember(agent, 'me', text);
+    remember(agent, 'me', sentText);
     var inp2 = el('aiInput');
     if (inp2) inp2.value = '';
     var tip2 = thinking();
     var seq2 = ++S.seq;
-    AppApi.agentChat(agent, text).then(function (r) {
+    AppApi.agentChat(agent, sentText).then(function (r) {
       if (seq2 !== S.seq) return;
       drop(tip2);
       if (!r || !r.success) { sayAi((r && r.message) || '任务没提交成功，稍后再试'); return; }
@@ -615,17 +651,41 @@
     inp.type = 'file';
     inp.style.display = 'none';
     if (kind === 'video') { inp.accept = 'video/*'; }
+    else if (kind === 'doc') {
+      /* 2026-11-24：商品上架要吃品牌样册 PDF / 报价单 Excel */
+      inp.accept = '.pdf,.xlsx,.xls,.csv,application/pdf,'
+        + 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    }
     else {
       inp.accept = 'image/*';
       if (kind === 'cam') inp.capture = 'environment';
+      /* 2026-11-29：商品上架要能一次挑多张（多副眼镜一起建档），拍照仍是单张 */
+      else if (S.intent === 'PRODUCT_SHELF') inp.multiple = true;
     }
     document.body.appendChild(inp);
     inp.addEventListener('change', function () {
-      var f = inp.files && inp.files[0];
+      var fs = inp.files;
+      var f = fs && fs[0];
       try { document.body.removeChild(inp); } catch (e) { /* 已移除 */ }
       if (!f) return;
       closePlusMenu();
-      sayMe(kind === 'video' ? '（视频）' + f.name : '（照片）' + f.name);
+      var n = fs.length || 1;
+      sayMe(kind === 'video' ? '（视频）' + f.name
+        : (kind === 'doc' ? '（文档）' + f.name : '（照片）' + f.name + (n > 1 ? ' 等 ' + n + ' 张' : '')));
+      /* 选了「商品上架」：图片/文档一律走建档识别，不再当开单图片识别。
+         2026-11-24：文档（PDF/Excel）即使没选类型也一律走建档——
+         否则自动判断会把 100MB+ 的画册当「验光单图片」传给模型，直接 400 OversizeImage。 */
+      if (S.intent === 'PRODUCT_SHELF' || kind === 'doc') {
+        if (kind === 'doc' && f.size > 20 * 1024 * 1024) {
+          sayAi('样册 ' + Math.round(f.size / 1048576) + 'MB，正在上传，大文件要等 1-2 分钟，别按返回键');
+        }
+        if (kind !== 'doc' && n > 1) {
+          startProductIntakeFiles(Array.prototype.slice.call(fs));
+          return;
+        }
+        startProductIntake(f, kind === 'doc');
+        return;
+      }
       var tip = thinking();
       var seq = ++S.seq;
       var task = (kind === 'video')
@@ -649,7 +709,535 @@
       });
     });
     inp.click();
+    /* 2026-11-24：以前这里挂过「1.5s 没反应就提示 App 版本太旧」的兜底，
+       但用户在选择器里挑文件本来就会超过 1.5s，提示反而误报（v1.0.11 真机实测）。
+       现在壳已支持选择器，这条兜底直接去掉。 */
   }
+
+  /* ==================== 商品上架（2026-11-24 新增） ====================
+     用户「＋」里选「商品上架」后，把镜架照片 / 品牌样册 PDF / 文字丢进来：
+     ① 服务端 PRODUCT_INTAKE Agent 按后台商品字段出草稿；
+     ② 这里渲染成一张可改的表单卡（不是直接落库）；
+     ③ 用户点「确认上架」才调 /product-intake/confirm 建档并置 ACTIVE。
+     上架在本系统 = lc_product.status=ACTIVE（lc_store_product 为空表）。 */
+
+  /* 2026-11-24 重排：第一行「商品正面照」（小程序试戴 + 商城首图），第二行才是商品名称，
+     其余按后台商品档案的分组顺序（基本信息 / 规格 / 价格与库存 / 详情），字段名与商品页一致。 */
+  /* 字段顺序对齐京东后台商品属性：基础信息 → 京东类目属性 → 毫米尺寸 → 价格库存 → 详情。
+     京东属性不是「能省则省」的附加项，是上传京东的必填口径，空着也留位置。 */
+  var PF = [
+    ['name', '商品名称', 'text', '必填，自动为「型号 编号」', '1 基本信息'],
+    ['brand', '品牌', 'text', '', '1 基本信息'],
+    ['model', '型号', 'text', '如 CP-201', '1 基本信息'],
+    ['code', '编号 / 色号', 'text', '如 C01-17', '1 基本信息'],
+    ['productNo', '货号', 'text', '自动=型号-编号', '1 基本信息'],
+    ['type', '类型', 'select', '', '1 基本信息'],
+    ['productCategory', '商品分类', 'select', '', '1 基本信息'],
+    ['kind', '类别', 'text', '京东：成镜', '2 京东类目属性'],
+    ['style', '风格', 'text', '国潮风 / 文艺风 / 运动风 / 通勤风 / 优雅风 / 休闲风 / 商务风', '2 京东类目属性'],
+    ['gender', '适用性别', 'text', '男女通用 / 男 / 女', '2 京东类目属性'],
+    ['crowd', '适用人群', 'text', '男女通用 / 男士 / 女士 / 儿童', '2 京东类目属性'],
+    ['face_shape', '适合脸型', 'text', '椭圆脸 / 圆脸 / 方脸 / 长脸 / 心形脸', '2 京东类目属性'],
+    ['scenario', '适用场景', 'text', '驾驶 / 街拍 / 运动 / 通勤办公 / 商务场合 / 休闲', '2 京东类目属性'],
+    ['frame_feature', '镜架特点', 'text', '轻量化 / 防滑 / 可调节鼻托 / 超薄镜腿 / 弹性镜腿', '2 京东类目属性'],
+    ['lens_shape', '镜片面型', 'text', '非球面 / 球面', '2 京东类目属性'],
+    ['frame_shape', '镜框形状', 'text', '方形 / 椭圆框 / 圆框 / 蝶形 / 多边形 / 飞行员 / 猫眼', '2 京东类目属性'],
+    ['frame_style', '镜框款式', 'text', '全框 / 半框 / 无框', '2 京东类目属性'],
+    ['frame_material', '镜架材质', 'text', '塑料 / 金属 / 钛金属 / 醋酯纤维 / TR90', '2 京东类目属性'],
+    ['sun_type', '太阳镜类型', 'text', '偏光太阳镜 / 非偏光太阳镜', '2 京东类目属性'],
+    ['rim', '边框', 'text', '全框 / 半框 / 无框', '2 京东类目属性'],
+    ['lens_material', '镜片材质', 'text', '树脂 / TAC / PC / 玻璃', '2 京东类目属性'],
+    ['reading_power', '老花度数', 'text', '+1.00 ~ +4.00', '2 京东类目属性'],
+    ['lens_width', '镜片宽(mm)', 'text', '如 53', '3 毫米尺寸'],
+    ['bridge_width', '鼻梁宽(mm)', 'text', '如 18', '3 毫米尺寸'],
+    ['temple_length', '镜腿长(mm)', 'text', '如 142', '3 毫米尺寸'],
+    ['frame_width', '镜框总宽(mm)', 'text', '', '3 毫米尺寸'],
+    ['lens_height', '镜片高(mm)', 'text', '', '3 毫米尺寸'],
+    ['material', '材质', 'text', '原料描述，如纯钛/板材', '4 规格'],
+    ['color', '颜色', 'text', '多个用顿号隔开', '4 规格'],
+    ['size', '规格 / 尺寸', 'text', '如 53□18-142', '4 规格'],
+    ['unit', '单位', 'text', '副/片/盒', '4 规格'],
+    ['degreeRange', '度数范围', 'text', '镜片填', '4 规格'],
+    ['retailPrice', '零售价', 'number', '必填', '5 价格与库存'],
+    ['marketPrice', '市场价', 'number', '吊牌价', '5 价格与库存'],
+    ['supplyPrice', '进货价', 'number', '', '5 价格与库存'],
+    ['costPrice', '成本价', 'number', '', '5 价格与库存'],
+    ['stock', '初始库存', 'number', '', '5 价格与库存'],
+    ['safetyStock', '安全库存', 'number', '低于它报警', '5 价格与库存'],
+    ['weight', '重量(kg)', 'number', '', '5 价格与库存'],
+    ['description', '商品描述', 'textarea', '商城详情页展示', '6 详情'],
+    ['seoKeywords', '搜索关键词', 'text', '逗号分隔', '6 详情'],
+    ['lensRefractiveIndex', '折射率', 'text', '镜片填', '6 详情'],
+    ['lensFunction', '镜片功能', 'text', '镜片填', '6 详情'],
+    ['barcode', '条码', 'text', '', '6 详情']
+  ];
+  var TYPE_OPTS = [['FRAME', '镜架'], ['LENS', '镜片'], ['SUNGLASSES', '太阳镜'],
+    ['KIDS', '儿童镜'], ['SPORTS', '运动镜'], ['READING', '老花镜'], ['OTHER', '其他']];
+  var CAT_OPTS = [['镜框', '镜框'], ['镜片', '镜片'], ['成镜', '成镜'], ['护理', '护理'], ['服务', '服务']];
+
+  function optHtml(field, val) {
+    var opts = field === 'type' ? TYPE_OPTS : CAT_OPTS;
+    var h = '';
+    var has = false;
+    for (var i = 0; i < opts.length; i++) {
+      var sel = String(val || '') === opts[i][0] ? ' selected' : '';
+      if (sel) has = true;
+      h += '<option value="' + esc(opts[i][0]) + '"' + sel + '>' + esc(opts[i][1]) + '</option>';
+    }
+    if (!has) h = '<option value="" selected>请选择</option>' + h;
+    return h;
+  }
+
+  function applyProductDraft(r, tip, seq) {
+    if (seq !== S.seq) return;
+    drop(tip);
+    if (!r || !r.success) {
+      var msg = (r && r.message) || '识别失败';
+      if (/404|not found|不支持/i.test(msg)) {
+        msg += '（商品上架接口还没发版到这台机器，先按「商品管理」查库存，或等发版）';
+      }
+      sayAi(msg);
+      return;
+    }
+    var items = (r.items && r.items.length) ? r.items : [{
+      fields: r.fields || {}, imageUrl: r.imageUrl || '',
+      confidence: r.confidence, missing: r.missing, notes: r.notes
+    }];
+    var multi = items.length > 1;
+    S.productDraft = { fields: items[0].fields || {}, imageUrl: items[0].imageUrl || '', shelf: true };
+    /* 2026-11-25：样册可能是几十页，一次只读 12 页。记下文档地址和页窗口，
+       批量条上给一个「继续识别后面的页」，不用再传一遍文件。 */
+    if (r._docUrl && r.pages) {
+      S.productDoc = {
+        url: r._docUrl, hasMore: !!r.pages.hasMore, nextFrom: r.pages.nextFrom || 0,
+        from: r.pages.from, to: r.pages.to, total: r.pages.total
+      };
+    }
+    sayAi((r.message || '已按后台字段整理好，核对后确认上架')
+      + (multi ? '' : (r.confidence ? '（识别可信度 ' + r.confidence + '）' : ''))
+      + (multi && r.notes ? '\n' + r.notes : ''));
+    if (multi) batchBar(items.length, r.pages || null);
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      productFormCard({ fields: it.fields || {}, imageUrl: it.imageUrl || '', category: it.category || null }, {
+        missing: it.missing, notes: it.notes, compact: multi, index: i + 1, total: items.length
+      });
+    }
+  }
+
+  /* 批量单顶部：款数 + 一键全部上架（样册超出 12 页时再加一个「继续识别后面的页」） */
+  function batchBar(count, pages) {
+    var pag = pages && pages.total
+      ? '<div style="font-size:11px;color:#9ca3af;margin-top:2px">样册共 ' + pages.total + ' 页，本次读第 '
+        + pages.from + '–' + pages.to + ' 页</div>'
+      : '';
+    var more = (pages && pages.hasMore && pages.nextFrom)
+      ? '<button type="button" data-pf-act="more" style="flex:0 0 auto;padding:9px 12px;border-radius:9px;'
+        + 'border:1px solid #d1d5db;background:#fff;color:#111;font-size:12px;font-weight:600">'
+        + '继续第 ' + pages.nextFrom + ' 页</button>'
+      : '';
+    var h = '<div data-pf-bar="1" style="background:#fff;border:1px solid var(--line,#e5e7eb);'
+      + 'border-radius:12px;padding:11px 12px;max-width:100%;display:flex;align-items:center;gap:8px">'
+      + '<div style="flex:1;min-width:0">'
+      + '<div style="font-size:13px;font-weight:600;color:#111">本次识别到 ' + count + ' 款商品</div>'
+      + '<div style="font-size:11px;color:#6b7280;line-height:1.6">每款一张单，可逐条确认；也可以一键全部上架（会逐条落库）</div>'
+      + pag
+      + '</div>'
+      + more
+      + '<button type="button" data-pf-act="all" style="flex:0 0 auto;padding:9px 14px;border-radius:9px;border:0;'
+      + 'background:#111;color:#fff;font-size:12.5px;font-weight:600">全部上架</button>'
+      + '</div>';
+    var node = push('ai', h);
+    if (!node) return;
+    node.addEventListener('click', function (ev) {
+      var t = ev.target;
+      while (t && t !== node && !(t.getAttribute && t.getAttribute('data-pf-act'))) t = t.parentNode;
+      if (!t || t === node) return;
+      if (t.getAttribute('data-pf-act') === 'more') { continueDoc(node); return; }
+      confirmAll(node);
+    });
+    toBottom();
+  }
+
+  /* 2026-11-25：同一份样册读下一批页（第 N 页起），结果接在下面，也是一批卡片 */
+  function continueDoc(barNode) {
+    var doc = S.productDoc;
+    if (!doc || !doc.url || !doc.nextFrom) { toastMsg('没有可继续的样册'); return; }
+    var btn = barNode.querySelector('[data-pf-act="more"]');
+    if (btn) { btn.disabled = true; btn.style.opacity = '0.5'; btn.textContent = '识别中…'; }
+    var seq = ++S.seq;
+    var tip = thinking();
+    sayAi('继续识别第 ' + doc.nextFrom + ' 页起，大约 1-2 分钟');
+    AppApi.aiProductDraftPages(doc.url, doc.nextFrom).then(function (r) {
+      /* 识别失败（比如输出被截断）要把按钮放开，不然用户没法再点一次 */
+      if (btn && (!r || !r.success)) {
+        btn.disabled = false; btn.style.opacity = '1';
+        btn.textContent = '继续第 ' + doc.nextFrom + ' 页';
+      }
+      applyProductDraft(r, tip, seq);
+    }).catch(function () {
+      if (seq !== S.seq) return;
+      drop(tip);
+      sayAi('继续识别失败，稍后再点一次');
+      if (btn) { btn.disabled = false; btn.style.opacity = '1'; btn.textContent = '继续第 ' + doc.nextFrom + ' 页'; }
+    });
+  }
+
+  function pendingCards() {
+    var out = [];
+    var nodes = document.querySelectorAll('[data-product-card="1"]');
+    for (var i = 0; i < nodes.length; i++) {
+      if (!nodes[i].getAttribute('data-pf-done')) out.push(nodes[i]);
+    }
+    return out;
+  }
+
+  function confirmAll(barNode) {
+    var cards = pendingCards();
+    if (!cards.length) { toastMsg('没有待确认的单了'); return; }
+    var btn = barNode.querySelector('[data-pf-act="all"]');
+    if (btn) { btn.disabled = true; btn.style.opacity = '.5'; btn.textContent = '上架中…'; }
+    var okCount = 0, failCount = 0;
+    var chain = Promise.resolve();
+    cards.forEach(function (card) {
+      chain = chain.then(function () {
+        return confirmProduct(true, card, true).then(function (ok) {
+          if (ok) okCount++; else failCount++;
+        });
+      });
+    });
+    chain.then(function () {
+      sayAi('批量完成：成功 ' + okCount + ' 款' + (failCount ? '，失败 ' + failCount + ' 款（看上面提示改完再点）' : '') + '。商城为本厂家统一可见。');
+      if (btn) { btn.disabled = false; btn.style.opacity = ''; btn.textContent = '全部上架'; }
+    });
+  }
+
+  function startProductIntake(file, isDoc) {
+    var tip = thinking();
+    var seq = ++S.seq;
+    AppApi.aiProductDraftFile(file, isDoc).then(function (r) {
+      applyProductDraft(r, tip, seq);
+    }).catch(function () {
+      if (seq !== S.seq) return;
+      drop(tip);
+      sayAi('上传失败，检查网络后重试');
+    });
+  }
+
+  /* 2026-11-29：多张商品照一次建档（多副眼镜一起出确认单） */
+  function startProductIntakeFiles(files) {
+    var tip = thinking(files.length + ' 张照片正在识别，大约 1-2 分钟');
+    var seq = ++S.seq;
+    var task = AppApi.aiProductDraftImages
+      ? AppApi.aiProductDraftImages(files)
+      : Promise.resolve({ success: false, message: '当前版本不支持多张识别，请一张一张来' });
+    task.then(function (r) {
+      applyProductDraft(r, tip, seq);
+    }).catch(function () {
+      if (seq !== S.seq) return;
+      drop(tip);
+      sayAi('上传失败，检查网络后重试');
+    });
+  }
+
+  /* 2026-11-29：分类结论。已有分类 → 直接归入；缺分类 → 给「自动创建」和「归入已有分类」两个选择。
+     默认状态必须写进 markup（历史回放只认 push 时的 HTML，后 setAttribute 不会进历史）。 */
+  function catBoxHtml(cat) {
+    if (!cat) return '';
+    var wear = esc(cat.wearType || cat.guess || '');
+    var opts = cat.options || [];
+    var bs = 'padding:6px 9px;border-radius:7px;border:1px solid #fcd34d;background:#fff;'
+      + 'color:#92400e;font-size:11.5px';
+    var h = '<div data-pf-catbox="1" style="border-radius:9px;padding:8px 9px;margin-bottom:10px;'
+      + 'font-size:11.5px;line-height:1.7;';
+    if (cat.exists) {
+      return h + 'background:#f0fdf4;border:1px solid #bbf7d0;color:#166534">'
+        + '眼镜类型：<b>' + wear + '</b>　已归入分类「' + esc(cat.name) + '」</div>';
+    }
+    h += 'background:#fffbeb;border:1px solid #fde68a;color:#92400e">'
+      + '<div>AI 判断眼镜类型：<b>' + wear + '</b></div>'
+      + '<div>店里还没有「' + esc(cat.name) + '」这个分类</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:7px">'
+      + '<button type="button" data-pf-act="catnew" data-catname="' + esc(cat.name) + '" style="' + bs + '">'
+      + '自动创建「' + esc(cat.name) + '」</button>';
+    for (var i = 0; i < opts.length; i++) {
+      h += '<button type="button" data-pf-act="catuse" data-catid="' + esc(String(opts[i].id)) + '" '
+        + 'data-catname="' + esc(opts[i].name) + '" style="' + bs + '">归入「' + esc(opts[i].name) + '」</button>';
+    }
+    h += '</div><div data-pf-catmsg="1" style="margin-top:6px;color:#6b7280">'
+      + (opts.length
+        ? '默认不新建，归入「' + esc(opts[0].name) + '」（' + esc(opts[0].reason || '门类相近') + '）；也可以点左边直接建这个分类'
+        : '本店没有可归入的分类，建议直接新建')
+      + '</div></div>';
+    return h;
+  }
+
+  function catMsg(node, txt) {
+    var m = node.querySelector('[data-pf-catmsg]');
+    if (m) m.textContent = txt;
+  }
+
+  function markCatBtn(node, btn) {
+    var all = node.querySelectorAll('[data-pf-catbox] button');
+    for (var i = 0; i < all.length; i++) {
+      all[i].style.borderColor = '#fcd34d';
+      all[i].style.background = '#fff';
+      all[i].style.fontWeight = '400';
+    }
+    if (btn) {
+      btn.style.borderColor = '#111';
+      btn.style.background = '#111';
+      btn.style.color = '#fff';
+      btn.style.fontWeight = '600';
+    }
+  }
+
+  function productFormCard(d, meta) {
+    var c = chatBody();
+    if (!c) return;
+    var f = d.fields || {};
+    var img = d.imageUrl || '';
+    var cat = d.category || null;
+    var catAttr = '';
+    if (cat) {
+      catAttr = ' data-pf-cat-wear="' + esc(cat.wearType || cat.guess || '') + '"';
+      if (cat.exists && cat.id) {
+        catAttr += ' data-pf-cat-id="' + esc(String(cat.id)) + '" data-pf-cat-name="' + esc(cat.name) + '"';
+      } else if (!cat.exists) {
+        if (cat.suggestId) {
+          catAttr += ' data-pf-cat-id="' + esc(String(cat.suggestId)) + '" data-pf-cat-name="' + esc(cat.suggestName) + '"';
+        }
+        catAttr += ' data-pf-cat-new="' + esc(cat.name) + '"';
+      }
+    }
+    var compact = !!(meta && meta.compact);
+    var idxTxt = (meta && meta.total) ? ' ' + meta.index + '/' + meta.total : '';
+    /* 原始识别字段整包挂到卡片上：即使某些京东属性没渲染成输入框，
+       确认时也能原样带回后端，不会因为前端字段少而丢掉。 */
+    var rawAttr = '';
+    try { rawAttr = ' data-pf-raw="' + esc(JSON.stringify(f || {})) + '"'; } catch (eRaw) { rawAttr = ''; }
+    /* data-pf-img 必须写进 markup：会话历史是按 HTML 回放的，push 之后再 setAttribute
+       的属性不会进历史，重进 App 后确认单就丢了正面照地址（2026-11-24 真机发现） */
+    var h = '<div data-product-card="1" data-pf-img="' + esc(img || '') + '"' + rawAttr + catAttr + ' '
+      + 'style="background:#fff;border:1px solid var(--line,#e5e7eb);'
+      + 'border-radius:12px;padding:12px 12px 10px;max-width:100%">'
+      + '<div style="font-size:14px;font-weight:600;color:#111;margin-bottom:2px">商品上架确认单'
+      + esc(idxTxt) + '</div>'
+      + '<div style="font-size:11.5px;color:#6b7280;line-height:1.6;margin-bottom:10px">'
+      + (compact
+        ? '核对无误点「确认上架」；字段不对点「改字段」展开修改。'
+        : '字段按后台商品档案对齐，改完点「确认上架」才真正落库；选「只建档不上架」先留着不上商城。')
+      + '</div>';
+
+    /* 第 1 行：商品正面照（试戴/首图）——以前没有这一行，用户点名要放最上面 */
+    h += '<div style="display:flex;gap:10px;margin-bottom:12px">'
+      + '<div data-pf-imgbox="1" style="width:96px;height:96px;flex:0 0 auto;border-radius:10px;'
+      + 'border:1px dashed #d1d5db;background:#f9fafb;overflow:hidden;display:flex;'
+      + 'align-items:center;justify-content:center">'
+      + (img
+        ? '<img src="' + esc(img) + '" style="width:100%;height:100%;object-fit:cover">'
+        : '<span style="font-size:11px;color:#9ca3af;text-align:center;line-height:1.5">正面照<br>待上传</span>')
+      + '</div>'
+      + '<div style="flex:1;min-width:0">'
+      + '<div style="font-size:11.5px;color:#4b5563;margin-bottom:2px">商品正面照'
+      + '<span style="color:#9ca3af"> · 小程序 AI 试戴 + 商城首图都用这张</span></div>'
+      + '<div style="font-size:11px;color:#9ca3af;line-height:1.6;margin-bottom:6px">'
+      + '建议白底、正面平放，整只镜架在画面里</div>'
+      + '<button type="button" data-pf-act="img" style="padding:7px 12px;border-radius:8px;'
+      + 'border:1px solid #e5e7eb;background:#fff;color:#111;font-size:12.5px">'
+      + (img ? '换一张' : '上传正面照') + '</button></div></div>';
+    h += catBoxHtml(cat);
+
+    if (meta && meta.missing && meta.missing.length) {
+      h += '<div style="font-size:11.5px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;'
+        + 'border-radius:8px;padding:6px 8px;margin-bottom:8px;line-height:1.6">待核对：'
+        + esc(meta.missing.join('、')) + '</div>';
+    }
+    if (meta && meta.notes) {
+      h += '<div style="font-size:11px;color:#6b7280;margin-bottom:8px;line-height:1.6">'
+        + esc(meta.notes) + '</div>';
+    }
+
+    /* 批量单先收起字段，只露关键几项，避免 5-12 张单刷满屏 */
+    if (compact) {
+      var bits = [];
+      if (f.productNo) bits.push('型号 ' + f.productNo);
+      if (f.color) bits.push('颜色 ' + f.color);
+      if (f.size) bits.push('规格 ' + f.size);
+      if (f.material) bits.push(f.material);
+      if (f.retailPrice) bits.push('零售 ¥' + f.retailPrice);
+      h += '<div style="font-size:12px;color:#111;line-height:1.7;margin-bottom:8px">'
+        + '<div style="font-weight:600;font-size:12.5px;margin-bottom:2px">' + esc(f.name || '未命名') + '</div>'
+        + '<div style="color:#6b7280;font-size:11.5px">' + esc(bits.join(' · ') || '字段待补') + '</div>'
+        + '</div>';
+    }
+    h += '<div data-pf-fields="1"' + (compact ? ' style="display:none"' : '') + '>';
+    var lastGroup = '';
+    for (var i = 0; i < PF.length; i++) {
+      var k = PF[i][0], label = PF[i][1], typ = PF[i][2], hint = PF[i][3], group = PF[i][4] || '';
+      if (group && group !== lastGroup) {
+        lastGroup = group;
+        h += '<div style="font-size:11px;color:#111;font-weight:600;letter-spacing:.2px;'
+          + 'margin:10px 0 6px;padding-top:' + (i === 0 ? '0' : '8px') + ';border-top:'
+          + (i === 0 ? '0' : '1px solid #f1f2f4') + '">' + esc(group.replace(/^\d+\s/, '')) + '</div>';
+      }
+      var v = f[k] === null || f[k] === undefined ? '' : f[k];
+      var base = 'width:100%;box-sizing:border-box;border:1px solid #e5e7eb;border-radius:8px;'
+        + 'background:#fff;padding:7px 9px;font:inherit;font-size:12.5px;color:#111';
+      var inp;
+      if (typ === 'select') inp = '<select data-pf="' + k + '" style="' + base + '">' + optHtml(k, v) + '</select>';
+      else if (typ === 'textarea') inp = '<textarea data-pf="' + k + '" rows="2" style="' + base + '">' + esc(v) + '</textarea>';
+      else inp = '<input data-pf="' + k + '" type="' + (typ === 'number' ? 'number' : 'text') + '" value="'
+        + esc(v) + '" style="' + base + '">';
+      h += '<div style="margin-bottom:7px">'
+        + '<div style="font-size:11.5px;color:#4b5563;margin-bottom:3px">' + esc(label)
+        + (hint ? '<span style="color:#9ca3af"> · ' + esc(hint) + '</span>' : '') + '</div>'
+        + inp + '</div>';
+    }
+    h += '</div>';
+    h += '<div style="display:flex;gap:8px;margin-top:6px">'
+      + (compact ? '<button type="button" data-pf-act="more" style="flex:0 0 auto;padding:9px 12px;'
+        + 'border-radius:8px;border:1px solid #e5e7eb;background:#fff;color:#111;font-size:12.5px">改字段</button>' : '')
+      + '<button type="button" data-pf-act="skip" style="flex:1;padding:9px 0;border-radius:8px;border:1px solid #e5e7eb;'
+      + 'background:#f9fafb;color:#374151;font-size:13px">只建档不上架</button>'
+      + '<button type="button" data-pf-act="ok" style="flex:2;padding:9px 0;border-radius:8px;border:0;'
+      + 'background:#111;color:#fff;font-size:13px;font-weight:600">确认上架</button>'
+      + '</div></div>';
+    var node = push('ai', h);
+    if (!node) return;
+    node.setAttribute('data-pf-img', img || '');
+    node.addEventListener('click', function (ev) {
+      var t = ev.target;
+      while (t && t !== node && !(t.getAttribute && t.getAttribute('data-pf-act'))) t = t.parentNode;
+      if (!t || t === node) return;
+      var act = t.getAttribute('data-pf-act');
+      if (act === 'img') { pickProductPhoto(node); return; }
+      if (act === 'more') {
+        var box = node.querySelector('[data-pf-fields]');
+        var open = box && box.style.display !== 'none';
+        if (box) box.style.display = open ? 'none' : '';
+        t.textContent = open ? '改字段' : '收起字段';
+        return;
+      }
+      if (act === 'catnew') {
+        var newName = t.getAttribute('data-catname') || '';
+        node.removeAttribute('data-pf-cat-id');
+        node.setAttribute('data-pf-cat-create', newName);
+        catMsg(node, '将新建分类「' + newName + '」并归入这款商品');
+        markCatBtn(node, t);
+        return;
+      }
+      if (act === 'catuse') {
+        var useId = t.getAttribute('data-catid') || '';
+        var useName = t.getAttribute('data-catname') || '';
+        node.removeAttribute('data-pf-cat-create');
+        node.setAttribute('data-pf-cat-id', useId);
+        node.setAttribute('data-pf-cat-name', useName);
+        catMsg(node, '不新建分类，归入「' + useName + '」');
+        markCatBtn(node, t);
+        return;
+      }
+      confirmProduct(act === 'ok', node);
+    });
+    toBottom();
+  }
+
+  /* 确认单里换「商品正面照」：只上传拿地址，不重新识别其它字段 */
+  function pickProductPhoto(cardNode) {
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0];
+      try { document.body.removeChild(inp); } catch (e) { /* 已移除 */ }
+      if (!f) return;
+      var tip = thinking();
+      AppApi.aiUploadImage(f).then(function (url) {
+        drop(tip);
+        if (!url) { toastMsg('上传失败'); return; }
+        if (S.productDraft) S.productDraft.imageUrl = url;
+        cardNode.setAttribute('data-pf-img', url);
+        var box = cardNode.querySelector('[data-pf-imgbox]');
+        if (box) {
+          box.innerHTML = '<img src="' + esc(url) + '" style="width:100%;height:100%;object-fit:cover">';
+        }
+        var btn = cardNode.querySelector('[data-pf-act="img"]');
+        if (btn) btn.textContent = '换一张';
+        toastMsg('正面照已更新');
+      }).catch(function () {
+        drop(tip);
+        toastMsg('上传失败，检查网络后重试');
+      });
+    });
+    inp.click();
+  }
+
+  function confirmProduct(shelf, cardNode, quiet) {
+    var card = cardNode || chatBody();
+    if (!card || !card.getAttribute || card.getAttribute('data-pf-done')) return Promise.resolve(false);
+    var inputs = card.querySelectorAll('[data-pf]');
+    var fields = {};
+    for (var i = 0; i < inputs.length; i++) {
+      var k = inputs[i].getAttribute('data-pf');
+      fields[k] = String(inputs[i].value || '').trim();
+    }
+    /* 卡片上挂的原始识别字段整包回传：京东属性即使没显示成输入框也不丢 */
+    try {
+      var raw = JSON.parse(card.getAttribute('data-pf-raw') || '{}');
+      for (var rk in raw) {
+        if (!Object.prototype.hasOwnProperty.call(raw, rk)) continue;
+        if (fields[rk] === undefined || fields[rk] === null || fields[rk] === '') fields[rk] = raw[rk];
+      }
+    } catch (eRaw) { /* 老卡片没有原始字段，按输入框为准 */ }
+    if (!fields.name) { toastMsg('商品名称不能为空'); return Promise.resolve(false); }
+    if (!fields.retailPrice || Number(fields.retailPrice) <= 0) { toastMsg('零售价必须大于 0'); return Promise.resolve(false); }
+
+    var btns = card.querySelectorAll('button[data-pf-act]');
+    for (var j = 0; j < btns.length; j++) { btns[j].disabled = true; btns[j].style.opacity = '.5'; }
+    var cardImg = cardNode && cardNode.getAttribute ? (cardNode.getAttribute('data-pf-img') || '') : '';
+    if (!cardImg) {
+      /* 兜底：历史回放的卡片可能没有属性，但预览图还在 DOM 里 */
+      var ib = card.querySelector('[data-pf-imgbox] img');
+      if (ib) cardImg = ib.getAttribute('src') || '';
+    }
+    if (!cardImg && S.productDraft && S.productDraft.imageUrl) cardImg = S.productDraft.imageUrl;
+    /* 2026-11-29：分类选择。data-pf-cat-create 优先（用户点了「自动创建」），否则用 data-pf-cat-id */
+    var catBody = null;
+    if (cardNode && cardNode.getAttribute) {
+      var cNew = cardNode.getAttribute('data-pf-cat-create') || '';
+      var cId = cardNode.getAttribute('data-pf-cat-id') || '';
+      if (cNew) catBody = { createCategory: cNew };
+      else if (cId) catBody = { categoryId: cId };
+    }
+    return AppApi.aiProductConfirm(fields, shelf, cardImg, catBody).then(function (r) {
+      if (r && r.success) {
+        if (!quiet) sayAi((r.message || '已建档') + (r.scopeNotice ? '\n' + r.scopeNotice : ''));
+        toastMsg(shelf ? '已上架' : '已建档（未上架）');
+        card.setAttribute('data-pf-done', '1');
+        for (var j4 = 0; j4 < btns.length; j4++) {
+          btns[j4].style.display = 'none';
+        }
+        var done = document.createElement('div');
+        done.style.cssText = 'font-size:12px;color:#15803d;background:#f0fdf4;border:1px solid #bbf7d0;'
+          + 'border-radius:8px;padding:7px 9px;margin-top:6px';
+        done.textContent = (shelf ? '已上架：' : '已建档（未上架）：') + (r.message || '').replace(/^已建档并上架[：:]\s*/, '');
+        card.appendChild(done);
+        S.productDraft = null;
+        return true;
+      }
+      for (var j2 = 0; j2 < btns.length; j2++) { btns[j2].disabled = false; btns[j2].style.opacity = ''; }
+      toastMsg((r && r.message) || '保存失败');
+      return false;
+    }).catch(function () {
+      for (var j3 = 0; j3 < btns.length; j3++) { btns[j3].disabled = false; btns[j3].style.opacity = ''; }
+      toastMsg('网络异常，没保存成功');
+      return false;
+    });
+  }
+
+  function clearProductDraft() { S.productDraft = null; }
 
   /* ---- 语音：录音上传走服务端 ASR；麦克风不给就退系统录音机 ---- */
   var V = {
@@ -783,12 +1371,20 @@
         if (e) e.stopPropagation();
         menu.classList.toggle('on');
       });
+      var chip0 = el('aiIntentChip');
+      if (chip0) chip0.addEventListener('click', function (e) {
+        if (e) e.stopPropagation();
+        menu.classList.toggle('on');
+      });
       menu.addEventListener('click', function (e) {
         var t = e.target;
-        while (t && t !== menu && !(t.getAttribute && t.getAttribute('data-pick'))) t = t.parentNode;
+        while (t && t !== menu && !(t.getAttribute
+          && (t.getAttribute('data-pick') || t.getAttribute('data-mode'))) ) t = t.parentNode;
         if (!t || t === menu) return;
+        var mk = t.getAttribute('data-mode');
+        if (mk) { setIntent(mk === 'auto' ? '' : mk); return; }
         var kind = t.getAttribute('data-pick');
-        if (kind === 'cam' || kind === 'file' || kind === 'video') pickFile(kind);
+        if (kind === 'cam' || kind === 'file' || kind === 'video' || kind === 'doc') pickFile(kind);
       });
       document.addEventListener('click', function (e) {
         if (!menu.classList.contains('on')) return;
@@ -835,6 +1431,41 @@
     }
   }
 
+  /* ==================== 进销存类型锁（2026-11-24） ====================
+     用户诉求：＋ 里要能选「入库 / 出库 / 盘点 / 商品管理 / 商品上架」；
+     不选就让 AI 自己判断；选了就必须在所选类型里办事，不许串到别的动作。 */
+  function setIntent(code) {
+    S.intent = code || '';
+    closePlusMenu();
+    var chip = el('aiIntentChip');
+    if (chip) {
+      if (S.intent && INTENTS[S.intent]) {
+        chip.className = 'ai-intent on';
+        chip.innerHTML = '<b>类型：' + esc(INTENTS[S.intent].cn) + '</b><span class="x">切换</span>';
+      } else {
+        chip.className = 'ai-intent';
+        chip.innerHTML = '';
+      }
+    }
+    var inp = el('aiInput');
+    if (inp) {
+      if (S.intent === 'PRODUCT_SHELF') inp.placeholder = '商品上架：发镜架照片/样册PDF，或直接说型号与价格';
+      else if (S.intent) inp.placeholder = '类型：' + INTENTS[S.intent].cn + ' — 直接说要办什么';
+      else inp.placeholder = '说一句话，或者拍张照';
+    }
+    var menu = el('aiPlusMenu');
+    if (menu) {
+      var ms = menu.querySelectorAll('[data-mode]');
+      for (var i = 0; i < ms.length; i++) {
+        var mk = ms[i].getAttribute('data-mode');
+        var on = (S.intent ? mk === S.intent : mk === 'auto');
+        ms[i].className = on ? 'on' : '';
+      }
+    }
+    if (S.intent !== 'PRODUCT_SHELF') clearProductDraft();
+    toastMsg(S.intent ? '已锁定类型：' + INTENTS[S.intent].cn : '已切回自动判断');
+  }
+
   /* ==================== 进入会话 ==================== */
 
   function enterChat(params) {
@@ -845,6 +1476,14 @@
     var code = p.agent || (jumper && jumper.getAttribute('data-agent-chat')) || S.currentAgent || 'ORDER';
     if (!APP_AGENTS[code]) code = 'ORDER';
     S.currentAgent = code;
+    if (code !== 'GOODS' && S.intent) {
+      /* 类型锁只在进销存里有意义，切到别的 Agent 就静默清掉 */
+      S.intent = '';
+      var ch = el('aiIntentChip');
+      if (ch) { ch.className = 'ai-intent'; ch.innerHTML = ''; }
+      var ip0 = el('aiInput');
+      if (ip0) ip0.placeholder = '说一句话，或者拍张照';
+    }
     var switched = code !== prev;
     var h = el('aiTitle');
     if (h) h.textContent = AGENT_CN[code] || APP_AGENTS[code] || code;
@@ -868,6 +1507,9 @@
         sayAi('你好，我是进销存。直接说出你要做的事：查库存、补货建议、新货建档，'
           + '或者把某款商品上架/下架到商城——上下架我会先生成待确认卡片，'
           + '你点了「确认上架」才会真正生效。');
+        sayAi('2026-11-24 新增：点输入框右边的「＋」可以先选类型（入库 / 出库 / 盘点 / 商品管理 / 商品上架）。'
+          + '不选就由我判断；选了「商品上架」，你把镜架照片或品牌样册 PDF 发给我，'
+          + '我按后台商品字段填好一整张表单，你点「确认上架」才落库上商城。');
       } else if (switched) {
         var hist = S.chatHist[code] || [];
         for (var k = 0; k < hist.length; k++) push(hist[k].role, esc(hist[k].text));

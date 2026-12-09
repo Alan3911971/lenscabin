@@ -4,7 +4,11 @@ import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import com.lenscabin.saas.service.NotificationService;
+import com.lenscabin.saas.service.StoreCashDeskService;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -16,21 +20,27 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 取镜管理 Controller (PH1-20 增强)
- * 原: 列表 / 生成取镜码 / confirmPickup / cancel
- * 增: arrive 确认到货+通知 / notify 重发 / upload-sign 签名上传 / receipt 电子签收+验配 / overdue 逾期列表
+ * 取镜管理 Controller
+ * <p>页面：/admin/store/pickup（接口驱动，数据与操作走 /admin/store/pickup/api/*）。
+ * <p>JSON 接口由 StorePickupApiController 提供。
  */
 @Controller
 @RequestMapping("/admin/store/pickup")
 public class StorePickupController {
+
+    /** 尚未到店、可由店员确认到货的订单状态 */
+    private static final Set<String> NOT_ARRIVED = Set.of(
+            "PAID", "PENDING_PROCESS", "PROCESSING", "PENDING_DELIVERY", "SHIPPED");
 
     private final SpectacleOrderRepository orderRepo;
     private final StoreRepository storeRepo;
@@ -38,6 +48,8 @@ public class StorePickupController {
     private final StoreMemberRepository memberRepo;
     private final PickupReceiptRepository receiptRepo;
     private final NotificationService notificationService;
+    /** 签收单 + 订单状态 + 回访任务需同一事务写入 */
+    private final TransactionTemplate tx;
 
     /** 签名图片目录, 可 -Dlenscabin.upload.dir 覆盖, 默认工作目录下 uploads */
     private static final String UPLOAD_DIR =
@@ -49,75 +61,67 @@ public class StorePickupController {
                                   StoreFollowupRepository followupRepo,
                                   StoreMemberRepository memberRepo,
                                   PickupReceiptRepository receiptRepo,
-                                  NotificationService notificationService) {
+                                  NotificationService notificationService,
+                                  PlatformTransactionManager transactionManager) {
         this.orderRepo = orderRepo;
         this.storeRepo = storeRepo;
         this.followupRepo = followupRepo;
         this.memberRepo = memberRepo;
         this.receiptRepo = receiptRepo;
         this.notificationService = notificationService;
+        this.tx = new TransactionTemplate(transactionManager);
     }
 
+    /** 页面数据：待到货 / 待取镜 / 已取镜、已取消或未支付 / 逾期未取。未支付订单不进入取镜流程 */
+    public void fillModel(Model model) {
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
+        List<Map<String, Object>> all = listJson(storeId);
+        List<Map<String, Object>> pending = all.stream()
+                .filter(o -> "PENDING_DELIVERY".equals(o.get("pickupStatus"))).toList();
+        List<Map<String, Object>> arrived = all.stream()
+                .filter(o -> "ARRIVED".equals(o.get("pickupStatus"))).toList();
+        model.addAttribute("pendingArrival", pending);
+        model.addAttribute("arrivedOrders", arrived);
+        model.addAttribute("historyOrders", all.stream()
+                .filter(o -> !"PENDING_DELIVERY".equals(o.get("pickupStatus")) && !"ARRIVED".equals(o.get("pickupStatus"))).toList());
+        model.addAttribute("overdueOrders", arrived.stream()
+                .filter(o -> o.get("overdueDays") != null && (int) o.get("overdueDays") >= 7).toList());
+        model.addAttribute("boundStore", storeId != null);
+        model.addAttribute("pageTitle", "取镜管理");
+    }
+
+    /** 取镜管理页面：数据与操作走 /admin/store/pickup/api/*（旧的表单页与表单接口已删除） */
     @GetMapping
     public String list(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
-        List<SpectacleOrder> storeOrders = orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
-        // 待到货: 已支付/加工中/待履约 (可手工确认到货)
-        List<SpectacleOrder> pendingArrival = storeOrders.stream()
-                .filter(o -> "PAID".equals(o.getStatus()) || "PENDING_PROCESS".equals(o.getStatus())
-                        || "PROCESSING".equals(o.getStatus()) || "PENDING_DELIVERY".equals(o.getStatus()))
-                .toList();
-        List<SpectacleOrder> arrivedOrders = storeOrders.stream()
-                .filter(o -> "ARRIVED".equals(o.getStatus()))
-                .toList();
-        List<SpectacleOrder> historyOrders = storeOrders.stream()
-                .filter(o -> "PICKED_UP".equals(o.getStatus()) || "CANCELLED".equals(o.getStatus()))
-                .toList();
-        // 逾期未取: ARRIVED 且到店超 7 天 (PH1-20 §1.4)
-        LocalDateTime cutoff = LocalDateTime.now().minusDays(7);
-        List<SpectacleOrder> overdueOrders = arrivedOrders.stream()
-                .filter(o -> o.getArrivedAt() != null && o.getArrivedAt().isBefore(cutoff))
-                .toList();
-        // 已签收单据 (幂等, 页面展示"已签收")
-        Map<Long, PickupReceipt> receiptMap = arrivedOrders.stream()
-                .map(o -> receiptRepo.findByOrderId(o.getId()).orElse(null))
-                .filter(r -> r != null)
-                .collect(Collectors.toMap(PickupReceipt::getOrderId, r -> r, (a, b) -> a));
-        model.addAttribute("pendingArrival", pendingArrival);
-        model.addAttribute("arrivedOrders", arrivedOrders);
-        model.addAttribute("historyOrders", historyOrders);
-        model.addAttribute("overdueOrders", overdueOrders);
-        model.addAttribute("receiptMap", receiptMap);
-        model.addAttribute("pageTitle", "取镜管理");
-        return "admin/store/pickup-list";
+        fillModel(model);
+        return "admin/store/pickup";
     }
 
-    @PostMapping("/generateCode/{id}")
-    public String generateCode(@PathVariable Long id, RedirectAttributes ra) {
-        SpectacleOrder o = orderRepo.findById(id).orElse(null);
-        if (o != null) {
-            String code = String.format("%06d", new Random().nextInt(1000000));
-            o.setPickupCode(code);
-            orderRepo.save(o);
-            ra.addFlashAttribute("success", "取镜码已生成: " + code);
+    // ───────────────────────── 业务方法（表单与 JSON 共用） ─────────────────────────
+
+    /** 单笔操作结果 */
+    public record Act(boolean ok, String message, String pickupCode) {}
+
+    private Act doGenerateCode(Long storeId, Long id) {
+        SpectacleOrder o = ownOrder(storeId, id);
+        if (o == null) return new Act(false, "订单不存在或不属于当前门店", null);
+        if (!NOT_ARRIVED.contains(nz(o.getStatus())) && !"ARRIVED".equals(o.getStatus())) {
+            return new Act(false, "该订单当前状态为「" + orderStatusName(o.getStatus()) + "」，不能生成取镜码", null);
         }
-        return "redirect:/admin/store/pickup";
+        String code = String.format("%06d", new Random().nextInt(1000000));
+        o.setPickupCode(code);
+        orderRepo.save(o);
+        return new Act(true, "取镜码已生成: " + code, code);
     }
 
-    @PostMapping("/confirmPickup")
-    public String confirmPickup(@RequestParam Long orderId,
-                                @RequestParam String pickupCode,
-                                @RequestParam String pickedUpBy,
-                                @RequestParam(required = false) String pickupMethod,
-                                RedirectAttributes ra) {
-        SpectacleOrder o = orderRepo.findById(orderId).orElse(null);
-        if (o == null) {
-            ra.addFlashAttribute("error", "订单不存在");
-            return "redirect:/admin/store/pickup";
+    protected Act doConfirmPickup(Long storeId, Long orderId, String pickupCode, String pickedUpBy, String pickupMethod) {
+        SpectacleOrder o = ownOrder(storeId, orderId);
+        if (o == null) return new Act(false, "订单不存在或不属于当前门店", null);
+        if (!"ARRIVED".equals(o.getStatus())) {
+            return new Act(false, "订单尚未到店，不能确认取镜", null);
         }
         if (o.getPickupCode() == null || !o.getPickupCode().equals(pickupCode)) {
-            ra.addFlashAttribute("error", "取镜码不正确");
-            return "redirect:/admin/store/pickup";
+            return new Act(false, "取镜码不正确", null);
         }
         o.setStatus("PICKED_UP");
         o.setPickedUpAt(LocalDateTime.now());
@@ -125,46 +129,245 @@ public class StorePickupController {
         o.setPickupMethod(pickupMethod != null ? pickupMethod : "CODE_SCAN");
         orderRepo.save(o);
         int created = autoCreateFollowups(o);
-        ra.addFlashAttribute("success", "取镜确认成功！" + (created > 0 ? "已自动生成 " + created + " 条回访任务(7/30/90天)" : ""));
-        return "redirect:/admin/store/pickup";
+        return new Act(true, "取镜确认成功！" + followupMsg(created), null);
     }
 
-    // ───────────────────────── PH1-20 增强 ─────────────────────────
-
-    /** ① 确认到货 + 触发到货通知 (人工入口) */
-    @PostMapping("/arrive/{id}")
-    public String arrive(@PathVariable Long id, RedirectAttributes ra) {
-        SpectacleOrder o = orderRepo.findById(id).orElse(null);
-        if (o == null) {
-            ra.addFlashAttribute("error", "订单不存在");
-            return "redirect:/admin/store/pickup";
+    /** 确认到货 + 触发到货通知（人工入口） */
+    protected Act doArrive(Long storeId, Long id) {
+        SpectacleOrder o = ownOrder(storeId, id);
+        if (o == null) return new Act(false, "订单不存在或不属于当前门店", null);
+        if (!NOT_ARRIVED.contains(nz(o.getStatus()))) {
+            return new Act(false, "订单当前状态为「" + orderStatusName(o.getStatus()) + "」，无需确认到货", null);
         }
         o.setStatus("ARRIVED");
-        o.setArrivedAt(o.getArrivedAt() != null ? o.getArrivedAt() : LocalDateTime.now());
+        o.setArrivedAt(LocalDateTime.now());
         o.setArriveNotifyAt(LocalDateTime.now());
         orderRepo.save(o);
         notifyPickupArrived(o);
-        ra.addFlashAttribute("success", "已确认到货并发送到货通知");
-        return "redirect:/admin/store/pickup";
+        return new Act(true, "已确认到货并发送到货通知", null);
     }
 
-    /** ② 重发到货通知 */
-    @PostMapping("/notify/{id}")
-    public String resendNotify(@PathVariable Long id, RedirectAttributes ra) {
-        SpectacleOrder o = orderRepo.findById(id).orElse(null);
-        if (o == null) {
-            ra.addFlashAttribute("error", "订单不存在");
-            return "redirect:/admin/store/pickup";
-        }
+    /** 重发到货通知 */
+    protected Act doNotify(Long storeId, Long id) {
+        SpectacleOrder o = ownOrder(storeId, id);
+        if (o == null) return new Act(false, "订单不存在或不属于当前门店", null);
         if (!"ARRIVED".equals(o.getStatus())) {
-            ra.addFlashAttribute("error", "仅已到货订单可发送到货通知");
-            return "redirect:/admin/store/pickup";
+            return new Act(false, "仅已到货订单可发送到货通知", null);
+        }
+        if (o.getPickupCode() == null) {
+            return new Act(false, "该订单还没有取镜码，请先生成取镜码", null);
         }
         o.setArriveNotifyAt(LocalDateTime.now());
         orderRepo.save(o);
         notifyPickupArrived(o);
-        ra.addFlashAttribute("success", "到货通知已重发");
-        return "redirect:/admin/store/pickup";
+        return new Act(true, "到货通知已重发", null);
+    }
+
+    /** 取消订单（已取镜的不能取消） */
+    protected Act doCancel(Long storeId, Long id) {
+        SpectacleOrder o = ownOrder(storeId, id);
+        if (o == null) return new Act(false, "订单不存在或不属于当前门店", null);
+        if ("PICKED_UP".equals(o.getStatus()) || "COMPLETED".equals(o.getStatus())) {
+            return new Act(false, "该订单已取镜，不能取消；如需退款请走退款流程", null);
+        }
+        if ("CANCELLED".equals(o.getStatus())) {
+            return new Act(false, "该订单已是取消状态", null);
+        }
+        o.setStatus("CANCELLED");
+        orderRepo.save(o);
+        return new Act(true, "订单已取消", null);
+    }
+
+    /** 保存签收单、把订单置为已取镜、生成回访任务，三步在同一事务内完成 */
+    protected Act doReceipt(Long storeId, Long orderId, String signerName, String signerRelation,
+                            String idCardLast4, String signatureImg, Integer prescriptionCheck, String checkNotes) {
+        return tx.execute(status -> receiptInTx(storeId, orderId, signerName, signerRelation,
+                idCardLast4, signatureImg, prescriptionCheck, checkNotes));
+    }
+
+    private Act receiptInTx(Long storeId, Long orderId, String signerName, String signerRelation,
+                            String idCardLast4, String signatureImg, Integer prescriptionCheck, String checkNotes) {
+        SpectacleOrder o = ownOrder(storeId, orderId);
+        if (o == null) return new Act(false, "订单不存在或不属于当前门店", null);
+        if (!"ARRIVED".equals(o.getStatus())) {
+            return new Act(false, "仅已到货订单可电子签收", null);
+        }
+        if (receiptRepo.existsByOrderId(orderId)) {
+            return new Act(false, "该订单已签收，无需重复提交", null);
+        }
+        if (signerName == null || signerName.isBlank()) {
+            return new Act(false, "签收人姓名不能为空", null);
+        }
+        if (signatureImg == null || signatureImg.isBlank()) {
+            return new Act(false, "缺少手写签名", null);
+        }
+        String relation = signerRelation == null || signerRelation.isBlank() ? "SELF" : signerRelation;
+        // 代取必填证件后4位
+        if (!"SELF".equals(relation) && (idCardLast4 == null || !idCardLast4.matches("\\d{4}"))) {
+            return new Act(false, "代取签收必须填写证件后4位", null);
+        }
+        int check = prescriptionCheck != null ? prescriptionCheck : 0;
+        if (check == 2 && (checkNotes == null || checkNotes.isBlank())) {
+            return new Act(false, "验配结果选择「需调整」时请填写备注说明", null);
+        }
+        SessionUser u = SessionUtils.currentUser();
+
+        PickupReceipt r = new PickupReceipt();
+        r.setOrderId(orderId);
+        r.setStoreId(o.getStoreId());
+        r.setSignerName(signerName.trim());
+        r.setSignerRelation(relation);
+        r.setIdCardLast4("SELF".equals(relation) ? null : idCardLast4.trim());
+        r.setSignatureImg(signatureImg);
+        r.setVerifiedBy(u != null && u.getUserId() != null ? u.getUserId() : 0L);
+        r.setVerifiedByName(StoreCashDeskService.staffName(u));
+        r.setPrescriptionCheck(check);
+        r.setCheckNotes(checkNotes != null && !checkNotes.isBlank() ? checkNotes.trim() : null);
+        receiptRepo.save(r);
+
+        o.setStatus("PICKED_UP");
+        o.setPickedUpAt(LocalDateTime.now());
+        o.setPickedUpBy(signerName.trim());
+        o.setPickupMethod("RECEIPT");
+        orderRepo.save(o);
+
+        int created = autoCreateFollowups(o);
+        String msg = "电子签收成功！" + (check == 2 ? "验配结果需调整，可到售后维修开单(ADJUST 免费)。" : "") + followupMsg(created);
+        return new Act(true, msg, null);
+    }
+
+    /** 写入签名图片，返回可访问路径 */
+    private String saveSign(byte[] png) throws IOException {
+        Path dir = Paths.get(UPLOAD_DIR, "sign").toAbsolutePath();
+        Files.createDirectories(dir);
+        String name = "sign_" + LocalDateTime.now().format(TS) + ".png";
+        Files.write(dir.resolve(name), png);
+        return "/uploads/sign/" + name;
+    }
+
+    /** 本店全部订单的取镜视图：pickupStatus 由订单状态归一，overdueDays 为到店后天数 */
+    private List<Map<String, Object>> listJson(Long storeId) {
+        Map<Long, PickupReceipt> receipts = receiptRepo.findByStoreIdOrderByCreatedAtDesc(storeId).stream()
+                .collect(Collectors.toMap(PickupReceipt::getOrderId, r -> r, (a, b) -> a));
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(7);
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (SpectacleOrder o : orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId)) {
+            String ps = pickupStatusOf(o.getStatus());
+            Integer days = daysSince(o.getArrivedAt());
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", o.getId());
+            m.put("orderNo", o.getOrderNo());
+            m.put("consumerName", o.getConsumerName());
+            m.put("consumerPhone", o.getConsumerPhone());
+            m.put("frameName", o.getFrameName());
+            m.put("lensName", o.getLensName());
+            m.put("totalAmount", o.getTotalAmount());
+            m.put("status", ps);
+            m.put("pickupStatus", ps);
+            m.put("orderStatus", nz(o.getStatus()));
+            m.put("orderStatusName", orderStatusName(o.getStatus()));
+            m.put("pickupCode", o.getPickupCode());
+            m.put("arrivedAt", fmtMinute(o.getArrivedAt()));
+            m.put("pickedUpAt", fmtMinute(o.getPickedUpAt()));
+            m.put("pickedUpBy", o.getPickedUpBy());
+            m.put("pickupMethod", o.getPickupMethod());
+            m.put("overdueDays", "ARRIVED".equals(ps) ? days : null);
+            m.put("overdue", "ARRIVED".equals(ps) && o.getArrivedAt() != null && o.getArrivedAt().isBefore(cutoff));
+            PickupReceipt r = receipts.get(o.getId());
+            m.put("receipt", r != null ? Map.of("id", r.getId(), "signerName", nz(r.getSignerName()),
+                    "verifiedByName", nz(r.getVerifiedByName()), "createdAt", fmt(r.getCreatedAt())) : null);
+            out.add(m);
+        }
+        return out;
+    }
+
+    /** 订单状态 → 取镜环节 */
+    static String pickupStatusOf(String status) {
+        if (status == null) return "PENDING_DELIVERY";
+        return switch (status) {
+            case "ARRIVED" -> "ARRIVED";
+            case "PICKED_UP", "COMPLETED" -> "PICKED_UP";
+            case "CANCELLED", "REFUNDED", "REFUNDING" -> "CANCELLED";
+            case "PENDING" -> "UNPAID";
+            default -> "PENDING_DELIVERY";
+        };
+    }
+
+    static String orderStatusName(String status) {
+        if (status == null) return "—";
+        return switch (status) {
+            case "PENDING" -> "待支付";
+            case "PAID" -> "已支付";
+            case "PENDING_PROCESS" -> "待加工";
+            case "PROCESSING" -> "加工中";
+            case "PENDING_DELIVERY" -> "待发货";
+            case "SHIPPED" -> "已发货";
+            case "ARRIVED" -> "已到店";
+            case "PICKED_UP" -> "已取镜";
+            case "COMPLETED" -> "已完成";
+            case "CANCELLED" -> "已取消";
+            case "REFUNDING" -> "退款中";
+            case "REFUNDED" -> "已退款";
+            default -> status;
+        };
+    }
+
+    static String pickupStatusName(String ps) {
+        if (ps == null) return "—";
+        return switch (ps) {
+            case "ARRIVED" -> "待取镜";
+            case "PICKED_UP" -> "已取镜";
+            case "CANCELLED" -> "已取消";
+            case "UNPAID" -> "未支付";
+            default -> "待到货";
+        };
+    }
+
+    static Integer daysSince(LocalDateTime t) {
+        return t == null ? null : (int) java.time.Duration.between(t, LocalDateTime.now()).toDays();
+    }
+
+    /** 页面上手机号中间四位打码，完整号码不随列表下发 */
+    static String maskPhone(String phone) {
+        if (phone == null || phone.length() < 7) return phone;
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
+    }
+
+    static String fmt(LocalDateTime t) {
+        return t == null ? null : t.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+    }
+
+    static String fmtMinute(LocalDateTime t) {
+        return t == null ? null : t.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
+    }
+
+    static String nz(String s) {
+        return s != null ? s : "";
+    }
+
+    static String text(Map<String, Object> body, String key) {
+        if (body == null || body.get(key) == null) return null;
+        return body.get(key).toString();
+    }
+
+    static Long toLong(Object v) {
+        if (v == null) return null;
+        try {
+            return Long.valueOf(v.toString().trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    static Integer toInt(Object v) {
+        Long l = toLong(v);
+        return l != null ? l.intValue() : null;
+    }
+
+    private SpectacleOrder ownOrder(Long storeId, Long id) {
+        if (storeId == null || id == null) return null;
+        SpectacleOrder o = orderRepo.findById(id).orElse(null);
+        return o != null && storeId.equals(o.getStoreId()) ? o : null;
     }
 
     /** 到货通知 (PH1-21): 走 lc_notification + 模板 PICKUP_ARRIVED, 失败不阻断业务 */
@@ -176,162 +379,12 @@ public class StorePickupController {
         }
     }
 
-    /** ③ 手写签名图片上传 (base64 PNG), 返回图片路径, 前端再随 /receipt 提交 */
-    @ResponseBody
-    @PostMapping("/upload-sign")
-    public Map<String, Object> uploadSign(@RequestBody Map<String, Object> body) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        try {
-            String data = body.get("data") == null ? null : body.get("data").toString();
-            if (data == null || !data.contains(",")) {
-                out.put("success", false);
-                out.put("error", "缺少签名图片数据");
-                return out;
-            }
-            String base64 = data.substring(data.indexOf(',') + 1);
-            byte[] png = Base64.getDecoder().decode(base64);
-            Path dir = Paths.get(UPLOAD_DIR, "sign").toAbsolutePath();
-            Files.createDirectories(dir);
-            String name = "sign_" + LocalDateTime.now().format(TS) + ".png";
-            Files.write(dir.resolve(name), png);
-            out.put("success", true);
-            out.put("path", "/uploads/sign/" + name);
-        } catch (IllegalArgumentException e) {
-            out.put("success", false);
-            out.put("error", "图片数据格式不正确");
-        } catch (IOException e) {
-            out.put("success", false);
-            out.put("error", "图片保存失败: " + e.getMessage());
-        }
-        return out;
-    }
-
-    /** ④ 提交电子签收单 (含验配确认), 事务内更新订单为 PICKED_UP + 自动生成回访 */
-    @PostMapping("/receipt")
-    public String submitReceipt(@RequestParam Long orderId,
-                                @RequestParam String signerName,
-                                @RequestParam(required = false, defaultValue = "SELF") String signerRelation,
-                                @RequestParam(required = false) String idCardLast4,
-                                @RequestParam(required = false) String signatureImg,
-                                @RequestParam(required = false) String photoImg,
-                                @RequestParam(required = false, defaultValue = "0") Integer prescriptionCheck,
-                                @RequestParam(required = false) String checkNotes,
-                                RedirectAttributes ra) {
-        SpectacleOrder o = orderRepo.findById(orderId).orElse(null);
-        if (o == null) {
-            ra.addFlashAttribute("error", "订单不存在");
-            return "redirect:/admin/store/pickup";
-        }
-        if (!"ARRIVED".equals(o.getStatus()) && !"PICKED_UP".equals(o.getStatus())) {
-            ra.addFlashAttribute("error", "仅已到货订单可电子签收");
-            return "redirect:/admin/store/pickup";
-        }
-        if (signerName == null || signerName.isBlank()) {
-            ra.addFlashAttribute("error", "签收人姓名不能为空");
-            return "redirect:/admin/store/pickup";
-        }
-        // 幂等: 已存在签收单则提示
-        if (receiptRepo.existsByOrderId(orderId)) {
-            ra.addFlashAttribute("error", "该订单已签收，无需重复提交");
-            return "redirect:/admin/store/pickup";
-        }
-        // 代取必填证件后4位
-        if (!"SELF".equals(signerRelation) && (idCardLast4 == null || idCardLast4.isBlank())) {
-            ra.addFlashAttribute("error", "代取签收必须填写证件后4位");
-            return "redirect:/admin/store/pickup";
-        }
-        SessionUser u = SessionUtils.currentUser();
-        Long staffId = u != null && u.getUserId() != null ? u.getUserId() : 0L;
-        String staffName = u != null && u.getRealName() != null ? u.getRealName() : (u != null ? u.getUsername() : "");
-
-        PickupReceipt r = new PickupReceipt();
-        r.setOrderId(orderId);
-        r.setStoreId(o.getStoreId());
-        r.setSignerName(signerName.trim());
-        r.setSignerRelation(signerRelation);
-        r.setIdCardLast4(idCardLast4 != null ? idCardLast4.trim() : null);
-        r.setSignatureImg(signatureImg);
-        r.setPhotoImg(photoImg);
-        r.setVerifiedBy(staffId);
-        r.setVerifiedByName(staffName);
-        r.setPrescriptionCheck(prescriptionCheck != null ? prescriptionCheck : 0);
-        r.setCheckNotes(checkNotes);
-        receiptRepo.save(r);
-
-        // 同步订单: 已取镜 + 取镜人 + 时间
-        o.setStatus("PICKED_UP");
-        o.setPickedUpAt(LocalDateTime.now());
-        o.setPickedUpBy(signerName.trim());
-        o.setPickupMethod("RECEIPT");
-        orderRepo.save(o);
-
-        int created = autoCreateFollowups(o);
-        String msg = "电子签收成功！";
-        if (prescriptionCheck != null && prescriptionCheck == 2) {
-            msg += "验配结果需调整，可到售后维修开单(ADJUST 免费)。";
-        }
-        if (created > 0) msg += "已自动生成 " + created + " 条回访任务(7/30/90天)。";
-        ra.addFlashAttribute("success", msg);
-        return "redirect:/admin/store/pickup";
-    }
-
-    /** ⑤ 查看签收单 (打印凭证用) */
-    @ResponseBody
-    @GetMapping("/receipt/{orderId}")
-    public Map<String, Object> receiptDetail(@PathVariable Long orderId) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        PickupReceipt r = receiptRepo.findByOrderId(orderId).orElse(null);
-        SpectacleOrder o = orderRepo.findById(orderId).orElse(null);
-        if (r == null) {
-            out.put("success", false);
-            out.put("error", "该订单暂无签收单");
-            return out;
-        }
-        out.put("success", true);
-        out.put("receipt", r);
-        if (o != null) {
-            out.put("orderNo", o.getOrderNo());
-            out.put("consumerName", o.getConsumerName());
-            out.put("frameName", o.getFrameName());
-            out.put("lensName", o.getLensName());
-            out.put("pickedUpAt", o.getPickedUpAt());
-        }
-        return out;
-    }
-
-    /** ⑥ 逾期未取列表 (JSON, 供页面角标/统计) */
-    @ResponseBody
-    @GetMapping("/overdue")
-    public List<Map<String, Object>> overdue() {
-        Long storeId = SessionUtils.currentStoreId();
-        LocalDateTime cutoff = LocalDateTime.now().minusDays(7);
-        return orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId).stream()
-                .filter(o -> "ARRIVED".equals(o.getStatus()) && o.getArrivedAt() != null && o.getArrivedAt().isBefore(cutoff))
-                .map(o -> {
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("id", o.getId());
-                    m.put("orderNo", o.getOrderNo());
-                    m.put("consumerName", o.getConsumerName());
-                    m.put("consumerPhone", o.getConsumerPhone());
-                    m.put("arrivedAt", o.getArrivedAt());
-                    return m;
-                })
-                .toList();
-    }
-
-    @PostMapping("/cancel/{id}")
-    public String cancel(@PathVariable Long id, RedirectAttributes ra) {
-        SpectacleOrder o = orderRepo.findById(id).orElse(null);
-        if (o != null) {
-            o.setStatus("CANCELLED");
-            orderRepo.save(o);
-        }
-        ra.addFlashAttribute("success", "已取消");
-        return "redirect:/admin/store/pickup";
+    private static String followupMsg(int created) {
+        return created > 0 ? "已自动生成 " + created + " 条回访任务(7/30/90天)。" : "";
     }
 
     /**
-     * 取镜完成后自动生成 7/30/90 天回访任务(PH1-8)。
+     * 取镜完成后自动生成 7/30 天回访任务。
      * 幂等: 同一订单同一类型只生成一次(重复确认取镜不会重复建任务)。
      * memberId 为空时按手机号匹配会员兜底。
      */

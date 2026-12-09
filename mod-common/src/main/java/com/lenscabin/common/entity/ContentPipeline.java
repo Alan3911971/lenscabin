@@ -153,6 +153,14 @@ public class ContentPipeline {
     @Column(name = "last_error", length = 500)
     private String lastError;
 
+    /**
+     * 视频生成实际扣掉的积分数（2026-12-02 新增）。
+     * 退款必须按实扣数退，不能按当前价目表重算——店主生成时是 60 分、
+     * 中途你把价格改成 40 分，按现价退就会少退 20 分。
+     */
+    @Column(name = "video_credits")
+    private Integer videoCredits = 0;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt = LocalDateTime.now();
 

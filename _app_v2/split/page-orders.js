@@ -229,6 +229,13 @@
   };
   var REFUND_DIR_CN = { RETURN: '退货', EXCHANGE: '换货', REFUND: '退款' };
 
+  /* 2026-11-24：业务口径——不提供「仅退款」，退款一律走退货，退货运费由顾客承担。
+     AFTER_SALE_CN / REFUND_DIR_CN 保留全量映射，只为历史单展示；下拉只给 *_OPTIONS。 */
+  var AFTER_SALE_OPTIONS = ['RETURN_REFUND', 'REMAKE', 'REPAIR', 'LENS_CHANGE', 'CARE'];
+  var REFUND_DIR_OPTIONS = ['RETURN', 'EXCHANGE'];
+  var RETURN_FREIGHT_NOTE = '<p style="font-size:12px;color:#8a8f98;line-height:1.6;margin:8px 0 0">'
+    + '退款一律走退货流程：<b>退货运费由顾客自行承担</b>，门店不垫付、不从退款里扣。</p>';
+
   function openShip(id) {
     var o = state.orderCache[id];
     if (!o) { toast('这单信息还没加载，下拉刷新后再点'); return; }
@@ -518,13 +525,13 @@
         '<input id="rfAmt" type="number" step="0.01" value="' +
           esc(x.refundAmount != null ? x.refundAmount : (x.relatedActualPayAmount != null ? x.relatedActualPayAmount : '')) + '">' +
         '<label>售后类型</label><select id="rfAfter" style="' + SEL_STYLE + '">' +
-          Object.keys(AFTER_SALE_CN).map(function (k) {
-            return '<option value="' + k + '">' + AFTER_SALE_CN[k] + '</option>';
+          AFTER_SALE_OPTIONS.map(function (k) {
+            return '<option value="' + k + '">' + (AFTER_SALE_CN[k] || k) + '</option>';
           }).join('') + '</select>' +
         '<label>处理方向</label><select id="rfDir" style="' + SEL_STYLE + '">' +
-          Object.keys(REFUND_DIR_CN).map(function (k) {
-            return '<option value="' + k + '">' + REFUND_DIR_CN[k] + '</option>';
-          }).join('') + '</select>' +
+          REFUND_DIR_OPTIONS.map(function (k) {
+            return '<option value="' + k + '">' + (REFUND_DIR_CN[k] || k) + '</option>';
+          }).join('') + '</select>' + RETURN_FREIGHT_NOTE +
         '<label>驳回原因（点「驳回」时必填）</label>' +
         '<input id="rfReject" placeholder="写清为什么不受理，顾客能看见">' +
         '<div class="mebtn"><button class="btn ghost" id="rfNo">驳回</button>' +

@@ -256,13 +256,26 @@ public class MerchantAppAiController {
                 kind = "video"; limitMb = 80L; subDir = "videos/app";
             } else if (ct.startsWith("audio/") || ct.equals("application/octet-stream")) {
                 kind = "audio"; limitMb = 20L; subDir = "audio/app";
+            } else if (ct.equals("application/pdf") || ct.contains("pdf")) {
+                /* 2026-11-24：进销存「商品上架」要能吃品牌样册 PDF / 报价单 Excel，
+                   由 BaseAgentPlugin 抽文本后再交给识别 Agent（不进多模态）。 */
+                kind = "doc"; limitMb = 200L; subDir = "docs/app";
+            } else if (ct.contains("spreadsheet") || ct.contains("excel") || ct.contains("csv")
+                    || ct.contains("sheet")) {
+                kind = "doc"; limitMb = 20L; subDir = "docs/app";
             } else {
-                r.put("message", "不支持的文件类型：" + ct + "（只支持图片 / 视频 / 语音）");
+                r.put("message", "不支持的文件类型：" + ct + "（支持图片 / 视频 / 语音 / PDF / Excel）");
                 return r;
             }
             if (file.getSize() > limitMb * 1024L * 1024L) {
-                r.put("message", kind.equals("video") ? "视频不能超过 80MB，请拍短一点"
-                        : (kind.equals("audio") ? "语音不能超过 20MB" : "图片不能超过 20MB"));
+                /* 2026-11-24：原来 doc 超限也报「图片不能超过 20MB」，画册 PDF 上传失败时完全看不出原因 */
+                String tip = switch (kind) {
+                    case "video" -> "视频不能超过 80MB，请拍短一点";
+                    case "audio" -> "语音不能超过 20MB";
+                    case "doc" -> "PDF/Excel 不能超过 200MB，画册太大可以先导出前几页";
+                    default -> "图片不能超过 20MB";
+                };
+                r.put("message", tip);
                 return r;
             }
 
@@ -278,6 +291,13 @@ public class MerchantAppAiController {
                 } else {
                     ext = ".jpg";
                 }
+            }
+            // 安卓 WebView 上传 PDF/Excel 时常把类型报成 application/octet-stream（上面按 audio 接了），
+            // 这里按真实后缀纠正回 doc，否则商品上架收不到样册文本。
+            if (kind.equals("audio")
+                    && (ext.equals(".pdf") || ext.equals(".xlsx") || ext.equals(".xls") || ext.equals(".csv"))) {
+                kind = "doc";
+                subDir = "docs/app";
             }
             String name = UUID.randomUUID().toString().replace("-", "") + ext;
             Path dir = Paths.get(aiUploadDir, subDir, date);

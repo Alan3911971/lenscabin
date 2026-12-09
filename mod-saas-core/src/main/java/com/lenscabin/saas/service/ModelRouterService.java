@@ -83,16 +83,23 @@ public class ModelRouterService {
      */
     private final AiCallLogWriter aiCallLogWriter;
     private final SaasConfigRepository configRepo;
+    /**
+     * AI 积分（2026-11-30）：对外计费单位从 token 换成积分，按动作定价。
+     * token 仍写 lc_quota_consumption / lc_ai_call_log 做内部成本核算，不对店主展示。
+     */
+    private final AiCreditService creditService;
 
     @Autowired
     public ModelRouterService(StoreQuotaModelRepository quotaRepo,
                                QuotaConsumptionRepository consumptionRepo,
                                AiCallLogWriter aiCallLogWriter,
-                               SaasConfigRepository configRepo) {
+                               SaasConfigRepository configRepo,
+                               AiCreditService creditService) {
         this.quotaRepo = quotaRepo;
         this.consumptionRepo = consumptionRepo;
         this.aiCallLogWriter = aiCallLogWriter;
         this.configRepo = configRepo;
+        this.creditService = creditService;
         this.httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(30))
@@ -144,11 +151,16 @@ public class ModelRouterService {
         // 任何一端传相对路径，整条识别链路就必败。在唯一出口统一补全，成本最低、覆盖面最大。
         List<String> normalizedImageUrls = normalizeImageUrls(imageUrls);
 
-        ensureStoreQuotaRow(storeId);
-        if (quotaRepo.deductBalanceAtomic(storeId, (long) maxTokens) == 0) {
-            Long cur = quotaRepo.readBalance(storeId);
-            throw new QuotaInsufficientException("模型额度不足，当前剩余: "
-                    + (cur != null ? cur : 0) + " token，需要: " + maxTokens);
+        // 1. 预扣 AI 积分（按动作定价，原子 UPDATE；0 分的内部自测动作直接放行）
+        int chargeCredits = creditService.creditsOf(agentType);
+        boolean creditsCharged = false;
+        if (chargeCredits > 0) {
+            AiCreditService.ChargeResult cr = creditService.charge(storeId, agentType, "AI多模态调用 - " + agentType);
+            if (!cr.ok) {
+                throw new QuotaInsufficientException("AI积分不足，当前剩余 " + (cr.balance == null ? 0 : cr.balance)
+                        + " 积分，本次需要 " + cr.credits + " 积分，请到「我的 → AI积分」购买");
+            }
+            creditsCharged = true;
         }
 
         long actualTokens = 0;
@@ -174,22 +186,14 @@ public class ModelRouterService {
             errorMsg = e.getMessage();
         }
 
-        long diff = maxTokens - actualTokens;
-        if (diff > 0 && success) {
-            if (quotaRepo.refundBalanceAtomic(storeId, diff) == 0) {
-                log.error("[ModelRouter] 多模态退还预扣额度失败 storeId={} diff={}", storeId, diff);
-            }
-        } else if (diff < 0 && success) {
-            // 实际用量超过预扣（含图片 token 与推理 token）：补扣差额，余额不足保持不为负、记警告
-            long extra = -diff;
-            int charged = quotaRepo.deductBalanceAtomic(storeId, extra);
-            if (charged == 0) {
-                log.warn("[ModelRouter] 多模态补扣超额额度失败(余额不足) storeId={} extra={}", storeId, extra);
-            }
-        } else if (!success) {
-            if (quotaRepo.refundBalanceAtomic(storeId, (long) maxTokens) == 0) {
-                log.error("[ModelRouter] 多模态调用失败后退还额度异常 storeId={} maxTokens={}", storeId, maxTokens);
-            }
+        // 3. 积分结算：按动作固定扣分，不再按 token 多退少补；
+        //    失败必须全额退还（对标 WorkBuddy「生成失败不消耗积分」），token 只进流水做成本核算
+        if (!success && creditsCharged) {
+            creditService.refund(storeId, agentType, chargeCredits, "调用失败退还 - " + agentType);
+        } else if (success && creditsCharged && actualTokens > 0) {
+            // 扣费发生在调用前，那一刻还没有 token；这里把真实用量补回那条流水，
+            // 否则 lc_ai_credit_log.tokens 永远是 0，成本只能反过来查 lc_ai_call_log
+            creditService.fillTokens(storeId, agentType, actualTokens);
         }
 
         if (success && actualTokens > 0) {
@@ -230,6 +234,52 @@ public class ModelRouterService {
         }
 
         return resultContent;
+    }
+
+    /**
+     * 多模态识别（<b>不扣 AI 积分</b>）：给「没有门店主体、也没有积分账户」的端用。
+     *
+     * <p>当前唯一调用方是加工厂端拍单识别 —— 加工厂是独立账号体系，没有 storeId，
+     * 走 {@link #chatCompletionWithImages} 会在 charge(storeId) 处炸掉，或者更糟：
+     * 拿某个门店的额度替加工厂付费。所以单独开一个无配额入口，只记录调用日志便于排查。</p>
+     *
+     * <p>日志 siteId 记 0 并带 factoryOcr 标记：这条消耗不属于任何门店，不能混进门店成本。</p>
+     */
+    public String chatCompletionWithImagesNoQuota(String systemPrompt, String userInput,
+                                                  List<String> imageUrls, int maxTokens) {
+        if (imageUrls == null || imageUrls.isEmpty()) {
+            throw new ModelCallException("没有收到图片");
+        }
+        ensureAiConfigured();
+        List<String> urls = normalizeImageUrls(imageUrls);
+
+        AiCallLog callLog = new AiCallLog();
+        callLog.setSiteId(0L);
+        callLog.setModelName(getVisionModel());
+        callLog.setCallType("chat_multimodal_factory_ocr");
+        callLog.setCost(java.math.BigDecimal.ZERO);
+        callLog.setRequestBody(abbrev("images:" + urls.size() + " | " + systemPrompt
+                + " | " + userInput, 500));
+        callLog.setCreatedAt(LocalDateTime.now());
+
+        try {
+            OmniRouteResult r = callOmniRouteApiWithImages(systemPrompt, userInput, urls, null, maxTokens);
+            callLog.setResponseBody(abbrev(r.content, 500));
+            callLog.setStatus("SUCCESS");
+            log.info("多模态识别(无配额)成功: imageCount={}", urls.size());
+            return r.content;
+        } catch (Exception e) {
+            callLog.setStatus("FAILED");
+            callLog.setResponseBody(abbrev(e.getMessage(), 500));
+            log.error("多模态识别(无配额)失败: imageCount={}", urls.size(), e);
+            throw new ModelCallException("模型调用失败: " + e.getMessage());
+        } finally {
+            try {
+                aiCallLogWriter.saveIndependent(callLog);
+            } catch (Exception logEx) {
+                log.error("[ModelRouter] 无配额识别日志写入失败(不影响业务)", logEx);
+            }
+        }
     }
 
     /**
@@ -313,13 +363,17 @@ public class ModelRouterService {
         // 未配置门禁（2026-11-05）：在预扣配额之前拦截，未配置不许直接调用模型网关
         ensureAiConfigured();
 
-        // 1. 预扣配额（原子 UPDATE，禁止「读-改-写」）
-        ensureStoreQuotaRow(storeId);
-        if (quotaRepo.deductBalanceAtomic(storeId, (long) maxTokens) == 0) {
-            // 影响 0 行 = 余额不足（或并发下被别的调用抢先扣完）——必须拒绝，不许放行
-            Long cur = quotaRepo.readBalance(storeId);
-            throw new QuotaInsufficientException("模型额度不足，当前剩余: "
-                    + (cur != null ? cur : 0) + " token，需要: " + maxTokens);
+        // 1. 预扣 AI 积分（按动作定价，原子 UPDATE；0 分的内部自测动作直接放行）
+        int chargeCredits = creditService.creditsOf(agentType);
+        boolean creditsCharged = false;
+        if (chargeCredits > 0) {
+            AiCreditService.ChargeResult cr = creditService.charge(storeId, agentType, "AI调用 - " + agentType);
+            if (!cr.ok) {
+                // 影响 0 行 = 积分不足（或并发下被别的调用抢先扣完）——必须拒绝，不许放行
+                throw new QuotaInsufficientException("AI积分不足，当前剩余 " + (cr.balance == null ? 0 : cr.balance)
+                        + " 积分，本次需要 " + cr.credits + " 积分，请到「我的 → AI积分」购买");
+            }
+            creditsCharged = true;
         }
 
         long actualTokens = 0;
@@ -338,31 +392,14 @@ public class ModelRouterService {
             errorMsg = e.getMessage();
         }
 
-        // 3. 实扣调整（多退少补，含超额补扣）——原子退还/补扣，不拿内存旧实体做加减再 save
-        long diff = maxTokens - actualTokens;
-        if (diff > 0 && success) {
-            // 多扣了，退还差额
-            int refunded = quotaRepo.refundBalanceAtomic(storeId, diff);
-            if (refunded == 0) {
-                log.error("[ModelRouter] 退还预扣额度失败 storeId={} diff={} agentType={}",
-                        storeId, diff, agentType);
-            }
-        } else if (diff < 0 && success) {
-            // 实际用量超过预扣（推理模型 reasoning token 可能使总 token 超出 max_tokens 上限）：补扣差额，
-            // 余额不足则保持不为负、记警告（该部分由我方承担），不阻断业务。
-            long extra = -diff;
-            int charged = quotaRepo.deductBalanceAtomic(storeId, extra);
-            if (charged == 0) {
-                log.warn("[ModelRouter] 补扣超额额度失败(余额不足) storeId={} extra={} agentType={}",
-                        storeId, extra, agentType);
-            }
-        } else if (!success) {
-            // 调用失败，全额退还
-            int refunded = quotaRepo.refundBalanceAtomic(storeId, (long) maxTokens);
-            if (refunded == 0) {
-                log.error("[ModelRouter] 调用失败后退还额度异常 storeId={} maxTokens={} agentType={}",
-                        storeId, maxTokens, agentType);
-            }
+        // 3. 积分结算：按动作固定扣分，不再按 token 多退少补；
+        //    失败必须全额退还（对标 WorkBuddy「生成失败不消耗积分」），token 只进流水做成本核算
+        if (!success && creditsCharged) {
+            creditService.refund(storeId, agentType, chargeCredits, "调用失败退还 - " + agentType);
+        } else if (success && creditsCharged && actualTokens > 0) {
+            // 扣费发生在调用前，那一刻还没有 token；这里把真实用量补回那条流水，
+            // 否则 lc_ai_credit_log.tokens 永远是 0，成本只能反过来查 lc_ai_call_log
+            creditService.fillTokens(storeId, agentType, actualTokens);
         }
 
         // 4. 记录消耗流水

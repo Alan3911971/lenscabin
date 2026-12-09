@@ -46,7 +46,8 @@ class AiConfigGateTest {
                 Mockito.mock(com.lenscabin.common.repository.StoreQuotaModelRepository.class),
                 Mockito.mock(com.lenscabin.common.repository.QuotaConsumptionRepository.class),
                 Mockito.mock(AiCallLogWriter.class),
-                repo);
+                repo,
+                Mockito.mock(AiCreditService.class));
     }
 
     // ===== ModelRouterService（文本主线） =====

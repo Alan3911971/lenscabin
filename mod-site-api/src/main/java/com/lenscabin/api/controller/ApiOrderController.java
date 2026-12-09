@@ -1,6 +1,7 @@
 package com.lenscabin.api.controller;
 
 import com.lenscabin.api.service.WechatPayService;
+import com.lenscabin.api.service.DouyinPayService;
 import com.lenscabin.api.service.CouponRedeemService;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
@@ -21,6 +22,20 @@ public class ApiOrderController {
 
     private static final Logger log = LoggerFactory.getLogger(ApiOrderController.class);
 
+    /**
+     * 允许「确认收货」的订单状态。
+     *
+     * <p>只认「已经离开门店、货在顾客手上/可取」的三个状态：
+     * SHIPPED（快递已发出）、DELIVERED（物流已签收）、PENDING_DELIVERY（自取单已到店待取镜）。
+     * PAID / PROCESSING / PENDING 是还没到顾客手里，COMPLETED / CANCELLED 是终态，
+     * 这些一律拒绝 —— 否则谁都能把未发货订单直接点成已完成，绕过履约与结算口径。</p>
+     */
+    private static final Set<String> RECEIVABLE_STATUSES =
+            Set.of("SHIPPED", "DELIVERED", "PENDING_DELIVERY", "已发货", "已送达", "待取镜");
+
+    /** 终态：已完成的订单 */
+    private static final String STATUS_COMPLETED = "COMPLETED";
+
     private final OrderRepository orderRepo;
     private final OrderItemRepository itemRepo;
     private final OrderLogRepository orderLogRepo;
@@ -30,11 +45,18 @@ public class ApiOrderController {
     private final SpectacleOrderRepository spectacleOrderRepo;
     private final StoreWechatConfigRepository wechatConfigRepo;
     private final WechatPayService wechatPayService;
+    /** 2026-12-06：抖音小程序担保交易（配置齐全才真收款，否则降级为到店/客服付款） */
+    private final DouyinPayService douyinPayService;
     private final FirstOrderDiscountRepository firstOrderRepo;
     private final CouponRecordRepository couponRecordRepo;
     private final CouponRepository couponRepo;
     private final StoreMemberRepository storeMemberRepo;
     private final CouponRedeemService couponRedeemService;
+    private final FissionPlanRepository fissionPlanRepo;
+    private final FissionPlanProductRepository fissionPlanProductRepo;
+    private final StoreRepository storeRepo;
+    /** 2026-12-03：判定买家是否已是知遇会员 —— 只有「首次入会那一单」算引流单，之后复购照常给店主分成 */
+    private final FissionMemberRepository fissionMemberRepo;
 
     public ApiOrderController(OrderRepository orderRepo, OrderItemRepository itemRepo,
                                OrderLogRepository orderLogRepo,
@@ -46,7 +68,12 @@ public class ApiOrderController {
                                CouponRecordRepository couponRecordRepo,
                                CouponRepository couponRepo,
                                StoreMemberRepository storeMemberRepo,
-                               CouponRedeemService couponRedeemService) {
+                               CouponRedeemService couponRedeemService,
+                               FissionPlanRepository fissionPlanRepo,
+                               FissionPlanProductRepository fissionPlanProductRepo,
+                               StoreRepository storeRepo,
+                               FissionMemberRepository fissionMemberRepo,
+                               DouyinPayService douyinPayService) {
         this.orderRepo = orderRepo;
         this.itemRepo = itemRepo;
         this.orderLogRepo = orderLogRepo;
@@ -61,6 +88,11 @@ public class ApiOrderController {
         this.couponRepo = couponRepo;
         this.storeMemberRepo = storeMemberRepo;
         this.couponRedeemService = couponRedeemService;
+        this.fissionPlanRepo = fissionPlanRepo;
+        this.fissionPlanProductRepo = fissionPlanProductRepo;
+        this.storeRepo = storeRepo;
+        this.fissionMemberRepo = fissionMemberRepo;
+        this.douyinPayService = douyinPayService;
     }
 
     /** 按商品ID解析展示图：mainImage 优先，其次 images(JSON数组)第一个 */    private String resolveProductImage(Long productId) {
@@ -213,6 +245,24 @@ public class ApiOrderController {
         // 配送方式：express=快递配送 / pickup=门店自取（默认快递）
         String deliveryType = (String) body.getOrDefault("deliveryType", "express");
         String deliveryMode = "pickup".equalsIgnoreCase(deliveryType) ? "PICKUP" : "EXPRESS";
+
+        /* 2026-11-30 扫码进店：订单归属门店。
+           小程序扫店主专属码（scene=c866）进店后，后续下单会带上 storeId。
+           只认库里真实存在且 ACTIVE 的门店，非法 / 停用 / 缺失一律回落 1（平台旗舰店），
+           避免构造请求把订单挂到不存在的店上导致履约与结算落空。 */
+        Long orderStoreId = 1L;
+        Object storeIdObj = body.get("storeId");
+        if (storeIdObj != null) {
+            try {
+                Long sid = Long.valueOf(storeIdObj.toString().trim());
+                orderStoreId = storeRepo.findById(sid)
+                        .filter(s -> s.getStatus() == null || "ACTIVE".equalsIgnoreCase(s.getStatus()))
+                        .map(Store::getId)
+                        .orElse(1L);
+            } catch (NumberFormatException ignore) {
+                // 非法值按平台店处理
+            }
+        }
 
         List<CartItem> items = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
@@ -432,8 +482,18 @@ public class ApiOrderController {
             oi.setQuantity(ci.getQuantity());
             oi.setPrice(ci.getPrice());
             oi.setSubtotal(ci.getPrice().multiply(BigDecimal.valueOf(ci.getQuantity())));
+            // 2026-12-03：成本快照 —— 门店分成按「成交额 − 结算成本」算，结算成本必须在成交时固定。
+            // 结算成本取「总部给店主的结算价」supply_price（= 店主后台看到的成本价）；
+            // cost_price 是总部自己的进货成本，不能拿来给店主结算，只在结算价缺失时兜底。
+            productRepo.findById(ci.getProductId()).ifPresent(p -> {
+                java.math.BigDecimal settleCost = p.getSupplyPrice() != null
+                        ? p.getSupplyPrice()
+                        : p.getCostPrice();
+                oi.setSupplyPrice(settleCost);
+                p.setStock(p.getStock() - ci.getQuantity());
+                productRepo.save(p);
+            });
             itemRepo.save(oi);
-            productRepo.findById(ci.getProductId()).ifPresent(p -> { p.setStock(p.getStock()-ci.getQuantity()); productRepo.save(p); });
         }
         if (itemList == null || itemList.isEmpty()) { cartRepo.deleteAll(items); }
 
@@ -442,7 +502,7 @@ public class ApiOrderController {
         try {
             SpectacleOrder so = new SpectacleOrder();
             so.setOrderNo(order.getOrderNo());
-            so.setStoreId(1L);
+            so.setStoreId(orderStoreId);
             so.setMemberId(userId);
             so.setConsumerName(shippingName.isEmpty() ? "小程序用户" : shippingName);
             so.setConsumerPhone(shippingPhone);
@@ -455,6 +515,53 @@ public class ApiOrderController {
             so.setOrderType("NORMAL");
             so.setMarketingType("NONE");
             so.setChannelType("ONLINE");
+            // 2026-11-30：订单命中知遇会员活动礼包商品 → 打标记，支付回调据此自动入会
+            try {
+                String fissionTag = null;
+                for (FissionPlan fp : fissionPlanRepo.findAll()) {
+                    if (!"ACTIVE".equals(fp.getStatus())) continue;
+                    List<FissionPlanProduct> pps = fissionPlanProductRepo.findByPlanIdOrderBySortOrder(fp.getId());
+                    for (FissionPlanProduct pp : pps) {
+                        if (pp.getProductId() == null) continue;
+                        for (CartItem ci : items) {
+                            if (pp.getProductId().equals(ci.getProductId())) {
+                                fissionTag = "FISSION_PLAN_" + fp.getId();
+                                break;
+                            }
+                        }
+                        if (fissionTag != null) break;
+                    }
+                    if (fissionTag != null) break;
+                }
+                /* 2026-12-03 老板口径回归：297 不是另买礼包，而是「自己买一副眼镜」就获得知遇会员资格。
+                   判定 = 订单含整副眼镜（镜架/墨镜/儿童/运动/老花，排除单买镜片与配件）+ 实付金额 ≥ 297。
+                   命中后仍打 FISSION_PLAN_{id} 标记，支付回调按原链路自动入会，不另造触发。 */
+                if (fissionTag == null && total.compareTo(new BigDecimal("297")) >= 0) {
+                    boolean hasEyewear = false;
+                    for (CartItem ci : items) {
+                        var p = productRepo.findById(ci.getProductId()).orElse(null);
+                        if (p == null || p.getType() == null) continue;
+                        String tp = p.getType().toUpperCase();
+                        if (!"LENS".equals(tp) && !"OTHER".equals(tp)) { hasEyewear = true; break; }
+                    }
+                    if (hasEyewear) {
+                        for (FissionPlan fp : fissionPlanRepo.findAll()) {
+                            if (!"ACTIVE".equals(fp.getStatus())) continue;
+                            /* 只有「还不是会员」的买家，这一单才算入会单、才打标（该单不给店主分成）。
+                               已入会会员复购 → 不打标 → 按普通卖货正常分成，店主不吃亏。 */
+                            if (fissionMemberRepo.findByUserIdAndPlanId(userId, fp.getId()).isPresent()) continue;
+                            fissionTag = "FISSION_PLAN_" + fp.getId();
+                            break;
+                        }
+                    }
+                }
+                if (fissionTag != null) {
+                    so.setSubOrderType(fissionTag);
+                    log.info("[ApiOrder] 知遇会员活动订单 orderNo={} tag={}", order.getOrderNo(), fissionTag);
+                }
+            } catch (Exception fe) {
+                log.warn("[ApiOrder] 活动订单标记失败: {}", fe.getMessage());
+            }
             so.setDeliveryMode(deliveryMode);
             so.setReceiverName(shippingName);
             so.setReceiverPhone(shippingPhone);
@@ -513,8 +620,34 @@ public class ApiOrderController {
         }
 
         // 生成微信支付参数（小程序 JSAPI v3）——有 openid 才拉起真实支付，否则前端降级模拟支付
+        // 2026-12-06 抖音小程序接入：channel=douyin 时不走微信支付（微信 openid 在抖音侧无效，
+        // 硬调只会拿一个必然失败的 payError），订单照样生成，返回 payChannel=douyin 由前端决定后续收款。
+        String channel = String.valueOf(body.getOrDefault("channel", ""));
+        boolean douyinChannel = "douyin".equalsIgnoreCase(channel);
         Map<String, Object> payParams = null;
-        if (!openid.isEmpty() && spectacleOrderId != null) {
+        if (douyinChannel) {
+            r.put("payChannel", "douyin");
+            // 抖音担保交易：merchant-id / salt 配齐才真下单；没配就保持降级提示，不伪造支付
+            if (douyinPayService.isConfigured() && spectacleOrderId != null) {
+                try {
+                    BigDecimal amount = order.getTotalAmount() != null ? order.getTotalAmount() : BigDecimal.ZERO;
+                    int fen = amount.multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).intValue();
+                    if (fen <= 0) throw new IllegalStateException("订单金额为 0，无法发起抖音支付");
+                    // 订单号 ≤64 位；回调按 out_order_no 找回订单
+                    payParams = douyinPayService.createOrder(
+                            order.getOrderNo(),
+                            "LensCabin 眼镜订单",
+                            "LensCabin 试镜舱 · 眼镜 / 会员订单",
+                            fen,
+                            "https://lenscabin.com/api/v1/public/pay/douyin/notify",
+                            1800);
+                    r.put("payParams", payParams);
+                } catch (Exception de) {
+                    log.error("[ApiOrder] 抖音支付下单失败: {}", de.getMessage());
+                    r.put("payError", de.getMessage());
+                }
+            }
+        } else if (!openid.isEmpty() && spectacleOrderId != null) {
             try {
                 String miniAppId = wechatConfigRepo.findByStoreId(1L)
                         .map(StoreWechatConfig::getMiniAppId).orElse(null);
@@ -625,6 +758,92 @@ public class ApiOrderController {
             r.put("success", false);
             r.put("error", "获取支付参数失败: " + e.getMessage());
         }
+        return ResponseEntity.ok(r);
+    }
+
+    /**
+     * POST /api/v1/orders/{id}/confirm-receive — 顾客确认收货（{@code id} 为 SpectacleOrder.id，
+     * 即小程序订单列表接口返回的 {@code id}）。
+     *
+     * <p><b>2026-11-23 新增（端到端验收缺陷 D4）</b>：此前小程序「确认收货」按钮没有对应后端接口，
+     * 点了只改本地状态、刷新即回滚；订单停在下发状态，评价入口（要求 COMPLETED）也永远打不开。</p>
+     *
+     * <p>身份识别与 {@link #cancel(Long, jakarta.servlet.http.HttpServletRequest)} 完全同口径
+     * （token → userId；或 token 用户的绑定手机号 == 订单 consumerPhone），不新造鉴权体系。</p>
+     *
+     * <p>幂等：已是 COMPLETED 时直接返回成功，不报错、不覆盖已有时间戳。</p>
+     */
+    @PostMapping("/{id}/confirm-receive")
+    public ResponseEntity<Map<String, Object>> confirmReceive(@PathVariable Long id, HttpServletRequest request) {
+        Map<String, Object> r = new HashMap<>();
+        var opt = spectacleOrderRepo.findById(id);
+        if (opt.isEmpty()) {
+            r.put("success", false);
+            r.put("error", "订单不存在");
+            r.put("message", "订单不存在");
+            return ResponseEntity.ok(r);
+        }
+        SpectacleOrder so = opt.get();
+
+        // ---- 归属校验：与 cancel() 同一写法（同时兼容「userId 归属」与「绑定手机号归属」）----
+        Long authUserId = ApiAuthController.resolveUserId(request);
+        String boundPhone = authUserId == null ? null : userRepo.findById(authUserId)
+                .map(u -> u.getPhone()).filter(p -> p != null && !p.isBlank()).orElse(null);
+        boolean owned = authUserId != null && (authUserId.equals(so.getMemberId())
+                || (boundPhone != null && boundPhone.equals(so.getConsumerPhone())));
+        if (!owned) {
+            r.put("success", false);
+            r.put("error", "无权操作该订单");
+            r.put("message", "无权操作该订单");
+            return ResponseEntity.ok(r);
+        }
+
+        String status = so.getStatus() == null ? "" : so.getStatus().trim().toUpperCase(Locale.ROOT);
+
+        // 幂等：已完成直接成功返回（不重复写时间、不报错）
+        if (STATUS_COMPLETED.equals(status)) {
+            r.put("success", true);
+            r.put("message", "订单已完成");
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("status", STATUS_COMPLETED);
+            data.put("orderId", so.getId());
+            r.put("data", data);
+            return ResponseEntity.ok(r);
+        }
+        if (!RECEIVABLE_STATUSES.contains(status)) {
+            r.put("success", false);
+            r.put("error", "当前订单状态不可确认收货");
+            r.put("message", "当前订单状态不可确认收货");
+            return ResponseEntity.ok(r);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        so.setStatus(STATUS_COMPLETED);
+        // 收货即「取镜完成」：取镜时间/到店时间缺失时补当前时间，已有值保留（不篡改真实履约时间）
+        if (so.getPickedUpAt() == null) so.setPickedUpAt(now);
+        if (so.getArrivedAt() == null) so.setArrivedAt(now);
+        so.setUpdatedAt(now);
+        spectacleOrderRepo.save(so);
+
+        // 前台订单（lc_order）同步 COMPLETED —— 与 cancel() 复用同一 orderRepo 写法，保持两端状态一致
+        try {
+            orderRepo.findByOrderNo(so.getOrderNo()).ifPresent(lo -> {
+                lo.setStatus(STATUS_COMPLETED);
+                lo.setUpdatedAt(LocalDateTime.now());
+                orderRepo.save(lo);
+            });
+        } catch (Exception le) {
+            // lc_order 同步失败不能回滚已完成的收货动作，只记日志
+            log.warn("[ApiOrder] 确认收货同步 lc_order 失败 orderNo={}: {}", so.getOrderNo(), le.getMessage());
+        }
+
+        log.info("[ApiOrder] 确认收货 spectacleOrderId={} orderNo={} 原状态={}", id, so.getOrderNo(), status);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("status", STATUS_COMPLETED);
+        data.put("orderId", so.getId());
+        r.put("success", true);
+        r.put("data", data);
+        r.put("message", "已确认收货");
         return ResponseEntity.ok(r);
     }
 

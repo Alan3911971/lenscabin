@@ -12,6 +12,10 @@ public class Store {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** 门店编号（对外展示与扫码归属用，如 865） */
+    @Column(length = 20)
+    private String storeCode;
+
     @Column(nullable = false)
     private Long factoryId;           // 所属商家(对应saas_tenant.id)
 
@@ -50,6 +54,13 @@ public class Store {
 
     private LocalDateTime contractStart;  // 合同开始
     private LocalDateTime contractEnd;    // 合同结束
+
+    /**
+     * 店主首次登录后台的时间（2026-12-03 新增）。
+     * 门店分成观察期起点：首登后 24 小时内产生的订单不结算给店主，防「开通即刷单」。
+     * 为 null 表示店主从未登录过，此时一律不结算。
+     */
+    private LocalDateTime firstLoginAt;
 
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt = LocalDateTime.now();

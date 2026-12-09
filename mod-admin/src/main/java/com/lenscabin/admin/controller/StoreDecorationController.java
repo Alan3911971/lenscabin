@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 /**
- * 店铺装修 Controller
+ * 工厂店装修 Controller
  */
 @Controller
 @RequestMapping("/admin/store/decoration")
@@ -44,7 +44,7 @@ public class StoreDecorationController {
             if (d.getStoreId() != null) decorationMap.put(d.getStoreId(), d);
         }
         model.addAttribute("decorationMap", decorationMap);
-        model.addAttribute("pageTitle", "店铺装修");
+        model.addAttribute("pageTitle", "工厂店装修");
         return "admin/store/decoration-home";
     }
 
@@ -139,7 +139,7 @@ public class StoreDecorationController {
             d.setLayoutConfig("{\"styleCategories\":[]}");
         }
         decorationRepo.save(d);
-        ra.addFlashAttribute("success", "店铺装修保存成功");
+        ra.addFlashAttribute("success", "工厂店装修保存成功");
         return "redirect:/admin/store/decoration/edit/" + storeId;
     }
 

@@ -399,11 +399,67 @@ Page({
       return;
     }
     console.log('选择试戴参数后打开摄像头：', JSON.stringify(this.data.tryonParams));
-    this.setData({ 
-      paramsConfirmed: true,
-      showCamera: true,
-      countdown: 0,
-      isCounting: false
+    var that = this;
+    // 开发者工具没有相机能力，直接提示，避免黑屏或页面闪退
+    var sys = tt.getSystemInfoSync();
+    if (sys.platform === 'devtools') {
+      tt.showModal({
+        title: '开发者工具不支持相机',
+        content: '相机预览和拍照只能在真机上运行，请用抖音扫码预览；也可以先用相册里的照片试戴',
+        showCancel: false,
+        confirmText: '知道了'
+      });
+      return;
+    }
+    var openCamera = function () {
+      that.setData({
+        paramsConfirmed: true,
+        showCamera: true,
+        countdown: 0,
+        isCounting: false
+      });
+    };
+    // 先申请相机权限，未授权时引导去设置页
+    tt.authorize({
+      scope: 'scope.camera',
+      success: function () {
+        openCamera();
+      },
+      fail: function (err) {
+        console.log('相机授权失败：', JSON.stringify(err));
+        // 开发者工具等环境不支持 authorize，但权限已开启时直接进相机
+        tt.getSetting({
+          success: function (res) {
+            if (res.authSetting && res.authSetting['scope.camera']) {
+              openCamera();
+              return;
+            }
+            that.showCameraAuthModal(openCamera);
+          },
+          fail: function () {
+            that.showCameraAuthModal(openCamera);
+          }
+        });
+      }
+    });
+  },
+
+  showCameraAuthModal: function (openCamera) {
+    tt.showModal({
+      title: '需要相机权限',
+      content: 'AI 试戴需要用相机拍摄正面照片，请在设置中允许使用相机',
+      confirmText: '去设置',
+      success: function (r) {
+        if (!r.confirm) return;
+        tt.openSetting({
+          success: function (res) {
+            if (res.authSetting && res.authSetting['scope.camera']) openCamera();
+          },
+          fail: function () {
+            tt.showToast({ title: '请在系统设置中允许相机权限', icon: 'none' });
+          }
+        });
+      }
     });
   },
 
@@ -444,6 +500,12 @@ Page({
         tt.showToast({ title: '拍照失败，请重试', icon: 'none' });
       }
     });
+  },
+
+  // ─── 相机出错 ───
+  onCameraError: function(e) {
+    console.log('相机出错：', JSON.stringify(e));
+    tt.showToast({ title: '相机启动失败，请检查系统相机权限', icon: 'none' });
   },
 
   // ─── 从相册选择照片 ───
@@ -658,6 +720,21 @@ Page({
         url: '/pages/detail/detail?id=' + this.data.selectedFrameProduct.id
       });
     }
+  },
+
+  // ─── 次数用完后充值（抖音暂无在线支付，引导联系客服/到店） ───
+  goRecharge: function() {
+    tt.showModal({
+      title: '试戴次数不足',
+      content: '抖音端在线充值尚未开通。可联系客服充值，或到店由店员为你开通。',
+      confirmText: '联系客服',
+      cancelText: '再想想',
+      success: function (res) {
+        if (res.confirm) {
+          tt.navigateTo({ url: '/pages/customer-service/customer-service' });
+        }
+      }
+    });
   },
 
   // ─── Retake ───

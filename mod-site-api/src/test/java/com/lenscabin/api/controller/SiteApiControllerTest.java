@@ -3,7 +3,8 @@ package com.lenscabin.api.controller;
 import com.lenscabin.api.SiteApiApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -18,9 +19,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * 消费者API Controller 测试（Web层，不加载完整Spring上下文）
+ * 消费者API Controller 测试。
+ * 原 @WebMvcTest 切片无法加载：SiteApiApplication 既有显式 @ComponentScan（覆盖切片过滤，
+ * 把 AftersaleController 等全扫进来）又有 @EnableJpaRepositories（切片里建 JPA bean→缺
+ * entityManagerFactory）。改用本模块其它 Controller 测试一致的 @SpringBootTest + H2 模式；
+ * TenantFilter 与被测业务无关，addFilters=false 让请求直达 Controller。@MockBean 保留。
  */
-@WebMvcTest(SiteApiController.class)
+@SpringBootTest
+@AutoConfigureMockMvc(addFilters = false)
 @ActiveProfiles("dev")
 class SiteApiControllerTest {
 
@@ -56,7 +62,7 @@ class SiteApiControllerTest {
 
     @Test
     void search_shouldReturnOk() throws Exception {
-        mockMvc.perform(get("/api/v1/search?q=眼镜"))
+        mockMvc.perform(get("/api/v1/search").param("keyword", "眼镜"))
                 .andExpect(status().isOk());
     }
 

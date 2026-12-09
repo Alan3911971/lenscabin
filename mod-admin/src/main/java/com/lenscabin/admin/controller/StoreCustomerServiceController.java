@@ -57,7 +57,8 @@ public class StoreCustomerServiceController {
             return "redirect:/admin/store/customer-service";
         }
         List<CsMessage> messages = messageRepo.findBySessionIdOrderByCreatedAtAsc(id);
-        model.addAttribute("session", session);
+        // 注意：模板里不能叫 session —— Spring EL 的 session 是内置 WebSession 保留名
+        model.addAttribute("cs", session);
         model.addAttribute("messages", messages);
         model.addAttribute("pageTitle", "客服会话 #" + id);
         return "admin/store/customer-service-detail";

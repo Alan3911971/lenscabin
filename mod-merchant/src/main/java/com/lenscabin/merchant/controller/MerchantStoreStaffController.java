@@ -24,10 +24,12 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class MerchantStoreStaffController {
 
     private final StoreStaffRepository staffRepository;
+    private final StoreRepository storeRepo;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    public MerchantStoreStaffController(StoreStaffRepository staffRepository) {
+    public MerchantStoreStaffController(StoreStaffRepository staffRepository, StoreRepository storeRepo) {
         this.staffRepository = staffRepository;
+        this.storeRepo = storeRepo;
     }
 
     /**
@@ -58,7 +60,7 @@ public class MerchantStoreStaffController {
             ra.addFlashAttribute("error", "无权操作");
             return "redirect:/merchant/stores/" + id;
         }
-        if (!"FACTORY_ADMIN".equals(userRole) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
+        if (!"FACTORY_ADMIN".equals(userRole) && !com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
             ra.addFlashAttribute("error", "无权操作其他门店");
             return "redirect:/merchant/stores/" + id;
         }
@@ -105,6 +107,10 @@ public class MerchantStoreStaffController {
             ra.addFlashAttribute("error", "无权操作");
             return "redirect:/merchant/stores/" + id;
         }
+        if (!"FACTORY_ADMIN".equals(userRole) && !com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
+            ra.addFlashAttribute("error", "无权操作其他门店");
+            return "redirect:/merchant/stores/" + id;
+        }
         StoreStaff s = staffRepository.findById(staffId).orElse(null);
         if (s != null && id.equals(s.getStoreId())) {
             String uname = s.getUsername();
@@ -124,6 +130,10 @@ public class MerchantStoreStaffController {
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
         if (!"FACTORY_ADMIN".equals(userRole) && !"MANAGER".equals(userRole)) {
             ra.addFlashAttribute("error", "无权操作");
+            return "redirect:/merchant/stores/" + id;
+        }
+        if (!"FACTORY_ADMIN".equals(userRole) && !com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
+            ra.addFlashAttribute("error", "无权操作其他门店");
             return "redirect:/merchant/stores/" + id;
         }
         StoreStaff s = staffRepository.findById(staffId).orElse(null);

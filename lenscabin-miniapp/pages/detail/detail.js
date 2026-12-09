@@ -8,7 +8,14 @@ Page({
     selectedColor: 0,
     colors: ['#1a1a1a', '#8b7355', '#c0c0c0', '#d4a574'],
     cartCount: 0,
-    aiTryon: false
+    aiTryon: false,
+    // 2026-11-23（D7）：商品真实评价（GET /reviews/product/{id}）
+    reviewList: [],
+    reviewTotal: 0,
+    reviewAvg: '',
+    reviewShow: false,
+    // 接口成功才置 true：失败时整块静默隐藏（含「暂无评价」提示），不白屏也不误导
+    reviewLoaded: false
   },
 
   onLoad(options) {
@@ -18,6 +25,8 @@ Page({
       return;
     }
     this.loadProduct(id);
+    // 评价与商品详情并行拉取，互不阻塞（失败静默隐藏整块）
+    this.loadReviews(id);
   },
 
   onShow() {
@@ -241,7 +250,69 @@ Page({
         image: this.data.product.mainImage || ''
       });
     }
-    wx.navigateTo({ url: '/pages/customer-service/customer-service' });
+    wx.navigateTo({
+      url: '/pages/customer-service/customer-service',
+      // 2026-11-23（D10）：补 fail 回调，真机打不开时能直接看到 errMsg 定位问题
+      fail: function(err) {
+        console.log('打开客服页失败', err);
+        wx.showToast({ title: '客服页打开失败：' + ((err && err.errMsg) || '未知错误'), icon: 'none' });
+      }
+    });
+  },
+
+  // 商品真实评价（2026-11-23 D7）：只取前 3 条展示；接口失败/无数据 → 静默隐藏整块，不白屏
+  loadReviews(productId) {
+    var that = this;
+    if (!productId) return;
+    wx.request({
+      url: app.globalData.apiBase + '/reviews/product/' + productId,
+      method: 'GET',
+      success: function(res) {
+        var d = (res.data && res.data.data) || null;
+        if (!d || !d.reviews || !d.reviews.length) {
+          that.setData({ reviewList: [], reviewTotal: 0, reviewAvg: '', reviewShow: false, reviewLoaded: true });
+          return;
+        }
+        var list = d.reviews.slice(0, 3).map(function(r) {
+          var rating = Number(r.rating) || 5;
+          var images = (r.imageList && r.imageList.length) ? r.imageList.slice(0, 3) : [];
+          // 相对路径补全域名（历史数据可能是 /uploads/... 形态）
+          images = images.map(function(u) {
+            return (u && u.indexOf('http') !== 0) ? ('https://lenscabin.com' + u) : u;
+          });
+          return {
+            id: r.id,
+            nickname: r.userNickname || '匿名顾客',
+            rating: rating,
+            starText: '★★★★★'.substring(0, rating),
+            content: r.content || '',
+            images: images,
+            createdAtText: r.createdAtText || ''
+          };
+        });
+        that.setData({
+          reviewList: list,
+          reviewTotal: d.total || list.length,
+          // avgRating 后端已保留 1 位小数，这里只做展示兜底
+          reviewAvg: (d.avgRating === null || d.avgRating === undefined) ? '' : String(d.avgRating),
+          reviewShow: true,
+          reviewLoaded: true
+        });
+      },
+      fail: function(err) {
+        console.log('商品评价加载失败（静默隐藏）', err);
+        // reviewLoaded 保持 false → WXML 两个分支都不渲染，整块消失
+        that.setData({ reviewList: [], reviewTotal: 0, reviewAvg: '', reviewShow: false });
+      }
+    });
+  },
+
+  // 评价图片预览
+  previewReviewImage(e) {
+    var ds = e.currentTarget.dataset || {};
+    var urls = ds.urls || [];
+    if (!urls.length) return;
+    wx.previewImage({ current: ds.url || urls[0], urls: urls });
   },
 
   // 返回商品列表

@@ -14,7 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 门店后台 — 店铺配置 */
+/** 门店后台 — 工厂店配置 */
 @Controller
 @RequestMapping("/merchant/store-config")
 public class MerchantStoreConfigController {
@@ -33,7 +33,7 @@ public class MerchantStoreConfigController {
         Long storeId = MerchantSessionUtils.currentStoreId();
         model.addAttribute("configs", storeId != null ? configRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
         model.addAttribute("wechat", storeId != null ? wechatRepo.findByStoreId(storeId).orElse(new StoreWechatConfig()) : new StoreWechatConfig());
-        model.addAttribute("pageTitle", "店铺配置");
+        model.addAttribute("pageTitle", "工厂店配置");
         return "store-config";
     }
 

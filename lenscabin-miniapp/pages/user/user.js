@@ -31,7 +31,11 @@ Page({
     memberQrPoints: 0,
     memberQrMsg: '',
     memberQrLoaded: false,
-    displayName: ''
+    displayName: '',
+    // 开店资格（2026-12-03）：仅知遇会员显示开店入口
+    fissionMember: false,
+    storeApplyStatus: '',
+    storeCode: ''
   },
 
   applyFeatureFlags(flags) {
@@ -106,6 +110,9 @@ Page({
               tryonCount: d.tryonCount || 0,
               couponCount: d.couponCount || 0,
               points: d.points || 0,
+              fissionMember: d.fissionMember === true,
+              storeApplyStatus: d.storeApplyStatus || '',
+              storeCode: d.storeCode || '',
               cashBalance: d.cashBalance !== undefined ? d.cashBalance : that.data.cashBalance,
               bonusBalance: d.bonusBalance !== undefined ? d.bonusBalance : that.data.bonusBalance
             });
@@ -548,6 +555,37 @@ Page({
   goMember() {
     wx.navigateTo({ url: '/pages/member/member' });
   },
+  // 申请开工厂直营店（2026-11-30）：未登录先去登录，登录后由页面自己带出手机号
+  goStoreApply() {
+    if (!this.data.loggedIn) {
+      wx.navigateTo({ url: '/pages/login/login' });
+      return;
+    }
+    // 2026-12-03：开店仅对知遇会员开放（入口已隐藏，这里做二次兜底）
+    if (!this.data.fissionMember) {
+      wx.showModal({
+        title: '开店需知遇会员',
+        content: '开通知遇会员即获得开店资格，不限区域。',
+        confirmText: '去开通',
+        cancelText: '再看看',
+        success: function (r) {
+          if (r.confirm) {
+            wx.navigateTo({
+              url: '/pages/zhiyu-promo/zhiyu-promo',
+              fail: function (e) { app.navFail('知遇会员', e); }
+            });
+          }
+        }
+      });
+      return;
+    }
+    wx.navigateTo({
+      url: '/pages/store-apply/store-apply',
+      fail: function (e) {
+        app.navFail('申请开店', e);
+      }
+    });
+  },
   goFission() {
     if (!this.data.loggedIn) {
       wx.navigateTo({ url: '/pages/login/login' });
@@ -559,7 +597,14 @@ Page({
     wx.navigateTo({ url: '/pages/help/help' });
   },
   goCustomerService() {
-    wx.navigateTo({ url: '/pages/customer-service/customer-service' });
+    // 2026-11-23（D10）：补 fail 回调，真机打不开时能直接看到 errMsg（便于定位路由/分包问题）
+    wx.navigateTo({
+      url: '/pages/customer-service/customer-service',
+      fail: function(err) {
+        console.log('打开客服页失败', err);
+        wx.showToast({ title: '客服页打开失败：' + ((err && err.errMsg) || '未知错误'), icon: 'none' });
+      }
+    });
   },
   goAbout() {
     wx.showModal({

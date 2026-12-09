@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- 待办提醒（v1.0.13）：Android 13+ 发通知要运行时授权，旧系统忽略这条 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <!-- 蓝牙打印（v1.0.7）：只连「已配对」设备，不扫描周边，故不申请 BLUETOOTH_SCAN -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
@@ -35,6 +37,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:screenOrientation="fullUser"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
@@ -43,5 +46,21 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <!--
+          拍照压缩后的临时图（v1.0.13）：原图三四兆直接上传太慢，
+          先在壳里压到长边 1600 / JPEG 85，通常只剩 200~400KB。
+          用 FileProvider 把 cacheDir/upload/ 暴露成 content:// 给网页的 file input 读，
+          exported=false + 不申请存储权限，照片不会落到相册里。
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths"/>
+        </provider>
     </application>
 </manifest>

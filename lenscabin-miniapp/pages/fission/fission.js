@@ -2,7 +2,7 @@
 var app = getApp();
 var shareCover = require('../../utils/share-cover.js');
 
-// 分享卡片封面（2026-10-22 起由「门店后台 → 店铺装修 → 页面装修」统一下发，
+// 分享卡片封面（2026-10-22 起由「门店后台 → 工厂店装修 → 页面装修」统一下发，
 // 与 首页 / 知遇会员邀请 / AI试戴推广 共用同一张，后台改完重新打开小程序即生效）
 // ★ 规矩 95：imageUrl 用网络图最稳；base64 / 本地临时文件路径在真机转发都可能发送失败（红色感叹号）
 // 'network' = 用网络图（后台配置优先，未配置用下面常量兜底）；'none' = 回退微信默认页面截图
@@ -49,11 +49,20 @@ Page({
     _recheckArmed: false,
     // 不放行时由页面自己渲染拦截层（不弹原生 modal），'' = 已放行（2026-10-20）
     denyType: '',
-    denyMsg: ''
+    denyMsg: '',
+    // 店主入口（2026-12-01）：本地已有店主 token 时按钮写「进入」，否则写「登录」
+    ownerLoggedIn: false,
+    ownerUser: '',
+    ownerPwd: '',
+    ownerErr: '',
+    ownerLoading: false
   },
 
   onLoad() {
     var that = this;
+    try {
+      that.setData({ ownerLoggedIn: !!wx.getStorageSync('lc_admin_token') });
+    } catch (e) { /* ignore */ }
     // 未登录或未购买知遇会员 → 不放行（2026-10-19）
     // ★ 传 onDeny：由页面渲染拦截层。原生 wx.showModal 在开发者工具里点了没反应，页面内按钮才 100% 可点
     app.checkFissionAccess(
@@ -94,6 +103,72 @@ Page({
   // 拦截层按钮：返回（栈只有 1 层时自动改回首页）
   goBack() {
     app.backOrHome('返回');
+  },
+
+  /**
+   * 店主入口（2026-12-01）：知遇会员页 → 店主后台。
+   * 没登录过就走登录页输账号密码；已登录直接进后台，避免每次重输。
+   */
+  goOwnerAdmin() {
+    var token = '';
+    try { token = wx.getStorageSync('lc_admin_token') || ''; } catch (e) { token = ''; }
+    var url = token ? '/pages/store-admin/home/index' : '/pages/store-admin/login/index';
+    wx.navigateTo({
+      url: url,
+      fail: function (e) { app.navFail('进店主后台', e); }
+    });
+  },
+
+  /* ---------- 店主登录（本页内嵌表单，2026-12-01） ---------- */
+
+  onOwnerUser(e) {
+    this.setData({ ownerUser: e.detail.value, ownerErr: '' });
+  },
+
+  onOwnerPwd(e) {
+    this.setData({ ownerPwd: e.detail.value, ownerErr: '' });
+  },
+
+  doOwnerLogin() {
+    var that = this;
+    var u = (that.data.ownerUser || '').trim();
+    var p = that.data.ownerPwd || '';
+    if (!u) { that.setData({ ownerErr: '请输入门店账号' }); return; }
+    if (!p) { that.setData({ ownerErr: '请输入密码' }); return; }
+    if (that.data.ownerLoading) return;
+
+    that.setData({ ownerLoading: true, ownerErr: '' });
+    wx.request({
+      url: 'https://lenscabin.com/merchant/api/app/login',
+      method: 'POST',
+      header: { 'Content-Type': 'application/json' },
+      data: { username: u, password: p },
+      success: function (res) {
+        var d = res.data || {};
+        if (!d.success || !d.token) {
+          that.setData({ ownerLoading: false, ownerErr: d.error || '账号或密码不对' });
+          return;
+        }
+        try {
+          wx.setStorageSync('lc_admin_token', d.token);
+          wx.setStorageSync('lc_admin_profile', {
+            realName: d.realName || '',
+            role: d.role || '',
+            storeId: d.storeId || null,
+            staffId: d.staffId || null,
+            guideProfileId: d.guideProfileId === undefined ? null : d.guideProfileId
+          });
+        } catch (e) { /* 存不下不影响本次登录 */ }
+        that.setData({ ownerLoading: false, ownerLoggedIn: true, ownerPwd: '' });
+        wx.navigateTo({
+          url: '/pages/store-admin/home/index',
+          fail: function (e) { app.navFail('进店主后台', e); }
+        });
+      },
+      fail: function () {
+        that.setData({ ownerLoading: false, ownerErr: '网络不通，检查一下再试' });
+      }
+    });
   },
 
   // 页面被跳走（去登录）时武装重校验；首次进入不会触发，避免 onShow 立刻弹第二层弹窗
@@ -376,7 +451,7 @@ Page({
       content: '申请金额：¥' + calc.amount.toFixed(2)
         + '\n手续费 1.3%：-¥' + calc.fee.toFixed(2)
         + '\n实际到账：¥' + calc.actual.toFixed(2)
-        + '\n（扣除手续费后转至微信零钱）',
+        + '\n（提交后由商家审核，通过后转至微信零钱）',
       success: function(res) {
         if (res.confirm) that.submitWithdraw('', balance);
       }
@@ -408,7 +483,8 @@ Page({
             that.loadAll();
             that.confirmReceive(d.withdrawId);
           } else {
-            wx.showToast({ title: '已提交，到账 ¥' + that.calcWithdraw(amount).actual.toFixed(2), icon: 'success' });
+            // PENDING：申请只登记并冻结余额，等母店在后台审核打款（2026-12-02 起）
+            wx.showToast({ title: '已提交，等待商家审核', icon: 'success' });
             that.loadAll();
           }
         } else {
@@ -466,7 +542,7 @@ Page({
 
   onShareAppMessage() {
     var share = {
-      title: 'LensCabin ' + (this.data.planPrice || '297') + '知遇会员 - 2人回本·7人成团·9人解锁分红',
+      title: 'LensCabin 知遇会员 - 买一副眼镜即入会·开店拿毛利50%分成',
       path: '/pages/fission/fission'
     };
     // 封面：后台「页面装修 → 小程序分享封面」优先；未配置回退 SHARE_COVER_URL；开关置 none 则回退自动截图

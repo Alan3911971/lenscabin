@@ -218,7 +218,19 @@ public class MerchantAuthController {
             if (storeId != null) {
                 storeRepository.findById(storeId).ifPresent(store -> {
                     session.setAttribute("storeName", store.getStoreName());
+                    // 2026-12-03：记录店主首次登录时间，作为门店分成 24 小时观察期的起点。
+                    // 只认第一次，后续登录不覆盖；查不到就保持 null（null 时分成一律不结算）。
+                    if (store.getFirstLoginAt() == null) {
+                        store.setFirstLoginAt(java.time.LocalDateTime.now());
+                        storeRepository.save(store);
+                    }
+                    // 2026-12-02：母店（同商家最早的 SELF 店）能看到全商家的门店业绩排行，
+                    // 菜单按这个标记显示，避免二级分店点进去又被弹回自己门店。
+                    session.setAttribute("isMasterStore",
+                            com.lenscabin.merchant.config.MerchantScope.isMasterStore(storeRepository, store));
                 });
+            } else {
+                session.removeAttribute("isMasterStore");
             }
 
             SessionUser su = SessionUser.of(userId, username, role, realFactoryId, storeId);

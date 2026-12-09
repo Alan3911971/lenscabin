@@ -24,6 +24,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.PrintWriter;
 import java.math.BigDecimal;
@@ -78,9 +79,19 @@ public class MerchantOrderController {
      */
     static Set<Long> visibleStoreIds(StoreRepository storeRepo) {
         Long factoryId = MerchantSessionUtils.currentFactoryId();
-        return factoryId != null
-                ? storeRepo.findByFactoryId(factoryId).stream().map(Store::getId).collect(Collectors.toSet())
-                : Collections.emptySet();
+        if (factoryId == null) return Collections.emptySet();
+        /* 2026-12-02 二级分店数据隔离：
+           个人开的二级分店（store_type 非 SELF）登录后只看自己店的单；
+           母店（SELF，如 865 Demo门店-旗舰店）和厂商管理员仍看整个商家下所有门店。 */
+        Long storeId = MerchantSessionUtils.currentStoreId();
+        String role = MerchantSessionUtils.currentRole();
+        if (storeId != null && !"FACTORY_ADMIN".equals(role)) {
+            Store self = storeRepo.findById(storeId).orElse(null);
+            if (self != null && !"SELF".equalsIgnoreCase(self.getStoreType())) {
+                return new HashSet<>(Collections.singletonList(storeId));
+            }
+        }
+        return storeRepo.findByFactoryId(factoryId).stream().map(Store::getId).collect(Collectors.toSet());
     }
 
 
@@ -218,12 +229,24 @@ public class MerchantOrderController {
                          @RequestParam(required = false) String endDate,
                          @RequestParam(required = false) String groupStatus,
                          @RequestParam(required = false) String commissionStatus,
+                         @RequestParam(required = false) Long storeId,
                          @RequestParam(defaultValue = "1") int page,
                          @RequestParam(defaultValue = "10") int size,
                          Model model) {
         Set<Long> storeIds = visibleStoreIds(storeRepo);
         Specification<SpectacleOrder> spec = orderSpec(storeIds, orderType, orderSource, status, channelType,
                 keyword, startDate, endDate, subOrderType, processingStatus, hasPrescriptionService, groupStatus);
+        // 2026-12-02 店主编号筛选：按门店归属看单，只在可见门店范围内生效
+        if (storeId != null && storeIds.contains(storeId)) {
+            final Long sid = storeId;
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("storeId"), sid));
+        }
+        // 店主编号（门店编号）映射：订单只存 storeId，列表要显示 865 / 866 这种编号
+        List<Store> visibleStores = storeIds.isEmpty() ? List.of() : storeRepo.findAllById(storeIds);
+        Map<Long, String> storeCodeMap = new HashMap<>();
+        for (Store s : visibleStores) {
+            storeCodeMap.put(s.getId(), s.getStoreCode() == null ? "" : s.getStoreCode());
+        }
 
         int pageSize = size <= 0 ? 10 : Math.min(size, 500);
         int curPage = page < 1 ? 1 : page;
@@ -277,6 +300,11 @@ public class MerchantOrderController {
             }
         }
         model.addAttribute("orders", pageList);
+        // 2026-12-02：按店主编号筛选时，顶部标明「当前查看：xxx」，避免母店误读成自己店的数据
+        if (storeId != null && storeIds.contains(storeId)) {
+            Store sel = visibleStores.stream().filter(s -> s.getId().equals(storeId)).findFirst().orElse(null);
+            if (sel != null) model.addAttribute("storeName", sel.getStoreName());
+        }
         model.addAttribute("total", total);
         model.addAttribute("todayCount", todayCount);
         model.addAttribute("todayAmount", todayAmount);
@@ -299,15 +327,26 @@ public class MerchantOrderController {
         model.addAttribute("endDate", endDate);
         model.addAttribute("groupStatus", groupStatus);
         model.addAttribute("commissionStatus", commissionStatus);
+        model.addAttribute("storeId", storeId);
+        model.addAttribute("storeCodeMap", storeCodeMap);
+        model.addAttribute("storeOptions", visibleStores);
         model.addAttribute("pageTitle", "订单管理");
         return "orders";
     }
     @GetMapping("/orders/{id}")
     public String orderDetail(@PathVariable Long id, Model model) {
         SpectacleOrder order = orderRepo.findById(id).orElse(null);
+        // 2026-12-02 归属校验：二级分店不能靠改 URL 看别家店的单
+        if (order == null) return "redirect:/merchant/orders";
+        Set<Long> storeIds = visibleStoreIds(storeRepo);
+        if (order.getStoreId() != null && !storeIds.contains(order.getStoreId())) {
+            return "redirect:/merchant/orders";
+        }
         if (order != null && order.getStoreId() != null) {
-            storeRepo.findById(order.getStoreId()).ifPresent(store ->
-                    model.addAttribute("storeName", store.getStoreName()));
+            storeRepo.findById(order.getStoreId()).ifPresent(store -> {
+                model.addAttribute("storeName", store.getStoreName());
+                model.addAttribute("storeCode", store.getStoreCode() == null ? "" : store.getStoreCode());
+            });
         }
         // 关联试戴会话: 如果订单有 tryonRecordId，加载试戴记录
         if (order != null && order.getTryonRecordId() != null) {
@@ -330,6 +369,26 @@ public class MerchantOrderController {
                 default -> order.getOrderSource();
             };
             model.addAttribute("orderSourceLabel", srcLabel);
+        }
+        // 2026-12-03：订单成本与利润 —— 结算成本取「下单时快照」的 lc_order_item.supply_price，
+        // 按 order_no 关联（lc_order_item.order_id 指向 lc_order.id，与 lc_spectacle_order.id 不同号）
+        if (order != null && order.getOrderNo() != null) {
+            try {
+                Object costObj = em.createNativeQuery(
+                                "select ifnull(sum(ifnull(i.supply_price,0)*ifnull(i.quantity,1)),0) "
+                                        + "from lc_order l join lc_order_item i on i.order_id = l.id "
+                                        + "where l.order_no = :no")
+                        .setParameter("no", order.getOrderNo())
+                        .getSingleResult();
+                java.math.BigDecimal cost = costObj == null ? java.math.BigDecimal.ZERO
+                        : new java.math.BigDecimal(costObj.toString());
+                java.math.BigDecimal pay = order.getActualPayAmount() != null ? order.getActualPayAmount()
+                        : (order.getTotalAmount() == null ? java.math.BigDecimal.ZERO : order.getTotalAmount());
+                model.addAttribute("settleCost", cost);
+                model.addAttribute("orderProfit", pay.subtract(cost));
+            } catch (Exception e) {
+                // 老单没有成本快照时不影响页面渲染，只是不显示利润块
+            }
         }
         model.addAttribute("order", order);
         model.addAttribute("pageTitle", "订单详情");
@@ -413,10 +472,21 @@ public class MerchantOrderController {
         writer.flush();
     }
 
+    private boolean canTouchOrder(Long orderId) {
+        if (orderId == null) return false;
+        SpectacleOrder o = orderRepo.findById(orderId).orElse(null);
+        if (o == null) return false;
+        return o.getStoreId() == null || visibleStoreIds(storeRepo).contains(o.getStoreId());
+    }
+
     @PostMapping("/orders/status/{id}")
     public String updateOrderStatus(@PathVariable Long id,
                                     @RequestParam String status,
                                     RedirectAttributes ra) {
+        if (!canTouchOrder(id)) {
+            ra.addFlashAttribute("error", "无权操作其他门店的订单");
+            return "redirect:/merchant/orders";
+        }
         orderService.updateStatus(id, status);
         ra.addFlashAttribute("success", "订单状态已更新");
         return "redirect:/merchant/orders";
@@ -431,6 +501,10 @@ public class MerchantOrderController {
                             @RequestParam String expressNo,
                             @RequestParam(required = false) String shipRemark,
                             RedirectAttributes ra) {
+        if (!canTouchOrder(id)) {
+            ra.addFlashAttribute("error", "无权对其他门店的订单发货");
+            return "redirect:/merchant/orders";
+        }
         boolean ok = orderService.ship(id, expressCompany, expressNo, shipRemark);
         if (ok) {
             ra.addFlashAttribute("success", "发货成功！快递公司：" + expressCompany + "，快递单号：" + expressNo);
@@ -456,6 +530,10 @@ public class MerchantOrderController {
                                   @RequestParam(required = false) String lensSpecs,
                                   @RequestParam(required = false) String lensBrand,
                                   RedirectAttributes ra) {
+        if (!canTouchOrder(id)) {
+            ra.addFlashAttribute("error", "无权修改其他门店的订单");
+            return "redirect:/merchant/orders";
+        }
         boolean ok = orderService.updateInfo(id, leftSph, leftCyl, leftAxis, leftPd,
                 rightSph, rightCyl, rightAxis, rightPd, lensSpecs, lensBrand);
         if (ok) {
@@ -463,6 +541,39 @@ public class MerchantOrderController {
         } else {
             ra.addFlashAttribute("error", "订单不存在");
         }
+        return "redirect:/merchant/orders/" + id;
+    }
+
+    /**
+     * 更新收货信息（顾客姓名/电话/收件人/地址）
+     * 2026-12-02：顾客在小程序下单后临时改地址或电话，店主可直接在后台改，改完顾客端立刻按新地址履约。
+     * 只改履约信息，不碰金额、状态和商品，避免误改订单事实。
+     */
+    @PostMapping("/orders/update-contact/{id}")
+    public String updateOrderContact(@PathVariable Long id,
+                                     @RequestParam(required = false) String consumerName,
+                                     @RequestParam(required = false) String consumerPhone,
+                                     @RequestParam(required = false) String receiverName,
+                                     @RequestParam(required = false) String receiverPhone,
+                                     @RequestParam(required = false) String receiverAddress,
+                                     RedirectAttributes ra) {
+        if (!canTouchOrder(id)) {
+            ra.addFlashAttribute("error", "无权修改其他门店的订单");
+            return "redirect:/merchant/orders";
+        }
+        SpectacleOrder o = orderRepo.findById(id).orElse(null);
+        if (o == null) {
+            ra.addFlashAttribute("error", "订单不存在");
+            return "redirect:/merchant/orders";
+        }
+        if (consumerName != null && !consumerName.isBlank()) o.setConsumerName(consumerName.trim());
+        if (consumerPhone != null && !consumerPhone.isBlank()) o.setConsumerPhone(consumerPhone.trim());
+        if (receiverName != null && !receiverName.isBlank()) o.setReceiverName(receiverName.trim());
+        if (receiverPhone != null && !receiverPhone.isBlank()) o.setReceiverPhone(receiverPhone.trim());
+        if (receiverAddress != null && !receiverAddress.isBlank()) o.setReceiverAddress(receiverAddress.trim());
+        o.setUpdatedAt(LocalDateTime.now());
+        orderRepo.save(o);
+        ra.addFlashAttribute("success", "收货信息已更新");
         return "redirect:/merchant/orders/" + id;
     }
 
@@ -485,13 +596,20 @@ public class MerchantOrderController {
         }
         long totalPending = allOrders.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
 
-        // 2. 按门店汇总
+        // 2. 按门店汇总（店主编号 = store_code，区分一级店与个人二级分店）
         List<Map<String, Object>> storeStats = new ArrayList<>();
-        Map<Long, String> storeNames = storeRepo.findAllById(storeIds).stream()
-                .collect(Collectors.toMap(Store::getId, Store::getStoreName));
+        Map<Long, Store> storeById = storeRepo.findAllById(storeIds).stream()
+                .collect(Collectors.toMap(Store::getId, s -> s));
+        Map<Long, String> storeCodes = new HashMap<>();
+        for (Store st : storeById.values()) {
+            storeCodes.put(st.getId(), st.getStoreCode() == null ? "" : st.getStoreCode());
+        }
         for (Long sid : storeIds) {
+            Store st = storeById.get(sid);
             Map<String, Object> s = new LinkedHashMap<>();
-            s.put("storeName", storeNames.getOrDefault(sid, "门店#" + sid));
+            s.put("storeId", sid);
+            s.put("storeCode", storeCodes.getOrDefault(sid, ""));
+            s.put("storeName", st == null ? "门店#" + sid : st.getStoreName());
             s.put("total", allOrders.stream().filter(o -> sid.equals(o.getStoreId())).count());
             s.put("pending", allOrders.stream().filter(o -> sid.equals(o.getStoreId()) && "PENDING".equals(o.getStatus())).count());
             s.put("producing", allOrders.stream().filter(o -> sid.equals(o.getStoreId()) && "PRODUCING".equals(o.getStatus())).count());
@@ -523,6 +641,7 @@ public class MerchantOrderController {
         model.addAttribute("totalPending", totalPending);
         model.addAttribute("statusStats", statusStats);
         model.addAttribute("storeStats", storeStats);
+        model.addAttribute("storeCodeMap", storeCodes);
         model.addAttribute("frameSummary", frameSummary);
         model.addAttribute("lensSummary", lensSummary);
         model.addAttribute("pendingOrders", pendingOrders);
@@ -548,10 +667,12 @@ public class MerchantOrderController {
 
     // ====== 辅助方法 ======
 
+    /**
+     * 2026-12-02：生产看板/生产订单也按二级分店隔离，统一走 {@link #visibleStoreIds(StoreRepository)}，
+     * 避免个人二级店主看到母店 865 的生产量。
+     */
     private Set<Long> getStoreIds(Long factoryId) {
-        if (factoryId == null) return Collections.emptySet();
-        return storeRepo.findByFactoryId(factoryId).stream()
-                .map(Store::getId).collect(Collectors.toSet());
+        return visibleStoreIds(storeRepo);
     }
 
 
@@ -583,14 +704,29 @@ public class MerchantOrderController {
      * 删除订单（只能删除未收费的订单）
      */
     @PostMapping("/orders/delete/{id}")
-    public String deleteOrder(@PathVariable Long id, RedirectAttributes ra) {
+    public String deleteOrder(@PathVariable Long id, HttpServletRequest request, RedirectAttributes ra) {
+        if (!canTouchOrder(id)) {
+            ra.addFlashAttribute("error", "无权删除其他门店的订单");
+            return "redirect:/merchant/orders";
+        }
         String result = orderService.deleteOrder(id);
         switch (result) {
             case "NOT_FOUND" -> ra.addFlashAttribute("error", "订单不存在");
             case "PAID" -> ra.addFlashAttribute("error", "已收费的订单不能删除");
             default -> ra.addFlashAttribute("success", "订单删除成功");
         }
-        return "redirect:/merchant/guide-orders";
+        // 回到发起删除的页面（订单管理 / 导购开单都能删未支付单）
+        String to = "/merchant/orders";
+        String referer = request.getHeader("Referer");
+        if (referer != null) {
+            int idx = referer.indexOf("/merchant/");
+            if (idx >= 0) {
+                String path = referer.substring(idx);
+                int q = path.indexOf('?');
+                to = q > 0 ? path.substring(0, q) : path;
+            }
+        }
+        return "redirect:" + to;
     }
 }
 

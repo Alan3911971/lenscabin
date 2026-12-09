@@ -183,6 +183,20 @@
     // ADMIN / FACTORY_ADMIN），没有导购归属 ⇒ 这一格对导购也是门店资产。
     // 所以眉标写「本店内容」而不是「内容发布」，避免导购把全店 11 条当成自己的产出。
     setRadarLabel(5, '本店内容');
+    // 2026-11-24：内容流水线后端是 @RequireAppRole(MANAGER)，导购点进去只会拿到
+    // 「该操作仅店长可执行」—— 数字照实显示，但不留一个点不通的入口，点一下给出口说明。
+    var contentCell = radarCells[5];
+    if (contentCell) {
+      contentCell.removeAttribute('data-go');
+      contentCell.style.cursor = 'default';
+      if (!contentCell.__roleGate) {
+        contentCell.__roleGate = true;
+        contentCell.addEventListener('click', function () {
+          if (window.AppToast) AppToast('内容流水线仅店长可查看，请用店长账号或到电脑端商家后台');
+        });
+      }
+      contentCell.title = '本店内容；内容流水线仅店长可查看';
+    }
     var total = p ? p.storeContentTotal : null;
     if (total === null || total === undefined) {
       setRadar(5, '—', null, '内容数据未取到', 'sub',

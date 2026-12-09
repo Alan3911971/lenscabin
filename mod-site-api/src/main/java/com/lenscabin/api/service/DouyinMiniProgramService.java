@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -40,6 +41,10 @@ public class DouyinMiniProgramService {
     private static final String JSCODE2SESSION_URL = "https://developer.toutiao.com/api/apps/v2/jscode2session";
     /** 抖音获取手机号 */
     private static final String PHONE_URL = "https://developer.toutiao.com/api/apps/v2/phone";
+    /** 抖音 v2 access_token（client_credential） */
+    private static final String TOKEN_URL = "https://developer.toutiao.com/api/apps/v2/token";
+    /** 抖音生成小程序码 */
+    private static final String QRCODE_URL = "https://developer.toutiao.com/api/apps/qrcode";
     /** 抖音 openid 前缀（与微信 openid 隔离） */
     public static final String DY_PREFIX = "dy_";
 
@@ -48,6 +53,10 @@ public class DouyinMiniProgramService {
     private final WechatMiniProgramService wechatMiniService;
     private final HttpClient httpClient;
     private final ObjectMapper json = new ObjectMapper();
+
+    /** access_token 缓存：抖音有效期 7200s，提前 5 分钟刷新，避免每次生成码都调 token 接口被限频 */
+    private volatile String accessToken;
+    private volatile long accessTokenExpireAt;
 
     @Value("${app.douyin.appid:}")
     private String douyinAppId;
@@ -332,6 +341,74 @@ public class DouyinMiniProgramService {
 
     // ====== 私有方法 ======
 
+    /**
+     * 生成抖音小程序码
+     *
+     * <p>与微信 wxacode 不同，抖音走 developer.toutiao.com/api/apps/qrcode，成功时直接返回 PNG
+     * 二进制（Content-Type: image/png）；参数错误时返回 JSON（errcode 40014 bad params）。
+     * 注意 {@code appname} 是「在哪个字节系 App 里打开」（douyin/toutiao/all），不是小程序名称；
+     * {@code path} 必须整体 URL 编码（含 ? 与 =），否则接口直接 400。</p>
+     *
+     * @param pagePath 形如 pages/scan-tryon/index?uid=123（不带前导 /）
+     * @param width    像素宽度，抖音限定 280~1280
+     * @return PNG 字节；失败抛异常由调用方转成错误响应
+     */
+    public byte[] createMiniProgramQrCode(String pagePath, int width) throws Exception {
+        if (douyinAppId == null || douyinAppId.isBlank() || douyinAppSecret == null || douyinAppSecret.isBlank()) {
+            throw new IllegalStateException("抖音小程序未配置 appid/secret");
+        }
+        if (pagePath == null || pagePath.isBlank() || pagePath.startsWith("/")) {
+            throw new IllegalArgumentException("pagePath 不能为空且不能以 / 开头");
+        }
+        int w = Math.max(280, Math.min(1280, width <= 0 ? 430 : width));
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("access_token", getAccessToken());
+        payload.put("appname", "douyin");
+        payload.put("path", URLEncoder.encode(pagePath, StandardCharsets.UTF_8));
+        payload.put("width", w);
+        payload.put("set_icon", true);
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(QRCODE_URL))
+                .timeout(Duration.ofSeconds(15))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(payload), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<byte[]> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
+        byte[] body = resp.body();
+        String contentType = resp.headers().firstValue("Content-Type").orElse("");
+        if (resp.statusCode() != 200 || body == null || !contentType.toLowerCase().contains("image")) {
+            String text = body == null ? "" : new String(body, StandardCharsets.UTF_8);
+            log.error("[DouyinMini] 生成小程序码失败 status={} ct={} body={}", resp.statusCode(), contentType, text);
+            throw new IllegalStateException("抖音小程序码生成失败: " + text);
+        }
+        return body;
+    }
+
+    /** access_token：缓存到过期前 5 分钟；并发下多取一次可接受，抖音不因此报错 */
+    private synchronized String getAccessToken() throws Exception {
+        long now = System.currentTimeMillis();
+        if (accessToken != null && now < accessTokenExpireAt - 300_000L) {
+            return accessToken;
+        }
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("appid", douyinAppId);
+        payload.put("secret", douyinAppSecret);
+        payload.put("grant_type", "client_credential");
+        String resp = postJson(TOKEN_URL, payload);
+        var tree = json.readTree(resp);
+        String token = tree.path("data").path("access_token").asText("");
+        if (!isDyOk(tree) || token.isBlank()) {
+            log.error("[DouyinMini] 获取 access_token 失败 resp={}", resp);
+            throw new IllegalStateException("抖音 access_token 获取失败");
+        }
+        long expires = tree.path("data").path("expires_in").asLong(7200);
+        accessToken = token;
+        accessTokenExpireAt = now + expires * 1000L;
+        return accessToken;
+    }
+
     private String postJson(String url, Map<String, Object> payload) throws Exception {
         HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(url))
@@ -343,10 +420,11 @@ public class DouyinMiniProgramService {
         return resp.body();
     }
 
-    /** 抖音 v2 接口成功判定：errno=0 或 errcode=0 */
+    /** 抖音接口成功判定：errno=0 / err_no=0（token 接口用下划线）/ errcode=0 */
     private boolean isDyOk(com.fasterxml.jackson.databind.JsonNode tree) {
         if (tree == null) return false;
         if (tree.has("errno")) return tree.get("errno").asInt() == 0;
+        if (tree.has("err_no")) return tree.get("err_no").asInt() == 0;
         if (tree.has("errcode")) return tree.get("errcode").asInt() == 0;
         return tree.path("data").has("openid") || tree.path("data").has("phone_number");
     }

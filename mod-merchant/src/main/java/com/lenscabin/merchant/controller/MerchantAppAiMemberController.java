@@ -174,7 +174,7 @@ public class MerchantAppAiMemberController {
             case "FACTORY_ADMIN":
                 return "厂商管理员";
             case "OWNER":
-                return "创建人";
+                return "店主";
             case "ADMIN":
                 return "管理员";
             default:

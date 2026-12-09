@@ -9,4 +9,5 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
     List<Store> findByFactoryId(Long factoryId);
     List<Store> findByFactoryIdOrderByStoreNameAsc(Long factoryId);
     Optional<Store> findByBindDomain(String bindDomain);
+    Optional<Store> findByStoreCode(String storeCode);
 }

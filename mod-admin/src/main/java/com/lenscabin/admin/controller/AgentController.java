@@ -12,7 +12,9 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Agent管理 Controller - 统一执行框架
@@ -42,17 +44,42 @@ public class AgentController {
     @GetMapping
     public String taskList(@RequestParam(required = false) String type, Model model) {
         List<AgentTask> tasks;
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         if (type != null && !type.isEmpty()) {
-            tasks = taskRepo.findByStoreIdAndAgentTypeOrderByCreatedAtDesc(SessionUtils.currentStoreId(), type);
+            tasks = taskRepo.findByStoreIdAndAgentTypeOrderByCreatedAtDesc(storeId, type);
         } else {
-            tasks = taskRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreId());
+            tasks = taskRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
         }
-        StoreQuotaModel quota = quotaRepo.findByStoreId(SessionUtils.currentStoreId()).orElse(new StoreQuotaModel());
+        StoreQuotaModel quota = quotaRepo.findByStoreId(storeId).orElse(new StoreQuotaModel());
         model.addAttribute("tasks", tasks);
+        model.addAttribute("agentNames", agentDisplayNames());
         model.addAttribute("quota", quota);
         model.addAttribute("type", type);
-        model.addAttribute("pageTitle", "Agent管理");
+        model.addAttribute("pageTitle", "数字员工任务");
         return "admin/store/agent-tasks";
+    }
+
+    /** 数字员工代码 → 中文名称，用于任务列表展示 */
+    private Map<String, String> agentDisplayNames() {
+        Map<String, String> names = new LinkedHashMap<>();
+        names.put("GOODS", "商品运营");
+        names.put("CONCIERGE", "会员管家");
+        names.put("SERVICE", "售后客服");
+        names.put("OPERATIONS", "运营管家");
+        names.put("CHIEF", "总管家");
+        names.put("MARKETING", "营销推广");
+        names.put("DATA", "经营诊断");
+        names.put("ORDER", "订单处理");
+        names.put("AUTOMATION", "自动化");
+        names.put("SCHEDULED", "定时任务");
+        names.put("TECH", "技术支持");
+        names.put("MAVIS", "数字员工");
+        names.put("PRODUCT", "商品运营");
+        names.put("CONTENT", "内容生成");
+        names.put("VIDEO", "视频创作");
+        names.put("AFTERSALE", "售后客服");
+        names.put("FRONTEND", "前台");
+        return names;
     }
 
     @PostMapping("/execute")
@@ -61,7 +88,7 @@ public class AgentController {
                           @RequestParam String inputContent,
                           @RequestParam(required = false, defaultValue = "1000") Long estimatedTokens,
                           RedirectAttributes ra) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         if (estimatedTokens <= 0) {
             ra.addFlashAttribute("error", "预估 token 必须大于 0");
             return "redirect:/admin/store/agent";
@@ -79,7 +106,7 @@ public class AgentController {
 
         // 创建任务记录
         AgentTask task = new AgentTask();
-        task.setStoreId(SessionUtils.currentStoreId());
+        task.setStoreId(storeId);
         task.setAgentType(agentType);
         task.setTitle(title);
         task.setInputContent(inputContent);
@@ -126,7 +153,7 @@ public class AgentController {
 
         // 记录消耗流水
         QuotaConsumption log = new QuotaConsumption();
-        log.setStoreId(SessionUtils.currentStoreId()); log.setFactoryId(SessionUtils.currentFactoryId());
+        log.setStoreId(SessionUtils.currentStoreIdOrDefault()); log.setFactoryId(SessionUtils.currentFactoryId());
         log.setQuotaType("MODEL"); log.setAgentType(agentType);
         log.setModelTokens(actualTokens); log.setSource("AGENT");
         log.setRemark(title); log.setRefId(task.getId());
@@ -162,7 +189,7 @@ public class AgentController {
     public String taskDetail(@PathVariable Long id, Model model) {
         AgentTask task = taskRepo.findById(id).orElse(null);
         model.addAttribute("task", task);
-        model.addAttribute("pageTitle", "Agent任务详情");
+        model.addAttribute("pageTitle", "数字员工任务详情");
         return "admin/store/agent-detail";
     }
 }

@@ -31,13 +31,33 @@ public class MerchantMediaController {
         return "media";
     }
 
+    /**
+     * 上传图片空间素材。
+     *
+     * <p><b>2026-11-23（验收缺陷 D12）</b>：原方法只声明了 {@code @RequestParam("file")}，
+     * 而前端（以及批量上传场景）传的是 {@code files} → Spring 直接抛
+     * {@code MissingServletRequestPartException}（500）。现在两个字段名都接受并合并处理，
+     * 上传目录与文件名策略保持不变。</p>
+     */
     @PostMapping("/upload")
     @ResponseBody
-    public Map<String, Object> upload(@RequestParam("file") MultipartFile[] files) {
+    public Map<String, Object> upload(@RequestParam(value = "file", required = false) MultipartFile[] file,
+                                      @RequestParam(value = "files", required = false) MultipartFile[] files) {
         Map<String, Object> r = new java.util.LinkedHashMap<>();
-        if (files == null || files.length == 0) {
+        java.util.List<MultipartFile> batch = new java.util.ArrayList<>();
+        if (file != null) {
+            for (MultipartFile f : file) {
+                if (f != null) batch.add(f);
+            }
+        }
+        if (files != null) {
+            for (MultipartFile f : files) {
+                if (f != null) batch.add(f);
+            }
+        }
+        if (batch.isEmpty()) {
             r.put("success", false);
-            r.put("message", "文件为空");
+            r.put("message", "未选择文件");
             return r;
         }
         try {
@@ -45,15 +65,15 @@ public class MerchantMediaController {
             String dateDir = java.time.LocalDate.now().toString().replace("-", "");
             java.nio.file.Path saveDir = java.nio.file.Paths.get("/www/wwwroot/lenscabin.com/uploads", dateDir);
             java.nio.file.Files.createDirectories(saveDir);
-            for (MultipartFile file : files) {
-                if (file == null || file.isEmpty()) continue;
-                String orig = file.getOriginalFilename();
+            for (MultipartFile f : batch) {
+                if (f == null || f.isEmpty()) continue;
+                String orig = f.getOriginalFilename();
                 String ext = "";
                 if (orig != null && orig.contains(".")) {
                     ext = orig.substring(orig.lastIndexOf("."));
                 }
                 String filename = java.util.UUID.randomUUID().toString().substring(0, 12) + ext;
-                file.transferTo(saveDir.resolve(filename).toFile());
+                f.transferTo(saveDir.resolve(filename).toFile());
                 urls.add("/uploads/" + dateDir + "/" + filename);
             }
             if (urls.isEmpty()) {

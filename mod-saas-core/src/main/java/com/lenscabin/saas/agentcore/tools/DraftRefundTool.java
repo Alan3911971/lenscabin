@@ -80,9 +80,11 @@ public class DraftRefundTool implements AgentTool {
         }
         String refundType = normalizeRefundType(rawType);
         if (rawType.isEmpty()) {
-            errors.add("refundType 为空。必须写明处理方式：仅退款 / 退货退款 / 换货");
+            errors.add("refundType 为空。必须写明处理方式：退货退款 / 换货"
+                    + "（不提供仅退款：退款一律走退货，退货运费由顾客自行承担）");
         } else if (refundType == null) {
-            errors.add("refundType「" + rawType + "」识别不了。只能写：仅退款 / 退货退款 / 换货");
+            errors.add("refundType「" + rawType + "」不可用。只能写：退货退款 / 换货"
+                    + "（不提供仅退款：退款一律走退货，退货运费由顾客自行承担）");
         }
 
         BigDecimal amount = money(args.get("amount"));
@@ -141,20 +143,22 @@ public class DraftRefundTool implements AgentTool {
         return "—".equals(s) || "-".equals(s) ? "" : s;
     }
 
-    /** 中文说法归一化。顺序重要：先判「退货」，否则「退货退款」会命中「退款」 */
+    /**
+     * 中文说法归一化。顺序重要：先判「退货」，否则「退货退款」会命中「退款」。
+     * 2026-11-24：不再接受「仅退款」（退款一律走退货、退货运费顾客承担），传了直接判为不可用。
+     */
     private static String normalizeRefundType(String raw) {
         if (raw == null || raw.isEmpty()) return null;
         String s = raw.toUpperCase();
+        if (s.contains("仅退") || s.contains("ONLY_REFUND")) return null;
         if (s.contains("退货") || s.contains("RETURN")) return "RETURN";
         if (s.contains("换货") || s.contains("换") || s.contains("EXCHANGE")) return "EXCHANGE";
-        if (s.contains("退款") || s.contains("REFUND")) return "REFUND";
         return null;
     }
 
     private static String refundTypeName(String t) {
-        if ("RETURN".equals(t)) return "退货退款";
         if ("EXCHANGE".equals(t)) return "换货";
-        return "仅退款";
+        return "退货退款";
     }
 
     private static BigDecimal money(Object v) {

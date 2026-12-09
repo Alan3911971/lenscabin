@@ -1,5 +1,6 @@
 package com.lenscabin.admin.controller;
 
+import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -36,12 +37,15 @@ public class StoreWechatController {
     }
 
     @GetMapping
-    public String config(@RequestParam(defaultValue = "1") Long storeId, Model model) {
-        StoreWechatConfig config = wechatRepo.findByStoreId(storeId).orElse(new StoreWechatConfig());
+    public String config(@RequestParam(required = false) Long storeId, Model model) {
+        Long sid = storeId != null ? storeId : SessionUtils.currentStoreIdOrDefault();
+        StoreWechatConfig config = wechatRepo.findByStoreId(sid).orElse(new StoreWechatConfig());
+        config.setStoreId(sid);
         model.addAttribute("config", config);
         model.addAttribute("stores", storeRepository.findAll());
-        model.addAttribute("tryonOptionsJson", readTryonOptions(storeId));
-        model.addAttribute("kioskIdleMinutes", readKioskIdleMinutes(storeId));
+        model.addAttribute("storeId", sid);
+        model.addAttribute("tryonOptionsJson", readTryonOptions(sid));
+        model.addAttribute("kioskIdleMinutes", readKioskIdleMinutes(sid));
         model.addAttribute("pageTitle", "微信配置");
         return "admin/store/wechat-config";
     }
@@ -116,6 +120,9 @@ public class StoreWechatController {
                        @RequestParam(required = false) String mpAppId,
                        @RequestParam(required = false) String mpAppSecret,
                        @RequestParam(required = false) String mpName,
+                       @RequestParam(required = false) String mpQrcode,
+                       @RequestParam(required = false) String mpToken,
+                       @RequestParam(required = false) String mpAesKey,
                        @RequestParam(required = false) String miniAppId,
                        @RequestParam(required = false) String miniAppSecret,
                        @RequestParam(required = false) String miniAppName,
@@ -129,7 +136,8 @@ public class StoreWechatController {
                        RedirectAttributes ra) {
         StoreWechatConfig c = wechatRepo.findByStoreId(storeId).orElse(new StoreWechatConfig());
         c.setStoreId(storeId); c.setMpAppId(mpAppId); c.setMpAppSecret(mpAppSecret);
-        c.setMpName(mpName); c.setMiniAppId(miniAppId); c.setMiniAppSecret(miniAppSecret);
+        c.setMpName(mpName); c.setMpQrcode(mpQrcode); c.setMpToken(mpToken); c.setMpAesKey(mpAesKey);
+        c.setMiniAppId(miniAppId); c.setMiniAppSecret(miniAppSecret);
         c.setMiniAppName(miniAppName); c.setTemplateMsgConfig(templateMsgConfig);
         c.setAutoReplyConfig(autoReplyConfig);
         c.setDouyinAppId(douyinAppId); c.setDouyinAppSecret(douyinAppSecret);

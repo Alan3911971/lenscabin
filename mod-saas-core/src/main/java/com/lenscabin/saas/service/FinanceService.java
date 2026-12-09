@@ -19,13 +19,19 @@ public class FinanceService {
     public Map<String,Object> getFinanceOverview(Long storeId){
         Map<String,Object> m=new HashMap<>();
         List<SpectacleOrder> orders=orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
-        BigDecimal revenue=orders.stream().map(o->o.getTotalAmount()!=null?o.getTotalAmount():BigDecimal.ZERO).reduce(BigDecimal.ZERO,BigDecimal::add);
-        BigDecimal paidRevenue=orders.stream().filter(o->"PAID".equals(o.getStatus())||"COMPLETED".equals(o.getStatus())).map(o->o.getActualPayAmount()!=null?o.getActualPayAmount():o.getTotalAmount()!=null?o.getTotalAmount():BigDecimal.ZERO).reduce(BigDecimal.ZERO,BigDecimal::add);
+        Set<String> voidStatus=mkSet("CANCELLED","REFUNDED");
+        Set<String> paidStatus=mkSet("PAID","PENDING_PROCESS","PROCESSING","PENDING_DELIVERY","SHIPPED","ARRIVED","PICKED_UP","COMPLETED");
+        BigDecimal revenue=orders.stream().filter(o->!voidStatus.contains(o.getStatus()))
+                .map(o->o.getTotalAmount()!=null?o.getTotalAmount():BigDecimal.ZERO).reduce(BigDecimal.ZERO,BigDecimal::add);
+        BigDecimal paidRevenue=orders.stream().filter(o->paidStatus.contains(o.getStatus()))
+                .map(o->o.getActualPayAmount()!=null?o.getActualPayAmount():(o.getTotalAmount()!=null?o.getTotalAmount():BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO,BigDecimal::add);
         m.put("totalRevenue",revenue); m.put("paidRevenue",paidRevenue); m.put("totalOrders",orders.size());
         m.put("pendingSettlements",settlementRepo.findByStoreIdOrderByCreatedAtDesc(storeId).stream().filter(s->"PENDING".equals(s.getStatus())).count());
         m.put("pendingWithdrawals",withdrawalRepo.findByStoreIdOrderByCreatedAtDesc(storeId).stream().filter(w->"PENDING".equals(w.getStatus())).count());
         return m;
     }
+    private static Set<String> mkSet(String... v){ Set<String> s=new HashSet<>(); Collections.addAll(s,v); return s; }
     @Transactional
     public void calculateCommission(Long storeId, String period){
         List<SpectacleOrder> orders=orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);

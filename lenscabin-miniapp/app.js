@@ -54,6 +54,9 @@ App({
     userInfo: null,
     openid: null,
     storeId: null,
+    // 2026-11-30 扫码进店：本次进店门店（店主专属码带来），与上面登录态 storeId 互不覆盖
+    entryStoreId: null,
+    entryStoreCode: null,
     token: null,
 
     // 购物车
@@ -73,6 +76,10 @@ App({
     // 2026-11-17 分享有礼：好友点开分享卡片进小程序时，捕获分享人 ID 存为「待绑定邀请人」。
     // 必须在恢复登录态之前跑：已登录用户点开卡片也可能重锁关系（后端 inviteBy 首次锁定幂等）。
     this.captureInviter(options);
+
+    // 2026-11-30 扫码进店：店主专属小程序码 scene=c{门店编号}。
+    // 命中就把这家店记为「本次进店门店」，首页装修、首单活动、下单归属都按它走。
+    this.resolveEntryStore(options);
 
     // 隐私授权处理：当调用隐私接口（chooseAvatar / getPhoneNumber 等）时，
     // 微信会拦截并回调此函数。弹窗让用户确认后调用 resolve 继续；拒绝则不调用。
@@ -160,6 +167,72 @@ App({
       if (myId && String(myId) === inviter) return; // 自己分享→自己点，不算邀请
       wx.setStorageSync('pendingInviter', inviter);
     } catch (e) { /* 不影响启动 */ }
+  },
+
+  /**
+   * 2026-11-30 扫码进店（店主专属小程序码 scene=c{门店编号}）。
+   *
+   * 与登录态里的 storeId 分开存：userInfo.storeId 是顾客自己在平台的归属店，
+   * 而「本次进店门店」是这张码带来的店，两者不能互相覆盖。
+   *
+   * 约定：
+   *   - 只认 ^c\d+$ 的 scene，其它 scene（pt: 试戴邀请、kiosk: 等）一律不动；
+   *   - 解析成功后才请求后端换 storeId，失败保留上一次记住的店，不清空；
+   *   - 换到店后通知当前页（首页有 onStoreResolved）立即按新店重刷，避免首屏还是平台店。
+   */
+  resolveEntryStore: function (options) {
+    var that = this;
+    try {
+      var q = (options && options.query) || {};
+      var raw = options && options.scene ? options.scene : q.scene;
+      if (!raw) return;
+      var scene = decodeURIComponent(String(raw)).trim();
+      var m = /^c(\d{1,10})$/.exec(scene);
+      if (!m) return;
+      var code = m[1];
+
+      wx.request({
+        url: (that.globalData.siteBase || 'https://lenscabin.com') + '/api/store/by-code?code=' + code,
+        method: 'GET',
+        success: function (res) {
+          var d = res.data || {};
+          if (!d.success || !d.data) {
+            console.warn('[entry] 工厂店码无效:', code, d.message);
+            return;
+          }
+          var info = d.data;
+          try {
+            wx.setStorageSync('lc_entry_store_id', info.storeId);
+            wx.setStorageSync('lc_entry_store_code', info.storeCode || code);
+            wx.setStorageSync('lc_entry_store_name', info.storeName || '');
+          } catch (e) { /* 存不进去也不影响本页 */ }
+          that.globalData.entryStoreId = info.storeId;
+          that.globalData.entryStoreCode = info.storeCode || code;
+
+          var pages = (typeof getCurrentPages === 'function' && getCurrentPages()) || [];
+          var cur = pages.length ? pages[pages.length - 1] : null;
+          if (cur && typeof cur.onStoreResolved === 'function') {
+            cur.onStoreResolved(info);
+          }
+        },
+        fail: function (err) {
+          console.warn('[entry] 工厂店码解析失败:', err);
+        }
+      });
+    } catch (e) { /* 不影响启动 */ }
+  },
+
+  /** 本次进店门店 ID；没有扫码记录时回落平台旗舰店 1 */
+  getEntryStoreId: function () {
+    if (this.globalData.entryStoreId) return this.globalData.entryStoreId;
+    var id = 0;
+    try { id = Number(wx.getStorageSync('lc_entry_store_id')) || 0; } catch (e) {}
+    return id > 0 ? id : 1;
+  },
+
+  /** 本次进店门店编号（如 866），未扫码进店返回空串 */
+  getEntryStoreCode: function () {
+    try { return wx.getStorageSync('lc_entry_store_code') || ''; } catch (e) { return ''; }
   },
 
   /**

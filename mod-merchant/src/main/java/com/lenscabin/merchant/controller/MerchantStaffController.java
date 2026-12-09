@@ -63,7 +63,27 @@ public class MerchantStaffController {
                 })
                 .collect(java.util.stream.Collectors.toList());
         } else {
-            staffList = repo.findByStoreIdOrderByCreatedAtDesc(currentStoreId);
+            // 2026-12-02：母店（SELF）管本商家所有门店的员工，含个人开的二级分店；
+            // 二级分店自己仍只列本店员工。
+            Store mine = currentStoreId != null ? storeRepo.findById(currentStoreId).orElse(null) : null;
+            boolean master = com.lenscabin.merchant.config.MerchantScope.isMasterStore(storeRepo, mine);
+            if (master && mine.getFactoryId() != null) {
+                java.util.Set<Long> storeIds = storeRepo.findByFactoryId(mine.getFactoryId()).stream()
+                        .map(Store::getId).collect(Collectors.toSet());
+                staffList = repo.findAll().stream()
+                        .filter(s -> s.getStoreId() != null && storeIds.contains(s.getStoreId()))
+                        .sorted((a, b) -> {
+                            java.time.LocalDateTime x = a.getCreatedAt();
+                            java.time.LocalDateTime y = b.getCreatedAt();
+                            if (x == null && y == null) return 0;
+                            if (x == null) return 1;
+                            if (y == null) return -1;
+                            return y.compareTo(x);
+                        })
+                        .collect(Collectors.toList());
+            } else {
+                staffList = repo.findByStoreIdOrderByCreatedAtDesc(currentStoreId);
+            }
         }
         if (keyword != null && !keyword.isEmpty()) {
             String kw = keyword.trim().toLowerCase();
@@ -92,6 +112,16 @@ public class MerchantStaffController {
         model.addAttribute("storeNames", storeNames);
         model.addAttribute("allStores", allStores);
         model.addAttribute("isFactoryAdmin", "FACTORY_ADMIN".equals(userRole));
+        // 角色中文名：页面上直接取，缺了就会掉出英文原值（店主以前就是这么变成裸 "OWNER" 的）
+        java.util.Map<String, String> roleNames = new java.util.LinkedHashMap<>();
+        roleNames.put("OWNER", "店主");
+        roleNames.put("MANAGER", "店长");
+        roleNames.put("STORE_ADMIN", "门店管理员");
+        roleNames.put("OPTICIAN", "验光师");
+        roleNames.put("GUIDE", "导购");
+        roleNames.put("STAFF", "店员");
+        roleNames.put("FACTORY_ADMIN", "工厂管理员");
+        model.addAttribute("staffRoleNames", roleNames);
         model.addAttribute("pageTitle", "员工管理");
         return "staff-list";
     }
@@ -126,6 +156,11 @@ public class MerchantStaffController {
         Long sessionStoreId = getCurrentStoreId();
         // 表单传 storeId 优先（从门店列表授权店长场景），否则用 session 的 storeId（FACTORY_ADMIN 也是当前值）
         Long targetStoreId = (storeId != null && storeId > 0) ? storeId : sessionStoreId;
+        // 2026-12-02 越权防护：二级分店不能给别家店建员工（表单里的 storeId 可伪造）
+        if (!com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, targetStoreId)) {
+            ra.addFlashAttribute("error", "无权在该门店创建员工");
+            return "redirect:/merchant/stores";
+        }
         staff.setStoreId(targetStoreId);
 
         /* 2026-11-13 QA 返工（role 白名单）：本入口 role 经 @ModelAttribute 表单绑定进实体，
@@ -185,7 +220,10 @@ public class MerchantStaffController {
         StoreStaff staff = repo.findById(id).orElse(null);
         String userRole = MerchantSessionUtils.currentRole();
         if (staff == null) return "redirect:/merchant/stores";
-        if (!"FACTORY_ADMIN".equals(userRole) && !staff.getStoreId().equals(getCurrentStoreId())) {
+        if (!com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, staff.getStoreId())) {
+            return "redirect:/merchant/stores";
+        }
+        if (!canTouchOwner(staff)) {
             return "redirect:/merchant/stores";
         }
         model.addAttribute("staff", staff);
@@ -205,8 +243,12 @@ public class MerchantStaffController {
                          RedirectAttributes ra) {
         StoreStaff staff = repo.findById(id).orElse(null);
         String userRole = MerchantSessionUtils.currentRole();
-        if (staff == null || (!"FACTORY_ADMIN".equals(userRole) && !staff.getStoreId().equals(getCurrentStoreId()))) {
+        if (staff == null || !com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, staff.getStoreId())) {
             ra.addFlashAttribute("error", "员工不存在");
+            return "redirect:/merchant/stores";
+        }
+        if (!canTouchOwner(staff)) {
+            ra.addFlashAttribute("error", "店主账号只能由总部/工厂管理员处理");
             return "redirect:/merchant/stores";
         }
 
@@ -245,8 +287,12 @@ public class MerchantStaffController {
 
         /* 2026-11-13 QA 返工（role 白名单）：role 直接来自请求参数，原守卫只有「FACTORY_ADMIN 或本店」，
            店长可把本店员工改成 role=FACTORY_ADMIN——身份判定已完全信任 session merchantRole
-           （resolvePcStore 一族），等于凭空造出绕过门店归属的特权账号。只放门店员工角色。 */
-        if (!MerchantRoles.STORE_ROLES.contains(role)) {
+           （resolvePcStore 一族），等于凭空造出绕过门店归属的特权账号。只放门店员工角色。
+           2026-12-02：店主（OWNER）这一档不在白名单里，但编辑店主本人必须是允许的
+           （否则改个密码就会撞 403 或者被降级）。放行条件严格限定为「原来就是 OWNER、提交的还是 OWNER」，
+           即角色原样保留，不能借编辑入口造新店主，也不能把店主降成店长。 */
+        boolean keepOwner = "OWNER".equals(staff.getRole()) && "OWNER".equals(role);
+        if (!MerchantRoles.STORE_ROLES.contains(role) && !keepOwner) {
             ra.addFlashAttribute("error", "该角色不允许由此入口修改");
             return "redirect:/merchant/staff/edit/" + id;
         }
@@ -287,8 +333,13 @@ public class MerchantStaffController {
     @PostMapping("/delete/{id}")
     public String delete(@PathVariable Long id, RedirectAttributes ra) {
         StoreStaff staff = repo.findById(id).orElse(null);
-        if (staff == null) {
+        if (staff == null || !com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, staff.getStoreId())) {
             ra.addFlashAttribute("error", "员工不存在");
+            return "redirect:/merchant/stores";
+        }
+        // 店主不能从这里停用：停了这家店就没人能登录后台
+        if (!canTouchOwner(staff)) {
+            ra.addFlashAttribute("error", "店主账号只能由总部/工厂管理员处理");
             return "redirect:/merchant/stores";
         }
         // 有业务数据的员工仅禁用不物理删除
@@ -306,7 +357,7 @@ public class MerchantStaffController {
     @PostMapping("/reset-password/{id}")
     public String resetPassword(@PathVariable Long id, RedirectAttributes ra) {
         StoreStaff staff = repo.findById(id).orElse(null);
-        if (staff != null && staff.getStoreId().equals(getCurrentStoreId())) {
+        if (staff != null && com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, staff.getStoreId()) && canTouchOwner(staff)) {
             String newPwd = generateRandomPassword(10);
             staff.setPassword(passwordEncoder.encode(newPwd));
             staff.setMustChangePassword(true);
@@ -318,6 +369,26 @@ public class MerchantStaffController {
             ra.addFlashAttribute("success", "密码已重置：" + newPwd + "（请安全转交）");
         }
         return "redirect:/merchant/stores";
+    }
+
+    /**
+     * 店主账号只由总部/工厂管理员管。
+     * <p>店长能看见店主这一行，但不能编辑、重置密码或停用 —— 否则店长把店主密码一改，
+     * 这家店的最高权限就换人了。这里挡的是「同店即可操作」这个过宽的旧守卫。</p>
+     */
+    private boolean canTouchOwner(StoreStaff target) {
+        if (target == null || !"OWNER".equals(target.getRole())) return true;
+        String me = MerchantSessionUtils.currentRole();
+        // 总部/工厂管理员：能管所有店主
+        if ("FACTORY_ADMIN".equals(me)) return true;
+        // 2026-12-02：母店（SELF）能管二级分店的店主账号 —— 865 要管 866 这类店
+        if (com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, target.getStoreId())) {
+            Long myStoreId = MerchantSessionUtils.currentStoreId();
+            if (myStoreId != null && !myStoreId.equals(target.getStoreId())) return true;
+        }
+        // 店主本人：能改自己的账号和密码（否则「店主管理」等于只能看不能动）
+        Long myId = MerchantSessionUtils.currentUserId();
+        return "OWNER".equals(me) && myId != null && myId.equals(target.getId());
     }
 
     /**

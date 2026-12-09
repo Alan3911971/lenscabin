@@ -341,9 +341,10 @@ public class TryonDeviceApiController {
     }
 
     /**
-     * 试戴记录列表（与门店后台 tryon-sessions 同一数据源）
-     * GET /api/v1/device/records?storeId=1&limit=50
-     * 或按设备：GET /api/v1/device/records?deviceSn=TC-MINIAPP&limit=50
+     * 试戴记录列表（仅本人可见）
+     * GET /api/v1/device/records?limit=50（需 Authorization: Bearer &lt;token&gt;）
+     * 2026-11-24：无 token 一律 401；storeId/deviceSn 参数保留兼容但不再参与取数。
+     * 门店后台看全店记录走 /admin/store/tryon/records。
      */
     @GetMapping("/records")
     public ResponseEntity<Map<String, Object>> getRecords(@RequestParam(required = false) String deviceSn,
@@ -356,23 +357,18 @@ public class TryonDeviceApiController {
         // 2026-11-17：带 token 时优先按会员查（customerId = lc_user.id），小程序「试戴记录」只看自己的
         Long tokenUserId = null;
         try { tokenUserId = ApiAuthController.resolveUserId(request); } catch (Exception ignored) {}
-        if (tokenUserId != null) {
-            scope = "mine:" + tokenUserId;
-            records = new ArrayList<>(recordRepo.findByCustomerIdOrderByCreatedAtDesc(tokenUserId));
-        } else if (storeId != null) {
-            // 按门店查（含 web 试戴 store_id 为 null 的记录，与商家后台 tryon-sessions 逻辑一致）
-            scope = "store:" + storeId;
-            records = new ArrayList<>(recordRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
-            recordRepo.findAll().stream()
-                    .filter(r -> r.getStoreId() == null)
-                    .sorted(Comparator.comparing(TryonRecord::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
-                    .forEach(records::add);
-        } else if (deviceSn != null && !deviceSn.isBlank()) {
-            scope = "device:" + deviceSn;
-            records = new ArrayList<>(recordRepo.findByDeviceSnOrderByCreatedAtDesc(deviceSn));
-        } else {
-            return ResponseEntity.badRequest().body(Map.of("success", false, "message", "storeId 或 deviceSn 至少传一个"));
+        // 2026-11-24 收紧：/records 只对本人开放。原来的无 token 分支按 storeId 返回全店记录、
+        // 还把 store_id 为 null 的 web 试戴记录一并并入，deviceSn 分支（TC-MINIAPP 是小程序公用 SN）
+        // 同样返回所有人照片 —— 公网无鉴权可拉。现在无身份一律 401，storeId/deviceSn 只保留兼容参数，不参与取数。
+        // 门店后台看全店走 /admin/store/tryon/records，本接口不再承担。
+        if (tokenUserId == null) {
+            return ResponseEntity.status(401).body(Map.of(
+                    "success", false,
+                    "needLogin", true,
+                    "message", "请先登录后查看试戴记录（历史记录仅本人可见）"));
         }
+        scope = "mine:" + tokenUserId;
+        records = new ArrayList<>(recordRepo.findByCustomerIdOrderByCreatedAtDesc(tokenUserId));
         int total = records.size();
         if (records.size() > limit) records = records.subList(0, limit);
 

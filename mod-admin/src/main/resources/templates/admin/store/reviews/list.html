@@ -1,10 +1,11 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head><title>评论管理 - LensCabin</title>
     <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
     <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
 </head>
 <body>
@@ -13,46 +14,108 @@
     <div class="admin-main">
         <div th:replace="~{admin/layout :: header('评论管理')}"></div>
         <div class="admin-content pv2">
-            <div class="pv2-head">
-              <div class="pv2-head-titles">
-                <h1 class="pv2-title" th:text="'评论管理'">页面</h1>
-              </div>
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">评论管理</div>
+                    <div class="sp-sub">商城商品评价的展示控制；隐藏后前台立即不再展示</div>
+                </div>
             </div>
 
-            <div th:if="${success}" class="alert alert-success alert-dismissible fade show" th:text="${success}"></div>
-            <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" th:text="${error}"></div>
-            <div class="pv2-panel">
-              <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div>
-                <div class="pv2-panel-bd is-flush">
-                    <table class="table admin-table mb-0">
+            <div th:if="${success}" class="sp-receipt"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <!-- 指标 -->
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi">
+                    <div class="k-label">评论总数</div>
+                    <div class="k-value" th:text="${countAll}">0</div>
+                    <div class="k-foot">本店全部商品评价</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">平均评分</div>
+                    <div class="k-value"><span th:text="${#numbers.formatDecimal(avgRating, 1, 1)}">0.0</span><small>/ 5</small></div>
+                    <div class="k-foot">按全部评价的星级取平均</div>
+                </div>
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">显示中</div>
+                    <div class="k-value"><span th:text="${countShown}">0</span><small>条</small></div>
+                    <div class="k-foot">顾客在商城可见</div>
+                </div>
+                <div class="sp-kpi">
+                    <div class="k-label">已隐藏</div>
+                    <div class="k-value"><span th:text="${countHidden}">0</span><small>条</small></div>
+                    <div class="k-foot">前台不展示</div>
+                </div>
+            </div>
+
+            <!-- 筛选 -->
+            <div class="card" style="margin-top:14px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px">
+                    <div class="sp-pill-group">
+                        <a class="sp-pill" th:classappend="${currentStatus == 'ALL' ? 'active' : ''}" th:href="@{/admin/store/reviews(keyword=${keyword})}">全部 <span th:text="${'(' + countAll + ')'}">(0)</span></a>
+                        <a class="sp-pill" th:classappend="${currentStatus == 'SHOW' ? 'active' : ''}" th:href="@{/admin/store/reviews(status='SHOW', keyword=${keyword})}">显示中 <span th:text="${'(' + countShown + ')'}">(0)</span></a>
+                        <a class="sp-pill" th:classappend="${currentStatus == 'HIDDEN' ? 'active' : ''}" th:href="@{/admin/store/reviews(status='HIDDEN', keyword=${keyword})}">已隐藏 <span th:text="${'(' + countHidden + ')'}">(0)</span></a>
+                    </div>
+                    <form method="get" th:action="@{/admin/store/reviews}" style="display:flex;gap:8px;align-items:center">
+                        <input type="hidden" name="status" th:value="${currentStatus == 'ALL' ? '' : currentStatus}">
+                        <input type="text" class="form-control" name="keyword" th:value="${keyword}" placeholder="用户 / 评价内容 / 商品" style="width:230px;height:34px">
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-magnifying-glass"></i>搜索</button>
+                        <a th:if="${keyword != null or currentStatus != 'ALL'}" class="btn btn-secondary" th:href="@{/admin/store/reviews}">重置</a>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 列表 -->
+            <div class="card border-0" th:if="${!#lists.isEmpty(reviews)}" style="margin-top:14px">
+                <div class="sp-toolbar"><span class="sp-count">共 <span th:text="${#lists.size(reviews)}">0</span> 条评价，按评价时间倒序</span></div>
+                <div class="table-wrap">
+                    <table class="sp-table">
                         <thead><tr>
-                            <th>门店</th><th>商品</th><th>用户</th><th>评分</th><th>内容</th><th>状态</th><th>时间</th><th>操作</th>
+                            <th style="width:180px">商品</th><th>评价内容</th><th style="width:150px">用户</th><th style="width:104px">评分</th><th style="width:110px">状态</th><th style="width:132px">评价时间</th><th style="width:92px"></th>
                         </tr></thead>
                         <tbody>
                             <tr th:each="r : ${reviews}">
-                                <td th:text="${siteName}">-</td>
-                                <td th:text="${productNames.get(r.productId)} ?: '-'">-</td>
-                                <td th:text="${r.userNickname != null ? r.userNickname : r.userId}">-</td>
-                                <td><span class="text-warning" th:text="'★' + ${r.rating}"></span></td>
-                                <td class="text-truncate" style="max-width:280px" th:text="${r.content}">-</td>
                                 <td>
-                                    <span class="badge" th:classappend="${r.status == 'SHOW'} ? 'bg-success' : 'bg-secondary'" th:text="${r.status == 'SHOW'} ? '显示中' : '已隐藏'">-</span>
+                                    <div th:text="${productNames.get(r.productId) ?: '—'}">-</div>
+                                    <div style="font-size:12px;color:var(--sp-ink-3);margin-top:2px" th:text="${siteName}">-</div>
                                 </td>
-                                <td class="small text-muted" th:text="${#temporals.format(r.createdAt, 'MM-dd HH:mm')}">-</td>
+                                <td style="color:var(--sp-ink-2)"><div style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" th:title="${r.content}" th:text="${r.content != null ? r.content : '—'}">-</div></td>
+                                <td th:text="${r.userNickname != null ? r.userNickname : r.userId}">-</td>
+                                <td class="num" style="color:var(--sp-amber);font-weight:700" th:text="${'★ ' + r.rating}">★ 5</td>
                                 <td>
-                                    <form method="post" th:action="@{/admin/store/reviews/toggle/{id}(id=${r.id})}" class="d-inline">
-                                        <button type="submit" class="btn btn-sm" th:classappend="${r.status == 'SHOW'} ? 'btn-outline-warning' : 'btn-outline-success'" title="切换显示">
-                                            <i th:classappend="${r.status == 'SHOW'} ? 'fas fa-eye-slash' : 'fas fa-eye'"></i>
-                                        </button>
-                                    </form>
-                                    <form method="post" th:action="@{/admin/store/reviews/delete/{id}(id=${r.id})}" class="d-inline" onsubmit="return confirm('确认删除该评论?');">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="删除"><i class="fas fa-trash"></i></button>
-                                    </form>
+                                    <span class="badge-tag" th:classappend="${(r.status == 'SHOW' or r.status == 'APPROVED') ? 'is-brand' : ''}" th:text="${(r.status == 'SHOW' or r.status == 'APPROVED') ? '显示中' : '已隐藏'}">-</span>
+                                </td>
+                                <td class="num" style="font-size:12px;color:var(--sp-ink-3);white-space:nowrap" th:text="${r.createdAt != null ? #temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
+                                <td>
+                                    <div style="display:flex;gap:8px;align-items:center">
+                                        <form method="post" th:action="@{/admin/store/reviews/toggle/{id}(id=${r.id})}" style="margin:0">
+                                            <button type="submit" class="btn btn-sm" style="display:inline-flex;align-items:center;gap:5px" th:classappend="${(r.status == 'SHOW' or r.status == 'APPROVED') ? 'btn-secondary' : 'btn-outline-primary'}" th:title="${(r.status == 'SHOW' or r.status == 'APPROVED') ? '隐藏该评论' : '恢复展示'}">
+                                                <i th:class="${(r.status == 'SHOW' or r.status == 'APPROVED') ? 'fas fa-eye-slash' : 'fas fa-eye'}"></i>
+                                                <span th:text="${(r.status == 'SHOW' or r.status == 'APPROVED') ? '隐藏' : '恢复'}">隐藏</span>
+                                            </button>
+                                        </form>
+                                        <form method="post" th:action="@{/admin/store/reviews/delete/{id}(id=${r.id})}" style="margin:0" onsubmit="return confirm('确认删除该评论?');">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="删除"><i class="fas fa-trash"></i><span>删除</span></button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
-                            <tr th:if="${#lists.isEmpty(reviews)}"><td colspan="8" class="text-center text-muted py-4">暂无评论</td></tr>
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${#lists.isEmpty(reviews)}" style="margin-top:14px">
+                <div class="sp-empty" th:if="${keyword != null or currentStatus != 'ALL'}">
+                    <div class="e-ico"><i class="fas fa-filter"></i></div>
+                    <div class="e-title">没有符合条件的评价</div>
+                    <div class="e-desc">可以换个关键字或清除筛选条件</div>
+                    <div class="e-act"><a class="btn btn-outline-primary" th:href="@{/admin/store/reviews}">清除筛选</a></div>
+                </div>
+                <div class="sp-empty" th:unless="${keyword != null or currentStatus != 'ALL'}">
+                    <div class="e-ico"><i class="fas fa-comment-dots"></i></div>
+                    <div class="e-title">还没有顾客评价</div>
+                    <div class="e-desc">顾客在商城确认收货后可评价商品，评价会显示在这里</div>
                 </div>
             </div>
         </div>
@@ -60,3 +123,4 @@
 </div>
 <div th:replace="~{admin/layout :: scripts}"></div>
 </body></html>
+

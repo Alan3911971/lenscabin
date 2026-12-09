@@ -51,6 +51,13 @@ public class ContentPipelineService {
     @Autowired
     private PlatformAccountRepository platformAccountRepo;
 
+    /**
+     * 出片扣费（2026-12-02 新增）。此前视频生成一分不扣，而 5 秒 720p 一条成本约 2.5 元，
+     * 等于每出一条亏一条。扣费在提交前、失败按实扣数原额退回。
+     */
+    @Autowired
+    private com.lenscabin.saas.service.AiCreditService creditService;
+
     /** T4 阶段 A 事实核验开关（默认关；开=step2/3 落库前跑 FactAuditService 写 facts_audit） */
     @org.springframework.beans.factory.annotation.Value("${facts.audit.enabled:false}")
     private boolean factAuditEnabled;
@@ -105,6 +112,34 @@ public class ContentPipelineService {
         if (imageUrls != null && !imageUrls.isEmpty()) {
             pipeline.setImageUrls(imageUrls);
         }
+        return pipelineRepository.save(pipeline);
+    }
+
+    /**
+     * 小程序「直接出片」：不跑五步流水线，拿着已经有的一屏文案 + 分镜直接出片。
+     *
+     * <p>复用同一张 lc_ai_content_pipeline 和同一套扣费，PC 后台任务列表里也能看到这条，
+     * 出片后可以直接进发布队列。currentStep 置 6 表示五步已全部完成，只差出片。</p>
+     */
+    public ContentPipeline createVideoTask(String title, Long storeId, Long userId,
+                                           String content, String script, String imageUrls) {
+        ContentPipeline pipeline = new ContentPipeline();
+        pipeline.setTaskId("CV" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        pipeline.setTitle(title);
+        pipeline.setMode("VIDEO_ONLY");
+        pipeline.setStoreId(storeId);
+        pipeline.setUserId(userId);
+        pipeline.setCurrentStep(6);
+        pipeline.setStep1Input(title);
+        pipeline.setStep3Output(content);
+        pipeline.setStep4Output(script);
+        pipeline.setStatus("PENDING");
+        if (imageUrls != null && !imageUrls.isEmpty()) {
+            pipeline.setImageUrls(imageUrls);
+        }
+        pipelineRepository.save(pipeline);
+        // 扣费与提交都在这里；余额不足会落成 videoStatus=FAILED + 明确原因
+        triggerVideoGeneration(pipeline);
         return pipelineRepository.save(pipeline);
     }
 
@@ -165,6 +200,8 @@ public class ContentPipelineService {
      * 触发视频生成（步骤5审核通过后自动调用；未配置视频Key时任务仍完成，视频可稍后重试）
      */
     private void triggerVideoGeneration(ContentPipeline pipeline) {
+        final String actionKey = videoGenService.creditActionKey();
+        com.lenscabin.saas.service.AiCreditService.ChargeResult charge = null;
         try {
             if (!"SUCCESS".equals(pipeline.getVideoStatus())) {
                 String script = cleanOutput(pipeline.getStep4Output());
@@ -173,9 +210,11 @@ public class ContentPipelineService {
 
                 String videoPrompt = "请根据以下产品信息和短视频脚本，生成一支产品种草短视频。"
                         + "\n\n产品需求：" + title
+                        + "\n\n品牌信息（用于把握调性，不要把它画成文字）：" + BRAND_SLOGAN
                         + "\n\n种草文案：\n" + content
                         + "\n\n拍摄脚本：\n" + script
-                        + "\n\n要求：画面真实自然、节奏明快，突出产品使用场景和核心卖点，适合抖音/小红书等短视频平台投放。";
+                        + "\n\n要求：画面真实自然、节奏明快，突出全钛金属镜架的高级质感与工厂直供的场景氛围，"
+                        + "适合抖音/小红书等短视频平台投放；画面中不要出现任何文字、字幕或水印。";
 
                 // 产品图作为视觉参考（图生视频）；无图则文生视频
                 List<String> imageUrls = new ArrayList<>();
@@ -195,8 +234,25 @@ public class ContentPipelineService {
                     return;
                 }
 
-                // 提交视频生成任务
-                String taskId = videoGenService.submitGeneration(videoPrompt, imageUrls, 10, "9:16");
+                // 扣费必须在提交之前：视频一旦在服务端开跑，成本就已经发生，事后补扣会变成欠款
+                charge = creditService.charge(pipeline.getStoreId(), actionKey,
+                        "AI短视频生成 - " + pipeline.getTaskId());
+                if (!charge.ok) {
+                    pipeline.setVideoStatus("FAILED");
+                    pipeline.setStatus("COMPLETED");
+                    pipeline.setLastError(appendTag(pipeline.getLastError(),
+                            "[VG] 积分不足：本次需要 " + charge.credits + " 分，当前余额 "
+                                    + (charge.balance == null ? 0 : charge.balance) + " 分"));
+                    pipeline.setFinalContent(getStepOutput(pipeline, 5));
+                    log.warn("流水线任务[{}]积分不足，视频未生成: need={}, balance={}",
+                            pipeline.getTaskId(), charge.credits, charge.balance);
+                    return;
+                }
+                pipeline.setVideoCredits(charge.credits);
+
+                // 提交视频生成任务（时长/分辨率走配置，默认 5 秒 720p，约 2.5 元/条）
+                String taskId = videoGenService.submitGeneration(videoPrompt, imageUrls,
+                        videoGenService.getDurationSeconds(), "9:16", videoGenService.getResolution());
                 pipeline.setVideoTaskId(taskId);
                 pipeline.setVideoStatus("GENERATING");
                 pipeline.setStatus("VIDEO_GENERATING");
@@ -207,6 +263,12 @@ public class ContentPipelineService {
                 pipeline.setFinalContent(getStepOutput(pipeline, 5));
             }
         } catch (Exception e) {
+            // 扣了分却没提交成功，原额退回，不能让店主白丢积分
+            if (charge != null && charge.ok && charge.credits > 0) {
+                creditService.refund(pipeline.getStoreId(), actionKey, charge.credits,
+                        "视频提交失败退还 - " + pipeline.getTaskId());
+                pipeline.setVideoCredits(0);
+            }
             String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             log.error("流水线任务[{}]视频生成触发失败: {}", pipeline.getTaskId(), msg);
             pipeline.setVideoStatus("FAILED");
@@ -240,11 +302,27 @@ public class ContentPipelineService {
                     pipeline.setVideoUrl(permanentUrl);
                     pipeline.setVideoStatus("SUCCESS");
                     pipeline.setStatus("COMPLETED");
-                    log.info("流水线任务[{}]视频生成成功并转存: {}", taskId, permanentUrl);
+                    // 上一次欠费/提交失败留下的 [VG] 提示必须清掉，
+                    // 否则出片成功、页面上还挂着一条红字「积分不足」，店主会以为又扣钱了
+                    pipeline.setLastError(clearTag(pipeline.getLastError(), "[VG]"));
+                    // 把方舟回传的真实用量补进扣分流水：108900 token × 23元/百万 = 2.50 元，
+                    // 这样「扣了多少分 / 花了多少钱」在同一行就能对上
+                    if (result.getTokens() > 0) {
+                        creditService.fillTokens(pipeline.getStoreId(), videoGenService.creditActionKey(), result.getTokens());
+                    }
+                    log.info("流水线任务[{}]视频生成成功并转存: {}，用量 {} token", taskId, permanentUrl, result.getTokens());
                     break;
                 case "FAILED":
                     pipeline.setVideoStatus("FAILED");
                     pipeline.setStatus("COMPLETED");
+                    // 出片失败不收费：按当时实扣数原额退回（不能用现价重算）
+                    Integer paid = pipeline.getVideoCredits();
+                    if (paid != null && paid > 0) {
+                        creditService.refund(pipeline.getStoreId(),
+                                videoGenService.creditActionKey(), paid,
+                                "视频生成失败退还 - " + taskId);
+                        pipeline.setVideoCredits(0);
+                    }
                     // 原因必须落到库里：HTTP 401 这类问题只进日志的话，
                     // 人看到的就只有一个 "FAILED"，要自己去抓包才知道是 key 失效还是查询端点写错。
                     pipeline.setLastError(appendTag(pipeline.getLastError(),
@@ -317,6 +395,27 @@ public class ContentPipelineService {
         // 进入下一步
         pipeline.setStatus("PENDING");
         return pipelineRepository.save(pipeline);
+    }
+
+    /**
+     * 品牌固定话术：每条短视频文案都必须带这一句，不允许漏。
+     *
+     * <p>放在服务端而不是让小程序传，是因为「必须」这件事不能依赖前端拼串：
+     * PC 后台建的任务、以后别的入口建的任务，都得带上。</p>
+     */
+    public static final String BRAND_SLOGAN = "LensCabin高端全钛眼镜，高端的体验，工厂直销批发的价格";
+
+    /**
+     * 把品牌话术并进文案。已包含就不再追加，避免重发/多次入队时越堆越多。
+     */
+    public static String withBrandSlogan(String content) {
+        String base = content == null ? "" : content.trim();
+        // 归一化比较：全角/半角逗号、空格差异都算已包含
+        String norm = base.replaceAll("[，,、\\s]", "");
+        if (norm.contains(BRAND_SLOGAN.replaceAll("[，,、\\s]", ""))) {
+            return base;
+        }
+        return base.isEmpty() ? BRAND_SLOGAN : base + "\n\n" + BRAND_SLOGAN;
     }
 
     /** 台账索引：平台 + 账号ID（一平台多账号时按账号区分） */
@@ -575,7 +674,7 @@ public class ContentPipelineService {
      * ③ 交给 /opt/lenscabin-ai-publisher 轮询执行（上传 → 停在发布前 → 确认后点发布）
      * ④ 流水线 publish_status 只记 DISPATCHED；真发出去了由发布器回填 PUBLISHED/PARTIAL/FAILED
      *
-     * @param platforms 目标平台中文名列表；为空时自动取店铺已绑个人账号的全部平台
+     * @param platforms 目标平台中文名列表；为空时自动取工厂店已绑个人账号的全部平台
      */
     public ContentPipeline finalApprove(String taskId, List<String> platforms) {
         return finalApprove(taskId, platforms, null);
@@ -615,6 +714,8 @@ public class ContentPipelineService {
         String title = extractPublishTitle(pipeline);
         String content = cleanOutput(pipeline.getStep3Output());
         if (content == null || content.isEmpty()) content = cleanOutput(pipeline.getFinalContent());
+        // 每条视频文案都必须带品牌话术，这里是发布出去的最后一道口子，兜住所有入口
+        content = withBrandSlogan(content);
         String videoUrl = pipeline.getVideoUrl() != null ? pipeline.getVideoUrl() : "";
 
         // ③ 逐「平台 × 账号」建台账（一平台可绑多账号，每个账号落一条；accountId 存 accountKey，
@@ -714,6 +815,18 @@ public class ContentPipelineService {
                 if (cn == null) continue;
                 String key = (a.getAccountKey() == null || a.getAccountKey().trim().isEmpty())
                         ? "default" : a.getAccountKey().trim();
+                // default 一律剔除，不看登录态新旧：它落在 profiles/<平台>_userdata 这个
+                // 共享单例目录上，两个店主绑了会静默互相覆盖。店主自己的号只认小程序扫码
+                // 生成的 accountKey（s<storeId>_<平台>_<36进制时间戳>）。
+                if ("default".equals(key)) {
+                    continue;
+                }
+                // 登录态超过 7 天就作废（与 PC 侧 loginState=VALID 的口径一致）。
+                // 已过期的账号派发出去只会拿到「浏览器未登录」，不该占一条台账去污染队列。
+                if (a.getLastActiveAt() == null
+                        || a.getLastActiveAt().isBefore(LocalDateTime.now().minusDays(7))) {
+                    continue;
+                }
                 String name = a.getAccountName();
                 if (name == null || name.trim().isEmpty()) {
                     name = "default".equals(key) ? (cn + "主号") : (cn + "（" + key + "）");
@@ -735,7 +848,9 @@ public class ContentPipelineService {
         if (raw.isEmpty()) raw = pipeline.getTitle() != null ? pipeline.getTitle() : "";
         if (raw.isEmpty()) return "未命名内容";
         String first = raw.split("\\n")[0].trim();
-        first = first.replaceAll("^\\d+[.、．)]\\s*", "").replaceAll("^[（(]?\\d+[）)]?\\s*", "").trim();
+        // 只剥「1.」「2、」「3)」这种带编号符号的前缀。
+        // 不能裸剥数字 —— 商品名本身就是「型号 编号」（如 1807 C7-1），裸剥会把型号吃掉。
+        first = first.replaceAll("^\\d+\\s*[.、．)）]\\s*", "").trim();
         return first.isEmpty() ? raw.split("\\n")[0].trim() : first;
     }
 
@@ -1131,6 +1246,16 @@ public class ContentPipelineService {
         if (t.isEmpty()) return current;
         String merged = (current == null || current.isEmpty()) ? t : current + " " + t;
         return merged.length() > 500 ? merged.substring(merged.length() - 500) : merged;
+    }
+
+    /** 摘掉某一类标签（如 "[VG]"）连同其后的说明文字，其余标签保留 */
+    static String clearTag(String current, String tagPrefix) {
+        if (current == null || current.isEmpty()) return current;
+        String cleaned = current
+                .replaceAll(java.util.regex.Pattern.quote(tagPrefix) + "[^\\[]*", "")
+                .replaceAll("\\s{2,}", " ")
+                .trim();
+        return cleaned.isEmpty() ? null : cleaned;
     }
 
     /**

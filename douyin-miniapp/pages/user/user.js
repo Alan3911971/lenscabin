@@ -21,7 +21,19 @@ Page({
     authAvatar: '',   // 头像本地临时路径
     authNickname: '',
     authBusy: false,
-    aiTryon: false
+    aiTryon: false,
+    // 知遇会员 / 开店状态（来自 /member/stats，与微信端同源）
+    fissionMember: false,
+    storeApplyStatus: '',
+    storeCode: '',
+    // 会员码：展开时按需加载，不占首屏请求
+    memberQrOpen: false,
+    memberQrImg: '',
+    memberQrName: '',
+    memberQrPhone: '',
+    memberQrPoints: 0,
+    memberQrMsg: '',
+    memberQrLoaded: false
   },
 
   applyFeatureFlags(flags) {
@@ -69,7 +81,30 @@ Page({
         });
       }
     });
-    // 拉取会员钱包与积分（真实数据）
+    // 统一统计接口（与微信端同源）：一次补齐试戴次数/优惠券数/积分/会员状态/钱包
+    var token2 = tt.getStorageSync('token') || (app.globalData && app.globalData.token) || '';
+    if (token2) {
+      tt.request({
+        url: app.globalData.apiBase + '/member/stats',
+        header: { Authorization: 'Bearer ' + token2 },
+        success: function(res) {
+          var d = res.data || {};
+          if (d.success) {
+            that.setData({
+              tryonCount: d.tryonCount || 0,
+              couponCount: d.couponCount || 0,
+              points: d.points || 0,
+              fissionMember: d.fissionMember === true,
+              storeApplyStatus: d.storeApplyStatus || '',
+              storeCode: d.storeCode || '',
+              cashBalance: d.cashBalance !== undefined ? d.cashBalance : that.data.cashBalance,
+              bonusBalance: d.bonusBalance !== undefined ? d.bonusBalance : that.data.bonusBalance
+            });
+          }
+        }
+      });
+    }
+    // 拉取会员钱包与积分（无 token 时的 openid 兜底通道）
     var openid = tt.getStorageSync('openid') || '';
     if (openid) {
       tt.request({
@@ -437,6 +472,92 @@ Page({
   goFission() {
     tt.navigateTo({ url: '/pages/fission/fission' });
   },
+  /* ---------------- 会员码 ---------------- */
+
+  authHeader() {
+    var token = tt.getStorageSync('token') || '';
+    return { Authorization: token ? 'Bearer ' + token : token };
+  },
+
+  /**
+   * 会员码：展开时按需加载，不占首屏请求
+   * 码里是明文手机号，店员扫到后走 search-member?phone= 查询（与手输同一条路）
+   */
+  toggleMemberQr() {
+    var open = !this.data.memberQrOpen;
+    this.setData({ memberQrOpen: open });
+    if (open && !this.data.memberQrLoaded) this.loadMemberQr();
+  },
+
+  loadMemberQr() {
+    var that = this;
+    var openid = tt.getStorageSync('openid') || '';
+    if (!openid) {
+      this.setData({ memberQrMsg: '未取到抖音身份，请退出后重新登录' });
+      return;
+    }
+    this.setData({ memberQrMsg: '' });
+    tt.request({
+      url: app.globalData.apiBase + '/member/qrcode?openid=' + encodeURIComponent(openid)
+            + '&storeId=' + (app.globalData.storeId || 1),
+      header: this.authHeader(),
+      success: function(res) {
+        var d = res.data || {};
+        if (d.success && d.qrcodeBase64) {
+          that.setData({
+            memberQrImg: d.qrcodeBase64,
+            memberQrName: d.memberName || '',
+            memberQrPhone: d.maskPhone || d.phone || '',
+            memberQrPoints: d.points || 0,
+            memberQrMsg: '',
+            memberQrLoaded: true
+          });
+        } else {
+          that.setData({ memberQrImg: '', memberQrMsg: d.error || '生成失败，请重试', memberQrLoaded: false });
+        }
+      },
+      fail: function() {
+        that.setData({ memberQrImg: '', memberQrMsg: '网络异常，请重试', memberQrLoaded: false });
+      }
+    });
+  },
+
+  /* ---------------- 分享有礼 / 开店 / 客服 ---------------- */
+
+  goShareReward() {
+    tt.navigateTo({ url: '/pages/share-reward/index' });
+  },
+
+  // 申请开工厂直营店：未登录先去登录；仅知遇会员可申请
+  goStoreApply() {
+    if (!this.data.loggedIn) {
+      tt.navigateTo({ url: '/pages/login/login' });
+      return;
+    }
+    if (!this.data.fissionMember) {
+      tt.showModal({
+        title: '开店需知遇会员',
+        content: '开通知遇会员即获得开店资格，不限区域。',
+        confirmText: '去开通',
+        cancelText: '再看看',
+        success: function (r) {
+          if (r.confirm) tt.navigateTo({ url: '/pages/zhiyu-promo/zhiyu-promo' });
+        }
+      });
+      return;
+    }
+    tt.navigateTo({ url: '/pages/store-apply/store-apply' });
+  },
+
+  goCustomerService() {
+    tt.navigateTo({
+      url: '/pages/customer-service/customer-service',
+      fail: function (err) {
+        tt.showToast({ title: '客服页打开失败：' + ((err && err.errMsg) || '未知错误'), icon: 'none' });
+      }
+    });
+  },
+
   goHelp() {
     tt.navigateTo({ url: '/pages/help/help' });
   },

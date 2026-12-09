@@ -14,6 +14,10 @@ public interface PlatformAccountRepository extends JpaRepository<PlatformAccount
      *  等值查询匹配不到；统一取列表后在内存里按 key（NULL 视为 default）筛选更稳。 */
     List<PlatformAccount> findByStoreIdAndPlatformOrderByIdAsc(Long storeId, String platform);
 
+    /** 按账号标识全局取（发布器心跳用：多门店后 accountKey 已唯一，
+     *  不能再用 storeId=1 硬编码，否则别家店主的登录态永远被判过期） */
+    List<PlatformAccount> findByAccountKeyOrderByIdDesc(String accountKey);
+
     List<PlatformAccount> findByStoreIdOrderByCreatedAtDesc(Long storeId);
     List<PlatformAccount> findByStoreIdOrderByPlatformAsc(Long storeId);
     List<PlatformAccount> findByStoreIdAndStatusOrderByCreatedAtDesc(Long storeId, String status);

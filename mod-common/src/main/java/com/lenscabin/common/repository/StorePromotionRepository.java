@@ -8,4 +8,5 @@ import java.util.Optional;
 public interface StorePromotionRepository extends JpaRepository<StorePromotion, Long> {
     List<StorePromotion> findByStoreIdOrderByCreatedAtDesc(Long storeId);
     List<StorePromotion> findByStoreIdAndStatusOrderByCreatedAtDesc(Long storeId, String status);
+    List<StorePromotion> findByStoreIdAndPromoTypeOrderByCreatedAtDesc(Long storeId, String promoType);
 }

@@ -11,7 +11,28 @@ Page({
     authAvatar: '',
     nickName: '',
     tempUserInfo: null,
-    agreeChecked: false
+    agreeChecked: false,
+    phoneAuthReady: false,
+    ownerLoggedIn: false   // 本地有店主 token 时，把入口文案切成「进店主后台」
+  },
+
+  onLoad() {
+    var token = '';
+    try { token = tt.getStorageSync('lc_admin_token') || ''; } catch (e) { token = ''; }
+    this.setData({ ownerLoggedIn: !!token });
+    // 抖音模拟器未开通手机号获取能力时 button-getPhoneNumber 会创建失败并拖垮整页渲染，延迟一帧再挂授权按钮
+    var self = this;
+    setTimeout(function () { self.setData({ phoneAuthReady: true }); }, 260);
+  },
+
+  // 店主入口：店主不走抖音授权，直接用门店账号密码登录（与微信端同一套 /merchant/api/app/login）
+  goOwnerAdmin() {
+    var token = '';
+    try { token = tt.getStorageSync('lc_admin_token') || ''; } catch (e) { token = ''; }
+    tt.navigateTo({
+      url: token ? '/pages/store-admin/home/index' : '/pages/store-admin/login/index',
+      fail: function (e) { app.navFail('进店主后台', e); }
+    });
   },
 
   // 昵称输入（input type=nickname，可自动使用微信昵称）
@@ -54,21 +75,47 @@ Page({
     }
   },
 
-  // 一键授权头像昵称（抖音 getUserInfo 一次返回头像+昵称）
-  onGetUserInfo(e) {
-    var d = e.detail || {};
-    if (d.errMsg && d.errMsg.indexOf('ok') < 0) {
-      tt.showToast({ title: '未获取到头像昵称', icon: 'none' });
-      return;
-    }
-    var avatarUrl = d.avatarUrl || '';
-    var nickName = d.nickName || '';
-    this.setData({ authAvatar: avatarUrl, nickName: nickName, hasAuthorizedProfile: true });
-    tt.showToast({ title: '头像昵称已获取', icon: 'success' });
-    // 若尚未完成基础登录，立即 tt.login + 后端登录（保证 openid）
-    if (!(app.globalData.openid || tt.getStorageSync('openid'))) {
-      this.loginAfterAvatar(avatarUrl, nickName);
-    }
+  // 一键授权头像昵称（抖音用 tt.getUserProfile；tt.getUserInfo 已被平台回收，button open-type 取不到数据）
+  onGetUserProfile() {
+    var that = this;
+    tt.getUserProfile({
+      force: true,
+      success: function (res) {
+        var u = (res && res.userInfo) || {};
+        var avatarUrl = u.avatarUrl || '';
+        var nickName = u.nickName || '';
+        if (!avatarUrl && !nickName) {
+          tt.showToast({ title: '未获取到头像昵称', icon: 'none' });
+          return;
+        }
+        that.setData({ authAvatar: avatarUrl, nickName: nickName, hasAuthorizedProfile: true });
+        tt.showToast({ title: '头像昵称已获取', icon: 'success' });
+        // 抖音返回的头像是网络地址，mini-login 会直接写入档案，无需再上传文件
+        if (!(app.globalData.openid || tt.getStorageSync('openid'))) {
+          that.loginAfterAvatar(avatarUrl, nickName);
+        }
+      },
+      fail: function (err) {
+        var msg = (err && err.errMsg) || '';
+        if (msg.indexOf('privacy') > -1) {
+          tt.showModal({
+            title: '需要隐私授权',
+            content: '抖音要求先在开放平台后台配置隐私协议、声明「用户头像、昵称」能力，配置后才能获取头像昵称。也可以跳过这一步，直接用手机号登录。',
+            showCancel: false,
+            confirmText: '知道了'
+          });
+        } else if (msg.indexOf('auth deny') > -1) {
+          tt.showModal({
+            title: '未授权头像昵称',
+            content: '可以再点一次重新授权，或跳过这一步，直接用手机号登录。',
+            showCancel: false,
+            confirmText: '知道了'
+          });
+        } else {
+          tt.showToast({ title: '获取失败：' + (msg || '未知错误'), icon: 'none' });
+        }
+      }
+    });
   },
 
   // 头像昵称已授权后完成基础登录（tt.login -> 后端 /douyin/mini-login）
@@ -89,7 +136,7 @@ Page({
             if (res.data && res.data.success) {
               var user = res.data.user || {};
               if (avatarUrl) { user.avatar = avatarUrl; }
-              if (nickName) { user.nickName = nickName; }
+              if (nickName) { user.nickName = nickName; user.nickname = nickName; }
               var userId = res.data.userId;
               app.globalData.userInfo = user;
               app.globalData.openid = res.data.openid;
@@ -222,7 +269,7 @@ Page({
               tt.setStorageSync('openid', openid);
               tt.setStorageSync('token', app.globalData.token);
               // 2. 若已选头像，立即上传（登录态已建立）
-              if (that.data.authAvatar) {
+              if (that.data.authAvatar && that.data.authAvatar.indexOf('http') !== 0) {
                 tt.uploadFile({
                   url: app.globalData.apiBase + '/douyin/avatar-upload',
                   filePath: that.data.authAvatar,
@@ -277,7 +324,7 @@ Page({
           app.globalData.userInfo = user;
           tt.setStorageSync('userInfo', user);
           // 上传微信头像（若已选择）
-          if (that.data.authAvatar) {
+          if (that.data.authAvatar && that.data.authAvatar.indexOf('http') !== 0) {
             tt.uploadFile({
               url: app.globalData.apiBase + '/douyin/avatar-upload',
               filePath: that.data.authAvatar,
@@ -358,7 +405,7 @@ Page({
               if (res.data && res.data.success) {
                 var user = res.data.user || {};
                 if (avatar) { user.avatar = avatar; }
-                if (nickName) { user.nickName = nickName; }
+                if (nickName) { user.nickName = nickName; user.nickname = nickName; }
                 var userId = res.data.userId;
                 app.globalData.userInfo = user;
                 app.globalData.openid = res.data.openid;

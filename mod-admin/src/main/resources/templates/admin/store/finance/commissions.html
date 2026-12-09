@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head><title>导购佣金结算 - LensCabin</title>
     <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
@@ -6,6 +6,17 @@
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .cm-table th:nth-child(1){width:104px}
+        .cm-table th:nth-child(2){width:130px}
+        .cm-table th:nth-child(3){width:96px}
+        .cm-table th:nth-child(4){width:130px}
+        .cm-table th:nth-child(5){width:120px}
+        .cm-table th:nth-child(6){width:96px}
+        .cm-table th:nth-child(7){width:150px}
+        .cm-amt { color: var(--sp-brand-deep); }
+    </style>
 </head>
 <body>
 <div class="admin-wrapper">
@@ -13,60 +24,93 @@
     <div class="admin-main">
         <div th:replace="~{admin/layout :: header('导购佣金结算')}"></div>
         <div class="admin-content pv2">
-            <div class="pv2-head">
-              <div class="pv2-head-titles">
-                <h1 class="pv2-title" th:text="'导购佣金结算'">页面</h1>
-              </div>
-            </div>
-
-            <div class="d-flex justify-content-between align-items-center mb-4">
-                <h5 class="fw-bold mb-0"><i class="fas fa-hand-holding-usd me-2"></i>导购佣金结算</h5>
-                <a class="btn btn-outline-secondary" th:href="@{/admin/store/finance/overview}"><i class="fas fa-arrow-left me-1"></i>返回概览</a>
-            </div>
-            <div class="card border-0 shadow-sm mb-3">
-                <div class="card-body py-3">
-                    <form class="row g-2 align-items-center" th:action="@{/admin/store/finance/calculate}" method="post">
-                        <div class="col-auto">
-                            <label class="form-label mb-0">结算周期</label>
-                        </div>
-                        <div class="col-auto">
-                            <input type="month" name="period" class="form-control" placeholder="2026-08">
-                        </div>
-                        <div class="col-auto">
-                            <button class="btn btn-primary btn-sm"><i class="fas fa-calculator me-1"></i>计算佣金</button>
-                        </div>
-                        <div class="col-auto text-muted small">按所选周期统计门店订单并生成 5% 导购佣金记录</div>
-                    </form>
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">导购佣金结算</div>
+                    <div class="sp-sub">按周期统计门店订单并生成导购佣金，比例为 5%</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/finance/overview}"><i class="fas fa-arrow-left"></i> 返回概览</a>
                 </div>
             </div>
-            <div class="pv2-panel">
-              <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div>
-                <div class="pv2-panel-bd is-flush">
-                    <table class="table admin-table mb-0">
+
+            <!-- 指标 -->
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi">
+                    <div class="k-label">佣金记录</div>
+                    <div class="k-value" th:text="${#lists.size(commissions)}">0</div>
+                    <div class="k-foot">本店全部导购佣金记录</div>
+                </div>
+                <div class="sp-kpi is-amber">
+                    <div class="k-label">待结算</div>
+                    <div class="k-value"><span th:text="${#lists.size(commissions.?[status == 'PENDING'])}">0</span><small>条</small></div>
+                    <div class="k-foot">达到结算条件后结算</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">已结算</div>
+                    <div class="k-value"><span th:text="${#lists.size(commissions.?[status == 'SETTLED'])}">0</span><small>条</small></div>
+                    <div class="k-foot">等待发放</div>
+                </div>
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">已发放</div>
+                    <div class="k-value"><span th:text="${#lists.size(commissions.?[status == 'PAID'])}">0</span><small>条</small></div>
+                    <div class="k-foot">已发放给导购</div>
+                </div>
+            </div>
+
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <div class="card border-0 mb-3">
+                <form class="sp-filter-row" th:action="@{/admin/store/finance/calculate}" method="post">
+                    <div class="fld">
+                        <label>结算周期</label>
+                        <input type="month" name="period" class="form-control" style="width:180px" placeholder="2026-08">
+                    </div>
+                    <div class="acts">
+                        <button class="btn btn-primary"><i class="fas fa-calculator"></i> 计算佣金</button>
+                    </div>
+                    <span class="sp-count" style="margin-left:auto">按所选周期统计门店订单，生成 5% 导购佣金记录</span>
+                </form>
+            </div>
+
+            <div class="card border-0" th:if="${!#lists.isEmpty(commissions)}">
+                <div class="sp-toolbar"><span class="sp-count" th:text="|共 ${#lists.size(commissions)} 条佣金记录|"></span></div>
+                <div class="table-wrap">
+                    <table class="sp-table cm-table">
                         <thead><tr>
-                            <th>导购ID</th><th>订单金额</th><th>佣金比例</th><th>佣金金额</th><th>周期</th><th>状态</th><th>生成时间</th>
+                            <th>导购</th><th class="text-end">订单金额</th><th class="text-end">佣金比例</th><th class="text-end">佣金金额</th><th>周期</th><th>状态</th><th>生成时间</th>
                         </tr></thead>
                         <tbody>
                             <tr th:each="c : ${commissions}">
-                                <td th:text="'导购' + ${c.guideId}">-</td>
-                                <td th:text="'¥' + ${c.orderAmount}">-</td>
-                                <td th:text="${c.commissionRate != null ? #numbers.formatPercent(c.commissionRate, 0) : '-'}">-</td>
-                                <td class="fw-bold text-success" th:text="'¥' + ${c.commissionAmount}">-</td>
-                                <td th:text="${c.period}">-</td>
+                                <td th:text="|导购 ${c.guideId}|">-</td>
+                                <td class="num text-end" th:text="|¥${c.orderAmount}|">-</td>
+                                <td class="num text-end" th:text="${c.commissionRate != null ? #numbers.formatPercent(c.commissionRate, 0) : '—'}">-</td>
+                                <td class="sp-money text-end cm-amt" th:text="|¥${c.commissionAmount}|">-</td>
+                                <td class="num" style="font-size:12.5px;color:var(--sp-ink-2)" th:text="${c.period}">-</td>
                                 <td>
-                                    <span th:if="${c.status == 'PENDING'}" class="badge bg-warning text-dark">待结算</span>
-                                    <span th:if="${c.status == 'SETTLED'}" class="badge bg-info">已结算</span>
-                                    <span th:if="${c.status == 'PAID'}" class="badge bg-success">已支付</span>
-                                    <span th:unless="${c.status == 'PENDING' or c.status == 'SETTLED' or c.status == 'PAID'}" class="badge bg-secondary" th:text="${c.status}">-</span>
+                                    <span th:if="${c.status == 'PENDING'}" class="badge-tag is-amber">待结算</span>
+                                    <span th:if="${c.status == 'SETTLED'}" class="badge-tag is-blue">已结算</span>
+                                    <span th:if="${c.status == 'PAID'}" class="badge-tag is-brand">已支付</span>
+                                    <span th:unless="${c.status == 'PENDING' or c.status == 'SETTLED' or c.status == 'PAID'}" class="badge-tag" th:text="${c.status}">-</span>
                                 </td>
-                                <td th:text="${#temporals.format(c.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
+                                <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${#temporals.format(c.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
                             </tr>
-                            <tr th:if="${#lists.isEmpty(commissions)}"><td colspan="7" class="text-center text-muted py-4">暂无佣金记录，点击"计算佣金"生成</td></tr>
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            <div class="card border-0" th:if="${#lists.isEmpty(commissions)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-hand-holding-dollar"></i></div>
+                    <div class="e-title">还没有佣金记录</div>
+                    <div class="e-desc">选择结算周期后点「计算佣金」，系统按订单金额生成 5% 佣金</div>
+                    <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/finance/overview}"><i class="fas fa-arrow-left"></i> 返回财务概览</a></div>
                 </div>
             </div>
         </div>
     </div>
 </div>
 </body></html>
+

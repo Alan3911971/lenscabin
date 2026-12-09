@@ -49,7 +49,9 @@ class KioskSessionServiceTest {
         KioskSessionService svc = new KioskSessionService(mockRepo());
         String id = svc.createSession(1L);
         assertNotNull(id);
-        assertEquals(32, id.length());
+        // sessionId 契约=16 位（KioskSessionService.createSession：UUID 去横线后截前 16，
+        // 满足小程序码 scene ≤32 字符 "kiosk:"+16=22）；旧断言 32 是 userToken 的长度，已过时。
+        assertEquals(16, id.length());
         Map<String, Object> snap = svc.getSnapshot(id);
         assertEquals("WAITING", snap.get("status"));
     }

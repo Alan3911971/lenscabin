@@ -214,11 +214,15 @@ public class MerchantAppReadController {
         List<SpectacleOrder> pendingDelivery =
                 orderRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, "PENDING_DELIVERY");
         // 待取货（加工完成）
-        List<SpectacleOrder> readyPickup =
-                orderRepo.findByStoreIdAndProcessingStatusOrderByCreatedAtDesc(storeId, "READY");
-        // 待加工
-        List<SpectacleOrder> pendingProcess =
-                orderRepo.findByStoreIdAndProcessingStatusOrderByCreatedAtDesc(storeId, "PENDING");
+        List<SpectacleOrder> readyPickup = orderRepo
+                .findByStoreIdAndProcessingStatusOrderByCreatedAtDesc(storeId, "READY")
+                .stream().filter(x -> !isDeadOrder(x)).toList();
+        // 待加工：排除已取消/已退款。
+        // 商城下单无条件写 processing_status=PENDING（含护理液这类非加工品），
+        // 不排除的话废单会永久占着队列，首页"待加工"数字虚高。
+        List<SpectacleOrder> pendingProcess = orderRepo
+                .findByStoreIdAndProcessingStatusOrderByCreatedAtDesc(storeId, "PENDING")
+                .stream().filter(x -> !isDeadOrder(x)).toList();
         // 退费待审
         List<StoreRefund> refundReview =
                 refundRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, "SUBMITTED");
@@ -448,7 +452,8 @@ public class MerchantAppReadController {
                 m.put("name", p.getName());
                 m.put("brand", p.getBrand());
                 m.put("retailPrice", p.getRetailPrice());
-                m.put("costPrice", p.getCostPrice());
+                // 2026-12-03：APP 端（店主/店员）只能看到结算价，总部进货成本 cost_price 不下发
+                m.put("costPrice", p.getSupplyPrice());
                 m.put("stock", p.getStock());
                 // 安全库存（2026-11-09 补）：App「进销存 · 库存」页签要判「低于安全库存」，
                 // 不补这个字段前端只能拿 stock<10 硬编码阈值——那是猜，不是门店设的值。
@@ -545,7 +550,9 @@ public class MerchantAppReadController {
             p.setType(str(body.get("type")).isEmpty() ? null : str(body.get("type")));
             p.setProductCategory(str(body.get("productCategory")).isEmpty()
                     ? null : str(body.get("productCategory")));
-            p.setCostPrice(dec(body.get("costPrice")));
+            // 2026-12-03：店主建档填的这个价是他的拿货成本 = 结算价 supply_price；
+            // 总部真实进货成本 cost_price 由总部维护，店主端不写它（避免把总部底价冲掉）。
+            p.setSupplyPrice(dec(body.get("costPrice")));
             p.setBarcode(str(body.get("barcode")).isEmpty() ? null : str(body.get("barcode")));
             p.setProductNo(str(body.get("productNo")).isEmpty() ? null : str(body.get("productNo")));
             p.setBrand(str(body.get("brand")).isEmpty() ? null : str(body.get("brand")));
@@ -731,6 +738,13 @@ public class MerchantAppReadController {
      * 加工台队列
      * GET /merchant/api/app/processing?processingStatus=
      */
+    /** 已取消 / 已退款 / 已关闭都算废单：不进待办，也不进加工台。 */
+    private boolean isDeadOrder(SpectacleOrder o) {
+        if (o == null) return false;
+        String st = o.getStatus();
+        return "CANCELLED".equals(st) || "REFUNDED".equals(st) || "CLOSED".equals(st);
+    }
+
     @GetMapping("/processing")
     public Map<String, Object> processing(@RequestParam(required = false) String processingStatus,
                                           @RequestParam(defaultValue = "0") int page,
@@ -756,12 +770,17 @@ public class MerchantAppReadController {
                 conds.add(cb.isNotNull(root.get("processingStatus")));
                 conds.add(cb.not(root.get("processingStatus").in("SHIPPED", "已发货")));
             }
+            // 2026-12-01：已取消/已退款/已关闭的单不进加工台。
+            // status 可能为 null，NOT IN 遇 null 会被判 UNKNOWN，故显式放行 null。
+            conds.add(cb.or(
+                    cb.isNull(root.get("status")),
+                    cb.not(root.get("status").in("CANCELLED", "REFUNDED", "CLOSED"))));
             return cb.and(conds.toArray(new Predicate[0]));
         };
 
         // 分组计数（口径与列表一致：在当前筛选范围内分状态数）
         Map<String, Integer> counts = new LinkedHashMap<>();
-        for (String st : new String[]{"PENDING", "PROCESSING", "QC", "READY", "PRESCRIPTION_PENDING"}) {
+        for (String st : new String[]{"PENDING", "SENT", "ACCEPTED", "PROCESSING", "QC", "READY", "PRESCRIPTION_PENDING"}) {
             counts.put(st, (int) orderRepo.count((root, q, cb) -> cb.and(
                     base.toPredicate(root, q, cb),
                     cb.equal(root.get("processingStatus"), st))));

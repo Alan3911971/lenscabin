@@ -63,6 +63,15 @@ public class StoreQuotaController {
         Long storeId = SessionUtils.currentStoreId();
         if (storeId == null) {
             model.addAttribute("error", "未找到门店信息");
+            model.addAttribute("topups", List.of());
+            model.addAttribute("modelTopup", 0L);
+            model.addAttribute("modelPay", 0L);
+            model.addAttribute("modelBalance", 0L);
+            model.addAttribute("modelCheck", "OK");
+            model.addAttribute("tryonTopup", 0L);
+            model.addAttribute("tryonPay", 0L);
+            model.addAttribute("tryonBalance", 0L);
+            model.addAttribute("tryonCheck", "OK");
             model.addAttribute("pageTitle", "充值台账");
             return "admin/store/quota/ledger";
         }

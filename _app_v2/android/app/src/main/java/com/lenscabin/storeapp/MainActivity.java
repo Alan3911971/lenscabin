@@ -1,22 +1,38 @@
 package com.lenscabin.storeapp;
 
 import android.annotation.SuppressLint;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
+import android.provider.MediaStore;
 import android.speech.RecognizerIntent;
+import android.widget.FrameLayout;
+import android.widget.ProgressBar;
+
+import androidx.core.content.FileProvider;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 店员端 App —— WebView 壳（2026-10-18 新建）
@@ -49,6 +65,69 @@ public class MainActivity extends Activity {
 
     /** 语音识别请求码（系统语音 UI 回来时用它认领结果） */
     private static final int REQ_VOICE = 1001;
+    /** 网页 <input type=file> 的文件选择请求码（v1.0.9） */
+    private static final int REQ_FILE = 1002;
+    /** 拍照前申请相机权限的请求码（v1.0.11） */
+    private static final int REQ_PERM_CAMERA = 1003;
+
+    /** 文件选择回调：WebView 靠它在网页里触发 change 事件 */
+    private ValueCallback<Uri[]> filePathCallback;
+    /** 拍照时相机写入的目标 Uri（用 MediaStore 建，不需要 FileProvider） */
+    private Uri cameraOutUri;
+    /** 本次 <input type=file> 允许的 MIME（授权回调后要接着用它弹选择器） */
+    private String[] pendingMimes;
+    /** 本次是否允许多选 */
+    private boolean pendingMultiple;
+
+    // =============================================================
+    // v1.0.13：跟加工厂端对齐的三件事
+    //------------------------------------------------------------
+    // 1) 上传前压缩：店员拍镜框/验光单也是三四兆的原图，压到 200~400KB 再传；
+    // 2) 下拉刷新 + 顶部进度条：店员看单子的第一动作也是往下拉；
+    // 3) 版本自检：壳改了必须重装，店员不会自己来找新版本。
+    // =============================================================
+
+    /** 上传前压缩的长边上限、JPEG 质量（和加工厂端同一套参数，别各调各的） */
+    private static final int MAX_EDGE = 1600;
+    private static final int JPEG_QUALITY = 85;
+
+    /** 版本清单（静态 json），发新版时改它 */
+    private static final String VERSION_JSON = "https://lenscabin.com/apk/storeapp-version.json";
+
+    /** 下拉刷新容器：WebView 自己没有这个手势 */
+    private SwipeRefreshLayout swipe;
+    /** 顶部 3dp 加载进度条 */
+    private ProgressBar progress;
+
+    // 待办提醒（v1.0.13）：页面用「token 存 localStorage + Authorization: Bearer」鉴权，
+    // 壳里不能直接读 localStorage，只能让页面返回一次 token 再自己请求。
+    private static final String TODO_API = "https://lenscabin.com/merchant/api/app/todo";
+    private static final String TODO_PAGE = "https://lenscabin.com/storeapp/todo.html";
+    private static final long POLL_MS = 60_000L;
+    /** 后台（切走/锁屏但进程还在）降频：还在提醒，但不至于每分钟醒一次 */
+    private static final long POLL_BG_MS = 180_000L;
+    private static final String CH_TODO = "store_todo";
+    private static final int REQ_PERM_NOTIF = 1004;
+    private static final int NID_TODO = 2001;
+
+    /** 上一次看到的待办总数。-1 = 还没基线（刚开 App），只记不喊 */
+    private volatile int lastTodo = -1;
+
+    /** 否则 onPause 一停，提醒就只在「人正看着 App」时响，等于没提醒 */
+    private volatile boolean foreground = false;
+
+    private final Runnable pollTask = new Runnable() {
+        @Override
+        public void run() {
+            pollTodo();
+            ui.postDelayed(this, foreground ? POLL_MS : POLL_BG_MS);
+        }
+    };
+
+    /** 解码/缩放原图必须离开主线程，否则拍照后界面会卡住 */
+    private final java.util.concurrent.ExecutorService io =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -56,7 +135,33 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         web = new WebView(this);
-        setContentView(web);
+
+        // =============================================================
+        // v1.0.13 布局：顶部 3dp 进度条 + 下拉刷新包住 WebView
+        //------------------------------------------------------------
+        // 原先是 setContentView(web)。WebView 本身不支持下拉刷新，
+        // 而店员想刷新订单/待办时的第一动作就是往下拉 —— 拉不动只能杀进程重开。
+        // 顶部再加一条细进度，网络慢时不至于对着白屏不知道在不在转。
+        // =============================================================
+        FrameLayout root = new FrameLayout(this);
+        swipe = new SwipeRefreshLayout(this);
+        swipe.addView(web, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        swipe.setColorSchemeColors(0xFF2563EB);        // 店员端品牌蓝
+        swipe.setOnRefreshListener(() -> web.reload());
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(3));
+        plp.gravity = Gravity.TOP;
+        progress.setLayoutParams(plp);
+        progress.setMax(100);
+        progress.setProgress(0);
+
+        root.addView(swipe, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(progress);
+        setContentView(root);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);          // 页面大量用 JS，必须开
@@ -86,6 +191,53 @@ public class MainActivity extends Activity {
         // =============================================================
         printBridge = new PrintBridge(this, web);
         web.addJavascriptInterface(printBridge, "AndroidPrint");
+
+        // =============================================================
+        // ★ 文件选择（2026-11-24 v1.0.9）
+        //------------------------------------------------------------
+        // 为什么必须有它：网页里 `<input type="file">` 只有在壳实现了
+        // WebChromeClient.onShowFileChooser 时才会弹选择器；没实现时
+        // 点击完全静默（v1.0.6 就是这种状态），于是「拍照 / 上传图片 /
+        // 上传文档(PDF/Excel)」在真机上全是死按钮 —— 商品上架拿不到图片。
+        // 这里：图片/视频走 ACTION_GET_CONTENT，另挂一个 ACTION_IMAGE_CAPTURE
+        // 作为「拍照」选项（相机写入 MediaStore 建的 Uri，避开 FileProvider）。
+        // 不申请存储权限：API 29+ 通过 MediaStore 插入图片不需要。
+        // =============================================================
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onProgressChanged(WebView view, int newProgress) {
+                if (progress == null) return;
+                progress.setProgress(newProgress);
+                progress.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (filePathCallback != null) {
+                    filePathCallback.onReceiveValue(null);   // 上一次没回收，先兜底
+                    filePathCallback = null;
+                }
+                filePathCallback = callback;
+                cameraOutUri = null;
+                pendingMimes = mimeTypes(params == null ? null : params.getAcceptTypes());
+                pendingMultiple = params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+                // v1.0.11：清单里声明了 CAMERA 但运行时没授权时，华为相机被拉起后
+                // 会立刻退出（真机实测：光标一闪就回网页）。所以先要权限，再弹选择器。
+                if (wantsCamera(pendingMimes)
+                        && checkSelfPermission(Manifest.permission.CAMERA)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    try {
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_PERM_CAMERA);
+                        return true;
+                    } catch (Exception ignored) {
+                        // 要权限失败就退化成「只有文件」的选择器
+                    }
+                }
+                launchFileChooser();
+                return true;
+            }
+        });
 
         // =============================================================
         // ★ 缓存策略：不用 WebView 缓存（2026-10-19v1.0.3 根治）
@@ -143,6 +295,13 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageFinished(WebView view, String url) {
+                // 下拉刷新的圈必须收掉，否则拉一下就永远转下去
+                if (swipe != null) swipe.setRefreshing(false);
+                if (progress != null) progress.setVisibility(View.GONE);
+            }
+
+            @Override
             public void onReceivedError(WebView view, int errorCode,
                                         String description, String failingUrl) {
                 // 只在主文档失败时接管，子资源失败（图片/CSS）不弹窗——
@@ -160,6 +319,17 @@ public class MainActivity extends Activity {
             // 带时间戳破缓存 —— 同上，避免每次打开 App 都用旧页面
             web.loadUrl(HOME_URL + "?_=" + System.currentTimeMillis());
         }
+
+        // 进程被杀之后点通知进来：onNewIntent 不会触发，得在首屏就把待办页顶上去
+        Intent fromLaunch = getIntent();
+        if (fromLaunch != null && "todo".equals(fromLaunch.getStringExtra("open"))) {
+            web.loadUrl(TODO_PAGE + "?_=" + System.currentTimeMillis());
+        }
+
+        // v1.0.13：启动就问一次有没有新包
+        checkUpdate();
+        // 待办提醒要通知权限（Android 13+ 必须运行时申请，否则通知被静默拦掉）
+        requestNotificationPermissionIfNeeded();
     }
 
     /**
@@ -248,9 +418,479 @@ public class MainActivity extends Activity {
         web.evaluateJavascript(js, null);
     }
 
+    /** 把 accept 属性（image/*、.pdf、spreadsheet 等）翻译成 Android MIME 列表 */
+    private String[] mimeTypes(String[] accept) {
+        if (accept == null || accept.length == 0) return null;
+        List<String> out = new ArrayList<>();
+        for (String raw : accept) {
+            if (raw == null) continue;
+            String a = raw.trim().toLowerCase();
+            if (a.isEmpty()) continue;
+            if (a.startsWith("image/") || a.endsWith(".jpg") || a.endsWith(".jpeg")
+                    || a.endsWith(".png") || a.endsWith(".heic")) {
+                addOnce(out, "image/*");
+            } else if (a.startsWith("video/") || a.endsWith(".mp4") || a.endsWith(".mov")) {
+                addOnce(out, "video/*");
+            } else if (a.contains("spreadsheetml") || a.endsWith(".xlsx")) {
+                addOnce(out, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            } else if (a.contains("ms-excel") || a.endsWith(".xls")) {
+                addOnce(out, "application/vnd.ms-excel");
+            } else if (a.contains("csv") || a.endsWith(".csv")) {
+                addOnce(out, "text/csv");
+            } else if (a.contains("pdf") || a.endsWith(".pdf")) {
+                addOnce(out, "application/pdf");
+            }
+        }
+        return out.isEmpty() ? null : out.toArray(new String[0]);
+    }
+
+    private void addOnce(List<String> list, String mime) {
+        if (!list.contains(mime)) list.add(mime);
+    }
+
+    /** 建一个相机可写的图片 Uri（API 29+ 走 MediaStore 不需要存储权限） */
+    private Uri createImageUri() {
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Images.Media.DISPLAY_NAME,
+                    "lc_" + System.currentTimeMillis() + ".jpg");
+            cv.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            return getContentResolver()
+                    .insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+        } catch (Exception e) {
+            return null;   // 建不出来就只走「文件/相册」入口
+        }
+    }
+
+    /** 这次选择的 accept 里是否可能要拍照（没给 accept 时按图片处理） */
+    private boolean wantsCamera(String[] mimes) {
+        if (mimes == null || mimes.length == 0) return true;
+        for (String m : mimes) {
+            if (m == null) continue;
+            if (m.startsWith("image/") || m.equals("*/*")) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 弹「文件 / 相机」选择器。
+     * 相机那一条挂 EXTRA_INITIAL_INTENTS，写入 MediaStore 建的 Uri，避开 FileProvider。
+     */
+    private void launchFileChooser() {
+        Intent content = new Intent(Intent.ACTION_GET_CONTENT);
+        content.addCategory(Intent.CATEGORY_OPENABLE);
+        content.setType("*/*");
+        if (pendingMimes != null && pendingMimes.length > 0) {
+            content.putExtra(Intent.EXTRA_MIME_TYPES, pendingMimes);
+            content.setType(pendingMimes[0]);
+        }
+        if (pendingMultiple) {
+            content.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        }
+
+        Intent chooser = Intent.createChooser(content, "选择照片或文件");
+        try {
+            Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            cameraOutUri = createImageUri();
+            if (cameraOutUri != null) {
+                camera.putExtra(MediaStore.EXTRA_OUTPUT, cameraOutUri);
+                // 必须给相机授写权限，否则相机拿不到 EXTRA_OUTPUT 的写权限会瞬间退出
+                camera.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+            }
+        } catch (Exception ignored) {
+            // 没有相机 App 就只给「文件/相册」那一条，不影响选择
+        }
+        try {
+            startActivityForResult(chooser, REQ_FILE);
+        } catch (ActivityNotFoundException e) {
+            ValueCallback<Uri[]> cb = filePathCallback;
+            filePathCallback = null;
+            if (cb != null) cb.onReceiveValue(null);
+        }
+    }
+
+    /** dp → px（进度条高度 3dp） */
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    /**
+     * 把一张图片压到长边 ≤ {@link #MAX_EDGE} 的 JPEG，写到 cacheDir/upload/，
+     * 用 FileProvider 换成 content:// 交给网页（v1.0.13）。
+     *
+     * <p>店员拍镜框/验光单原图也是三四兆，压完通常 200~400KB。
+     * 任何一步失败都原样返回原 Uri —— 宁可上传慢，也不能让店员点了拍照网页什么都没收到。
+     */
+    private Uri shrink(Uri src) {
+        if (src == null) return null;
+        try {
+            String type = getContentResolver().getType(src);
+            if (type != null && !type.startsWith("image/")) return src;   // PDF/Excel 原样给
+
+            BitmapFactory.Options probe = new BitmapFactory.Options();
+            probe.inJustDecodeBounds = true;
+            try (java.io.InputStream in = getContentResolver().openInputStream(src)) {
+                if (in == null) return src;
+                BitmapFactory.decodeStream(in, null, probe);
+            }
+            int w = probe.outWidth, h = probe.outHeight;
+            if (w <= 0 || h <= 0) return src;
+            int longEdge = Math.max(w, h);
+            if (longEdge <= MAX_EDGE && "image/jpeg".equals(probe.outMimeType)) return src;
+
+            int sample = 1;
+            while (longEdge / sample > MAX_EDGE * 2) sample *= 2;
+            BitmapFactory.Options opt = new BitmapFactory.Options();
+            opt.inSampleSize = sample;
+            Bitmap bm;
+            try (java.io.InputStream in = getContentResolver().openInputStream(src)) {
+                if (in == null) return src;
+                bm = BitmapFactory.decodeStream(in, null, opt);
+            }
+            if (bm == null) return src;
+
+            bm = fitLongEdge(bm);
+            bm = applyExifRotation(src, bm);
+
+            java.io.File dir = new java.io.File(getCacheDir(), "upload");
+            if (!dir.exists() && !dir.mkdirs()) return src;
+            cleanOldShrunk(dir);
+            java.io.File f = new java.io.File(dir, "up_" + System.currentTimeMillis() + ".jpg");
+            try (java.io.OutputStream os = new java.io.FileOutputStream(f)) {
+                bm.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, os);
+            }
+            bm.recycle();
+            if (f.length() < 1024) {          // 压出空文件说明解码没成，退回原图
+                f.delete();
+                return src;
+            }
+            return FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", f);
+        } catch (Throwable t) {
+            return src;
+        }
+    }
+
+    private Bitmap fitLongEdge(Bitmap bm) {
+        int w = bm.getWidth(), h = bm.getHeight();
+        int longEdge = Math.max(w, h);
+        if (longEdge <= MAX_EDGE) return bm;
+        float r = MAX_EDGE / (float) longEdge;
+        Bitmap out = Bitmap.createScaledBitmap(bm, Math.round(w * r), Math.round(h * r), true);
+        if (out != bm) bm.recycle();
+        return out;
+    }
+
+    /**
+     * 按 EXIF 把照片转正。手机竖拍的像素常常是横着存的，只标一个 90°；
+     * 不转正直接重编码会把标记丢掉，上传上去就是一张躺着的照片。
+     */
+    private Bitmap applyExifRotation(Uri src, Bitmap bm) {
+        try (java.io.InputStream in = getContentResolver().openInputStream(src)) {
+            if (in == null) return bm;
+            android.media.ExifInterface ex = new android.media.ExifInterface(in);
+            int o = ex.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL);
+            int deg;
+            if (o == android.media.ExifInterface.ORIENTATION_ROTATE_90) deg = 90;
+            else if (o == android.media.ExifInterface.ORIENTATION_ROTATE_180) deg = 180;
+            else if (o == android.media.ExifInterface.ORIENTATION_ROTATE_270) deg = 270;
+            else return bm;
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.postRotate(deg);
+            Bitmap r = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true);
+            if (r != bm) bm.recycle();
+            return r;
+        } catch (Throwable t) {
+            return bm;
+        }
+    }
+
+    /** 删掉相机写进相册的原图：压缩图已替代它，别在店员相册里堆一地商品照 */
+    private void deleteQuietly(Uri u) {
+        try {
+            getContentResolver().delete(u, null, null);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 清掉一天前的压缩图，避免缓存越攒越大 */
+    private void cleanOldShrunk(java.io.File dir) {
+        try {
+            long cutoff = System.currentTimeMillis() - 24L * 3600_000L;
+            java.io.File[] fs = dir.listFiles();
+            if (fs == null) return;
+            for (java.io.File f : fs) {
+                if (f.isFile() && f.lastModified() < cutoff) f.delete();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    // =============================================================
+    // v1.0.13：版本自检
+    //------------------------------------------------------------
+    // 壳改了只能靠重装，而店员不会自己来找新版本。
+    // 服务器 /apk/storeapp-version.json 写最新 versionCode，启动比一下，
+    // 比它小就提示「去下载」。点过「稍后」的同一版不再拦人。
+    // =============================================================
+
+    private void checkUpdate() {
+        new Thread(() -> {
+            String body = httpGet(VERSION_JSON, null);
+            if (body == null) return;
+            try {
+                JSONObject j = new JSONObject(body);
+                final int vc = j.optInt("versionCode", 0);
+                if (vc <= BuildConfig.VERSION_CODE) return;
+                final String ver = j.optString("versionName", "");
+                final String note = j.optString("note", "");
+                final String url = j.optString("url", "");
+                if (url.isEmpty()) return;
+                int skipped = getSharedPreferences("lc_storeapp_prefs", MODE_PRIVATE)
+                        .getInt("skip_version", 0);
+                if (skipped == vc) return;
+                ui.post(() -> askUpdate(vc, ver, note, url));
+            } catch (Throwable ignored) {
+            }
+        }).start();
+    }
+
+    private void askUpdate(int vc, String ver, String note, String url) {
+        try {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("有新版本 v" + ver)
+                    .setMessage(note.isEmpty() ? "建议更新到最新版本。" : note)
+                    .setPositiveButton("去下载", (d, w) -> {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                        } catch (Throwable ignored) {
+                        }
+                    })
+                    .setNegativeButton("稍后", (d, w) -> getSharedPreferences("lc_storeapp_prefs", MODE_PRIVATE)
+                            .edit().putInt("skip_version", vc).apply())
+                    .show();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private String httpGet(String url, String token) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setRequestProperty("Accept", "application/json");
+            if (token != null && !token.isEmpty()) {
+                c.setRequestProperty("Authorization", "Bearer " + token);
+            }
+            if (c.getResponseCode() != 200) return null;
+            try (java.io.InputStream in = c.getInputStream()) {
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[2048];
+                int n;
+                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                return bo.toString("UTF-8");
+            }
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    // =============================================================
+    // v1.0.13：待办提醒
+    //------------------------------------------------------------
+    // 店员最怕「有单要发货/有顾客来取镜/有退款要审，却没人看手机」。
+    // 只在 App 前台时每 60 秒问一次 /merchant/api/app/todo（页面同一个接口，
+    // 四类计数：待发货 / 待取镜 / 待加工 / 退款待审），总数变多才响一声。
+    // 这是刻意不做成推送的：国内没有可用的免费推送通道，厂商通道要各家 SDK + 审核。
+    // =============================================================
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        foreground = true;
+        ui.removeCallbacks(pollTask);
+        ui.postDelayed(pollTask, 2000);   // 首轮稍等，别和页面首屏抢带宽
+    }
+
+    @Override
+    protected void onPause() {
+        // 刻意不 removeCallbacks：店员锁屏干活的时候才最需要提醒，
+        // 停掉等于「人在看的时候才提醒」。改成把间隔拉到 3 分钟。
+        foreground = false;
+        super.onPause();
+    }
+
+    /** 点通知进来：直接落待办页 */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent != null && "todo".equals(intent.getStringExtra("open")) && web != null) {
+            web.loadUrl(TODO_PAGE + "?_=" + System.currentTimeMillis());
+        }
+    }
+
+    /**
+     * 问一次待办数。token 在页面的 localStorage 里（key 是 lc_app_token），
+     * 壳读不到 localStorage，只能让页面把这个字符串返回出来，再自己带 Bearer 请求。
+     * 未登录（token 为空/请求失败）就静默，不打扰人。
+     */
+    private void pollTodo() {
+        if (web == null) return;
+        try {
+            web.evaluateJavascript(
+                    "(function(){try{return localStorage.getItem('lc_app_token')||''}catch(e){return ''}})()",
+                    value -> {
+                        String token = value == null ? "" : value.replace("\"", "").trim();
+                        if (token.isEmpty() || "null".equals(token)) {
+                            lastTodo = -1;      // 没登录：清基线，等登录后自然恢复
+                            return;
+                        }
+                        new Thread(() -> doPollTodo(token)).start();
+                    });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void doPollTodo(String token) {
+        String body = httpGet(TODO_API, token);
+        if (body == null) return;
+        try {
+            JSONObject j = new JSONObject(body);
+            if (!j.optBoolean("success", false)) return;
+            JSONObject c = j.optJSONObject("counts");
+            if (c == null) return;
+            final int delivery = c.optInt("pendingDelivery", 0);
+            final int pickup = c.optInt("readyPickup", 0);
+            final int process = c.optInt("pendingProcess", 0);
+            final int refund = c.optInt("refundReview", 0);
+            final int now = delivery + pickup + process + refund;
+            final int delta;
+            synchronized (MainActivity.this) {
+                if (lastTodo < 0) {          // 首次只记基线，不喊
+                    lastTodo = now;
+                    return;
+                }
+                delta = now - lastTodo;
+                lastTodo = now;
+            }
+            if (delta > 0) {
+                ui.post(() -> notifyTodo(delta, delivery, pickup, process, refund));
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 本地通知：只报「多了几件」，并且说清是哪一类，别让店员点开才发现是退款 */
+    private void notifyTodo(int delta, int delivery, int pickup, int process, int refund) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            android.app.NotificationManager nm =
+                    (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                android.app.NotificationChannel ch = new android.app.NotificationChannel(
+                        CH_TODO, "待办提醒", android.app.NotificationManager.IMPORTANCE_HIGH);
+                ch.setDescription("有订单要发货、顾客要取镜、退款要审时提醒");
+                ch.enableVibration(true);
+                nm.createNotificationChannel(ch);
+            }
+            StringBuilder sb = new StringBuilder();
+            if (delivery > 0) sb.append("待发货 ").append(delivery).append(" · ");
+            if (pickup > 0) sb.append("待取镜 ").append(pickup).append(" · ");
+            if (process > 0) sb.append("待加工 ").append(process).append(" · ");
+            if (refund > 0) sb.append("退款待审 ").append(refund).append(" · ");
+            String detail = sb.length() >= 3 ? sb.substring(0, sb.length() - 3) : "点开看待办";
+            Intent it = new Intent(this, MainActivity.class)
+                    .putExtra("open", "todo")
+                    .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            android.app.PendingIntent pi = android.app.PendingIntent.getActivity(this, 0, it,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                            | android.app.PendingIntent.FLAG_IMMUTABLE);
+            androidx.core.app.NotificationCompat.Builder b =
+                    new androidx.core.app.NotificationCompat.Builder(this, CH_TODO);
+            b.setSmallIcon(R.drawable.ic_stat_todo)
+                    .setContentTitle("新增 " + delta + " 件待办")
+                    .setContentText(detail)
+                    .setStyle(new androidx.core.app.NotificationCompat.BigTextStyle().bigText(detail))
+                    .setAutoCancel(true)
+                    .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                    .setDefaults(androidx.core.app.NotificationCompat.DEFAULT_VIBRATE)
+                    .setContentIntent(pi);
+            nm.notify(NID_TODO, b.build());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_PERM_NOTIF);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == REQ_FILE) {
+            // 先把回调摘下来：压缩要几百毫秒，这期间不能让别的事件再摸它
+            final ValueCallback<Uri[]> cb = filePathCallback;
+            filePathCallback = null;
+            if (cb == null) return;
+
+            final Uri[] picked;
+            if (resultCode != RESULT_OK) {
+                picked = null;
+            } else if (data != null && data.getClipData() != null) {
+                // 多选：逐个取，最多 10 个（和后端参考图上限对齐）
+                int n = Math.min(data.getClipData().getItemCount(), 10);
+                picked = new Uri[n];
+                for (int i = 0; i < n; i++) {
+                    picked[i] = data.getClipData().getItemAt(i).getUri();
+                }
+            } else if (data != null && data.getData() != null) {
+                picked = new Uri[]{data.getData()};
+            } else if (cameraOutUri != null) {
+                picked = new Uri[]{cameraOutUri};   // 相机只回 Uri，内容已写进 MediaStore
+            } else {
+                picked = null;
+            }
+            final Uri camUri = cameraOutUri;    // 相机刚写进相册的原图，压缩成功后要删掉
+            cameraOutUri = null;
+
+            if (picked == null || picked.length == 0) {
+                cb.onReceiveValue(null);
+                return;
+            }
+
+            // v1.0.13：压缩后再交给网页。必须压完一次性回调 ——
+            // 网页 input 的 change 只触发一次，先给原图再换等于没换。
+            io.execute(() -> {
+                Uri[] out = new Uri[picked.length];
+                boolean shrunk = false;
+                for (int i = 0; i < picked.length; i++) {
+                    out[i] = shrink(picked[i]);
+                    if (out[i] != null && !out[i].equals(picked[i])) shrunk = true;
+                }
+                if (shrunk && camUri != null) deleteQuietly(camUri);
+                ui.post(() -> cb.onReceiveValue(out));
+            });
+            return;
+        }
+
         if (requestCode != REQ_VOICE) return;
         if (resultCode != RESULT_OK || data == null) {
             callJsVoice("", "cancelled");
@@ -264,11 +904,14 @@ public class MainActivity extends Activity {
         callJsVoice(list.get(0).trim(), "");
     }
 
-    /** 蓝牙权限（Android 12+）结果转发给打印桥 */
+    /** 权限结果：蓝牙交给打印桥，相机权限用来决定选择器里的「相机」是否挂上 */
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (printBridge != null) printBridge.onPermissionResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_PERM_CAMERA && filePathCallback != null) {
+            launchFileChooser();   // 允许或拒绝都继续，只是拒绝时相机那条可能拉不起来
+        }
     }
 
     @Override
@@ -298,6 +941,9 @@ public class MainActivity extends Activity {
             web.destroy();
             web = null;
         }
+        io.shutdownNow();                  // 压缩线程别在 Activity 销毁后还攥着 Bitmap
+        ui.removeCallbacks(pollTask);
+        ui.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 }

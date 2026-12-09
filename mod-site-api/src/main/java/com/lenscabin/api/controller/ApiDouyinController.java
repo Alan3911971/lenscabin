@@ -6,6 +6,8 @@ import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.entity.MemberWallet;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import com.lenscabin.common.repository.MemberWalletRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -23,6 +25,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/douyin")
 public class ApiDouyinController {
+
+    private static final Logger log = LoggerFactory.getLogger(ApiDouyinController.class);
 
     private final DouyinMiniProgramService douyinService;
     private final StoreMemberRepository storeMemberRepo;
@@ -139,6 +143,32 @@ public class ApiDouyinController {
         r.put("totalBalance", wallet != null ? wallet.getTotalBalance() : BigDecimal.ZERO);
         r.put("points", member.getPoints() != null ? member.getPoints() : 0);
         return ResponseEntity.ok(r);
+    }
+
+    /**
+     * 抖音小程序码（知遇推广 / 门店入口）
+     * GET /api/v1/douyin/promo-qrcode?userId=123&amp;width=430
+     *
+     * <p>返回 image/png，前端直接当图片 src 用，扫码可打开抖音小程序并带上启动参数。
+     * 不传 path 时默认拼 pages/scan-tryon/index?uid={userId}。</p>
+     */
+    @GetMapping("/promo-qrcode")
+    public ResponseEntity<byte[]> promoQrCode(@RequestParam(required = false) Long userId,
+                                              @RequestParam(required = false) String path,
+                                              @RequestParam(defaultValue = "430") int width) {
+        String pagePath = (path != null && !path.isBlank())
+                ? path
+                : ("pages/scan-tryon/index" + (userId != null ? ("?uid=" + userId) : ""));
+        try {
+            byte[] png = douyinService.createMiniProgramQrCode(pagePath, width);
+            return ResponseEntity.ok()
+                    .header("Content-Type", "image/png")
+                    .header("Cache-Control", "public, max-age=300")
+                    .body(png);
+        } catch (Exception e) {
+            log.warn("[Douyin] promo-qrcode 生成失败 path={} err={}", pagePath, e.getMessage());
+            return ResponseEntity.status(502).build();
+        }
     }
 
     /**

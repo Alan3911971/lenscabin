@@ -163,6 +163,28 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
             }
         }
 
+        // ===== AI 积分管理（2026-11-30）=====
+        // 平台方给门店充积分，店主在 APP 里只读自己的余额。
+        // 放行到店长档：老板日常用门店管理员账号登录后台，只给 SAAS_ADMIN 会让页面进不去。
+        else if (uri.equals("/admin/ai-credit")
+                || uri.startsWith("/admin/ai-credit/")) {
+            if (!STORE_MANAGER_ROLES.contains(role) && !SAAS_ADMIN_ROLES.contains(role)) {
+                send403(response, "此功能仅限店长及以上访问");
+                return false;
+            }
+        }
+
+        // ===== 加工厂管理（2026-12-01）=====
+        // 加工厂是平台级资源：一家厂同时服务多个商家的多家门店，建档与绑定放总部后台，
+        // 商家自己后台只做「本店送哪家厂」的选择。故限 SAAS_ADMIN。
+        else if (uri.equals("/admin/proc-factories")
+                || uri.startsWith("/admin/proc-factories/")) {
+            if (!SAAS_ADMIN_ROLES.contains(role)) {
+                send403(response, "此功能仅限 SAAS 管理员访问");
+                return false;
+            }
+        }
+
         // ===== 门店业务 =====
         else if (uri.startsWith("/admin/store")) {
             if (!STORE_STAFF_ROLES.contains(role)) {

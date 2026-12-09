@@ -339,6 +339,8 @@ Page({
       remark: d.remark,
       payMethod: d.payMethod,
       deliveryType: d.deliveryType,
+      // 2026-11-30 扫码进店：订单归本次进店门店（后端校验门店存在且 ACTIVE，非法回落平台店）
+      storeId: app.getEntryStoreId(),
       // 选中的券（后端按 recordId 重新校验归属/状态/门槛，并原子核销）
       couponRecordId: that.data.couponRecordId || null
     };

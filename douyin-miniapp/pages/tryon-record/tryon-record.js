@@ -6,6 +6,7 @@ Page({
   data: {
     records: [],
     loading: true,
+    needLogin: false,
     frameCount: 0,
     favoriteCount: 0
   },
@@ -15,32 +16,35 @@ Page({
   },
 
   onShow() {
-    // 页面显示时刷新记录
-    if (this.data.records.length > 0) {
-      this.loadRecords();
-    }
+    // 页面显示时刷新记录（登录回来/切账号都要重算，未登录态也刷新以更新登录引导）
+    this.loadRecords();
   },
 
-  // 加载试戴记录（与门店后台 tryon-sessions 同一数据源：按门店查）
+  // 加载试戴记录（2026-11-24：后端 /records 收紧为仅本人可见，改为带 token 查「我的」；
+  // 未登录不再按门店/设备兜底，避免拉到全店顾客的试戴照片）
   loadRecords() {
     var that = this;
-    this.setData({ loading: true });
-
-    // 优先按门店查（与商家后台 tryon-sessions 一致），拿不到 storeId 再按设备查
-    var storeId = app.globalData.storeId;
-    var url;
-    if (storeId) {
-      url = API_BASE + '/records?storeId=' + storeId + '&limit=50';
-    } else {
-      url = API_BASE + '/records?deviceSn=TC-MINIAPP&limit=50';
+    var token = tt.getStorageSync('token') || (app.globalData && app.globalData.token) || '';
+    if (!token) {
+      that.setData({ loading: false, needLogin: true, records: [] });
+      return;
     }
+
+    this.setData({ loading: true, needLogin: false });
+    var url = API_BASE + '/records?limit=50';
+    var header = { Authorization: 'Bearer ' + token };
 
     // 直接从API加载（不用本地演示数据，后端为准）
     tt.request({
       url: url,
       method: 'GET',
+      header: header,
       success: function(res) {
         console.log('试戴记录API返回:', JSON.stringify(res.data).substring(0, 500));
+        if (res.statusCode === 401) {
+          that.setData({ records: [], loading: false, needLogin: true });
+          return;
+        }
         var records = [];
         if (res.data && res.data.success && res.data.records) {
           records = res.data.records;
@@ -161,6 +165,11 @@ Page({
   // 跳转到AI试戴页面
   goTryon() {
     tt.switchTab({ url: '/pages/tryon/tryon' });
+  },
+
+  // 2026-11-24：试戴记录仅本人可见，未登录时引导去登录
+  goLogin() {
+    tt.navigateTo({ url: '/pages/login/login' });
   },
 
   // 重新试戴

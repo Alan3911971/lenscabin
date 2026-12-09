@@ -9,7 +9,7 @@
   <!-- 商品内容 -->
   <block tt:elif="{{product}}">
     <!-- 商品图片轮播 -->
-    <swiper class="product-swiper" indicator-dots indicator-color="rgba(0,0,0,0.2)" indicator-active-color="#1a1a1a" circular>
+    <swiper class="product-swiper" tt:if="{{product.mainImage}}" indicator-dots="true" indicator-color="rgba(0,0,0,0.2)" indicator-active-color="#1a1a1a" circular="true">
       <swiper-item>
         <view class="swiper-image-wrap">
           <image src="{{product.mainImage}}" mode="aspectFit" class="swiper-image"></image>
@@ -26,6 +26,10 @@
         </view>
       </swiper-item>
     </swiper>
+    <view class="image-placeholder" tt:else>
+      <text class="ph-brand">LensCabin</text>
+      <text class="ph-tip">暂无商品图片</text>
+    </view>
 
     <!-- 商品信息 -->
     <view class="product-info">
@@ -74,31 +78,47 @@
     <view class="detail-section">
       <view class="detail-title">商品详情</view>
       <view class="detail-content">
-        <view class="detail-row" tt:if="{{product.material}}">
-          <text class="detail-label">材质</text>
-          <text class="detail-value">{{product.material}}</text>
-        </view>
-        <view class="detail-row" tt:if="{{product.shape}}">
-          <text class="detail-label">形状</text>
-          <text class="detail-value">{{product.shape}}</text>
-        </view>
-        <view class="detail-row" tt:if="{{product.weight}}">
-          <text class="detail-label">重量</text>
-          <text class="detail-value">{{product.weight}}g</text>
-        </view>
-        <view class="detail-row">
-          <text class="detail-label">适用人群</text>
-          <text class="detail-value">男女通用</text>
-        </view>
-        <view class="detail-row">
-          <text class="detail-label">产地</text>
-          <text class="detail-value">中国</text>
+        <view class="detail-line" tt:if="{{product.material}}">材质　{{product.material}}</view>
+        <view class="detail-line" tt:if="{{product.shape}}">形状　{{product.shape}}</view>
+        <view class="detail-line" tt:if="{{product.weight}}">重量　{{product.weight}}g</view>
+        <view class="detail-line">适用人群　男女通用</view>
+        <view class="detail-line">产地　中国</view>
         </view>
       </view>
     </view>
 
+    <!-- 顾客评价（真实数据，接口失败/无评价时整块不渲染） -->
+    <view class="rvwrap" tt:if="{{reviewShow}}">
+      <view class="rvhead">
+        <text class="rvtitle">顾客评价</text>
+        <view class="rvsum" tt:if="{{reviewTotal > 0}}">
+          <text class="rvavg">{{reviewAvg || '-'}}</text>
+          <text class="rvmeta">分 · 共 {{reviewTotal}} 条</text>
+        </view>
+      </view>
+      <view class="rvitem" tt:for="{{reviewList}}" tt:key="id">
+        <view class="rvrow">
+          <text class="rvnick">{{item.nickname}}</text>
+          <text class="rvstar">{{item.starText}}</text>
+        </view>
+        <text class="rvcontent">{{item.content}}</text>
+        <view class="rvimgs" tt:if="{{item.images.length}}">
+          <image class="rvimg" tt:for="{{item.images}}" tt:for-item="img" tt:key="*this" src="{{img}}" mode="aspectFill" data-url="{{img}}" data-urls="{{item.images}}" bindtap="previewReviewImage"></image>
+        </view>
+        <text class="rvtime" tt:if="{{item.createdAtText}}">{{item.createdAtText}}</text>
+      </view>
+    </view>
+    <view class="rvwrap rvempty" tt:elif="{{reviewLoaded}}">
+      <text class="rvtitle">顾客评价</text>
+      <text class="rvemptytx">暂无评价，期待您的第一条评价</text>
+    </view>
+
     <!-- 底部操作栏 -->
     <view class="bottom-bar">
+      <view class="bar-item" bindtap="goCustomerService">
+        <text class="bar-icon">💬</text>
+        <text class="bar-text">客服</text>
+      </view>
       <view class="bar-item" bindtap="goCart">
         <text class="bar-icon">🛒</text>
         <text class="bar-text">购物车</text>

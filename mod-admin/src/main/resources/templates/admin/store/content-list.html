@@ -1,55 +1,112 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head><title th:text="|${pageTitle} - LensCabin|">内容管理</title>
     <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-    <script th:src="@{/static/admin/theme-switch.js}"></script></head>
+    <script th:src="@{/static/admin/theme-switch.js}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .cl-table th:nth-child(1){width:auto}
+        .cl-table th:nth-child(2){width:90px}
+        .cl-table th:nth-child(3){width:92px}
+        .cl-table th:nth-child(4){width:78px}
+        .cl-table th:nth-child(5){width:150px}
+        .cl-table th:nth-child(6){width:112px}
+        .cl-sum { font-size: 12px; color: var(--sp-ink-3); margin-top: 3px;
+                  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+    </style>
+</head>
 <body>
 <div class="admin-wrapper">
     <div th:replace="~{admin/layout :: sidebar}"></div>
     <div class="admin-main">
         <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
         <div class="admin-content pv2">
-            <div class="pv2-head">
-              <div class="pv2-head-titles">
-                <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
-              </div>
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title" th:text="${pageTitle}">内容管理</div>
+                    <div class="sp-sub">门店小程序里的文章、公告与图文素材</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn btn-primary" th:href="@{/admin/store/content/create}"><i class="fas fa-plus"></i> 新建内容</a>
+                </div>
             </div>
 
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <div class="btn-group">
-                    <a class="btn btn-sm" th:classappend="${type==null} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/content}">全部</a>
-                    <a class="btn btn-sm" th:classappend="${type=='ARTICLE'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/content?type=ARTICLE}">文章</a>
-                    <a class="btn btn-sm" th:classappend="${type=='NOTICE'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/content?type=NOTICE}">公告</a>
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <!-- 指标 -->
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi">
+                    <div class="k-label">内容总数</div>
+                    <div class="k-value" th:text="${totalCount}">0</div>
+                    <div class="k-foot">文章、公告与图文合计</div>
                 </div>
-                <a class="btn btn-primary btn-sm" th:href="@{/admin/store/content/create}"><i class="fas fa-plus me-1"></i>新建内容</a>
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">已发布</div>
+                    <div class="k-value"><span th:text="${publishedCount}">0</span><small>篇</small></div>
+                    <div class="k-foot">顾客在小程序可见</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">累计浏览</div>
+                    <div class="k-value" th:text="${viewTotal}">0</div>
+                    <div class="k-foot">全部内容浏览量</div>
+                </div>
             </div>
-            <div class="pv2-panel">
-              <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div>
-                <div class="pv2-panel-bd is-flush">
-                    <table class="table admin-table mb-0">
+
+            <div class="sp-toolbar">
+                <div class="sp-pill-group">
+                    <a class="sp-pill" th:classappend="${type == null ? 'active' : ''}" style="text-decoration:none" th:href="@{/admin/store/content}">全部</a>
+                    <a class="sp-pill" th:classappend="${type == 'ARTICLE' ? 'active' : ''}" style="text-decoration:none" th:href="@{/admin/store/content(type='ARTICLE')}">文章</a>
+                    <a class="sp-pill" th:classappend="${type == 'NOTICE' ? 'active' : ''}" style="text-decoration:none" th:href="@{/admin/store/content(type='NOTICE')}">公告</a>
+                    <a class="sp-pill" th:classappend="${type == 'IMAGE_TEXT' ? 'active' : ''}" style="text-decoration:none" th:href="@{/admin/store/content(type='IMAGE_TEXT')}">图文</a>
+                </div>
+                <div class="ms-auto sp-count" th:text="|共 ${#lists.size(contents)} 篇|"></div>
+            </div>
+
+            <div class="card" th:if="${not #lists.isEmpty(contents)}">
+                <div class="table-wrap">
+                    <table class="sp-table cl-table">
                         <thead><tr>
-                            <th>ID</th><th>类型</th><th>标题</th><th>状态</th><th>浏览量</th><th>创建时间</th><th>操作</th>
+                            <th>标题</th><th>类型</th><th>状态</th><th class="text-end">浏览</th><th>更新时间</th><th></th>
                         </tr></thead>
                         <tbody>
                         <tr th:each="c : ${contents}">
-                            <td th:text="${c.id}">1</td>
-                            <td><span class="badge" th:classappend="${c.contentType=='ARTICLE'} ? 'bg-primary' : (${c.contentType=='NOTICE'} ? 'bg-warning' : 'bg-info')"
-                                      th:text="${c.contentType}">ARTICLE</span></td>
-                            <td class="fw-bold" th:text="${c.title}">标题</td>
-                            <td><span class="badge" th:classappend="${c.status=='PUBLISHED'} ? 'bg-success' : 'bg-secondary'" th:text="${c.status}">DRAFT</span></td>
-                            <td th:text="${c.viewCount}">0</td>
-                            <td class="small text-muted" th:text="${c.createdAt}">2026-07-20</td>
                             <td>
-                                <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/content/edit/{id}(id=${c.id})}"><i class="fas fa-edit"></i></a>
-                                <form method="post" th:action="@{/admin/store/content/delete/{id}(id=${c.id})}" class="d-inline">
-                                    <button class="btn btn-sm btn-outline-danger" onclick="return confirm('确定删除？')"><i class="fas fa-trash"></i></button>
-                                </form>
+                                <div style="font-weight:650" th:text="${c.title}">标题</div>
+                                <div class="cl-sum" th:if="${c.summary != null and !#strings.isEmpty(c.summary)}" th:text="${c.summary}"></div>
+                            </td>
+                            <td>
+                                <span th:if="${c.contentType == 'ARTICLE'}" class="badge-tag is-blue">文章</span>
+                                <span th:if="${c.contentType == 'NOTICE'}" class="badge-tag is-amber">公告</span>
+                                <span th:if="${c.contentType == 'IMAGE_TEXT'}" class="badge-tag is-blue">图文</span>
+                            </td>
+                            <td>
+                                <span class="badge-tag" th:classappend="${c.status == 'PUBLISHED' ? 'is-brand' : ''}"
+                                      th:text="${c.status == 'PUBLISHED' ? '已发布' : '草稿'}">草稿</span>
+                            </td>
+                            <td class="num text-end" th:text="${c.viewCount}">0</td>
+                            <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${c.updatedAt != null ? #temporals.format(c.updatedAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
+                            <td>
+                                <div class="d-flex gap-2 justify-content-end">
+                                    <a class="btn btn-sm" th:href="@{/admin/store/content/edit/{id}(id=${c.id})}"><i class="fas fa-pen"></i> 编辑</a>
+                                    <form method="post" th:action="@{/admin/store/content/delete/{id}(id=${c.id})}" style="margin:0">
+                                        <button class="btn btn-sm btn-danger" onclick="return confirm('删除后不可恢复，确定删除？')"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </div>
                             </td>
                         </tr>
                         </tbody>
                     </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${#lists.isEmpty(contents)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-file-lines"></i></div>
+                    <div class="e-title" th:text="${type == null ? '还没有内容' : '该类型下暂无内容'}">还没有内容</div>
+                    <div class="e-desc">门店公告建议一次只发一条，避免小程序内容栏堆积过期信息</div>
+                    <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/content/create}"><i class="fas fa-plus"></i> 新建内容</a></div>
                 </div>
             </div>
         </div>
@@ -58,3 +115,4 @@
 <div th:replace="~{admin/layout :: scripts}"></div>
 </body>
 </html>
+

@@ -5,9 +5,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * PH1-24 取镜管理前端页面 (契约先行)。
- * 数据接口走 StorePickupController 增量 /admin/store/pickup/api/* (PH1-16 取镜增强),
- * 本 Controller 只负责渲染页面模板。
+ * 取镜管理统一入口为 /admin/store/pickup（由 StorePickupController 渲染 admin/store/pickup）。
+ * /admin/store/pickup-new 是重做期间的临时地址，这里只做跳转，避免已保存的地址失效。
  */
 @Controller
 @RequestMapping("/admin/store/pickup-new")
@@ -15,6 +14,6 @@ public class StorePickupPageController {
 
     @GetMapping({"", "/"})
     public String page() {
-        return "admin/store/pickup";
+        return "redirect:/admin/store/pickup";
     }
 }

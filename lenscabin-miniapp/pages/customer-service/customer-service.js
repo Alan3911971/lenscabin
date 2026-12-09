@@ -13,6 +13,7 @@ Page({
     sending: false,
     lastMsgId: 0,
     consultProduct: null,
+    consultOrder: null,
     showTools: false,
     recording: false,
     voiceMode: false,
@@ -33,6 +34,14 @@ Page({
     var cp = wx.getStorageSync('cs_consult_product');
     if (cp && cp.name) {
       this.setData({ consultProduct: cp });
+    }
+    // 2026-11-23（D9）：订单详情「联系客服」带入的订单上下文。
+    // 只在页面顶部展示一张咨询卡片，**不自动发消息**（自动发会污染会话记录）。
+    // 读完即清，避免下次进来还挂着上一次的旧订单。
+    var co = wx.getStorageSync('cs_consult_order');
+    if (co && co.orderNo) {
+      this.setData({ consultOrder: co });
+      wx.removeStorageSync('cs_consult_order');
     }
     this.initRecorder();
     this.createSession();
@@ -239,7 +248,7 @@ Page({
         if (d && d.success && d.data && d.data.url) {
           var url = d.data.url;
           that.appendMsg({ id: Date.now(), sender: 'user', type: type, content: name || '', media_url: url });
-          that.requestReply(type, name || '');
+          that.requestReply(type, name || '', url);
         } else {
           that.setData({ sending: false });
           wx.showToast({ title: (d && d.error) || '上传失败', icon: 'none' });
@@ -254,7 +263,9 @@ Page({
   },
 
   // 附件消息发出后获取 AI 回复
-  requestReply: function (type, name) {
+  // 2026-11-23（D8）：补 mediaUrl 参数并真传给后端 —— 之前 media_url 硬编码空串，
+  // 后端落库拿不到附件地址，纯图片/语音消息还会被关键词引擎判成空提问（已由后端修复回执）。
+  requestReply: function (type, name, mediaUrl) {
     var that = this;
     var label = type === 'image' ? '图片' : (type === 'video' ? '视频' : (type === 'audio' ? '语音' : '文件'));
     var content = type === 'file' ? name : '';
@@ -262,9 +273,10 @@ Page({
       url: that.apiBase + '/sessions/' + that.data.sessionId + '/messages',
       method: 'POST',
       header: { 'Content-Type': 'application/json' },
-      data: { content: content, sender: 'user', type: type, media_url: '' },
+      data: { content: content, sender: 'user', type: type, media_url: mediaUrl || '' },
       success: function (res) {
         that.setData({ sending: false });
+        // 后端已会针对纯媒体消息返回回执文案，优先用后端 reply
         if (res.data && res.data.success && res.data.data && res.data.data.reply) {
           that.appendMsg({ id: Date.now() + 1, sender: 'ai', type: 'text', content: res.data.data.reply });
         } else {
@@ -340,6 +352,12 @@ Page({
           if (res.data && res.data.success && res.data.data && res.data.data.length) {
             that._lastSince = Date.now();
             var msgs = res.data.data.map(function (m) { return that.normalizeMsg(m); });
+            // ★ 2026-11-23 真机闭环修复：只有真正的人工客服消息才能进入人工模式。
+            // 原来「msgs.length 就置 humanMode」会把本轮新增的 AI 媒体回执也当成人工，
+            // 且 humanMode 为真后本轮询第一行直接 return ⇒ 后续人工回复永远收不到（闭环断）。
+            var hasHuman = msgs.some(function (m) {
+              return m.sender === 'human' || m.sender === 'agent';
+            });
             msgs.forEach(function (m) {
               if (m.sender === 'human' || m.sender === 'agent') {
                 m.content = '[人工客服] ' + m.content;
@@ -347,7 +365,7 @@ Page({
               }
               that.appendMsg(m);
             });
-            if (msgs.length) that.setData({ humanMode: true });
+            if (hasHuman) that.setData({ humanMode: true });
           }
         }
       });

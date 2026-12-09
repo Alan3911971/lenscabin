@@ -28,10 +28,11 @@ public class StorePromotionController {
     @GetMapping
     public String list(@RequestParam(required = false) String type, Model model) {
         List<StorePromotion> promotions;
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         if (type != null && !type.isEmpty()) {
-            promotions = promoRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(SessionUtils.currentStoreId(), type);
+            promotions = promoRepo.findByStoreIdAndPromoTypeOrderByCreatedAtDesc(storeId, type);
         } else {
-            promotions = promoRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreId());
+            promotions = promoRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
         }
         model.addAttribute("promotions", promotions);
         model.addAttribute("type", type);
@@ -60,7 +61,7 @@ public class StorePromotionController {
                        @RequestParam String status,
                        RedirectAttributes ra) {
         StorePromotion p = new StorePromotion();
-        p.setStoreId(SessionUtils.currentStoreId());
+        p.setStoreId(SessionUtils.currentStoreIdOrDefault());
         p.setPromoType(promoType);
         p.setTitle(title);
         p.setDescription(description);

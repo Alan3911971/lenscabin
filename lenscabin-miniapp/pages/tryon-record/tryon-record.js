@@ -6,6 +6,7 @@ Page({
   data: {
     records: [],
     loading: true,
+    needLogin: false,
     frameCount: 0,
     favoriteCount: 0
   },
@@ -15,30 +16,24 @@ Page({
   },
 
   onShow() {
-    // 页面显示时刷新记录
-    if (this.data.records.length > 0) {
-      this.loadRecords();
-    }
+    // 页面显示时刷新记录（登录回来/切账号都要重算，未登录态也刷新以更新登录引导）
+    this.loadRecords();
   },
 
   // 加载试戴记录（2026-11-17：登录态优先查「我的」——原来按门店查会看到全店所有人的记录）
+  // 2026-11-24：未登录不再按 storeId/deviceSn 兜底。后端 /records 已收紧为「仅本人可见」，
+  // 无身份直接 401；前端提前拦下并给登录引导，不再发出能拉到别人照片的请求。
   loadRecords() {
     var that = this;
-    this.setData({ loading: true });
-
-    // 登录态优先按会员查（token → 后端 scope=mine），未登录再按门店/设备查
     var token = wx.getStorageSync('token') || '';
-    var storeId = app.globalData.storeId;
-    var url;
-    var header = {};
-    if (token) {
-      header.Authorization = 'Bearer ' + token;
-      url = API_BASE + '/records?limit=50';
-    } else if (storeId) {
-      url = API_BASE + '/records?storeId=' + storeId + '&limit=50';
-    } else {
-      url = API_BASE + '/records?deviceSn=TC-MINIAPP&limit=50';
+    if (!token) {
+      that.setData({ loading: false, needLogin: true, records: [] });
+      return;
     }
+
+    this.setData({ loading: true, needLogin: false });
+    var url = API_BASE + '/records?limit=50';
+    var header = { Authorization: 'Bearer ' + token };
 
     // 直接从API加载（不用本地演示数据，后端为准）
     wx.request({
@@ -47,6 +42,11 @@ Page({
       header: header,
       success: function(res) {
         console.log('试戴记录API返回:', JSON.stringify(res.data).substring(0, 500));
+        // 401 = 登录态失效/未登录：转登录引导，不弹「暂无记录」误导
+        if (res.statusCode === 401) {
+          that.setData({ records: [], loading: false, needLogin: true });
+          return;
+        }
         var records = [];
         if (res.data && res.data.success && res.data.records) {
           records = res.data.records;
@@ -194,6 +194,11 @@ Page({
   // 跳转到AI试戴页面
   goTryon() {
     wx.switchTab({ url: '/pages/tryon/tryon' });
+  },
+
+  // 2026-11-24：试戴记录仅本人可见，未登录时引导去登录
+  goLogin() {
+    wx.navigateTo({ url: '/pages/login/login' });
   },
 
   // 重新试戴

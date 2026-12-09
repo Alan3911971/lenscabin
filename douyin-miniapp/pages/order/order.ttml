@@ -1,4 +1,4 @@
-<!--pages/order/order.wxml-->
+<!--pages/order/order.ttml-->
 <view class="page">
   <!-- 收货地址（快递配送时展示） -->
   <view class="address-section" bindtap="selectAddress" tt:if="{{deliveryType === 'express'}}">
@@ -66,11 +66,13 @@
   <!-- 支付方式 -->
   <view class="option-section">
     <view class="section-title">支付方式</view>
-    <view class="pay-option {{payMethod === 'wechat' ? 'active' : ''}}" data-method="wechat" bindtap="selectPayMethod">
-      <view class="pay-icon">💚</view>
-      <text class="pay-name">微信支付</text>
-      <view class="pay-radio {{payMethod === 'wechat' ? 'checked' : ''}}">
-        <text tt:if="{{payMethod === 'wechat'}}">✓</text>
+    <view class="pay-option {{payMethod === 'douyin' ? 'active' : ''}}" data-method="douyin" bindtap="selectPayMethod">
+      <view class="pay-icon">🧾</view>
+      <text class="pay-name">抖音支付</text>
+      <text class="pay-desc" tt:if="{{payChannelReady}}">下单后唤起抖音收银台</text>
+      <text class="pay-desc" tt:else>待开通，先下单到店/客服付款</text>
+      <view class="pay-radio {{payMethod === 'douyin' ? 'checked' : ''}}">
+        <text tt:if="{{payMethod === 'douyin'}}">✓</text>
       </view>
     </view>
     <view class="pay-option {{payMethod === 'balance' ? 'active' : ''}}" data-method="balance" bindtap="selectPayMethod">
@@ -99,14 +101,20 @@
       <text class="fee-label">运费</text>
       <text class="fee-value free">免运费</text>
     </view>
-    <view class="fee-row">
-      <text class="fee-label">优惠</text>
-      <text class="fee-value discount">-¥0.00</text>
+    <view class="fee-row" tt:if="{{firstOrderTag}}">
+      <text class="fee-label">新用户首单</text>
+      <text class="fee-value discount">-¥{{firstOrderDiscount}}</text>
+    </view>
+    <view class="fee-row coupon-row" bindtap="onCouponTap">
+      <text class="fee-label">优惠券</text>
+      <text class="fee-value discount" tt:if="{{couponName}}">{{couponName}} -¥{{couponDiscount}} ›</text>
+      <text class="fee-value coupon-tip" tt:elif="{{couponCount > 0}}">未使用优惠券 · {{couponCount}}张可用 ›</text>
+      <text class="fee-value coupon-tip" tt:else>暂无可用</text>
     </view>
     <view class="fee-divider"></view>
     <view class="fee-row total">
       <text class="fee-label">实付金额</text>
-      <text class="fee-value total-price">¥{{total}}</text>
+      <text class="fee-value total-price">¥{{payTotal}}</text>
     </view>
   </view>
 
@@ -114,7 +122,7 @@
   <view class="bottom-bar">
     <view class="bottom-total">
       <text class="total-label">合计：</text>
-      <text class="total-price">¥{{total}}</text>
+      <text class="total-price">¥{{payTotal}}</text>
     </view>
     <view class="submit-btn" bindtap="submit">提交订单</view>
   </view>

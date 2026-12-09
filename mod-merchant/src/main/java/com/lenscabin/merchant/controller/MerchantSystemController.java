@@ -54,11 +54,13 @@ public class MerchantSystemController {
 
     @GetMapping("/devices")
     public String devices(Model model) {
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        List<Store> stores = factoryId != null
-                ? storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId)
-                : List.of();
-        Set<Long> storeIds = stores.stream().map(Store::getId).collect(Collectors.toSet());
+        /* 2026-12-02 数据隔离：原来按 factoryId 取本商家所有门店，二级店主（866）能看到母店
+           和另外两家试镜仓的设备。改为与订单同一套可见门店口径：非母店只返回自己店。 */
+        Set<Long> storeIds = MerchantOrderController.visibleStoreIds(storeRepo);
+        List<Store> stores = storeIds.isEmpty() ? List.of()
+                : storeRepo.findAllById(storeIds).stream()
+                        .sorted(Comparator.comparing(s -> s.getStoreName() == null ? "" : s.getStoreName()))
+                        .collect(Collectors.toList());
 
         List<TryonDevice> devices = deviceRepo.findAll().stream()
                 .filter(d -> d.getStoreId() != null && storeIds.contains(d.getStoreId()))
@@ -87,6 +89,10 @@ public class MerchantSystemController {
                              @RequestParam(required = false) String remark) {
         TryonDevice device;
         if (remark == null) remark = "";
+        /* 2026-12-02 越权防护：目标门店必须在可见范围内，否则二级店主可以把设备挂到母店/别家店 */
+        if (!MerchantOrderController.visibleStoreIds(storeRepo).contains(storeId)) {
+            return "redirect:/merchant/devices";
+        }
         if (id != null && id > 0) {
             device = deviceRepo.findById(id).orElse(new TryonDevice());
         } else {
@@ -109,7 +115,10 @@ public class MerchantSystemController {
 
     @PostMapping("/devices/delete")
     public String deleteDevice(@RequestParam Long id) {
-        deviceRepo.findById(id).ifPresent(deviceRepo::delete);
+        // 2026-12-02：只能删可见门店下的设备
+        Set<Long> storeIds = MerchantOrderController.visibleStoreIds(storeRepo);
+        deviceRepo.findById(id).filter(d -> d.getStoreId() != null && storeIds.contains(d.getStoreId()))
+                .ifPresent(deviceRepo::delete);
         return "redirect:/merchant/devices";
     }
 
@@ -119,11 +128,9 @@ public class MerchantSystemController {
     public String charges(@RequestParam(required = false) String status,
                           @RequestParam(required = false) String keyword,
                           Model model) {
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        List<Store> stores = factoryId != null
-                ? storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId)
-                : List.of();
-        Set<Long> storeIds = stores.stream().map(Store::getId).collect(Collectors.toSet());
+        /* 2026-12-02 二级分店数据隔离：收费管理只看当前账号可见门店 */
+        Set<Long> storeIds = MerchantOrderController.visibleStoreIds(storeRepo);
+        List<Store> stores = storeRepo.findAllById(storeIds);
 
         // 查本商家所有订单ID
         List<SpectacleOrder> orders = orderRepo.findAll().stream()
@@ -184,11 +191,9 @@ public class MerchantSystemController {
 
     @GetMapping("/reconciliation")
     public String reconciliation(Model model) {
-        Long factoryId = MerchantSessionUtils.currentFactoryId();
-        List<Store> stores = factoryId != null
-                ? storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId)
-                : List.of();
-        Set<Long> storeIds = stores.stream().map(Store::getId).collect(Collectors.toSet());
+        /* 2026-12-02 二级分店数据隔离：财务对账只看当前账号可见门店 */
+        Set<Long> storeIds = MerchantOrderController.visibleStoreIds(storeRepo);
+        List<Store> stores = storeRepo.findAllById(storeIds);
         Set<Long> orderIds = orderRepo.findAll().stream()
                 .filter(o -> o.getStoreId() != null && storeIds.contains(o.getStoreId()))
                 .map(SpectacleOrder::getId).collect(Collectors.toSet());
@@ -385,6 +390,14 @@ public class MerchantSystemController {
     @org.springframework.web.bind.annotation.ResponseBody
     public Map<String, Object> orderPayments(@org.springframework.web.bind.annotation.RequestParam Long orderId) {
         Map<String, Object> result = new HashMap<>();
+        // 2026-12-02：按 orderId 直接查询也必须校验归属，否则二级店主可拿别店订单号查收款/退款明细
+        SpectacleOrder target = orderRepo.findById(orderId).orElse(null);
+        if (target == null || target.getStoreId() == null
+                || !MerchantOrderController.visibleStoreIds(storeRepo).contains(target.getStoreId())) {
+            result.put("success", false);
+            result.put("message", "无权查看该订单");
+            return result;
+        }
         List<PaymentRecord> payments = paymentRepo.findByOrderIdOrderByCreatedAtDesc(orderId);
         java.math.BigDecimal totalPaid = java.math.BigDecimal.ZERO;
         for (PaymentRecord p : payments) {

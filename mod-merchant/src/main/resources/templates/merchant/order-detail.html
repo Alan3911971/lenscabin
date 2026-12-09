@@ -42,6 +42,12 @@
         <div class="col-md-3">
           <div class="od-label">订单号</div>
           <div class="od-value font-monospace" th:text="${order.orderNo}">-</div>
+          <div class="small mt-1">
+            <span class="od-label">店主编号</span>
+            <span class="badge" style="background:#0E7A6B"
+                  th:if="${storeCode != null and !storeCode.isEmpty()}" th:text="${storeCode}">-</span>
+            <span class="text-muted small" th:if="${storeCode == null or storeCode.isEmpty()}">-</span>
+          </div>
         </div>
         <div class="col-md-2">
           <div class="od-label">订单来源</div>
@@ -130,12 +136,35 @@
       <!-- 基础信息 -->
       <div class="tab-pane fade show active" id="basic">
         <div class="od-card">
-          <div class="od-section-title">客户信息</div>
-          <div class="row g-3">
-            <div class="col-md-3"><div class="od-label">客户姓名</div><div class="od-value" th:text="${order.consumerName} ?: '-'">-</div></div>
-            <div class="col-md-3"><div class="od-label">联系电话</div><div class="od-value" th:text="${order.consumerPhone} ?: '-'">-</div></div>
-            <div class="col-md-3"><div class="od-label">会员ID</div><div class="od-value" th:text="${order.memberId} ?: '-'">-</div></div>
-            <div class="col-md-3"><div class="od-label">开单员工</div><div class="od-value" th:text="${order.staffName} ?: '-'">-</div></div>
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="od-section-title mb-0">客户信息</div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="toggleContactEdit()"><i class="fas fa-edit me-1"></i>修改收货信息</button>
+          </div>
+          <div id="contactView">
+            <div class="row g-3">
+              <div class="col-md-3"><div class="od-label">客户姓名</div><div class="od-value" th:text="${order.consumerName} ?: '-'">-</div></div>
+              <div class="col-md-3"><div class="od-label">联系电话</div><div class="od-value" th:text="${order.consumerPhone} ?: '-'">-</div></div>
+              <div class="col-md-3"><div class="od-label">会员ID</div><div class="od-value" th:text="${order.memberId} ?: '-'">-</div></div>
+              <div class="col-md-3"><div class="od-label">开单员工</div><div class="od-value" th:text="${order.staffName} ?: '-'">-</div></div>
+              <div class="col-md-6"><div class="od-label">收件人</div><div class="od-value" th:text="${order.receiverName != null ? order.receiverName : (order.consumerName != null ? order.consumerName : '-')}">-</div></div>
+              <div class="col-md-6"><div class="od-label">收件电话</div><div class="od-value" th:text="${order.receiverPhone != null ? order.receiverPhone : (order.consumerPhone != null ? order.consumerPhone : '-')}">-</div></div>
+              <div class="col-12"><div class="od-label">收件地址</div><div class="od-value" th:text="${order.receiverAddress != null ? order.receiverAddress : (order.shippingAddress != null ? order.shippingAddress : '-')}">-</div></div>
+            </div>
+          </div>
+          <div id="contactEdit" style="display:none;">
+            <form th:action="@{/merchant/orders/update-contact/{id}(id=${order.id})}" method="post">
+              <div class="row g-3">
+                <div class="col-md-3"><div class="od-label">客户姓名</div><input type="text" class="form-control form-control-sm" name="consumerName" th:value="${order.consumerName}"></div>
+                <div class="col-md-3"><div class="od-label">联系电话</div><input type="text" class="form-control form-control-sm" name="consumerPhone" th:value="${order.consumerPhone}"></div>
+                <div class="col-md-3"><div class="od-label">收件人</div><input type="text" class="form-control form-control-sm" name="receiverName" th:value="${order.receiverName != null ? order.receiverName : order.consumerName}"></div>
+                <div class="col-md-3"><div class="od-label">收件电话</div><input type="text" class="form-control form-control-sm" name="receiverPhone" th:value="${order.receiverPhone != null ? order.receiverPhone : order.consumerPhone}"></div>
+                <div class="col-12"><div class="od-label">收件地址</div><input type="text" class="form-control form-control-sm" name="receiverAddress" th:value="${order.receiverAddress != null ? order.receiverAddress : order.shippingAddress}" placeholder="省市区+详细地址"></div>
+              </div>
+              <div class="mt-3 text-end">
+                <button type="button" class="btn btn-outline-secondary btn-sm me-2" onclick="toggleContactEdit()">取消</button>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save me-1"></i>保存</button>
+              </div>
+            </form>
           </div>
         </div>
         <div class="od-card">
@@ -335,6 +364,9 @@
             <div class="col-md-3"><div class="od-label">实付金额</div><div class="od-value text-danger fw-bold" th:text="'¥' + ${order.actualPayAmount != null ? order.actualPayAmount : '0'}">0</div></div>
             <div class="col-md-3" th:if="${order.originalAmount != null}"><div class="od-label">活动原价</div><div class="od-value text-muted text-decoration-line-through" th:text="'¥' + ${order.originalAmount}">0</div></div>
             <div class="col-md-3" th:if="${order.discountAmount != null}"><div class="od-label">优惠抵扣</div><div class="od-value text-success" th:text="'-¥' + ${order.discountAmount}">0</div></div>
+            <!-- 2026-12-03：店主最关心的两个数 —— 结算成本与这一单到手利润 -->
+            <div class="col-md-3" th:if="${settleCost != null}"><div class="od-label">结算成本</div><div class="od-value text-secondary" th:text="'-¥' + ${settleCost}">0</div></div>
+            <div class="col-md-3" th:if="${orderProfit != null}"><div class="od-label">本单利润</div><div class="od-value text-success fw-bold" th:text="'¥' + ${orderProfit}">0</div></div>
           </div>
         </div>
         <div class="od-card">
@@ -482,6 +514,18 @@
 function togglePrescriptionEdit() {
     var view = document.getElementById('prescriptionView');
     var edit = document.getElementById('prescriptionEdit');
+    if (view.style.display === 'none') {
+        view.style.display = 'block';
+        edit.style.display = 'none';
+    } else {
+        view.style.display = 'none';
+        edit.style.display = 'block';
+    }
+}
+
+function toggleContactEdit() {
+    var view = document.getElementById('contactView');
+    var edit = document.getElementById('contactEdit');
     if (view.style.display === 'none') {
         view.style.display = 'block';
         edit.style.display = 'none';

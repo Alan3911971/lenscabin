@@ -65,13 +65,17 @@ public class MerchantMemberController {
         }
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
-        if (!"FACTORY_ADMIN".equals(role) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
+        /* 2026-12-02：母店可查看本厂二级店的会员数据，统一按 MerchantScope 判定 */
+        if (!com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
             return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/customers" : "redirect:/merchant/board/fullscreen";
         }
         // 全渠道会员: 从 lc_store_member 读取 (ONLINE/TRYON/MANUAL/OFFLINE)
-        List<StoreMember> members = (channel != null && !channel.isBlank())
-                ? memberRepo.findByStoreIdAndChannel(id, channel)
-                : memberRepo.findByStoreId(id);
+        /* 2026-12-02 用户口径：会员是总店（母店）的会员，二级店不建自己的会员池。
+           所以二级店的「会员数据」= 总店会员中「在本店下过单」的那部分；
+           母店（总店）仍看自己门店名下的全量会员。 */
+        Long masterId = com.lenscabin.merchant.config.MerchantScope.masterStoreId(storeRepo, store.getFactoryId());
+        boolean isMasterView = masterId != null && masterId.equals(id);
+        List<StoreMember> members = scopedMembers(store, channel);
         // 批量取试戴次数(按 user_id 关联 lc_tryon_record.customer_id)
         Map<Long, Long> tryonCountMap = new HashMap<>();
         Map<Long, LocalDateTime> lastTryonMap = new HashMap<>();
@@ -145,6 +149,7 @@ public class MerchantMemberController {
         long membersWithTryon = tryonCountMap.size();
 
         model.addAttribute("store", store);
+        model.addAttribute("storeName", store.getStoreName());
         model.addAttribute("customerRows", pageRows);
         model.addAttribute("total", total);
         model.addAttribute("page", page);
@@ -159,6 +164,7 @@ public class MerchantMemberController {
         model.addAttribute("selectedChannel", channel);
         model.addAttribute("selectedTryonSource", tryonSource);
         model.addAttribute("isFactoryAdmin", "FACTORY_ADMIN".equals(role));
+        model.addAttribute("memberScopeNote", isMasterView ? null : "会员档案归属总店，本页只显示在本店消费过的总店会员");
         model.addAttribute("pageTitle", "会员数据 - " + store.getStoreName());
         return "customers";
     }
@@ -183,9 +189,7 @@ public class MerchantMemberController {
         writer.write("会员姓名,手机号,渠道,试戴来源,试戴次数,最近试戴时间,最后到店时间,用户ID\n");
 
         // 全渠道会员: 从 lc_store_member 读取
-        List<StoreMember> members = (channel != null && !channel.isBlank())
-                ? memberRepo.findByStoreIdAndChannel(id, channel)
-                : memberRepo.findByStoreId(id);
+        List<StoreMember> members = scopedMembers(store, channel);
         // 批量取试戴次数
         Map<Long, Long> tryonCountMap = new HashMap<>();
         Map<Long, LocalDateTime> lastTryonMap = new HashMap<>();
@@ -231,7 +235,8 @@ public class MerchantMemberController {
         }
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
-        if (!"FACTORY_ADMIN".equals(role) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
+        /* 2026-12-02：母店可查看本厂二级店的会员数据，统一按 MerchantScope 判定 */
+        if (!com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
             return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/customers" : "redirect:/merchant/board/fullscreen";
         }
         StoreMember member = memberRepo.findById(memberId).orElse(null);
@@ -268,9 +273,38 @@ public class MerchantMemberController {
         return "customer-profile";
     }
 
+    /**
+     * 门店视角的会员集合（页面与导出口径共用）。
+     *
+     * <p>2026-12-02 用户口径：会员是总店的会员。母店看自己名下全量会员；
+     * 二级店不建自己的会员池，只看「总店会员中在本店下过单」的那部分。
+     */
+    private List<StoreMember> scopedMembers(Store store, String channel) {
+        Long masterId = com.lenscabin.merchant.config.MerchantScope.masterStoreId(storeRepo, store.getFactoryId());
+        if (masterId != null && masterId.equals(store.getId())) {
+            return (channel != null && !channel.isBlank())
+                    ? memberRepo.findByStoreIdAndChannel(store.getId(), channel)
+                    : memberRepo.findByStoreId(store.getId());
+        }
+        List<SpectacleOrder> storeOrders = orderRepo.findByStoreIdOrderByCreatedAtDesc(store.getId());
+        Set<Long> buyerUserIds = storeOrders.stream()
+                .map(SpectacleOrder::getMemberId)
+                .filter(Objects::nonNull).filter(v -> v > 0)
+                .collect(Collectors.toSet());
+        Set<String> buyerPhones = storeOrders.stream()
+                .map(SpectacleOrder::getConsumerPhone)
+                .filter(p -> p != null && !p.isBlank())
+                .collect(Collectors.toSet());
+        if (masterId == null || (buyerUserIds.isEmpty() && buyerPhones.isEmpty())) return List.of();
+        return memberRepo.findByStoreId(masterId).stream()
+                .filter(m -> (m.getUserId() != null && buyerUserIds.contains(m.getUserId()))
+                        || (m.getPhone() != null && buyerPhones.contains(m.getPhone())))
+                .filter(m -> channel == null || channel.isBlank() || channel.equals(m.getChannel()))
+                .collect(Collectors.toList());
+    }
+
     /** 试戴来源中文名 */
-    private String tryonSourceName(String src) {
-        if (src == null) return null;
+    private String tryonSourceName(String src) {        if (src == null) return null;
         return switch (src) {
             case "ONLINE" -> "线上试戴";
             case "DEVICE" -> "AI试戴机";
@@ -302,7 +336,8 @@ public class MerchantMemberController {
                             RedirectAttributes ra) {
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
-        if (!"FACTORY_ADMIN".equals(role) && (sessionStoreId == null || !sessionStoreId.equals(id))) {
+        /* 2026-12-02：母店可查看本厂二级店的会员数据，统一按 MerchantScope 判定 */
+        if (!com.lenscabin.merchant.config.MerchantScope.canManageStore(storeRepo, id)) {
             return sessionStoreId != null ? "redirect:/merchant/stores/" + sessionStoreId + "/customers" : "redirect:/merchant/board/fullscreen";
         }
         StoreMember m = new StoreMember();

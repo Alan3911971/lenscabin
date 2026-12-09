@@ -11,7 +11,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
-@AutoConfigureMockMvc
+// TenantFilter 是生产多租户域名解析组件（@Component 被全局扫入 MockMvc filter chain），
+// 本类验证的是 Controller 自身参数校验/业务返回，与租户解析无关；MockMvc 默认 host=localhost
+// 无站点种子数据会被 TenantFilter 提前 404。关闭 filter 让请求直达 Controller。
+@AutoConfigureMockMvc(addFilters = false)
 @ActiveProfiles("dev")
 class ApiAuthControllerTest {
 

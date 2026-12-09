@@ -31,14 +31,24 @@ public class StoreFissionController {
 
     @GetMapping({"", "/"})
     public String index(@RequestParam(required = false) String tab, Model model) {
-        Long storeId = SessionUtils.currentStoreId();
-        List<FissionPlan> plans = planRepo.findByStoreIdAndStatus(storeId, "ACTIVE");
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
+        List<FissionPlan> plans = planRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
         List<FissionReward> rewards = new ArrayList<>();
         for (FissionPlan p : plans) {
             rewards.addAll(rewardRepo.findByPlanIdOrderByCreatedAtDesc(p.getId()));
         }
+        int settledCount = (int) rewards.stream()
+                .filter(r -> "SETTLED".equals(r.getStatus()) || "PAID".equals(r.getStatus())).count();
+        BigDecimal pendingAmount = rewards.stream()
+                .filter(r -> "PENDING".equals(r.getStatus()))
+                .map(r -> r.getRewardAmount() != null ? r.getRewardAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         model.addAttribute("plans", plans);
         model.addAttribute("rewards", rewards);
+        model.addAttribute("planCount", plans.size());
+        model.addAttribute("rewardCount", rewards.size());
+        model.addAttribute("settledCount", settledCount);
+        model.addAttribute("pendingAmount", pendingAmount);
         model.addAttribute("tab", "orders".equals(tab) ? "orders" : "plans");
         model.addAttribute("pageTitle", "裂变营销");
         return "admin/store/fission/list";

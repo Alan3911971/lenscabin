@@ -162,12 +162,15 @@ public class MultiPlatformPublisherService {
                     task.getStoreId(), task.getPlatform()).orElse(null);
 
             if (account == null || account.getAccessToken() == null || account.getAccessToken().isBlank()) {
-                // 模拟发布
-                simulatePublish(task);
-            } else {
-                // 真实发布（各平台API不同，此处为抽象入口）
-                realPublish(task, account);
+                // 未配置平台账号时不做任何模拟，明确失败并提示原因
+                task.setStatus("FAILED");
+                task.setErrorMessage("未配置平台账号，无法发布");
+                taskRepo.save(task);
+                log.info("[Publisher] 发布失败：未配置平台账号 id={} platform={}", task.getId(), task.getPlatform());
+                return;
             }
+            // 真实发布（各平台API不同，此处为抽象入口）
+            realPublish(task, account);
         } catch (Exception e) {
             task.setStatus("FAILED");
             task.setErrorMessage("发布异常: " + e.getMessage());
@@ -177,43 +180,13 @@ public class MultiPlatformPublisherService {
     }
 
     /**
-     * 模拟发布
-     */
-    private void simulatePublish(VideoPublishTask task) {
-        String mockId = task.getPlatform().toLowerCase() + "_vid_" + System.currentTimeMillis();
-        task.setStatus("SUCCESS");
-        task.setPlatformItemId(mockId);
-        task.setPlatformUrl("https://mock." + task.getPlatform().toLowerCase() + ".com/video/" + mockId);
-        task.setPublishedAt(LocalDateTime.now());
-        task.setViewCount(new Random().nextInt(500) + 50);
-        task.setLikeCount(new Random().nextInt(50) + 5);
-        taskRepo.save(task);
-
-        // 更新平台今日发布计数
-        accountRepo.findByStoreIdAndPlatform(task.getStoreId(), task.getPlatform()).ifPresent(acct -> {
-            acct.setTodayPublishCount(acct.getTodayPublishCount() + 1);
-            accountRepo.save(acct);
-        });
-
-        log.info("[Publisher] 模拟发布成功 id={} platform={} itemId={}",
-                task.getId(), task.getPlatform(), mockId);
-    }
-
-    /**
-     * 真实发布（占位，各平台需继承实现）
+     * 真实发布入口。各平台 API 尚未接入，明确标记失败，不生成模拟播放/点赞数据。
      */
     private void realPublish(VideoPublishTask task, PlatformAccount account) {
-        // 各平台 API 对接实际入口
-        // 抖音: https://open.douyin.com/api/douyin/v1/video/upload/
-        // 快手: https://open.kuaishou.com/rest/openapi/video/upload
-        // 小红书: https://open.xiaohongshu.com/api/v1/note/post
-        // B站: https://api.bilibili.com/x/space/arc/upload
-        // 视频号: 微信视频号发布API
-
-        // 当前简化为模拟发布
-        simulatePublish(task);
-
-        log.info("[Publisher] 真实发布对接待实现 platform={}", task.getPlatform());
+        task.setStatus("FAILED");
+        task.setErrorMessage("平台 API 尚未接入，无法发布");
+        taskRepo.save(task);
+        log.info("[Publisher] 发布失败：平台 API 尚未接入 id={} platform={}", task.getId(), task.getPlatform());
     }
 
     // ====== 定时处理 ======

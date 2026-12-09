@@ -39,6 +39,14 @@ public class CustomerServiceController {
 
     private static final Logger log = LoggerFactory.getLogger(CustomerServiceController.class);
 
+    /**
+     * 多模态消息类型（与 /js/customer-service.js 的 type 取值一致）。
+     *
+     * <p>2026-11-23（验收缺陷 D8）新增：这类消息的正文（content）通常为空，
+     * 真正的载荷在 media_url 上，不能当成「空提问」丢给关键词引擎。</p>
+     */
+    private static final Set<String> MEDIA_TYPES = Set.of("image", "audio", "video", "file");
+
     @Value("${app.storage.upload-dir:./uploads}")
     private String storageUploadDir;
 
@@ -147,10 +155,15 @@ public class CustomerServiceController {
             CsSession session = opt.get();
 
             String content = body.get("content") != null ? body.get("content").toString() : "";
-            String type = body.get("type") != null ? body.get("type").toString() : "text";
-            String mediaUrl = body.get("media_url") != null ? body.get("media_url").toString() : null;
+            String type = body.get("type") != null ? body.get("type").toString().trim().toLowerCase(Locale.ROOT) : "text";
+            String mediaUrl = body.get("media_url") != null ? body.get("media_url").toString().trim() : null;
+            // 前端会把空串当 media_url 传上来（历史行为），落库成 "" 会让历史消息渲染出空图片，
+            // 这里统一归一化为 null，不让「空字符串」混进数据库。
+            if (mediaUrl != null && (mediaUrl.isEmpty() || "null".equalsIgnoreCase(mediaUrl))) {
+                mediaUrl = null;
+            }
 
-            // 存用户消息
+            // 存用户消息（content 列 NOT NULL，空正文保持空串而不是 null）
             CsMessage userMsg = new CsMessage();
             userMsg.setSessionId(id);
             userMsg.setSender("user");
@@ -163,6 +176,25 @@ public class CustomerServiceController {
             if ("HUMAN".equals(session.getStatus())) {
                 r.put("success", true);
                 r.put("data", Collections.singletonMap("reply", null));
+                return ResponseEntity.ok(r);
+            }
+
+            // ---- 纯媒体消息（图片/语音/视频/文件），content 为空 ----
+            // 2026-11-23（验收缺陷 D8）：此前 content="" 也会走关键词引擎，
+            // 未命中任何规则 → 命中兜底「转人工」，顾客一发图片/语音就被踢出 AI 客服。
+            // 现在不再调用 customerService.reply()，只落一条 AI 回执，
+            // 会话状态保持原状（不因空正文转 HUMAN）。
+            if (MEDIA_TYPES.contains(type) && (content == null || content.trim().isEmpty())) {
+                String receipt = mediaReceipt(type);
+                CsMessage receiptMsg = new CsMessage();
+                receiptMsg.setSessionId(id);
+                receiptMsg.setSender("ai");
+                receiptMsg.setType("text");
+                receiptMsg.setContent(receipt);
+                messageRepo.save(receiptMsg);
+                log.info("[CustomerService] 收到纯媒体消息 sessionId={} type={} mediaUrl={}", id, type, mediaUrl);
+                r.put("success", true);
+                r.put("data", Collections.singletonMap("reply", receipt));
                 return ResponseEntity.ok(r);
             }
 
@@ -285,6 +317,27 @@ public class CustomerServiceController {
             r.put("success", false);
             r.put("error", "服务器内部错误");
             return ResponseEntity.status(500).body(r);
+        }
+    }
+
+    /**
+     * 纯媒体消息（图片/语音/视频/文件）的 AI 回执文案。
+     *
+     * <p>不在 customerService 关键词引擎里加规则 —— 那个引擎只负责文字问答，
+     * 多模态回执是接口层的确定性行为，写死更可控。</p>
+     */
+    private String mediaReceipt(String type) {
+        switch (type == null ? "" : type) {
+            case "image":
+                return "已收到您的图片，客服会尽快查看并回复。";
+            case "audio":
+                return "已收到您的语音，客服会尽快查看并回复。";
+            case "video":
+                return "已收到您的视频，客服会尽快查看并回复。";
+            case "file":
+                return "已收到您的文件，客服会尽快查看并回复。";
+            default:
+                return "已收到您的消息，客服会尽快查看并回复。";
         }
     }
 

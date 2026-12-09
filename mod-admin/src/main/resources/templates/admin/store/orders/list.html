@@ -1,10 +1,11 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head><title>商品订单 - LensCabin</title>
     <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
     <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
 </head>
 <body>
@@ -12,47 +13,118 @@
     <div th:replace="~{admin/layout :: sidebar}"></div>
     <div class="admin-main">
         <div th:replace="~{admin/layout :: header('商品订单')}"></div>
-        <div class="admin-content pv2">
-            <div th:if="${success}" class="alert alert-success alert-dismissible fade show" th:text="${success}"></div>
-            <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" th:text="${error}"></div>
-            <div class="card border-0 shadow-sm mb-3">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div class="btn-group btn-group-sm">
-                        <a th:href="@{/admin/store/orders}" class="btn" th:classappend="${currentChannel == 'ALL'} ? 'btn-primary' : 'btn-outline-primary'">全部</a>
-                        <a th:href="@{/admin/store/orders(channel=STORE)}" class="btn" th:classappend="${currentChannel == 'STORE'} ? 'btn-primary' : 'btn-outline-primary'">门店</a>
-                        <a th:href="@{/admin/store/orders(channel=ONLINE)}" class="btn" th:classappend="${currentChannel == 'ONLINE'} ? 'btn-primary' : 'btn-outline-primary'">线上</a>
-                        <a th:href="@{/admin/store/orders(channel=PARTNER)}" class="btn" th:classappend="${currentChannel == 'PARTNER'} ? 'btn-primary' : 'btn-outline-primary'">第三方</a>
-                    </div>
+        <div class="admin-content">
+
+            <div th:if="${success}" class="sp-receipt"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">商品订单</div>
+                    <div class="sp-sub">门店、线上、第三方三个渠道的订单统一在这里处理</div>
                 </div>
             </div>
-            <div class="card border-0 shadow-sm">
-                <div class="card-body p-0">
-                    <table class="table admin-table mb-0">
+
+            <!-- 指标 -->
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi">
+                    <div class="k-label">订单总数</div>
+                    <div class="k-value" th:text="${countAll}">0</div>
+                    <div class="k-foot">当前渠道下的全部订单</div>
+                </div>
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">已支付订单实收</div>
+                    <div class="k-value" th:text="'¥' + ${#numbers.formatDecimal(paidAmount, 1, 'COMMA', 2, 'POINT')}">¥0.00</div>
+                    <div class="k-foot"><span th:text="${paidCount}">0</span> 笔已支付订单</div>
+                </div>
+                <div class="sp-kpi is-amber">
+                    <div class="k-label">待处理</div>
+                    <div class="k-value"><span th:text="${countProcess + countDeliver}">0</span><small>单</small></div>
+                    <div class="k-foot">待加工 · 加工中 · 待交付</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">已完成</div>
+                    <div class="k-value"><span th:text="${countDone}">0</span><small>单</small></div>
+                    <div class="k-foot">已取镜或订单已完成</div>
+                </div>
+            </div>
+
+            <!-- 筛选 -->
+            <div class="card" style="margin-bottom:14px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px 6px">
+                    <div class="sp-pill-group">
+                        <a class="sp-pill" th:classappend="${currentChannel == 'ALL' ? 'active' : ''}" th:href="@{/admin/store/orders(status=${currentStatus}, keyword=${keyword})}">全部渠道</a>
+                        <a class="sp-pill" th:classappend="${currentChannel == 'STORE' ? 'active' : ''}" th:href="@{/admin/store/orders(channel='STORE', status=${currentStatus}, keyword=${keyword})}">门店</a>
+                        <a class="sp-pill" th:classappend="${currentChannel == 'ONLINE' ? 'active' : ''}" th:href="@{/admin/store/orders(channel='ONLINE', status=${currentStatus}, keyword=${keyword})}">线上</a>
+                        <a class="sp-pill" th:classappend="${currentChannel == 'PARTNER' ? 'active' : ''}" th:href="@{/admin/store/orders(channel='PARTNER', status=${currentStatus}, keyword=${keyword})}">第三方</a>
+                    </div>
+                    <form method="get" th:action="@{/admin/store/orders}" style="display:flex;gap:8px;align-items:center">
+                        <input type="hidden" name="channel" th:value="${currentChannel == 'ALL' ? '' : currentChannel}">
+                        <input type="hidden" name="status" th:value="${currentStatus == 'ALL' ? '' : currentStatus}">
+                        <input type="text" class="form-control" name="keyword" th:value="${keyword}" placeholder="订单号 / 顾客 / 电话 / 商品" style="width:260px;height:34px">
+                        <button type="submit" class="btn btn-primary"><i class="fas fa-magnifying-glass"></i>搜索</button>
+                        <a th:if="${keyword != null or currentStatus != 'ALL'}" class="btn btn-secondary" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel})}">重置</a>
+                    </form>
+                </div>
+                <div class="sp-pill-group" style="margin:10px 18px 14px">
+                    <a class="sp-pill" th:classappend="${currentStatus == 'ALL' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, keyword=${keyword})}">全部状态 <span th:text="${'(' + countAll + ')'}">(0)</span></a>
+                    <a class="sp-pill" th:classappend="${currentStatus == 'UNPAID' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, status='UNPAID', keyword=${keyword})}">待支付 <span th:text="${'(' + countUnpaid + ')'}">(0)</span></a>
+                    <a class="sp-pill" th:classappend="${currentStatus == 'PROCESS' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, status='PROCESS', keyword=${keyword})}">待加工·加工中 <span th:text="${'(' + countProcess + ')'}">(0)</span></a>
+                    <a class="sp-pill" th:classappend="${currentStatus == 'DELIVER' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, status='DELIVER', keyword=${keyword})}">待交付 <span th:text="${'(' + countDeliver + ')'}">(0)</span></a>
+                    <a class="sp-pill" th:classappend="${currentStatus == 'DONE' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, status='DONE', keyword=${keyword})}">已完成 <span th:text="${'(' + countDone + ')'}">(0)</span></a>
+                    <a class="sp-pill" th:classappend="${currentStatus == 'CLOSED' ? 'active' : ''}" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel}, status='CLOSED', keyword=${keyword})}">已取消·退款 <span th:text="${'(' + countClosed + ')'}">(0)</span></a>
+                </div>
+            </div>
+
+            <!-- 列表 -->
+            <div class="card" th:if="${not #lists.isEmpty(orders)}">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px 10px">
+                    <span class="sp-count">共 <span th:text="${#lists.size(orders)}">0</span> 笔订单，按下单时间倒序</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
                         <thead><tr>
-                            <th>订单号</th><th>顾客</th><th>镜架</th><th>镜片</th><th>金额</th>
-                            <th>渠道</th><th>状态</th><th>时间</th><th>操作</th>
+                            <th style="width:176px">订单</th><th style="width:136px">顾客</th><th>镜架 / 镜片</th>
+                            <th style="width:110px;text-align:right">实付金额</th><th style="width:76px">渠道</th><th style="width:96px">状态</th><th style="width:76px"></th>
                         </tr></thead>
                         <tbody>
-                            <tr th:each="o : ${orders}">
-                                <td class="small font-monospace" th:text="${o.orderNo}">-</td>
-                                <td th:text="${o.consumerName}">-</td>
-                                <td th:text="${o.frameName}">-</td>
-                                <td th:text="${o.lensName}">-</td>
-                                <td class="fw-bold" th:text="'¥' + ${o.totalAmount}">-</td>
+                            <tr th:each="o : ${orders}" th:with="pay=${(o.actualPayAmount != null) ? o.actualPayAmount : ((o.totalAmount != null) ? o.totalAmount : 0)}">
                                 <td>
-                                    <span class="badge" th:classappend="${o.channelType == 'STORE' ? 'bg-success' : o.channelType == 'ONLINE' ? 'bg-info' : 'bg-warning text-dark'}" th:text="${o.channelType == 'STORE' ? '门店' : o.channelType == 'ONLINE' ? '线上' : '第三方'}">-</span>
+                                    <div class="num" style="font-weight:600;color:var(--sp-ink)" th:text="${o.orderNo}">-</div>
+                                    <div class="num" style="font-size:12px;color:var(--sp-ink-3);margin-top:2px" th:text="${o.createdAt != null ? #temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm') : '-'}">-</div>
                                 </td>
                                 <td>
-                                    <span class="badge" th:classappend="${o.status == 'PAID' ? 'bg-warning text-dark' : o.status == 'PENDING_PROCESS' ? 'bg-secondary' : o.status == 'PROCESSING' ? 'bg-info' : o.status == 'PENDING_DELIVERY' ? 'bg-primary' : o.status == 'COMPLETED' ? 'bg-success' : 'bg-danger'}" th:text="${o.status == 'PAID' ? '已支付' : o.status == 'PENDING_PROCESS' ? '待加工' : o.status == 'PROCESSING' ? '加工中' : o.status == 'PENDING_DELIVERY' ? '待履约' : o.status == 'COMPLETED' ? '已完成' : o.status == 'REFUNDED' ? '已退款' : o.status}">-</span>
+                                    <div th:text="${o.consumerName}">-</div>
+                                    <div class="num" style="font-size:12px;color:var(--sp-ink-3);margin-top:2px" th:text="${o.consumerPhone != null ? o.consumerPhone : '—'}">-</div>
                                 </td>
-                                <td class="small text-muted" th:text="${#temporals.format(o.createdAt, 'MM-dd HH:mm')}">-</td>
-                                <td><a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/orders/detail/{id}(id=${o.id})}"><i class="fas fa-eye"></i></a></td>
+                                <td>
+                                    <div th:text="${(o.frameName != null and o.frameName != '') ? o.frameName : '—'}">-</div>
+                                    <div style="font-size:12px;color:var(--sp-ink-3);margin-top:2px" th:text="${(o.lensName != null and o.lensName != '') ? o.lensName : '—'}">-</div>
+                                </td>
+                                <td class="num sp-money" style="text-align:right" th:text="'¥' + ${#numbers.formatDecimal(pay, 1, 'COMMA', 2, 'POINT')}">¥0.00</td>
+                                <td><span class="badge-tag" th:classappend="${o.channelType == 'STORE' ? 'is-brand' : (o.channelType == 'ONLINE' ? 'is-blue' : '')}" th:text="${o.channelType == 'STORE' ? '门店' : (o.channelType == 'ONLINE' ? '线上' : (o.channelType == 'THIRD_PARTY' ? '第三方' : '其他'))}">其他</span></td>
+                                <td><span class="badge-tag" th:classappend="${o.status == 'PENDING' ? 'is-amber' : (o.status == 'PICKED_UP' ? 'is-brand' : (o.status == 'COMPLETED' ? 'is-brand' : (o.status == 'CANCELLED' ? '' : (o.status == 'REFUNDING' ? 'is-amber' : (o.status == 'REFUNDED' ? 'is-danger' : 'is-blue')))))}" th:text="${o.status == 'PENDING' ? '待支付' : (o.status == 'PAID' ? '已支付' : (o.status == 'PENDING_PROCESS' ? '待加工' : (o.status == 'PROCESSING' ? '加工中' : (o.status == 'PENDING_DELIVERY' ? '待交付' : (o.status == 'SHIPPED' ? '已发货' : (o.status == 'ARRIVED' ? '已到店' : (o.status == 'PICKED_UP' ? '已取镜' : (o.status == 'COMPLETED' ? '已完成' : (o.status == 'CANCELLED' ? '已取消' : (o.status == 'REFUNDING' ? '退款中' : (o.status == 'REFUNDED' ? '已退款' : '未知')))))))))))}">未知</span></td>
+                                <td><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/orders/detail/{id}(id=${o.id})}">查看</a></td>
                             </tr>
-                            <tr th:if="${#lists.isEmpty(orders)}"><td colspan="9" class="text-center text-muted py-4">暂无订单</td></tr>
                         </tbody>
                     </table>
                 </div>
             </div>
+
+            <div class="card" th:if="${#lists.isEmpty(orders)}">
+                <div class="sp-empty" th:if="${keyword != null or currentStatus != 'ALL'}">
+                    <div class="e-ico"><i class="fas fa-filter"></i></div>
+                    <div class="e-title">没有符合条件的订单</div>
+                    <div class="e-desc">当前渠道和状态下没有匹配的订单，可以换个关键字或清除筛选条件</div>
+                    <div class="e-act"><a class="btn btn-outline-primary" th:href="@{/admin/store/orders(channel=${currentChannel == 'ALL' ? '' : currentChannel})}">清除筛选</a></div>
+                </div>
+                <div class="sp-empty" th:unless="${keyword != null or currentStatus != 'ALL'}">
+                    <div class="e-ico"><i class="fas fa-receipt"></i></div>
+                    <div class="e-title">当前渠道暂无订单</div>
+                    <div class="e-desc">顾客下单后，订单会实时出现在这里；可切换上方渠道查看其他来源</div>
+                </div>
+            </div>
+
         </div>
     </div>
 </div>

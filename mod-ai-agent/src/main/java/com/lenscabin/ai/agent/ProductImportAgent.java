@@ -107,7 +107,9 @@ public class ProductImportAgent extends BaseAgentPlugin {
               "source_type": "IMAGE或TEXT",
               "items": [
                 {
-                  "product_name": "商品名称",
+                  "product_name": "商品名称＝型号+编号，中间一个空格，如 1807 C7-1、CP-201 C01-17；不加品牌/材质/颜色/框型",
+                  "model": "型号（只取图片或文档里真实印出的型号，如 1807、1945、CP-201）",
+                  "code": "编号/色号（只取真实印出的编号，如 C7-1、C9-2、C01-17；没有就空字符串）",
                   "spec": "规格",
                   "color": "颜色",
                   "material": "材质",
@@ -127,6 +129,10 @@ public class ProductImportAgent extends BaseAgentPlugin {
             3. 如果信息不足，根据商品类型合理推断，并在描述中说明"AI推断"
             4. 识别置信度：信息完整度高给80-100，中等给50-80，低给0-50
             5. 必须输出合法JSON，不要有注释或多余文字
+            6. 镜架/太阳镜/儿童镜的名称一律「型号 编号」，如 1807 C7-1；型号和编号必须从图片/文档里真实读取，
+               不得用品牌、材质、框型或「商务钛金方形眼镜」这类描述词代替；没有编号就只写型号。
+            7. 图片、PDF、Excel、截图都要逐款读；镜腿内侧、镜片角落、页面标题、款号栏、文件名都是型号来源。
+               读不到就在描述里标「型号/编号缺失」，不得自己编号。
             """;
     }
 
@@ -195,7 +201,9 @@ public class ProductImportAgent extends BaseAgentPlugin {
             AiBatchGoodsItemDraft item = new AiBatchGoodsItemDraft();
             item.setDraftId(batchDraft.getId());
             item.setStoreId(request.getStoreId());
-            item.setProductName(getText(itemNode, "product_name"));
+            item.setProductName(ProductNamingRule.apply(
+                    getText(itemNode, "model"), getText(itemNode, "code"),
+                    getText(itemNode, "product_name"), null)[0]);
             item.setSpec(getText(itemNode, "spec"));
             item.setColor(getText(itemNode, "color"));
             item.setMaterial(getText(itemNode, "material"));

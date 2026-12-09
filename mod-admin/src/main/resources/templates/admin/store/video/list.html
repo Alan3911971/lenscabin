@@ -1,32 +1,97 @@
-﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{admin/layout :: head(~{::title})}"><title th:text="|${pageTitle} - LensCabin|">种草短视频</title></head>
-<body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header('种草短视频')}"></div><div class="admin-content pv2">
-<div class="pv2-head">
-  <div class="pv2-head-titles">
-    <h1 class="pv2-title" th:text="'种草短视频'">页面</h1>
-  </div>
-</div>
+<body><style>
+        .vp-table th:nth-child(1){width:auto}
+        .vp-table th:nth-child(2){width:110px}
+        .vp-table th:nth-child(3){width:96px}
+        .vp-table th:nth-child(4){width:78px}
+        .vp-table th:nth-child(5){width:78px}
+        .vp-table th:nth-child(6){width:150px}
+        .vp-table th:nth-child(7){width:112px}
+        .vp-plat { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+                   background: var(--sp-brand-soft); color: var(--sp-brand-deep); }
+    </style><div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('种草短视频')}"></div>
+        <div class="admin-content pv2">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">种草短视频</div>
+                    <div class="sp-sub">多平台投放任务的发布状态与数据回传</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/content2/videos}"><i class="fas fa-film"></i> 已发布作品</a>
+                </div>
+            </div>
 
-<div th:if="${success}" class="alert alert-success py-2 px-3 mb-3" th:text="${success}"></div>
-<div class="pv2-panel"><div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-    <h6 class="mb-0 fw-bold"><i class="fas fa-video me-2"></i>种草短视频列表</h6>
-    <span class="text-muted small" th:text="|共 ${#lists.size(videos)} 条|">0条</span>
-</div><div class="table-responsive"><table class="table admin-table mb-0">
-<thead><tr><th>标题</th><th>平台</th><th>状态</th><th>观看</th><th>点赞</th><th>发布时间</th><th class="text-end">操作</th></tr></thead>
-<tbody><tr th:each="v : ${videos}">
-    <td class="fw-bold" th:text="${v.contentTitle}">-</td>
-    <td><span class="badge bg-info" th:text="${v.platform}">-</span></td>
-    <td><span class="badge" th:classappend="${v.status == 'SUCCESS' ? 'bg-success' : (v.status == 'FAILED' ? 'bg-danger' : 'bg-warning')}" th:text="${v.status}">-</span></td>
-    <td th:text="${v.viewCount ?: 0}">0</td>
-    <td th:text="${v.likeCount ?: 0}">0</td>
-    <td class="small text-muted" th:text="${#temporals.format(v.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
-    <td class="text-end">
-        <form method="post" th:action="@{/admin/store/video/delete/{id}(id=${v.id})}" style="display:inline" onsubmit="return confirm('确认删除该短视频？')">
-            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-trash"></i> 删除</button>
-        </form>
-    </td>
-</tr>
-<tr th:if="${#lists.isEmpty(videos)}"><td colspan="7" class="text-center text-muted py-4"><i class="fas fa-video fa-2x d-block mb-2"></i>暂无短视频</td></tr>
-</tbody></table></div></div>
-</div></div></div>
-</body></html>
+            <!-- 指标 -->
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi">
+                    <div class="k-label">视频总数</div>
+                    <div class="k-value" th:text="${#lists.size(videos)}">0</div>
+                    <div class="k-foot">本店全部种草视频</div>
+                </div>
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">生成成功</div>
+                    <div class="k-value"><span th:text="${#lists.size(videos.?[status == 'SUCCESS'])}">0</span><small>条</small></div>
+                    <div class="k-foot">可发布到各平台</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">生成中</div>
+                    <div class="k-value"><span th:text="${#lists.size(videos.?[status != 'SUCCESS' and status != 'FAILED'])}">0</span><small>条</small></div>
+                    <div class="k-foot">排队或生成中</div>
+                </div>
+                <div class="sp-kpi is-danger">
+                    <div class="k-label">失败</div>
+                    <div class="k-value"><span th:text="${#lists.size(videos.?[status == 'FAILED'])}">0</span><small>条</small></div>
+                    <div class="k-foot">需要重新生成</div>
+                </div>
+            </div>
+
+
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+
+            <div class="card" th:if="${not #lists.isEmpty(videos)}">
+                <div class="sp-toolbar"><span class="sp-count" th:text="|共 ${#lists.size(videos)} 条投放记录|"></span></div>
+                <div class="table-wrap">
+                    <table class="sp-table vp-table">
+                        <thead><tr>
+                            <th>内容标题</th><th>平台</th><th>状态</th><th class="text-end">观看</th><th class="text-end">点赞</th><th>发布时间</th><th></th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="v : ${videos}">
+                            <td style="font-weight:650" th:text="${v.contentTitle != null ? v.contentTitle : '未命名内容'}">-</td>
+                            <td><span class="vp-plat" th:text="${v.platform != null ? v.platform : '—'}">-</span></td>
+                            <td>
+                                <span class="badge-tag" th:classappend="${v.status == 'SUCCESS' ? 'is-brand' : (v.status == 'FAILED' ? 'is-danger' : 'is-amber')}"
+                                      th:text="${v.status == 'SUCCESS' ? '已成功' : (v.status == 'FAILED' ? '失败' : '处理中')}">-</span>
+                            </td>
+                            <td class="num text-end" th:text="${v.viewCount ?: 0}">0</td>
+                            <td class="num text-end" th:text="${v.likeCount ?: 0}">0</td>
+                            <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${v.createdAt != null ? #temporals.format(v.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
+                            <td>
+                                <div class="d-flex justify-content-end">
+                                    <form method="post" th:action="@{/admin/store/video/delete/{id}(id=${v.id})}" style="margin:0" onsubmit="return confirm('确认删除该投放记录？')">
+                                        <button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card" th:if="${#lists.isEmpty(videos)}">
+                <div class="sp-empty">
+                    <div class="e-ico"><i class="fas fa-video"></i></div>
+                    <div class="e-title">还没有投放记录</div>
+                    <div class="e-desc">视频在数字员工中成片后，可一键投放到抖音、小红书、视频号</div>
+                    <div class="e-act"><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/digital-employee}"><i class="fas fa-wand-magic-sparkles"></i> 生成视频</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div></body></html>

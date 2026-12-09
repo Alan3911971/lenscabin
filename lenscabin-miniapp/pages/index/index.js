@@ -5,6 +5,9 @@ var shareCover = require('../../utils/share-cover.js');
 Page({
   data: {
     storeName: "LensCabin",
+    // 扫码进店的门店（2026-12-01）：有值时首页顶部显示「当前门店 <店名> <编号>」
+    entryStoreName: '',
+    entryStoreCode: '',
     // 首页公告文案：来自后台「营销中心 → 首单优惠」配置，停用/过期/未开启时为空（整条不显示）
     noticeText: '',
     banners: [
@@ -55,21 +58,27 @@ Page({
     ],
     reviews: [
       {
+        id: 'default-1',
         name: '陈小雅',
         initial: '陈',
         product: 'Classic Round',
+        starText: '★★★★★',
         text: 'AI试戴功能太方便了！试了好几款最后选了个完全没想到的风格，收到实物比预览效果还要好。'
       },
       {
+        id: 'default-2',
         name: '张明远',
         initial: '张',
         product: 'Blue Light Shield',
+        starText: '★★★★★',
         text: '第二次在LensCabin买了，品质一如既往的好。这次选了蓝光防护镜，办公一整天眼睛舒服多了。'
       },
       {
+        id: 'default-3',
         name: '李安妮',
         initial: '李',
         product: 'Aviator Sunglasses',
+        starText: '★★★★★',
         text: '从下单到收到货不到48小时，包装非常精美，还有手写感谢卡。这个体验比线下配镜还要好。'
       }
     ]
@@ -77,12 +86,82 @@ Page({
 
   onLoad() {
     // 先体验，再登录
+    // 2026-12-01：扫码进店的门店名/编号从本地恢复，冷启动（从最近使用进来）也能看见自己在哪家店
+    this.restoreEntryStore();
     this.loadStyleCategories();
     this.loadFirstOrderNotice();
     this.loadDecoration();
     this.loadHotProducts();
     this.loadNewProducts();
     this.loadRecommendProducts();
+    // 2026-11-23（D7）：「顾客说」优先用真实评价；接口失败/无数据时保留上面内置兜底
+    this.loadRealReviews();
+  },
+
+  /**
+   * 2026-12-01 扫码进店：把已解析到的门店名/编号显示在首页顶部。
+   * 数据源与 app.resolveEntryStore 写的是同一组 storage，所以冷启动也能恢复。
+   */
+  restoreEntryStore() {
+    var name = '';
+    var code = '';
+    try {
+      name = wx.getStorageSync('lc_entry_store_name') || '';
+      code = wx.getStorageSync('lc_entry_store_code') || '';
+    } catch (e) {
+      return;
+    }
+    if (name) this.setData({ entryStoreName: name, entryStoreCode: code });
+  },
+
+  /**
+   * 2026-11-30 扫码进店：app.resolveEntryStore() 换到 storeId 后回调这里，
+   * 按新门店重刷首屏（装修、公告、风格分类），避免首屏还是平台店的配置。
+   */
+  onStoreResolved(info) {
+    console.log('[index] 进店门店已切换:', info && info.storeCode);
+    // 顶部门店条跟着切换（2026-12-01）：拿到店名才显示，解析失败时保留上一次
+    if (info && info.storeName) {
+      this.setData({
+        entryStoreName: info.storeName,
+        entryStoreCode: info.storeCode || ''
+      });
+    }
+    this.loadStyleCategories();
+    this.loadFirstOrderNotice();
+    this.loadDecoration();
+  },
+
+  // 首页「顾客说」真实评价（GET /reviews/hot?limit=6）
+  // 只映射现有 WXML 需要的字段，取不到数据就 return，绝不清空内置兜底
+  loadRealReviews() {
+    var that = this;
+    wx.request({
+      url: app.globalData.apiBase + '/reviews/hot?limit=6',
+      method: 'GET',
+      success: function(res) {
+        var list = (res.data && res.data.data) || [];
+        if (!list.length) return;
+        var mapped = list.map(function(r, i) {
+          var name = r.userNickname || '匿名用户';
+          var rating = Number(r.rating) || 5;
+          return {
+            // wx:key 用 id（真实评价一定有），缺失时给稳定兜底 key
+            id: r.id || ('hot-' + i),
+            name: name,
+            initial: name.substring(0, 1),
+            product: r.productName || '',
+            starText: '★★★★★'.substring(0, rating),
+            text: r.content || '',
+            rating: rating
+          };
+        });
+        that.setData({ reviews: mapped });
+      },
+      fail: function(err) {
+        console.log('真实评价加载失败，保留内置兜底:', err);
+      }
+    });
   },
 
   onShow() {
@@ -106,7 +185,7 @@ Page({
   loadFirstOrderNotice() {
     var that = this;
     wx.request({
-      url: app.globalData.apiBase + '/public/first-order/config?storeId=1',
+      url: app.globalData.apiBase + '/public/first-order/config?storeId=' + app.getEntryStoreId(),
       success: function(res) {
         var d = res.data || {};
         if (d.success && d.noticeEnabled && d.noticeText) {
@@ -121,11 +200,11 @@ Page({
     });
   },
 
-  // 从店铺装修配置加载"按风格选购"分类（真实图，后台可配置）
+  // 从工厂店装修配置加载"按风格选购"分类（真实图，后台可配置）
   loadStyleCategories() {
     var that = this;
     wx.request({
-      url: app.globalData.apiBase + '/store/decoration?storeId=1',
+      url: app.globalData.apiBase + '/store/decoration?storeId=' + app.getEntryStoreId(),
       success: function(res) {
         if (res.data && res.data.success && res.data.styleCategories && res.data.styleCategories.length > 0) {
           var counts = { 1: 246, 2: 183, 3: 97, 4: 64 };
@@ -147,11 +226,11 @@ Page({
     });
   },
 
-  // 加载店铺装修配置
+  // 加载工厂店装修配置
   loadDecoration() {
     var that = this;
     wx.request({
-      url: app.globalData.apiBase + '/store/decoration?storeId=1',
+      url: app.globalData.apiBase + '/store/decoration?storeId=' + app.getEntryStoreId(),
       success: function(res) {
         if (res.data && res.data.success) {
           // 只有接口返回了非空内容才覆盖，空数组一律保留内置默认数据，避免页面白屏

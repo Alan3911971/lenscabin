@@ -7,6 +7,8 @@
     <h1 class="pv2-title" th:text="'会员数据'">页面</h1>
     <div class="text-muted small mt-1">门店全部会员档案（线上 / 试戴舱 / 手动 / 线下各渠道），与是否参加活动无关；
       渠道筛选只是视图过滤，不改变全量口径。参加知遇会员等活动的客人另见 <a th:href="@{/merchant/fission/members}">入会会员</a>。</div>
+    <!-- 2026-12-02：会员归属总店，二级店只看「在本店消费过的总店会员」 -->
+    <div class="text-warning small mt-1" th:if="${memberScopeNote != null}" th:text="${memberScopeNote}"></div>
   </div>
 </div>
 
@@ -15,7 +17,8 @@
     <div class="d-flex align-items-center gap-2 flex-wrap">
         <div class="text-muted small" th:if="${isFactoryAdmin}">总部视角 — 当前查看门店：<span class="fw-bold" th:text="${store.storeName}"></span></div>
         <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/stores/{id}/customers/export(id=${store.id}, channel=${selectedChannel}, tryonSource=${selectedTryonSource})}"><i class="fas fa-download me-1"></i>导出Excel</a>
-        <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#addMemberModal"><i class="fas fa-user-plus me-1"></i>添加会员</button>
+        <!-- 2026-12-02：会员归属总店，二级店不新建会员档案，只在总店视角给这个按钮 -->
+        <button class="btn btn-sm btn-primary" type="button" th:if="${memberScopeNote == null}" data-bs-toggle="modal" data-bs-target="#addMemberModal"><i class="fas fa-user-plus me-1"></i>添加会员</button>
     </div>
 </div>
 
@@ -101,7 +104,10 @@
                         <td th:text="${row.lastVisitAt != null} ? ${#temporals.format(row.lastVisitAt, 'yyyy-MM-dd HH:mm')} : '-'"></td>
                         <td>
                             <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/stores/{id}/customers/{mid}(id=${store.id}, mid=${row.memberId})}"><i class="fas fa-address-card me-1"></i>档案</a>
+                            <!--/* 2026-12-02 业务口径：不再后台开单，顾客直接在小程序下单购买。此按钮隐藏，后端开单接口保留。 */-->
+                            <!--/*
                             <button class="btn btn-sm btn-outline-primary" type="button" th:data-bs-target="${'#orderModal' + row.memberId}" data-bs-toggle="modal" th:data-name="${row.name}" th:data-phone="${row.phone}"><i class="fas fa-cash-register me-1"></i>开单</button>
+                            */-->
                         </td>
                     </tr>
                     <tr th:if="${#lists.isEmpty(customerRows)}"><td colspan="9" class="text-center text-muted py-5">

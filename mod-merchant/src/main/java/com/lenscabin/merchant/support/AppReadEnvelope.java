@@ -10,7 +10,7 @@ import java.util.Map;
  * 店员端 App「只读列表端点」的<b>统一响应骨架</b>（2026-11-19 新建）。
  *
  * <p><b>为什么抽出来</b>：第一批 {@code MerchantAppMarketingController} 自己写了一份
- * {@code ok() / fail()}，第二批要接盲盒、店铺装修、AI 营销、营销概览、营销活动汇总
+ * {@code ok() / fail()}，第二批要接盲盒、工厂店装修、AI 营销、营销概览、营销活动汇总
  * 一共 9 个新端点。如果每个 Controller 各写一份，就会出现同一批端点里
  * 「{@code hasData} 到底看 total 还是看 list」「{@code emptyReason} 有数据时给不给
  * null」「{@code truncated} 什么时候为 true」这种细微不一致 —— 前端要按 9 种可能写判定。

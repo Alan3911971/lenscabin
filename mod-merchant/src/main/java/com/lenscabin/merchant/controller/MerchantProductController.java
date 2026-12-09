@@ -338,7 +338,9 @@ public class MerchantProductController {
         result.put("status", p.getStatus());
         result.put("description", p.getDescription());
         result.put("originalPrice", p.getMarketPrice());
-        result.put("costPrice", p.getCostPrice());
+        // 2026-12-03：门店端看到的「成本价」是总部给店主的结算价（supply_price）。
+        // 总部自己的进货成本（cost_price）只在总部后台出现，尽量不要下发；未设置结算价时返回 null。
+        result.put("costPrice", p.getSupplyPrice());
         result.put("productType", p.getType());
         result.put("productCategory", p.getProductCategory());
         result.put("lensRefractiveIndex", p.getLensRefractiveIndex());
@@ -385,7 +387,8 @@ public class MerchantProductController {
         model.addAttribute("scopeName", scopeName);
 
         BigDecimal retail = p.getRetailPrice() != null ? p.getRetailPrice() : BigDecimal.ZERO;
-        BigDecimal cost = p.getCostPrice() != null ? p.getCostPrice() : BigDecimal.ZERO;
+        // 门店端毛利率按结算价算（店主视角）；没设结算价就按 0 处理，绝不回退到总部进货成本
+        BigDecimal cost = p.getSupplyPrice() != null ? p.getSupplyPrice() : BigDecimal.ZERO;
         BigDecimal margin = BigDecimal.ZERO;
         if (retail.compareTo(BigDecimal.ZERO) > 0 && cost.compareTo(BigDecimal.ZERO) > 0) {
             margin = retail.subtract(cost).divide(retail, 4, BigDecimal.ROUND_HALF_UP).multiply(new BigDecimal("100"));
@@ -462,7 +465,8 @@ public class MerchantProductController {
         if (price != null) p.setRetailPrice(price);
         if (stock != null) p.setStock(stock);
         if (originalPrice != null) p.setMarketPrice(originalPrice);
-        if (costPrice != null) p.setCostPrice(costPrice);
+        // 门店端只维护结算价，总部进货成本 cost_price 不动
+        if (costPrice != null) p.setSupplyPrice(costPrice);
         if (productType != null && !productType.isEmpty()) p.setType(productType);
         else if (p.getType() == null || p.getType().isEmpty()) p.setType(MerchantProduct.TYPE_FRAME);
         if (status != null && !status.isEmpty()) p.setStatus(status);
@@ -601,7 +605,9 @@ public class MerchantProductController {
         try {
             String actualType = productType != null ? productType : (type != null ? type : MerchantProduct.TYPE_OTHER);
             BigDecimal actualRetailPrice = price != null ? price : retailPrice;
-            BigDecimal actualCostPrice = costPrice != null ? costPrice : supplyPrice;
+            // 2026-12-03：门店后台填的这个「成本价」= 总部给店主的结算价，只写 supply_price。
+            // 总部真实进货成本 cost_price 由总部维护，门店端既看不到也不覆盖（改价不能把总部底价冲掉）。
+            BigDecimal actualSettlePrice = costPrice != null ? costPrice : supplyPrice;
             BigDecimal actualMarketPrice = originalPrice != null ? originalPrice : marketPrice;
 
             MerchantProduct p;
@@ -622,8 +628,7 @@ public class MerchantProductController {
             p.setBrand(brand);
             p.setMaterial(material);
             p.setRetailPrice(actualRetailPrice);
-            p.setCostPrice(actualCostPrice);
-            p.setSupplyPrice(actualCostPrice);
+            if (actualSettlePrice != null) p.setSupplyPrice(actualSettlePrice);
             p.setMarketPrice(actualMarketPrice);
             p.setStock(stock != null ? stock : 0);
             p.setDescription(description);

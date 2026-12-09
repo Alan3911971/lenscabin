@@ -35,7 +35,7 @@ import java.util.Map;
 /**
  * 店员端 App「经营页」第二批只读接口（2026-11-19 新建）。
  *
- * <p>本类覆盖规格 §2 的 A1~A7 七个端点：开盲盒（A1/A2/A3）、店铺装修（A4）、
+ * <p>本类覆盖规格 §2 的 A1~A7 七个端点：开盲盒（A1/A2/A3）、工厂店装修（A4）、
  * AI 营销任务与技能目录（A5/A6）、知遇会员概览（A7）。
  * 营销概览（B1）与营销活动汇总（C1）在 {@link MerchantAppMarketingController}，
  * 因为它们复用同一批活动表；两个类共用 {@link AppMarketingStatus} 的状态判定，
@@ -259,7 +259,7 @@ public class MerchantAppBizController {
     }
 
     // ==================================================================
-    // A4 店铺装修
+    // A4 工厂店装修
     // ==================================================================
 
     /**
@@ -316,9 +316,9 @@ public class MerchantAppBizController {
             extra.put("publishedCount", published.size());
             extra.put("scopeNote", "只显示当前登录门店的装修方案；装修的编辑与发布仍需到 PC 商家后台。");
             return ok(storeId, now, rows.size(), list, extra,
-                    "本店还没有配置店铺装修方案 · 可在电脑端商家后台配置");
+                    "本店还没有配置工厂店装修方案 · 可在电脑端商家后台配置");
         } catch (Exception e) {
-            return fail(AppErrorText.safe(e, "店铺装修", "店铺装修方案读取失败，请稍后重试"));
+            return fail(AppErrorText.safe(e, "工厂店装修", "工厂店装修方案读取失败，请稍后重试"));
         }
     }
 

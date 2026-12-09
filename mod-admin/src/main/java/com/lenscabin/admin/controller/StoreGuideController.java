@@ -37,12 +37,22 @@ public class StoreGuideController {
 
     @GetMapping({"/", ""})
     public String list(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         List<GuideProfile> guides = guideRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
         // 填充 staff 信息
         for (GuideProfile g : guides) {
             staffRepo.findById(g.getStaffId()).ifPresent(s -> {
-                g.setNotes(s.getRealName() + " (" + s.getPhone() + ")");
+                String name = s.getRealName() != null && !s.getRealName().isBlank() ? s.getRealName().trim() : null;
+                String phone = s.getPhone() != null && !s.getPhone().isBlank() ? s.getPhone().trim() : null;
+                if (name == null && phone == null) {
+                    g.setNotes("店员 #" + s.getId());
+                } else if (phone == null) {
+                    g.setNotes(name);
+                } else if (name == null) {
+                    g.setNotes(phone);
+                } else {
+                    g.setNotes(name + " · " + phone);
+                }
             });
         }
         model.addAttribute("guides", guides);
@@ -52,7 +62,7 @@ public class StoreGuideController {
 
     @GetMapping("/add")
     public String addForm(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         List<StoreStaff> staffList = staffRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
         model.addAttribute("staffList", staffList);
         model.addAttribute("guide", new GuideProfile());
@@ -62,7 +72,7 @@ public class StoreGuideController {
     @GetMapping("/edit/{id}")
     public String editForm(@PathVariable Long id, Model model) {
         GuideProfile guide = guideRepo.findById(id).orElse(null);
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         List<StoreStaff> staffList = staffRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
         model.addAttribute("staffList", staffList);
         model.addAttribute("guide", guide);
@@ -78,7 +88,7 @@ public class StoreGuideController {
                        @RequestParam(defaultValue = "false") boolean canOperateDevice,
                        @RequestParam(required = false) String notes,
                        RedirectAttributes ra) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         GuideProfile guide;
         if (id != null) {
             guide = guideRepo.findById(id).orElse(new GuideProfile());

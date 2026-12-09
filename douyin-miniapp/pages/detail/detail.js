@@ -8,7 +8,13 @@ Page({
     selectedColor: 0,
     colors: ['#1a1a1a', '#8b7355', '#c0c0c0', '#d4a574'],
     cartCount: 0,
-    aiTryon: false
+    aiTryon: false,
+    // 商品真实评价（GET /reviews/product/{id}），与微信端同源同口径
+    reviewList: [],
+    reviewTotal: 0,
+    reviewAvg: '',
+    reviewShow: false,
+    reviewLoaded: false
   },
 
   onLoad(options) {
@@ -18,6 +24,7 @@ Page({
       return;
     }
     this.loadProduct(id);
+    this.loadReviews(id);
   },
 
   onShow() {
@@ -234,6 +241,75 @@ Page({
   // 返回商品列表
   goBack() {
     tt.navigateBack();
+  },
+
+  // 咨询客服（携带当前商品上下文，和微信端一致）
+  goCustomerService() {
+    if (this.data.product) {
+      tt.setStorageSync('cs_consult_product', {
+        id: this.data.product.id,
+        name: this.data.product.name,
+        price: this.data.product.price,
+        image: this.data.product.mainImage || ''
+      });
+    }
+    tt.navigateTo({
+      url: '/pages/customer-service/customer-service',
+      fail: function (err) {
+        tt.showToast({ title: '客服页打开失败：' + ((err && err.errMsg) || '未知错误'), icon: 'none' });
+      }
+    });
+  },
+
+  // 商品真实评价：只取前 3 条；接口失败或没有数据时整块隐藏，不留空白
+  loadReviews(productId) {
+    var that = this;
+    if (!productId) return;
+    tt.request({
+      url: app.globalData.apiBase + '/reviews/product/' + productId,
+      method: 'GET',
+      success: function (res) {
+        var d = (res.data && res.data.data) || null;
+        if (!d || !d.reviews || !d.reviews.length) {
+          that.setData({ reviewList: [], reviewTotal: 0, reviewAvg: '', reviewShow: false, reviewLoaded: true });
+          return;
+        }
+        var list = d.reviews.slice(0, 3).map(function (r) {
+          var rating = Number(r.rating) || 5;
+          var images = (r.imageList && r.imageList.length) ? r.imageList.slice(0, 3) : [];
+          images = images.map(function (u) {
+            return (u && u.indexOf('http') !== 0) ? ('https://lenscabin.com' + u) : u;
+          });
+          return {
+            id: r.id,
+            nickname: r.userNickname || '匿名顾客',
+            rating: rating,
+            starText: '★★★★★'.substring(0, rating),
+            content: r.content || '',
+            images: images,
+            createdAtText: r.createdAtText || ''
+          };
+        });
+        that.setData({
+          reviewList: list,
+          reviewTotal: d.total || list.length,
+          reviewAvg: (d.avgRating === null || d.avgRating === undefined) ? '' : String(d.avgRating),
+          reviewShow: true,
+          reviewLoaded: true
+        });
+      },
+      fail: function () {
+        that.setData({ reviewList: [], reviewTotal: 0, reviewAvg: '', reviewShow: false });
+      }
+    });
+  },
+
+  // 评价图片预览
+  previewReviewImage(e) {
+    var ds = e.currentTarget.dataset || {};
+    var urls = ds.urls || [];
+    if (!urls.length) return;
+    tt.previewImage({ current: ds.url || urls[0], urls: urls });
   },
 
   // 分享

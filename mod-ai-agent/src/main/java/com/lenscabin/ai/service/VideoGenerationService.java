@@ -55,6 +55,10 @@ public class VideoGenerationService {
     private static final String CONFIG_MODEL = "ai.video.model";
     private static final String CONFIG_API_KEY = "ai.video.api_key";
     private static final String CONFIG_TIMEOUT = "ai.video.timeout";
+    /** 出片时长（秒）：2026-12-02 从硬编码 10 秒降到 5 秒，单条成本直接减半 */
+    private static final String CONFIG_DURATION = "ai.video.duration";
+    /** 出片分辨率：480p / 720p，直接决定单条成本，也决定扣哪个积分价 */
+    private static final String CONFIG_RESOLUTION = "ai.video.resolution";
 
     /**
      * 创建任务的 OpenAI 风格路径 → 查询任务状态的方舟原生路径。
@@ -131,6 +135,32 @@ public class VideoGenerationService {
         try { return Integer.parseInt(val); } catch (Exception e) { return DEFAULT_TIMEOUT_SECONDS; }
     }
 
+    /** 出片时长（秒），默认 5；方舟 lite 支持 2-12s，超界夹紧避免整单报错 */
+    public int getDurationSeconds() {
+        String val = getConfigValue(CONFIG_DURATION, "5");
+        try {
+            int d = Integer.parseInt(val.trim());
+            return d < 2 ? 2 : Math.min(d, 12);
+        } catch (Exception e) {
+            return 5;
+        }
+    }
+
+    /** 出片分辨率，只认 480p / 720p，其余一律回落 720p */
+    public String getResolution() {
+        String v = getConfigValue(CONFIG_RESOLUTION, "720p").trim().toLowerCase();
+        return ("480p".equals(v) || "1080p".equals(v)) ? v : "720p";
+    }
+
+    /**
+     * 本次出片该扣哪个积分价。
+     * 分辨率直接决定成本（480p 约 1.16 元/5秒，720p 约 2.48 元/5秒），
+     * 所以价格必须跟着分辨率走，不能共用一个 credits。
+     */
+    public String creditActionKey() {
+        return "480p".equals(getResolution()) ? "VIDEO_GENERATE_480P" : "VIDEO_GENERATE_720P";
+    }
+
     private String getConfigValue(String key, String defaultValue) {
         try {
             SaasConfig cfg = configRepo.findByConfigKey(key).orElse(null);
@@ -162,6 +192,10 @@ public class VideoGenerationService {
      * @return 任务ID（智云 output.task_id / 方舟顶层 id 均已兼容）
      */
     public String submitGeneration(String prompt, List<String> imageUrls, int duration, String ratio) {
+        return submitGeneration(prompt, imageUrls, duration, ratio, getResolution());
+    }
+
+    public String submitGeneration(String prompt, List<String> imageUrls, int duration, String ratio, String resolution) {
         String apiUrl = getApiUrl();
         String model = getModel();
         String apiKey = getApiKey();
@@ -193,15 +227,16 @@ public class VideoGenerationService {
             }
             body.put("content", content);
 
-            // 时长（整数秒）、比例、音频、水印
+            // 时长（整数秒）、比例、分辨率、音频、水印
             body.put("duration", duration);
             body.put("ratio", ratio);
+            body.put("resolution", resolution == null || resolution.isEmpty() ? "720p" : resolution);
             body.put("generate_audio", true);
             body.put("watermark", false);
 
             String bodyJson = JSON.writeValueAsString(body);
-            log.info("提交视频生成任务: model={}, duration={}s, ratio={}, imageCount={}",
-                    model, duration, ratio, imageUrls == null ? 0 : imageUrls.size());
+            log.info("提交视频生成任务: model={}, duration={}s, ratio={}, resolution={}, imageCount={}",
+                    model, duration, ratio, resolution, imageUrls == null ? 0 : imageUrls.size());
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(apiUrl))
@@ -310,7 +345,8 @@ public class VideoGenerationService {
                     }
                     if (videoUrl != null && !videoUrl.isEmpty()) {
                         log.info("视频生成成功: taskId={}, url={}", taskId, videoUrl);
-                        return VideoGenResult.success(videoUrl);
+                        return VideoGenResult.success(videoUrl,
+                            json.path("usage").path("completion_tokens").asLong(0));
                     }
                     return VideoGenResult.queued("视频URL尚未就绪");
                 case "failed":
@@ -388,27 +424,35 @@ public class VideoGenerationService {
         private final String status; // QUEUED / SUCCESS / FAILED
         private final String videoUrl;
         private final String error;
+        /** 方舟回传的真实用量（completion_tokens），按 23 元/百万 折算即单条成本，用于成本核算 */
+        private final long tokens;
 
-        private VideoGenResult(String status, String videoUrl, String error) {
+        private VideoGenResult(String status, String videoUrl, String error, long tokens) {
             this.status = status;
             this.videoUrl = videoUrl;
             this.error = error;
+            this.tokens = tokens;
         }
 
         public static VideoGenResult success(String videoUrl) {
-            return new VideoGenResult("SUCCESS", videoUrl, null);
+            return new VideoGenResult("SUCCESS", videoUrl, null, 0L);
+        }
+
+        public static VideoGenResult success(String videoUrl, long tokens) {
+            return new VideoGenResult("SUCCESS", videoUrl, null, tokens);
         }
 
         public static VideoGenResult queued(String msg) {
-            return new VideoGenResult("QUEUED", null, msg);
+            return new VideoGenResult("QUEUED", null, msg, 0L);
         }
 
         public static VideoGenResult failed(String error) {
-            return new VideoGenResult("FAILED", null, error);
+            return new VideoGenResult("FAILED", null, error, 0L);
         }
 
         public String getStatus() { return status; }
         public String getVideoUrl() { return videoUrl; }
         public String getError() { return error; }
+        public long getTokens() { return tokens; }
     }
 }

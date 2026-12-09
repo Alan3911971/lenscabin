@@ -98,7 +98,7 @@ Page({
     this.setData({ aiTryon: flags && flags.aiTryon === true });
   },
 
-  // 从店铺装修配置加载"按风格选购"分类（真实图，后台可配置）
+  // 从工厂店装修配置加载"按风格选购"分类（真实图，后台可配置）
   loadStyleCategories() {
     var that = this;
     tt.request({
@@ -124,7 +124,7 @@ Page({
     });
   },
 
-  // 加载店铺装修配置
+  // 加载工厂店装修配置
   loadDecoration() {
     var that = this;
     tt.request({

@@ -30,7 +30,7 @@ public class StorePermissionController {
 
     @GetMapping({"", "/"})
     public String index(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         Map<String, java.util.List<String>> roles = new HashMap<>();
         for (String r : new String[]{"STAFF", "OPTICIAN", "GUIDE"}) {
             java.util.List<String> perms = permissionService.getRolePermissions(storeId, r);
@@ -42,8 +42,31 @@ public class StorePermissionController {
         }
         model.addAttribute("modules", moduleList);
         model.addAttribute("roles", roles);
+        model.addAttribute("permHtmlStaff", buildPermHtml(roles.get("STAFF"), "staff"));
+        model.addAttribute("permHtmlOptician", buildPermHtml(roles.get("OPTICIAN"), "optician"));
         model.addAttribute("pageTitle", "店员权限");
         return "admin/store/permissions";
+    }
+
+    /**
+     * 直接生成权限勾选清单 HTML —— 该页模板环境不支持 th:each 迭代 model 集合，
+     * 改用服务端渲染字符串（数据源为常量表，不含用户输入）。
+     */
+    private String buildPermHtml(java.util.List<String> granted, String prefix) {
+        StringBuilder sb = new StringBuilder(2048);
+        for (Map.Entry<String, String> e : StorePermissionService.MODULE_DEFS.entrySet()) {
+            String key = e.getKey();
+            String label = e.getValue();
+            boolean checked = granted != null && granted.contains(key);
+            String id = prefix + "_" + key;
+            sb.append("<div class=\"pm-item\">")
+              .append("<input class=\"form-check-input\" type=\"checkbox\" name=\"modules\" value=\"").append(key).append("\" id=\"").append(id).append("\"")
+              .append(checked ? " checked" : "")
+              .append(">")
+              .append("<label for=\"").append(id).append("\">").append(label).append("</label>")
+              .append("</div>");
+        }
+        return sb.toString();
     }
 
     @PostMapping("/save")
@@ -54,7 +77,7 @@ public class StorePermissionController {
             ra.addFlashAttribute("error", "仅店长可修改权限");
             return "redirect:/admin/store/permissions";
         }
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         Map<String, Boolean> perms = new HashMap<>();
         for (String key : StorePermissionService.MODULE_DEFS.keySet()) {
             perms.put(key, modules != null && modules.contains(key));
@@ -70,7 +93,7 @@ public class StorePermissionController {
             ra.addFlashAttribute("error", "仅店长可重置权限");
             return "redirect:/admin/store/permissions";
         }
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         permissionService.resetToDefault(storeId, role);
         ra.addFlashAttribute("success", role + " 权限已恢复默认");
         return "redirect:/admin/store/permissions";

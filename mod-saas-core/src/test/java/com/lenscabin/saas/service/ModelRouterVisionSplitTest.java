@@ -22,7 +22,7 @@ class ModelRouterVisionSplitTest {
         private final Map<String, String> cfg;
 
         ConfigRouter(Map<String, String> cfg) {
-            super(null, null, null, null);
+            super(null, null, null, null, null);
             this.cfg = cfg;
         }
 

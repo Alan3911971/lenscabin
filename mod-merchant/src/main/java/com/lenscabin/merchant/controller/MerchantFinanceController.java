@@ -79,7 +79,11 @@ public class MerchantFinanceController {
                 .orElse(new WholesaleQuotaModel());
 
         // 获取当前商家旗下门店的真实额度数据
-        List<Store> stores = storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId);
+        // 2026-12-02 数据口径：二级分店只看自己，母店/厂商管理员看旗下全部门店（与 App 订单口径一致）
+        Set<Long> visibleStoreIds = MerchantOrderController.visibleStoreIds(storeRepo);
+        List<Store> stores = storeRepo.findByFactoryIdOrderByStoreNameAsc(factoryId).stream()
+                .filter(s -> visibleStoreIds.isEmpty() || visibleStoreIds.contains(s.getId()))
+                .collect(Collectors.toList());
         List<Map<String, Object>> storeQuotas = new ArrayList<>();
         for (Store s : stores) {
             Map<String, Object> sq = new LinkedHashMap<>();
@@ -91,8 +95,10 @@ public class MerchantFinanceController {
             storeQuotas.add(sq);
         }
 
-        // 获取财务对账数据 - 订单收款明细
-        List<SpectacleOrder> allOrders = orderRepo.findAll().stream()
+        // 获取财务对账数据 - 订单收款明细（只取可见门店，避免二级店看到母店/其他店订单）
+        List<SpectacleOrder> allOrders = orderRepo.findAll((root, q, cb) ->
+                        visibleStoreIds.isEmpty() ? cb.disjunction() : root.get("storeId").in(visibleStoreIds))
+                .stream()
                 .sorted(Comparator.comparing(SpectacleOrder::getCreatedAt).reversed())
                 .limit(50)
                 .collect(Collectors.toList());
@@ -132,8 +138,16 @@ public class MerchantFinanceController {
                            @RequestParam(required = false) String platform,
                            @RequestParam(required = false) String status,
                            @RequestParam(required = false) String keyword) {
-        // 获取所有支付记录
+        /* 2026-12-02 二级分店数据隔离：先按可见门店圈出订单，再取这些订单的支付流水。
+           原来直接 paymentRepo.findAll()，二级店主会看到母店 865 的全部收款记录。 */
+        Set<Long> storeIds = MerchantOrderController.visibleStoreIds(storeRepo);
+        Set<Long> visibleOrderIds = storeIds.isEmpty() ? Set.of()
+                : orderRepo.findAll().stream()
+                    .filter(o -> o.getStoreId() != null && storeIds.contains(o.getStoreId()))
+                    .map(SpectacleOrder::getId)
+                    .collect(Collectors.toSet());
         List<PaymentRecord> allPayments = paymentRepo.findAll().stream()
+                .filter(p -> visibleOrderIds.contains(p.getOrderId()))
                 .sorted(Comparator.comparing(PaymentRecord::getCreatedAt).reversed())
                 .collect(Collectors.toList());
 

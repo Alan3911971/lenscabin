@@ -43,7 +43,14 @@ function buildProcInfo(order, status, inProc, afterProc) {
   if (stageIndex < 0) {
     // 脏数据兜底：自提单却标记了 SHIPPED/已发货 → 归到链路最后一节「待取货」
     if (procStatus === 'SHIPPED') stageIndex = stageDefs.length - 1;
-    else if (status === 'processing') stageIndex = 2;
+    else if (status === 'processing' || status === 'producing') stageIndex = 2;
+    // 2026-11-23（D6）：PENDING_DELIVERY = 质检已完成、等商家发货 → 定位到「质检完成」节点。
+    // 之前没有这个分支，待发货订单一律落到「尚未开始加工」，进度条回退到 0。
+    else if (status === 'pending_delivery') {
+      var qcIdx = -1;
+      stageDefs.forEach(function (s, i) { if (s.key === 'QC') qcIdx = i; });
+      stageIndex = qcIdx >= 0 ? qcIdx : 2;
+    }
     else if (status === 'completed') stageIndex = stageDefs.length - 1;
   }
   var pct;
@@ -168,15 +175,44 @@ Page({
 
 
     updateStatusInfo(order) {
+    /* 2026-11-23（D5）状态口径 —— 已核实接口真实输出：
+       后端 ApiOrderController.toOrderMap() 对 SpectacleOrder.status 做了 toLowerCase()，
+       所以小程序收到的永远是【全小写】。库里可能出现的大写原值 → 小程序侧形态：
+         PENDING          → pending          待付款
+         PAID             → paid             待发货（已付款待处理）
+         PENDING_PROCESS  → pending_process  待处理
+         PROCESSING       → processing       加工中
+         PRODUCING        → producing        加工中（旧值）
+         PENDING_DELIVERY → pending_delivery 待发货（质检完成，之前漏映射，是最主要的显示 bug）
+         READY            → ready            待取货
+         SHIPPED          → shipped          待收货
+         ARRIVED          → arrived          已到店
+         DELIVERED        → delivered        已送达
+         PICKED_UP        → picked_up        已取货
+         COMPLETED        → completed        已完成
+         CANCELLED        → cancelled        已取消
+         REFUNDED         → refunded         已退款
+       兜底：一律「处理中」——绝不能再落到「待付款」（历史 bug：未知状态显示待付款，诱导用户重复支付）。 */
     var statusMap = {
       'pending': { icon: '💰', text: '待付款', desc: '请在30分钟内完成支付' },
-      'processing': { icon: '⚙️', text: '加工中', desc: '镜片加工、镜框装配与质检中' },
       'paid': { icon: '📦', text: '待发货', desc: '商家正在准备发货' },
+      'pending_process': { icon: '📋', text: '待处理', desc: '订单已受理，正在安排加工' },
+      'processing': { icon: '⚙️', text: '加工中', desc: '镜片加工、镜框装配与质检中' },
+      'producing': { icon: '⚙️', text: '加工中', desc: '镜片加工、镜框装配与质检中' },
+      'pending_delivery': { icon: '📦', text: '待发货', desc: '质检已完成，商家正在安排发货' },
+      'ready': { icon: '🏪', text: '待取货', desc: '商品已备好，请到店取货' },
       'shipped': { icon: '🚚', text: '待收货', desc: '商品正在配送中' },
+      'arrived': { icon: '🏪', text: '待取货', desc: '商品已到店，请携带取镜单到店取货' },
+      'delivered': { icon: '🚚', text: '待收货', desc: '商品已送达，请确认收货' },
+      'picked_up': { icon: '✅', text: '已完成', desc: '商品已取走，感谢您的购买' },
       'completed': { icon: '✅', text: '已完成', desc: '感谢您的购买，欢迎再次光临' },
-      'cancelled': { icon: '❌', text: '已取消', desc: '订单已取消' }
+      'cancelled': { icon: '❌', text: '已取消', desc: '订单已取消' },
+      'refunded': { icon: '💸', text: '已退款', desc: '退款已完成，请注意查收' },
+      'aftersale': { icon: '🛠️', text: '售后处理中', desc: '售后申请已提交，客服将尽快处理' },
+      'after_sale': { icon: '🛠️', text: '售后处理中', desc: '售后申请已提交，客服将尽快处理' }
     };
-    var statusInfo = statusMap[order.status] || statusMap['pending'];
+    var fallback = { icon: '⏳', text: '处理中', desc: '订单正在处理中，请稍候' };
+    var statusInfo = statusMap[order.status] || fallback;
     this.setData({ statusInfo: statusInfo });
   },
 
@@ -199,27 +235,57 @@ Page({
     var procLogTime = logTime('开始加工') || procStart;
     var shipLogTime = logTime('订单发货') || '';
 
-    var inProc = status === 'processing';
-    var afterProc = status === 'shipped' || status === 'completed';
+    /* ---- 状态分组（全小写；后端 toOrderMap() 已做 status.toLowerCase()）----
+       2026-11-23（QA 回归 M4/m11/m12）：流程条口径按下面 6 组状态统一收口，
+       不再逐节点写零散判断，避免少认一个状态就整条流程条空掉。
+         PAID_WAIT  已付款但未开工 → 当前节点「加工中」（等开工）
+         IN_PROC    加工中         → 当前节点「加工中」
+         PROC_DONE  加工完成待发货/待取货 → 当前节点「加工完成 / 备货完成」
+         EXPRESS    已在配送链路   → 当前节点「配送中」
+         DELIVERED  已送达待确认   → 当前节点「已签收」
+         FINISHED   终态           → 当前节点「已签收 / 已取货」
+       规则：同一时刻最多一个 current（M4 视觉硬约束），terminal/cancelled 允许 0 个。 */
+    var PAID_WAIT = ['paid', 'pending_process'];
+    var IN_PROC = ['processing', 'producing'];
+    var FINISHED = ['completed', 'picked_up'];
+    // M4：afterProc 扩到全链路已过加工的状态，indexOf 判断（用 indexOf 而非 ===，
+    // 之后再加状态只改这一行）
+    var afterProc = ['shipped', 'delivered', 'arrived', 'complete', 'completed', 'picked_up', 'ready']
+      .indexOf(status) >= 0;
+    var paidWait = PAID_WAIT.indexOf(status) >= 0;
+    var finished = FINISHED.indexOf(status) >= 0;
+    var closed = status === 'cancelled' || status === 'refunded';
+    // 下面两个变量被 expressFlow / pickupFlow / buildProcInfo 共 5 处引用，必须声明：
+    // JS 读取未声明变量会抛 ReferenceError（不是 undefined），会让整个 updateFlow 中断、
+    // setData 不执行，订单详情页的流程条与加工进度整块空白（QA 第二轮 BLOCKER）。
+    // inProc 必须走 IN_PROC 数组（含 producing），不能写回 status === 'processing'。
+    var inProc = IN_PROC.indexOf(status) >= 0;
+    var waitDeliver = status === 'pending_delivery';
 
     // 物流配送流程（含加工进度）
     var expressFlow = [
-      { id: 1, name: '提交订单', completed: true, time: order.createdAt || '' },
-      { id: 2, name: '支付成功', completed: status !== 'pending', time: paidLogTime },
-      { id: 3, name: '加工中', completed: inProc || afterProc, current: inProc, time: procLogTime, desc: '镜片加工、镜框装配中' },
-      { id: 4, name: '加工完成', completed: afterProc, time: procEnd, desc: '质检合格，准备发货' },
+      { id: 1, name: '提交订单', completed: true, current: false, time: order.createdAt || '' },
+      // m12：已取消/已退款不能算「支付成功」已完成；待付款时该节点为当前节点
+      { id: 2, name: '支付成功', completed: status !== 'pending' && !closed, current: status === 'pending', time: paidLogTime },
+      { id: 3, name: '加工中', completed: inProc || afterProc || waitDeliver, current: paidWait || inProc, time: procLogTime, desc: '镜片加工、镜框装配中' },
+      { id: 4, name: '加工完成', completed: afterProc || waitDeliver, current: waitDeliver, time: procEnd, desc: '质检合格，准备发货' },
+      // 发货：SHIPPED 之后「商家发货」已是完成态；active 交给下一节「配送中」，
+      // 否则第 5、6 节会同时高亮成 current（两个圆点都亮 = 视觉 bug）
       { id: 5, name: '商家发货', completed: afterProc, time: shipLogTime, desc: order.expressCompany ? (order.expressCompany + (order.expressNo ? ' ' + order.expressNo : '')) : '' },
       { id: 6, name: '配送中', completed: afterProc, current: status === 'shipped' },
-      { id: 7, name: '已签收', completed: status === 'completed', current: status === 'completed', time: arrivedAt }
+      { id: 7, name: '已签收', completed: finished, current: status === 'delivered' || status === 'arrived' || finished, time: arrivedAt }
     ];
 
     // 门店自取流程
     var pickupFlow = [
-      { id: 1, name: '提交订单', completed: true, time: order.createdAt || '' },
-      { id: 2, name: '支付成功', completed: status !== 'pending', time: paidLogTime },
-      { id: 3, name: '加工中', completed: inProc || afterProc || status === 'completed', current: inProc, time: procLogTime, desc: '镜片加工、镜框装配中' },
-      { id: 4, name: '备货完成', completed: status === 'paid' || afterProc || status === 'completed', current: status === 'paid', time: procEnd, desc: '商品已备好，请到店取货' },
-      { id: 5, name: '已取货', completed: status === 'completed', current: status === 'completed', time: pickedUpAt }
+      { id: 1, name: '提交订单', completed: true, current: false, time: order.createdAt || '' },
+      { id: 2, name: '支付成功', completed: status !== 'pending' && !closed, current: status === 'pending', time: paidLogTime },
+      { id: 3, name: '加工中', completed: inProc || afterProc || waitDeliver, current: paidWait || inProc, time: procLogTime, desc: '镜片加工、镜框装配中' },
+      // m11：备货完成的 current 只留给 pending_delivery（真·备好了），
+      // 不再把 status==='paid' 当作「备货完成」节点高亮（刚付款显然还没备货）
+      { id: 4, name: '备货完成', completed: waitDeliver || afterProc, current: waitDeliver, time: procEnd, desc: '商品已备好，请到店取货' },
+      // ready/arrived = 商品已备好待取货 → 当前节点落在「已取货」；picked_up/completed 为终态
+      { id: 5, name: '已取货', completed: finished, current: status === 'ready' || status === 'arrived' || finished, time: pickedUpAt }
     ];
 
     this.setData({
@@ -274,17 +340,90 @@ Page({
     });
   },
 
-  // 确认收货
+  // 确认收货（2026-11-23 D4：改为真调后端；原先只弹 toast，刷新即回滚）
   confirmReceive() {
     var that = this;
+    var orderId = this.data.orderId || (this.data.order && this.data.order.id);
+    if (!orderId) {
+      wx.showToast({ title: '订单不存在', icon: 'none' });
+      return;
+    }
     wx.showModal({
       title: '确认收货',
       content: '确定已经收到商品了吗？',
       success: function(res) {
-        if (res.confirm) {
-          wx.showToast({ title: '已确认收货', icon: 'success' });
-          that.loadOrderDetail(that.data.orderId);
-        }
+        if (!res.confirm) return;
+        // token 取法与 loadOrderDetail / pages/orders 完全一致
+        var token = wx.getStorageSync('token') || (app.globalData && app.globalData.token) || '';
+        wx.showLoading({ title: '提交中...', mask: true });
+        wx.request({
+          url: app.globalData.apiBase + '/orders/' + orderId + '/confirm-receive',
+          method: 'POST',
+          header: token
+            ? { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+            : { 'Content-Type': 'application/json' },
+          data: {},
+          success: function(r) {
+            wx.hideLoading();
+            var d = r.data || {};
+            if (d.success) {
+              wx.showToast({ title: d.message || '已确认收货', icon: 'success' });
+            } else {
+              wx.showToast({ title: d.message || d.error || '确认收货失败', icon: 'none' });
+            }
+            // 成功/失败都刷新：失败也可能是订单状态已被商家推进（如已 COMPLETED）
+            that.loadOrderDetail(orderId);
+          },
+          fail: function() {
+            wx.hideLoading();
+            wx.showToast({ title: '确认收货失败，请重试', icon: 'none' });
+            that.loadOrderDetail(orderId);
+          }
+        });
+      }
+    });
+  },
+
+  // 去评价（2026-11-23 D7：已完成订单的评价闭环入口）
+  goReview() {
+    var order = this.data.order || {};
+    var orderNo = order.orderNo || '';
+    if (!orderNo) {
+      wx.showToast({ title: '订单号缺失，无法评价', icon: 'none' });
+      return;
+    }
+    var items = order.items || [];
+    var productId = order.frameId || (items[0] && (items[0].id || items[0].productId)) || '';
+    wx.navigateTo({
+      url: '/pages/review/review?orderNo=' + encodeURIComponent(orderNo)
+        + '&productId=' + encodeURIComponent(productId || ''),
+      fail: function(err) {
+        console.log('打开评价页失败', err);
+        wx.showToast({ title: '评价页打开失败', icon: 'none' });
+      }
+    });
+  },
+
+  // 联系客服（2026-11-23 D9：统一走站内客服聊天页，替换原生 open-type="contact"）
+  goCustomerService() {
+    var order = this.data.order || {};
+    var items = order.items || [];
+    var first = items[0] || {};
+    var goods = '';
+    if (first.productName) goods = first.productName;
+    else if (order.frameName) goods = order.frameName;
+    // 订单上下文只用于客服页展示咨询卡片（不自动发消息，避免污染会话）
+    wx.setStorageSync('cs_consult_order', {
+      id: order.id,
+      orderNo: order.orderNo || '',
+      goods: goods,
+      image: first.image || ''
+    });
+    wx.navigateTo({
+      url: '/pages/customer-service/customer-service',
+      fail: function(err) {
+        console.log('打开客服页失败', err);
+        wx.showToast({ title: '客服页打开失败：' + ((err && err.errMsg) || '未知错误'), icon: 'none' });
       }
     });
   },

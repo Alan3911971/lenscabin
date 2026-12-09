@@ -53,7 +53,7 @@ public class GuideReportService {
                     .map(o -> o.getActualPayAmount() != null ? o.getActualPayAmount() : BigDecimal.ZERO)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             long guideTryon = paidOrders.stream()
-                    .filter(o -> "GUIDE".equals(o.getOrderSource()) || "AGENT".equals(o.getOrderSource())).count();
+                    .filter(o -> "TRYON_CONVERT".equals(o.getOrderSource())).count();
 
             Map<String, Object> stat = new HashMap<>();
             stat.put("guideId", g.getId());
@@ -117,7 +117,7 @@ public class GuideReportService {
         result.put("avgOrderValue", paidOrders.isEmpty() ? BigDecimal.ZERO :
                 totalSales.divide(BigDecimal.valueOf(paidOrders.size()), 2, RoundingMode.HALF_UP));
 
-        long tryonCount = paidOrders.stream().filter(o -> "GUIDE".equals(o.getOrderSource()) || "AGENT".equals(o.getOrderSource())).count();
+        long tryonCount = paidOrders.stream().filter(o -> "TRYON_CONVERT".equals(o.getOrderSource())).count();
         result.put("tryonOrders", tryonCount);
         result.put("walkinOrders", paidOrders.size() - tryonCount);
         return result;
@@ -139,3 +139,4 @@ public class GuideReportService {
         return result;
     }
 }
+

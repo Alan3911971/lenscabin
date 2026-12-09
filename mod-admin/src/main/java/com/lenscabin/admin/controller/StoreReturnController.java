@@ -111,6 +111,13 @@ public class StoreReturnController {
             ra.addFlashAttribute("error", "退换类型与原因必填");
             return "redirect:/admin/store/return";
         }
+        // 2026-11-24 业务口径：不再受理「仅退款（REFUND）」——退款一律走退货，退货运费由顾客承担。
+        // 历史 REFUND 退单保留可查，但不允许新建。
+        if ("REFUND".equalsIgnoreCase(returnType.trim())) {
+            ra.addFlashAttribute("error",
+                    "不提供仅退款：退款一律走退货流程（退货运费由顾客承担），请选择「退货退款」或「换货」");
+            return "redirect:/admin/store/return";
+        }
         BigDecimal originalPay = o.getActualPayAmount() != null ? o.getActualPayAmount()
                 : (o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO);
         BigDecimal consumed = alreadyRefunded(storeId, orderId);

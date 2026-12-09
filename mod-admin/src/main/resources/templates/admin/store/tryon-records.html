@@ -1,91 +1,122 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head><title th:text="|${pageTitle} - LensCabin|">试戴记录</title>
-<link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
-<link rel="stylesheet" th:href="@{/static/admin/admin.css}">
-<link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-<script th:src="@{/static/admin/theme-switch.js}"></script>
-<style>
-.filter-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 0}
-.filter-bar select,.filter-bar input{font-size:13px;padding:6px 12px;border:1px solid #e2e8f0;border-radius:6px}
-.rec-table th{font-size:12px;white-space:nowrap}
-.rec-table td{font-size:13px;vertical-align:middle}
-.face-tag{display:inline-block;padding:1px 8px;border-radius:4px;font-size:11px;font-weight:500}
-.face-OVAL{background:#dbeafe;color:#1d4ed8}
-.face-ROUND{background:#dcfce7;color:#15803d}
-.face-SQUARE{background:#fef3c7;color:#b45309}
-.face-HEART{background:#fce7f3;color:#be185d}
-.face-DIAMOND{background:#ede9fe;color:#6d28d9}
-.stat-mini{font-size:12px;color:#64748b}
-.stat-mini strong{font-size:18px;display:block;color:#0f172a}
-</style>
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">试戴记录</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <style>
+        .face-tag { display:inline-block; padding:1px 9px; border-radius:999px; font-size:11px; font-weight:600;
+                    background: var(--sp-brand-soft); color: var(--sp-brand-deep); }
+    </style>
 </head>
 <body>
-<div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div>
-<div class="admin-main"><div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
-<div class="admin-content pv2">
-<div class="pv2-head">
-  <div class="pv2-head-titles">
-    <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
-  </div>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">试戴记录</div>
+                    <div class="sp-sub">试戴机与线上试戴的逐条明细</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/tryon/dashboard}"><i class="fas fa-chart-pie"></i> 数据看板</a>
+                    <a class="btn" th:href="@{/admin/store/tryon}"><i class="fas fa-camera"></i> 设备管理</a>
+                </div>
+            </div>
+
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">试戴记录</div>
+                    <div class="k-value" th:text="${totalCount}">0</div>
+                    <div class="k-foot">当前筛选范围</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">今日试戴</div>
+                    <div class="k-value" th:text="${todayCount}">0</div>
+                    <div class="k-foot">设备与线上合计</div>
+                </div>
+                <div class="sp-kpi is-amber">
+                    <div class="k-label">成功试戴</div>
+                    <div class="k-value"><span th:text="${successCount}">0</span> <span style="font-size:12px;font-weight:600">次</span></div>
+                    <div class="k-foot" th:text="|成功率 ${successRate}%|">成功率 0%</div>
+                </div>
+                <div class="sp-kpi">
+                    <div class="k-label">覆盖顾客</div>
+                    <div class="k-value"><span th:text="${customerCount}">0</span> <span style="font-size:12px;font-weight:600">人</span></div>
+                    <div class="k-foot" th:text="|${deviceCount} 台设备|">0 台设备</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="sp-filter" style="padding:14px 18px">
+                    <form method="get" th:action="@{/admin/store/tryon/records}" class="sp-filter-row">
+                        <div class="fld">
+                            <label>门店</label>
+                            <select name="storeId" class="form-select">
+                                <option value="">全部门店</option>
+                                <option th:each="s : ${stores}" th:value="${s.id}" th:text="${s.storeName}" th:selected="${s.id == selectedStoreId}">门店</option>
+                            </select>
+                        </div>
+                        <div class="fld grow">
+                            <label>设备编号</label>
+                            <input type="text" name="deviceSn" class="form-control" placeholder="输入设备 SN" th:value="${deviceSn}">
+                        </div>
+                        <div class="acts">
+                            <button class="btn btn-primary"><i class="fas fa-search"></i> 查询</button>
+                            <a class="btn" th:href="@{/admin/store/tryon/records}">重置</a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:14px">
+                <div class="sp-toolbar"><span class="sp-count">共 <span th:text="${#lists.size(records)}">0</span> 条试戴记录，按时间倒序</span></div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th style="width:140px">时间</th><th style="width:150px">设备</th><th>镜框</th><th style="width:90px">来源</th><th style="width:100px">脸型</th><th style="width:90px">结果</th><th>用户</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="r : ${records}">
+                            <td class="num" style="font-size:12.5px;color:var(--sp-ink-2);white-space:nowrap" th:text="${r.createdAt != null ? #temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm') : '-'}">-</td>
+                            <td class="num" style="font-size:12.5px;color:var(--sp-ink-2)" th:text="${r.deviceSn != null ? r.deviceSn : '-'}">-</td>
+                            <td style="font-weight:600" th:text="${r.frameName != null ? r.frameName : '-'}">-</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${r.source == 'DEVICE'}">设备</span>
+                                <span class="badge-tag is-blue" th:if="${r.source == 'ONLINE'}">线上</span>
+                                <span class="badge-tag is-blue" th:if="${r.source == 'MOBILE'}">手机端</span>
+                                <span class="badge-tag is-blue" th:if="${r.source == 'PC'}">电脑端</span>
+                                <span class="badge-tag" th:if="${r.source != 'DEVICE' and r.source != 'ONLINE' and r.source != 'MOBILE' and r.source != 'PC'}" th:text="${r.source != null ? r.source : '—'}">-</span>
+                            </td>
+                            <td>
+                                <span class="face-tag" th:if="${r.faceData != null and !r.faceData.isEmpty()}" th:text="${r.faceData == 'OVAL' ? '鹅蛋脸' : (r.faceData == 'ROUND' ? '圆脸' : (r.faceData == 'SQUARE' ? '方脸' : (r.faceData == 'DIAMOND' ? '菱形脸' : (r.faceData == 'HEART' ? '心形脸' : (r.faceData == 'OBLONG' ? '长脸' : r.faceData))))) }">OVAL</span>
+                                <span th:if="${r.faceData == null or r.faceData.isEmpty()}" style="font-size:12px;color:var(--sp-ink-3)">—</span>
+                            </td>
+                            <td>
+                                <span th:if="${r.resultImage != null and !r.resultImage.isEmpty()}" style="font-size:12px;color:var(--sp-brand-deep)"><i class="fas fa-check-circle"></i> 成功</span>
+                                <span th:if="${r.resultImage == null or r.resultImage.isEmpty()}" style="font-size:12px;color:var(--sp-ink-3)">—</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${r.customerId != null ? (customerNames[r.customerId] ?: ('客户 #' + r.customerId)) : '散客'}">-</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(records)}">
+                    <div class="e-title">暂无试戴记录</div>
+                    <div class="e-desc">设备完成一次试戴后会实时写入</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
 </div>
-
-
-<div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
-<div><a class="btn btn-sm btn-outline-secondary" th:href="@{/admin/store/tryon/dashboard}"><i class="fas fa-chart-pie me-1"></i>看板</a>
-<a class="btn btn-sm btn-outline-secondary" th:href="@{/admin/store/tryon}"><i class="fas fa-camera me-1"></i>设备</a></div>
-<div class="d-flex gap-3 text-center">
-<div><span class="stat-mini"><strong th:text="${#lists.size(records)}">0</strong>总记录</span></div>
-<div><span class="stat-mini"><strong th:text="${#lists.size(records)}">0</strong>今日</span></div>
-</div>
-</div>
-
-<!-- 筛选栏 -->
-<form class="filter-bar" method="get" th:action="@{/admin/store/tryon/records}">
-<select name="deviceSn" class="form-select-sm" onchange="this.form.submit()">
-<option value="">全部设备</option>
-<option th:each="d : ${stores}" th:value="${d.id}" th:text="${d.storeName}" th:selected="${d.id == selectedStoreId}">门店</option>
-</select>
-<input type="text" name="deviceSn" placeholder="设备SN筛选" class="form-control-sm" style="width:160px">
-<button class="btn btn-sm btn-outline-primary"><i class="fas fa-search"></i></button>
-</form>
-
-<div class="pv2-panel">
-  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div><div class="pv2-panel-bd is-flush">
-<table class="table admin-table mb-0 rec-table">
-<thead><tr><th>#</th><th>时间</th><th>设备</th><th>镜框</th><th>来源</th><th>脸型</th><th>结果</th><th>用户</th></tr></thead>
-<tbody>
-<tr th:each="r : ${records}">
-<td class="text-muted small" th:text="${r.id}">1</td>
-<td class="small text-nowrap" th:text="${r.createdAt}">2026-07-20 14:30</td>
-<td class="font-monospace small" th:text="${r.deviceSn ?: '-'}">TC-XXX</td>
-<td><span class="fw-medium" th:text="${r.frameName ?: '-'}">镜框</span></td>
-<td><span class="badge bg-info" th:text="${r.source}">DEVICE</span></td>
-<td>
-<span th:if="${r.faceData != null and !r.faceData.isEmpty()}" class="face-tag" th:classappend="'face-' + ${r.faceData}" th:text="${r.faceData}">OVAL</span>
-<span th:unless="${r.faceData != null and !r.faceData.isEmpty()}" class="text-muted small">-</span>
-</td>
-<td>
-<span th:if="${r.resultImage != null and !r.resultImage.isEmpty()}" class="text-success small"><i class="fas fa-check-circle me-1"></i>成功</span>
-<span th:unless="${r.resultImage != null and !r.resultImage.isEmpty()}" class="text-muted small">-</span>
-</td>
-<td class="small" th:text="${r.customerId ?: '-'}">-</td>
-</tr>
-<tr th:if="${#lists.isEmpty(records)}">
-<td colspan="8" class="text-center text-muted small py-4">
-<i class="fas fa-inbox fa-2x mb-2 d-block" style="color:#e2e8f0"></i>
-暂无试戴记录
-</td>
-</tr>
-</tbody>
-</table>
-</div></div>
-
-<div class="mt-2 small text-muted text-end" th:if="${not #lists.isEmpty(records)}">
-共 <strong th:text="${#lists.size(records)}">0</strong> 条记录
-</div>
-
-</div></div></div>
 <div th:replace="~{admin/layout :: scripts}"></div>
 </body>
 </html>
+

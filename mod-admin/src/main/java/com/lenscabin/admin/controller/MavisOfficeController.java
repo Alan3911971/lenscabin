@@ -86,7 +86,7 @@ public class MavisOfficeController {
         model.addAttribute("pageTitle", "前端设计Agent");
         model.addAttribute("agentType", "FRONTEND");
         model.addAttribute("agentName", "前端设计Agent");
-        model.addAttribute("agentDesc", "输入页面需求，AI生成店铺装修HTML代码+视觉建议");
+        model.addAttribute("agentDesc", "输入页面需求，AI生成工厂店装修HTML代码+视觉建议");
         model.addAttribute("placeholder", "请输入页面需求，例如：\n设计一个夏季促销首页，主推防蓝光眼镜，需要产品轮播图和优惠券领取区");
         return "admin/store/mavis-agent";
     }

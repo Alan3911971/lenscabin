@@ -218,7 +218,7 @@ class DraftToolsGuardTest {
                         "reason", "镜片装配偏位导致视物变形",
                         "solution", "免费重新加工并包邮寄回，工期 3 天"),
                 ctx(jdbc));
-        assertTrue(out.contains("识别不了"), out);
+        assertTrue(out.contains("不可用") || out.contains("识别不了"), "未知类型应被拒绝: " + out);
         assertTrue(jdbc.calls.isEmpty());
     }
 
@@ -236,7 +236,8 @@ class DraftToolsGuardTest {
     }
 
     @Test
-    void draftRefund_valid_shouldWriteDraft() {
+    void draftRefund_onlyRefund_shouldBeRejected() {
+        // 2026-11-24 业务口径：不提供仅退款，退款一律走退货、退货运费顾客承担
         RecordingJdbc jdbc = new RecordingJdbc();
         String out = new DraftRefundTool().execute(
                 args("orderNo", "SO20261031001", "customerName", "张伟", "customerPhone", "13800138000",
@@ -245,10 +246,25 @@ class DraftToolsGuardTest {
                         "reason", "镜片装配偏位导致佩戴视物变形，属本店加工环节问题",
                         "solution", "免费重新加工并顺丰包邮寄回，工期 3 天，附赠护理液一瓶"),
                 ctx(jdbc));
+        assertTrue(out.contains("✗ 草稿未生成"), out);
+        assertTrue(out.contains("不提供仅退款"), out);
+        assertTrue(jdbc.calls.isEmpty(), "仅退款不允许落草稿");
+    }
+
+    @Test
+    void draftRefund_valid_shouldWriteDraft() {
+        RecordingJdbc jdbc = new RecordingJdbc();
+        String out = new DraftRefundTool().execute(
+                args("orderNo", "SO20261031001", "customerName", "张伟", "customerPhone", "13800138000",
+                        "refundType", "退货退款", "amount", 680, "compensationType", "免费返工",
+                        "problemType", "加工失误",
+                        "reason", "镜片装配偏位导致佩戴视物变形，属本店加工环节问题",
+                        "solution", "免费重新加工并顺丰包邮寄回，工期 3 天，附赠护理液一瓶"),
+                ctx(jdbc));
         assertTrue(out.contains("✓ 已生成售后方案草稿 #1001"), out);
         assertEquals(1, jdbc.calls.size());
         Object[] a = jdbc.calls.get(0);
-        assertEquals("REFUND", a[5]);
+        assertEquals("RETURN", a[5]);
         assertEquals(new BigDecimal("680"), bd(a, 6));
         assertTrue(out.contains("不会自动退款"), "必须让模型知道这一步拿不到真退款的入口");
     }

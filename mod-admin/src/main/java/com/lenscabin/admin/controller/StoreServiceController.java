@@ -22,20 +22,17 @@ public class StoreServiceController {
 
     private final StoreRepairRepository repairRepo;
     private final StoreRefundRepository refundRepo;
-    private final StoreShiftRepository shiftRepo;
     private final StoreFollowupRepository followupRepo;
     private final StoreNotificationRepository notifyRepo;
     private final NotificationService notificationService;
 
     public StoreServiceController(StoreRepairRepository repairRepo,
                                   StoreRefundRepository refundRepo,
-                                  StoreShiftRepository shiftRepo,
                                   StoreFollowupRepository followupRepo,
                                   StoreNotificationRepository notifyRepo,
                                   NotificationService notificationService) {
         this.repairRepo = repairRepo;
         this.refundRepo = refundRepo;
-        this.shiftRepo = shiftRepo;
         this.followupRepo = followupRepo;
         this.notifyRepo = notifyRepo;
         this.notificationService = notificationService;
@@ -87,78 +84,10 @@ public class StoreServiceController {
         return "redirect:/admin/store/service/repair";
     }
 
-    // ─── 退换货 ───
+    // ─── 退换货：旧入口，统一跳转到新版退款管理 ───
     @GetMapping("/refund")
-    public String refundList(Model model) {
-        model.addAttribute("refunds", refundRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreId()));
-        model.addAttribute("pageTitle", "退换货管理");
-        return "admin/store/refund-list";
-    }
-
-    @PostMapping("/refund/save")
-    public String refundSave(@RequestParam String refundType,
-                             @RequestParam String reason,
-                             @RequestParam(required = false) BigDecimal refundAmount,
-                             @RequestParam(required = false) Long orderId,
-                             RedirectAttributes ra) {
-        StoreRefund r = new StoreRefund();
-        r.setStoreId(SessionUtils.currentStoreId()); r.setRefundType(refundType); r.setReason(reason);
-        r.setRefundAmount(refundAmount); r.setOrderId(orderId); r.setHandledBy("店员");
-        refundRepo.save(r);
-        ra.addFlashAttribute("success", "退换货申请已提交");
-        return "redirect:/admin/store/service/refund";
-    }
-
-    @PostMapping("/refund/approve/{id}")
-    public String refundApprove(@PathVariable Long id, @RequestParam String action,
-                                @RequestParam(required = false) String rejectReason,
-                                RedirectAttributes ra) {
-        StoreRefund r = refundRepo.findById(id).orElse(null);
-        if (r != null) {
-            r.setStatus("approve".equals(action) ? "APPROVED" : "REJECTED");
-            r.setRejectReason(rejectReason);
-            refundRepo.save(r);
-        }
-        ra.addFlashAttribute("success", "处理完成");
-        return "redirect:/admin/store/service/refund";
-    }
-
-    // ─── 交接班 ───
-    @GetMapping("/shift")
-    public String shiftList(Model model) {
-        model.addAttribute("shifts", shiftRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreId()));
-        model.addAttribute("pageTitle", "交接班管理");
-        return "admin/store/shift-list";
-    }
-
-    @PostMapping("/shift/save")
-    public String shiftSave(@RequestParam String staffName,
-                            @RequestParam String shiftType,
-                            @RequestParam BigDecimal cashCounted,
-                            @RequestParam BigDecimal posTotal,
-                            @RequestParam int orderCount,
-                            @RequestParam int appointmentCount,
-                            @RequestParam int repairCount,
-                            @RequestParam(required = false) String handoverNote,
-                            RedirectAttributes ra) {
-        StoreShift s = new StoreShift();
-        s.setStoreId(SessionUtils.currentStoreId()); s.setStaffName(staffName); s.setShiftType(shiftType);
-        s.setCashCounted(cashCounted); s.setPosTotal(posTotal);
-        s.setDifference(cashCounted.subtract(posTotal));
-        s.setOrderCount(orderCount); s.setAppointmentCount(appointmentCount);
-        s.setRepairCount(repairCount); s.setHandoverNote(handoverNote);
-        shiftRepo.save(s);
-        // PH1-21: 收班日结(CLOSE) → 通知中心 (SETTLEMENT_DONE)
-        if ("CLOSE".equals(shiftType)) {
-            try {
-                notificationService.sendSettlementDone(s.getStoreId(),
-                        staffName != null ? staffName : "店员",
-                        LocalDateTime.now().toLocalDate().toString(),
-                        s.getDifference());
-            } catch (Exception e) { /* 通知失败不影响主流程 */ }
-        }
-        ra.addFlashAttribute("success", "交接班记录已保存，差异: " + s.getDifference());
-        return "redirect:/admin/store/service/shift";
+    public String refundList() {
+        return "redirect:/admin/store/refunds";
     }
 
     // ─── 回访管理 ───

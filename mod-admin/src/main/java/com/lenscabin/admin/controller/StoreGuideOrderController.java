@@ -48,21 +48,30 @@ public class StoreGuideOrderController {
     }
 
     @GetMapping({"", "/"})
-    public String list(@RequestParam(required = false) Long guideId, Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+    public String list(@RequestParam(required = false) Long guideId,
+                       @RequestParam(required = false) String source, Model model) {
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         List<SpectacleOrder> orders = guideId != null
                 ? orderRepo.findByGuideIdOrderByCreatedAtDesc(guideId)
                 : orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        if (source != null && !source.isBlank()) {
+            List<SpectacleOrder> filtered = new java.util.ArrayList<>();
+            for (SpectacleOrder o : orders) {
+                if (source.equals(o.getOrderSource())) filtered.add(o);
+            }
+            orders = filtered;
+        }
         model.addAttribute("orders", orders);
         model.addAttribute("guides", guideRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
         model.addAttribute("currentGuideId", guideId);
+        model.addAttribute("currentSource", source);
         model.addAttribute("pageTitle", "导购订单");
         return "admin/store/guide-order/list";
     }
 
     @GetMapping("/create")
     public String create(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         Long factoryId = SessionUtils.currentFactoryId();
         model.addAttribute("guides", guideRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
         model.addAttribute("frames", frameRepo.findByFactoryIdAndStatus(
@@ -80,7 +89,7 @@ public class StoreGuideOrderController {
                        @RequestParam(required = false) Long frameId,
                        @RequestParam(required = false) Long lensId,
                        RedirectAttributes ra) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         SpectacleOrder o = new SpectacleOrder();
         o.setStoreId(storeId);
         o.setGuideId(guideId);
@@ -147,7 +156,7 @@ public class StoreGuideOrderController {
 
     @GetMapping("/ai-chat")
     public String aiChat(@RequestParam(required = false) Long guideId, Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         model.addAttribute("guides", guideRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
         model.addAttribute("session", guideId != null ? aiOrderService.getSession(guideId) : null);
         model.addAttribute("pageTitle", "AI 智能开单");
@@ -173,7 +182,7 @@ public class StoreGuideOrderController {
 
     @PostMapping("/ai-submit")
     public String aiSubmit(@RequestParam Long guideId, RedirectAttributes ra) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         SpectacleOrder o = aiOrderService.submitOrder(guideId, storeId);
         ra.addFlashAttribute("success", "AI 开单成功：" + (o != null ? o.getOrderNo() : "-"));
         return "redirect:/admin/store/guide-order/";

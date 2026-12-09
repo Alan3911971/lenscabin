@@ -40,7 +40,7 @@ public class MerchantProfitSettlementController {
         Long storeId = MerchantSessionUtils.currentStoreId();
         List<Settlement> settlements = storeId != null ? settlementRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
         model.addAttribute("settlements", settlements);
-        model.addAttribute("pageTitle", "297分红结算");
+        model.addAttribute("pageTitle", "知遇会员分红结算");
 
         // 结算统计
         if (storeId != null) {

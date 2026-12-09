@@ -88,7 +88,9 @@ public class MerchantAppContentPipelineController {
         try {
             counts.put("review", count(base + " AND status = 'REVIEW'", storeId));
             counts.put("gen", count(base + " AND status IN ('PENDING','RUNNING','VIDEO_GENERATING')", storeId));
-            counts.put("done", count(base + " AND status = 'COMPLETED'", storeId));
+            // 2026-11-24：PUBLISHED 是五步走完并已发布的主状态（生产 store 1 有 3 条），
+            // 原口径只数 COMPLETED ⇒ 计数合计 8、列表 11，永远对不上。归入「已完成」。
+            counts.put("done", count(base + " AND status IN ('COMPLETED','PUBLISHED')", storeId));
             counts.put("failed", count(base + " AND status = 'FAILED'", storeId));
             counts.put("rej", count(base + " AND (step1_status = 'REJECTED' OR step2_status = 'REJECTED'"
                     + " OR step3_status = 'REJECTED' OR step4_status = 'REJECTED' OR step5_status = 'REJECTED')", storeId));
@@ -105,7 +107,7 @@ public class MerchantAppContentPipelineController {
             case "gen" -> base + " AND status IN ('PENDING','RUNNING','VIDEO_GENERATING')";
             case "rej" -> base + " AND (step1_status = 'REJECTED' OR step2_status = 'REJECTED'"
                     + " OR step3_status = 'REJECTED' OR step4_status = 'REJECTED' OR step5_status = 'REJECTED')";
-            case "done" -> base + " AND status = 'COMPLETED'";
+            case "done" -> base + " AND status IN ('COMPLETED','PUBLISHED')";
             default -> base;
         };
         List<Map<String, Object>> rows;

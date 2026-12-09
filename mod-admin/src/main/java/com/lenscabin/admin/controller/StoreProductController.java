@@ -58,11 +58,22 @@ public class StoreProductController {
         Long factoryId = currentFactoryIdOrDefault();
 
         List<MerchantProduct> frames = productRepo.findByFactoryIdAndStatus(factoryId, "ACTIVE");
-        // 只保留镜框类商品
+        // 只保留「可配镜的架类商品」：镜框、太阳镜成镜、儿童镜。
+        // 2026-12-08：原先只认 type=FRAME / 分类含「镜框」，把样册建档的 12 款太阳镜
+        // （type=SUNGLASSES、分类=成镜）和 6 款儿童镜（type=KIDS）整批漏在页面外。
         frames = frames.stream()
-                .filter(p -> "FRAME".equalsIgnoreCase(p.getType())
-                        || "镜框".equals(p.getProductCategory())
-                        || (p.getProductCategory() != null && p.getProductCategory().contains("镜框")))
+                .filter(p -> {
+                    String type = p.getType() == null ? "" : p.getType().toUpperCase();
+                    String cat = p.getProductCategory() == null ? "" : p.getProductCategory();
+                    return "FRAME".equals(type) || "SUNGLASSES".equals(type)
+                            || "KIDS".equals(type) || "OPTICAL".equals(type)
+                            || "FRAME".equalsIgnoreCase(cat)
+                            || cat.contains("镜框") || cat.contains("成镜");
+                })
+                .filter(p -> p.getName() != null
+                        && !p.getName().contains("会员礼包")
+                        && !p.getName().contains("E2E")
+                        && !p.getName().contains("测试"))
                 .collect(Collectors.toList());
         // 品牌/材质/形状/价格筛选
         final String b = brand, m = frameMaterial, s = frameShape, st = status;
@@ -123,6 +134,20 @@ public class StoreProductController {
         return "admin/store/frames/form";
     }
 
+    /**
+     * 2026-12-05：旧「发布商品」入口(admin/store/products)自 2026-09-19 统一到商品库后已无页面，
+     * 这里保留跳转避免老链接 404，统一落到商品管理。
+     */
+    @GetMapping("/products")
+    public String legacyProductsList() {
+        return "redirect:/admin/store/frames";
+    }
+
+    @GetMapping("/products/create")
+    public String legacyProductsCreate() {
+        return "redirect:/admin/store/frames/create";
+    }
+
     @PostMapping("/frames/save")
     public String frameSave(@RequestParam(required = false) Long id,
                             @RequestParam String name,
@@ -131,9 +156,21 @@ public class StoreProductController {
                             @RequestParam(required = false) String frameColor,
                             @RequestParam(required = false) String frameShape,
                             @RequestParam(required = false) String frameSize,
+                            @RequestParam(required = false) String gender,
+                            @RequestParam(required = false) String faceShape,
+                            @RequestParam(required = false) String scenario,
+                            @RequestParam(required = false) String frameFeature,
+                            @RequestParam(required = false) String lensShape,
+                            @RequestParam(required = false) String frameStyle,
+                            @RequestParam(required = false) String lensWidth,
+                            @RequestParam(required = false) String bridgeWidth,
+                            @RequestParam(required = false) String templeLength,
+                            @RequestParam(required = false) String frameWidth,
+                            @RequestParam(required = false) String lensHeight,
                             @RequestParam(required = false) String source,
                             @RequestParam(required = false) String mainImage,
                             @RequestParam(required = false) BigDecimal supplyPrice,
+                            @RequestParam(required = false) BigDecimal costPrice,
                             @RequestParam(required = false) BigDecimal retailPrice,
                             @RequestParam(required = false) Integer stock,
                             @RequestParam(required = false) String status,
@@ -162,6 +199,8 @@ public class StoreProductController {
         p.setBrand(brand);
         p.setMainImage(mainImage);
         p.setSupplyPrice(supplyPrice);
+        // 2026-12-03：总部自己的进货成本，只给总部看；门店后台展示的「成本价」是 supply_price
+        if (costPrice != null) p.setCostPrice(costPrice);
         p.setRetailPrice(retailPrice);
         p.setStock(stock != null ? stock : 0);
         p.setStatus(status != null ? status : "ACTIVE");
@@ -176,10 +215,23 @@ public class StoreProductController {
             if (old != null && !old.isBlank() && !"{}".equals(old.trim())) {
                 spec = JSON.readValue(old, Map.class);
             }
-            spec.put("material", frameMaterial);
-            spec.put("color", frameColor);
-            spec.put("shape", frameShape);
-            spec.put("size", frameSize);
+            // 2026-12-05：眼镜属性按京东镜架类目口径存 spec_json，上架京东可直接映射
+            if (frameMaterial != null && !frameMaterial.isBlank()) p.setMaterial(frameMaterial);
+            putIf(spec, "material", frameMaterial);
+            putIf(spec, "color", frameColor);
+            putIf(spec, "shape", frameShape);
+            putIf(spec, "size", frameSize);
+            putIf(spec, "gender", gender);
+            putIf(spec, "face_shape", faceShape);
+            putIf(spec, "scenario", scenario);
+            putIf(spec, "frame_feature", frameFeature);
+            putIf(spec, "lens_shape", lensShape);
+            putIf(spec, "frame_style", frameStyle);
+            putIf(spec, "lens_width", lensWidth);
+            putIf(spec, "bridge_width", bridgeWidth);
+            putIf(spec, "temple_length", templeLength);
+            putIf(spec, "frame_width", frameWidth);
+            putIf(spec, "lens_height", lensHeight);
             spec.put("source", source != null ? source : "SELF");
             spec.put("recommended_face_shapes", recommendedFaceShapes);
             spec.put("ai_tryon", Boolean.TRUE.equals(aiTryon));
@@ -242,6 +294,17 @@ public class StoreProductController {
         m.put("frameColor", "");
         m.put("frameShape", "");
         m.put("frameSize", "");
+        m.put("gender", "");
+        m.put("faceShape", "");
+        m.put("scenario", "");
+        m.put("frameFeature", "");
+        m.put("lensShape", "");
+        m.put("frameStyle", "");
+        m.put("lensWidth", "");
+        m.put("bridgeWidth", "");
+        m.put("templeLength", "");
+        m.put("frameWidth", "");
+        m.put("lensHeight", "");
         m.put("recommendedFaceShapes", "");
         m.put("aiTryon", false);
         if (p.getSpecJson() != null && !p.getSpecJson().isBlank()) {
@@ -257,10 +320,61 @@ public class StoreProductController {
                 m.put("frameColor", spec.getOrDefault("color", ""));
                 m.put("frameShape", spec.getOrDefault("shape", ""));
                 m.put("frameSize", spec.getOrDefault("size", ""));
+                m.put("gender", spec.getOrDefault("gender", ""));
+                m.put("faceShape", spec.getOrDefault("face_shape", ""));
+                m.put("scenario", spec.getOrDefault("scenario", ""));
+                m.put("frameFeature", spec.getOrDefault("frame_feature", ""));
+                m.put("lensShape", spec.getOrDefault("lens_shape", ""));
+                m.put("frameStyle", spec.getOrDefault("frame_style", ""));
+                m.put("lensWidth", spec.getOrDefault("lens_width", ""));
+                m.put("bridgeWidth", spec.getOrDefault("bridge_width", ""));
+                m.put("templeLength", spec.getOrDefault("temple_length", ""));
+                m.put("frameWidth", spec.getOrDefault("frame_width", ""));
+                m.put("lensHeight", spec.getOrDefault("lens_height", ""));
                 m.put("recommendedFaceShapes", spec.getOrDefault("recommended_face_shapes", ""));
                 m.put("aiTryon", Boolean.TRUE.equals(spec.getOrDefault("ai_tryon", false)));
             } catch (Exception ignored) {}
         }
+        // 2026-12-05：旧属性值归一化到京东口径枚举，避免编辑旧商品时下拉不匹配、保存丢值
+        m.put("frameShape", normalizeShape(String.valueOf(m.getOrDefault("frameShape", ""))));
+        m.put("frameMaterial", normalizeMaterial(String.valueOf(m.getOrDefault("frameMaterial", ""))));
         return m;
+    }
+
+    /** 空值不写，避免编辑时把已有属性清成 null */
+    private static void putIf(Map<String, Object> spec, String key, String val) {
+        if (val != null && !val.trim().isEmpty()) spec.put(key, val.trim());
+    }
+
+    /** 旧框型 → 京东「镜框形状」枚举 */
+    private static String normalizeShape(String v) {
+        if (v == null) return "";
+        String s = v.trim();
+        if (s.isEmpty() || "null".equals(s)) return "";
+        switch (s) {
+            case "圆": case "圆框": return "圆框";
+            case "方": case "方框": case "方形": return "方形";
+            case "椭圆": case "椭圆框": return "椭圆框";
+            case "猫眼": return "猫眼";
+            case "飞行员": return "飞行员";
+            case "蝶形": return "蝶形";
+            case "多边形": return "多边形";
+            default: return s;
+        }
+    }
+
+    /** 旧材质 → 京东「镜架材质」枚举 */
+    private static String normalizeMaterial(String v) {
+        if (v == null) return "";
+        String s = v.trim();
+        if (s.isEmpty() || "null".equals(s)) return "";
+        switch (s) {
+            case "钛合金": case "钛金属": return "钛金属";
+            case "板材": case "醋酯纤维": return "醋酯纤维";
+            case "TR90": case "tr90": return "TR90";
+            case "金属": return "金属";
+            case "塑料": return "塑料";
+            default: return s;
+        }
     }
 }

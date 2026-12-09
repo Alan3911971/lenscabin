@@ -1,80 +1,154 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head><title th:text="|${pageTitle} - LensCabin|">Agent管理</title>
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">Agent 任务</title>
     <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-    <script th:src="@{/static/admin/theme-switch.js}"></script></head>
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+</head>
 <body>
 <div class="admin-wrapper">
     <div th:replace="~{admin/layout :: sidebar}"></div>
     <div class="admin-main">
         <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
         <div class="admin-content pv2">
-            <div class="alert-bar warning" style="margin-bottom:16px">
-                <i class="fas fa-bolt me-2"></i>模型Token剩余：<strong th:text="${quota.balance}">0</strong> token
-                | <a class="btn btn-sm btn-outline-primary ms-2" th:href="@{/admin/balance}">充值</a>
-            </div>
-            <div class="page-header">
-                <div><h4 style="margin:0;font-size:18px;font-weight:700">Agent任务管理</h4><div style="font-size:13px;color:#94a3b8;margin-top:2px">查看和管理所有Agent执行任务</div></div><div class="btn-group">
-                    <a class="btn btn-sm" th:classappend="${type==null} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent}">全部</a>
-                    <a class="btn btn-sm" th:classappend="${type=='MAVIS'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=MAVIS}">数字员工</a>
-                    <a class="btn btn-sm" th:classappend="${type=='PRODUCT'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=PRODUCT}">商品上架</a>
-                    <a class="btn btn-sm" th:classappend="${type=='CONTENT'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=CONTENT}">内容生成</a>
-                    <a class="btn btn-sm" th:classappend="${type=='VIDEO'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=VIDEO}">视频创作</a>
-                    <a class="btn btn-sm" th:classappend="${type=='MARKETING'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=MARKETING}">营销推广</a>
-                    <a class="btn btn-sm" th:classappend="${type=='DATA'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=DATA}">数据</a>
-                    <a class="btn btn-sm" th:classappend="${type=='AFTERSALE'} ? 'btn-primary' : 'btn-outline-secondary'" th:href="@{/admin/store/agent?type=AFTERSALE}">售后</a>
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">数字员工任务</div>
+                    <div class="sp-sub">数字员工的任务执行记录与消耗</div>
                 </div>
-                <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#agentModal"><i class="fas fa-play me-1"></i>执行Agent</button>
+                <div class="sp-actions">
+                    <span class="badge-tag" th:classappend="${quota == null or quota.balance == null or quota.balance <= 0 ? 'is-danger' : 'is-amber'}">模型 Token 剩余 <strong th:text="${#numbers.formatDecimal(quota != null and quota.balance != null ? quota.balance : 0, 1, 'COMMA', 0, 'POINT')}">0</strong></span>
+                    <a class="btn" th:href="@{/admin/balance}"><i class="fas fa-bolt"></i> 充值</a>
+                    <button class="btn btn-primary" onclick="document.getElementById('agentModal').classList.add('show')"><i class="fas fa-play"></i> 新建任务</button>
+                </div>
             </div>
-            <div class="pv2-panel">
-              <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-list"></i>数据列表</span></div>
-                <div class="pv2-panel-bd is-flush">
-                    <table class="table admin-table mb-0">
+
+            <!-- 指标 -->
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi">
+                    <div class="k-label">任务总数</div>
+                    <div class="k-value" th:text="${#lists.size(tasks)}">0</div>
+                    <div class="k-foot">全部数字员工任务</div>
+                </div>
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">已完成</div>
+                    <div class="k-value"><span th:text="${#lists.size(tasks.?[status == 'COMPLETED'])}">0</span><small>条</small></div>
+                    <div class="k-foot">任务已执行完成</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">未完成</div>
+                    <div class="k-value"><span th:text="${#lists.size(tasks.?[status != 'COMPLETED' and status != 'FAILED'])}">0</span><small>条</small></div>
+                    <div class="k-foot">草稿、暂停或执行中</div>
+                </div>
+                <div class="sp-kpi is-danger">
+                    <div class="k-label">失败</div>
+                    <div class="k-value"><span th:text="${#lists.size(tasks.?[status == 'FAILED'])}">0</span><small>条</small></div>
+                    <div class="k-foot">需要人工处理</div>
+                </div>
+            </div>
+
+
+            <div class="sp-toolbar" style="margin-bottom:12px">
+                <div class="sp-pill-group">
+                    <a class="sp-pill" th:classappend="${type == null ? 'active' : ''}" th:href="@{/admin/store/agent}">全部</a>
+                    <a class="sp-pill" th:classappend="${type == 'MAVIS' ? 'active' : ''}" th:href="@{/admin/store/agent?type=MAVIS}">数字员工</a>
+                    <a class="sp-pill" th:classappend="${type == 'PRODUCT' ? 'active' : ''}" th:href="@{/admin/store/agent?type=PRODUCT}">商品上架</a>
+                    <a class="sp-pill" th:classappend="${type == 'CONTENT' ? 'active' : ''}" th:href="@{/admin/store/agent?type=CONTENT}">内容生成</a>
+                    <a class="sp-pill" th:classappend="${type == 'VIDEO' ? 'active' : ''}" th:href="@{/admin/store/agent?type=VIDEO}">视频创作</a>
+                    <a class="sp-pill" th:classappend="${type == 'MARKETING' ? 'active' : ''}" th:href="@{/admin/store/agent?type=MARKETING}">营销推广</a>
+                    <a class="sp-pill" th:classappend="${type == 'DATA' ? 'active' : ''}" th:href="@{/admin/store/agent?type=DATA}">数据</a>
+                    <a class="sp-pill" th:classappend="${type == 'AFTERSALE' ? 'active' : ''}" th:href="@{/admin/store/agent?type=AFTERSALE}">售后</a>
+                </div>
+            </div>
+
+            <div class="card">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">任务列表</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(tasks)} 条|">共 0 条</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
                         <thead><tr>
-                            <th>ID</th><th>Agent</th><th>标题</th><th>Token消耗</th><th>状态</th><th>触发人</th><th>时间</th><th>操作</th>
+                            <th style="width:56px">ID</th><th>数字员工</th><th>标题</th><th class="num">Token</th><th>状态</th><th>触发人</th><th>时间</th><th style="width:64px"></th>
                         </tr></thead>
                         <tbody>
                         <tr th:each="t : ${tasks}">
-                            <td th:text="${t.id}">1</td>
-                            <td><span class="badge" th:classappend="${t.agentType eq 'MAVIS' ? 'bg-primary' : (t.agentType eq 'VIDEO' ? 'bg-danger' : 'bg-info')}" th:text="${t.agentType}">MAVIS</span></td>
-                            <td th:text="${t.title}">标题</td>
-                            <td class="fw-bold" th:text="${t.tokensUsed}">0</td>
-                            <td><span class="badge" th:classappend="${t.status eq 'COMPLETED' ? 'bg-success' : (t.status eq 'FAILED' ? 'bg-danger' : 'bg-warning')}" th:text="${t.status}">QUEUED</span></td>
-                            <td th:text="${t.triggeredBy}">店员</td>
-                            <td class="small text-muted" th:text="${t.createdAt}">2026-07-20</td>
-                            <td><a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/agent/detail/{id}(id=${t.id})}"><i class="fas fa-eye"></i></a></td>
+                            <td style="color:var(--sp-ink-3);font-size:12px" th:text="${t.id}">1</td>
+                            <td><span class="badge-tag is-blue" th:text="${agentNames.containsKey(t.agentType) ? agentNames.get(t.agentType) : t.agentType}">数字员工</span></td>
+                            <td style="font-weight:600" th:text="${t.title}">标题</td>
+                            <td class="num" th:text="${#numbers.formatDecimal(t.tokensUsed != null ? t.tokensUsed : 0, 1, 'COMMA', 0, 'POINT')}">0</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${t.status == 'COMPLETED'}">已完成</span>
+                                <span class="badge-tag is-danger" th:if="${t.status == 'FAILED'}">失败</span>
+                                <span class="badge-tag" th:classappend="${t.status == 'PROCESSING' ? 'is-amber' : ''}" th:if="${t.status != 'COMPLETED' and t.status != 'FAILED'}" th:text="${t.status == 'PROCESSING' ? '处理中' : (t.status == 'DRAFT' ? '草稿' : (t.status == 'PAUSED' ? '已暂停' : (t.status == 'ENABLED' ? '启用' : t.status)))}">进行中</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${t.triggeredBy != null ? t.triggeredBy : '—'}">—</td>
+                            <td style="font-size:12px;color:var(--sp-ink-3);white-space:nowrap" th:text="${t.createdAt != null ? #temporals.format(t.createdAt, 'MM-dd HH:mm') : '—'}">—</td>
+                            <td><a class="btn btn-sm" th:href="@{/admin/store/agent/detail/{id}(id=${t.id})}">详情</a></td>
                         </tr>
                         </tbody>
                     </table>
                 </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(tasks)}">
+                    <div class="e-ico"><i class="fas fa-robot"></i></div>
+                    <div class="e-title">暂无任务</div>
+                    <div class="e-desc">在数字员工或业务页发起 AI 任务后会记录在这里</div>
+                </div>
             </div>
+
         </div>
     </div>
 </div>
-<!-- 执行Agent Modal -->
-<div class="modal-overlay" id="agentModal"><div class="modal-content">
-    <form th:action="@{/admin/store/agent/execute}" method="post">
-        <div class="modal-header"><h5>执行Agent</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>
-        <div class="modal-body">
-            <div class="mb-3"><label class="form-label">Agent类型</label><select name="agentType" class="form-select">
-                <option value="MAVIS">数字员工助手</option><option value="PRODUCT">商品上架Agent</option>
-                <option value="CONTENT">内容生成Agent</option><option value="VIDEO">视频创作Agent</option>
-                <option value="FRONTEND">前端设计Agent</option><option value="MARKETING">营销推广Agent</option>
-                <option value="DATA">数据Agent</option><option value="AFTERSALE">售后Agent</option>
-                <option value="DISTRIBUTION">视频分发Agent</option>
-            </select></div>
-            <div class="mb-3"><label class="form-label">标题</label><input type="text" name="title" class="form-control" placeholder="任务名称" required></div>
-            <div class="mb-3"><label class="form-label">输入内容（JSON）</label><textarea name="inputContent" class="form-control" rows="4" placeholder='{"prompt":"请生成..."}' required></textarea></div>
-            <div class="mb-3"><label class="form-label">预估Token消耗</label><input type="number" name="estimatedTokens" class="form-control" value="1000"></div>
-        </div>
-        <div class="modal-footer">
-            <span class="text-muted small me-auto">剩余: <strong th:text="${quota.balance}">0</strong> token</span>
-            <button type="submit" class="btn btn-primary"><i class="fas fa-play me-1"></i>执行</button>
-        </div>
-    </form>
-</div></div></div>
+
+<div class="modal-overlay" id="agentModal">
+    <div class="modal" style="max-width:560px">
+        <form th:action="@{/admin/store/agent/execute}" method="post">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--sp-line)">
+                <span style="font-weight:650">执行任务</span>
+                <button type="button" class="btn btn-sm" onclick="document.getElementById('agentModal').classList.remove('show')">&times;</button>
+            </div>
+            <div style="padding:16px 18px">
+                <div class="mb-3">
+                    <label class="form-label">数字员工类型</label>
+                    <select name="agentType" class="form-select">
+                        <option value="MAVIS">数字员工助手</option>
+                        <option value="PRODUCT">商品上架</option>
+                        <option value="CONTENT">内容生成</option>
+                        <option value="VIDEO">视频创作</option>
+                        <option value="FRONTEND">前端设计</option>
+                        <option value="MARKETING">营销推广</option>
+                        <option value="DATA">数据分析</option>
+                        <option value="AFTERSALE">售后客服</option>
+                        <option value="DISTRIBUTION">视频分发</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">标题</label>
+                    <input type="text" name="title" class="form-control" placeholder="任务名称" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">输入内容（JSON）</label>
+                    <textarea name="inputContent" class="form-control" rows="4" placeholder='{"prompt":"请生成..."}' required></textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">预估 Token</label>
+                    <input type="number" name="estimatedTokens" class="form-control" value="1000">
+                </div>
+                <div class="sp-hint">剩余 <strong th:text="${#numbers.formatDecimal(quota.balance != null ? quota.balance : 0, 1, 'COMMA', 0, 'POINT')}">0</strong> Token，执行将按实际消耗扣减。</div>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--sp-line)">
+                <button type="button" class="btn" onclick="document.getElementById('agentModal').classList.remove('show')">取消</button>
+                <button type="submit" class="btn btn-primary"><i class="fas fa-play"></i> 执行</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div th:replace="~{admin/layout :: scripts}"></div>
 </body>
 </html>
+

@@ -139,7 +139,7 @@ public class MerchantWxBindController {
         return m;
     }
 
-    /** 保存公众号配置（AppSecret/公众号名称）—— 店铺配置页调用 */
+    /** 保存公众号配置（AppSecret/公众号名称）—— 工厂店配置页调用 */
     @PostMapping("/api/wx/config")
     @ResponseBody
     public Map<String, Object> saveConfig(@RequestBody Map<String, Object> body, HttpSession session) {

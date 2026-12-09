@@ -31,6 +31,15 @@ public class SessionUtils {
         return u != null ? u.getStoreId() : null;
     }
 
+    /**
+     * 当前门店；账号未绑定门店（如 SaaS 后台的 SAAS_ADMIN）时按门店 1 预览。
+     * 与数据报表、取镜、库存接口的既有口径一致，避免同一后台里各页面门店归属不同。
+     */
+    public static Long currentStoreIdOrDefault() {
+        Long storeId = currentStoreId();
+        return storeId != null ? storeId : 1L;
+    }
+
     public static Long currentFactoryId() {
         SessionUser u = currentUser();
         return u != null ? u.getFactoryId() : null;

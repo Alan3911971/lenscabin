@@ -15,6 +15,7 @@ import com.lenscabin.common.repository.StoreMemberRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.OrderItemRepository;
+import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.saas.service.MemberWalletService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -64,6 +65,7 @@ public class OrderService {
     private final TryonRecordRepository tryonRepo;
     private final MemberWalletService walletService;
     private final ObjectMapper objectMapper;
+    private final MerchantProductRepository productRepo;
 
     public OrderService(SpectacleOrderRepository orderRepo,
                         GuideProfileRepository guideRepo,
@@ -74,7 +76,8 @@ public class OrderService {
                         FirstOrderDiscountRepository firstOrderRepo,
                         TryonRecordRepository tryonRepo,
                         MemberWalletService walletService,
-                        ObjectMapper objectMapper) {
+                        ObjectMapper objectMapper,
+                        MerchantProductRepository productRepo) {
         this.orderRepo = orderRepo;
         this.guideRepo = guideRepo;
         this.staffRepo = staffRepo;
@@ -85,6 +88,7 @@ public class OrderService {
         this.tryonRepo = tryonRepo;
         this.walletService = walletService;
         this.objectMapper = objectMapper;
+        this.productRepo = productRepo;
     }
 
     /**
@@ -188,6 +192,28 @@ public class OrderService {
             return "PAID";
         }
         orderRepo.delete(order);
+
+        /* 2026-11-30：未支付订单删除时，同步清掉前台订单（lc_order）与明细，并回滚库存，
+           否则小程序「我的订单」里还会挂着一条幽灵单、库存也白扣。 */
+        try {
+            siteOrderRepo.findByOrderNo(order.getOrderNo()).ifPresent(siteOrder -> {
+                List<OrderItem> items = siteOrderItemRepo.findByOrderId(siteOrder.getId());
+                for (OrderItem it : items) {
+                    if (it.getFrameId() == null) continue;
+                    int qty = it.getQuantity() == null ? 0 : it.getQuantity();
+                    productRepo.findById(it.getFrameId()).ifPresent(p -> {
+                        if (p.getStock() != null && qty > 0) {
+                            p.setStock(p.getStock() + qty);
+                            productRepo.save(p);
+                        }
+                    });
+                }
+                if (!items.isEmpty()) siteOrderItemRepo.deleteAll(items);
+                siteOrderRepo.delete(siteOrder);
+            });
+        } catch (Exception e) {
+            // 前台订单清理失败不影响后台删单结果
+        }
         return "DELETED";
     }
 

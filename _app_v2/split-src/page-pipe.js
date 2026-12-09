@@ -39,6 +39,7 @@
     REVIEW: { zh: '待我审', c: 'seal' },
     VIDEO_GENERATING: { zh: '视频生成中', c: 'steel' },
     COMPLETED: { zh: '已完成', c: 'jade' },
+    PUBLISHED: { zh: '已发布', c: 'jade' },   // 2026-11-24：五步走完且已分发（生产有 3 条），原来没映射会显示英文原样
     FAILED: { zh: '失败', c: 'seal' }
   };
   function stOf(s) { return STATUS[s] || { zh: s || '—', c: 'ghost' }; }
@@ -110,17 +111,44 @@
       '</div>';
   }
 
+  function blankCounts() {
+    // 2026-11-24：接口失败（典型是 STAFF 打 MANAGER-only 接口 403）时，
+    // 三个计数格不能留着 0 —— 那是预览稿的假 0，会被读成「本店真没有内容」。
+    ['plNReview', 'plNGen', 'plNDone'].forEach(function (id) {
+      var n = el(id);
+      if (!n) return;
+      n.textContent = '—';
+      n.classList.remove('alert');
+      n.classList.remove('zero');
+    });
+  }
+
+  /* 2026-11-24：进屏时把 chip 高亮与 curFilter 强对齐。
+     原先高亮靠 HTML 静态 class，一旦误触/残留，会出现「高亮=已驳回、请求=全部」
+     或反过来的错位，屏上只剩「这个筛选下没有任务」，被读成「本店没数据」。 */
+  function syncChips(f) {
+    var seg = el('pipeSeg');
+    if (!seg) return;
+    var bs = seg.querySelectorAll('button');
+    for (var i = 0; i < bs.length; i++) {
+      bs[i].classList.toggle('on', (bs[i].getAttribute('data-f') || '') === (f || 'all'));
+    }
+  }
+
   function loadPipe() {
     var list = el('pipeList');
     if (!list) return;
+    syncChips(curFilter);
     list.innerHTML = '<div class="gap" style="text-align:center;color:var(--sub)">载入中…</div>';
     if (!window.AppApi || !AppApi.pipelineList) {
       list.innerHTML = '<div class="gap" style="color:var(--seal)">接口未就绪，请升级 App 后重试</div>';
+      blankCounts();
       return;
     }
     AppApi.pipelineList(curFilter).then(function (r) {
       if (!r || !r.success) {
         list.innerHTML = '<div class="gap" style="color:var(--seal)">' + esc((r && r.message) || '加载失败') + '</div>';
+        blankCounts();
         return;
       }
       renderCounts(r.counts || {});

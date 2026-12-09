@@ -154,6 +154,15 @@ public class SpectacleOrder {
     private Long processorStaffId;
 
     /**
+     * 外发加工厂（lc_proc_factory.id）。
+     * 门店「派单送厂」时写入，加工厂端登录后按这个字段拉自己名下的单。
+     * 为空 = 还没送厂，或走本店自己加工。
+     * 2026-12-01 新增
+     */
+    @Column(name = "proc_factory_id")
+    private Long procFactoryId;
+
+    /**
      * 加工人工费（付给本店师傅，按件算）。
      * 注意与 processingFee（加工费）区分：processingFee 是收顾客的钱，
      * processWage 是付给师傅的钱，两者不是一回事。

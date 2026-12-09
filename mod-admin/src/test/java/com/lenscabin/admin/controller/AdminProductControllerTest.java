@@ -2,13 +2,12 @@ package com.lenscabin.admin.controller;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.lenscabin.common.entity.SessionUser;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
-
-import java.util.Map;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -17,7 +16,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * SaaS产品管理 Controller 测试
  */
 @SpringBootTest
-@AutoConfigureMockMvc
+// TenantFilter 与被测业务无关，addFilters=false 让请求直达 Controller（同模块 AgentControllerTest 修法）；
+// AdminAuthInterceptor 是 HandlerInterceptor 不受影响，withoutAuth_shouldRedirect 仍验证重定向。
+@AutoConfigureMockMvc(addFilters = false)
 @ActiveProfiles("dev")
 class AdminProductControllerTest {
 
@@ -26,7 +27,8 @@ class AdminProductControllerTest {
 
     private MockHttpSession saasSession() {
         MockHttpSession session = new MockHttpSession();
-        session.setAttribute("session_user", Map.of("id", 1L, "role", "SAAS_ADMIN"));
+        // AdminAuthInterceptor 要求 session_user 为 SessionUser 实例，Map 会被判未登录。
+        session.setAttribute("session_user", SessionUser.of(1L, "u", "SAAS_ADMIN", 1L, 1L));
         return session;
     }
 
@@ -58,8 +60,10 @@ class AdminProductControllerTest {
 
     @Test
     void productEdit_withNonExistentId_shouldHandleGracefully() throws Exception {
+        // Controller editForm() 对查不到 id 返回 redirect:/admin/products（302），
+        // 原断言 200 与实现不符；按真实行为断言重定向，不造 99999 号商品。
         mockMvc.perform(get("/admin/products/edit/99999").session(saasSession()))
-                .andExpect(status().isOk());
+                .andExpect(status().is3xxRedirection());
     }
 
     @Test

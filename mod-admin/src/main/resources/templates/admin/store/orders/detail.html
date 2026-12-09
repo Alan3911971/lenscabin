@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head><title>商品订单详情 - LensCabin</title>
     <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
@@ -6,60 +6,136 @@
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+<link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
 </head>
 <body>
 <div class="admin-wrapper">
     <div th:replace="~{admin/layout :: sidebar}"></div>
     <div class="admin-main">
         <div th:replace="~{admin/layout :: header('商品订单详情')}"></div>
-        <div class="admin-content pv2 pv2-form">
-            <div class="pv2-head">
-              <div class="pv2-head-titles">
-                <h1 class="pv2-title" th:text="'商品订单详情'">页面</h1>
-              </div>
+        <div class="admin-content">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">订单详情</div>
+                    <div class="sp-sub">
+                        <span th:text="${order.orderNo}">-</span>
+                        <span style="color:var(--sp-line-2)">·</span>
+                        <span th:text="${#temporals.format(order.createdAt, 'MM-dd HH:mm')}">-</span> 下单
+                    </div>
+                </div>
+                <div class="sp-actions">
+                    <a th:href="@{/admin/store/orders/}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left"></i>返回列表</a>
+                </div>
             </div>
 
-            <div th:if="${success}" class="alert alert-success alert-dismissible fade show" th:text="${success}"></div>
-            <div th:if="${error}" class="alert alert-danger alert-dismissible fade show" th:text="${error}"></div>
-            <div class="row g-3 mb-4">
+            <div th:if="${success}" class="sp-receipt" style="margin-bottom:14px"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error" style="margin-bottom:14px"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
+
+            <div class="row g-3">
                 <div class="col-md-8">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-white"><h6 class="mb-0 fw-bold"><i class="fas fa-receipt me-2"></i>订单信息</h6></div>
+                    <div class="card mb-3">
+                        <div class="card-header"><i class="fas fa-receipt" style="color:var(--sp-brand);margin-right:8px"></i>订单信息</div>
                         <div class="card-body">
-                            <div class="row g-3">
-                                <div class="col-md-6"><strong>订单号:</strong> <span th:text="${order.orderNo}">-</span></div>
-                                <div class="col-md-6"><strong>顾客:</strong> <span th:text="${order.consumerName}">-</span></div>
-                                <div class="col-md-6"><strong>联系电话:</strong> <span th:text="${order.consumerPhone}">-</span></div>
-                                <div class="col-md-6"><strong>镜架:</strong> <span th:text="${order.frameName}">-</span></div>
-                                <div class="col-md-6"><strong>镜片:</strong> <span th:text="${order.lensName}">-</span></div>
-                                <div class="col-md-6"><strong>订单金额:</strong> <span th:text="'¥' + ${order.totalAmount}">-</span></div>
-                                <div class="col-md-6"><strong>渠道:</strong> <span class="badge" th:classappend="${order.channelType == 'STORE' ? 'bg-success' : order.channelType == 'ONLINE' ? 'bg-info' : 'bg-warning text-dark'}" th:text="${order.channelType == 'STORE' ? '门店' : order.channelType == 'ONLINE' ? '线上' : '第三方'}">-</span></div>
-                                <div class="col-md-6"><strong>状态:</strong> <span class="badge bg-info" th:text="${order.status}">-</span></div>
-                                <div class="col-md-6"><strong>下单时间:</strong> <span th:text="${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')}">-</span></div>
+                            <div class="sp-kv">
+                                <div class="sp-kv-row"><span class="k">订单号</span><span class="v mono" th:text="${order.orderNo}">-</span></div>
+                                <div class="sp-kv-row"><span class="k">顾客</span><span class="v" th:text="${order.consumerName}">-</span></div>
+                                <div class="sp-kv-row"><span class="k">联系电话</span><span class="v mono" th:text="${order.consumerPhone}">-</span></div>
+                                <div class="sp-kv-row"><span class="k">渠道</span>
+                                    <span class="v">
+                                        <span class="badge-tag" th:classappend="${order.channelType == 'STORE' ? 'is-brand' : (order.channelType == 'ONLINE' ? 'is-blue' : 'is-amber')}" th:text="${order.channelType == 'STORE' ? '门店' : (order.channelType == 'ONLINE' ? '线上' : (order.channelType == 'THIRD_PARTY' ? '第三方' : '其他'))}">其他</span>
+                                    </span>
+                                </div>
+                                <div class="sp-kv-row"><span class="k">镜架</span><span class="v" th:text="${order.frameName}">-</span></div>
+                                <div class="sp-kv-row"><span class="k">镜片</span><span class="v" th:text="${(order.lensName != null and order.lensName != '') ? order.lensName : '—'}">-</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header"><i class="fas fa-coins" style="color:var(--sp-brand);margin-right:8px"></i>金额</div>
+                        <div class="card-body">
+                            <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+                                <div class="num" style="font-size:30px;line-height:1.15;font-weight:750;color:var(--sp-ink);letter-spacing:-.8px"
+                                     th:text="'¥' + ${#numbers.formatDecimal(payAmount, 1, 'COMMA', 2, 'POINT')}">¥0.00</div>
+                                <div style="font-size:12px;color:var(--sp-ink-3)">
+                                    实付金额
+                                    <span th:if="${order.originalAmount != null and order.originalAmount.compareTo(payAmount) > 0}">
+                                        · 原价 <span class="num" style="text-decoration:line-through" th:text="'¥' + ${#numbers.formatDecimal(order.originalAmount, 1, 'COMMA', 2, 'POINT')}">¥0.00</span>
+                                    </span>
+                                </div>
+                                <div style="margin-left:auto;font-size:12px;color:var(--sp-ink-3)">下单时间
+                                    <span class="mono" style="color:var(--sp-ink-2);margin-left:6px" th:text="${#temporals.format(order.createdAt, 'yyyy-MM-dd HH:mm')}">-</span>
+                                </div>
+                            </div>
+                            <div class="sp-kv" style="margin-top:12px">
+                                <div class="sp-kv-row"><span class="k">镜架</span><span class="v num" th:text="${(order.framePrice != null) ? '¥' + #numbers.formatDecimal(order.framePrice, 1, 'COMMA', 2, 'POINT') : '—'}">-</span></div>
+                                <div class="sp-kv-row"><span class="k">镜片</span><span class="v num" th:text="${(order.lensPrice != null) ? '¥' + #numbers.formatDecimal(order.lensPrice, 1, 'COMMA', 2, 'POINT') : '—'}">-</span></div>
+                                <div class="sp-kv-row"><span class="k">加工费</span><span class="v num" th:text="${(order.processingFee != null) ? '¥' + #numbers.formatDecimal(order.processingFee, 1, 'COMMA', 2, 'POINT') : '—'}">-</span></div>
+                                <div class="sp-kv-row"><span class="k">支付方式</span><span class="v" th:text="${(order.paymentMethod == null or order.paymentMethod == '') ? '—' : (order.paymentMethod == 'WECHAT' ? '微信支付' : (order.paymentMethod == 'ALIPAY' ? '支付宝' : (order.paymentMethod == 'BALANCE' ? '余额支付' : (order.paymentMethod == 'CASH' ? '现金' : order.paymentMethod))))}">-</span></div>
+                            </div>
+                            <div class="sp-kv" style="margin-top:12px">
+                                <div class="sp-kv-row"><span class="k">加工方式</span><span class="v" th:text="${(order.processMode != null and order.processMode != '') ? (order.processMode == 'FACTORY' ? '加工厂加工' : (order.processMode == 'STORE' ? '门店加工' : order.processMode)) : '—'}">-</span></div>
+                                <div class="sp-kv-row"><span class="k">取货方式</span><span class="v" th:text="${(order.deliveryMode != null and order.deliveryMode != '') ? (order.deliveryMode == 'EXPRESS' ? '快递配送' : (order.deliveryMode == 'PICKUP' ? '到店自取' : order.deliveryMode)) : '—'}">-</span></div>
                             </div>
                         </div>
                     </div>
                 </div>
+
                 <div class="col-md-4">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-white"><h6 class="mb-0 fw-bold">状态管理</h6></div>
+                    <div class="card">
+                        <div class="card-header"><i class="fas fa-route" style="color:var(--sp-brand);margin-right:8px"></i>流转状态</div>
                         <div class="card-body">
-                            <p>当前状态: <span class="badge bg-info" th:text="${order.status}">-</span></p>
+                            <div class="sp-steps">
+                                <div class="sp-step" th:classappend="${(order.status == 'PAID' or order.status == 'PENDING_PROCESS' or order.status == 'PROCESSING' or order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'ARRIVED' or order.status == 'PICKED_UP' or order.status == 'COMPLETED') ? 'is-done' : ''}">
+                                    <div class="ln"></div><div class="dot"><i class="fas fa-check"></i></div><div class="lb">已付款</div>
+                                </div>
+                                <div class="sp-step" th:classappend="${order.status == 'PROCESSING' ? 'is-now' : ((order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'ARRIVED' or order.status == 'PICKED_UP' or order.status == 'COMPLETED') ? 'is-done' : '')}">
+                                    <div class="ln"></div><div class="dot"><i class="fas fa-screwdriver-wrench"></i></div><div class="lb">加工</div>
+                                </div>
+                                <div class="sp-step" th:classappend="${(order.status == 'PICKED_UP' or order.status == 'COMPLETED') ? 'is-done' : ((order.status == 'PENDING_DELIVERY' or order.status == 'SHIPPED' or order.status == 'ARRIVED') ? 'is-now' : '')}">
+                                    <div class="ln"></div><div class="dot"><i class="fas fa-box-open"></i></div><div class="lb">交付取镜</div>
+                                </div>
+                            </div>
+
+                            <div class="sp-kv one" style="margin-bottom:14px">
+                                <div class="sp-kv-row"><span class="k">当前状态</span>
+                                    <span class="v">
+                                        <span class="badge-tag" th:classappend="${order.status == 'PENDING' ? 'is-amber' : (order.status == 'PICKED_UP' ? 'is-brand' : (order.status == 'COMPLETED' ? 'is-brand' : (order.status == 'CANCELLED' ? '' : (order.status == 'REFUNDING' ? 'is-amber' : (order.status == 'REFUNDED' ? 'is-danger' : 'is-blue')))))}" th:text="${order.status == 'PENDING' ? '待支付' : (order.status == 'PAID' ? '已支付' : (order.status == 'PENDING_PROCESS' ? '待加工' : (order.status == 'PROCESSING' ? '加工中' : (order.status == 'PENDING_DELIVERY' ? '待交付' : (order.status == 'SHIPPED' ? '已发货' : (order.status == 'ARRIVED' ? '已到店' : (order.status == 'PICKED_UP' ? '已取镜' : (order.status == 'COMPLETED' ? '已完成' : (order.status == 'CANCELLED' ? '已取消' : (order.status == 'REFUNDING' ? '退款中' : (order.status == 'REFUNDED' ? '已退款' : '未知')))))))))))}">未知</span>
+                                    </span>
+                                </div>
+                                <div class="sp-kv-row" th:if="${order.payTime != null}"><span class="k">支付时间</span><span class="v mono" th:text="${#temporals.format(order.payTime, 'yyyy-MM-dd HH:mm')}">-</span></div>
+                                <div class="sp-kv-row" th:if="${order.pickedUpAt != null}"><span class="k">取镜时间</span><span class="v mono" th:text="${#temporals.format(order.pickedUpAt, 'yyyy-MM-dd HH:mm')}">-</span></div>
+                            </div>
+
                             <form th:action="@{/admin/store/orders/update-status/{id}(id=${order.id})}" method="post">
                                 <input type="hidden" name="status" value="PROCESSING">
-                                <button class="btn btn-sm btn-primary w-100" th:disabled="${order.status != 'PAID'}"><i class="fas fa-play me-1"></i>开始加工</button>
+                                <button class="btn btn-outline-primary" style="width:100%" th:disabled="${order.status != 'PAID'}"><i class="fas fa-play"></i>开始加工</button>
                             </form>
-                            <form th:action="@{/admin/store/orders/update-status/{id}(id=${order.id})}" method="post" class="mt-2">
+                            <form th:action="@{/admin/store/orders/update-status/{id}(id=${order.id})}" method="post" style="margin-top:10px">
                                 <input type="hidden" name="status" value="COMPLETED">
-                                <button class="btn btn-sm btn-success w-100" th:disabled="${order.status == 'COMPLETED'}"><i class="fas fa-check me-1"></i>完成订单</button>
+                                <button class="btn btn-primary" style="width:100%" th:disabled="${order.status != 'PROCESSING' and order.status != 'PENDING_DELIVERY'}"><i class="fas fa-check"></i>完成订单</button>
                             </form>
+
+                            <div class="sp-note" style="margin-top:14px">
+                                <i class="fas fa-circle-info"></i>
+                                <div th:switch="${order.status != null ? order.status : ''}">
+                                    <div th:case="PENDING">顾客尚未支付，支付后才能开始加工。</div>
+                                    <div th:case="PAID">订单已支付，确认领料后即可开始加工。</div>
+                                    <div th:case="PROCESSING">订单加工中，加工完成后点击「完成订单」，订单状态将同步给顾客端。</div>
+                                    <div th:case="PENDING_DELIVERY">已加工完成，顾客取镜（或快递签收）后点击「完成订单」。</div>
+                                    <div th:case="COMPLETED">订单已完成，无需再操作。</div>
+                                    <div th:case="PICKED_UP">订单已取镜，无需再操作。</div>
+                                    <div th:case="*">当前订单未处于加工流程中，不能变更加工状态。</div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
-            <a th:href="@{/admin/store/orders/}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>返回列表</a>
         </div>
     </div>
 </div>
 <div th:replace="~{admin/layout :: scripts}"></div>
 </body></html>
+

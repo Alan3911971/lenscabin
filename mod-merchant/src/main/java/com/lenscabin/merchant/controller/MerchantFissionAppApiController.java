@@ -178,13 +178,8 @@ public class MerchantFissionAppApiController {
             if (w.getAmount() == null || w.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
                 miss.add("金额无效");
             }
-            User u = userRepo.findById(w.getUserId()).orElse(null);
-            String openid = null;
-            if (u != null) {
-                openid = (u.getMiniOpenid() != null && !u.getMiniOpenid().isEmpty())
-                        ? u.getMiniOpenid() : u.getOpenid();
-            }
-            if (openid == null || openid.isEmpty()) miss.add("该用户没有小程序 openid，无法转账");
+            // openid 是否存在、金额是否够扣手续费，统一由 FissionService.payWithdrawByAudit 判断
+            // （小程序 openid 存在绑定表 lc_user_openid_bind，不能再只看 lc_user.mini_openid）
             // 微信硬性要求：≥2000 元必须传真实姓名
             String realName = w.getRealName();
             if (body != null && body.get("realName") != null
@@ -201,57 +196,11 @@ public class MerchantFissionAppApiController {
                 return r;
             }
 
-            // ---- 第二步：调微信（外部调用，不能放在事务里）----
-            String outBillNo = "FW" + w.getStoreId() + w.getUserId() + w.getId();
-            // 金额转分：用 movePointRight(2) 避免 double 精度丢钱（0.01 元级别必须精确）
-            int cents = w.getAmount().movePointRight(2).intValue();
-            WechatTransferService.TransferResult tr = transferService.transferToBalance(
-                    openid, outBillNo, cents, null,
-                    "297裂变佣金提现 #" + w.getId(),
-                    (realName == null || realName.trim().isEmpty()) ? null : realName.trim());
-
-            if (tr == null) {
-                r.put("success", false);
-                r.put("message", "微信没返回结果，请稍后重试或到商户平台确认是否已受理");
-                return r;
-            }
-
-            // ---- 第三步：按受理结果落库 ----
-            String state = tr.state;
-            boolean accepted = "ACCEPTED".equals(state) || "PROCESSING".equals(state)
-                    || "WAIT_USER_CONFIRM".equals(state) || "SUCCESS".equals(state);
-            if (!accepted) {
-                // 微信明确拒了：不改状态，让店长看到失败原因
-                r.put("success", false);
-                r.put("message", "微信拒绝了这次转账：" + tr.raw);
-                r.put("state", state);
-                return r;
-            }
-
-            w.setOutBillNo(outBillNo);
-            w.setTransferBillNo(tr.transferBillNo);
-            w.setTransferStatus(state);
-            w.setPackageInfo(tr.packageInfo);
-            if (realName != null && !realName.trim().isEmpty()) w.setRealName(realName.trim());
-            // ★ 只有微信 SUCCESS 才算打款完成；受理中先保持 PENDING，等回调改
-            if ("SUCCESS".equals(state)) {
-                w.setStatus("PAID");
-                w.setPaidAt(LocalDateTime.now());
-            }
-            w.setTransferSceneId("1005");
-            withdrawRepo.save(w);
-
-            r.put("outBillNo", outBillNo);
-            r.put("transferBillNo", tr.transferBillNo);
-            r.put("state", state);
-            r.put("packageInfo", tr.packageInfo);
-            if ("SUCCESS".equals(state)) {
-                r.put("message", "已打款成功");
-            } else if ("WAIT_USER_CONFIRM".equals(state)) {
-                r.put("message", "已提交，等对方在微信里确认收款");
-            } else {
-                r.put("message", "微信已受理（" + state + "），到账结果以微信回调为准");
-            }
+            // ---- 第二步：统一走 FissionService ----
+            // openid 解析（含绑定表回退）、手续费扣减、状态防重复转账，只维护这一套，避免两处漂移
+            Map<String, Object> res = fissionService.payWithdrawByAudit(id, realName);
+            r.putAll(res);
+            r.put("outBillNo", "FW" + w.getStoreId() + w.getUserId() + w.getId());
         } catch (Exception e) {
             // 转账异常必须如实说，不写"打款成功"
             r.put("success", false);

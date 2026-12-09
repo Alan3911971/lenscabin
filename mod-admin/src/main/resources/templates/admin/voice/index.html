@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{admin/layout :: head(~{::title})}">
     <title th:text="${pageTitle}">外呼管理</title>
@@ -9,55 +9,33 @@
     <div class="admin-main">
         <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
         <div class="admin-content pv2">
-            <div class="pv2-head">
-              <div class="pv2-head-titles">
-                <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
+            <div class="sp-pagehead">
+              <div>
+                <div class="sp-title" th:text="${pageTitle}">外呼管理</div>
+                <div class="sp-sub">门店外呼任务的创建、执行与失败重试，黑名单号码不再外呼</div>
               </div>
             </div>
 
-
-            <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
-                <i class="fas fa-check-circle me-2"></i><span th:text="${success}">成功</span>
-                <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
-            </div>
-            <div th:if="${error}" class="alert alert-danger alert-dismissible fade show">
-                <i class="fas fa-exclamation-circle me-2"></i><span th:text="${error}">失败</span>
-                <button type="button" class="btn-close" onclick="this.parentElement.remove()"></button>
-            </div>
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-receipt is-error mb-3"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
 
             <!-- 统计卡片 -->
-            <div class="row g-3 mb-4">
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm bg-primary text-white">
-                        <div class="card-body text-center py-3">
-                            <h3 class="mb-0" th:text="${#lists.size(tasks)}">0</h3>
-                            <small>总任务数</small>
-                        </div>
-                    </div>
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi">
+                    <div class="k-label">总任务数</div>
+                    <div class="k-value" th:text="${#lists.size(tasks)}">0</div>
                 </div>
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm bg-warning text-white">
-                        <div class="card-body text-center py-3">
-                            <h3 class="mb-0" th:text="${pendingCount}">0</h3>
-                            <small>待处理</small>
-                        </div>
-                    </div>
+                <div class="sp-kpi is-amber">
+                    <div class="k-label">待处理</div>
+                    <div class="k-value"><span th:text="${pendingCount}">0</span><small>条</small></div>
                 </div>
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm bg-danger text-white">
-                        <div class="card-body text-center py-3">
-                            <h3 class="mb-0" th:text="${failedCount}">0</h3>
-                            <small>失败待重试</small>
-                        </div>
-                    </div>
+                <div class="sp-kpi is-danger">
+                    <div class="k-label">失败待重试</div>
+                    <div class="k-value"><span th:text="${failedCount}">0</span><small>条</small></div>
                 </div>
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm bg-dark text-white">
-                        <div class="card-body text-center py-3">
-                            <h3 class="mb-0" th:text="${#lists.size(blacklists)}">0</h3>
-                            <small>黑名单数</small>
-                        </div>
-                    </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">黑名单数</div>
+                    <div class="k-value"><span th:text="${#lists.size(blacklists)}">0</span><small>个</small></div>
                 </div>
             </div>
 
@@ -94,7 +72,7 @@
                                 <p class="small mt-2">创建外呼任务后，系统将自动呼叫并追踪状态</p>
                             </div>
                             <div class="table-responsive" th:unless="${#lists.isEmpty(tasks)}">
-                                <table class="table table-hover mb-0">
+                                <table class="sp-table">
                                     <thead class="table-light">
                                         <tr>
                                             <th>ID</th>
@@ -110,15 +88,15 @@
                                         <tr th:each="t : ${tasks}">
                                             <td class="small" th:text="${t.id}">1</td>
                                             <td><strong th:text="${t.phone}">138****</strong></td>
-                                            <td><span class="badge bg-light text-dark" th:text="${t.scene != null ? t.scene : '-'}">notice</span></td>
+                                            <td><span class="badge-tag" th:text="${t.scene != null ? t.scene : '-'}">notice</span></td>
                                             <td>
-                                                <span th:if="${t.status == 'PENDING'}" class="badge bg-warning">待处理</span>
-                                                <span th:if="${t.status == 'QUEUED'}" class="badge bg-info">队列中</span>
-                                                <span th:if="${t.status == 'RINGING'}" class="badge bg-primary">呼叫中</span>
-                                                <span th:if="${t.status == 'SUCCESS'}" class="badge bg-success">成功</span>
-                                                <span th:if="${t.status == 'FAILED'}" class="badge bg-danger">失败</span>
-                                                <span th:if="${t.status == 'BLACKLISTED'}" class="badge bg-dark">黑名单</span>
-                                                <span th:if="${t.status == 'CANCELLED'}" class="badge bg-secondary">已取消</span>
+                                                <span th:if="${t.status == 'PENDING'}" class="badge-tag is-amber">待处理</span>
+                                                <span th:if="${t.status == 'QUEUED'}" class="badge-tag is-blue">队列中</span>
+                                                <span th:if="${t.status == 'RINGING'}" class="badge-tag is-blue">呼叫中</span>
+                                                <span th:if="${t.status == 'SUCCESS'}" class="badge-tag is-brand">成功</span>
+                                                <span th:if="${t.status == 'FAILED'}" class="badge-tag is-danger">失败</span>
+                                                <span th:if="${t.status == 'BLACKLISTED'}" class="badge-tag">黑名单</span>
+                                                <span th:if="${t.status == 'CANCELLED'}" class="badge-tag">已取消</span>
                                             </td>
                                             <td>
                                                 <small th:text="${t.retryCount + '/' + t.maxRetries}">0/3</small>
@@ -219,7 +197,7 @@
                                         <div class="d-flex justify-content-between align-items-center">
                                             <div>
                                                 <strong th:text="${bl.phone}">138****</strong>
-                                                <span class="badge bg-danger ms-1" th:text="${bl.reason}">MANUAL</span>
+                                                <span class="badge-tag is-danger ms-1" th:text="${bl.reason}">MANUAL</span>
                                             </div>
                                             <form method="post" th:action="@{/admin/voice/blacklist/remove}" class="d-inline">
                                                 <input type="hidden" name="storeId" th:value="${storeId}">

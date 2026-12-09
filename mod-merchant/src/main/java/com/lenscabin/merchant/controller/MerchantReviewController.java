@@ -104,7 +104,9 @@ public class MerchantReviewController {
         return "comments";
     }
 
-    @PostMapping("/comments/reply/{id}")
+    // @PostMapping("/comments/reply/{id}") -- removed 2026-11-23:
+    //   评论管理已统一收口到 MerchantCommentController（/merchant/comments/** 的唯一属主），
+    //   这里再留一份会产生 Ambiguous mapping（Spring 启动直接失败）。方法体保留仅作参考，不再映射路由。
     public String reply(@PathVariable Long id,
                         @RequestParam String reply,
                         RedirectAttributes ra) {

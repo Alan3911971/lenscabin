@@ -75,8 +75,15 @@ public class MerchantHomeController {
     @GetMapping("/board/fullscreen")
     public String boardFullscreen(Model model) {
         Long factoryId = MerchantSessionUtils.currentFactoryId();
-        List<Store> stores = storeRepo.findByFactoryId(factoryId);
-        List<SpectacleOrder> allOrders = orderRepo.findAll();
+        /* 2026-12-02 二级分店数据隔离：大屏只统计当前账号可见门店。
+           原来取 orderRepo.findAll() 全表，二级店主一登录就看到全平台单量与成交额。 */
+        Set<Long> visibleStoreIds = MerchantOrderController.visibleStoreIds(storeRepo);
+        List<Store> stores = storeRepo.findByFactoryId(factoryId).stream()
+                .filter(s -> visibleStoreIds.contains(s.getId()))
+                .collect(Collectors.toList());
+        List<SpectacleOrder> allOrders = orderRepo.findAll().stream()
+                .filter(o -> o.getStoreId() != null && visibleStoreIds.contains(o.getStoreId()))
+                .collect(Collectors.toList());
 
         // 总览统计
         long totalOrders = allOrders.size();

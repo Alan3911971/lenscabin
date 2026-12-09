@@ -26,7 +26,7 @@ public class StoreCouponController {
 
     @GetMapping({"", "/"})
     public String list(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         model.addAttribute("coupons", couponRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
         model.addAttribute("pageTitle", "优惠券");
         return "admin/store/coupon/list";
@@ -47,7 +47,7 @@ public class StoreCouponController {
                        @RequestParam String endTime,
                        RedirectAttributes ra) {
         Coupon c = new Coupon();
-        c.setStoreId(SessionUtils.currentStoreId());
+        c.setStoreId(SessionUtils.currentStoreIdOrDefault());
         c.setTitle(title);
         c.setCouponType(couponType);
         c.setDiscountAmount(discountAmount);

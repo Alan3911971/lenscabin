@@ -76,4 +76,20 @@ public interface SpectacleOrderRepository extends JpaRepository<SpectacleOrder, 
             + "and o.status in ('PAID', 'COMPLETED', 'SHIPPED')")
     List<Object[]> aggregateRevenueStructure(@Param("storeId") Long storeId,
                                              @Param("since") LocalDateTime since);
+
+    /**
+     * 外发加工厂看自己名下的单（2026-12-01 新增，加工厂端作业台用）。
+     * 按送厂时间倒序：工厂最关心「刚进来的」和「压着的」。
+     */
+    List<SpectacleOrder> findByProcFactoryIdOrderByCreatedAtDesc(Long procFactoryId);
+
+    /**
+     * 某厂某月加工完成的单（2026-12-01，月结用）。
+     * 按 processingEndAt 落月：这张单是哪个月做完的，就算哪个月的加工费。
+     */
+    @Query("select o from SpectacleOrder o where o.procFactoryId = :fid "
+            + "and o.processingEndAt >= :from and o.processingEndAt < :to")
+    List<SpectacleOrder> findDoneInMonth(@Param("fid") Long fid,
+                                         @Param("from") java.time.LocalDateTime from,
+                                         @Param("to") java.time.LocalDateTime to);
 }

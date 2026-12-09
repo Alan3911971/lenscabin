@@ -16,6 +16,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -50,25 +51,62 @@ public class StoreRefundsPageController {
         this.staffRepo = staffRepo;
     }
 
-    /** 退款列表（含 AI 初审结论） */
+    /** 退款列表状态（与 lc_store_refund.status 一致） */
+    static final List<String> REFUND_STATUSES = List.of("SUBMITTED", "APPROVED", "RETURN_SHIPPED", "COMPLETED", "REJECTED");
+
+    /** 退款列表（含 AI 初审结论）；status/keyword 为空时返回全部 */
     @GetMapping({"", "/"})
-    public String list(@RequestParam(required = false) String status, Model model) {
-        Long storeId = SessionUtils.currentStoreId();
-        List<StoreRefund> refunds = status != null && !status.isBlank()
-                ? refundRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, status)
-                : refundRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+    public String list(@RequestParam(required = false) String status,
+                       @RequestParam(required = false) String keyword,
+                       Model model) {
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
+        List<StoreRefund> all = refundRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        String currentStatus = (status == null || !REFUND_STATUSES.contains(status)) ? "ALL" : status;
+        String kw = (keyword == null || keyword.isBlank()) ? null : keyword.trim();
+
+        List<StoreRefund> refunds = all.stream()
+                .filter(r -> "ALL".equals(currentStatus) || currentStatus.equals(r.getStatus()))
+                .filter(r -> kw == null || matchesRefund(r, kw))
+                .toList();
+
+        Map<String, Long> statusCounts = all.stream().collect(
+                Collectors.groupingBy(r -> r.getStatus() == null ? "" : r.getStatus(), Collectors.counting()));
 
         // 初审意见 map（refundId → review）
         Map<Long, RefundAiReview> reviews = new HashMap<>();
         for (StoreRefund r : refunds) {
             reviewRepo.findByRefundId(r.getId()).ifPresent(v -> reviews.put(r.getId(), v));
         }
+        BigDecimal completedAmount = all.stream()
+                .filter(r -> "COMPLETED".equals(r.getStatus()))
+                .map(r -> r.getRefundAmount() == null ? BigDecimal.ZERO : r.getRefundAmount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
         model.addAttribute("refunds", refunds);
         model.addAttribute("reviews", reviews);
+        model.addAttribute("currentStatus", currentStatus);
+        model.addAttribute("keyword", kw);
+        model.addAttribute("countAll", all.size());
+        model.addAttribute("countSubmitted", statusCounts.getOrDefault("SUBMITTED", 0L));
+        model.addAttribute("countApproved", statusCounts.getOrDefault("APPROVED", 0L));
+        model.addAttribute("countShipped", statusCounts.getOrDefault("RETURN_SHIPPED", 0L));
+        model.addAttribute("countCompleted", statusCounts.getOrDefault("COMPLETED", 0L));
+        model.addAttribute("countRejected", statusCounts.getOrDefault("REJECTED", 0L));
+        model.addAttribute("completedAmount", completedAmount);
         model.addAttribute("reviewerCount", reviewerRepo.findByStoreIdOrderByCreatedAtAsc(storeId).size());
-        model.addAttribute("pendingCount", refundRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(storeId, "SUBMITTED").size());
         model.addAttribute("pageTitle", "退款管理");
         return "admin/store/refund-list";
+    }
+
+    /** 关键字匹配订单号、顾客姓名、手机号、退款原因 */
+    private static boolean matchesRefund(StoreRefund r, String kw) {
+        String k = kw.toLowerCase();
+        return containsText(r.getOrderNo(), k) || containsText(r.getCustomerName(), k)
+                || containsText(r.getCustomerPhone(), k) || containsText(r.getReason(), k);
+    }
+
+    private static boolean containsText(String s, String kw) {
+        return s != null && s.toLowerCase().contains(kw);
     }
 
     /** 退款详情（含 AI 初审意见 + 审核操作） */

@@ -172,6 +172,8 @@ public class WechatTransferService {
 
         try {
             String json = mapper.writeValueAsString(body);
+            // 打款金额必须可对账：每次请求把实付分数打出来（不含 openid 全量，避免泄露）
+            log.info("商家转账请求 outBillNo={} 实付={}分 scene={}", outBillNo, amountCents, scene);
             String auth = buildAuthorization("POST", "/v3/fund-app/mch-transfer/transfer-bills", json, cfg);
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);

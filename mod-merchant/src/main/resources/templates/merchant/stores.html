@@ -26,19 +26,20 @@
 <div class="pv2-panel"><div class="card-header bg-white py-3 d-flex justify-content-between align-items-center"><h6 class="mb-0"><i class="fas fa-store me-2"></i>门店列表</h6>
 <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal"><i class="fas fa-plus me-1"></i>新增门店</button>
 </div><div class="pv2-panel-bd is-flush"><table class="table admin-table mb-0">
-<thead><tr><th>ID</th><th>门店</th><th>地址</th><th>电话</th><th>类型</th><th>状态</th><th>店长账号</th><th>绑定域名</th><th class="text-end">操作</th></tr></thead>
+<thead><tr><th>ID</th><th>门店</th><th>地址</th><th>电话</th><th>类型</th><th>状态</th><th>店主账号</th><th>店长账号</th><th>绑定域名</th><th class="text-end">操作</th></tr></thead>
 <tbody><tr th:each="s : ${stores}"><td th:text="${s.id}">1</td><td class="fw-bold" th:text="${s.storeName}">门店</td><td th:text="${s.address}">地址</td><td th:text="${s.phone}">电话</td><td th:text="${s.storeType}">SELF</td><td><span class="badge" th:classappend="${s.status == 'ACTIVE' ? 'bg-success' : 'bg-danger'}" th:text="${s.status == 'ACTIVE' ? '营业中' : '停用'}">状态</span></td>
+<td><span th:if="${ownerAccounts != null and ownerAccounts[s.id] != null}" th:text="${ownerAccounts[s.id]}" class="fw-semibold">店主账号</span><span th:unless="${ownerAccounts != null and ownerAccounts[s.id] != null}" class="text-muted small" title="这家店没有开店申请流程建的店主号，下面店长号就是实际登录人">未设店主</span></td>
 <td><span th:if="${managerAccounts != null and managerAccounts[s.id] != null}" th:text="${managerAccounts[s.id]}">店长账号</span><span th:unless="${managerAccounts != null and managerAccounts[s.id] != null}" class="text-muted small">-</span></td>
 <td><span th:if="${s.bindDomain != null and s.bindDomain != ''}" class="small"><a th:href="|http://${s.bindDomain}:${serverPort}/merchant/login|" target="_blank" title="点击打开门店后台"><code th:text="${s.bindDomain}">store.lingdie.com</code> <i class="fas fa-external-link-alt"></i></a><span class="badge bg-success ms-1">已绑定</span></span><span th:if="${s.bindDomain == null or s.bindDomain == ''}" class="text-muted small">未绑定</span></td>
 <td class="text-end">
 <!-- 域名/店长账号/密码 都是工厂管理员的活（后端也按 factoryId 校验，店长提交会被拒）。
      这里直接不显示，免得店长点了白挨一句「无权操作该门店」。 -->
 <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-success ms-1 js-store-domain" th:attr="data-id=${s.id},data-domain=${s.bindDomain ?: ''}" title="绑定/解绑门店域名"><i class="fas fa-globe"></i> 域名配置</button>
-<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-primary ms-1 js-store-account" th:attr="data-id=${s.id},data-account=${s.id == null ? '-' : (managerAccounts[s.id] ?: '')}" title="修改店长登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
-<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-warning ms-1 js-store-password" th:attr="data-id=${s.id}" title="修改店长登录密码"><i class="fas fa-key"></i> 修改密码</button>
+<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-primary ms-1 js-store-account" th:attr="data-id=${s.id},data-account=${ownerAccounts[s.id] ?: (managerAccounts[s.id] ?: '')}" title="修改店主/店长登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
+<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-warning ms-1 js-store-password" th:attr="data-id=${s.id}" title="修改店主/店长登录密码"><i class="fas fa-key"></i> 修改密码</button>
 <a class="btn btn-sm btn-outline-secondary ms-1" th:href="@{/merchant/stores/{id}(id=${s.id})}"><i class="fas fa-eye"></i> 管理</a>
 </td></tr>
-<tr th:if="${#lists.isEmpty(stores)}"><td colspan="9" class="text-center text-muted py-4"><i class="fas fa-store fa-2x d-block mb-2"></i>暂无门店，点击右上角「新增门店」开店</td></tr></tbody>
+<tr th:if="${#lists.isEmpty(stores)}"><td colspan="10" class="text-center text-muted py-4"><i class="fas fa-store fa-2x d-block mb-2"></i>暂无门店，点击右上角「新增门店」开店</td></tr></tbody>
 </table></div></div></div>
 
 <!-- ============ ② 员工列表（合并进来的，原 /merchant/staff） ============ -->

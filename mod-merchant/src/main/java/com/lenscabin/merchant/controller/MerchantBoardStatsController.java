@@ -50,6 +50,32 @@ public class MerchantBoardStatsController {
                 storeIdParam);
     }
 
+    /** 本店是否该商家的母店（同 factory 下最早创建的 SELF 门店），判据与 MerchantScope.isMasterStore 一致 */
+    private boolean isMasterStore(Long storeId, Long factoryId) {
+        if (storeId == null || factoryId == null) return false;
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT id FROM lc_store WHERE factory_id = ? AND UPPER(store_type) = 'SELF' ORDER BY id ASC LIMIT 1",
+                    factoryId);
+            return !rows.isEmpty() && ((Number) rows.get(0).get("id")).longValue() == storeId.longValue();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 目标门店是否属于同一商家 */
+    private boolean isSameFactory(Long storeId, Long factoryId) {
+        if (storeId == null || factoryId == null) return false;
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT factory_id FROM lc_store WHERE id = ?", storeId);
+            return !rows.isEmpty() && rows.get(0).get("factory_id") != null
+                    && ((Number) rows.get(0).get("factory_id")).longValue() == factoryId.longValue();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /**
      * 同一套统计口径的可复用入口（2026-11-09 为店员端 App 抽出）。
      *
@@ -72,11 +98,20 @@ public class MerchantBoardStatsController {
                 return r;
             }
             boolean factoryAdmin = "FACTORY_ADMIN".equals(role);
+            /* 2026-12-02：母店（本厂最早创建的 SELF 门店，如 865）按「全厂 + 可下钻单店」处理。
+               原来非 FACTORY_ADMIN 一律锁死在自己门店，导致母店打不开 /merchant/stores/4/fullscreen
+               的数据（接口回「无权查看其他门店数据」），也看不到全厂汇总。 */
+            boolean masterStore = isMasterStore(sessionStoreId, factoryId);
 
             // ---- 维度解析 ----
             Long targetStore;
-            if (factoryAdmin) {
+            if (factoryAdmin || masterStore) {
                 targetStore = storeIdParam;                  // null = 全厂汇总
+                if (targetStore != null && !isSameFactory(targetStore, factoryId)) {
+                    r.put("success", false);
+                    r.put("error", "无权查看其他商家的门店数据");
+                    return r;
+                }
             } else {
                 targetStore = sessionStoreId;                // 门店账号锁定自己门店
                 if (storeIdParam != null && !storeIdParam.equals(sessionStoreId)) {
@@ -603,7 +638,7 @@ public class MerchantBoardStatsController {
             }
             Long tplCnt = cntQ("SELECT COUNT(*) FROM lc_shop_template" + cW);
             if (tplCnt != null) {
-                kpi.put("店铺模板在用", Arrays.asList(INT.format(tplCnt), "已启用店铺模板"));
+                kpi.put("工厂店模板在用", Arrays.asList(INT.format(tplCnt), "已启用工厂店模板"));
             }
             Long roleCnt = cntQ("SELECT COUNT(DISTINCT role) FROM lc_store_staff" + cW);
             if (roleCnt != null) {

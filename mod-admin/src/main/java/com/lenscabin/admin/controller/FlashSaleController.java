@@ -12,8 +12,14 @@ import java.time.LocalDateTime;
 public class FlashSaleController {
     private final FlashSaleRepository saleRepo;
     public FlashSaleController(FlashSaleRepository saleRepo){this.saleRepo=saleRepo;}
-    @GetMapping({"","/"}) public String list(Model m){m.addAttribute("sales",saleRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreId()));return "admin/store/flash-sale/list";}
+    @GetMapping({"","/"}) public String list(Model m){m.addAttribute("sales",saleRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreIdOrDefault()));return "admin/store/flash-sale/list";}
     @GetMapping("/add") public String add(Model m){m.addAttribute("sale",new FlashSale());return "admin/store/flash-sale/form";}
+    @GetMapping("/edit/{id}") public String edit(@PathVariable Long id, Model m){
+        FlashSale s=saleRepo.findById(id).orElse(null);
+        if(s==null) return "redirect:/admin/store/flash-sale/";
+        m.addAttribute("sale",s);
+        return "admin/store/flash-sale/form";
+    }
     @PostMapping("/save") public String save(@RequestParam(required=false) Long id,@RequestParam Long productId,@RequestParam String productName,@RequestParam BigDecimal originalPrice,@RequestParam BigDecimal seckillPrice,@RequestParam int totalStock,@RequestParam(defaultValue="DRAFT") String status,RedirectAttributes ra){
-        Long storeId=SessionUtils.currentStoreId();FlashSale s=id!=null?saleRepo.findById(id).orElse(new FlashSale()):new FlashSale();s.setStoreId(storeId);s.setProductId(productId);s.setProductName(productName);s.setOriginalPrice(originalPrice);s.setSeckillPrice(seckillPrice);s.setTotalStock(totalStock);s.setStatus(status);saleRepo.save(s);ra.addFlashAttribute("msg","秒杀活动已保存");return "redirect:/admin/store/flash-sale/";}
+        Long storeId=SessionUtils.currentStoreIdOrDefault();FlashSale s=id!=null?saleRepo.findById(id).orElse(new FlashSale()):new FlashSale();s.setStoreId(storeId);s.setProductId(productId);s.setProductName(productName);s.setOriginalPrice(originalPrice);s.setSeckillPrice(seckillPrice);s.setTotalStock(totalStock);s.setStatus(status);saleRepo.save(s);ra.addFlashAttribute("msg","秒杀活动已保存");return "redirect:/admin/store/flash-sale/";}
 }

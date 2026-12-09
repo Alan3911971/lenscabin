@@ -10,7 +10,7 @@ import java.util.*;
 /**
  * 试戴参数（性别/年龄段/眼镜类型）C端只读接口。
  * 配置存于 lc_store_config（key=tryon_options，value=JSON），
- * 由门店后台「店铺配置-试戴参数设置」维护；
+ * 由门店后台「工厂店配置-试戴参数设置」维护；
  * 网站 / 小程序 / App(kiosk) 三端启动时读取，动态渲染试戴参数弹窗。
  * 未配置时返回内置默认选项（与页面默认一致）。
  */
@@ -39,7 +39,7 @@ public class TryonOptionsApiController {
         return resp;
     }
 
-    /** 试戴机(kiosk)运行配置：空闲自动退出分钟数（后台店铺配置可改，默认5） */
+    /** 试戴机(kiosk)运行配置：空闲自动退出分钟数（后台工厂店配置可改，默认5） */
     @GetMapping("/kiosk-config")
     public Map<String, Object> kioskConfig(@RequestParam(defaultValue = "1") Long storeId) {
         Map<String, Object> data = new LinkedHashMap<>();

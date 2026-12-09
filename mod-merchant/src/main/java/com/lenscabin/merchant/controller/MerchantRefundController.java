@@ -240,15 +240,29 @@ public class MerchantRefundController {
                         @RequestParam String action,
                         @RequestParam(required = false) String rejectReason,
                         RedirectAttributes ra) {
+        // 2026-11-24 业务口径：历史「仅退款（ONLY_REFUND）」单已停用——退款一律走退货，退货运费由顾客承担。
+        // PC 端只允许驳回这类历史单，不能直接通过/完成（否则等于不寄回就退钱）。
+        var pre = refundRepo.findById(id).orElse(null);
+        if (pre != null && "ONLY_REFUND".equals(pre.getAfterSaleType())
+                && ("approve".equals(action) || "complete".equals(action))) {
+            ra.addFlashAttribute("error",
+                    "历史「仅退款」单已停用：退款一律走退货（退货运费由顾客承担），请在 App 售后审核里改成「退货退款」再通过");
+            return "redirect:/merchant/refunds";
+        }
         refundRepo.findById(id).ifPresent(r -> {
             if ("approve".equals(action)) {
+                SpectacleOrder so = r.getOrderId() != null
+                        ? resolveSpectacleOrder(r.getOrderId()).orElse(null) : null;
+                // 2026-12-02：未发货的订单没有货可退，店主审核通过即原路退款，不再等顾客寄回
+                if (so != null && isNotShipped(so)) {
+                    doRefundAndComplete(r, ra);
+                    return;
+                }
                 r.setStatus("APPROVED");
                 // 同时更新关联订单状态为退款中（P0-3：lc_spectacle_order 为主，lc_order 兼容）
-                if (r.getOrderId() != null) {
-                    resolveSpectacleOrder(r.getOrderId()).ifPresent(so -> {
-                        so.setStatus("REFUNDING");
-                        spectacleOrderRepo.save(so);
-                    });
+                if (so != null) {
+                    so.setStatus("REFUNDING");
+                    spectacleOrderRepo.save(so);
                 }
             } else if ("complete".equals(action)) {
                 r.setStatus("COMPLETED");
@@ -266,7 +280,10 @@ public class MerchantRefundController {
             r.setHandledBy(MerchantSessionUtils.currentUsername());
             refundRepo.save(r);
         });
-        ra.addFlashAttribute("success", "退款处理成功");
+        // 未发货直接退款的分支已经在 doRefundAndComplete 里写过结果提示，不覆盖
+        if (ra.getFlashAttributes().isEmpty()) {
+            ra.addFlashAttribute("success", "退款处理成功");
+        }
         return "redirect:/merchant/refunds";
     }
 
@@ -277,91 +294,108 @@ public class MerchantRefundController {
     public String receiveReturn(@PathVariable Long id, RedirectAttributes ra) {
         refundRepo.findById(id).ifPresent(r -> {
             if ("RETURN_SHIPPED".equals(r.getStatus())) {
-                // 执行真实退款
-                if (r.getOrderId() != null) {
-                    // P0-3 修复：订单以 lc_spectacle_order 为准（退款单 order_id 指向它），查不到时记录日志
-                    Optional<SpectacleOrder> opt = resolveSpectacleOrder(r.getOrderId());
-                    if (opt.isEmpty()) {
-                        log.error("[Refund] 退款单 id={} 关联订单 {} 不存在（lc_spectacle_order/lc_order 均无）", id, r.getOrderId());
-                        ra.addFlashAttribute("error", "关联订单不存在，无法退款（order_id=" + r.getOrderId() + "）");
-                        return;
-                    }
-                    SpectacleOrder o = opt.get();
-                    try {
-                        String refundNo = "RF" + System.currentTimeMillis();
-                        String platform = r.getPlatform() != null ? r.getPlatform() : "WECHAT";
-
-                        // ★ 2026-10-22：先把「余额」和「券」各退回顾客账户（幂等），
-                        //   再算支付渠道该退多少。原来直接用退款单金额调渠道退款，
-                        //   券和余额抵掉的那部分会被再退一次现金 = 多退钱。
-                        Map<String, Object> settle = afterSaleSettlement.settle(r, o, o.getStoreId());
-                        BigDecimal netRefund = afterSaleSettlement.channelRefundAmount(r, o);
-                        log.info("[Refund] 退款单 id={} 订单={} 退款额={} 结算={} 渠道应退={}",
-                                id, o.getOrderNo(), r.getRefundAmount(), settle, netRefund);
-
-                        if (netRefund.compareTo(BigDecimal.ZERO) <= 0) {
-                            // 全额都被余额/券抵掉了：不调渠道，直接完成，避免「零元退款」报错
-                            r.setStatus("COMPLETED");
-                            r.setReturnReceivedAt(java.time.LocalDateTime.now());
-                            r.setHandledBy(MerchantSessionUtils.currentUsername());
-                            refundRepo.save(r);
-                            o.setStatus("REFUNDED");
-                            spectacleOrderRepo.save(o);
-                            ra.addFlashAttribute("success",
-                                    "已确认收货：余额与券已退回顾客账户，本单无需支付渠道退款");
-                            return;
-                        }
-
-                        // 从支付流水表获取正确的out_trade_no（支付宝/微信支付时使用的商户订单号）
-                        String outTradeNo = o.getOrderNo();
-                        List<PaymentRecord> records = paymentRecordRepo.findByOrderIdOrderByCreatedAtDesc(o.getId());
-                        for (PaymentRecord pr : records) {
-                            if (platform.equalsIgnoreCase(pr.getPlatform())) {
-                                outTradeNo = pr.getOutTradeNo();
-                                break;
-                            }
-                        }
-                        log.info("[Refund] 退款单 id={} 订单={} 平台={} outTradeNo={} 渠道退款额={}",
-                                id, o.getOrderNo(), platform, outTradeNo, netRefund);
-
-                        RefundService.RefundResult result = refundService.refund(
-                            o.getStoreId() != null ? o.getStoreId() : 1L,
-                            outTradeNo,
-                            netRefund,
-                            o.getTotalAmount(),
-                            r.getReason(),
-                            refundNo,
-                            platform
-                        );
-                        if (result.isSuccess()) {
-                            r.setRefundTransactionId(result.getRefundTransactionId());
-                            r.setStatus("COMPLETED");
-                            r.setReturnReceivedAt(java.time.LocalDateTime.now());
-                            r.setHandledBy(MerchantSessionUtils.currentUsername());
-                            refundRepo.save(r);
-                            o.setStatus("REFUNDED");
-                            spectacleOrderRepo.save(o);
-                            log.info("[Refund] 退款单 id={} 退款成功 tx={}", id, result.getRefundTransactionId());
-                            ra.addFlashAttribute("success", "已确认收货，真实退款完成，退款单号: " + result.getRefundTransactionId());
-                        } else {
-                            log.error("[Refund] 退款单 id={} 真实退款失败: {}", id, result.getMessage());
-                            ra.addFlashAttribute("error", "真实退款失败: " + result.getMessage() + "（订单状态未变更，请检查支付配置后重试）");
-                        }
-                    } catch (Exception e) {
-                        log.error("[Refund] 退款单 id={} 退款异常", id, e);
-                        ra.addFlashAttribute("error", "退款异常: " + e.getMessage());
-                    }
-                } else {
-                    r.setStatus("COMPLETED");
-                    r.setReturnReceivedAt(java.time.LocalDateTime.now());
-                    r.setHandledBy(MerchantSessionUtils.currentUsername());
-                    refundRepo.save(r);
-                    ra.addFlashAttribute("success", "已确认收货，退款完成（无关联订单，未执行真实退款）");
-                }
+                doRefundAndComplete(r, ra);
             } else {
                 ra.addFlashAttribute("error", "当前状态不允许确认收货");
             }
         });
         return "redirect:/merchant/refunds";
+    }
+
+    /**
+     * 订单是否还没发货（无快递单号且状态未到已发货/已完成）
+     * 2026-12-02：未发货的订单没有货可退，审核通过应当直接退款，不再要求顾客寄回。
+     */
+    private boolean isNotShipped(SpectacleOrder o) {
+        String st = o.getStatus() == null ? "" : o.getStatus();
+        boolean shipped = "SHIPPED".equals(st) || "COMPLETED".equals(st);
+        boolean hasExpress = o.getExpressNo() != null && !o.getExpressNo().isBlank();
+        return !shipped && !hasExpress;
+    }
+
+    /**
+     * 执行退款并完成退款单（原「确认收货」主体逻辑，2026-12-02 抽出，供「未发货直接退款」复用）
+     */
+    private void doRefundAndComplete(StoreRefund r, RedirectAttributes ra) {
+        Long id = r.getId();
+        if (r.getOrderId() == null) {
+            r.setStatus("COMPLETED");
+            r.setReturnReceivedAt(java.time.LocalDateTime.now());
+            r.setHandledBy(MerchantSessionUtils.currentUsername());
+            refundRepo.save(r);
+            ra.addFlashAttribute("success", "退款完成（无关联订单，未执行真实退款）");
+            return;
+        }
+        Optional<SpectacleOrder> opt = resolveSpectacleOrder(r.getOrderId());
+        if (opt.isEmpty()) {
+            log.error("[Refund] 退款单 id={} 关联订单 {} 不存在（lc_spectacle_order/lc_order 均无）", id, r.getOrderId());
+            ra.addFlashAttribute("error", "关联订单不存在，无法退款（order_id=" + r.getOrderId() + "）");
+            return;
+        }
+        SpectacleOrder o = opt.get();
+        try {
+            String refundNo = "RF" + System.currentTimeMillis();
+            String platform = r.getPlatform() != null ? r.getPlatform() : "WECHAT";
+
+            // ★ 2026-10-22：先把「余额」和「券」各退回顾客账户（幂等），
+            //   再算支付渠道该退多少。原来直接用退款单金额调渠道退款，
+            //   券和余额抵掉的那部分会被再退一次现金 = 多退钱。
+            Map<String, Object> settle = afterSaleSettlement.settle(r, o, o.getStoreId());
+            BigDecimal netRefund = afterSaleSettlement.channelRefundAmount(r, o);
+            log.info("[Refund] 退款单 id={} 订单={} 退款额={} 结算={} 渠道应退={}",
+                    id, o.getOrderNo(), r.getRefundAmount(), settle, netRefund);
+
+            if (netRefund.compareTo(BigDecimal.ZERO) <= 0) {
+                // 全额都被余额/券抵掉了：不调渠道，直接完成，避免「零元退款」报错
+                r.setStatus("COMPLETED");
+                r.setReturnReceivedAt(java.time.LocalDateTime.now());
+                r.setHandledBy(MerchantSessionUtils.currentUsername());
+                refundRepo.save(r);
+                o.setStatus("REFUNDED");
+                spectacleOrderRepo.save(o);
+                ra.addFlashAttribute("success",
+                        "已确认收货：余额与券已退回顾客账户，本单无需支付渠道退款");
+                return;
+            }
+
+            // 从支付流水表获取正确的out_trade_no（支付宝/微信支付时使用的商户订单号）
+            String outTradeNo = o.getOrderNo();
+            List<PaymentRecord> records = paymentRecordRepo.findByOrderIdOrderByCreatedAtDesc(o.getId());
+            for (PaymentRecord pr : records) {
+                if (platform.equalsIgnoreCase(pr.getPlatform())) {
+                    outTradeNo = pr.getOutTradeNo();
+                    break;
+                }
+            }
+            log.info("[Refund] 退款单 id={} 订单={} 平台={} outTradeNo={} 渠道退款额={}",
+                    id, o.getOrderNo(), platform, outTradeNo, netRefund);
+
+            RefundService.RefundResult result = refundService.refund(
+                o.getStoreId() != null ? o.getStoreId() : 1L,
+                outTradeNo,
+                netRefund,
+                o.getTotalAmount(),
+                r.getReason(),
+                refundNo,
+                platform
+            );
+            if (result.isSuccess()) {
+                r.setRefundTransactionId(result.getRefundTransactionId());
+                r.setStatus("COMPLETED");
+                r.setReturnReceivedAt(java.time.LocalDateTime.now());
+                r.setHandledBy(MerchantSessionUtils.currentUsername());
+                refundRepo.save(r);
+                o.setStatus("REFUNDED");
+                spectacleOrderRepo.save(o);
+                log.info("[Refund] 退款单 id={} 退款成功 tx={}", id, result.getRefundTransactionId());
+                ra.addFlashAttribute("success", "已确认收货，真实退款完成，退款单号: " + result.getRefundTransactionId());
+            } else {
+                log.error("[Refund] 退款单 id={} 真实退款失败: {}", id, result.getMessage());
+                ra.addFlashAttribute("error", "真实退款失败: " + result.getMessage() + "（订单状态未变更，请检查支付配置后重试）");
+            }
+        } catch (Exception e) {
+            log.error("[Refund] 退款单 id={} 退款异常", id, e);
+            ra.addFlashAttribute("error", "退款异常: " + e.getMessage());
+        }
     }
 }

@@ -67,6 +67,7 @@ public class MerchantAgentTeamController {
             case "GUIDE": return "导购";
             case "STAFF": return "店员";
             case "OPTICIAN": return "验光师";
+            case "OWNER": return "店主";
             default: return role;
         }
     }

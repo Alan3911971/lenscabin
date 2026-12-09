@@ -15,6 +15,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -37,30 +38,59 @@ public class StoreReviewController {
         this.productRepo = productRepo;
     }
 
-    @GetMapping({"", "/"})
-    public String list(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+    /** 评论状态筛选：SHOW = 显示中（含 APPROVED），HIDDEN = 已隐藏 */
+    static boolean isShown(Review r) {
+        return "SHOW".equals(r.getStatus()) || "APPROVED".equals(r.getStatus());
+    }
 
-        List<Review> reviews = new ArrayList<>();
+    @GetMapping({"", "/"})
+    public String list(@RequestParam(required = false) String status,
+                       @RequestParam(required = false) String keyword,
+                       Model model) {
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
+
+        List<Review> all = new ArrayList<>();
         for (Review r : reviewRepo.findAllByOrderByCreatedAtDesc()) {
-            if (storeId != null && storeId.equals(r.getSiteId())) reviews.add(r);
+            if (storeId != null && storeId.equals(r.getSiteId())) all.add(r);
         }
 
         String siteName = siteRepo.findByStoreId(storeId).stream()
                 .findFirst().map(Site::getSiteName).orElse("门店" + storeId);
 
         Map<Long, String> productNames = new HashMap<>();
-        for (Review r : reviews) {
+        for (Review r : all) {
             if (!productNames.containsKey(r.getProductId())) {
                 productRepo.findById(r.getProductId()).ifPresent(p -> productNames.put(p.getId(), p.getName()));
             }
         }
 
+        String currentStatus = ("SHOW".equals(status) || "HIDDEN".equals(status)) ? status : "ALL";
+        String kw = (keyword == null || keyword.isBlank()) ? null : keyword.trim().toLowerCase();
+        List<Review> reviews = all.stream()
+                .filter(r -> "ALL".equals(currentStatus) || ("SHOW".equals(currentStatus) == isShown(r)))
+                .filter(r -> kw == null || containsText(r.getUserNickname(), kw) || containsText(r.getContent(), kw)
+                        || containsText(productNames.get(r.getProductId()), kw))
+                .toList();
+
+        long shown = all.stream().filter(StoreReviewController::isShown).count();
+        double avgRating = all.isEmpty() ? 0.0
+                : all.stream().filter(r -> r.getRating() != null).mapToInt(Review::getRating).average().orElse(0.0);
+
         model.addAttribute("reviews", reviews);
         model.addAttribute("siteName", siteName);
         model.addAttribute("productNames", productNames);
+        model.addAttribute("currentStatus", currentStatus);
+        model.addAttribute("keyword", kw);
+        model.addAttribute("countAll", all.size());
+        model.addAttribute("countShown", shown);
+        model.addAttribute("countHidden", all.size() - shown);
+        model.addAttribute("avgRating", avgRating);
         model.addAttribute("pageTitle", "评论管理");
         return "admin/store/reviews/list";
+    }
+
+    private static boolean containsText(String s, String kw) {
+        return s != null && s.toLowerCase().contains(kw);
     }
 
     @PostMapping("/toggle/{id}")
@@ -71,7 +101,11 @@ public class StoreReviewController {
             ra.addFlashAttribute("error", "评论不存在或无权操作");
             return "redirect:/admin/store/reviews";
         }
-        r.setStatus("SHOW".equals(r.getStatus()) ? "HIDDEN" : "SHOW");
+        // 2026-11-23（QA 回归 M5）：可见口径 = SHOW（历史/默认）或 APPROVED（C 端现行写入）；
+        // 隐藏后统一写 APPROVED 恢复展示，避免对 APPROVED 评论点「隐藏」时把状态写回 SHOW 的假切换。
+        String current = r.getStatus() == null ? "" : r.getStatus().trim().toUpperCase(Locale.ROOT);
+        boolean visible = "SHOW".equals(current) || "APPROVED".equals(current);
+        r.setStatus(visible ? "HIDDEN" : "APPROVED");
         reviewRepo.save(r);
         ra.addFlashAttribute("success", "评论状态已切换");
         return "redirect:/admin/store/reviews";

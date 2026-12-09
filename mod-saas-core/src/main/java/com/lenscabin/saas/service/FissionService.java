@@ -31,6 +31,7 @@ public class FissionService {
     private final FissionVerifyCodeRepository verifyCodeRepo;
     private final FissionPlanProductRepository planProductRepo;
     private final UserRepository userRepo;
+    private final UserOpenidBindRepository openidBindRepo;
     private final WechatTransferService wechatTransferService;
 
     public FissionService(FissionPlanRepository planRepo,
@@ -42,6 +43,7 @@ public class FissionService {
                           FissionVerifyCodeRepository verifyCodeRepo,
                           FissionPlanProductRepository planProductRepo,
                           UserRepository userRepo,
+                          UserOpenidBindRepository openidBindRepo,
                           WechatTransferService wechatTransferService) {
         this.planRepo = planRepo;
         this.memberRepo = memberRepo;
@@ -52,6 +54,7 @@ public class FissionService {
         this.verifyCodeRepo = verifyCodeRepo;
         this.planProductRepo = planProductRepo;
         this.userRepo = userRepo;
+        this.openidBindRepo = openidBindRepo;
         this.wechatTransferService = wechatTransferService;
     }
 
@@ -117,19 +120,82 @@ public class FissionService {
         return result;
     }
 
+    /* ==================== 1.1 支付成功自动入会（支付回调调用） ==================== */
+
+    /**
+     * 支付回调触发的自动入会：订单命中活动礼包商品 → 直接入会。
+     *
+     * <p>2026-11-30 新增：此前全系统只有 {@code POST /api/v1/fission/join} 一个入会入口，
+     * 微信/支付宝支付回调只改订单状态，导致顾客真付了 297 元却永远不是会员
+     * （会员中心那句「支付成功后自动开通」是空话）。此方法做成幂等：
+     * 同一用户同一活动重复回调只返回 ALREADY_MEMBER，不重复建会员、不重复发分润。</p>
+     */
+    @Transactional
+    public Map<String, Object> autoJoinByOrder(Long planId, Long storeId, Long userId, String orderNo) {
+        Map<String, Object> r = new HashMap<>();
+        if (planId == null || userId == null) {
+            r.put("status", "PARAM_MISSING");
+            return r;
+        }
+        if (memberRepo.findByUserIdAndPlanId(userId, planId).isPresent()) {
+            r.put("status", "ALREADY_MEMBER");
+            return r;
+        }
+        FissionPlan plan = planRepo.findById(planId).orElse(null);
+        if (plan == null || !"ACTIVE".equals(plan.getStatus())) {
+            r.put("status", "PLAN_INACTIVE");
+            return r;
+        }
+        Long promoterId = null;
+        User u = userRepo.findById(userId).orElse(null);
+        if (u != null && u.getInviteBy() != null && !u.getInviteBy().equals(userId)) {
+            promoterId = u.getInviteBy();
+        }
+        try {
+            Map<String, Object> joined = joinMembership(planId, storeId == null ? 1L : storeId, userId, orderNo, promoterId);
+            joined.put("status", "SUCCESS");
+            return joined;
+        } catch (Exception e) {
+            log.warn("[Fission] 支付后自动入会失败 userId={} planId={} order={} err={}", userId, planId, orderNo, e.getMessage());
+            r.put("status", "FAIL");
+            r.put("error", e.getMessage());
+            return r;
+        }
+    }
+
     /* ==================== 2. 直推奖励（2人回本） ==================== */
 
     /**
-     * 直推奖励：第1/3/5人20%，第2/4/6人80%，2人累计回本
+     * 直推奖励。
+     *
+     * <p>2026-12-03 老板口径调整：<b>店主赚的是卖货分成的钱，不是拉人头的钱。</b>
+     * 两级费率都配成 0 时，这里只记「我邀请了谁」的关系和直推人数，不发一分奖励。
+     * 想恢复按人头奖励，把 lc_fission_plan.level1rate / level2rate 改回非 0 即可，代码不用动。
+     *
+     * <p>历史逻辑（费率非 0 时仍按原样生效）：第1/3/5人 20%，第2/4/6人 80%，两人累计回本。
      */
     private void settleDirectReward(FissionPlan plan, FissionMember promoter, Long inviteeId, String orderNo) {
         int directCount = promoter.getDirectCount() == null ? 0 : promoter.getDirectCount();
         directCount++;
         promoter.setDirectCount(directCount);
 
-        // 第奇数个 → level1Rate(20%)，第偶数个 → level2Rate(80%)
-        BigDecimal rate = (directCount % 2 == 1) ? plan.getLevel1Rate() : plan.getLevel2Rate();
-        if (rate == null) rate = BigDecimal.ZERO;
+        // 推广关系与是否给钱无关，「我邀请了谁」始终要能展示
+        FissionRelation rel = new FissionRelation();
+        rel.setPromoterId(promoter.getUserId());
+        rel.setInviteeId(inviteeId);
+        rel.setStoreId(plan.getStoreId());
+        rel.setLevel(1);
+        relRepo.save(rel);
+
+        BigDecimal r1 = plan.getLevel1Rate() == null ? BigDecimal.ZERO : plan.getLevel1Rate();
+        BigDecimal r2 = plan.getLevel2Rate() == null ? BigDecimal.ZERO : plan.getLevel2Rate();
+        if (r1.signum() == 0 && r2.signum() == 0) {
+            memberRepo.save(promoter);
+            return;
+        }
+
+        // 第奇数个 → level1Rate，第偶数个 → level2Rate
+        BigDecimal rate = (directCount % 2 == 1) ? r1 : r2;
         BigDecimal reward = plan.getPrice().multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
 
         // 记录奖励
@@ -146,14 +212,6 @@ public class FissionService {
         promoter.setTotalEarned(promoter.getTotalEarned().add(reward));
         promoter.setBalance(promoter.getBalance().add(reward));
         memberRepo.save(promoter);
-
-        // 记录关系
-        FissionRelation rel = new FissionRelation();
-        rel.setPromoterId(promoter.getUserId());
-        rel.setInviteeId(inviteeId);
-        rel.setStoreId(plan.getStoreId());
-        rel.setLevel(1);
-        relRepo.save(rel);
     }
 
     /* ==================== 3. 7人成团 + 滑落补位 ==================== */
@@ -164,6 +222,27 @@ public class FissionService {
     @Transactional
     public void joinTeam(FissionPlan plan, Long storeId, Long userId, Long promoterId) {
         int teamSize = plan.getTeamSize() == null ? 7 : plan.getTeamSize();
+
+        /* 2026-11-30（知遇会员成团口径修正）：
+           推荐人自己还没当过团长（例如他入会时被公排进了别人的团）时，先由推荐人当团长开一个新团，
+           新会员进他的团。否则公排会把直推的人一路塞进历史老团，7 人成团奖永远发给老团长，
+           推荐人推荐满 6 人却一分钱成团奖都拿不到（实测：#84 直推 6 人，180 奖全给了历史团长 user9）。 */
+        if (promoterId != null && !promoterId.equals(userId)) {
+            FissionMember promoterMember = memberRepo.findByUserIdAndPlanId(promoterId, plan.getId()).orElse(null);
+            if (promoterMember != null && "ACTIVE".equals(promoterMember.getStatus())
+                    && findLeaderFormingTeam(plan.getId(), promoterId) == null) {
+                FissionTeam leadTeam = new FissionTeam();
+                leadTeam.setStoreId(storeId);
+                leadTeam.setPlanId(plan.getId());
+                leadTeam.setLeaderId(promoterId);
+                leadTeam.setMemberIds(promoterId + "," + userId);
+                leadTeam.setMemberCount(2);
+                leadTeam.setStatus("FORMING");
+                teamRepo.save(leadTeam);
+                if (2 >= teamSize) completeTeam(leadTeam, plan);
+                return;
+            }
+        }
 
         // 尝试找到可加入的团队：推荐人 → 上级 → 公排
         FissionTeam targetTeam = findTargetTeam(plan, userId, promoterId);
@@ -198,6 +277,10 @@ public class FissionService {
 
     /** 查找可加入的团队：推荐人团队 → 推荐人上级团队 → 公排 */
     private FissionTeam findTargetTeam(FissionPlan plan, Long userId, Long promoterId) {
+        // 0. 没有推荐人：自己开团当团长，不进公排（否则自然流量会员一进来就被塞进别人的团）
+        if (promoterId == null || promoterId.equals(userId)) {
+            return null;
+        }
         // 1. 推荐人的团队（推荐人是团长的未满团队）
         if (promoterId != null) {
             FissionTeam pTeam = findLeaderFormingTeam(plan.getId(), promoterId);
@@ -239,23 +322,26 @@ public class FissionService {
         teamRepo.save(team);
 
         // 团长获得成团奖金
+        // 2026-12-03：老板口径改为「店主只赚卖货分成的钱」，team_bonus 配 0 时只记成团次数、不发钱
         FissionMember leader = memberRepo.findByUserIdAndPlanId(team.getLeaderId(), plan.getId()).orElse(null);
         if (leader != null) {
             BigDecimal bonus = plan.getTeamBonus() == null ? BigDecimal.ZERO : plan.getTeamBonus();
             leader.setTeamCount(leader.getTeamCount() + 1);
-            leader.setTotalEarned(leader.getTotalEarned().add(bonus));
-            leader.setBalance(leader.getBalance().add(bonus));
-            memberRepo.save(leader);
+            if (bonus.signum() > 0) {
+                leader.setTotalEarned(leader.getTotalEarned().add(bonus));
+                leader.setBalance(leader.getBalance().add(bonus));
 
-            // 记录成团奖励
-            FissionReward fr = new FissionReward();
-            fr.setPlanId(plan.getId());
-            fr.setPromoterId(leader.getUserId());
-            fr.setOrderId(null);
-            fr.setRewardAmount(bonus);
-            fr.setLevel(0);
-            fr.setStatus("SETTLED");
-            rewardRepo.save(fr);
+                // 记录成团奖励
+                FissionReward fr = new FissionReward();
+                fr.setPlanId(plan.getId());
+                fr.setPromoterId(leader.getUserId());
+                fr.setOrderId(null);
+                fr.setRewardAmount(bonus);
+                fr.setLevel(0);
+                fr.setStatus("SETTLED");
+                rewardRepo.save(fr);
+            }
+            memberRepo.save(leader);
 
             // 检查分红解锁
             checkDividendUnlock(plan, leader);
@@ -354,7 +440,12 @@ public class FissionService {
 
     /* ==================== 6. 提现 ==================== */
 
-    /** 申请提现（新版「商家转账」transfer-bills 用户确认收款模式） */
+    /**
+     * 申请提现（2026-12-02 改：只登记 + 冻结余额，不再自动打款）
+     * <p>用户口径「走」母店审核模式：会员申请只落 PENDING，由母店/厂商在分成结算页审核，
+     * 审核通过才真正发起微信商家转账（见 {@link #payWithdrawByAudit}）。
+     * 余额在申请时即扣减（冻结语义），驳回或转账失败时退回。</p>
+     */
     @Transactional
     public FissionWithdraw applyWithdraw(Long userId, Long storeId, Long planId, BigDecimal amount, String payMethod, String payAccount, String realName) {
         FissionPlan plan = planRepo.findById(planId).orElseThrow(() -> new RuntimeException("活动不存在"));
@@ -381,30 +472,14 @@ public class FissionService {
             throw new RuntimeException("提现金额 ≥2000 元，请填写收款人真实姓名");
         }
 
-        // 取收款人小程序 openid（商家转账发到小程序零钱，必须用 mini_openid）
+        // 取收款人小程序 openid 先校验一次，避免审核时才发现转不出去
         User user = userRepo.findById(userId).orElseThrow(() -> new RuntimeException("用户不存在"));
-        String openid = user.getMiniOpenid();
-        if (openid == null || openid.isEmpty()) openid = user.getOpenid();
+        String openid = resolveOpenid(user);
         if (openid == null || openid.isEmpty()) {
             throw new RuntimeException("未获取到用户 openid，无法发起转账");
         }
 
-        // 生成商户单号（唯一）
-        String outBillNo = "FW" + storeId + userId + System.currentTimeMillis();
-
-        // 调微信发起商家转账（用户确认收款模式）
-        WechatTransferService.TransferResult tr;
-        try {
-            tr = wechatTransferService.transferToBalance(
-                    openid, outBillNo, amountCents,
-                    null,
-                    "知遇会员佣金提现", realName);
-        } catch (Exception e) {
-            // 发起失败：不扣余额，直接抛出，前端提示
-            throw new RuntimeException("发起转账失败：" + e.getMessage());
-        }
-
-        // 发起成功：扣减余额并落库（WAIT_USER_CONFIRM 时余额暂扣，确认到账/取消时再处置）
+        // 冻结余额：申请即扣，驳回/转账失败退回
         member.setBalance(member.getBalance().subtract(amount));
         memberRepo.save(member);
 
@@ -414,14 +489,121 @@ public class FissionService {
         w.setPlanId(planId);
         w.setAmount(amount);
         w.setFeeAmount(fee);
-        w.setStatus(tr.state != null ? tr.state : "ACCEPTED");
+        w.setStatus("PENDING");
         w.setPayMethod(payMethod == null ? "WECHAT" : payMethod);
         w.setPayAccount(payAccount);
         w.setRealName(realName);
-        w.setOutBillNo(tr.outBillNo);
-        w.setTransferBillNo(tr.transferBillNo);
-        w.setPackageInfo(tr.packageInfo);
         return withdrawRepo.save(w);
+    }
+
+    /**
+     * 母店/厂商审核打款：真正发起微信商家转账（用户确认收款模式）
+     * <p>只允许 PENDING；微信受理后把状态改成返回的中间态（避免重复点打款造成重复转账），
+     * 只有微信 SUCCESS 才置 PAID，最终以 {@link #handleTransferNotify} 回调为准。</p>
+     */
+    public Map<String, Object> payWithdrawByAudit(Long withdrawId, String realNameOverride) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        FissionWithdraw w = withdrawRepo.findById(withdrawId).orElse(null);
+        if (w == null) {
+            r.put("success", false);
+            r.put("message", "提现记录不存在");
+            return r;
+        }
+        if (!"PENDING".equals(w.getStatus())) {
+            r.put("success", false);
+            r.put("message", "状态是 " + w.getStatus() + "，不能再打款");
+            return r;
+        }
+        if (w.getAmount() == null || w.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            r.put("success", false);
+            r.put("message", "金额无效");
+            return r;
+        }
+        User u = userRepo.findById(w.getUserId()).orElse(null);
+        String openid = resolveOpenid(u);
+        if (openid == null || openid.isEmpty()) {
+            r.put("success", false);
+            r.put("message", "该会员没有小程序 openid，无法转账");
+            return r;
+        }
+        String realName = w.getRealName();
+        if (realNameOverride != null && !realNameOverride.trim().isEmpty()) {
+            realName = realNameOverride.trim();
+        }
+        // 转账金额 = 申请额 − 手续费（1.3%），手续费必须真扣，不能按申请额全额转出
+        BigDecimal fee = w.getFeeAmount() != null
+                ? w.getFeeAmount()
+                : w.getAmount().multiply(WITHDRAW_FEE_RATE).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal payAmount = w.getAmount().subtract(fee);
+        if (payAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            r.put("success", false);
+            r.put("message", "扣除手续费后可转账金额不足");
+            return r;
+        }
+        int cents = payAmount.movePointRight(2).intValue();
+        // 微信按实际转账金额判定：≥2000 元必填真实姓名
+        if (cents >= 200000 && (realName == null || realName.trim().isEmpty())) {
+            r.put("success", false);
+            r.put("message", "实付金额 ≥ 2000 元，微信要求收款人真实姓名");
+            return r;
+        }
+        String outBillNo = "FW" + w.getStoreId() + w.getUserId() + w.getId();
+        WechatTransferService.TransferResult tr;
+        try {
+            tr = wechatTransferService.transferToBalance(openid, outBillNo, cents, null,
+                    "知遇会员佣金提现 #" + w.getId(),
+                    (realName == null || realName.trim().isEmpty()) ? null : realName.trim());
+        } catch (Exception e) {
+            // 发起失败：状态保持 PENDING，余额仍冻结，可重试；失败原因留痕便于对账
+            markPayFail(w, "发起转账异常：" + e.getMessage());
+            r.put("success", false);
+            r.put("message", "发起转账失败：" + e.getMessage() + "（记录仍待审核，可重试）");
+            return r;
+        }
+        if (tr == null) {
+            r.put("success", false);
+            r.put("message", "微信没返回结果，请稍后重试或到商户平台确认是否已受理");
+            return r;
+        }
+        String state = tr.state;
+        boolean accepted = "ACCEPTED".equals(state) || "PROCESSING".equals(state)
+                || "WAIT_USER_CONFIRM".equals(state) || "SUCCESS".equals(state);
+        if (!accepted) {
+            markPayFail(w, "微信拒绝：" + tr.raw);
+            r.put("success", false);
+            r.put("message", "微信拒绝了这次转账：" + tr.raw);
+            r.put("state", state);
+            return r;
+        }
+
+        w.setOutBillNo(outBillNo);
+        w.setTransferBillNo(tr.transferBillNo);
+        w.setTransferStatus(state);
+        w.setPackageInfo(tr.packageInfo);
+        if (realName != null && !realName.trim().isEmpty()) w.setRealName(realName.trim());
+        w.setTransferSceneId("1005");
+        if ("SUCCESS".equals(state)) {
+            w.setStatus("PAID");
+            w.setPaidAt(LocalDateTime.now());
+        } else {
+            // 受理中：改中间态，页面上不再出现打款按钮，防重复转账
+            w.setStatus(state);
+        }
+        w.setAuditRemark("母店审核打款 " + LocalDateTime.now().withNano(0)
+                + " 实付 " + payAmount + "（申请 " + w.getAmount() + " 扣手续费 " + fee + "）→ " + state);
+        withdrawRepo.save(w);
+
+        r.put("success", true);
+        r.put("state", state);
+        r.put("packageInfo", tr.packageInfo);
+        if ("SUCCESS".equals(state)) {
+            r.put("message", "已打款成功");
+        } else if ("WAIT_USER_CONFIRM".equals(state)) {
+            r.put("message", "已提交转账，等会员在微信里确认收款");
+        } else {
+            r.put("message", "微信已受理（" + state + "），到账结果以微信回调为准");
+        }
+        return r;
     }
 
     /** 取单条提现记录（确认收款闭环用） */
@@ -471,10 +653,48 @@ public class FissionService {
         withdrawRepo.save(w);
     }
 
-    /** 提现审核：拒绝并退回余额 */
+    /**
+     * 取可用于商家转账的 openid。
+     * <p>小程序登录把 openid 存在 {@code lc_user_openid_bind}（不写 lc_user.mini_openid），
+     * 所以依次回退：mini_openid → openid 老字段 → 绑定表 WECHAT（取最近一次绑定）。</p>
+     */
+    private String resolveOpenid(User u) {
+        if (u == null) return null;
+        if (u.getMiniOpenid() != null && !u.getMiniOpenid().isEmpty()) return u.getMiniOpenid();
+        if (u.getOpenid() != null && !u.getOpenid().isEmpty()) return u.getOpenid();
+        try {
+            String latest = null;
+            for (UserOpenidBind b : openidBindRepo.findByUserIdOrderByCreatedAtAsc(u.getId())) {
+                if ("WECHAT".equals(b.getMpType()) && b.getOpenid() != null && !b.getOpenid().isEmpty()) {
+                    latest = b.getOpenid();
+                }
+            }
+            return latest;
+        } catch (Exception e) {
+            log.warn("解析会员 openid 失败 userId={}: {}", u.getId(), e.getMessage());
+            return null;
+        }
+    }
+
+    /** 打款失败留痕：状态不动（仍 PENDING 可重试），把原因写进 audit_remark */
+    private void markPayFail(FissionWithdraw w, String msg) {
+        try {
+            String m = msg == null ? "" : msg;
+            if (m.length() > 180) m = m.substring(0, 180) + "…";
+            w.setAuditRemark("打款失败 " + LocalDateTime.now().withNano(0) + "：" + m);
+            withdrawRepo.save(w);
+        } catch (Exception ignore) {
+            log.warn("写打款失败原因失败 withdrawId={}", w.getId());
+        }
+    }
+
+    /** 提现审核：拒绝并退回余额（只允许 PENDING，防止重复驳回重复退钱） */
     @Transactional
     public void rejectWithdraw(Long withdrawId, String remark) {
         FissionWithdraw w = withdrawRepo.findById(withdrawId).orElseThrow(() -> new RuntimeException("提现记录不存在"));
+        if (!"PENDING".equals(w.getStatus())) {
+            throw new RuntimeException("状态是 " + w.getStatus() + "，不能驳回");
+        }
         FissionMember member = memberRepo.findByUserIdAndPlanId(w.getUserId(), w.getPlanId()).orElse(null);
         if (member != null) {
             member.setBalance(member.getBalance().add(w.getAmount()));

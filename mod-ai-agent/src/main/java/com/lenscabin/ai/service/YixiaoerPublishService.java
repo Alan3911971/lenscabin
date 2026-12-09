@@ -35,10 +35,10 @@ import java.util.concurrent.TimeUnit;
 /**
  * 蚁小二（yxer CLI）多平台视频发布服务
  *
- * 流水线审核通过生成视频后，将视频+封面+标题+正文自动发布到门店在「店铺配置」中
+ * 流水线审核通过生成视频后，将视频+封面+标题+正文自动发布到门店在「工厂店配置」中
  * 自行绑定的各平台账号（快手/抖音/小红书/B站/头条号）。
  *
- * 店铺级配置（lc_store_config，店铺设置页面维护）：
+ * 工厂店级配置（lc_store_config，工厂店设置页面维护）：
  *   yixiaoer.api_key   该门店的蚁小二 apiKey
  *   yixiaoer.accounts  平台账号映射 JSON：{"快手":"69c9...","抖音":"69c9..."}
  *
@@ -55,7 +55,7 @@ public class YixiaoerPublishService {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    // 店铺级配置key
+    // 工厂店级配置key
     public static final String KEY_API = "yixiaoer.api_key";
     public static final String KEY_ACCOUNTS = "yixiaoer.accounts";
 
@@ -95,7 +95,7 @@ public class YixiaoerPublishService {
                 return cfg.getConfigValue();
             }
         } catch (Exception e) {
-            log.warn("读取店铺配置[{}]失败: {}", key, e.getMessage());
+            log.warn("读取工厂店配置[{}]失败: {}", key, e.getMessage());
         }
         return null;
     }
@@ -116,7 +116,7 @@ public class YixiaoerPublishService {
     private String yxerProjectDir() { return getSaasConfig(CFG_PROJECT_DIR, DEFAULT_PROJECT_DIR); }
     private String yxerConfigPath() { return getSaasConfig(CFG_CONFIG_PATH, DEFAULT_CONFIG_PATH); }
 
-    /** 读取店铺的平台账号映射（JSON: 平台名→账号ID）。保留旧签名：取该平台第一个账号。 */
+    /** 读取工厂店的平台账号映射（JSON: 平台名→账号ID）。保留旧签名：取该平台第一个账号。 */
     public Map<String, String> getStoreAccounts(Long storeId) {
         Map<String, String> result = new LinkedHashMap<>();
         Map<String, List<Map<String, String>>> list = getStoreAccountList(storeId);
@@ -129,7 +129,7 @@ public class YixiaoerPublishService {
     }
 
     /**
-     * 读取店铺的平台账号列表（一平台可绑多个账号）。
+     * 读取工厂店的平台账号列表（一平台可绑多个账号）。
      * 存储格式：{"抖音":[{"id":"69c9...","name":"门店主号"},{"id":"...","name":"员工号"}]}
      * 兼容旧格式：值为纯字符串（单账号），或数组元素为纯字符串（无备注名）。
      */
@@ -146,7 +146,7 @@ public class YixiaoerPublishService {
         try {
             return JSON.readTree(accountsJson);
         } catch (Exception e) {
-            log.warn("解析店铺[{}]蚁小二账号配置失败: {}", storeId, e.getMessage());
+            log.warn("解析工厂店[{}]蚁小二账号配置失败: {}", storeId, e.getMessage());
             return null;
         }
     }
@@ -198,7 +198,7 @@ public class YixiaoerPublishService {
         return a;
     }
 
-    /** 保存店铺账号配置（前端传来的任意结构先规范化再落库） */
+    /** 保存工厂店账号配置（前端传来的任意结构先规范化再落库） */
     public Map<String, List<Map<String, String>>> saveStoreAccounts(Long storeId, Object raw) {
         JsonNode node = (raw instanceof JsonNode) ? (JsonNode) raw : JSON.valueToTree(raw);
         Map<String, List<Map<String, String>>> normalized = normalizeAccounts(node);
@@ -206,7 +206,7 @@ public class YixiaoerPublishService {
         return normalized;
     }
 
-    /** 写店铺配置（存在则更新，不存在则新建） */
+    /** 写工厂店配置（存在则更新，不存在则新建） */
     private void saveStoreConfig(Long storeId, String key, String value) {
         StoreConfig cfg = storeConfigRepo.findByStoreIdAndConfigKey(storeId, key).orElse(new StoreConfig());
         cfg.setStoreId(storeId);
@@ -245,11 +245,11 @@ public class YixiaoerPublishService {
 
         String apiKey = getStoreConfig(pipeline.getStoreId(), KEY_API);
         if (apiKey == null || apiKey.isEmpty()) {
-            throw new RuntimeException("未配置蚁小二 apiKey，请先在「店铺配置-AI发布账号」中设置");
+            throw new RuntimeException("未配置蚁小二 apiKey，请先在「工厂店配置-AI发布账号」中设置");
         }
         Map<String, List<Map<String, String>>> accountList = getStoreAccountList(pipeline.getStoreId());
         if (accountList.isEmpty()) {
-            throw new RuntimeException("未配置平台账号，请先在「店铺配置-AI发布账号」中绑定平台账号");
+            throw new RuntimeException("未配置平台账号，请先在「工厂店配置-AI发布账号」中绑定平台账号");
         }
 
         synchronized (PUBLISH_LOCK) {
@@ -296,7 +296,7 @@ public class YixiaoerPublishService {
                     Map<String, Object> miss = new LinkedHashMap<>();
                     miss.put("platform", platform);
                     miss.put("status", "FAILED");
-                    miss.put("message", "店铺未绑定该平台账号，请到「AI 发布配置」里添加");
+                    miss.put("message", "工厂店未绑定该平台账号，请到「AI 发布配置」里添加");
                     items.add(miss);
                     failed.add(platform);
                     continue;
@@ -314,7 +314,7 @@ public class YixiaoerPublishService {
                 item.put("accountName", accountName);
                 try {
                     if (online != null && !online.contains(platform)) {
-                        throw new RuntimeException("该平台账号已掉线（status≠1），请到「店铺配置-AI发布账号」重新授权后再发布");
+                        throw new RuntimeException("该平台账号已掉线（status≠1），请到「工厂店配置-AI发布账号」重新授权后再发布");
                     }
                     if (accountId == null || accountId.isEmpty()) {
                         throw new RuntimeException("账号 ID 为空，请到「AI 发布配置」重新绑定");

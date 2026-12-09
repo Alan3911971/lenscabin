@@ -750,7 +750,7 @@ public class ContentPipelineController {
     }
 
     /**
-     * 读取店铺的AI发布配置（蚁小二apiKey脱敏 + 平台账号映射）
+     * 读取工厂店的AI发布配置（蚁小二apiKey脱敏 + 平台账号映射）
      */
     @GetMapping("/publish-config")
     public ResponseEntity<Map<String, Object>> publishConfig(HttpServletRequest request) {
@@ -800,7 +800,7 @@ public class ContentPipelineController {
     }
 
     /**
-     * 保存店铺的AI发布配置 —— 2026-10-10 起停用。
+     * 保存工厂店的AI发布配置 —— 2026-10-10 起停用。
      * 发布账号已统一到「个人账号绑定」（lc_platform_account，分发页扫码绑那套），
      * 蚁小二 apiKey / 账号映射不再被任何发布链路读取。这里如实拒绝，避免留下"存了但没人用"的假入口。
      */

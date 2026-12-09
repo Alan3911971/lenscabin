@@ -61,6 +61,9 @@ public class StoreCategoryController {
 
         model.addAttribute("type", type);
         model.addAttribute("tree", tree);
+        model.addAttribute("totalCount", flat.size());
+        model.addAttribute("activeCount", flat.stream().filter(c -> "ACTIVE".equals(c.getStatus())).count());
+        model.addAttribute("rootCount", tree.size());
         model.addAttribute("selectedCat", selectedCat);
         model.addAttribute("parentOptions", parentOptions);
         model.addAttribute("maxDepth", MAX_DEPTH);

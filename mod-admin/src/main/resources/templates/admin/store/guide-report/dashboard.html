@@ -1,11 +1,13 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head><title>导购业绩 - LensCabin</title>
+<head>
+    <title>导购业绩 - LensCabin</title>
     <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
     <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -13,55 +15,82 @@
     <div class="admin-main">
         <div th:replace="~{admin/layout :: header('导购业绩')}"></div>
         <div class="admin-content pv2">
-            <h5 class="fw-bold mb-4"><i class="fas fa-chart-bar me-2"></i>导购业绩总览</h5>
-            <div class="row g-3 mb-4">
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm text-center p-3">
-                        <div class="text-muted small">总销售额</div>
-                        <div class="fs-4 fw-bold text-primary" th:text="'&#165;' + ${totalSales}">0</div>
-                    </div>
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">导购业绩</div>
+                    <div class="sp-sub">仅统计已收费订单，已退款不计入</div>
                 </div>
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm text-center p-3">
-                        <div class="text-muted small">总订单数</div>
-                        <div class="fs-4 fw-bold text-success" th:text="${totalOrders}">0</div>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm text-center p-3">
-                        <div class="text-muted small">试戴转化订单</div>
-                        <div class="fs-4 fw-bold text-warning" th:text="${tryonOrders}">0</div>
-                    </div>
-                </div>
-                <div class="col-md-3">
-                    <div class="card border-0 shadow-sm text-center p-3">
-                        <div class="text-muted small">试戴转化率</div>
-                        <div class="fs-4 fw-bold text-info" th:text="${tryonConversionRate} + '%'">0%</div>
-                    </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/guide-report/tryon-stats}"><i class="fas fa-camera"></i> 试戴统计</a>
+                    <a class="btn" th:href="@{/admin/store/guide-order/}"><i class="fas fa-receipt"></i> 导购订单</a>
                 </div>
             </div>
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-white"><h6 class="mb-0 fw-bold">导购明细</h6></div>
-                <div class="card-body p-0">
-                    <table class="table admin-table mb-0">
-                        <thead><tr><th>导购</th><th>类型</th><th>订单数</th><th>销售额</th><th>客单价</th><th>试戴转化</th><th>直接到店</th><th>操作</th></tr></thead>
+
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">总销售额</div>
+                    <div class="k-value" th:text="'¥' + ${#numbers.formatDecimal(totalSales != null ? totalSales : 0, 1, 'COMMA', 2, 'POINT')}">¥0.00</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">总订单数</div>
+                    <div class="k-value" th:text="${totalOrders}">0</div>
+                </div>
+                <div class="sp-kpi is-amber">
+                    <div class="k-label">试戴转化订单</div>
+                    <div class="k-value" th:text="${tryonOrders}">0</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">试戴转化率</div>
+                    <div class="k-value" th:text="|${tryonConversionRate}%|">0%</div>
+                </div>
+            </div>
+
+            <div class="sp-note" style="margin-top:14px">
+                <i class="fas fa-circle-info"></i>
+                <div>统计口径：仅计入实收金额大于 0 且未退款的订单。总销售额为上述订单实收金额之和；总订单数为其笔数；试戴转化订单指来源为「试戴转化」的订单；试戴转化率 = 试戴转化订单 ÷ 总订单数（保留 1 位小数）。下方明细按导购拆分，直接到店 = 订单数 − 试戴转化订单。</div>
+            </div>
+
+            <div class="card" style="margin-top:16px">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">导购明细</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(guides)} 人|">共 0 人</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th>导购</th><th>类型</th><th class="num">订单数</th><th class="num">销售额</th><th class="num">客单价</th>
+                            <th class="num">试戴转化</th><th class="num">直接到店</th><th style="width:70px">操作</th>
+                        </tr></thead>
                         <tbody>
-                            <tr th:each="g : ${guides}">
-                                <td class="fw-bold" th:text="${g.guideName} ?: ('导购' + ${g.guideId})">-</td>
-                                <td><span class="badge bg-secondary" th:text="${g.guideType}">-</span></td>
-                                <td th:text="${g.orderCount}">-</td>
-                                <td th:text="'&#165;' + ${g.totalSales}">-</td>
-                                <td th:text="'&#165;' + ${g.avgOrderValue}">-</td>
-                                <td><span class="badge bg-success" th:text="${g.tryonOrders}">-</span></td>
-                                <td><span class="badge bg-secondary" th:text="${g.walkinOrders}">-</span></td>
-                                <td><a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/guide-report/detail/{id}(id=${g.guideId})}"><i class="fas fa-eye"></i></a></td>
-                            </tr>
+                        <tr th:each="g : ${guides}">
+                            <td style="font-weight:600" th:text="${g.guideName != null ? g.guideName : '导购 #' + g.guideId}">-</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${g.guideType == 'MANAGER'}">店长导购</span>
+                                <span class="badge-tag is-blue" th:if="${g.guideType == 'SENIOR'}">资深导购</span>
+                                <span class="badge-tag" th:if="${g.guideType == 'GUIDE'}">普通导购</span>
+                            </td>
+                            <td class="num" th:text="${g.orderCount}">0</td>
+                            <td class="num sp-money" th:text="|¥${g.totalSales}|">¥0</td>
+                            <td class="num" th:text="|¥${g.avgOrderValue}|">¥0</td>
+                            <td class="num" th:text="${g.tryonOrders}">0</td>
+                            <td class="num" th:text="${g.walkinOrders}">0</td>
+                            <td><a class="btn btn-sm" th:href="@{/admin/store/guide-report/detail/{id}(id=${g.guideId})}">明细</a></td>
+                        </tr>
                         </tbody>
                     </table>
                 </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(guides)}">
+                    <div class="e-ico"><i class="fas fa-chart-line"></i></div>
+                    <div class="e-title">暂无导购业绩</div>
+                    <div class="e-desc">先在「导购管理」新增导购并完成开单</div>
+                </div>
             </div>
-            <a th:href="@{/admin/store/guide-report/tryon-stats}" class="btn btn-outline-info mt-3"><i class="fas fa-camera me-1"></i>试戴统计</a>
+
         </div>
     </div>
 </div>
-</body></html>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

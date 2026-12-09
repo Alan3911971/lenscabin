@@ -8,13 +8,18 @@ Page({
     avatarReady: false, // 客户端是否已识别头像隐私 scope；false 时按钮降级为普通进入，避免硬报错
     authAvatar: '',
     nickName: '',
-    agreeChecked: false
+    agreeChecked: false,
+    // 店主入口（2026-12-01）：本地已有店主 token 时，底部链接文案改成「已登录」
+    ownerLoggedIn: false
   },
 
   onLoad() {
     // 探测客户端隐私协议状态：只有协议已加载且无需再授权时才启用 chooseAvatar，
     // 否则降级为普通进入按钮，规避「scope not declared」渲染层硬报错（多因客户端缓存旧空协议）。
     var that = this;
+    try {
+      that.setData({ ownerLoggedIn: !!wx.getStorageSync('lc_admin_token') });
+    } catch (e) { /* ignore */ }
     if (wx.getPrivacySetting) {
       wx.getPrivacySetting({
         success: function(res) {
@@ -375,6 +380,19 @@ Page({
     } else {
       wx.switchTab({ url: '/pages/index/index' });
     }
+  },
+
+  /**
+   * 店主入口（2026-12-01）：店主不走微信授权，直接用门店账号密码登录。
+   * 这条路径不写 globalData 里的顾客身份，两套登录互不覆盖。
+   */
+  goOwnerAdmin() {
+    var token = '';
+    try { token = wx.getStorageSync('lc_admin_token') || ''; } catch (e) { token = ''; }
+    wx.navigateTo({
+      url: token ? '/pages/store-admin/home/index' : '/pages/store-admin/login/index',
+      fail: function (e) { app.navFail('进店主后台', e); }
+    });
   },
 
   // 步骤2完成：上传头像 + 同步昵称到后端，然后进入小程序

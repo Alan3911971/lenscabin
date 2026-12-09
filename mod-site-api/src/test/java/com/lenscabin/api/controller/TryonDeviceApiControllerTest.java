@@ -17,7 +17,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 设备激活/心跳/绑定/试镜记录/状态
  */
 @SpringBootTest
-@AutoConfigureMockMvc
+// 设备 API 测试不依赖多租户域名解析；关闭全局扫入的 TenantFilter 让请求直达 Controller
+// （详见 ApiAuthControllerTest 同类注释）。
+@AutoConfigureMockMvc(addFilters = false)
 @ActiveProfiles("dev")
 class TryonDeviceApiControllerTest {
 
@@ -76,7 +78,10 @@ class TryonDeviceApiControllerTest {
 
     @Test
     void deviceStatus_withoutSn_shouldReturn400() throws Exception {
-        mockMvc.perform(get("/api/v1/device/status").param("deviceSn", ""))
+        // 原用例传 ?deviceSn=（空串），Spring 视为「参数存在、值为空」，会进入 Controller
+        // findByDeviceSn("") 返回 404；真正「withoutSn」应不带该参数，触发
+        // MissingServletRequestParameterException→400。
+        mockMvc.perform(get("/api/v1/device/status"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -88,6 +93,12 @@ class TryonDeviceApiControllerTest {
 
     @Test
     void deviceStatus_shouldReturnJson() throws Exception {
+        // 前置夹具：heartbeat 对不存在的 deviceSn 会自动建档（Controller 第 97-111 行），
+        // 走真实接口建档而非直接塞库，避免造数据；随后查 status 得 200 + JSON。
+        mockMvc.perform(post("/api/v1/device/heartbeat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deviceSn\":\"TC-001\"}"))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/device/status").param("deviceSn", "TC-001"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("application/json"));

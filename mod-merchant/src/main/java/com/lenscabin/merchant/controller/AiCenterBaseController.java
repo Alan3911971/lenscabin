@@ -114,7 +114,7 @@ public abstract class AiCenterBaseController {
             case "GUIDE": return "导购";
             case "OPTICIAN": return "验光师";
             case "ADMIN": return "管理员";
-            case "OWNER": return "创建人";
+            case "OWNER": return "店主";
             default: return c;
         }
     }

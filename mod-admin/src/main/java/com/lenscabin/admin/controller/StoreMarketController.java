@@ -31,9 +31,7 @@ public class StoreMarketController {
 
     @GetMapping("/price-zone")
     public String priceZoneList(Model model) {
-        System.out.println("[Market] enter priceZoneList");
-        Long storeId = SessionUtils.currentStoreId();
-        System.out.println("[Market] priceZoneList storeId=" + storeId);
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         model.addAttribute("zones", zoneRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
         model.addAttribute("pageTitle", "价格专区");
         return "admin/store/market/price-zone";
@@ -43,8 +41,7 @@ public class StoreMarketController {
     public String priceZoneSave(@RequestParam(required = false) Long id, @RequestParam String zoneName,
                                 @RequestParam(defaultValue = "0") int sortOrder,
                                 @RequestParam(required = false) String description, RedirectAttributes ra) {
-        System.out.println("[Market] enter save priceZoneSave");
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         PriceZone z = id != null ? zoneRepo.findById(id).orElse(new PriceZone()) : new PriceZone();
         z.setStoreId(storeId);
         z.setZoneName(zoneName);
@@ -64,9 +61,7 @@ public class StoreMarketController {
 
     @GetMapping("/face-recommend")
     public String faceList(Model model) {
-        System.out.println("[Market] enter faceList");
-        Long storeId = SessionUtils.currentStoreId();
-        System.out.println("[Market] faceList storeId=" + storeId);
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         model.addAttribute("faces", faceRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
         model.addAttribute("pageTitle", "脸型推荐");
         return "admin/store/market/face-recommend";
@@ -76,8 +71,7 @@ public class StoreMarketController {
     public String faceSave(@RequestParam(required = false) Long id, @RequestParam String faceType,
                            @RequestParam(required = false) String frameType, @RequestParam String title,
                            @RequestParam(required = false) String description, RedirectAttributes ra) {
-        System.out.println("[Market] enter save faceSave");
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         FaceRecommend f = id != null ? faceRepo.findById(id).orElse(new FaceRecommend()) : new FaceRecommend();
         f.setStoreId(storeId);
         f.setFaceType(faceType);
@@ -98,9 +92,7 @@ public class StoreMarketController {
 
     @GetMapping("/package")
     public String pkgList(Model model) {
-        System.out.println("[Market] enter pkgList");
-        Long storeId = SessionUtils.currentStoreId();
-        System.out.println("[Market] pkgList storeId=" + storeId);
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         model.addAttribute("packages", pkgRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
         model.addAttribute("pageTitle", "配镜套餐");
         return "admin/store/market/package-list";
@@ -110,8 +102,7 @@ public class StoreMarketController {
     public String pkgSave(@RequestParam(required = false) Long id, @RequestParam String packageName,
                           @RequestParam(required = false) String description, @RequestParam(required = false) BigDecimal price,
                           RedirectAttributes ra) {
-        System.out.println("[Market] enter save pkgSave");
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         PrescriptionPackage p = id != null ? pkgRepo.findById(id).orElse(new PrescriptionPackage()) : new PrescriptionPackage();
         p.setStoreId(storeId);
         p.setPackageName(packageName);

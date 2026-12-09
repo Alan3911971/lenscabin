@@ -526,7 +526,7 @@ public class MerchantErpController {
         html.append("</style>");
         html.append("</head><body>");
 
-        // 店铺头部
+        // 工厂店头部
         html.append("<div class='receipt-header'>");
         html.append("<div class='store-name'>LensCabin 眼镜</div>");
         html.append("<div class='store-name-en'>LensCabin Eyewear</div>");

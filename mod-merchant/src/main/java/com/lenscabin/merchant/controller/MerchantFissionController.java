@@ -29,7 +29,7 @@ public class MerchantFissionController {
                 ? planRepo.findByStoreIdOrderByCreatedAtDesc(storeId)
                 : List.of();
         model.addAttribute("plans", plans);
-        model.addAttribute("pageTitle", "297裂变活动");
+        model.addAttribute("pageTitle", "知遇会员配置");
         return "fission";
     }
 

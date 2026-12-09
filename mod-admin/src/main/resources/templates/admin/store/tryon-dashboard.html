@@ -1,60 +1,96 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head><title th:text="|${pageTitle} - LensCabin|">试戴数据看板</title>
-<link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
-<link rel="stylesheet" th:href="@{/static/admin/admin.css}">
-<link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-<script th:src="@{/static/admin/theme-switch.js}"></script>
-<style>
-.card-stat{text-align:center;padding:24px 16px;border-radius:12px;color:#fff}
-.card-stat .num{font-size:36px;font-weight:700}
-.card-stat .label{font-size:13px;opacity:.8;margin-top:4px}
-.card-stat.bg-primary{background:linear-gradient(135deg,#3b82f6,#2563eb)}
-.card-stat.bg-success{background:linear-gradient(135deg,#22c55e,#16a34a)}
-.card-stat.bg-purple{background:linear-gradient(135deg,#8b5cf6,#7c3aed)}
-.card-stat.bg-warning{background:linear-gradient(135deg,#f59e0b,#d97706)}
-.bar-item{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-.bar-item .bar{flex:1;height:20px;background:#1e293b;border-radius:10px;overflow:hidden}
-.bar-item .bar-fill{height:100%;border-radius:10px;transition:width .5s}
-.list-item{padding:8px 0;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;font-size:14px}
-.list-item:last-child{border-bottom:none}
-</style></head>
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">试戴数据看板</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+</head>
 <body>
 <div class="admin-wrapper">
-<div th:replace="~{admin/layout :: sidebar}"></div>
-<div class="admin-main">
-<div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
-<div class="admin-content pv2">
-<!-- 统计卡片 -->
-<div class="row g-3 mb-4">
-<div class="col-md-3"><div class="card-stat bg-primary"><div class="num" th:text="${totalRecords}">0</div><div class="label">累计试戴</div></div></div>
-<div class="col-md-3"><div class="card-stat bg-success"><div class="num" th:text="${todayCount}">0</div><div class="label">今日试戴</div></div></div>
-<div class="col-md-3"><div class="card-stat bg-purple"><div class="num" th:text="${#maps.size(faceShapeCount)}">0</div><div class="label">脸型种类</div></div></div>
-<div class="col-md-3"><div class="card-stat bg-warning"><div class="num" th:text="${hottestFrame}">-</div><div class="label">最热镜框</div></div></div>
-</div>
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
 
-<div class="row g-3">
-<!-- 脸型分布 -->
-<div class="col-md-6"><div class="card border-0 shadow-sm"><div class="card-header bg-white"><h6 class="mb-0"><i class="fas fa-face-smile me-2 text-purple"></i>脸型分布</h6></div>
-<div class="card-body">
-<div th:if="${#maps.isEmpty(faceShapeCount)}" class="text-muted small py-3 text-center">暂无试戴数据</div>
-<div th:each="entry : ${faceShapeCount}" class="bar-item">
-<span class="small text-nowrap" style="width:70px" th:text="${entry.key}">OVAL</span>
-<div class="bar"><div class="bar-fill" th:style="'width:' + (${entry.value} * 100 / ${totalRecords == 0 ? 1 : totalRecords}) + '%'" th:classappend="${entry.key == 'OVAL' ? 'bg-primary' : entry.key == 'ROUND' ? 'bg-success' : entry.key == 'SQUARE' ? 'bg-warning' : entry.key == 'HEART' ? 'bg-danger' : 'bg-info'}" style="width:0%"></div></div>
-<span class="small text-muted" th:text="${entry.value}">0</span>
-</div>
-</div></div></div>
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">试戴数据看板</div>
+                    <div class="sp-sub">门店试戴机与线上试戴汇总</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/store/tryon/records}"><i class="fas fa-list"></i> 试戴记录</a>
+                </div>
+            </div>
 
-<!-- 热门镜框 -->
-<div class="col-md-6"><div class="card border-0 shadow-sm"><div class="card-header bg-white"><h6 class="mb-0"><i class="fas fa-glasses me-2 text-primary"></i>热门镜框排行</h6></div>
-<div class="card-body">
-<div th:if="${#maps.isEmpty(framePopularity)}" class="text-muted small py-3 text-center">暂无试戴数据</div>
-<div th:each="entry : ${framePopularity}" class="list-item"><span th:text="${entry.key}">镜框名</span><span class="badge bg-primary rounded-pill" th:text="${entry.value + '次'}">0次</span></div>
-</div></div></div>
-</div>
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi is-mint">
+                    <div class="k-label">累计试戴</div>
+                    <div class="k-value" th:text="${totalRecords}">0</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">今日试戴</div>
+                    <div class="k-value" th:text="${todayCount}">0</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label">脸型种类</div>
+                    <div class="k-value" th:text="${#maps.size(faceShapeCount)}">0</div>
+                </div>
+                <div class="sp-kpi is-amber">
+                    <div class="k-label">最热镜框</div>
+                    <div class="k-value" style="font-size:15px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" th:text="${hottestFrame != null ? hottestFrame : '-'}">-</div>
+                </div>
+            </div>
 
-<div class="mt-3"><a th:href="@{/admin/store/tryon/records}" class="btn btn-outline-primary btn-sm"><i class="fas fa-list me-1"></i>查看详细试戴记录</a></div>
-</div></div></div>
+            <div class="row" style="margin-top:16px">
+                <div class="col-md-6 mb-3">
+                    <div class="card" style="height:100%">
+                        <div class="sp-sec"><i class="fas fa-face-smile"></i> 脸型分布</div>
+                        <div class="card-body">
+                            <div th:if="${#maps.isEmpty(faceShapeCount)}" class="sp-empty" style="padding:26px 0">
+                                <div class="e-title">暂无试戴数据</div>
+                                <div class="e-desc">顾客完成试戴后会在这里形成分布</div>
+                            </div>
+                            <div th:each="entry : ${faceShapeCount}" style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+                                <span style="width:80px;font-size:12px;color:var(--sp-ink-2)"
+                                      th:text="${entry.key == 'OVAL' ? '鹅蛋脸' : (entry.key == 'ROUND' ? '圆脸' : (entry.key == 'SQUARE' ? '方脸' : (entry.key == 'DIAMOND' ? '菱形脸' : (entry.key == 'HEART' ? '心形脸' : (entry.key == 'OBLONG' ? '长脸' : (entry.key == 'TRIANGLE' ? '三角脸' : entry.key))))))}">OVAL</span>
+                                <span style="flex:1;height:8px;background:var(--sp-line);border-radius:999px;overflow:hidden">
+                                    <span style="display:block;height:8px;background:var(--sp-brand);border-radius:999px"
+                                          th:style="|width:${entry.value * 100 / (totalRecords == null or totalRecords == 0 ? 1 : totalRecords)}%;display:block;height:8px;background:var(--sp-brand);border-radius:999px|"></span>
+                                </span>
+                                <span class="num" style="width:36px;text-align:right;font-size:12px;color:var(--sp-ink-3)" th:text="${entry.value}">0</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <div class="card" style="height:100%">
+                        <div class="sp-sec"><i class="fas fa-glasses"></i> 热门镜框排行</div>
+                        <div class="card-body">
+                            <div th:if="${#maps.isEmpty(framePopularity)}" class="sp-empty" style="padding:26px 0">
+                                <div class="e-title">暂无试戴数据</div>
+                                <div class="e-desc">试戴取的镜框会按次数排行</div>
+                            </div>
+                            <div th:each="entry, st : ${framePopularity}" style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--sp-line)">
+                                <div style="display:flex;align-items:center;gap:9px">
+                                    <span style="width:20px;height:20px;border-radius:6px;background:var(--sp-brand-soft);color:var(--sp-brand-deep);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center"
+                                          th:text="${st.count}">1</span>
+                                    <span style="font-size:13px" th:text="${entry.key}">镜框名</span>
+                                </div>
+                                <span class="badge-tag is-brand" th:text="|${entry.value} 次|">0 次</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
 <div th:replace="~{admin/layout :: scripts}"></div>
 </body>
 </html>
+

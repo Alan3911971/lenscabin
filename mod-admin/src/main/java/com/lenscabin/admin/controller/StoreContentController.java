@@ -28,13 +28,20 @@ public class StoreContentController {
 
     @GetMapping
     public String list(@RequestParam(required = false) String type, Model model) {
-        List<StoreContent> contents;
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
+        List<StoreContent> all = contentRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        List<StoreContent> contents = all;
         if (type != null && !type.isEmpty()) {
-            contents = contentRepo.findByStoreIdAndStatusOrderByCreatedAtDesc(SessionUtils.currentStoreId(), type);
-        } else {
-            contents = contentRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreId());
+            contents = all.stream().filter(c -> type.equals(c.getContentType())).toList();
         }
+        long published = all.stream().filter(c -> "PUBLISHED".equals(c.getStatus())).count();
+        long draft = all.size() - published;
+        long views = all.stream().mapToLong(c -> (long) c.getViewCount()).sum();
         model.addAttribute("contents", contents);
+        model.addAttribute("totalCount", all.size());
+        model.addAttribute("publishedCount", published);
+        model.addAttribute("draftCount", draft);
+        model.addAttribute("viewTotal", views);
         model.addAttribute("type", type);
         model.addAttribute("pageTitle", "内容管理");
         return "admin/store/content-list";
@@ -56,7 +63,7 @@ public class StoreContentController {
                        @RequestParam String status,
                        RedirectAttributes ra) {
         StoreContent c = new StoreContent();
-        c.setStoreId(SessionUtils.currentStoreId());
+        c.setStoreId(SessionUtils.currentStoreIdOrDefault());
         c.setContentType(contentType);
         c.setTitle(title);
         c.setContent(content);

@@ -834,7 +834,7 @@ public class AgentEngine {
                         + "\"orderNo\":\"工具返回的单号，没有就留空\","
                         + "\"customerName\":\"工具返回的真实客户姓名\","
                         + "\"customerPhone\":\"工具返回的真实手机号\","
-                        + "\"refundType\":\"仅退款 或 退货退款 或 换货\","
+                        + "\"refundType\":\"退货退款 或 换货（不提供仅退款：退款一律走退货，退货运费由顾客承担）\","
                         + "\"amount\":\"工具返回的原金额\","
                         + "\"compensationType\":\"补偿方式，没有就留空\","
                         + "\"problemType\":\"验光失误 或 加工失误 或 物流损坏 或 使用不当\","

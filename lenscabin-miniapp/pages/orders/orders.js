@@ -120,32 +120,51 @@ Page({
       return;
     }
 
-    var statusMap = {
-      'pending': 'pending',
-      'processing': 'processing',
-      'paid': 'paid',
-      'shipped': 'shipped',
-      'completed': 'completed'
+    /* tab → 该 tab 应包含的状态集合。
+       2026-11-23（D5）：后端 toOrderMap() 把 status 统一 toLowerCase()，小程序收到全小写；
+       待发货 tab 必须同时包含 pending_delivery（质检完成待发货）+ paid，
+       否则「待发货」标签下永远是空的（这是本次验收 D5 的主症状）。
+       2026-11-23（QA m10）：再加上 ready（备货完成待取货），否则自提单在
+       「待发货/待收货」两个标签里都查不到，属于隐形丢单。
+       tab 名称/取值以现有 tabBar 与入口传参为准，不改 tab 名。 */
+    var tabStatuses = {
+      'pending': ['pending'],
+      'processing': ['processing', 'producing', 'pending_process'],
+      'paid': ['paid', 'pending_delivery', 'ready'],
+      'shipped': ['shipped', 'arrived', 'delivered'],
+      'completed': ['completed', 'picked_up']
     };
 
+    var allowed = tabStatuses[tab] || [tab];
     var filtered = orders.filter(function(order) {
-      return order.status === statusMap[tab];
+      return allowed.indexOf(order.status) >= 0;
     });
 
     this.setData({ filteredOrders: filtered });
   },
 
-  // 获取状态文本
+  // 获取状态文本（2026-11-23 D5：与 order-detail 的映射口径保持一致，兜底「处理中」）
   getStatusText(status) {
     var map = {
       'pending': '待付款',
-      'processing': '加工中',
       'paid': '待发货',
+      'pending_process': '待处理',
+      'processing': '加工中',
+      'producing': '加工中',
+      'pending_delivery': '待发货',
+      'ready': '待取货',
       'shipped': '待收货',
+      'arrived': '待取货',
+      'delivered': '待收货',
+      'picked_up': '已完成',
       'completed': '已完成',
-      'cancelled': '已取消'
+      'cancelled': '已取消',
+      'refunded': '已退款',
+      'aftersale': '售后处理中',
+      'after_sale': '售后处理中'
     };
-    return map[status] || status;
+    // 未知状态兜底「处理中」：绝不再直接把原始英文/或「待付款」当文案展示
+    return map[status] || '处理中';
   },
 
   // 获取商品总数量
@@ -285,18 +304,63 @@ Page({
     });
   },
 
-  // 确认收货
+  // 确认收货（2026-11-23 D4：改为真调后端；原先只弹 toast，刷新即回滚）
   confirmReceive(e) {
     var id = e.currentTarget.dataset.id;
     var that = this;
+    if (!id) {
+      wx.showToast({ title: '订单不存在', icon: 'none' });
+      return;
+    }
+    var token = wx.getStorageSync('token') || (app.globalData && app.globalData.token) || '';
     wx.showModal({
       title: '确认收货',
       content: '确定已经收到商品了吗？',
       success: function(res) {
-        if (res.confirm) {
-          wx.showToast({ title: '已确认收货', icon: 'success' });
-          that.loadOrders();
-        }
+        if (!res.confirm) return;
+        wx.showLoading({ title: '提交中...', mask: true });
+        wx.request({
+          url: app.globalData.apiBase + '/orders/' + id + '/confirm-receive',
+          method: 'POST',
+          header: token
+            ? { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+            : { 'Content-Type': 'application/json' },
+          data: {},
+          success: function(r) {
+            wx.hideLoading();
+            var d = r.data || {};
+            if (d.success) {
+              wx.showToast({ title: d.message || '已确认收货', icon: 'success' });
+            } else {
+              wx.showToast({ title: d.message || d.error || '确认收货失败', icon: 'none' });
+            }
+            that.loadOrders();
+          },
+          fail: function() {
+            wx.hideLoading();
+            wx.showToast({ title: '确认收货失败，请重试', icon: 'none' });
+            that.loadOrders();
+          }
+        });
+      }
+    });
+  },
+
+  // 去评价（2026-11-23 D7：已完成订单进入评价页）
+  goReview(e) {
+    var ds = e.currentTarget.dataset || {};
+    var orderNo = ds.orderno || '';
+    if (!orderNo) {
+      wx.showToast({ title: '订单号缺失，无法评价', icon: 'none' });
+      return;
+    }
+    var productId = ds.productid || '';
+    wx.navigateTo({
+      url: '/pages/review/review?orderNo=' + encodeURIComponent(orderNo)
+        + '&productId=' + encodeURIComponent(productId),
+      fail: function(err) {
+        console.log('打开评价页失败', err);
+        wx.showToast({ title: '评价页打开失败', icon: 'none' });
       }
     });
   },

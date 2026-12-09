@@ -41,7 +41,7 @@ public class StoreFinanceController {
 
     @GetMapping("/overview")
     public String overview(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         model.addAllAttributes(financeService.getFinanceOverview(storeId));
         model.addAttribute("pageTitle", "财务概览");
         return "admin/store/finance/overview";
@@ -49,7 +49,7 @@ public class StoreFinanceController {
 
     @GetMapping("/statement")
     public String statement(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         model.addAttribute("settlements", settlementRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
         model.addAttribute("pageTitle", "对账单");
         return "admin/store/finance/settlements";
@@ -57,7 +57,7 @@ public class StoreFinanceController {
 
     @GetMapping("/withdraw")
     public String withdraw(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         model.addAttribute("withdrawals", withdrawalRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
         model.addAttribute("pageTitle", "提现管理");
         return "admin/store/finance/withdrawals";
@@ -72,7 +72,7 @@ public class StoreFinanceController {
 
     @GetMapping("/guide-commission")
     public String guideCommission(Model model) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         List<Commission> commissions = commissionRepo.findAll().stream()
                 .filter(c -> storeId != null && storeId.equals(c.getStoreId()))
                 .sorted(Comparator.comparing(Commission::getCreatedAt,
@@ -85,18 +85,12 @@ public class StoreFinanceController {
 
     @PostMapping("/calculate")
     public String calculate(@RequestParam(required = false) String period, RedirectAttributes ra) {
-        Long storeId = SessionUtils.currentStoreId();
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
         if (period == null || period.isBlank()) {
             period = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
         }
         financeService.calculateCommission(storeId, period);
         ra.addFlashAttribute("success", "佣金已按周期 " + period + " 计算完成");
         return "redirect:/admin/store/finance/guide-commission";
-    }
-
-    @GetMapping("/dividend")
-    public String dividend(Model model) {
-        model.addAttribute("pageTitle", "分红结算");
-        return "admin/store/finance/dividend";
     }
 }

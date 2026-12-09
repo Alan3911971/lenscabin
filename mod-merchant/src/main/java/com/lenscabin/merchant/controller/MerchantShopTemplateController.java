@@ -10,7 +10,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.List;
 
-/** 门店后台 — 店铺模板 */
+/** 门店后台 — 工厂店模板 */
 @Controller
 @RequestMapping("/merchant/shop-templates")
 public class MerchantShopTemplateController {
@@ -25,7 +25,7 @@ public class MerchantShopTemplateController {
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
         model.addAttribute("templates", storeId != null ? templateRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
-        model.addAttribute("pageTitle", "店铺模板");
+        model.addAttribute("pageTitle", "工厂店模板");
         return "shop-templates";
     }
 

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -75,14 +76,40 @@ public class TryonDeviceController {
     public String records(@RequestParam(required = false) Long storeId,
                           @RequestParam(required = false) String deviceSn,
                           Model model) {
-        Long sid = storeId != null ? storeId : com.lenscabin.admin.config.SessionUtils.currentStoreId();
+        Long sid = storeId != null ? storeId : com.lenscabin.admin.config.SessionUtils.currentStoreIdOrDefault();
         List<TryonRecord> records;
         if (deviceSn != null && !deviceSn.isEmpty()) {
             records = recordRepo.findByDeviceSnOrderByCreatedAtDesc(deviceSn);
         } else {
             records = recordRepo.findByStoreIdOrderByCreatedAtDesc(sid);
         }
+        Map<Long, String> customerNames = new java.util.HashMap<>();
+        java.util.Set<Long> customerIds = new java.util.HashSet<>();
+        java.util.Set<String> deviceSns = new java.util.HashSet<>();
+        java.time.LocalDate today = java.time.LocalDate.now();
+        int successCount = 0;
+        int todayCount = 0;
+        for (TryonRecord r : records) {
+            Long cid = r.getCustomerId();
+            if (cid != null) customerIds.add(cid);
+            if (r.getDeviceSn() != null && !r.getDeviceSn().isBlank()) deviceSns.add(r.getDeviceSn());
+            if (r.getResultImage() != null && !r.getResultImage().isEmpty()) successCount++;
+            if (r.getCreatedAt() != null && r.getCreatedAt().toLocalDate().equals(today)) todayCount++;
+            if (cid == null || customerNames.containsKey(cid)) continue;
+            customerRepo.findById(cid).ifPresent(u -> {
+                String n = u.getRealName() != null && !u.getRealName().isBlank() ? u.getRealName()
+                        : (u.getNickname() != null && !u.getNickname().isBlank() ? u.getNickname() : u.getPhone());
+                customerNames.put(cid, n != null && !n.isBlank() ? n : "客户 #" + cid);
+            });
+        }
+        model.addAttribute("totalCount", records.size());
+        model.addAttribute("todayCount", todayCount);
+        model.addAttribute("successCount", successCount);
+        model.addAttribute("successRate", records.isEmpty() ? 0 : Math.round(successCount * 100f / records.size()));
+        model.addAttribute("customerCount", customerIds.size());
+        model.addAttribute("deviceCount", deviceSns.size());
         model.addAttribute("records", records);
+        model.addAttribute("customerNames", customerNames);
         model.addAttribute("stores", storeRepo.findAll());
         model.addAttribute("selectedStoreId", sid);
         model.addAttribute("pageTitle", "试戴记录");
@@ -91,7 +118,7 @@ public class TryonDeviceController {
 
     @GetMapping("/dashboard")
     public String dashboard(Model model) {
-        Long storeId = com.lenscabin.admin.config.SessionUtils.currentStoreId();
+        Long storeId = com.lenscabin.admin.config.SessionUtils.currentStoreIdOrDefault();
 
         // 用统计服务获取聚合数据
         java.util.Map<String, Object> stats = statsService.getStoreStats(storeId);
@@ -106,9 +133,14 @@ public class TryonDeviceController {
             String fn = r.getFrameName() != null ? r.getFrameName() : "unknown";
             framePopularity.merge(fn, 1L, Long::sum);
         }
-        model.addAttribute("framePopularity", framePopularity);
+        java.util.Map<String, Long> sortedPopularity = framePopularity.entrySet().stream()
+                .sorted(java.util.Map.Entry.<String, Long>comparingByValue().reversed())
+                .collect(java.util.stream.Collectors.toMap(
+                        java.util.Map.Entry::getKey, java.util.Map.Entry::getValue,
+                        (a, b) -> a, java.util.LinkedHashMap::new));
+        model.addAttribute("framePopularity", sortedPopularity);
         // 最热镜框 = 计数最高的镜框名（模板原写法 #maps.keySet 不存在 + 排序取首键逻辑也不对，改为控制器直算）
-        String hottestFrame = framePopularity.entrySet().stream()
+        String hottestFrame = sortedPopularity.entrySet().stream()
                 .max(java.util.Map.Entry.comparingByValue())
                 .map(java.util.Map.Entry::getKey)
                 .orElse("-");

@@ -43,9 +43,9 @@ public class StoreCustomerController {
 
     @GetMapping
     public String customerList(@RequestParam(required = false) String keyword, Model model) {
-        // 查询所有用户，不按 storeId 过滤
+        // 查询所有用户，不按 storeId 过滤（createdAt 可能为空，需空值安全排序，否则 NPE 导致页面 500）
         List<User> customers = customerRepo.findAll().stream()
-            .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
+            .sorted(Comparator.comparing(User::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
             .toList();
         
         if (keyword != null && !keyword.isEmpty()) {

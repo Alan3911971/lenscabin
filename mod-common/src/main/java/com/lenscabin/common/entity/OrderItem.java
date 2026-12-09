@@ -65,6 +65,15 @@ public class OrderItem {
     @Column(precision = 10, scale = 2)
     private BigDecimal price;
 
+    /**
+     * 下单时的供货价快照（2026-12-03 新增）。
+     * 门店分成改为按利润结算（老板口径：店主赚卖货的钱），
+     * 利润 = 成交额 − 供货成本。成本必须在成交那一刻固定下来，
+     * 否则商品调价会把历史分成算错。
+     */
+    @Column(precision = 10, scale = 2)
+    private BigDecimal supplyPrice;
+
     @Column(precision = 10, scale = 2)
     private BigDecimal subtotal;
 }

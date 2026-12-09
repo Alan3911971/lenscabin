@@ -28,7 +28,7 @@ Page({
   onLoad(options) {
     var that = this;
 
-    // 加载店铺装修配置
+    // 加载工厂店装修配置
     wx.request({
       url: app.globalData.apiBase + '/store/decoration?storeId=1',
       success: function(res) {

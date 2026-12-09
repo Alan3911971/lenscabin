@@ -36,7 +36,7 @@ public class QrCodeAuthController {
             String appId = "";
             String appName = "LensCabin试镜舱";
 
-            // 从店铺配置表读取
+            // 从工厂店配置表读取
             if (storeId != null) {
                 Optional<StoreConfig> qrcodeCfg = storeConfigRepo.findByStoreIdAndConfigKey(storeId, "miniapp_qrcode_url");
                 if (qrcodeCfg.isPresent() && qrcodeCfg.get().getConfigValue() != null && !qrcodeCfg.get().getConfigValue().isBlank()) {
@@ -78,7 +78,7 @@ public class QrCodeAuthController {
             data.put("storeId", storeId);
             tokenStore.put(token, data);
 
-            // 从店铺配置读取二维码URL
+            // 从工厂店配置读取二维码URL
             String qrcodeUrl = DEFAULT_QRCODE_URL;
             if (storeId != null) {
                 Optional<StoreConfig> qrcodeCfg = storeConfigRepo.findByStoreIdAndConfigKey(storeId, "miniapp_qrcode_url");
@@ -180,7 +180,7 @@ public class QrCodeAuthController {
     private Map<String, String> getWxOpenid(String code, Long storeId) {
         Map<String, String> result = new HashMap<>();
         try {
-            // 从店铺配置读取小程序AppID和AppSecret
+            // 从工厂店配置读取小程序AppID和AppSecret
             String appId = "";
             String appSecret = "";
             if (storeId != null) {

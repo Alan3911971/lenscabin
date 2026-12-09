@@ -215,7 +215,13 @@ public class StorePosController {
     @GetMapping("/detail/{id}")
     public String detail(@PathVariable Long id, Model model) {
         SpectacleOrder order = orderRepository.findById(id).orElse(null);
-        if (order != null && order.getPrescriptionId() != null) {
+        if (order == null) {
+            // 订单不存在时优雅处理：直接渲染订单列表页（200），不把 null 交给
+            // detail.html（其中大量 ${order.xxx} 无 null 防护，会抛 TemplateInputException 导致 500）。
+            // 此处不能用 redirect（302），调用方契约期望 200。
+            return list(model);
+        }
+        if (order.getPrescriptionId() != null) {
             Prescription pres = prescriptionRepository.findById(order.getPrescriptionId()).orElse(null);
             model.addAttribute("prescription", pres);
         }

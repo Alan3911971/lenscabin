@@ -87,6 +87,10 @@ public class MerchantAppWriteController {
     static {
         PROCESSING_STATUS_PROGRESS.put("PRESCRIPTION_PENDING", 10);  // 待确认验光处置单
         PROCESSING_STATUS_PROGRESS.put("PENDING", 20);                // 待加工
+        // 2026-12-01：与 MerchantProcessingController 同步加两档在途状态
+        // （门店已送厂 / 工厂已接单）。两份 map 必须同时改，只改一份就是「后台能推进、App 报未知状态」。
+        PROCESSING_STATUS_PROGRESS.put("SENT", 30);                    // 已送厂
+        PROCESSING_STATUS_PROGRESS.put("ACCEPTED", 40);                // 工厂已接单
         PROCESSING_STATUS_PROGRESS.put("PROCESSING", 50);             // 加工中
         PROCESSING_STATUS_PROGRESS.put("QC", 80);                     // 质检完成
         PROCESSING_STATUS_PROGRESS.put("READY", 100);                 // 待取货
@@ -1419,6 +1423,54 @@ public class MerchantAppWriteController {
 
         // ---- 状态推进：与 MerchantProcessingController.PROCESSING_STATUS_PROGRESS 同口径 ----
         if (!newProcessingStatus.isEmpty()) {
+            // ★ 2026-12-01 送厂必须落到一家具体的加工厂：
+            //   加工厂端是按 proc_factory_id 拉单的，送厂不写这个字段 = 工厂看不到，
+            //   单子卡在「已送厂」没人能接。
+            // ★ 2026-12-01 二修：门店可能挂多家厂，派单时前端可带 procFactoryId 指定送哪家；
+            //   不带就落到该店默认厂。指定的厂必须真的绑过本店，否则拦下。
+            if ("SENT".equals(newProcessingStatus)) {
+                Long wantFid = lng(body.get("procFactoryId"));
+                if (o.getProcFactoryId() != null && wantFid != null
+                        && !wantFid.equals(o.getProcFactoryId())) {
+                    r.put("message", "这单已经送给别的加工厂了，要改派先在加工厂端退回");
+                    return r;
+                }
+                Long fid = null;
+                if (wantFid != null) {
+                    try {
+                        List<Long> ok = jdbc.queryForList(
+                                "select proc_factory_id from lc_proc_factory_bind "
+                                        + "where store_id = ? and proc_factory_id = ? and status = 'ACTIVE' limit 1",
+                                Long.class, o.getStoreId(), wantFid);
+                        if (!ok.isEmpty()) fid = wantFid;
+                    } catch (Exception e) {
+                        LOG.warn("[加工] 校验指定加工厂失败 orderId={} fid={}", o.getId(), wantFid, e);
+                    }
+                    if (fid == null) {
+                        r.put("message", "这家加工厂没有绑定本店，不能把单送给它");
+                        return r;
+                    }
+                } else if (o.getProcFactoryId() == null) {
+                    try {
+                        List<Long> ids = jdbc.queryForList(
+                                "select proc_factory_id from lc_proc_factory_bind "
+                                        + "where store_id = ? and status = 'ACTIVE' "
+                                        + "order by is_default desc, id asc limit 1",
+                                Long.class, o.getStoreId());
+                        if (!ids.isEmpty()) fid = ids.get(0);
+                    } catch (Exception e) {
+                        LOG.warn("[加工] 查门店默认加工厂失败 orderId={} storeId={}", o.getId(), o.getStoreId(), e);
+                    }
+                    if (fid == null) {
+                        r.put("message", "这家门店还没绑定加工厂，送厂后工厂端看不到这单，先在后台绑一家再来");
+                        return r;
+                    }
+                }
+                if (fid != null) {
+                    o.setProcFactoryId(fid);
+                    changed.add("送厂归属加工厂");
+                }
+            }
             o.setProcessingStatus(newProcessingStatus);
             o.setProcessingProgress(PROCESSING_STATUS_PROGRESS.getOrDefault(newProcessingStatus, 0));
             o.setProcessingNode(newProcessingStatus);
@@ -1573,6 +1625,20 @@ public class MerchantAppWriteController {
         profile.put("role", MerchantAppContext.currentRole());
         profile.put("storeId", storeId);
         profile.put("guideProfileId", MerchantAppContext.currentGuideProfileId());
+
+        // 门店编号 + 门店名（2026-12-01）
+        // App「我的」头上原来拼的是员工主键「店长张（#1）」，那是 lc_store_staff.id，
+        // 店员根本看不懂、还会跟门店编号混。要显示的是 lc_store.store_code（865 / 866）。
+        if (storeId != null) {
+            try {
+                Map<String, Object> st = jdbc.queryForMap(
+                        "SELECT store_code, store_name FROM lc_store WHERE id = ?", storeId);
+                profile.put("storeCode", st.get("store_code"));
+                profile.put("storeName", st.get("store_name"));
+            } catch (Exception ignore) {
+                // 门店表异常不拖垮「我的」页：不放键，前端退回原样
+            }
+        }
         r.put("profile", profile);
 
         // 权限（来自导购档案；没有档案就没有这些权限）
@@ -1688,11 +1754,15 @@ public class MerchantAppWriteController {
     // 内部工具
     // =================================================================
 
-    /** 后台真实存在的售后类型（refunds.html 的 6 个选项） */
+    /**
+     * 后台真实存在的售后类型。
+     * 2026-11-24 业务口径：不再提供「仅退款（ONLY_REFUND）」——退款一律走退货，退货运费由顾客承担。
+     * 历史单里已经存在的 ONLY_REFUND 只用于展示，不允许再作为新的审核结果提交。
+     */
     private static final List<String> ALLOWED_AFTER_SALE = List.of(
-            "ONLY_REFUND", "RETURN_REFUND", "REMAKE", "REPAIR", "LENS_CHANGE", "CARE");
-    /** 后台真实存在的处理方向 */
-    private static final List<String> ALLOWED_REFUND_TYPE = List.of("RETURN", "EXCHANGE", "REFUND");
+            "RETURN_REFUND", "REMAKE", "REPAIR", "LENS_CHANGE", "CARE");
+    /** 处理方向：只留退货/换货，「退款（不退货）」随仅退款一起下线 */
+    private static final List<String> ALLOWED_REFUND_TYPE = List.of("RETURN", "EXCHANGE");
 
     /**
      * 绑定试戴记录到导购。

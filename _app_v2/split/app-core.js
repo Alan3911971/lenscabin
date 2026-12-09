@@ -99,7 +99,7 @@ function AppGo(u) {
           return JSON.parse(txt);
         } catch (e) {
           // 后端返回了 HTML（常见于登录页），如实报错而不是吞掉
-          return { success: false, message: '接口返回的不是 JSON（HTTP ' + res.status + '）' };
+          return { success: false, message: '接口返回的不是 JSON（HTTP ' + res.status + '），可能这个接口还没发版到这台服务器' };
         }
       });
     }).catch(function (e) {
@@ -210,6 +210,80 @@ function AppGo(u) {
         });
       }).catch(function (e) {
         return { success: false, message: '视频上传失败：' + ((e && e.message) || '未知错误') };
+      });
+    },
+    /* ===== 2026-11-24 进销存「商品上架」：图片/PDF/Excel → 后台商品字段草稿 → 确认落库 =====
+       两步式：draft 只识别不落库，confirm 才建档并置 ACTIVE（上架）。
+       isDoc=true 时把上传回来的地址当 pdfUrls 交给服务端抽文本（模型不直接读 PDF）。 */
+    aiProductDraftFile: function (file, isDoc) {
+      return uploadAiFile(file).then(function (url) {
+        var body = isDoc
+          ? { pdfUrls: [url], text: '请按这份品牌样册逐款识别，每一款商品出一份建档表单', batch: true, maxItems: 12 }
+          : { imageUrls: [url], imageUrl: url, text: '请识别这张商品照片并按后台字段建档' };
+        return request('/merchant/api/app/product-intake/draft', { method: 'POST', body: body })
+          .then(function (r) {
+            /* 2026-11-25：记下这份文档的地址，后面「继续识别后面的页」直接用，不用再传一遍 */
+            if (r && r.success && isDoc) r._docUrl = url;
+            return r;
+          });
+      }).catch(function (e) {
+        return { success: false, message: '上传失败：' + ((e && e.message) || '未知错误') };
+      });
+    },
+    /* 2026-11-29：一次选多张商品照，一起建档。后端 draft 本来就吃 imageUrls 数组，
+       这里只要把每张分别传上去、凑成一个数组交过去即可（多款一起出确认单）。 */
+    aiProductDraftImages: function (files) {
+      var list = Array.prototype.slice.call(files || []);
+      if (!list.length) return Promise.resolve({ success: false, message: '没有选择照片' });
+      return Promise.all(list.map(function (f) { return uploadAiFile(f); })).then(function (urls) {
+        var ok = [];
+        for (var i = 0; i < urls.length; i++) if (urls[i]) ok.push(urls[i]);
+        if (!ok.length) return { success: false, message: '照片上传失败，检查网络后重试' };
+        return request('/merchant/api/app/product-intake/draft', {
+          method: 'POST',
+          body: {
+            imageUrls: ok,
+            imageUrl: ok[0],
+            text: '请逐张识别这 ' + ok.length + ' 张商品照片（一张里可能有多款），每一款商品出一份建档表单',
+            batch: true,
+            maxItems: 12
+          }
+        });
+      }).catch(function (e) {
+        return { success: false, message: '上传失败：' + ((e && e.message) || '未知错误') };
+      });
+    },
+    /* 2026-11-25：样册翻页续读。同一份 PDF 只换起始页，不重复上传 */
+    aiProductDraftPages: function (url, pageFrom) {
+      return request('/merchant/api/app/product-intake/draft', {
+        method: 'POST',
+        body: {
+          pdfUrls: [url],
+          text: '请按这份品牌样册第' + pageFrom + '页起逐款识别，每一款商品出一份建档表单',
+          batch: true, maxItems: 12, pageFrom: pageFrom
+        }
+      }).then(function (r) {
+        if (r && r.success) r._docUrl = url;
+        return r;
+      }).catch(function (e) {
+        return { success: false, message: '识别失败：' + ((e && e.message) || '未知错误') };
+      });
+    },
+    aiProductDraftText: function (text) {
+      return request('/merchant/api/app/product-intake/draft', { method: 'POST', body: { text: text } });
+    },
+    /* 2026-11-24：确认单里「商品正面照」单独换图用——只上传拿 URL，不做识别 */
+    aiUploadImage: function (file) { return uploadAiFile(file); },
+    aiProductConfirm: function (fields, shelf, imageUrl, cat) {
+      /* 2026-11-29：cat = {categoryId} 归入已有分类，或 {createCategory:"运动镜"} 自动新建分类 */
+      var body = { fields: fields, shelf: shelf !== false, imageUrl: imageUrl || '' };
+      if (cat) {
+        if (cat.categoryId) body.categoryId = cat.categoryId;
+        if (cat.createCategory) body.createCategory = cat.createCategory;
+      }
+      return request('/merchant/api/app/product-intake/confirm', {
+        method: 'POST',
+        body: body
       });
     },
     /* 2026-11-03 新增 · 语音开单：录音文件 → 服务端 ASR → 直接出草稿。

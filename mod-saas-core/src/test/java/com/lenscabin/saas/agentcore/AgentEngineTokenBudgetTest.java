@@ -46,7 +46,7 @@ class AgentEngineTokenBudgetTest {
         long lastTokens = -1L;
 
         StubRouter() {
-            super(null, null, null, null);
+            super(null, null, null, null, null);
         }
 
         StubRouter then(ChatResult result) {

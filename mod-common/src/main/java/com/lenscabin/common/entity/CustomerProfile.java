@@ -16,7 +16,7 @@ public class CustomerProfile {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private Long storeId;             // 所属门店（首次捕获的店铺）
+    private Long storeId;             // 所属门店（首次捕获的工厂店）
 
     @Column(unique = true, length = 100)
     private String unionId;           // 微信unionId（跨公众号/小程序统一）

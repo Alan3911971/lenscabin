@@ -5,12 +5,15 @@ import com.lenscabin.common.entity.Coupon;
 import com.lenscabin.common.entity.CouponRecord;
 import com.lenscabin.common.entity.MemberWallet;
 import com.lenscabin.common.entity.Order;
+import com.lenscabin.common.entity.StoreApply;
 import com.lenscabin.common.entity.StoreMember;
 import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.CouponRecordRepository;
 import com.lenscabin.common.repository.CouponRepository;
+import com.lenscabin.common.repository.FissionMemberRepository;
 import com.lenscabin.common.repository.MemberWalletRepository;
 import com.lenscabin.common.repository.OrderRepository;
+import com.lenscabin.common.repository.StoreApplyRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import com.lenscabin.common.repository.TryonRecordRepository;
 import org.springframework.http.ResponseEntity;
@@ -52,6 +55,8 @@ public class ApiMemberController {
     private final CouponRepository couponRepo;
     private final OrderRepository orderRepo;
     private final MemberWalletRepository memberWalletRepo;
+    private final FissionMemberRepository fissionMemberRepo;
+    private final StoreApplyRepository storeApplyRepo;
 
     public ApiMemberController(StoreMemberRepository storeMemberRepo,
                                WechatApiClient wechatApiClient,
@@ -59,7 +64,9 @@ public class ApiMemberController {
                                CouponRecordRepository couponRecordRepo,
                                CouponRepository couponRepo,
                                OrderRepository orderRepo,
-                               MemberWalletRepository memberWalletRepo) {
+                               MemberWalletRepository memberWalletRepo,
+                               FissionMemberRepository fissionMemberRepo,
+                               StoreApplyRepository storeApplyRepo) {
         this.storeMemberRepo = storeMemberRepo;
         this.wechatApiClient = wechatApiClient;
         this.tryonRecordRepo = tryonRecordRepo;
@@ -67,6 +74,8 @@ public class ApiMemberController {
         this.couponRepo = couponRepo;
         this.orderRepo = orderRepo;
         this.memberWalletRepo = memberWalletRepo;
+        this.fissionMemberRepo = fissionMemberRepo;
+        this.storeApplyRepo = storeApplyRepo;
     }
 
     /**
@@ -93,6 +102,27 @@ public class ApiMemberController {
         r.put("success", true);
         r.put("userId", userId);
         r.put("tryonCount", tryonCount);
+
+        // 开店资格（2026-12-03）：开店仅对知遇会员开放，「我的」页开店入口按此显隐
+        boolean fissionMember = false;
+        try {
+            fissionMember = fissionMemberRepo.findByUserId(userId)
+                    .map(m -> "ACTIVE".equals(m.getStatus())).orElse(false);
+        } catch (Exception ignored) {
+        }
+        r.put("fissionMember", fissionMember);
+        String applyStatus = "";
+        String storeCode = "";
+        try {
+            StoreApply apply = storeApplyRepo.findTopByUserIdOrderByCreatedAtDesc(userId).orElse(null);
+            if (apply != null) {
+                applyStatus = apply.getStatus() != null ? apply.getStatus() : "";
+                storeCode = apply.getStoreCode() != null ? apply.getStoreCode() : "";
+            }
+        } catch (Exception ignored) {
+        }
+        r.put("storeApplyStatus", applyStatus);
+        r.put("storeCode", storeCode);
 
         // 会员维度（积分/等级/钱包/券）
         List<StoreMember> members = storeMemberRepo.findByUserId(userId);

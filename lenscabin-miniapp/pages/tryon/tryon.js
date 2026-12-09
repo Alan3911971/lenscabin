@@ -44,7 +44,7 @@ Page({
       glassesType: 'myopia' // 眼镜类型默认近视镜
     },
     paramsConfirmed: false, // 参数是否已确认
-    // 试戴参数选项（默认值；后台「店铺配置-试戴参数设置」可增删改，启动时动态拉取覆盖）
+    // 试戴参数选项（默认值；后台「工厂店配置-试戴参数设置」可增删改，启动时动态拉取覆盖）
     genderOptions: [{ value: 'male', label: '男' }, { value: 'female', label: '女' }],
     ageOptions: [{ value: 'children', label: '儿童' }, { value: 'adult', label: '成人' }, { value: 'elder', label: '老人' }],
     typeOptions: [{ value: 'myopia', label: '近视镜' }, { value: 'sunglasses', label: '太阳镜' }, { value: 'swimming', label: '泳镜' }, { value: 'children', label: '儿童镜' }],

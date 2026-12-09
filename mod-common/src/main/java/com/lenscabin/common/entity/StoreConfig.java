@@ -3,7 +3,7 @@ package com.lenscabin.common.entity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
-/** 门店店铺配置(key-value) */
+/** 门店工厂店配置(key-value) */
 @Entity
 @Table(name = "lc_store_config")
 public class StoreConfig {

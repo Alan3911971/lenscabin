@@ -5,7 +5,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 门店店铺装修模板
+ * 门店工厂店装修模板
  * 存储首页布局配置(JSON)、色彩风格、状态
  */
 @Data

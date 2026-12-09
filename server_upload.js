@@ -1,4 +1,4 @@
-// 服务器版 miniprogram-ci 上传（1.0.106）
+// 服务器版 miniprogram-ci 上传（1.0.108）
 const ci = require('/opt/lenscabin/miniapp-ci/node_modules/miniprogram-ci');
 
 const project = new ci.Project({
@@ -12,8 +12,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.106',
-  desc: '结算页优惠券三项修复：选券面板标注当前选中项、券行显示券名与抵扣金额、无券时不再显示误导箭头；叠加分享有礼全量（好友授权得10元券、首购得30元券、同手机号多微信合并、分享落地页商城口径、每单限用一券）。',
+  version: '1.0.108',
+  desc: '四组闭环补齐（1.0.107）+真机回归修复：客服轮询原「有新消息即置人工模式」会把 AI 媒体回执误判成人工并停掉轮询，改为仅人工客服消息才进入人工模式，保证纯图片/语音消息后 AI 仍在线、后续人工回复可继续接收。',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');

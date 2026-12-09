@@ -10,6 +10,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.util.ArrayList;
 import java.util.List;
 import jakarta.servlet.http.HttpSession;
 
@@ -29,8 +30,12 @@ public class StoreStaffController {
     public String list(@RequestParam(required = false) String role,
                        @RequestParam(required = false) String status,
                        Model model) {
-        Long storeId = SessionUtils.currentStoreId();
-        List<StoreStaff> staffList = repo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        Long storeId = SessionUtils.currentStoreIdOrDefault();
+        List<StoreStaff> all = repo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        long totalCount = all.size();
+        long activeCount = all.stream().filter(s -> "ACTIVE".equals(s.getStatus())).count();
+        long inactiveCount = totalCount - activeCount;
+        List<StoreStaff> staffList = new ArrayList<>(all);
         if (role != null && !role.isEmpty()) {
             staffList.removeIf(s -> !role.equals(s.getRole()));
         }
@@ -38,6 +43,9 @@ public class StoreStaffController {
             staffList.removeIf(s -> !status.equals(s.getStatus()));
         }
         model.addAttribute("staffList", staffList);
+        model.addAttribute("totalCount", totalCount);
+        model.addAttribute("activeCount", activeCount);
+        model.addAttribute("inactiveCount", inactiveCount);
         model.addAttribute("role", role);
         model.addAttribute("status", status);
         model.addAttribute("pageTitle", "店员管理");

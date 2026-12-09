@@ -6,6 +6,7 @@ import com.lenscabin.common.entity.StoreQuotaTryon;
 import com.lenscabin.common.repository.StoreQuotaModelRepository;
 import com.lenscabin.common.repository.StoreQuotaPurchaseRepository;
 import com.lenscabin.common.repository.StoreQuotaTryonRepository;
+import com.lenscabin.saas.service.AiCreditOrderService;
 import com.lenscabin.saas.service.QuotaLedgerService;
 import com.lenscabin.saas.service.WechatPayService;
 import org.slf4j.Logger;
@@ -46,13 +47,15 @@ public class WechatPayCallbackController {
     private final StoreQuotaTryonRepository sTryonRepo;
     private final StoreQuotaModelRepository sModelRepo;
     private final QuotaLedgerService quotaLedger;
+    private final AiCreditOrderService aiCreditOrderService;
 
     public WechatPayCallbackController(WechatPayService wechatPayService,
                                        PlatformTransactionManager txManager,
                                        StoreQuotaPurchaseRepository storePurchaseRepo,
                                        StoreQuotaTryonRepository sTryonRepo,
                                        StoreQuotaModelRepository sModelRepo,
-                                       QuotaLedgerService quotaLedger) {
+                                       QuotaLedgerService quotaLedger,
+                                       AiCreditOrderService aiCreditOrderService) {
         this.wechatPayService = wechatPayService;
         // TransactionTemplate 不是 Boot 自动配置的 Bean，必须由事务管理器构造
         this.txTemplate = new TransactionTemplate(txManager);
@@ -60,6 +63,7 @@ public class WechatPayCallbackController {
         this.sTryonRepo = sTryonRepo;
         this.sModelRepo = sModelRepo;
         this.quotaLedger = quotaLedger;
+        this.aiCreditOrderService = aiCreditOrderService;
     }
 
     /**
@@ -116,6 +120,15 @@ public class WechatPayCallbackController {
         }
 
         try {
+            if (outTradeNo.startsWith("AIC")) {
+                // AI 积分购买：验签已过，金额由服务层核对，幂等靠订单状态原子翻转
+                String err = aiCreditOrderService.handlePaidNotify(outTradeNo, transactionId, totalFee);
+                if (err != null) {
+                    logger.error("[微信回调] AI积分入账被拒 outTradeNo={} reason={}", outTradeNo, err);
+                    return xmlFail(err);
+                }
+                return xmlSuccess();
+            }
             if (outTradeNo.startsWith("LC")) {
                 return handleStoreRecharge(outTradeNo, transactionId, totalFee);
             }

@@ -21,10 +21,10 @@ import java.util.*;
 @Controller
 @RequestMapping("/merchant")
 public class MerchantPlatformAccountController {
-    private static final Logger log = LoggerFactory.getLogger(MerchantPlatformAccountController.class);
+    static final Logger log = LoggerFactory.getLogger(MerchantPlatformAccountController.class);
 
     /** 扫码二维码输出目录，与 /opt/lenscabin-ai-publisher/scan_bind.py 的 QR_DIR 一致 */
-    private static final String QR_DIR = "/opt/lenscabin/uploads/ai/qr";
+    static final String QR_DIR = "/opt/lenscabin/uploads/ai/qr";
 
     /** 支持的平台及展示名 —— 唯一数据源：_platform_catalog.json（8 类 55 个，2026-10-10 统一）。
      *  改平台清单请改总表再生成，不要手改这里；四处（后端/绑定页/分发页/scan_bind.py）必须同步。
@@ -101,19 +101,19 @@ public class MerchantPlatformAccountController {
         );
 
     /** 平台中文名 → 编码（Python 扫码服务用中文名，Java 存编码） */
-    private static final Map<String, String> NAME_TO_CODE = new HashMap<>() {{
+    static final Map<String, String> NAME_TO_CODE = new HashMap<>() {{
         for (Map.Entry<String, String> e : PLATFORMS.entrySet()) put(e.getValue(), e.getKey());
     }};
 
     /** 旧编码 → 标准编码。2026-10-10 统一成 55 个平台总表后，库里可能还留着旧编码
      *  （实测有 1 条 TAOBAOLIVE，新码是 TAOBAO_LIVE），不映射会显示成 null 并让心跳失败。 */
-    private static final Map<String, String> CODE_ALIAS = Map.of(
+    static final Map<String, String> CODE_ALIAS = Map.of(
             "TAOBAOLIVE", "TAOBAO_LIVE",
             "LISHIPIN", "PEARVIDEO"
     );
 
     /** 任意写法（标准码 / 中文名 / 旧编码）→ 标准编码；认不出来就原样返回 */
-    private static String normCode(String input) {
+    static String normCode(String input) {
         if (input == null || input.isEmpty()) return input;
         if (PLATFORMS.containsKey(input)) return input;
         String byName = NAME_TO_CODE.get(input);
@@ -128,14 +128,14 @@ public class MerchantPlatformAccountController {
     private final AiAutomationQueryService queryService;
 
     /** 登录态保鲜天数：连续 N 天未运行则标记过期，停止使用该平台登录态 */
-    private static final int LOGIN_TTL_DAYS = 7;
+    static final int LOGIN_TTL_DAYS = 7;
 
     /** 主号标识：一个平台的第一个账号。历史数据该列为 NULL，读取时同样按主号处理 */
     public static final String DEFAULT_KEY = "default";
 
     /** 待绑定账号的备注名暂存：slot -> accountName。
      *  扫码脚本回调（bind-scan）只带平台与 accountKey，用户填的备注名由发起扫码时暂存于此，绑定时落库。 */
-    private static final Map<String, String> PENDING_NAMES = new java.util.concurrent.ConcurrentHashMap<>();
+    static final Map<String, String> PENDING_NAMES = new java.util.concurrent.ConcurrentHashMap<>();
 
     /* ===== 2026-10-28 补：扫码槽位的门店归属 =====
      * 为什么需要这一层：
@@ -149,14 +149,14 @@ public class MerchantPlatformAccountController {
      *   这里用「登记归属」的方式，Java 与脚本的槽位名保持完全一致，零脚本改动。
      */
     /** slot -> 发起扫码的门店 ID */
-    private static final Map<String, Long> SLOT_OWNER = new java.util.concurrent.ConcurrentHashMap<>();
+    static final Map<String, Long> SLOT_OWNER = new java.util.concurrent.ConcurrentHashMap<>();
     /** slot -> 本次扫码登记的毫秒时间戳（用于活跃窗口判定与自动释放） */
-    private static final Map<String, Long> SLOT_START_AT = new java.util.concurrent.ConcurrentHashMap<>();
+    static final Map<String, Long> SLOT_START_AT = new java.util.concurrent.ConcurrentHashMap<>();
     /** 槽位活跃窗口：超时自动释放，避免一次异常退出（脚本被 kill、服务器重启前）把槽位永久占死 */
-    private static final long SLOT_TTL_MS = 20 * 60 * 1000L;
+    static final long SLOT_TTL_MS = 20 * 60 * 1000L;
 
     /** 取槽位的归属门店；已过期则释放并返回 null */
-    private static Long ownerOf(String slot) {
+    static Long ownerOf(String slot) {
         Long at = SLOT_START_AT.get(slot);
         if (at == null) return null;
         if (System.currentTimeMillis() - at > SLOT_TTL_MS) {
@@ -169,7 +169,7 @@ public class MerchantPlatformAccountController {
     }
 
     /** 校验当前门店是否有权操作该槽位。返回 null 表示通过，否则返回可直接给前端的错误 Map */
-    private static Map<String, Object> denyIfNotOwner(String slot, Long storeId) {
+    static Map<String, Object> denyIfNotOwner(String slot, Long storeId) {
         Long owner = ownerOf(slot);
         if (owner == null) {
             // 槽位无归属：发生在服务重启后、或从未经过 scanStart 直接轮询。
@@ -187,7 +187,7 @@ public class MerchantPlatformAccountController {
     }
 
     /** 规范化账号标识：只允许字母数字下划线连字符（防止拼进路径造成穿越），空/非法回落到主号 */
-    private static String normKey(Object raw) {
+    static String normKey(Object raw) {
         if (raw == null) return DEFAULT_KEY;
         String k = raw.toString().trim().replaceAll("[^A-Za-z0-9_-]", "_");
         if (k.isEmpty()) return DEFAULT_KEY;
@@ -195,17 +195,17 @@ public class MerchantPlatformAccountController {
     }
 
     /** 记录里的账号标识（NULL 视为主号） */
-    private static String keyOf(PlatformAccount a) {
+    static String keyOf(PlatformAccount a) {
         return (a.getAccountKey() == null || a.getAccountKey().trim().isEmpty()) ? DEFAULT_KEY : a.getAccountKey();
     }
 
     /** 扫码脚本侧的资源槽位：主号 = 平台名（沿用它已有的登录态目录），其它 = 平台名__账号标识 */
-    private static String slotOf(String platformName, String accountKey) {
+    static String slotOf(String platformName, String accountKey) {
         return DEFAULT_KEY.equals(accountKey) ? platformName : platformName + "__" + accountKey;
     }
 
     /** 按「门店 + 平台 + 账号标识」取记录（兼容历史 NULL 行） */
-    private PlatformAccount findAccount(Long storeId, String platform, String accountKey) {
+    PlatformAccount findAccount(Long storeId, String platform, String accountKey) {
         for (PlatformAccount a : accountRepo.findByStoreIdAndPlatformOrderByIdAsc(storeId, platform)) {
             if (keyOf(a).equals(accountKey)) return a;
         }
@@ -644,18 +644,28 @@ public class MerchantPlatformAccountController {
         String input = body.get("platform") == null ? "" : body.get("platform").toString();
         // Python 发布器传的是中文名，库里存编码；与 bind-scan 用同一套转换，否则心跳永远失败
         String code = normCode(input);
-        // 多账户：发布器心跳要指明是哪个账号（不同账号登录态各自保鲜）
-        String accountKey = normKey(body.get("accountKey"));
-        PlatformAccount a = findAccount(1L, code, accountKey);
+        /* 2026-12-02 修：原实现硬编码 findAccount(1L, ...)，只有门店 1 的账号会被保鲜。
+           店主各自绑定自己的号之后，非门店 1 的记录永远刷不到 last_active_at，
+           7 天后被判 EXPIRED，界面上一直是「需重新扫码」。改为先按 accountKey 全局查
+           （新绑定的 key 已带门店前缀，全局唯一），查不到再回落旧行为兼容历史 default 行。 */
+        String key = normKey(body.get("accountKey"));
+        PlatformAccount a = null;
+        for (PlatformAccount c : accountRepo.findByAccountKeyOrderByIdDesc(key)) {
+            if (code.equals(normCode(c.getPlatform())) && "ACTIVE".equals(c.getStatus())) {
+                a = c;
+                break;
+            }
+        }
+        if (a == null) a = findAccount(1L, code, key);
         if (a == null || !"ACTIVE".equals(a.getStatus())) {
-            return Map.of("success", false, "message", "平台未绑定或已解绑: " + input + " / " + accountKey);
+            return Map.of("success", false, "message", "平台未绑定或已解绑: " + input + " / " + key);
         }
         a.setLastActiveAt(LocalDateTime.now());
         accountRepo.save(a);
         return Map.of("success", true, "message", "heartbeat ok");
     }
 
-    private static void writeMark(String name, String value) {
+    static void writeMark(String name, String value) {
         try {
             java.io.File dir = new java.io.File("/tmp/scan_bind");
             if (!dir.exists()) dir.mkdirs();
@@ -666,7 +676,7 @@ public class MerchantPlatformAccountController {
         }
     }
 
-    private static String readMark(String name) {
+    static String readMark(String name) {
         try {
             java.io.File f = new java.io.File("/tmp/scan_bind/" + name);
             if (!f.exists()) return null;
@@ -676,11 +686,11 @@ public class MerchantPlatformAccountController {
         }
     }
 
-    private static void exec(String cmd) throws Exception {
+    static void exec(String cmd) throws Exception {
         new ProcessBuilder("bash", "-c", cmd).redirectErrorStream(true).start();
     }
 
-    private Map<String, Object> toMap(PlatformAccount a) {
+    Map<String, Object> toMap(PlatformAccount a) {
         Map<String, Object> m = new HashMap<>();
         m.put("id", a.getId());
         m.put("platform", a.getPlatform());

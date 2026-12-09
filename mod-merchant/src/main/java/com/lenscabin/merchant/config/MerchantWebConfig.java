@@ -19,6 +19,9 @@ public class MerchantWebConfig implements WebMvcConfigurer {
     /** App 登录接口不需要 token（本身是拿 token 的入口） */
     private static final String APP_LOGIN_PATH = "/merchant/api/app/login";
 
+    /** 加工厂独立端前缀（走自己的 factoryId session，不走商家登录） */
+    private static final String FACTORY_PREFIX = "/merchant/factory/**";
+
     @Autowired
     private MerchantAppAuthInterceptor appAuthInterceptor;
 
@@ -29,6 +32,10 @@ public class MerchantWebConfig implements WebMvcConfigurer {
         registry.addInterceptor(appAuthInterceptor)
                 .addPathPatterns(APP_API_PREFIX)
                 .excludePathPatterns(APP_LOGIN_PATH);
+
+        // 加工厂独立端：自己的 factoryId session 鉴权
+        registry.addInterceptor(new FactoryAuthInterceptor())
+                .addPathPatterns(FACTORY_PREFIX);
 
         registry.addInterceptor(new MerchantAuthInterceptor())
                 .addPathPatterns("/merchant/**")
@@ -41,6 +48,8 @@ public class MerchantWebConfig implements WebMvcConfigurer {
                 "/merchant/ai-files/**",
                 // 店员端 App 走自己的 token 鉴权，不走 session
                 APP_API_PREFIX,
+                // 加工厂独立端走自己的 factoryId 鉴权，不走商家 session
+                FACTORY_PREFIX,
                 "/static/**", "/favicon.ico");
     }
 
@@ -84,7 +93,19 @@ class MerchantAuthInterceptor implements HandlerInterceptor {
     };
 
     private static boolean isStoreRole(String role) {
-        return "MANAGER".equals(role) || "STAFF".equals(role) || "OPTICIAN".equals(role) || "GUIDE".equals(role);
+        // OWNER（店主）2026-11-30 纳入门店角色：开店申请人自己开自己的店，
+        // 不是厂商管理员，访问厂商专属页面同样要弹回自己的门店后台。
+        return "MANAGER".equals(role) || "STAFF".equals(role) || "OPTICIAN".equals(role)
+                || "GUIDE".equals(role) || "OWNER".equals(role) || "STORE_ADMIN".equals(role);
+    }
+
+    /**
+     * 一线角色（店员/验光师/导购）：后台菜单全部隐藏，且不允许直连后台页面。
+     * 2026-12-02 店主口径：PC 后台只服务店主(OWNER)/店长(MANAGER)/门店管理员(STORE_ADMIN)，
+     * 一线账号统一走门店 App，避免他们看到经营、财务、商品等后台数据。
+     */
+    private static boolean isFrontlineRole(String role) {
+        return "STAFF".equals(role) || "OPTICIAN".equals(role) || "GUIDE".equals(role);
     }
 
     @Override
@@ -111,6 +132,21 @@ class MerchantAuthInterceptor implements HandlerInterceptor {
         // 角色路由隔离: 门店角色访问商家后台专属页面 -> 回到自己的门店后台
         Object roleObj = request.getSession().getAttribute("merchantRole");
         String role = roleObj != null ? roleObj.toString() : "";
+        // 一线角色（店员/验光师/导购）没有后台权限：菜单已隐藏，这里挡住直连 URL
+        // 退出登录必须放行，否则这类账号被挡后无法登出
+        if (isFrontlineRole(role) && !uri.equals("/merchant/logout")) {
+            if (uri.startsWith("/merchant/api/")) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"success\":false,\"message\":\"当前账号无后台权限，请使用门店 App\",\"code\":403}");
+                return false;
+            }
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            response.setContentType("text/html;charset=UTF-8");
+            response.getWriter().write("<meta charset=\"utf-8\"><div style=\"font-family:system-ui;padding:48px;text-align:center\">"
+                    + "<h3>当前账号无后台权限</h3><p style=\"color:#888\">店员、验光师、导购请使用门店 App 或收银台。</p></div>");
+            return false;
+        }
         if (isStoreRole(role)) {
             // /merchant/stores 精确匹配 → **放行给店长**（2026-10-18 改）
             //

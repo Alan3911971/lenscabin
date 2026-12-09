@@ -603,6 +603,15 @@ GEO 两按钮接通：「看报告」→ `GEO:report` 场景（提及率 41%/推
 - **全宽约束**：merchant.css 全局 `body{display:flex}` → AI 页面最外层 div 必须 `style="flex:1;..."`，否则内容收缩。
 - **微信营销 Agent 前端**：pipeline.html?tab=workbench（账号卡片接管开关 + Agent 日志 + 批量群发）；后端 `/merchant/api/wx/*`，数据 `lc_wx_agent_account` / `lc_wx_agent_log`。
 
+#### 4.5.1 商品建档属性口径（2026-12-08 京东后台全字段）
+
+- **唯一口径**：商品建档（手工表单、App 文字/图片/PDF/Word/Excel、Agent 草稿、确认落库）统一按京东对应类目后台上传字段采集，不以「型号/编号/颜色/材质」几项代替全部属性。
+- **镜架/成人光学镜框**：适用性别、适合脸型、适用场景、镜架特点、镜片面型、镜框形状、镜框款式、镜架材质；另采颜色与镜片宽/鼻梁宽/镜腿长/镜框总宽/镜片高。
+- **太阳镜/运动镜**：类别、**风格**、适用人群、适用场景、镜框形状、类型、边框、镜架材质、镜片材质；另采颜色与五个毫米尺寸。`风格`（国潮风/文艺风/运动风/通勤风/优雅风/休闲风/商务风）与 `镜框款式/边框`（全框/半框/无框）是两个不同字段，不得合并。
+- **儿童镜**：适用性别、镜片面型、镜框形状、镜框款式；**老花镜**：镜片材质、镜架材质、类别、边框、老花度数；**镜片**：折射率、镜片功能、镜片材质。
+- **落库**：统一写 `lc_merchant_product.spec_json`，字段名与 `product-form.html`、`admin/store/frames/form.html` 一致；Agent 未识别出的属性必须留空并进 `missing`，不得编造。
+- **双份真源**：App 确认页改动必须同时改 `_app_v2/split-src/page-ai.js` 与 `_app_v2/split/page-ai.js`，并逐字节比对一致后才能部署。
+
 ### 4.6 SaaS 总后台（mod-admin，:8089，171 模板）
 
 - **职责**：平台运营 / SaaS 配置 `lc_saas_config`（ai.* 全族键，改前先 SELECT 别自造键）/ 门店管理 / 充值审核 / 微信支付回调（/api/wechat-pay/* 走 8089）/ 试戴参数 / AI 模型供应商二选一 / 试戴主备治理结构化卡 / 数据面控制台。
@@ -710,3 +719,4 @@ GEO 两按钮接通：「看报告」→ `GEO:report` 场景（提及率 41%/推
 | 2026-11-05 | 全端 | 文档建立（基线：2026-11-04 生产拓扑校准 + git 实况） | workbuddy-agent |
 | 2026-11-05 | site-api/admin | S2 候选梯队接读 + 配置页候选梯队可视化 + 配置页脱敏补漏（坑 #208）；api `5b2f0608`、admin `9e559add` | workbuddy-agent |
 | 2026-11-05 | site-api/admin | qwen-image-2.0-pro 接入（protocol=qwen_chat 适配器，梯队伍 rank4）+ 欠费报文语义修复（坑 #209）；api `ba9c6b8c`、admin `63e0fbd4` | workbuddy-agent |
+| 2026-12-08 | merchant/App | 商品建档按京东类目全字段采集：补太阳镜/运动镜独立「风格」字段，镜架/儿童/老花/镜片属性、五个毫米尺寸统一进 `spec_json`；App 双份 `page-ai.js` 同步 | doubao-mainagent |
