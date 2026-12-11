@@ -67,8 +67,12 @@ class StatsQueryH2Test {
         s.createMutationQuery("delete from SpectacleOrder").executeUpdate();
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime lastMonth = LocalDate.now().minusMonths(1).withDayOfMonth(5).atTime(10, 0);
+        // 2026-12-12 00:14 实测：原来用 now.minusHours(1) 造「今日单」，跨零点跑就落到昨天，
+        // 「今日单量 expected 1 but was 0」。改为显式落在今天 01:00（查询口径是 [今日0点, 明日0点)，
+        // 任何运行时刻都稳定命中，且不依赖运行时间）。
+        LocalDateTime todayTs = LocalDate.now().atStartOfDay().plusHours(1);
 
-        s.persist(order("A-1", 1L, now.minusHours(1), "PAID", "PENDING", "100.00", null, null, null));
+        s.persist(order("A-1", 1L, todayTs, "PAID", "PENDING", "100.00", null, null, null));
         s.persist(order("A-2", 1L, now.minusDays(3), "PAID", "PROCESSING", "200.00",
                 now.minusDays(3).minusMinutes(90), now.minusDays(3), "李四"));
         s.persist(order("A-3", 1L, lastMonth, "PAID", "READY", "300.00",
@@ -76,7 +80,7 @@ class StatsQueryH2Test {
         s.persist(order("A-4", 1L, lastMonth.plusDays(1), "PAID", "SHIPPED", "400.00",
                 lastMonth.plusDays(1), lastMonth.plusDays(1).plusMinutes(45), null));
         // 门店 2：绝不能被门店 1 的条件命中
-        s.persist(order("B-1", 2L, now.minusHours(1), "PAID", "PENDING", "50.00", null, null, null));
+        s.persist(order("B-1", 2L, todayTs, "PAID", "PENDING", "50.00", null, null, null));
     }
 
     private SpectacleOrder order(String no, Long storeId, LocalDateTime createdAt, String status,
