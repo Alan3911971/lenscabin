@@ -1,5 +1,7 @@
 package com.lenscabin.api.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import com.lenscabin.saas.service.FaceAnalyzerService;
@@ -32,6 +34,9 @@ public class TryonDeviceApiController {
 
     /** 单次/单次上限，防止测试接口被用来无限刷额度 */
     private static final int MAX_AMOUNT = 1000;
+
+    /** 解析商品 spec_json（补位推荐取真实形状/颜色，不再编造） */
+    private static final ObjectMapper SPEC_OM = new ObjectMapper();
 
     @org.springframework.beans.factory.annotation.Value("${app.upload.dir:/data/lenscabin/uploads}")
     private String uploadDir;
@@ -457,6 +462,11 @@ public class TryonDeviceApiController {
         String deviceSn = (String) body.get("deviceSn");
         String photoBase64 = (String) body.get("photoBase64");
         int limit = body.get("limit") instanceof Number ? ((Number) body.get("limit")).intValue() : 10;
+        // 2026-12-13：接收试戴参数弹窗里用户已选的人群/镜种/性别，用于推荐硬过滤。
+        // 老版本客户端不传，则按不限处理，保持兼容。
+        String age = firstNonBlank(body.get("age"), body.get("ageGroup"));
+        String glassesType = firstNonBlank(body.get("type"), body.get("glassesType"));
+        String gender = firstNonBlank(body.get("gender"));
 
         if (deviceSn == null || photoBase64 == null)
             return ResponseEntity.badRequest().body(Map.of("success", false, "message", "params missing: deviceSn, photoBase64"));
@@ -478,18 +488,22 @@ public class TryonDeviceApiController {
         Map<String, Object> analysis = faceAnalyzer.analyze(photoBase64);
         String faceShape = (String) analysis.get("faceShape");
 
-        // 2. 获取推荐镜框
+        // 2. 获取推荐镜框（按已选人群/镜种硬过滤）
         Store store = storeRepo.findById(device.getStoreId()).orElse(null);
         Long factoryId = store != null ? store.getFactoryId() : null;
+        String ageKey = FrameRecommenderService.normalizeAge(age);
+        String typeKey = FrameRecommenderService.normalizeType(glassesType);
         List<Map<String, Object>> recommendations = new ArrayList<>();
         if (factoryId != null) {
-            recommendations = frameRecommender.recommend(faceShape, factoryId, limit);
+            recommendations = frameRecommender.recommend(faceShape, factoryId, limit, ageKey, typeKey);
         }
-        // 如果推荐太少，从商品表补充，优先补「材质不同」的眼镜，确保至少5款
-        if (recommendations.size() < 5) {
-            List<com.lenscabin.common.entity.MerchantProduct> activeProducts = productRepo.findAll().stream()
-                .filter(p -> "ACTIVE".equals(p.getStatus()))
-                .collect(java.util.stream.Collectors.toList());
+        // 推荐不足 5 款时，只在「同一商家 + 同一人群/镜种」池内补位。
+        // 2026-12-13 修复：原实现 productRepo.findAll() 跨商家取全库，且完全不判品类，
+        // 选墨镜时会把镜片、近视成镜、礼盒商品补进列表（"选墨镜却推近视镜"的直接来源）。
+        if (recommendations.size() < 5 && factoryId != null) {
+            List<com.lenscabin.common.entity.MerchantProduct> sameShop =
+                productRepo.findByFactoryIdAndStatus(factoryId, "ACTIVE");
+            if (sameShop == null) sameShop = List.of();
 
             java.util.Set<Object> existingIds = recommendations.stream()
                 .map(x -> x.get("frameId"))
@@ -501,21 +515,23 @@ public class TryonDeviceApiController {
                 .collect(java.util.stream.Collectors.toSet());
 
             // 第一轮：材质未出现过、且不重复的商品
-            for (com.lenscabin.common.entity.MerchantProduct p : activeProducts) {
+            for (com.lenscabin.common.entity.MerchantProduct p : sameShop) {
                 if (recommendations.size() >= 5) break;
                 if (existingIds.contains(p.getId())) continue;
+                if (!frameRecommender.accepts(p, ageKey, typeKey)) continue;
                 String mat = p.getMaterial() != null ? p.getMaterial() : "其他";
                 if (usedMaterials.contains(mat)) continue;
                 recommendations.add(buildSupplementRec(p, mat, faceShape));
                 existingIds.add(p.getId());
                 usedMaterials.add(mat);
             }
-            // 第二轮：仍不足5款，忽略材质差异补齐
-            for (com.lenscabin.common.entity.MerchantProduct p : activeProducts) {
+            // 第二轮：仍不足5款，忽略材质差异补齐（仍限同一商家、同一人群/镜种）
+            for (com.lenscabin.common.entity.MerchantProduct p : sameShop) {
                 if (recommendations.size() >= 5) break;
                 if (existingIds.contains(p.getId())) continue;
-                String mat = p.getMaterial() != null ? p.getMaterial() : "钛合金";
-                recommendations.add(buildSupplementRec(p, mat, faceShape));
+                if (!frameRecommender.accepts(p, ageKey, typeKey)) continue;
+                recommendations.add(buildSupplementRec(p,
+                        p.getMaterial() != null ? p.getMaterial() : "", faceShape));
                 existingIds.add(p.getId());
             }
         }
@@ -548,6 +564,13 @@ public class TryonDeviceApiController {
 
         r.put("recommendations", simpleRecs);
         r.put("totalRecommendations", simpleRecs.size());
+        // 已生效的筛选条件回显（便于客户端排查"为什么只有这几款"）
+        Map<String, Object> filters = new LinkedHashMap<>();
+        filters.put("age", ageKey);
+        filters.put("type", typeKey);
+        filters.put("gender", gender == null ? "" : gender);
+        r.put("filters", filters);
+        r.put("emptyReason", simpleRecs.isEmpty() ? emptyReason(ageKey, typeKey) : null);
 
         return ResponseEntity.ok(r);
     }
@@ -564,19 +587,63 @@ public class TryonDeviceApiController {
 
     /**
      * 构建补充推荐项（脸型推荐不足时兜底）。
+     * 2026-12-13：形状/颜色改从 spec_json 读取，缺失则留空；
+     * 不再硬编码「方形/银色」，也不再声称"适合X脸型"（补位商品未做脸型匹配）。
      */
     private Map<String, Object> buildSupplementRec(com.lenscabin.common.entity.MerchantProduct p,
                                                    String material, String faceShape) {
+        JsonNode spec = null;
+        try {
+            if (p.getSpecJson() != null && !p.getSpecJson().isBlank()) {
+                spec = SPEC_OM.readTree(p.getSpecJson());
+            }
+        } catch (Exception ignored) {
+            // spec_json 非法不影响补位
+        }
         Map<String, Object> rec = new LinkedHashMap<>();
         rec.put("frameId", p.getId());
         rec.put("frameName", p.getName());
-        rec.put("frameShape", "方形");
+        rec.put("frameShape", spec != null && spec.has("shape") ? spec.get("shape").asText() : "");
         rec.put("brand", p.getBrand() != null && !p.getBrand().isEmpty() ? p.getBrand() : "LensCabin");
         rec.put("frameMaterial", material);
-        rec.put("frameColor", "银色");
+        rec.put("frameColor", spec != null && spec.has("color") ? spec.get("color").asText() : "");
         rec.put("mainImage", fullUrl(p.getMainImage()));
         rec.put("retailPrice", p.getRetailPrice());
-        rec.put("matchReason", "适合" + faceShape + "脸型");
+        rec.put("matchReason", "同类可选");
         return rec;
+    }
+
+    /** 取第一个非空字符串参数（兼容客户端字段名差异） */
+    private static String firstNonBlank(Object... vals) {
+        for (Object v : vals) {
+            if (v == null) continue;
+            String s = String.valueOf(v).trim();
+            if (!s.isEmpty() && !"null".equalsIgnoreCase(s)) return s;
+        }
+        return null;
+    }
+
+    /** 推荐为空时给客户端的可读原因，避免前端拿假数据凑数 */
+    private static String emptyReason(String ageKey, String typeKey) {
+        String ageLabel = switch (ageKey == null ? "" : ageKey) {
+            case "children" -> "儿童";
+            case "adult" -> "成人";
+            case "elder" -> "老人";
+            default -> "";
+        };
+        String typeLabel = switch (typeKey == null ? "" : typeKey) {
+            case "myopia" -> "近视镜";
+            case "sunglasses" -> "太阳镜";
+            case "swimming" -> "泳镜";
+            case "children" -> "儿童镜";
+            case "reading" -> "老花镜";
+            default -> "";
+        };
+        if (ageLabel.isEmpty() && typeLabel.isEmpty()) return "当前门店暂无可试戴镜框";
+        StringBuilder sb = new StringBuilder("按");
+        if (!ageLabel.isEmpty()) sb.append("「").append(ageLabel).append("」");
+        if (!typeLabel.isEmpty()) sb.append("「").append(typeLabel).append("」");
+        sb.append("筛选后暂无可试戴镜框");
+        return sb.toString();
     }
 }

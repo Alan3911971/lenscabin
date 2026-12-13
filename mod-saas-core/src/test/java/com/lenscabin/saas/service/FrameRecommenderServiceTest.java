@@ -149,4 +149,155 @@ class FrameRecommenderServiceTest {
             assertNotEquals("镜片", item.get("frameName"));
         }
     }
+
+    // ─────────────────────────────────────────────────────────────
+    // 2026-12-13 缺陷回归：人群 / 镜种过滤
+    //   现象：成人推荐到儿童镜、儿童推荐到成人镜、选墨镜推荐近视镜
+    // ─────────────────────────────────────────────────────────────
+
+    /** 构造指定 type / 品类 / 名称的商品 */
+    private MerchantProduct typed(Long id, String name, String type, String category, String shape, int stock) {
+        MerchantProduct p = new MerchantProduct();
+        p.setId(id);
+        p.setName(name);
+        p.setBrand("LensCabin");
+        p.setType(type);
+        p.setProductCategory(category);
+        p.setSpecJson("{\"shape\":\"" + shape + "\",\"material\":\"金属\",\"color\":\"黑色\"}");
+        p.setRetailPrice(new BigDecimal("299"));
+        p.setStock(stock);
+        p.setStatus("ACTIVE");
+        p.setMainImage("/img/p" + id + ".jpg");
+        return p;
+    }
+
+    private void stubAll(MerchantProduct... ps) {
+        when(mockRepo.findByFactoryIdAndStatus(anyLong(), anyString()))
+                .thenReturn(Arrays.asList(ps));
+    }
+
+    @Test
+    void testAdultNeverGetsKidsFrames() {
+        MerchantProduct adult = typed(1L, "商务钛金方形眼镜", MerchantProduct.TYPE_FRAME, "镜框", "方形", 10);
+        MerchantProduct kid = typed(2L, "TR 88051", MerchantProduct.TYPE_KIDS, "镜框", "方形", 10);
+        stubAll(adult, kid);
+
+        List<Map<String, Object>> r = service.recommend("OVAL", 1L, 10, "adult", "myopia");
+
+        assertFalse(r.isEmpty());
+        for (Map<String, Object> item : r) {
+            assertNotEquals("TR 88051", item.get("frameName"), "成人不应被推荐儿童镜");
+            assertEquals(FrameRecommenderService.KIND_FRAME, item.get("kind"));
+        }
+    }
+
+    @Test
+    void testChildrenNeverGetAdultFrames() {
+        MerchantProduct adult = typed(1L, "商务钛金方形眼镜", MerchantProduct.TYPE_FRAME, "镜框", "方形", 10);
+        MerchantProduct kid = typed(2L, "儿童硅胶运动眼镜", MerchantProduct.TYPE_KIDS, "镜框", "圆框", 10);
+        stubAll(adult, kid);
+
+        List<Map<String, Object>> r = service.recommend("OVAL", 1L, 10, "children", "children");
+
+        assertEquals(1, r.size());
+        assertEquals("儿童硅胶运动眼镜", r.get(0).get("frameName"));
+    }
+
+    @Test
+    void testSunglassesOnlyReturnsSunglasses() {
+        // 关键：id=4「时尚猫眼太阳镜」在真实数据里 type 为空、category=FRAME，
+        // 旧实现会把它当普通镜框，且选墨镜时仍推近视镜（本用例锁定该行为）
+        MerchantProduct plain = typed(1L, "商务钛金方形眼镜", MerchantProduct.TYPE_FRAME, "镜框", "方形", 10);
+        MerchantProduct sunByType = typed(2L, "1945 C9-2", MerchantProduct.TYPE_SUNGLASSES, "成镜", "方形", 5);
+        MerchantProduct sunByTypeEmpty = typed(3L, "时尚猫眼太阳镜", "", "FRAME", "猫眼", 5);
+        stubAll(plain, sunByType, sunByTypeEmpty);
+
+        List<Map<String, Object>> r = service.recommend("OVAL", 1L, 10, "adult", "sunglasses");
+
+        assertEquals(2, r.size(), "选墨镜应只返回墨镜（含 type 为空的墨镜）");
+        for (Map<String, Object> item : r) {
+            assertEquals(FrameRecommenderService.KIND_SUNGLASSES, item.get("kind"));
+            assertNotEquals("商务钛金方形眼镜", item.get("frameName"));
+        }
+    }
+
+    @Test
+    void testMyopiaNeverReturnsSunglasses() {
+        MerchantProduct plain = typed(1L, "商务钛金方形眼镜", MerchantProduct.TYPE_FRAME, "镜框", "方形", 10);
+        MerchantProduct sun = typed(2L, "飞行员款墨镜", "", "FRAME", "飞行员", 5);
+        stubAll(plain, sun);
+
+        List<Map<String, Object>> r = service.recommend("OVAL", 1L, 10, "adult", "myopia");
+
+        assertEquals(1, r.size());
+        assertEquals("商务钛金方形眼镜", r.get(0).get("frameName"));
+    }
+
+    @Test
+    void testLensAndGiftNeverRecommended() {
+        MerchantProduct plain = typed(1L, "商务钛金方形眼镜", MerchantProduct.TYPE_FRAME, "镜框", "方形", 10);
+        MerchantProduct lens = typed(2L, "1.74超薄近视镜片", MerchantProduct.TYPE_LENS, "LENS", "方形", 100);
+        MerchantProduct gift = typed(3L, "知遇会员礼包", MerchantProduct.TYPE_FRAME, null, "方形", 999);
+        stubAll(plain, lens, gift);
+
+        List<Map<String, Object>> r = service.recommend("OVAL", 1L, 10, "adult", "myopia");
+
+        assertEquals(1, r.size(), "镜片与礼包不可出现在试戴推荐里");
+        assertEquals("商务钛金方形眼镜", r.get(0).get("frameName"));
+    }
+
+    @Test
+    void testUnavailableTypeReturnsEmptyNotFallback() {
+        // 选泳镜但店里没有泳镜：应返回空列表，由前端提示，绝不能拿近视镜凑数
+        MerchantProduct plain = typed(1L, "商务钛金方形眼镜", MerchantProduct.TYPE_FRAME, "镜框", "方形", 10);
+        stubAll(plain);
+
+        List<Map<String, Object>> r = service.recommend("OVAL", 1L, 10, "adult", "swimming");
+
+        assertTrue(r.isEmpty());
+    }
+
+    @Test
+    void testKindOfInfersEmptyTypeSunglasses() {
+        assertEquals(FrameRecommenderService.KIND_SUNGLASSES,
+                FrameRecommenderService.kindOf(typed(4L, "时尚猫眼太阳镜", "", "FRAME", "猫眼", 1)));
+        assertEquals(FrameRecommenderService.KIND_KIDS,
+                FrameRecommenderService.kindOf(typed(5L, "儿童防蓝光镜", "", "镜框", "圆框", 1)));
+        assertEquals(FrameRecommenderService.KIND_LENS,
+                FrameRecommenderService.kindOf(typed(6L, "1.56变色镜片", MerchantProduct.TYPE_LENS, "LENS", "", 1)));
+        assertEquals(FrameRecommenderService.KIND_OTHER,
+                FrameRecommenderService.kindOf(typed(7L, "知遇会员礼包", MerchantProduct.TYPE_FRAME, null, "", 1)));
+    }
+
+    @Test
+    void testNormalizeAcceptsChineseLabels() {
+        assertEquals("sunglasses", FrameRecommenderService.normalizeType("太阳镜"));
+        assertEquals("myopia", FrameRecommenderService.normalizeType("近视镜"));
+        assertEquals("children", FrameRecommenderService.normalizeAge("儿童"));
+        assertEquals("adult", FrameRecommenderService.normalizeAge("成人"));
+    }
+
+    @Test
+    void testNoSelectionKeepsBackwardCompatibleBehavior() {
+        MerchantProduct adult = typed(1L, "商务钛金方形眼镜", MerchantProduct.TYPE_FRAME, "镜框", "方形", 10);
+        MerchantProduct kid = typed(2L, "儿童硅胶运动眼镜", MerchantProduct.TYPE_KIDS, "镜框", "圆框", 10);
+        stubAll(adult, kid);
+
+        List<Map<String, Object>> r = service.recommend("OVAL", 1L, 10);
+
+        assertEquals(2, r.size(), "不传人群/镜种时保持旧的不过滤行为（老客户端兼容）");
+    }
+
+    @Test
+    void testKindOfUsesSpecAgeGroupFirst() {
+        // type=FRAME 但 spec 明确写了 age_group=儿童 → 必须识别为儿童镜
+        MerchantProduct p = typed(10L, "某款镜框", MerchantProduct.TYPE_FRAME, "镜框", "方形", 1);
+        p.setSpecJson("{\"shape\":\"方形\",\"age_group\":\"儿童\"}");
+        assertEquals(FrameRecommenderService.KIND_KIDS, FrameRecommenderService.kindOf(p));
+
+        // 镜片即使带 age_group=儿童 也不能变成可试戴的儿童镜
+        MerchantProduct lens = typed(11L, "儿童防控镜片", MerchantProduct.TYPE_LENS, "LENS", "", 1);
+        lens.setSpecJson("{\"age_group\":\"儿童\"}");
+        assertEquals(FrameRecommenderService.KIND_LENS, FrameRecommenderService.kindOf(lens));
+    }
 }

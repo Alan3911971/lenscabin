@@ -24,6 +24,7 @@ Page({
     faceResult: null,
     frames: [],
     recommendationCount: 0,
+    emptyReason: '', // 筛选后无可试戴镜框时的提示文案（不再用假数据兜底）
     selectedFrame: null,
     submitted: {},
     submitting: false,
@@ -288,16 +289,17 @@ Page({
   analyzeFace: function(photoBase64) {
     var that = this;
     
-    // 直接试戴模式：先试戴指定商品，同时填充推荐列表供继续试戴
+    // 直接试戴模式：先试戴指定商品；推荐位留空，不再塞假商品
     if (this.data.directTryon && this.data.productId) {
       console.log('直接试戴模式，商品ID：' + this.data.productId);
-      var defaultFrames = this.getDefaultFrames();
       this.setData({
         analyzing: false,
         photoBase64: photoBase64,
         selectedFrame: this.data.productId,
-        frames: defaultFrames,
-        recommendationCount: defaultFrames.length,
+        // 2026-12-13：原来这里填 getDefaultFrames() 的假商品，点"继续试戴"会试戴到不存在的货
+        frames: [],
+        recommendationCount: 0,
+        emptyReason: '',
         faceResult: { faceShape: 'direct', faceName: '直接试戴', advice: '正在为您试戴指定商品', confidence: 100 }
       });
       // 自动提交试戴
@@ -313,7 +315,17 @@ Page({
       url: API_BASE + '/analyze',
       method: 'POST',
       header: { 'content-type': 'application/json' },
-      data: { deviceSn: 'TC-MINIAPP', photoBase64: photoBase64, limit: 20 },
+      data: {
+        deviceSn: 'TC-MINIAPP',
+        photoBase64: photoBase64,
+        limit: 20,
+        // 2026-12-13：把参数弹窗里已选的人群/镜种/性别一并传给推荐接口。
+        // 之前只传 deviceSn/photoBase64/limit，后端拿不到选择，等于完全不过滤，
+        // 于是出现「成人推儿童镜、选墨镜推近视镜」。
+        age: (that.data.tryonParams && that.data.tryonParams.age) || '',
+        type: (that.data.tryonParams && that.data.tryonParams.glassesType) || '',
+        gender: (that.data.tryonParams && that.data.tryonParams.gender) || ''
+      },
       success: function(res) {
         console.log('脸型分析API返回:', JSON.stringify(res.data).substring(0, 500));
         that.setData({ analyzing: false });
@@ -336,115 +348,57 @@ Page({
           });
           
           if (frames.length === 0) {
-            console.log('API返回推荐镜框为空，使用默认数据');
-            frames = that.getDefaultFrames();
+            // 2026-12-13：按已选人群/镜种筛选后确实无货，就如实提示。
+            // 不再调用 getDefaultFrames() —— 那批是写死的假商品（id 15/3/4、编造价格），
+            // id 与真实商品不对应，点下去会试戴错货，正是"选墨镜推出近视镜"的帮凶之一。
+            var emptyReason = res.data.emptyReason || '该类型暂无可试戴镜框';
+            console.log('筛选后无可试戴镜框:', emptyReason);
+            that.setData({
+              analyzing: false,
+              faceResult: { faceShape: res.data.faceShape || 'oval', faceName: res.data.faceName || '椭圆形脸', advice: res.data.advice || '', confidence: Math.round((res.data.confidence || 0) * 100) || 95 },
+              frames: [],
+              recommendationCount: 0,
+              emptyReason: emptyReason,
+              photoBase64: photoBase64
+            });
+            wx.showToast({ title: emptyReason, icon: 'none', duration: 2200 });
+            return;
           }
           
           that.setData({
             faceResult: { faceShape: res.data.faceShape || 'oval', faceName: res.data.faceName || '椭圆形脸', advice: res.data.advice || '建议选择圆形或方形镜框', confidence: Math.round((res.data.confidence || 0) * 100) || 95 },
             frames: frames,
             recommendationCount: frames.length,
+            emptyReason: '',
             photoBase64: photoBase64
           });
           console.log('脸型分析完成，推荐' + frames.length + '款镜框');
         } else {
-          console.log('脸型分析API返回失败，使用默认数据');
-          // 使用默认数据
-          var defaultFrames = that.getDefaultFrames();
+          // 2026-12-13：接口失败不再拿假商品凑数（假 id 会试戴错货），如实提示重试
+          console.log('脸型分析API返回失败');
           that.setData({
-            faceResult: {
-              faceShape: 'oval',
-              faceName: '椭圆形脸',
-              confidence: 95,
-              recommendTypeShort: '方形镜框',
-              advice: '建议选择圆形或方形镜框，能够很好地平衡面部轮廓',
-              stars: '',
-              hotData: '',
-              styleTip: ''
-            },
-            frames: defaultFrames,
-            recommendationCount: defaultFrames.length,
+            analyzing: false,
+            frames: [],
+            recommendationCount: 0,
+            emptyReason: (res.data && res.data.message) || '脸型分析失败，请重试',
             photoBase64: photoBase64
           });
+          wx.showToast({ title: '脸型分析失败，请重试', icon: 'none' });
         }
       },
       fail: function(err) {
         console.log('脸型分析API请求失败:', err);
-        that.setData({ analyzing: false });
-        // 使用默认数据
-        var defaultFrames = that.getDefaultFrames();
+        // 2026-12-13：网络失败也不再拿假商品顶上，如实提示重试
         that.setData({
-          faceResult: {
-            faceShape: 'oval',
-            faceName: '椭圆形脸',
-            confidence: 95,
-            recommendTypeShort: '方形镜框',
-            advice: '建议选择圆形或方形镜框，能够很好地平衡面部轮廓',
-            stars: '',
-            hotData: '',
-            styleTip: ''
-          },
-          frames: defaultFrames,
-          recommendationCount: defaultFrames.length,
+          analyzing: false,
+          frames: [],
+          recommendationCount: 0,
+          emptyReason: '网络异常，脸型分析失败，请重试',
           photoBase64: photoBase64
         });
-        wx.showToast({ title: '使用推荐数据', icon: 'none' });
+        wx.showToast({ title: '网络异常，请重试', icon: 'none' });
       }
     });
-  },
-
-  // 获取默认推荐眼镜数据
-  getDefaultFrames: function() {
-    return [
-      {
-        id: 15,
-        name: '竹节纹理复古眼镜',
-        image: 'https://lenscabin.com/uploads/square_225.jpg',
-        shape: '圆框',
-        score: 92,
-        price: '1280'
-      },
-      {
-        id: 14,
-        name: '半框钢架眼镜',
-        image: 'https://lenscabin.com/uploads/half_mykita.jpg',
-        shape: '半框',
-        score: 88,
-        price: '1650'
-      },
-      {
-        id: 3,
-        name: '经典圆形金属眼镜',
-        image: 'https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=400&q=80&auto=format&fit=crop',
-        shape: '圆形',
-        score: 85,
-        price: '2150'
-      },
-      {
-        id: 4,
-        name: '飞行员偏光太阳镜',
-        image: 'https://images.unsplash.com/photo-1577803645773-f96470509666?w=400&q=80&auto=format&fit=crop',
-        shape: '飞行员',
-        score: 82,
-        price: '1650'
-      },
-      {
-        id: 5,
-        name: '猫眼醋酸板材眼镜',
-        image: 'https://images.unsplash.com/photo-1508296695146-257a814070b4?w=400&q=80&auto=format&fit=crop',
-        shape: '猫眼',
-        score: 78,
-        price: '2150'
-      },
-      {
-        id: 6,
-        name: '方框钛金属光学镜',
-        image: 'https://images.unsplash.com/photo-1574258495973-f010dfbb5371?w=400&q=80&auto=format&fit=crop',
-        shape: '方框',
-        score: 75,
-        price: '3280'
-      }
-    ];
   },
 
   // ─── 设置试戴参数 ───
