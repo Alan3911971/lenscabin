@@ -19,7 +19,10 @@
     --oc-line-2: #C7D8D3;
     --oc-ink: #0F1728;
     --oc-ink-2: #527168;
-    --oc-ink-3: #6B847C;
+    /* 10.5–12.5px 小字实际落点（面板 meta / 空状态 / 卡内第二行），
+       原 #6B847C 在白卡上仅 4.03:1、浅画布上 3.74:1，均低于 AA 4.5。
+       压深到 #5C7570：白卡 4.96:1、画布 4.60:1。别改回去。 */
+    --oc-ink-3: #5C7570;
     --oc-brand: #0E7A6B;
     --oc-brand-deep: #0A5F54;
     --oc-info: #0E7490;
@@ -37,6 +40,132 @@
     background: var(--oc-bg);
     color: var(--oc-ink);
     font-family: var(--oc-sans);
+}
+
+/* ── 1.1 夜间映射：V2 层自带的 --oc-* 原本只有浅色一套，深色主题下
+       会出现「近黑标题落在近黑画布」「浅字落在白卡」两类失效
+       （实测 pv2-title 1.04:1、表格正文 1.12:1）。此处按项目既有夜间
+       色板补齐，只换令牌值，不动任何版面规则。 ── */
+html[data-theme="dark"] .admin-content {
+    --oc-bg: #0C1416;
+    --oc-card: var(--surface);
+    --oc-soft: #1A2A28;
+    --oc-soft2: #16211F;
+    --oc-line: #26332F;
+    --oc-line-2: #35473F;
+    --oc-ink: var(--text);
+    --oc-ink-2: #9FB2B0;
+    --oc-ink-3: #8FA8A0;
+    --oc-brand: #34B39B;
+    --oc-brand-deep: #7FD8C4;
+    --oc-info: #4FB3CC;
+    --oc-warn: #E0A33A;
+    --oc-danger: #F0776A;
+    --oc-info-soft: #12333B;
+    --oc-warn-soft: #33280F;
+    --oc-danger-soft: #331B18;
+    --oc-primary-soft: #1A2740;
+    --oc-violet-soft: #26192E;
+    --oc-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 22px -16px rgba(0, 0, 0, .7);
+}
+
+/* ── 1.2 夜间补丁：本节以下所有规则只作用于夜间。
+       V2 层正文里有 54 条规则把「表面/描边/胶囊」写成了浅色字面量
+       （如卡头 #FCFDFC、表头 #F7FAF9、默认徽章 #EFF3F2、分页禁选 #F4F7F6），
+       夜间不改就会「浅字落白底」。这里按语义归并成几组令牌等价值，
+       浅色主题一个字节不动。 ── */
+html[data-theme="dark"] .admin-content .pv2-panel-hd,
+html[data-theme="dark"] .admin-content .card-header {
+    background: var(--oc-soft2) !important;
+}
+
+html[data-theme="dark"] .admin-content .pv2-stat:has(.is-accent) {
+    background: linear-gradient(180deg, var(--oc-soft2) 0%, var(--oc-card) 68%) !important;
+}
+
+html[data-theme="dark"] .admin-content .admin-table > thead > tr > th,
+html[data-theme="dark"] .admin-content .admin-table > thead > tr > th:last-child,
+html[data-theme="dark"] .admin-content .table:not(.admin-table) > thead > tr > th,
+html[data-theme="dark"] .admin-content .table:not(.admin-table) > thead > tr > th:last-child {
+    background: var(--oc-soft2) !important;
+}
+
+html[data-theme="dark"] .admin-content .admin-table > tbody > tr:hover > td,
+html[data-theme="dark"] .admin-content .admin-table > tbody > tr:hover > td:last-child,
+html[data-theme="dark"] .admin-content .table:not(.admin-table) > tbody > tr:hover > td,
+html[data-theme="dark"] .admin-content .table:not(.admin-table) > tbody > tr:hover > td:last-child,
+html[data-theme="dark"] .admin-content .pagination .page-item.disabled .page-link {
+    background: var(--oc-soft) !important;
+}
+
+html[data-theme="dark"] .admin-content .admin-table > tbody > tr > td,
+html[data-theme="dark"] .admin-content .table:not(.admin-table) > tbody > tr > td {
+    border-bottom-color: var(--oc-line) !important;
+}
+
+html[data-theme="dark"] .admin-content .admin-table .progress { background: var(--oc-soft) !important; }
+
+/* 中性胶囊：默认徽章 / 深色徽章 / 次要徽章
+   注意必须 :not() 掉带语义的状态类——本条特异性(0,3,1)高于
+   .status-badge.status-pending(0,3,0)，否则会把琥珀/青色状态压成灰。 */
+html[data-theme="dark"] .admin-content .status-badge:not(.status-pending):not(.status-processing):not(.status-delivery):not(.status-completed):not(.status-paid):not(.status-refunded),
+html[data-theme="dark"] .admin-content .badge.bg-dark,
+html[data-theme="dark"] .admin-content .badge.bg-secondary,
+html[data-theme="dark"] .admin-content .status-badge[style*="background:#5f6368"] {
+    background: var(--oc-soft) !important;
+    color: var(--oc-ink-2) !important;
+    border-color: var(--oc-line-2) !important;
+}
+
+/* 蓝紫系胶囊：已退款 / 主色 / 蓝底状态 */
+html[data-theme="dark"] .admin-content .status-badge.status-refunded,
+html[data-theme="dark"] .admin-content .badge.bg-primary,
+html[data-theme="dark"] .admin-content .status-badge[style*="background:#3f51b5"],
+html[data-theme="dark"] .admin-content .status-badge[style*="background:#0b5fd0"] {
+    background: var(--oc-primary-soft) !important;
+    color: #A9BDF2 !important;
+    border-color: var(--oc-line-2) !important;
+}
+
+html[data-theme="dark"] .admin-content .status-badge.status-delivery,
+html[data-theme="dark"] .admin-content .status-badge[style*="background:#9c27b0"] {
+    background: var(--oc-violet-soft) !important;
+    color: #C6A7EE !important;
+    border-color: var(--oc-line-2) !important;
+}
+
+/* 红系：底色已是 --oc-danger-soft，只需把字面量文字色换成夜间危险色 */
+html[data-theme="dark"] .admin-content .badge.bg-danger,
+html[data-theme="dark"] .admin-content .status-badge[style*="background:#e91e63"],
+html[data-theme="dark"] .admin-content .alert-danger {
+    color: var(--oc-danger) !important;
+    border-color: var(--oc-line-2) !important;
+}
+
+html[data-theme="dark"] .admin-content .alert-info,
+html[data-theme="dark"] .admin-content .alert-warning,
+html[data-theme="dark"] .admin-content .alert-success,
+html[data-theme="dark"] .admin-content .badge.bg-info,
+html[data-theme="dark"] .admin-content .badge.bg-warning,
+html[data-theme="dark"] .admin-content .badge.bg-success {
+    border-color: var(--oc-line-2) !important;
+}
+
+/* 品牌填充：夜间 --oc-brand 提亮到 #34B39B 后白字只剩 2.6:1，
+   填充改回 #0E7A6B（白字 4.63:1）；文字场景仍走提亮后的 --oc-brand。 */
+html[data-theme="dark"] .admin-content .btn-primary,
+html[data-theme="dark"] .admin-content .pagination .page-item.active .page-link {
+    background: #0E7A6B !important;
+    border-color: #0E7A6B !important;
+}
+
+html[data-theme="dark"] .admin-content .pv2-count,
+html[data-theme="dark"] .admin-content .card:hover,
+html[data-theme="dark"] .admin-content .pv2-stat:hover,
+html[data-theme="dark"] .admin-content .admin-table .form-check-input,
+html[data-theme="dark"] .admin-content .btn-outline-secondary:hover,
+html[data-theme="dark"] .admin-content .pagination .page-link:hover {
+    border-color: var(--oc-line-2) !important;
 }
 
 /* ── 2. 页头：标题 + 计数 chip + 副标题 / 右侧操作 ── */
@@ -239,7 +368,7 @@
     padding: 0 10px !important;
     border-radius: 8px !important;
     border: 1px solid var(--oc-line-2) !important;
-    background: #fff !important;
+    background: var(--oc-card) !important;
     font-size: 12.5px !important;
     color: var(--oc-ink) !important;
 }
@@ -355,7 +484,7 @@
 .admin-content .admin-table > thead > tr > th:last-child,
 .admin-content .admin-table > tbody > tr > td:last-child {
     position: sticky; right: 0; z-index: 3;
-    background: #fff !important;
+    background: var(--oc-card) !important;
     box-shadow: -8px 0 12px -12px rgba(15, 23, 40, .35);
     white-space: nowrap;
     text-align: right;
@@ -407,7 +536,7 @@
 .admin-content .btn-success:hover { background: var(--oc-brand-deep) !important; border-color: var(--oc-brand-deep) !important; }
 .admin-content .btn-outline-primary { color: var(--oc-brand) !important; border-color: var(--oc-line-2) !important; }
 .admin-content .btn-outline-primary:hover { background: var(--oc-soft) !important; border-color: var(--oc-brand) !important; color: var(--oc-brand-deep) !important; }
-.admin-content .btn-outline-secondary { color: var(--oc-ink-2) !important; border-color: var(--oc-line-2) !important; background: #fff !important; }
+.admin-content .btn-outline-secondary { color: var(--oc-ink-2) !important; border-color: var(--oc-line-2) !important; background: var(--oc-card) !important; }
 .admin-content .btn-outline-secondary:hover { background: var(--oc-soft2) !important; border-color: #B9CCC7 !important; color: var(--oc-ink) !important; }
 .admin-content .text-primary { color: var(--oc-brand) !important; }
 
@@ -495,7 +624,7 @@
     border: 1px solid var(--oc-line-2) !important;
     border-radius: var(--oc-r) !important;
     box-shadow: var(--oc-shadow) !important;
-    background: #fff !important;
+    background: var(--oc-card) !important;
     transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
 }
 .admin-content .card:hover {
@@ -523,7 +652,7 @@
     display: inline-grid; place-items: center;
     border: 1px solid var(--oc-line-2) !important;
     border-radius: 7px !important;
-    background: #fff !important; color: var(--oc-ink-2) !important;
+    background: var(--oc-card) !important; color: var(--oc-ink-2) !important;
     font-size: 12px !important; font-weight: 600;
 }
 .admin-content .pagination .page-link:hover { background: var(--oc-soft2) !important; color: var(--oc-brand) !important; border-color: #B9CCC7 !important; }
@@ -561,7 +690,7 @@
 }
 .admin-content .nav-tabs .nav-link:hover { color: var(--oc-brand) !important; background: var(--oc-soft2) !important; }
 .admin-content .nav-tabs .nav-link.active {
-    background: #fff !important; color: var(--oc-brand) !important;
+    background: var(--oc-card) !important; color: var(--oc-brand) !important;
     border-color: var(--oc-line) var(--oc-line) #fff !important; font-weight: 700;
 }
 
@@ -651,7 +780,7 @@ body:has(.kanban-header) .kpi-row {
     gap: 12px !important; margin: 16px 0 !important;
 }
 body:has(.kanban-header) .kpi-card {
-    background: #fff !important;
+    background: var(--oc-card) !important;
     border: 1px solid #CBD9D5 !important;
     border-radius: 12px !important;
     box-shadow: 0 1px 2px rgba(15, 23, 40, .04), 0 8px 24px -18px rgba(14, 122, 107, .35) !important;
@@ -762,7 +891,7 @@ body:has(.admin-content .page-header h1) .admin-header .page-title::before {
     min-width: 0;
 }
 .admin-content.pv2 .row:has(> [class*="col-"] .fs-4) > [class*="col-"] > .card {
-    background: #fff !important;
+    background: var(--oc-card) !important;
     border: 1px solid var(--oc-line-2) !important;
     border-radius: var(--oc-r) !important;
     box-shadow: var(--oc-shadow) !important;
@@ -803,7 +932,7 @@ body:has(.admin-content .page-header h1) .admin-header .page-title::before {
 .admin-content .table:not(.admin-table) > thead > tr > th:last-child,
 .admin-content .table:not(.admin-table) > tbody > tr > td:last-child {
     position: sticky; right: 0; z-index: 2;
-    background: #fff; white-space: nowrap;
+    background: var(--oc-card); white-space: nowrap;
     box-shadow: -8px 0 12px -12px rgba(15, 23, 40, .30);
 }
 .admin-content .table:not(.admin-table) > thead > tr > th:last-child { background: #F7FAF9; }
