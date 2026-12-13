@@ -1,0 +1,155 @@
+/* ==========================================================================
+   LensCabin SaaS 后台 · 侧栏 V2（菜单信息架构 + 浅色皮肤）
+   --------------------------------------------------------------------------
+   背景：mod-admin 的 SaaS 菜单此前是 15 条扁平 nav-link，从未做过 V2。
+        商家后台（mod-merchant）已上线的 menu-group / menu-toggle 交互，
+        在 admin 里只有 admin.css 预留了 focus-visible 样式，从未被使用。
+
+   重要前提（2026-12-13 实测，不是推测）：
+        现网 SaaS 侧栏是「深墨绿渐变 + 白字」，由 store-spec.css
+        `html .admin-sidebar { background: ... !important }` 强制；
+        theme.css 里同位置也带 !important。所以本文件要与两支样式表正面相抗：
+        凡对方用了 !important 的属性，这里必须同属性 !important +
+        更高特异性（html:not([data-theme="dark"]) 前缀 = (0,3,1) > 对方 (0,2,1)），
+        否则浅底上会留下白字 = 看不见。每条 !important 都是被逼的，不是偷懒。
+
+   方针：① 只换皮 + 加分组折叠，不新增/删除任何路由与权限判断；
+        ② 夜间主题（html[data-theme="dark"]）完全不动，交给 theme.css / store-spec；
+        ③ 菜单项继续保留 .nav-link 类，layout.html 底部的当前页高亮脚本
+           （按 .admin-sidebar nav a.nav-link 匹配）无需改动即可继续工作。
+   加载：admin/layout.html head 末尾，须在 store-spec.css 之后。
+   ========================================================================== */
+
+/* ── 1. 侧栏壳：渐变深底 → 浅底 + 细边框 ───────────────────────────────── */
+html:not([data-theme="dark"]) .admin-sidebar {
+    background: #F4F7F7 !important;
+    border-right: 1px solid #D8E5E1 !important;
+
+    --lc-line: #E2ECE9;
+    --lc-brand: #0E7A6B;
+    --lc-brand-deep: #0A5F54;
+    --lc-brand-soft: #EAF4F1;
+    --lc-hover: #EDF5F2;
+    --lc-ink: #0F1728;
+    --lc-ink-2: #3A544D;
+    --lc-ink-3: #527168;
+    --lc-danger: #C62828;
+}
+
+/* ── 2. 品牌区 ─────────────────────────────────────────────────────────── */
+html:not([data-theme="dark"]) .admin-sidebar .brand {
+    height: 58px;
+    padding: 0 14px;
+    font-size: 15.5px;
+    letter-spacing: -.2px;
+    color: var(--lc-ink) !important;
+    background: transparent;
+    border-bottom: 1px solid var(--lc-line) !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .brand i {
+    font-size: 17px;
+    color: var(--lc-brand) !important;
+}
+
+/* ── 3. 分组头：可点击的 menu-toggle（新结构，无历史包袱） ─────────────── */
+.menu-group { margin-top: 2px; }
+
+.admin-sidebar .menu-toggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 9px 12px 5px;
+    background: transparent;
+    border: 0;
+    border-radius: 7px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+    text-align: left;
+    color: var(--lc-ink-3, #5B7A71);
+    cursor: pointer;
+    transition: color .15s;
+}
+html:not([data-theme="dark"]) .admin-sidebar .menu-toggle { color: var(--lc-ink-3); }
+html:not([data-theme="dark"]) .admin-sidebar .menu-toggle:hover { color: var(--lc-brand-deep); }
+.admin-sidebar .menu-toggle .mt-label { flex: 1; min-width: 0; }
+
+/* 箭头用边框三角，不用字形：9px 的 ▾ 在 230px 侧栏里会被抗锯齿糊成一个点 */
+.admin-sidebar .menu-toggle .mt-chev {
+    width: 0; height: 0; flex: 0 0 auto;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid currentColor;
+    transition: transform .16s ease;
+}
+.admin-sidebar .menu-group.closed .mt-chev { transform: rotate(-90deg); }
+.admin-sidebar .menu-group.closed > .menu-body { display: none; }
+
+/* 折叠体：组间留 6px 节奏 */
+.admin-sidebar .menu-body { padding: 1px 0 4px; }
+
+/* ── 4. 菜单项：浅底配色（对方 4 条 !important 逐一压制） ──────────────── */
+html:not([data-theme="dark"]) .admin-sidebar .nav-link {
+    color: var(--lc-ink-2) !important;
+    font-size: 13px;
+    padding: 8px 12px;
+    border-radius: 7px;
+}
+html:not([data-theme="dark"]) .admin-sidebar .nav-link:hover {
+    color: var(--lc-brand-deep) !important;
+    background: var(--lc-hover) !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .nav-link.active {
+    color: var(--lc-brand-deep) !important;
+    background: var(--lc-brand-soft) !important;
+    font-weight: 700;
+    box-shadow: none;
+}
+html:not([data-theme="dark"]) .admin-sidebar .nav-link.active::before {
+    background: var(--lc-brand);
+    border-radius: 2px;
+}
+html:not([data-theme="dark"]) .admin-sidebar .nav-link i { color: var(--lc-ink-2) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .nav-link:hover i { color: var(--lc-brand-deep) !important; }
+html:not([data-theme="dark"]) .admin-sidebar .nav-link.active i { color: var(--lc-brand-deep) !important; }
+
+/* ── 5. 分区标题（门店角色的旧结构，只换色不折叠） ────────────────────── */
+html:not([data-theme="dark"]) .admin-sidebar .sidebar-section-title,
+html:not([data-theme="dark"]) .admin-sidebar .nav-section {
+    color: var(--lc-ink-3) !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .sidebar-section-title i { color: var(--lc-ink-3); }
+
+/* ── 6. 徽章 / 二级项 / 分隔线 / 危险项 ────────────────────────────────── */
+html:not([data-theme="dark"]) .admin-sidebar .nav-link .badge {
+    background: var(--lc-brand-soft) !important;
+    color: var(--lc-brand-deep) !important;
+    border: 1px solid #C7DED8 !important;
+}
+html:not([data-theme="dark"]) .admin-sidebar .sidebar-sub {
+    color: var(--lc-ink-2) !important;
+}
+/* 旧值 #FFB4AC 与 #f87171 在浅底上对比度不足 3:1，换深红 */
+html:not([data-theme="dark"]) .admin-sidebar .text-danger { color: var(--lc-danger) !important; }
+html:not([data-theme="dark"]) .admin-sidebar hr { border-color: var(--lc-line) !important; }
+
+/* ── 7. 滚动条：深底细条在浅底上是一条黑杠 ────────────────────────────── */
+html:not([data-theme="dark"]) .admin-sidebar nav::-webkit-scrollbar-thumb { background: #C7D8D3; }
+@supports not selector(::-webkit-scrollbar) {
+    html:not([data-theme="dark"]) .admin-sidebar nav { scrollbar-color: #C7D8D3 transparent; }
+}
+
+/* ── 8. 焦点环与减少动效 ───────────────────────────────────────────────── */
+.admin-sidebar .menu-toggle:focus-visible,
+.admin-sidebar a.nav-link:focus-visible {
+    outline: 2px solid #0E7A6B;
+    outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .admin-sidebar .menu-toggle,
+    .admin-sidebar .menu-toggle .mt-chev,
+    .admin-sidebar .nav-link { transition: none; }
+}

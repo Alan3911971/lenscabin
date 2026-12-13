@@ -11,6 +11,11 @@
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <!-- 门店后台设计规范层（2026-12-06）：对齐《宜必购平台运营 App 设计规范 v1.0》，必须最后加载 -->
     <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <!-- SaaS 后台 V2（2026-12-13）：侧栏分组皮肤 + 作战台版面层，必须排在 store-spec 之后。
+         ?v= 是给浏览器/WebView 的缓存戳，改这两份 CSS 时要同步改版本号，否则用户看到旧样式。
+         删除这两行即整站回滚到旧版侧栏与旧版面（无需回滚 jar）。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213a')}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
 </head>
 <body>
@@ -19,24 +24,68 @@
         <div class="brand fw-bold p-3"><i class="fas fa-glasses me-2"></i>LensCabin</div>
         <nav class="mt-2">
 
-            <!-- ===== 1. SAAS (role==SAAS_ADMIN) ===== -->
+            <!-- ===== 1. SAAS (role==SAAS_ADMIN) =====
+                 2026-12-13：15 条扁平 nav-link 收进 6 个 menu-group（折叠交互）。
+                 路由、图标、权限 th:if 一律未动；改前 15 条 / 改后 15 条，集合比对零增减。
+                 菜单项保留 .nav-link 类，本文件底部的高亮脚本无需改动即可继续工作。 -->
             <th:block th:if="${session.session_user != null and session.session_user.role == 'SAAS_ADMIN'}">
-                <div class="sidebar-section-title text-muted fw-bold text-uppercase">SaaS平台</div>
-                <a class="nav-link" th:href="@{/admin/dashboard}"><i class="fas fa-tachometer-alt me-2"></i>控制台</a>
-                <a class="nav-link" th:href="@{/admin/saas/factories}"><i class="fas fa-industry me-2"></i>商家管理</a>
-<a class="nav-link" th:href="@{/admin/proc-factories}"><i class="fas fa-wrench me-2"></i>加工厂</a>
-                <a class="nav-link" th:href="@{/admin/quota/tryon}"><i class="fas fa-image me-2"></i>额度管理</a>
-                <a class="nav-link" th:href="@{/admin/quota/purchases}"><i class="fas fa-shopping-cart me-2"></i>采购记录</a>
-                <a class="nav-link" th:href="@{/admin/quota/recharge}"><i class="fas fa-coins me-2"></i>手动充值</a>
-                <a class="nav-link" th:href="@{/admin/sites}"><i class="fas fa-globe me-2"></i>站点管理</a>
-                <a class="nav-link" th:href="@{/admin/store/apply}"><i class="fas fa-store me-2"></i>开店申请</a>
-                <a class="nav-link" th:href="@{/admin/ai-credit}"><i class="fas fa-bolt me-2"></i>AI积分</a>
-                <a class="nav-link" th:href="@{/admin/users}"><i class="fas fa-users me-2"></i>用户管理</a>
-                <a class="nav-link" th:href="@{/admin/saas/config}"><i class="fas fa-cog me-2"></i>系统配置</a>
-                <a class="nav-link" th:href="@{/admin/volc-accounts}"><i class="fas fa-fire me-2"></i>模型配置</a>
-                <a class="nav-link" th:href="@{/admin/wechat-pay}"><i class="fab fa-weixin me-2"></i>微信支付配置</a>
-                <a class="nav-link" th:href="@{/admin/purchase-records}"><i class="fas fa-receipt me-2"></i>购买记录</a>
-                <a class="nav-link" th:href="@{/admin/saas/logs}"><i class="fas fa-history me-2"></i>操作日志</a>
+                <div class="menu-group" data-group="overview">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">总览</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/dashboard}"><i class="fas fa-tachometer-alt me-2"></i>控制台</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="merchants">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">商家与门店</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/saas/factories}"><i class="fas fa-industry me-2"></i>商家管理</a>
+                        <a class="nav-link" th:href="@{/admin/proc-factories}"><i class="fas fa-wrench me-2"></i>加工厂</a>
+                        <a class="nav-link" th:href="@{/admin/store/apply}"><i class="fas fa-store me-2"></i>开店申请</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="quota">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">额度与计费</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/quota/tryon}"><i class="fas fa-image me-2"></i>额度管理</a>
+                        <a class="nav-link" th:href="@{/admin/quota/purchases}"><i class="fas fa-shopping-cart me-2"></i>采购记录</a>
+                        <a class="nav-link" th:href="@{/admin/quota/recharge}"><i class="fas fa-coins me-2"></i>手动充值</a>
+                        <a class="nav-link" th:href="@{/admin/purchase-records}"><i class="fas fa-receipt me-2"></i>购买记录</a>
+                        <a class="nav-link" th:href="@{/admin/ai-credit}"><i class="fas fa-bolt me-2"></i>AI积分</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="site">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">站点与内容</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/sites}"><i class="fas fa-globe me-2"></i>站点管理</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="model">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">模型与支付</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/volc-accounts}"><i class="fas fa-fire me-2"></i>模型配置</a>
+                        <a class="nav-link" th:href="@{/admin/wechat-pay}"><i class="fab fa-weixin me-2"></i>微信支付配置</a>
+                    </div>
+                </div>
+                <div class="menu-group" data-group="system">
+                    <button type="button" class="menu-toggle" aria-expanded="true">
+                        <span class="mt-label">系统</span><span class="mt-chev" aria-hidden="true"></span>
+                    </button>
+                    <div class="menu-body">
+                        <a class="nav-link" th:href="@{/admin/users}"><i class="fas fa-users me-2"></i>用户管理</a>
+                        <a class="nav-link" th:href="@{/admin/saas/config}"><i class="fas fa-cog me-2"></i>系统配置</a>
+                        <a class="nav-link" th:href="@{/admin/saas/logs}"><i class="fas fa-history me-2"></i>操作日志</a>
+                    </div>
+                </div>
             </th:block>
 
             <!-- ===== 2. 商家 (FACTORY_ADMIN or STORE_ADMIN) ===== -->
@@ -168,6 +217,55 @@
             document.addEventListener('DOMContentLoaded', highlight);
         } else {
             highlight();
+        }
+    })();
+    </script>
+    <!-- ===== 菜单分组折叠（2026-12-13） =====
+         只在 SaaS 角色的 .menu-group 上生效；门店角色的旧分区标题不受影响。
+         状态存 localStorage，键按 data-group 区分；当前页所在组强制展开，
+         避免「上次收起的那组正好是当前页 → 页面在动、菜单里找不到自己」。
+         __lcMenuV2 保证幂等：同时引 sidebar 与 scripts 的页面不会重复绑定。 -->
+    <script th:inline="none">
+    (function () {
+        if (window.__lcMenuV2) { return; }
+        if (!document.querySelector('.admin-sidebar')) { return; }
+        window.__lcMenuV2 = true;
+        var KEY = 'lc.admin.menu.collapsed';
+        var saved = {};
+        try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
+
+        function sync(btn, closed) {
+            btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+        }
+        function remember(id, closed) {
+            saved[id] = closed;
+            try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+        }
+        function wire() {
+            var groups = document.querySelectorAll('.admin-sidebar .menu-group');
+            for (var i = 0; i < groups.length; i++) {
+                (function (g) {
+                    var btn = g.querySelector('.menu-toggle');
+                    if (!btn) { return; }
+                    var id = g.getAttribute('data-group') || ('g' + i);
+                    var hasActive = !!g.querySelector('.nav-link.active');
+                    var closed = hasActive ? false : saved[id] === true;
+                    if (closed) { g.classList.add('closed'); }
+                    sync(btn, closed);
+                    btn.addEventListener('click', function () {
+                        var nowClosed = !g.classList.contains('closed');
+                        g.classList.toggle('closed', nowClosed);
+                        sync(btn, nowClosed);
+                        remember(id, nowClosed);
+                    });
+                })(groups[i]);
+            }
+        }
+        if (document.readyState === 'loading') {
+            // 排在 highlight 之后注册，回调顺序有保证：先点亮当前项，再决定哪组展开
+            document.addEventListener('DOMContentLoaded', wire);
+        } else {
+            wire();
         }
     })();
     </script>
