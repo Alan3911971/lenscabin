@@ -1,0 +1,105 @@
+/* ==========================================================================
+ * LensCabin 商家后台 · 列表页「视觉一致性」对齐层
+ * 文件：mod-merchant/src/main/resources/static/merchant/list-consistency.css
+ * 设计 / 落地：像素君 · 2026-12-14
+ *
+ * 定位：纯增量 CSS 对齐层。不改 DOM、不改文本、不改 JS、不动数据绑定。
+ *       只把列表页里几处「同一语义、不同实现」的组件收敛到青绿 v3 统一语言。
+ *
+ * 背景（本次诊断实测，非猜测）：
+ *   1) .stat-card —— 5 个页面共 31 处，但在全站 CSS 里【零定义】，是裸 Bootstrap
+ *      card（card border-0 shadow-sm），与已规范的 .pv2-stat 指标条完全不同族。
+ *      本层给它们补齐青绿卡片外观：白底 + 顶部 mint 色条 + 小标签 + 大数字。
+ *   2) .filter-bar —— 7 个页面用老式写法（merchant.css 内旧规则），
+ *      与 28 个页面用的 .pv2-filters 规范写法并存。本层把二者几何对齐。
+ *
+ * 明确【不处理】并已核实：
+ *   - .badge（441 处）：design-v2-system.css 已用 .badge.bg-* 的 (0,2,0) !important
+ *     把颜色统一为浅底深字胶囊，加载顺序在后、特异性更高，实际已全部生效。无需再改。
+ *   - .kpi-card：大屏 / dashboard 用的是刻意保留的黑金/紫渐变深色卡（部分页面还用
+ *     inline <style> 写死），属设计意图，不是不一致。本层不碰。
+ *   - .pv2-stat / .pv2-filters 规范页：本层规则与之等价，叠加无视觉变化。
+ *
+ * 作用域：只用 .stat-card / .filter-bar 这两个专有类名命中，天然不命中大屏
+ *         （fs-board / 独立皮肤页无这两个类），不会误伤。
+ *
+ * 缓存戳：layout.html 引用为 ?v=20261214b，改本文件要同步递增。
+ * 回滚：删除本文件 + 删除 layout.html 中对应 link 行即可，零副作用。
+ * ========================================================================== */
+
+/* --------------------------------------------------------------------------
+ * 1. stat-card：补齐裸 Bootstrap 指标卡 → 青绿 v3 卡片语言
+ *    目标观感与 .pv2-stat 一致：白底、细边框、顶部 mint 细色条、标签小字、数字大字。
+ *    保留每张卡独立的 text-* 语义色（monitor 页错误数用红/蓝/黄区分，属业务含义）。
+ * -------------------------------------------------------------------------- */
+.merchant-content .stat-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--d-line, #EBEDF0) !important;   /* 覆盖 Bootstrap .border-0 */
+  border-radius: var(--d-radius-card, 14px);
+  box-shadow: var(--d-shadow-card, 0 4px 18px -8px rgba(16,24,40,.12));
+}
+/* 顶部 3px 色条：与 .pv2-stat::before / .sp-kpi::before 同一节奏 */
+.merchant-content .stat-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: var(--mint, #34B39B);
+  opacity: .85;
+}
+.merchant-content .stat-card .card-body {
+  padding: 16px 14px 14px;
+}
+/* 标签：11.5px / 600。颜色沿用现有 .text-muted 的 --text-3，不重复声明 !important */
+.merchant-content .stat-card .text-muted.small {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+/* 数字：与 .pv2-stat-val 的 27px / 700 对齐 */
+.merchant-content .stat-card .fs-4 {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+  margin-top: 2px;
+}
+
+/* --------------------------------------------------------------------------
+ * 2. filter-bar：老式筛选栏 → 与 .pv2-filters 规范几何对齐
+ *    只统一容器圆角/边框/内距与控件圆角/高度，不动字段、按钮与事件。
+ * -------------------------------------------------------------------------- */
+.merchant-content .filter-bar {
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--d-line-strong, #D6DCE0);
+  border-radius: var(--r-btn, 9px);
+  padding: 14px 16px;
+}
+.merchant-content .filter-bar .form-control,
+.merchant-content .filter-bar .form-select {
+  border-radius: var(--r-btn, 9px);
+  min-height: 34px;
+  border-color: var(--d-line-strong, #D6DCE0);
+}
+.merchant-content .filter-bar .form-control:focus,
+.merchant-content .filter-bar .form-select:focus {
+  border-color: var(--accent, #0E7A6B);
+  box-shadow: 0 0 0 3px var(--d-focus, rgba(14,122,107,.42));
+}
+.merchant-content .filter-bar .form-label,
+.merchant-content .filter-bar label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3, #707784);
+  margin-bottom: 4px;
+}
+
+/* --------------------------------------------------------------------------
+ * 3. 尊重减弱动效偏好
+ * -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .merchant-content .stat-card { transition: none !important; }
+}
