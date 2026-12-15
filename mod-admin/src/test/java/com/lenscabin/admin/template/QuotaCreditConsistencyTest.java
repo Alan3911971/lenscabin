@@ -132,6 +132,40 @@ class QuotaCreditConsistencyTest {
                 "开店申请入口必须落在门店后台的某个 menu-group 分组内");
     }
 
+    /**
+     * 2026-12-15：开店申请在 SaaS 层从「商家与门店」组里独立出来。
+     * 那个组装的是平台级商家/工厂资源，开店申请是门店级开通流程，混在一起语义不对。
+     */
+    @Test
+    void storeApply_notInsideMerchantsGroup() throws Exception {
+        String layout = read(TPL_LAYOUT);
+        int g = layout.indexOf("data-group=\"merchants\"");
+        assertTrue(g > 0, "未找到「商家与门店」分组");
+        int gEnd = layout.indexOf("</div>", layout.indexOf("data-group=\"merchants\""));
+        // 该分组的 menu-body 范围
+        int bodyStart = layout.indexOf("menu-body", g);
+        int bodyEnd = layout.indexOf("</div>", bodyStart);
+        String body = layout.substring(bodyStart, bodyEnd);
+        assertFalse(body.contains("/admin/store/apply"),
+                "开店申请不得再放在 SaaS 层「商家与门店」分组内");
+        // SaaS 层改为独立分组
+        assertTrue(layout.contains("data-group=\"saas-apply\""),
+                "SaaS 层必须有独立的 saas-apply 分组承载开店申请");
+    }
+
+    @Test
+    void saasApplyGroup_hasHueInBothThemes() throws Exception {
+        String css = read("resources/static/admin/saas-menu-v2.css");
+        assertTrue(css.contains("data-group=\"saas-apply\""),
+                "saas-apply 分组必须在 CSS 里有色相定义");
+        int light = css.indexOf("html:not([data-theme=\"dark\"])");
+        int dark = css.indexOf("html[data-theme=\"dark\"])");
+        int lightHit = css.indexOf("data-group=\"saas-apply\"", light);
+        int darkHit = css.indexOf("data-group=\"saas-apply\"", dark);
+        assertTrue(lightHit > light, "缺少亮色模式色相定义");
+        assertTrue(darkHit > dark, "缺少暗色模式色相定义");
+    }
+
     // ── ⑤ 标签结构平衡 ─────────────────────────────────────────────
     @Test
     void quotaPages_haveBalancedTags() throws Exception {
