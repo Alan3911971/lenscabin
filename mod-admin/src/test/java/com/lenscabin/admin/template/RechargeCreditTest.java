@@ -64,6 +64,22 @@ class RechargeCreditTest {
     }
 
     @Test
+    void template_usesStoreSpecLayoutSystem() throws Exception {
+        String html = read(TPL);
+        // 布局必须走 store-spec.css 的 sp-* 体系，而不是自造的 data-card / stat-card
+        assertTrue(html.contains("sp-pagehead"), "页头须用 sp-pagehead");
+        assertTrue(html.contains("sp-kpi-grid"), "KPI 区须用 sp-kpi-grid");
+        assertTrue(html.contains("sp-kpi"), "KPI 卡须用 sp-kpi");
+        assertTrue(html.contains("class=\"sx\""), "表单分区须用 sx 序号体系");
+        assertFalse(html.contains("data-card"), "不应再有自造的 data-card 卡片体系");
+        assertFalse(html.contains("stat-card"), "不应再有自造的 stat-card 卡片体系");
+        assertFalse(html.contains("page-toolbar"), "不应再有自造的 page-toolbar（与 sp-pagehead 重复）");
+        // 响应式：不得用行内 style 覆盖栅格列数，否则窄屏断点失效
+        assertFalse(html.matches("(?s).*style=\"[^\"]*grid-template-columns[^\"]*\".*"),
+                "不得用行内 style 覆盖栅格列数（会破坏窄屏断点）");
+    }
+
+    @Test
     void controller_rechargeCreditWritesAiCredit() throws Exception {
         String java = read(CTRL);
         assertTrue(java.contains("@PostMapping(\"/recharge/credit\")"), "必须存在积分充值端点");
