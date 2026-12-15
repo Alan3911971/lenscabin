@@ -1,0 +1,104 @@
+/* ==========================================================================
+   LensCabin 商家后台 · 表单信息层级规范（2026-12-14 像素君）
+   --------------------------------------------------------------------------
+   背景：商家后台的新建/修改页（入库、出库、调拨、盘点、盘库…）此前是裸
+        Bootstrap（.card + .row + .form-control），分区标题是纯文字，
+        用户看不出「按什么顺序填、哪些必填、提交在哪」。
+
+   本层提供 sx-* 系列（sx = spec eXtended）：
+     ① sx 分区标题 —— 序号徽标 + 三级语义（一级流程步骤 / 二级分组 / 三级补充）
+     ② sx-group 字段分组 —— 必填块 / 选填块切开
+     ③ sx-foot 底部吸底操作条 —— 左侧关键汇总 + 右侧动作
+     ④ sx-sum 摘要项 —— 右侧结算摘要
+     ⑤ sx-grid 布局网格 —— 同排卡片按内容自适应，不再被另一张撑高
+
+   与 admin 版（static/admin/store-spec.css 第 11 节）同源同语义，
+   差异：商家后台是「昼/夜统一浅色」设计 —— theme-ybg-v3.css 把 :root 与
+   html[data-theme="dark"] 指向同一套青绿令牌（--sidebar-bg:#FFFFFF），
+   侧栏恒为白底，不存在夜间模式，故本层只写一套规则，不做夜间映射。
+
+   兼容：不动既有 sp-sec / sp-pagehead / pv2-form 等已用规范，本层为增量增强。
+   ========================================================================== */
+
+/* ── 1. 分区标题：序号 + 三级语义 ────────────────────────────────────────── */
+.sx { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; }
+.sx:first-child { margin-top: 0; }
+.sx-n {
+  flex: 0 0 auto; width: 22px; height: 22px; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 800; letter-spacing: 0; line-height: 1;
+  background: var(--brand, #0E7A6B); color: #fff;
+}
+.sx-t { font-size: 13px; font-weight: 700; color: var(--text, #0F1728); white-space: nowrap; }
+.sx-d { font-size: 11.5px; font-weight: 500; color: var(--text-3, #98A2B3); white-space: nowrap; }
+.sx-line { flex: 1; height: 1px; background: var(--border, #E4EBE9); min-width: 12px; }
+
+/* 二级：浅底描边序号，字号降半档 */
+.sx.is-sub .sx-n { background: var(--brand-soft, #E9F5F2); color: var(--brand-deep, #0A5F54); border: 1px solid #CFE7E1; }
+.sx.is-sub .sx-t { font-size: 12.5px; font-weight: 650; color: var(--text-2, #475467); }
+
+/* 三级：灰底序号，用于补充信息 */
+.sx.is-aux .sx-n { background: #F1F3F5; color: var(--text-3, #98A2B3); }
+.sx.is-aux .sx-t { font-size: 12px; font-weight: 600; color: var(--text-3, #98A2B3); }
+.sx.is-aux .sx-line { background: var(--border, #EEF2F1); }
+
+/* 挂在卡片顶部时补内边距，避免序号贴边 */
+.card > .sx { padding: 14px 18px 0; margin: 0 0 12px; }
+
+/* 表单常用 .row.g-3 直接包住所有字段 —— sx 标题必须占满整行，
+   否则会被当成栅格项挤进某一列（表现为标题与字段错位）。 */
+.row > .sx, .row > .sx-group { flex: 0 0 100%; width: 100%; max-width: 100%; }
+.row > .sx-foot { flex: 0 0 100%; width: 100%; max-width: 100%; }
+
+/* ── 2. 字段分组：必填 / 选填 ─────────────────────────────────────────────── */
+.sx-group {
+  border: 1px solid var(--border, #EEF2F1); border-radius: 10px;
+  padding: 14px 16px 2px; margin-bottom: 14px; background: #FCFDFD;
+}
+.sx-group-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.sx-group-hd .tag {
+  font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 20px; line-height: 1.5;
+}
+.sx-group-hd .tag-req { background: #FEF3F2; color: #B42318; border: 1px solid #FDA29B; }
+.sx-group-hd .tag-opt { background: #F2F4F7; color: #475467; border: 1px solid #E4E7EC; }
+.sx-group-hd .hint { font-size: 11.5px; color: var(--text-3, #98A2B3); margin-left: auto; }
+
+/* ── 3. 底部吸底操作条 ────────────────────────────────────────────────────── */
+.sx-foot {
+  position: sticky; bottom: 0; z-index: 20;
+  margin-top: 18px; display: flex; align-items: center; gap: 12px;
+  padding: 12px 18px;
+  background: var(--surface, #FFFFFF);   /* 不透明：sticky 压住内容时，下方文字不能透出来 */
+  border: 1px solid var(--border, #E4EBE9); border-radius: 12px;
+  box-shadow: 0 -2px 12px rgba(16,24,40,.06);
+}
+/* 短表单（内容不足一屏）用 .is-flow：普通流式，不 sticky。
+   原因：sticky 元素在内容装不满一屏时会浮到视口底部，盖住最后一个分区。
+   长表单仍用默认 sticky，滚到底随时可提交。 */
+.sx-foot.is-flow { position: static; }
+/* 既有 pv2-formfoot 的短表单变体（与 sx-foot 同语义） */
+.pv2-formfoot.is-flow { position: static; }
+.sx-foot .sx-l { font-size: 12px; color: var(--text-2, #475467); display: flex; align-items: baseline; gap: 6px; }
+.sx-foot .sx-l b { font-size: 17px; font-weight: 800; color: var(--brand-deep, #0A5F54); font-variant-numeric: tabular-nums; }
+.sx-foot .sx-r { margin-left: auto; display: flex; align-items: center; gap: 9px; }
+/* 吸底条会压住内容尾部 —— 给容器留出条高 + 间距。
+   ① sx-foot 是 form 的直接子元素时，sticky 相对 form 定位（form 底部就是 foot 底部），
+      必须在 form 内部留白，否则会盖住最后一个分区；
+   ② sx-foot 在 pv2-form 直接子级时，留在 pv2-form 上留白。 */
+.pv2-form:has(> .sx-foot) { padding-bottom: 76px; }
+.pv2-form > .sx-foot:last-child { margin-bottom: 0; }
+.pv2-form form:has(> .sx-foot) { padding-bottom: 76px; }
+.pv2-form form > .sx-foot:last-child { margin-bottom: 0; }
+
+/* ── 4. 结算摘要（右栏） ──────────────────────────────────────────────────── */
+.sx-sum { display: flex; justify-content: space-between; align-items: baseline; font-size: 12.5px; color: var(--text-2, #475467); padding: 5px 0; }
+.sx-sum.is-total { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border, #E4EBE9); font-size: 13px; font-weight: 700; color: var(--text, #0F1728); }
+.sx-sum.is-total b { font-size: 22px; font-weight: 800; color: var(--brand-deep, #0A5F54); font-variant-numeric: tabular-nums; }
+
+/* ── 5. 布局网格：同排卡片按内容自适应 ───────────────────────────────────── */
+.sx-grid { display: grid; gap: 16px; align-items: start; }
+.sx-grid-2 { grid-template-columns: minmax(0,1fr) 340px; }
+.sx-grid-2-wide { grid-template-columns: minmax(0,1fr) minmax(300px, 38%); }
+@media (max-width: 1200px) {
+  .sx-grid-2, .sx-grid-2-wide { grid-template-columns: minmax(0,1fr); }
+}
