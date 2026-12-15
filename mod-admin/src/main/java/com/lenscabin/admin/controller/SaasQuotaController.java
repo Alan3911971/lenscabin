@@ -32,6 +32,7 @@ public class SaasQuotaController {
     private final com.lenscabin.saas.service.QuotaLedgerService quotaLedger;
     private final com.lenscabin.saas.service.AiCreditService aiCreditService;
     private final StoreAiCreditRepository storeAiCreditRepo;
+    private final AiCreditLogRepository aiCreditLogRepo;
 
     public SaasQuotaController(FactoryRepository factoryRepository,
                                StoreRepository storeRepository,
@@ -45,7 +46,8 @@ public class SaasQuotaController {
                                QuotaTopupRepository topupRepo,
                                com.lenscabin.saas.service.QuotaLedgerService quotaLedger,
                                com.lenscabin.saas.service.AiCreditService aiCreditService,
-                               StoreAiCreditRepository storeAiCreditRepo) {
+                               StoreAiCreditRepository storeAiCreditRepo,
+                               AiCreditLogRepository aiCreditLogRepo) {
         this.factoryRepository = factoryRepository;
         this.storeRepository = storeRepository;
         this.wTryonRepo = wTryonRepo;
@@ -59,6 +61,7 @@ public class SaasQuotaController {
         this.quotaLedger = quotaLedger;
         this.aiCreditService = aiCreditService;
         this.storeAiCreditRepo = storeAiCreditRepo;
+        this.aiCreditLogRepo = aiCreditLogRepo;
     }
     // ─── 手动充值页（2026-12-15 起：统一为「门店 AI 积分」，不再按旧次数/Token 充值） ───
     // 口径说明：AI 积分账户只有门店级（lc_store_ai_credit），商家批发池无积分账户；
@@ -159,8 +162,10 @@ public class SaasQuotaController {
     }
 
     // ─── 火山图生图额度 ───
+    // view=legacy 切到旧「次数/Token」批发池只读视图；默认展示 AI 积分
     @GetMapping("/tryon")
-    public String tryonList(Model model) {
+    public String tryonList(@RequestParam(required = false) String view, Model model) {
+        model.addAttribute("view", view);
         List<Map<String, Object>> enriched = new ArrayList<>();
         for (WholesaleQuotaTryon q : wTryonRepo.findAll()) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -197,9 +202,61 @@ public class SaasQuotaController {
         model.addAttribute("mPurchased", mPurchased);
         model.addAttribute("mDistributed", mDistributed);
         model.addAttribute("mBalance", mBalance);
+
+        // ─── AI 积分（现行口径，2026-12-15 起为平台主额度池） ───
+        List<Map<String, Object>> creditRows = new ArrayList<>();
+        long cBalance = 0, cRecharged = 0, cConsumed = 0;
+        int lowCount = 0;
+        for (Store s : storeRepository.findAll()) {
+            StoreAiCredit acc = storeAiCreditRepo.findByStoreId(s.getId()).orElse(null);
+            int bal = acc == null || acc.getBalance() == null ? 0 : acc.getBalance();
+            int re = acc == null || acc.getTotalRecharged() == null ? 0 : acc.getTotalRecharged();
+            int co = acc == null || acc.getTotalConsumed() == null ? 0 : acc.getTotalConsumed();
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("storeId", s.getId());
+            item.put("storeName", s.getStoreName());
+            item.put("balance", bal);
+            item.put("totalRecharged", re);
+            item.put("totalConsumed", co);
+            creditRows.add(item);
+            cBalance += bal;
+            cRecharged += re;
+            cConsumed += co;
+            if (bal < 5) lowCount++;
+        }
+        model.addAttribute("creditRows", creditRows);
+        model.addAttribute("cBalance", cBalance);
+        model.addAttribute("cRecharged", cRecharged);
+        model.addAttribute("cConsumed", cConsumed);
+        model.addAttribute("cLowCount", lowCount);
+
         model.addAttribute("pageTitle", "额度管理");
         model.addAttribute("quotaType", "TRYON");
         return "admin/quota-tryon";
+    }
+
+    /**
+     * 积分入账流水（充值 TOPUP / 赠送 GIFT），按门店聚合展示，供采购记录页「积分充值」视图使用。
+     */
+    private List<Map<String, Object>> creditTopupRows(Map<Long, String> storeNames) {
+        List<AiCreditLog> logs = aiCreditLogRepo.findTop300ByRefTypeInOrderByIdDesc(
+                java.util.Arrays.asList("TOPUP", "GIFT"));
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (AiCreditLog l : logs) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", l.getId());
+            String nm = storeNames.get(l.getStoreId());
+            item.put("storeId", l.getStoreId());
+            item.put("storeName", nm != null ? nm : ("门店 " + l.getStoreId()));
+            item.put("refType", l.getRefType());
+            item.put("change", l.getChangeAmount());
+            item.put("balanceAfter", l.getBalanceAfter());
+            item.put("remark", l.getRemark());
+            String t = l.getCreatedAt() == null ? "" : l.getCreatedAt().toString().replace("T", " ");
+            item.put("createdAt", t.length() > 16 ? t.substring(0, 16) : t);
+            rows.add(item);
+        }
+        return rows;
     }
 
     @GetMapping("/tryon/detail/{factoryId}")
@@ -248,8 +305,31 @@ public class SaasQuotaController {
     }
 
     // ─── 采购管理 ───
+    // 2026-12-15：新增充值一律走 AI 积分（lc_store_ai_credit）；旧「采购」单据（次数/Token 批发池）只读留档。
     @GetMapping("/purchases")
-    public String purchaseList(@RequestParam(required = false) String type, Model model) {
+    public String purchaseList(@RequestParam(required = false) String type,
+                               @RequestParam(required = false) String view,
+                               Model model) {
+        // 积分充值记录（来自 lc_ai_credit_log 的 TOPUP / GIFT 流水）
+        Map<Long, String> storeNameMap = new LinkedHashMap<>();
+        for (Store s : storeRepository.findAll()) {
+            storeNameMap.put(s.getId(), s.getStoreName());
+        }
+        List<Map<String, Object>> creditTopups = creditTopupRows(storeNameMap);
+        long totalCredits = 0;
+        for (Map<String, Object> r : creditTopups) {
+            totalCredits += ((Number) r.get("change")).longValue();
+        }
+        model.addAttribute("creditTopups", creditTopups);
+        model.addAttribute("totalCredits", totalCredits);
+        model.addAttribute("stores", storeRepository.findAll());
+        model.addAttribute("view", view);
+        // 积分参考单价，仅用于「预计金额」展示
+        BigDecimal creditPrice = new BigDecimal(configRepo.findByConfigKey("ai.credit.price")
+                .map(SaasConfig::getConfigValue).orElse("0.099"));
+        model.addAttribute("creditPrice", creditPrice.toPlainString());
+
+        // 历史采购单据（旧批发池，只读）
         List<QuotaPurchase> rawPurchases;
         if (type != null && !type.isEmpty()) {
             rawPurchases = purchaseRepo.findByQuotaTypeOrderByCreatedAtDesc(type);
@@ -263,7 +343,10 @@ public class SaasQuotaController {
             item.put("factoryName", factoryRepository.findById(p.getFactoryId()).map(Factory::getFactoryName).orElse("未知"));
             item.put("quotaType", p.getQuotaType());
             item.put("tryonAmount", p.getTryonAmount());
-            item.put("modelAmount", "TRYON".equals(p.getQuotaType()) ? (p.getTryonAmount() + "次") : (p.getModelAmount() + " Token"));
+            // 修复：原实现统一取 modelAmount，TRYON 类型永远显示 0
+            item.put("modelAmount", "TRYON".equals(p.getQuotaType())
+                    ? (p.getTryonAmount() + " 次")
+                    : (p.getModelAmount() + " Token"));
             item.put("unitPrice", p.getUnitPrice());
             item.put("totalAmount", p.getTotalAmount());
             item.put("paymentStatus", p.getPaymentStatus());

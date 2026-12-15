@@ -1,158 +1,142 @@
-﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head>
-<title>额度管理 - LensCabin SaaS</title>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
-<link rel="stylesheet" th:href="@{/static/admin/admin.css}">
-<link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-<script th:src="@{/static/admin/theme-switch.js}"></script>
-<style>
-.quota-page{ display:flex; flex-direction:column; gap:20px; }
-.quota-page .page-toolbar{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.quota-page .page-toolbar h1{ font-size:20px; font-weight:700; color:var(--text); margin:0; }
-.quota-page .page-toolbar .sub{ color:var(--text-secondary); font-size:13px; margin-top:2px; }
-.quota-page .stat-card{ display:flex; align-items:center; gap:16px; padding:20px 22px; }
-.quota-page .stat-card .icon{ width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0; }
-.quota-page .stat-card .label{ font-size:12px; color:var(--text-secondary); font-weight:500; }
-.quota-page .stat-card .value{ font-size:24px; font-weight:700; letter-spacing:-0.3px; margin-top:2px; }
-.quota-page .data-card{ background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow); }
-.quota-page .data-card .data-head{ display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--border); }
-.quota-page .data-card .data-head h2{ font-size:15px; font-weight:700; margin:0; display:flex; align-items:center; gap:8px; }
-.quota-page .data-card .data-head .meta{ font-size:12px; color:var(--text-secondary); }
-.quota-page table.admin-table thead th{ background:#f9fafb; color:#6b7280; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.4px; }
-.quota-page table.admin-table tbody td{ vertical-align:middle; }
-.quota-page .usage-bar{ width:120px; height:8px; background:#f3f4f6; border-radius:99px; overflow:hidden; }
-.quota-page .usage-bar > div{ height:100%; border-radius:99px; transition:width .3s; }
-.quota-page .empty-state{ padding:48px 16px; text-align:center; color:var(--text-secondary); }
-.quota-page .empty-state i{ font-size:36px; opacity:0.4; display:block; margin-bottom:8px; }
-.quota-page .info-card{ background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow); padding:18px 22px; }
-.quota-page .info-card .info-title{ font-size:13px; font-weight:700; color:#374151; margin-bottom:8px; display:flex; align-items:center; gap:6px; }
-.quota-page .info-card ul{ margin:0; padding-left:18px; font-size:12.5px; color:var(--text-secondary); line-height:1.9; }
-@media (max-width:768px){ .quota-page .stat-card{ padding:14px 16px; } }
-</style>
-</head>
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <title>额度管理 - LensCabin SaaS</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        .qm-usage { width: 110px; height: 7px; background: #F1F3F5; border-radius: 99px; overflow: hidden; flex-shrink: 0; }
+        .qm-usage > div { height: 100%; border-radius: 99px; transition: width .3s; }
+        .qm-tabs { display: inline-flex; gap: 4px; padding: 4px; background: #F1F3F5; border-radius: 10px; }
+        .qm-tabs .tab { padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+                       color: var(--sp-ink-3); cursor: pointer; text-decoration: none; transition: all .12s; }
+        .qm-tabs .tab:hover { color: var(--sp-ink); }
+        .qm-tabs .tab.active { background: var(--sp-card); color: var(--sp-ink); box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+    </style></head>
 <body>
 <div class="admin-wrapper">
-<div th:replace="~{admin/layout :: sidebar}"></div>
-<div class="admin-main">
-<div th:replace="~{admin/layout :: header('额度管理')}"></div>
-<div class="admin-content pv2">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header('额度管理')}"></div>
+        <div class="admin-content pv2">
 
-<div class="quota-page">
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">额度管理</div>
+                    <div class="sp-sub">平台门店 AI 积分的充值与消耗总览，积分是门店与员工实际使用的额度单位</div>
+                </div>
+                <div class="sp-actions">
+                    <a class="btn" th:href="@{/admin/ai-credit}"><i class="fas fa-bolt me-1"></i>积分台账</a>
+                    <a class="btn" th:href="@{/admin/quota/purchases}"><i class="fas fa-list me-1"></i>充值记录</a>
+                    <a class="btn btn-primary" th:href="@{/admin/quota/recharge}"><i class="fas fa-plus me-1"></i>充值积分</a>
+                </div>
+            </div>
 
-<div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
-<div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
+            <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${error}" class="sp-error mb-3"><i class="fas fa-circle-exclamation"></i><span th:text="${error}"></span></div>
 
-<!-- 顶部 page-toolbar -->
-<div class="page-toolbar">
-<div>
-<h1>额度管理</h1>
-<div class="sub">管理 SaaS 平台下所有商家的AI试戴与模型 Token 额度分配与使用情况</div>
-</div>
-<div class="toolbar">
-<a class="btn btn-sm btn-outline-secondary" href="/admin/quota/consumption"><i class="fas fa-chart-line me-1"></i>消费明细</a>
-<a class="btn btn-sm btn-outline-secondary" href="/admin/quota/report"><i class="fas fa-chart-pie me-1"></i>报表</a>
-<a class="btn btn-sm btn-primary" href="/admin/quota/purchases"><i class="fas fa-plus me-1"></i>采购额度</a>
-</div>
-</div>
+            <div class="sp-kpi-grid">
+                <div class="sp-kpi is-mint">
+                    <div class="k-label"><i class="fas fa-bolt me-1"></i>积分总余额</div>
+                    <div class="k-value" th:text="${cBalance}">0</div>
+                    <div class="k-foot">全部门店当前可用积分</div>
+                </div>
+                <div class="sp-kpi is-blue">
+                    <div class="k-label"><i class="fas fa-arrow-down me-1"></i>累计充值</div>
+                    <div class="k-value" th:text="${cRecharged}">0</div>
+                    <div class="k-foot">历史入账积分</div>
+                </div>
+                <div class="sp-kpi is-amber">
+                    <div class="k-label"><i class="fas fa-arrow-up me-1"></i>累计消耗</div>
+                    <div class="k-value" th:text="${cConsumed}">0</div>
+                    <div class="k-foot">按动作扣减</div>
+                </div>
+                <div class="sp-kpi" th:classappend="${cLowCount > 0} ? 'is-danger' : ''">
+                    <div class="k-label"><i class="fas fa-triangle-exclamation me-1"></i>余额偏低门店</div>
+                    <div class="k-value" th:text="${cLowCount}">0</div>
+                    <div class="k-foot">余额不足 5 分</div>
+                </div>
+            </div>
 
-<!-- 顶部 4 卡统计看板(AI试戴额度 + 模型 Token) -->
-<div class="row g-3">
-<div class="col-md-3"><div class="data-card stat-card"><div class="icon" style="background:#eef2ff;color:#4f46e5"><i class="fas fa-cart-plus"></i></div><div><div class="label">AI试戴总采购</div><div class="value" style="color:#4f46e5" th:text="${tPurchased}">0</div></div></div></div>
-<div class="col-md-3"><div class="data-card stat-card"><div class="icon" style="background:#fee2e2;color:#dc2626"><i class="fas fa-share-square"></i></div><div><div class="label">AI试戴已分销</div><div class="value" style="color:#dc2626" th:text="${tDistributed}">0</div></div></div></div>
-<div class="col-md-3"><div class="data-card stat-card"><div class="icon" style="background:#d1fae5;color:#059669"><i class="fas fa-wallet"></i></div><div><div class="label">AI试戴剩余</div><div class="value" style="color:#059669" th:text="${tBalance}">0</div></div></div></div>
-<div class="col-md-3"><div class="data-card stat-card"><div class="icon" style="background:#e0f7fa;color:#0891b2"><i class="fas fa-microchip"></i></div><div><div class="label">模型Token剩余</div><div class="value" style="color:#0891b2" th:text="${mBalance}">0</div></div></div></div>
-</div>
+            <div class="card mb-3">
+                <div class="sp-toolbar" style="justify-content:space-between">
+                    <div class="qm-tabs">
+                        <a class="tab" th:classappend="${view != 'legacy'} ? 'active' : ''" th:href="@{/admin/quota/tryon}">AI 积分</a>
+                        <a class="tab" th:classappend="${view == 'legacy'} ? 'active' : ''" th:href="@{/admin/quota/tryon(view='legacy')}">历史额度（已停用）</a>
+                    </div>
+                    <span class="sp-count">共 <span th:text="${#lists.size(creditRows)}">0</span> 家门店</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr><th>门店</th><th class="num">当前余额</th><th class="num">累计充值</th><th class="num">累计消耗</th><th style="width:170px">消耗占比</th><th class="text-end">操作</th></tr></thead>
+                        <tbody>
+                        <tr th:each="r : ${creditRows}">
+                            <td style="font-weight:600" th:text="${r.storeName}">门店</td>
+                            <td class="num">
+                                <strong th:text="${r.balance}">0</strong>
+                                <span class="badge-tag is-amber" th:if="${r.balance < 5}" style="margin-left:5px">偏低</span>
+                            </td>
+                            <td class="num" th:text="${r.totalRecharged}">0</td>
+                            <td class="num" th:text="${r.totalConsumed}">0</td>
+                            <td>
+                                <div style="display:flex;align-items:center;gap:8px">
+                                    <div class="qm-usage"><div th:style="'width:' + (${r.totalRecharged > 0 ? (r.totalConsumed * 100 / r.totalRecharged) : 0}) + '%'" th:classappend="${r.totalRecharged > 0 and (r.totalConsumed * 100 / r.totalRecharged) > 80 ? 'bg-danger' : (r.totalRecharged > 0 and (r.totalConsumed * 100 / r.totalRecharged) > 50 ? 'bg-warning' : 'bg-success')}"></div></div>
+                                    <small style="font-size:11px;color:var(--sp-ink-3);font-variant-numeric:tabular-nums" th:text="${r.totalRecharged > 0 ? (r.totalConsumed * 100 / r.totalRecharged) + '%' : '0%'}">0%</small>
+                                </div>
+                            </td>
+                            <td class="text-end">
+                                <a class="btn btn-sm" th:href="@{/admin/ai-credit(storeId=${r.storeId})}"><i class="fas fa-search me-1"></i>详情</a>
+                                <a class="btn btn-sm" th:href="@{/admin/quota/recharge(storeId=${r.storeId})}"><i class="fas fa-coins me-1"></i>充值</a>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(creditRows)}"><td colspan="6"><div class="sp-empty"><div class="e-title">还没有门店积分账户</div><div class="e-desc">门店开通后自动建账，可在「充值积分」为门店充值</div></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
 
-<!-- AI试戴额度数据表 -->
-<div class="data-card">
-<div class="data-head">
-<h2><i class="fas fa-image" style="color:#4f46e5"></i>商家AI试戴额度</h2>
-<span class="meta"><i class="fas fa-database me-1"></i>共 <b th:text="${#lists.size(quotas)}">0</b> 条</span>
-</div>
-<div class="table-responsive">
-<table class="table admin-table mb-0"><thead><tr><th>商家</th><th>已采购</th><th>已分销</th><th>剩余</th><th style="min-width:160px">使用率</th><th class="text-end">操作</th></tr></thead>
-<tbody>
-<tr th:each="q : ${quotas}">
-    <td class="fw-bold" th:text="${q.factoryName}">商家</td>
-    <td th:text="${q.totalPurchased}">0</td>
-    <td th:text="${q.totalDistributed}">0</td>
-    <td class="fw-bold text-success" th:text="${q.balance}">0</td>
-    <td>
-        <div class="d-flex align-items-center gap-2">
-            <div class="usage-bar"><div th:style="'width:' + (${q.totalPurchased > 0 ? (q.totalDistributed * 100 / q.totalPurchased) : 0}) + '%'" th:classappend="${q.totalPurchased > 0 and (q.totalDistributed * 100 / q.totalPurchased) > 80 ? 'bg-danger' : (q.totalPurchased > 0 and (q.totalDistributed * 100 / q.totalPurchased) > 50 ? 'bg-warning' : 'bg-success')}"></div></div>
-            <small class="text-muted font-monospace" th:text="${q.totalPurchased > 0 ? (q.totalDistributed * 100 / q.totalPurchased) + '%' : '0%'}">0%</small>
+            <div class="card" th:if="${view == 'legacy'}">
+                <div class="sp-toolbar"><span style="font-size:14px;font-weight:700;color:var(--sp-ink)">历史额度（已停用）</span></div>
+                <div class="sp-note is-warn" style="margin:0 18px 14px">
+                    <i class="fas fa-circle-exclamation me-1"></i>旧「AI 试戴次数 / 模型 Token」批发池已停止新增，仅保留供历史对账查看。现行额度单位是 AI 积分。
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr><th>商家</th><th class="num">已采购</th><th class="num">已分销</th><th class="num">剩余</th><th>类型</th></tr></thead>
+                        <tbody>
+                        <tr th:each="q : ${quotas}">
+                            <td style="font-weight:600" th:text="${q.factoryName}">商家</td>
+                            <td class="num" th:text="${q.totalPurchased}">0</td>
+                            <td class="num" th:text="${q.totalDistributed}">0</td>
+                            <td class="num" th:text="${q.balance}">0</td>
+                            <td><span class="badge-tag">AI试戴次数</span></td>
+                        </tr>
+                        <tr th:each="q : ${modelQuotas}">
+                            <td style="font-weight:600" th:text="${q.factoryName}">商家</td>
+                            <td class="num" th:text="${q.totalPurchased}">0</td>
+                            <td class="num" th:text="${q.totalDistributed}">0</td>
+                            <td class="num" th:text="${q.balance}">0</td>
+                            <td><span class="badge-tag">模型 Token</span></td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(quotas) and #lists.isEmpty(modelQuotas)}"><td colspan="5"><div class="sp-empty"><div class="e-title">没有历史额度记录</div></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="sp-note">
+                <i class="fas fa-circle-info me-1"></i>
+                <b>积分消耗规则</b>：AI 对话 / 简报 1 分 · 拍照识别建档 2 分 · 经营诊断 3 分 · 内容生成 / 营销方案 5 分 · AI 试戴 1 分；调用失败自动退还，不扣分。
+            </div>
+
         </div>
-    </td>
-    <td class="text-end">
-        <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/quota/tryon/detail/{fid}(fid=${q.factoryId})}"><i class="fas fa-search me-1"></i>详情</a>
-        <a class="btn btn-sm btn-outline-secondary" href="/admin/quota/recharge?factoryId=1" th:href="@{|/admin/quota/recharge?factoryId=${q.factoryId}|}"><i class="fas fa-coins me-1"></i>分配</a>
-    </td>
-</tr>
-<tr th:if="${#lists.isEmpty(quotas)}">
-    <td colspan="6">
-        <div class="empty-state">
-            <i class="fas fa-inbox"></i>
-            <div>暂无AI试戴额度数据</div>
-            <a class="btn btn-sm btn-primary mt-2" href="/admin/quota/purchases"><i class="fas fa-plus me-1"></i>立即采购</a>
-        </div>
-    </td>
-</tr>
-</tbody></table>
+    </div>
 </div>
-</div>
-
-<!-- 模型 Token额度数据表 -->
-<div class="data-card">
-<div class="data-head">
-<h2><i class="fas fa-microchip" style="color:#0891b2"></i>商家模型 Token 额度</h2>
-<span class="meta"><i class="fas fa-database me-1"></i>共 <b th:text="${#lists.size(modelQuotas)}">0</b> 条</span>
-</div>
-<div class="table-responsive">
-<table class="table admin-table mb-0"><thead><tr><th>商家</th><th>已采购</th><th>已分销</th><th>剩余</th><th style="min-width:160px">使用率</th><th class="text-end">操作</th></tr></thead>
-<tbody>
-<tr th:each="q : ${modelQuotas}">
-    <td class="fw-bold" th:text="${q.factoryName}">商家</td>
-    <td th:text="${q.totalPurchased}">0</td>
-    <td th:text="${q.totalDistributed}">0</td>
-    <td class="fw-bold" style="color:#0891b2" th:text="${q.balance}">0</td>
-    <td>
-        <div class="d-flex align-items-center gap-2">
-            <div class="usage-bar"><div th:style="'width:' + (${q.totalPurchased > 0 ? (q.totalDistributed * 100 / q.totalPurchased) : 0}) + '%'" th:classappend="${q.totalPurchased > 0 and (q.totalDistributed * 100 / q.totalPurchased) > 80 ? 'bg-danger' : (q.totalPurchased > 0 and (q.totalDistributed * 100 / q.totalPurchased) > 50 ? 'bg-warning' : 'bg-info')}"></div></div>
-            <small class="text-muted font-monospace" th:text="${q.totalPurchased > 0 ? (q.totalDistributed * 100 / q.totalPurchased) + '%' : '0%'}">0%</small>
-        </div>
-    </td>
-    <td class="text-end">
-        <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/quota/model/detail/{fid}(fid=${q.factoryId})}"><i class="fas fa-search me-1"></i>详情</a>
-        <a class="btn btn-sm btn-outline-secondary" href="/admin/quota/recharge?factoryId=1" th:href="@{|/admin/quota/recharge?factoryId=${q.factoryId}|}"><i class="fas fa-coins me-1"></i>分配</a>
-    </td>
-</tr>
-<tr th:if="${#lists.isEmpty(modelQuotas)}">
-    <td colspan="6">
-        <div class="empty-state">
-            <i class="fas fa-inbox"></i>
-            <div>暂无模型 Token额度数据</div>
-            <a class="btn btn-sm btn-primary mt-2" href="/admin/quota/purchases"><i class="fas fa-plus me-1"></i>立即采购</a>
-        </div>
-    </td>
-</tr>
-</tbody></table>
-</div>
-</div>
-
-<!-- 底部说明卡 -->
-<div class="info-card">
-<div class="info-title"><i class="fas fa-info-circle text-primary"></i>额度使用规则</div>
-<ul>
-<li><b>AI试戴额度</b>:商家使用 AI 试戴/虚拟试戴时按张扣减,使用率超 80% 进度条变红告警。</li>
-<li><b>模型 Token 额度</b>:商家调用大语言模型时按 token 消耗扣减,支持 50% / 80% 阈值色变。</li>
-<li>采购后额度自动入库到 SAAS 批发账户,管理员可手动分配给具体门店/商家。</li>
-<li>已分配额度支持回收、跨店调拨,操作记录见 <a href="/admin/saas/logs" class="text-decoration-none">操作日志</a>。</li>
-</ul>
-</div>
-
-</div>
-</div></div></div>
 <div th:replace="~{admin/layout :: scripts}"></div>
 </body></html>
