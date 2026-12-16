@@ -1,4 +1,4 @@
-// 服务器版 miniprogram-ci 上传（1.0.108）
+// 服务器版 miniprogram-ci 上传（1.0.109）
 const ci = require('/opt/lenscabin/miniapp-ci/node_modules/miniprogram-ci');
 
 const project = new ci.Project({
@@ -12,8 +12,8 @@ const project = new ci.Project({
 
 ci.upload({
   project,
-  version: '1.0.108',
-  desc: '四组闭环补齐（1.0.107）+真机回归修复：客服轮询原「有新消息即置人工模式」会把 AI 媒体回执误判成人工并停掉轮询，改为仅人工客服消息才进入人工模式，保证纯图片/语音消息后 AI 仍在线、后续人工回复可继续接收。',
+  version: '1.0.109',
+  desc: '各门店小程序口径跟随进店门店：修售后退款单挂错店（原先写死平台店，改取订单所属门店），商品页装修与试戴参数也改为跟随扫码进店的门店，二级店不再显示旗舰店口径。',
   setting: { es6: true, minify: true, es7: true, minifyWXSS: true }
 }).then(res => {
   console.log('UPLOAD_OK');
