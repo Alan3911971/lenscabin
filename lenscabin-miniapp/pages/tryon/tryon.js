@@ -75,7 +75,8 @@ Page({
     var that = this;
     var app = getApp();
     wx.request({
-      url: app.globalData.apiBase + '/store/tryon-options?storeId=1',
+      // 2026-12-16：试戴参数跟随本次进店门店，不要写死 1。
+      url: app.globalData.apiBase + '/store/tryon-options?storeId=' + app.getEntryStoreId(),
       method: 'GET',
       success: function(res) {
         var data = res.data;

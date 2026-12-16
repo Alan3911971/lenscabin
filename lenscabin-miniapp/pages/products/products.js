@@ -30,7 +30,9 @@ Page({
 
     // 加载工厂店装修配置
     wx.request({
-      url: app.globalData.apiBase + '/store/decoration?storeId=1',
+      // 2026-12-16：装修配置跟随本次进店门店，不要写死 1。
+      // 二级店有自己的装修配置（热门/新品/推荐开关），写死 1 会让二级店显示旗舰店的口径。
+      url: app.globalData.apiBase + '/store/decoration?storeId=' + app.getEntryStoreId(),
       success: function(res) {
         if (res.data && res.data.success) {
           that.setData({

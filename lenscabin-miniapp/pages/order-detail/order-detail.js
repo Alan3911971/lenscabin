@@ -458,7 +458,11 @@ Page({
                   type: 'refund',
                   customerName: order.shippingName || '',
                   customerPhone: order.shippingPhone || (app.globalData.userInfo && app.globalData.userInfo.phone) || '',
-                  storeId: 1,
+                  // 2026-12-16：售后单归属订单所属门店，不要写死 1。
+                  // 顾客扫二级店码（scene=c866）进店下单，订单落在那家店，
+                  // 退款却挂平台旗舰店会导致退款进错店、财务口径错。
+                  // 后端 /orders/detail 用 convertValue 转换整个 SpectacleOrder，返回里已带 storeId。
+                  storeId: order.storeId || app.getEntryStoreId(),
                   orderId: order.id,
                   reason: res.content,
                   refundType: refundType,
