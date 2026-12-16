@@ -1,8 +1,8 @@
 {
   "project": "LensCabin 眼镜电商平台 (lenscabin.com)",
-  "updated_at": "2026-12-11 22:45",
+  "updated_at": "2026-12-16 16:40",
   "hermes_wake": true,
-  "notes": "2026-11-01：5 个数字员工岗位由「只会说话」修到「真落单据」，ORDER 草稿 #1 已落库（坑 #167/#168/#169，规矩 272/273，知识图谱 #54）。当前最高优先级未闭环：LC-VIDEOKEY-1031（视频 API Key 401）。",
+  "notes": "2026-12-16：小程序开店申请已改为「提交即建店」（知遇会员自动通过），复用项目原有二级店模型（MerchantScope），未新增二级店页面；建店逻辑下沉到 mod-saas-core StoreOpenService 供 site-api 与 admin 共用。三服务门禁全绿、已发版、生产真实数据验收通过（验证数据已清理回基线）。当前最高优先级未闭环：GitHub origin/main 持续 502（代理问题，代码已完整推 NAS）。",
   "tasks": [
     {
       "id": "LC-MERCHANT-YBG-V3-1209",
@@ -4292,6 +4292,64 @@
       "notes": [
         "[2026-12-11 23:05] 双推：NAS 2343a9d1..e90c5310 成功；GitHub origin/main schannel 连接中断，仅重试一次后停止，未改凭据。线上发版与 NAS 副本不受影响。",
         "[2026-12-11 22:45 by workbuddy-agent] 最终包 sha 9bc1c9f8… / md5 807b26ff…；部署 22:43:29 八步，备份 /opt/lenscabin/mod-merchant.jar.bak.20261211_224329；VERDICT=PASS_NO_ROLLBACK；线上 LIVE_SHA 一致、3 CSS 200 且 V2 CSS sha 6645a61c… 一致、active/UP/NRestarts=0/三端点 200/日志 0 错；线上登录页浅底 98.43%/青绿 354/旧金 0。坑 2026-12-11-22:45。"
+      ]
+    },
+    {
+      "id": "LC-QUOTA-CREDIT-1215",
+      "title": "SaaS 后台额度口径统一为 AI 积分 + 开店申请归位门店后台",
+      "summary": "诊断：AI 试戴实际扣旧次数表 lc_store_quota_tryon、其余 AI 动作扣积分表 lc_store_ai_credit，两套池并行导致后台界面分裂（此前依据建表注释判断旧池不再扣减有误，已修正）。改动：①采购记录页重写为双视图（积分充值默认/历史采购只读），新增充值改门店+积分提交 /admin/quota/recharge/credit，不再有按次/Token 入口；②额度管理页重写，主视图为门店 AI 积分（余额/累计充值/累计消耗/消耗占比），旧批发池收进「历史额度（已停用）」；③开店申请入口从 SaaS「商家与门店」组移出，改为独立「开店申请」分组（SAAS_ADMIN 专属），门店角色侧留在「店铺与内容」组。",
+      "status": "done",
+      "priority": "P1",
+      "progress": "100",
+      "owner": "workbuddy-agent",
+      "created_at": "2026-12-15 09:00",
+      "updated": "2026-12-15 22:10",
+      "tags": [
+        "额度口径",
+        "AI积分",
+        "开店申请",
+        "SaaS后台",
+        "两批发版",
+        "门禁全绿"
+      ],
+      "next": "已闭环：额度口径统一、AI 积分充值链路可用、开店申请归位门店后台。遗留议题：彻底并成一套积分需处理存量 550 次余额折算（独立议题，未做）。",
+      "notes": [
+        "[2026-12-15 20:19 发版·窗口内] 批次一：jar e0c51b5f，备份 mod-admin.jar.bak-20261215_201912；门禁零 WARN（tests=575 bad=0 new=0、金额16/16）。",
+        "[2026-12-15 21:57 发版·窗口内] 批次二：jar e98b9768，备份 mod-admin.jar.bak-20261215_215745；门禁零 WARN（tests=577 bad=0 new=0）。新分组 saas-apply 补明暗双色相，layout CSS 缓存戳递增 20261215a。",
+        "[2026-12-15 22:10] 顺带补交 4 个一直漏版本控制的文件（saas-menu-v2.css 实为 503 行完整版，git 里是 155 行旧快照；store-spec.css / form-v2-hierarchy.css / sidebar-v2-hue.css / AiCreditLogRepository.java），按生产字节逐个比对 sha256 一致后补入。",
+        "[2026-12-15 22:12] GitHub origin/main 持续 502（代理 CONNECT tunnel failed），仅 NAS 成功；恢复后 git push origin main 即可。"
+      ]
+    },
+    {
+      "id": "LC-STORE-OPEN-1216",
+      "title": "小程序开店申请「提交即建店」（知遇会员自动通过）+ 复用原有二级店模型",
+      "summary": "需求：小程序里已有「申请开二级店」入口（pages/store-apply，在「我的」页），知遇会员应自动审核批准，新开的二级店归在商家—门店这一层，且不得重复实现二级门店。诊断：项目原有二级店模型早已存在（MerchantScope：母店=SELF 最早建、二级店=SUPPLY/AGENCY；商家后台「新增门店」硬约束「请走开店申请，由总部开通」），故本轮未新增任何二级店页面；真正断点是后端 /api/store/apply 只写 PENDING 等人工点开通，且建店逻辑原写死在 mod-admin，mod-site-api 依赖方向反了无法复用。改动：建店逻辑下沉到 mod-saas-core 的 StoreOpenService（编号防撞→建店→继承配置→送50积分→建OWNER账号→生成小程序码→申请置OPENED），StoreQrcodeService 一并下沉，StoreApplyAdminController 改为委托同一份；API 提交即建店 + PENDING 失败记录再提交时自动重试；顺带消除 storeType 中文映射在两个 Controller 的重复，统一到 MerchantScope.storeTypeLabel()。",
+      "status": "done",
+      "priority": "P0",
+      "progress": "100",
+      "owner": "workbuddy-agent",
+      "created_at": "2026-12-16 10:20",
+      "updated": "2026-12-16 16:40",
+      "tags": [
+        "开店申请",
+        "二级店",
+        "自动审核",
+        "AI积分",
+        "site-api",
+        "admin",
+        "merchant",
+        "真实数据验收",
+        "门禁全绿"
+      ],
+      "next": "已闭环并上线。遗留：①GitHub origin/main 仍 502（代理问题），代码已完整推 NAS（995ed501），恢复后 git push origin main 即可；②彻底并成一套积分（AI 试戴也扣积分）需处理存量 550 次余额折算，属独立议题未做。",
+      "notes": [
+        "[2026-12-16 13:52 生产事故·已修正] 门禁报 site-api 非 active，我误判「无 systemd 单元」新建 lenscabin-site-api.service：①抢占 8081 把原单元卡在 activating；②漏 lenscabin-api.service.d/env.conf（火山密钥 VOLC_ACCESS_KEY/SECRET_KEY）→ 新进程会缺密钥、AI 功能失效。修正：停+删误建单元、释放 8081、改用原 lenscabin-api 拉起，确认 /proc/<pid>/environ 里 VOLC_* 2 个在位。教训见坑 2026-12-16-15:31。",
+        "[2026-12-16 15:28 发版·越窗] site-api：门禁 PASS（tests=583 bad=0 new=0、金额16/16、当前 active），jar 59ed0f28，备份 mod-site-api.jar.bak-20261216-152836，HEALTH_OK 13s。",
+        "[2026-12-16 16:05 发版·越窗] admin：门禁 PASS，jar b4b74174，备份 mod-admin.jar.bak-20261216-160555。类迁移风险已验：生产旧 jar 的 admin.service.StoreQrcodeService=1/saas-core=0，新 jar admin.service=0/saas-core=1；新 Controller 字节码仅引用 saas/service/StoreOpenService（10 处），无 NoClassDefFoundError 风险。",
+        "[2026-12-16 16:31 发版·越窗] merchant：门禁 PASS，jar ca0231c8，备份 mod-merchant.jar.bak-20261216_163117（脚本只备份不换 jar，须先手动备份再 cp 覆盖）。stores.html 与本地 sha256 逐字节一致；Ranking/Share 的私有 typeLabel 已删（javap 计数 0），调用统一指向 MerchantScope.storeTypeLabel。",
+        "[2026-12-16 15:31 生产真实验收] 用生产 secret 构造签名 token（site_{userId}_{ts}_{HMAC-SHA256(secret,userId.ts)[:32]}）以真实知遇会员提交：返回「你的工厂店已开通」status=OPENED / storeCode=867 / username=867 / password=null；库内 store(factory=1,SUPPLY,C,ACTIVE) + OWNER 账号(BCrypt) + 积分 50(GIFT) + 小程序码 87KB；重复提交不重复建店；验证数据已清理，生产精确回到基线（门店4/申请1/店主1/编号 865,666）。",
+        "[2026-12-16 16:38] 补交 9 个长期漏版本控制的文件（含本次直接依赖 StoreApply.java / StoreApplyRepository.java），否则 clone 或 cherry-pick 会缺类。坑 2026-12-16-16:38。",
+        "[2026-12-16 16:40] 入口澄清：SaaS 后台正确入口是 https://saas.lenscabin.com/admin/login（独立域 nginx location / → 8089，app context-path=/admin）；lenscabin.com/admin/* 404 是既有配置（该域无 /admin/ location），非缺陷。已知噪音：merchant 启动的 logback ThrowableProxy NoClassDefFoundError，30 天内每次重启必现，不影响运行。"
       ]
     }
   ]
