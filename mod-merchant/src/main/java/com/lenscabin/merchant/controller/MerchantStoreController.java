@@ -123,6 +123,14 @@ public class MerchantStoreController {
         model.addAttribute("managerAccounts", managerAccounts);
         model.addAttribute("ownerAccounts", ownerAccounts);
         model.addAttribute("siteMap", siteMap);
+        // 2026-12-16：类型中文名走 MerchantScope 统一口径（自营 / 二级店 / 代理店），
+        // 页面不再直接显示 SELF / SUPPLY 原文。
+        Map<Long, String> typeLabels = new HashMap<>();
+        for (Store store : stores) {
+            typeLabels.put(store.getId(),
+                    com.lenscabin.merchant.config.MerchantScope.storeTypeLabel(store));
+        }
+        model.addAttribute("typeLabels", typeLabels);
 
         // ============================================================
         // 员工列表（2026-10-18 用户要求「门店管理和员工管理合并一个」）
