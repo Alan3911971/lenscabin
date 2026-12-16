@@ -1,0 +1,77 @@
+<!--pages/store-admin/withdraw/index.wxml  知遇会员提现（照 storeapp/fission.html）-->
+<view class="sa-page wd">
+
+  <!-- 汇总：待打款金额 -->
+  <view class="sum">
+    <text class="lb">待打款金额</text>
+    <text class="v">{{sumAmt}}</text>
+    <text class="sub">{{sumCnt}} 笔待处理</text>
+  </view>
+
+  <!-- 状态筛选 -->
+  <scroll-view scroll-x class="chips" enable-flex>
+    <view class="chip {{cur === item.k ? 'on' : ''}}" wx:for="{{chips}}" wx:key="k" data-k="{{item.k}}" bindtap="onChip">
+      {{item.t}}<text wx:if="{{item.n !== ''}}" class="c"> {{item.n}}</text>
+    </view>
+  </scroll-view>
+
+  <view wx:if="{{loading}}" class="sk">
+    <view class="sk-card" wx:for="{{[1,2,3]}}" wx:key="*this">
+      <view class="sk-line w50"></view>
+      <view class="sk-line sm w30"></view>
+      <view class="sk-line w80"></view>
+    </view>
+  </view>
+
+  <view wx:elif="{{err}}" class="err">{{err}}</view>
+
+  <block wx:else>
+    <view wx:if="{{!list.length}}" class="empty">
+      <view class="ic">📭</view>
+      <text class="b">没有{{cur === 'PENDING' ? '待打款' : (cur === 'PAID' ? '已打款' : (cur === 'REJECTED' ? '已驳回' : ''))}}的提现</text>
+      <text class="s">顾客在知遇会员页面申请提现后会出现在这里</text>
+    </view>
+
+    <view class="card" wx:for="{{list}}" wx:key="id">
+      <view class="oh">
+        <view class="who">
+          <view class="nm">
+            <text>{{item.name}}</text>
+            <text class="tag {{item.tone}}">{{item.statusCn}}</text>
+          </view>
+          <text class="ph">{{item.meta}}</text>
+        </view>
+        <view class="amt">
+          <text>{{item.amt}}</text>
+          <text class="fee">{{item.fee}}</text>
+        </view>
+      </view>
+
+      <view class="info">
+        <view class="r">👤<text class="rt">{{item.member}}</text></view>
+        <view class="r" wx:if="{{item.payAccount}}">💳<text class="rt">收款账号 {{item.payAccount}}</text></view>
+      </view>
+
+      <view wx:if="{{item.blk}}" class="blk {{item.blk.tone}}">{{item.blk.txt}}</view>
+      <view wx:if="{{item.transferErr}}" class="blk err">转账失败：{{item.transferErr}}</view>
+
+      <view class="acts">
+        <block wx:if="{{item.canPay}}">
+          <view class="b" data-id="{{item.id}}" bindtap="doReject">驳回</view>
+          <view class="b pri" data-id="{{item.id}}" bindtap="doPay">打款</view>
+        </block>
+        <view wx:else class="b" data-id="{{item.id}}" bindtap="doDetail">{{detailId === item.id ? '收起详情' : '看详情'}}</view>
+      </view>
+
+      <!-- 详情：展开在卡片内，不跳页 -->
+      <view wx:if="{{detailId === item.id && detail}}" class="det">
+        <view class="dl" wx:for="{{detail.rows}}" wx:for-item="d" wx:key="k">
+          <text class="k">{{d.k}}</text>
+          <text class="v">{{d.v}}</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <view class="foot">打款走微信商家转账，受理≠到账，以对方确认为准</view>
+</view>

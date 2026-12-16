@@ -1,0 +1,219 @@
+<!-- pages/store-admin/friend/index.wxml  帮朋友配镜 · 话术与发布包 -->
+<view class="sa-page fr-page">
+
+  <!-- 顶部 -->
+  <view class="fr-hero">
+    <text class="fr-h1">帮朋友配镜 · 怎么说</text>
+    <text class="fr-h2">顾客是外行，替朋友来配镜。下面每一条都能直接照着说、照着发。</text>
+    <view class="fr-hero-tag">
+      <text class="fr-htag">现场话术</text>
+      <text class="fr-htag">微信复制</text>
+      <text class="fr-htag">短视频脚本</text>
+      <text class="fr-htag">六平台发布包</text>
+    </view>
+  </view>
+
+  <!-- 发布账号：发出去用的是店主自己的号，没绑就发不了 -->
+  <view class="fr-bind" bindtap="onBindAccount">
+    <view class="fr-bind-l">
+      <text class="fr-bind-t">发布账号 {{bindOk ? '已就绪' : '还没绑'}}</text>
+      <text class="fr-bind-s">{{bindText}}</text>
+    </view>
+    <text class="fr-bind-go">{{bindOk ? '管理' : '去绑定'}} ›</text>
+  </view>
+
+  <!-- 发布队列：全平台共用一个发送口，每店每天 2 次 -->
+  <view class="fr-bind fr-queue" bindtap="onQueue">
+    <view class="fr-bind-l">
+      <text class="fr-bind-t">发布队列 {{quotaLeft >= 0 ? (quotaLeft + ' 次可用') : ''}}</text>
+      <text class="fr-bind-s">{{quotaText}}</text>
+    </view>
+    <text class="fr-bind-go">查看 ›</text>
+  </view>
+
+  <!-- 出片：拿这一版文案与分镜直接生成短视频 -->
+  <view class="fr-bind fr-video" bindtap="onVideo">
+    <view class="fr-bind-l">
+      <text class="fr-bind-t">生成短视频</text>
+      <text class="fr-bind-s">5 秒竖版 · 用这一版的文案和分镜出片</text>
+    </view>
+    <text class="fr-bind-go">去出片 ›</text>
+  </view>
+
+  <!-- 生成台 -->
+  <view class="fr-gen">
+    <view class="fr-gen-h">
+      <text class="fr-gen-t">按这个顾客生成一版</text>
+      <text class="fr-gen-s {{aiOn ? 'on' : ''}}">{{aiOn ? 'AI 版' : '精编版'}}</text>
+    </view>
+
+    <view class="fr-grp">
+      <text class="fr-gl">帮谁买</text>
+      <view class="fr-opts">
+        <text class="fr-opt {{tgt === item ? 'on' : ''}}" wx:for="{{tgts}}" wx:key="*this" data-f="tgt" data-v="{{item}}" bindtap="onPick">{{item}}</text>
+      </view>
+    </view>
+
+    <view class="fr-grp">
+      <text class="fr-gl">预算</text>
+      <view class="fr-opts">
+        <text class="fr-opt {{bud === item ? 'on' : ''}}" wx:for="{{buds}}" wx:key="*this" data-f="bud" data-v="{{item}}" bindtap="onPick">{{item}}</text>
+      </view>
+    </view>
+
+    <view class="fr-grp">
+      <text class="fr-gl">最在意</text>
+      <view class="fr-opts">
+        <text class="fr-opt {{care === item ? 'on' : ''}}" wx:for="{{cares}}" wx:key="*this" data-f="care" data-v="{{item}}" bindtap="onPick">{{item}}</text>
+      </view>
+    </view>
+
+    <view class="fr-genb {{genOn ? 'off' : ''}}" bindtap="onGen">
+      <text class="fr-genb-t">{{genOn ? '生成中…' : 'AI 生成一版'}}</text>
+    </view>
+    <text class="fr-genm" wx:if="{{genMsg}}">{{genMsg}}</text>
+
+    <!-- 按具体产品 -->
+    <view class="fr-pickb" bindtap="onProd">
+      <text class="fr-pickb-t">{{prodOpen ? '收起产品列表' : '按具体产品生成（用该款的认货卡卖点）'}}</text>
+    </view>
+    <text class="fr-cur" wx:if="{{curProd}}">当前款：{{curProd.no}}</text>
+
+    <block wx:if="{{prodOpen}}">
+      <view class="fr-plist">
+        <view class="fr-pgrp" wx:for="{{prodGroups}}" wx:key="key">
+          <text class="fr-pgt">{{item.title}}</text>
+          <view class="fr-pitem" wx:for="{{item.items}}" wx:for-item="it" wx:key="id" data-id="{{it.id}}" data-no="{{it.no}}" bindtap="onPickProd">
+            <text class="fr-pno">{{it.no}}</text>
+            <text class="fr-pmeta">{{it.material}} · ¥{{it.price}} · 库存 {{it.stock}}</text>
+          </view>
+        </view>
+        <text class="fr-pload" wx:if="{{prodLoad}}">正在生成…</text>
+      </view>
+    </block>
+  </view>
+
+  <!-- 分区 -->
+  <scroll-view class="fr-chips" scroll-x="true" enhanced="{{true}}" show-scrollbar="{{false}}">
+    <view class="fr-chip {{tab === item.k ? 'on' : ''}}" wx:for="{{tabs}}" wx:key="k" data-k="{{item.k}}" bindtap="onTab">
+      <text class="fr-chip-t">{{item.t}}</text>
+    </view>
+  </scroll-view>
+
+  <!-- ① 顾客怎么问 -->
+  <block wx:if="{{tab === 'q'}}">
+    <view class="fr-card" wx:for="{{qa}}" wx:key="id">
+      <view class="fr-qt">{{item.q}}</view>
+      <view class="fr-pts">
+        <view class="fr-pt" wx:for="{{item.pts}}" wx:for-item="p" wx:for-index="pi" wx:key="*this">
+          <text class="fr-dot"></text>
+          <text class="fr-ptt">{{p}}</text>
+        </view>
+      </view>
+      <view class="fr-say">
+        <text class="fr-say-l">可以直接这么说</text>
+        <text class="fr-say-t">{{item.say}}</text>
+      </view>
+      <view class="fr-act">
+        <view class="fr-btn" data-t="{{item.say}}" bindtap="copy">
+          <text class="fr-btn-t">复制这句话</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- ② 微信话术 -->
+  <block wx:if="{{tab === 'wx'}}">
+    <view class="fr-tip">下面每条都是成稿，点「复制」直接粘到微信发出去。</view>
+    <view class="fr-card" wx:for="{{wx}}" wx:key="id">
+      <view class="fr-wtag">{{item.tag}}</view>
+      <text class="fr-wtx">{{item.text}}</text>
+      <view class="fr-act">
+        <view class="fr-btn" data-t="{{item.text}}" bindtap="copy">
+          <text class="fr-btn-t">复制</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- ③ 短视频 -->
+  <block wx:if="{{tab === 'v'}}">
+    <view class="fr-card">
+      <view class="fr-vt">{{video.title}}</view>
+      <view class="fr-vmeta">{{video.dur}}</view>
+
+      <view class="fr-vsec">分镜</view>
+      <view class="fr-shot" wx:for="{{video.shots}}" wx:key="t">
+        <view class="fr-shot-t">
+          <text class="fr-shot-time">{{item.t}}</text>
+        </view>
+        <view class="fr-shot-b">
+          <text class="fr-shot-s">{{item.shot}}</text>
+          <text class="fr-shot-l">口播：{{item.line}}</text>
+        </view>
+      </view>
+
+      <view class="fr-vsec">口播连读</view>
+      <view class="fr-lines">
+        <text class="fr-line" wx:for="{{video.lines}}" wx:key="*this">{{item}}</text>
+      </view>
+
+      <view class="fr-note">{{video.prod}}</view>
+
+      <view class="fr-act">
+        <view class="fr-btn wide" bindtap="copyVideo">
+          <text class="fr-btn-t">复制完整脚本</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <!-- ④ 六个平台 -->
+  <block wx:if="{{tab === 'p'}}">
+    <view class="fr-tip">一个素材改六版。点平台展开看标题、正文、话题，整包复制后到对应 App 粘贴发布。</view>
+
+    <view class="fr-pk" wx:for="{{packs}}" wx:key="id">
+      <view class="fr-pk-h" data-id="{{item.id}}" bindtap="onOpenP">
+        <text class="fr-pk-n">{{item.name}}</text>
+        <text class="fr-pk-x">{{openP === item.id ? '收起' : '展开'}}</text>
+      </view>
+
+      <block wx:if="{{openP === item.id}}">
+        <view class="fr-pk-b">
+          <view class="fr-lb">标题</view>
+          <text class="fr-ttl">{{item.title}}</text>
+
+          <view class="fr-lb">正文</view>
+          <text class="fr-body">{{item.body}}</text>
+
+          <view class="fr-lb">话题</view>
+          <text class="fr-tags">{{item.tags}}</text>
+
+          <view class="fr-lb">发布要点</view>
+          <text class="fr-tipp">{{item.tip}}</text>
+
+          <view class="fr-act">
+            <view class="fr-btn wide" data-id="{{item.id}}" bindtap="copyPack">
+              <text class="fr-btn-t">复制这一版</text>
+            </view>
+          </view>
+        </view>
+      </block>
+    </view>
+
+    <view class="fr-warn">
+      <text class="fr-warn-t">发布形态说明</text>
+      <text class="fr-warn-b">这里给的是成稿，复制后到微信视频号、抖音、快手、小红书、哔哩哔哩、今日头条各自的 App 里粘贴发布。平台不代发——账号掉线、限流、内容违规的责任都在发布人身上。</text>
+    </view>
+  </block>
+
+  <!-- ⑤ 别这么说 -->
+  <block wx:if="{{tab === 'bad'}}">
+    <view class="fr-tip">这几句说出去就是风险。被投诉一次，赔的钱比这单赚的多。</view>
+    <view class="fr-card" wx:for="{{bad}}" wx:key="t">
+      <view class="fr-bt">{{item.t}}</view>
+      <text class="fr-bd">{{item.d}}</text>
+    </view>
+  </block>
+
+</view>

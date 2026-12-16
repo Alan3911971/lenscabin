@@ -25,7 +25,7 @@ import shutil
 import subprocess
 import sys
 
-HOST_ALIAS = 'lenscabin'          # 走 ~/.ssh/config 的别名，禁显式 -i（规矩 240 / 坑 #143）
+HOST_ALIAS = 'tycloud'          # 走 ~/.ssh/config 的别名，禁显式 -i（规矩 240 / 坑 #143）
 REMOTE_DIR = '/opt/lenscabin/miniapp-ci'
 REMOTE_TGZ = '/tmp/miniapp.tgz'
 REPO = os.path.dirname(os.path.abspath(__file__))
@@ -87,7 +87,7 @@ PACK_TOP_FILES = [
     'app.js', 'app.json', 'app.wxss',
     'project.config.json', 'project.private.config.json', 'sitemap.json',
 ]
-PACK_DIRS = ['pages', 'images', 'utils', 'custom-tab-bar']
+PACK_DIRS = ['pages', 'images', 'utils', 'custom-tab-bar', 'styles']
 
 
 def pack_miniapp(tgz_path):

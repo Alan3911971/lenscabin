@@ -1,0 +1,47 @@
+<view class="wrap">
+
+  <!-- 今日额度 -->
+  <view class="quota" wx:if="{{quota}}">
+    <view class="q-main">
+      <text class="q-num">{{quota.leftToday}}</text>
+      <text class="q-den">/ {{quota.dailyLimit}} 次</text>
+    </view>
+    <view class="q-sub">今天还能发 {{quota.leftToday}} 次 · 已用 {{quota.usedToday}} 次</view>
+    <view class="q-bar">
+      <view class="q-fill" style="width: {{quota.dailyLimit ? (quota.usedToday * 100 / quota.dailyLimit) : 0}}%"></view>
+    </view>
+    <view class="q-tip">一次 = 一条视频发到六个平台。全平台共用一个发送口，排队依次发。</view>
+    <view class="q-queue" wx:if="{{quota.queueTotal > 0}}">当前全平台排队 {{quota.queueTotal}} 批，会按顺序一批一批发。</view>
+  </view>
+
+  <view class="loading" wx:if="{{loading}}">读取中…</view>
+
+  <view class="empty" wx:if="{{!loading && batches.length === 0}}">
+    还没有发布记录。生成内容后点发布，会先进入这里排队。
+  </view>
+
+  <!-- 批次列表 -->
+  <view class="bcard" wx:for="{{batches}}" wx:key="taskId">
+    <view class="brow">
+      <view class="btitle">{{item.title || '未命名内容'}}</view>
+      <view class="bstate s-{{item.state}}">{{item.stateText}}</view>
+    </view>
+
+    <view class="bmeta">
+      <text>{{item.createdAt}}</text>
+      <text wx:if="{{item.state === 'QUEUED' && item.queuePos}}"> · 队列第 {{item.queuePos}} 位</text>
+      <text> · 已发 {{item.published}}/{{item.total}}</text>
+    </view>
+
+    <view class="plats">
+      <text class="pchip {{it.status === 'PUBLISHED' ? 'ok' : (it.status === 'PENDING' ? 'wait' : (it.status === 'FAILED' || it.status === 'SKIPPED' ? 'bad' : 'run'))}}"
+            wx:for="{{item.items}}" wx:for-item="it" wx:key="id">{{it.platform}}</text>
+    </view>
+
+    <view class="bacts">
+      <view class="bact ghost" wx:if="{{item.canCancel}}" data-t="{{item.taskId}}" bindtap="onCancel">撤销这批</view>
+      <view class="bact" wx:if="{{item.canRetry}}" data-t="{{item.taskId}}" bindtap="onRetry">重新排队</view>
+    </view>
+  </view>
+
+</view>
