@@ -4,6 +4,7 @@ import com.lenscabin.common.entity.Settlement;
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.repository.SettlementRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -17,7 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/** 门店后台 — 297分红结算 */
+/** 门店后台 — 知遇会员结算 */
 @Controller
 @RequestMapping("/merchant/profit-settlements")
 public class MerchantProfitSettlementController {
@@ -25,7 +26,7 @@ public class MerchantProfitSettlementController {
     private final SettlementRepository settlementRepo;
     private final SpectacleOrderRepository orderRepo;
 
-    // 默认佣金比例（297分红 = 29.7%）
+    // 默认佣金比例（知遇会员结算 = 29.7%）
     private static final BigDecimal DEFAULT_COMMISSION_RATE = new BigDecimal("29.7");
     // 默认平台服务费比例（5%）
     private static final BigDecimal DEFAULT_PLATFORM_FEE_RATE = new BigDecimal("5");
@@ -43,19 +44,38 @@ public class MerchantProfitSettlementController {
         model.addAttribute("pageTitle", "知遇会员分红结算");
 
         // 结算统计
+        BigDecimal totalPending = BigDecimal.ZERO;
+        BigDecimal totalPaid = BigDecimal.ZERO;
+        BigDecimal paidAmount = BigDecimal.ZERO;
+        long pendingCount = 0L;
+        long paidCount = 0L;
         if (storeId != null) {
-            BigDecimal totalPending = settlementRepo.sumTotalAmountByStoreIdAndStatus(storeId, "PENDING");
-            BigDecimal totalPaid = settlementRepo.sumTotalAmountByStoreIdAndStatus(storeId, "PAID");
-            BigDecimal paidAmount = settlementRepo.sumPaidAmountByStoreIdAndStatus(storeId, "PAID");
-            Long pendingCount = settlementRepo.countByStoreIdAndStatus(storeId, "PENDING");
-            Long paidCount = settlementRepo.countByStoreIdAndStatus(storeId, "PAID");
-
-            model.addAttribute("totalPending", totalPending != null ? totalPending : BigDecimal.ZERO);
-            model.addAttribute("totalPaid", totalPaid != null ? totalPaid : BigDecimal.ZERO);
-            model.addAttribute("paidAmount", paidAmount != null ? paidAmount : BigDecimal.ZERO);
-            model.addAttribute("pendingCount", pendingCount != null ? pendingCount : 0L);
-            model.addAttribute("paidCount", paidCount != null ? paidCount : 0L);
+            BigDecimal tp = settlementRepo.sumTotalAmountByStoreIdAndStatus(storeId, "PENDING");
+            BigDecimal tpd = settlementRepo.sumTotalAmountByStoreIdAndStatus(storeId, "PAID");
+            BigDecimal pa = settlementRepo.sumPaidAmountByStoreIdAndStatus(storeId, "PAID");
+            Long pc = settlementRepo.countByStoreIdAndStatus(storeId, "PENDING");
+            Long pdc = settlementRepo.countByStoreIdAndStatus(storeId, "PAID");
+            totalPending = tp != null ? tp : BigDecimal.ZERO;
+            totalPaid = tpd != null ? tpd : BigDecimal.ZERO;
+            paidAmount = pa != null ? pa : BigDecimal.ZERO;
+            pendingCount = pc != null ? pc : 0L;
+            paidCount = pdc != null ? pdc : 0L;
         }
+
+        model.addAttribute("totalPending", totalPending);
+        model.addAttribute("totalPaid", totalPaid);
+        model.addAttribute("paidAmount", paidAmount);
+        model.addAttribute("pendingCount", pendingCount);
+        model.addAttribute("paidCount", paidCount);
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量结算单，不受页面筛选影响。
+        // 数值与原先页面顶部那四张「结算统计卡片」完全同源同值，只是换成标准块外壳。
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("结算单总数", settlements.size()),
+                ListStats.stat("待支付", pendingCount + " 单", "warn"),
+                ListStats.stat("已支付", paidCount + " 单", "ok"),
+                ListStats.stat("待付金额", "¥" + totalPending, "danger"),
+                ListStats.stat("已付金额", "¥" + paidAmount, "accent")
+        ));
 
         return "profit-settlements";
     }
@@ -158,15 +178,32 @@ public class MerchantProfitSettlementController {
         model.addAttribute("settlement", settlement);
 
         // 查询关联订单
+        List<SpectacleOrder> orders;
         if (settlement.getOrderIds() != null && !settlement.getOrderIds().isEmpty()) {
             List<Long> orderIdList = Arrays.stream(settlement.getOrderIds().split(","))
                     .map(Long::parseLong)
                     .collect(Collectors.toList());
-            List<SpectacleOrder> orders = orderRepo.findAllById(orderIdList);
-            model.addAttribute("orders", orders);
+            orders = orderRepo.findAllById(orderIdList);
         } else {
-            model.addAttribute("orders", List.of());
+            orders = List.of();
         }
+        model.addAttribute("orders", orders);
+
+        // 指标卡（2026-12-17 列表页标准块）：口径为本结算单关联的全量订单（列表口径，
+        // 与上方结算单自身的金额字段是两回事，不重复口径）
+        BigDecimal paySum = orders.stream()
+                .map(o -> o.getActualPayAmount() != null ? o.getActualPayAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        long paidOrders = orders.stream()
+                .filter(o -> "PAID".equals(o.getStatus()) || "COMPLETED".equals(o.getStatus())
+                        || "已支付".equals(o.getStatus()) || "已完成".equals(o.getStatus()))
+                .count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("关联订单", orders.size() + " 笔"),
+                ListStats.stat("实付总额", "¥" + paySum.setScale(2, RoundingMode.HALF_UP), "accent"),
+                ListStats.stat("已支付订单", paidOrders, "ok"),
+                ListStats.stat("待支付订单", orders.size() - paidOrders, "warn")
+        ));
 
         model.addAttribute("pageTitle", "结算明细 - " + settlement.getSettlementNo());
         return "profit-settlement-detail";

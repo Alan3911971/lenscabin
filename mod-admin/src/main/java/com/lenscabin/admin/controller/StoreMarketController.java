@@ -7,12 +7,14 @@ import com.lenscabin.common.entity.PriceZone;
 import com.lenscabin.common.repository.FaceRecommendRepository;
 import com.lenscabin.common.repository.PrescriptionPackageRepository;
 import com.lenscabin.common.repository.PriceZoneRepository;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Controller
 @RequestMapping("/admin/store/market")
@@ -32,7 +34,17 @@ public class StoreMarketController {
     @GetMapping("/price-zone")
     public String priceZoneList(Model model) {
         Long storeId = SessionUtils.currentStoreIdOrDefault();
-        model.addAttribute("zones", zoneRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
+        List<PriceZone> zones = zoneRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        model.addAttribute("zones", zones);
+        int active = 0;
+        for (PriceZone z : zones) {
+            if ("ACTIVE".equals(z.getStatus())) active++;
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("价格专区", zones.size()),
+                ListStats.stat("启用中", active, "ok"),
+                ListStats.stat("停用", zones.size() - active, "warn")
+        ));
         model.addAttribute("pageTitle", "价格专区");
         return "admin/store/market/price-zone";
     }
@@ -62,7 +74,17 @@ public class StoreMarketController {
     @GetMapping("/face-recommend")
     public String faceList(Model model) {
         Long storeId = SessionUtils.currentStoreIdOrDefault();
-        model.addAttribute("faces", faceRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
+        List<FaceRecommend> faces = faceRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        model.addAttribute("faces", faces);
+        int active = 0;
+        for (FaceRecommend f : faces) {
+            if ("ACTIVE".equals(f.getStatus())) active++;
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("推荐规则", faces.size()),
+                ListStats.stat("启用中", active, "ok"),
+                ListStats.stat("停用", faces.size() - active, "warn")
+        ));
         model.addAttribute("pageTitle", "脸型推荐");
         return "admin/store/market/face-recommend";
     }
@@ -93,7 +115,17 @@ public class StoreMarketController {
     @GetMapping("/package")
     public String pkgList(Model model) {
         Long storeId = SessionUtils.currentStoreIdOrDefault();
-        model.addAttribute("packages", pkgRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
+        List<PrescriptionPackage> packages = pkgRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        model.addAttribute("packages", packages);
+        int active = 0;
+        for (PrescriptionPackage p : packages) {
+            if ("ACTIVE".equals(p.getStatus())) active++;
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("配镜套餐", packages.size()),
+                ListStats.stat("上架中", active, "ok"),
+                ListStats.stat("已下架", packages.size() - active, "warn")
+        ));
         model.addAttribute("pageTitle", "配镜套餐");
         return "admin/store/market/package-list";
     }

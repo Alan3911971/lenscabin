@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.FissionPlan;
 import com.lenscabin.common.repository.FissionPlanRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -11,7 +12,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.math.BigDecimal;
 import java.util.List;
 
-/** 门店后台 — 297裂变活动配置 */
+/** 门店后台 — 知遇会员裂变活动配置 */
 @Controller
 @RequestMapping("/merchant/fission")
 public class MerchantFissionController {
@@ -28,7 +29,23 @@ public class MerchantFissionController {
         List<FissionPlan> plans = storeId != null
                 ? planRepo.findByStoreIdOrderByCreatedAtDesc(storeId)
                 : List.of();
+        // 指标卡统计口径：全量裂变活动（列表本就无筛选，全量=当前列表）
+        long totalCount = plans.size();
+        long activeCount = plans.stream().filter(p -> "ACTIVE".equals(p.getStatus())).count();
+        FissionPlan current = plans.isEmpty() ? null : plans.get(0);
+        BigDecimal currentPrice = (current == null || current.getPrice() == null)
+                ? BigDecimal.ZERO : current.getPrice();
+        BigDecimal dividendRate = (current == null || current.getDividendRate() == null)
+                ? BigDecimal.ZERO : current.getDividendRate();
+
         model.addAttribute("plans", plans);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("活动总数", totalCount),
+                ListStats.stat("启用中", activeCount, "ok"),
+                ListStats.stat("已停用", totalCount - activeCount),
+                ListStats.stat("当前入会金额", "¥" + currentPrice, "accent"),
+                ListStats.stat("每日分红比例", dividendRate.toPlainString() + "%", "warn")
+        ));
         model.addAttribute("pageTitle", "知遇会员配置");
         return "fission";
     }

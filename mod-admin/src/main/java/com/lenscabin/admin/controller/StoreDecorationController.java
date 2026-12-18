@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -44,6 +45,15 @@ public class StoreDecorationController {
             if (d.getStoreId() != null) decorationMap.put(d.getStoreId(), d);
         }
         model.addAttribute("decorationMap", decorationMap);
+        long publishedCount = decorations.stream().filter(d -> "PUBLISHED".equals(d.getStatus())).count();
+        long draftCount = decorations.stream().filter(d -> "DRAFT".equals(d.getStatus())).count();
+        long unsetCount = stores.stream().filter(s -> !decorationMap.containsKey(s.getId())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("门店数", stores.size()),
+                ListStats.stat("已发布", publishedCount, "ok"),
+                ListStats.stat("草稿", draftCount, "warn"),
+                ListStats.stat("未设置", unsetCount)
+        ));
         model.addAttribute("pageTitle", "工厂店装修");
         return "admin/store/decoration-home";
     }

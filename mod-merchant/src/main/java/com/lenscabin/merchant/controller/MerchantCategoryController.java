@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.Category;
 import com.lenscabin.common.repository.CategoryRepository;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +26,16 @@ public class MerchantCategoryController {
         List<Category> list = categoryRepo.findBySiteId(1L);
         model.addAttribute("categories", list);
         model.addAttribute("pageTitle", "商品分类");
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量分类，按类型分桶
+        long frame = list.stream().filter(c -> "FRAME".equals(c.getCategoryType())).count();
+        long lens = list.stream().filter(c -> "LENS".equals(c.getCategoryType())).count();
+        long function = list.stream().filter(c -> "FUNCTION".equals(c.getCategoryType())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("分类总数", list.size()),
+                ListStats.stat("镜架类", frame, "accent"),
+                ListStats.stat("镜片类", lens),
+                ListStats.stat("功能类", function)
+        ));
         return "categories";
     }
 

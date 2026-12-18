@@ -6,6 +6,7 @@ import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.StocktakeRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -36,7 +37,9 @@ public class MerchantStocktakeController {
                        @RequestParam(required = false) String keyword,
                        Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        List<Stocktake> list = storeId != null ? stocktakeRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        // 指标卡口径：全量盘点单（按门店），在状态/关键字筛选之前先留住全量
+        List<Stocktake> allStocktakes = storeId != null ? stocktakeRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        List<Stocktake> list = allStocktakes;
 
         if (status != null && !status.isEmpty()) {
             list = list.stream().filter(o -> status.equals(o.getStatus())).collect(Collectors.toList());
@@ -52,6 +55,16 @@ public class MerchantStocktakeController {
         model.addAttribute("stocktakes", list);
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);
+        // 指标卡（2026-12-17 列表页标准块）：全量口径，不受下方筛选影响
+        long draft = allStocktakes.stream().filter(s -> "DRAFT".equals(s.getStatus())).count();
+        long doing = allStocktakes.stream().filter(s -> "IN_PROGRESS".equals(s.getStatus())).count();
+        long done = allStocktakes.stream().filter(s -> "COMPLETED".equals(s.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("盘点单总数", allStocktakes.size()),
+                ListStats.stat("草稿", draft, "warn"),
+                ListStats.stat("盘点中", doing, "accent"),
+                ListStats.stat("已完成", done, "ok")
+        ));
         model.addAttribute("pageTitle", "库存盘点");
         return "stocktakes";
     }

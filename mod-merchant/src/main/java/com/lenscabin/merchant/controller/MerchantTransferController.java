@@ -3,6 +3,7 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.entity.TransferOrder;
 import com.lenscabin.common.repository.StoreRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.TransferService;
 import org.slf4j.Logger;
@@ -12,6 +13,8 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -67,6 +70,17 @@ public class MerchantTransferController {
                     .collect(Collectors.toList());
         }
 
+        // 指标卡统计口径：全量调拨单（方向/状态筛选之前），不随下方筛选条件变化
+        long statTotal = all.size();
+        long statPending = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+        long statConfirmed = all.stream().filter(o -> "CONFIRMED".equals(o.getStatus())).count();
+        long statCancelled = all.stream().filter(o -> "CANCELLED".equals(o.getStatus())).count();
+        int statQty = all.stream().mapToInt(o -> o.getTotalQty() != null ? o.getTotalQty() : 0).sum();
+        BigDecimal statAmount = all.stream()
+                .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+
         if (status != null && !status.isEmpty()) {
             all = all.stream().filter(o -> status.equals(o.getStatus())).collect(Collectors.toList());
         }
@@ -100,6 +114,14 @@ public class MerchantTransferController {
         model.addAttribute("pendingCount", pendingCount);
         model.addAttribute("currentStoreId", storeId);
         model.addAttribute("factoryAdmin", factoryAdmin);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("调拨单总数", statTotal),
+                ListStats.stat(factoryAdmin ? "待门店确认" : "待确认入库", statPending, "warn"),
+                ListStats.stat("已确认入库", statConfirmed, "ok"),
+                ListStats.stat("已取消", statCancelled),
+                ListStats.stat("调拨总数量", statQty + " 件", "accent"),
+                ListStats.stat("调拨总金额", "¥" + statAmount, "accent")
+        ));
         model.addAttribute("pageTitle", pageTitle);
         return "transfers";
     }

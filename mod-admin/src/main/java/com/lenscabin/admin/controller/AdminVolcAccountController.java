@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.common.entity.SaasConfig;
 import com.lenscabin.common.entity.VolcAccount;
 import com.lenscabin.common.repository.SaasConfigRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.VolcAccountService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,6 +70,17 @@ public class AdminVolcAccountController {
 
         model.addAttribute("accounts", accounts);
         model.addAttribute("activeAccount", activeAccount.orElse(null));
+        // 指标卡：口径为全量火山/巡检模型账号
+        long enabledCount = 0;
+        for (VolcAccount a : accounts) {
+            if ("ACTIVE".equals(a.getStatus())) enabledCount++;
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("账号总数", accounts.size()),
+                ListStats.stat("启用中", enabledCount, "ok"),
+                ListStats.stat("已禁用", accounts.size() - enabledCount, "warn"),
+                ListStats.stat("当前激活", activeAccount.isPresent() ? 1 : 0, "accent")
+        ));
         model.addAttribute("pageTitle", "模型配置");
         return "admin/volc-accounts";
     }

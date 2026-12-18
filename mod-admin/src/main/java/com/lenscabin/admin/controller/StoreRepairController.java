@@ -7,6 +7,7 @@ import com.lenscabin.common.entity.StoreRepairOrder;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
 import com.lenscabin.common.repository.StoreRepairOrderRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.NotificationService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -73,6 +74,15 @@ public class StoreRepairController {
                        Model model) {
         Long storeId = currentStoreId();
         List<StoreRepairOrder> all = repairRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        // 列表页标准块指标：口径为全量维修单（status/type/phone 筛选前）
+        long receivedCount = all.stream().filter(r -> "RECEIVED".equals(r.getStatus())).count();
+        long inRepairCount = all.stream().filter(r -> "IN_REPAIR".equals(r.getStatus())).count();
+        long doneCount = all.stream().filter(r -> "DONE".equals(r.getStatus()) || "PICKED".equals(r.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("维修单", all.size(), "accent"),
+                ListStats.stat("待处理", receivedCount, "warn"),
+                ListStats.stat("维修中", inRepairCount),
+                ListStats.stat("已完成", doneCount, "ok")));
         if (status != null && !status.isBlank()) {
             all = all.stream().filter(r -> status.equals(r.getStatus())).toList();
         }

@@ -5,7 +5,9 @@
     <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-    <script th:src="@{/static/admin/theme-switch.js}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <style>
         .cl-table th:nth-child(1){width:auto}
         .cl-table th:nth-child(2){width:90px}
@@ -16,6 +18,13 @@
         .cl-sum { font-size: 12px; color: var(--sp-ink-3); margin-top: 3px;
                   display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
     </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -35,24 +44,8 @@
 
             <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
 
-            <!-- 指标 -->
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi">
-                    <div class="k-label">内容总数</div>
-                    <div class="k-value" th:text="${totalCount}">0</div>
-                    <div class="k-foot">文章、公告与图文合计</div>
-                </div>
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">已发布</div>
-                    <div class="k-value"><span th:text="${publishedCount}">0</span><small>篇</small></div>
-                    <div class="k-foot">顾客在小程序可见</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">累计浏览</div>
-                    <div class="k-value" th:text="${viewTotal}">0</div>
-                    <div class="k-foot">全部内容浏览量</div>
-                </div>
-            </div>
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
             <div class="sp-toolbar">
                 <div class="sp-pill-group">
@@ -68,7 +61,7 @@
                 <div class="table-wrap">
                     <table class="sp-table cl-table">
                         <thead><tr>
-                            <th>标题</th><th>类型</th><th>状态</th><th class="text-end">浏览</th><th>更新时间</th><th></th>
+                            <th>标题</th><th>类型</th><th>状态</th><th class="text-end">浏览</th><th>更新时间</th><th style="width:96px">操作</th>
                         </tr></thead>
                         <tbody>
                         <tr th:each="c : ${contents}">
@@ -88,11 +81,14 @@
                             <td class="num text-end" th:text="${c.viewCount}">0</td>
                             <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${c.updatedAt != null ? #temporals.format(c.updatedAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
                             <td>
-                                <div class="d-flex gap-2 justify-content-end">
-                                    <a class="btn btn-sm" th:href="@{/admin/store/content/edit/{id}(id=${c.id})}"><i class="fas fa-pen"></i> 编辑</a>
-                                    <form method="post" th:action="@{/admin/store/content/delete/{id}(id=${c.id})}" style="margin:0">
+                                <div class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/store/content/edit/{id}(id=${c.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <div class="d-flex gap-2 justify-content-end">
+                                     <a class="btn btn-sm" th:href="@{/admin/store/content/edit/{id}(id=${c.id})}"><i class="fas fa-pen"></i> 编辑</a>
+                                     <form method="post" th:action="@{/admin/store/content/delete/{id}(id=${c.id})}" style="margin:0">
                                         <button class="btn btn-sm btn-danger" onclick="return confirm('删除后不可恢复，确定删除？')"><i class="fas fa-trash"></i></button>
-                                    </form>
+                                     </form>
+                                    </div>
                                 </div>
                             </td>
                         </tr>

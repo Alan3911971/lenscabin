@@ -4,6 +4,7 @@ import com.lenscabin.common.entity.Order;
 import com.lenscabin.common.repository.OrderRepository;
 import com.lenscabin.common.repository.OrderItemRepository;
 import com.lenscabin.common.entity.OrderItem;
+import com.lenscabin.common.util.ListStats;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -37,6 +38,17 @@ public class AdminOrderController {
     @GetMapping
     public String list(@RequestParam(defaultValue = "0") int page, Model model) {
         Page<Order> orders = orderRepository.findAll(PageRequest.of(page, 20));
+        // 指标卡口径：全量订单（非当前页），按状态聚合
+        List<Order> allOrders = orderRepository.findAll();
+        long pending = allOrders.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+        long shipped = allOrders.stream().filter(o -> "SHIPPED".equals(o.getStatus())).count();
+        long delivered = allOrders.stream().filter(o -> "DELIVERED".equals(o.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("全部订单", allOrders.size(), "accent"),
+                ListStats.stat("待付款", pending),
+                ListStats.stat("已发货", shipped),
+                ListStats.stat("已收货", delivered, "ok")
+        ));
         model.addAttribute("orders", orders.getContent());
         model.addAttribute("currentPage", page);
         model.addAttribute("totalPages", orders.getTotalPages());

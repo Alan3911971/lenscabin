@@ -5,6 +5,10 @@ import com.lenscabin.common.entity.StoreWechatConfig;
 import com.lenscabin.common.repository.StoreConfigRepository;
 import com.lenscabin.common.repository.StoreWechatConfigRepository;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
+import com.lenscabin.merchant.service.AiAutomationQueryService;
+import jakarta.servlet.http.HttpSession;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -18,21 +22,79 @@ import java.util.Map;
 @Controller
 @RequestMapping("/merchant/store-config")
 public class MerchantStoreConfigController {
+    private static final Logger log = LoggerFactory.getLogger(MerchantStoreConfigController.class);
 
     private final StoreConfigRepository configRepo;
     private final StoreWechatConfigRepository wechatRepo;
+    private final AiAutomationQueryService queryService;
 
     public MerchantStoreConfigController(StoreConfigRepository configRepo,
-                                         StoreWechatConfigRepository wechatRepo) {
+                                         StoreWechatConfigRepository wechatRepo,
+                                         AiAutomationQueryService queryService) {
         this.configRepo = configRepo;
         this.wechatRepo = wechatRepo;
+        this.queryService = queryService;
+    }
+
+    /**
+     * 保存公众号配置（mpAppSecret/mpName）——原 MerchantWxBindController#saveConfig 迁入。
+     * 门店配置页 store-config.html 的「快速配置公众号」按钮调用；URL 从 /merchant/api/wx/config
+     * 收敛到 /merchant/store-config/wx-config。归属校验沿用 resolvePcStore（坑 2026-11-13-05），
+     * 绝不回落默认店，避免把 AppSecret 覆盖到 1 号店名下。
+     */
+    @PostMapping("/wx-config")
+    @ResponseBody
+    public Map<String, Object> saveWxConfig(@RequestBody Map<String, Object> body, HttpSession session) {
+        Long storeId = queryService.resolvePcStore((Long) session.getAttribute("storeId"),
+                (Long) session.getAttribute("factoryId"), MerchantSessionUtils.currentRole());
+        try {
+            StoreWechatConfig cfg = wechatRepo.findByStoreId(storeId).orElse(null);
+            if (cfg == null) {
+                cfg = new StoreWechatConfig();
+                cfg.setStoreId(storeId);
+                cfg.setStatus("ACTIVE");
+            }
+            if (body.get("mpAppSecret") != null && !body.get("mpAppSecret").toString().trim().isEmpty()) {
+                cfg.setMpAppSecret(body.get("mpAppSecret").toString().trim());
+            }
+            if (body.get("mpName") != null && !body.get("mpName").toString().trim().isEmpty()) {
+                cfg.setMpName(body.get("mpName").toString().trim());
+            }
+            wechatRepo.save(cfg);
+            return Map.of("success", true, "message", "公众号配置已保存");
+        } catch (Exception e) {
+            log.error("保存公众号配置失败", e);
+            return Map.of("success", false, "message", "保存失败: " + e.getMessage());
+        }
     }
 
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        model.addAttribute("configs", storeId != null ? configRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
-        model.addAttribute("wechat", storeId != null ? wechatRepo.findByStoreId(storeId).orElse(new StoreWechatConfig()) : new StoreWechatConfig());
+        List<StoreConfig> configs = storeId != null ? configRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        StoreWechatConfig wechat = storeId != null ? wechatRepo.findByStoreId(storeId).orElse(new StoreWechatConfig()) : new StoreWechatConfig();
+        model.addAttribute("configs", configs);
+        model.addAttribute("wechat", wechat);
+        // 指标卡（2026-12-17 列表页标准块）：口径为本店全量配置项，不受下方「新增配置」表单影响
+        Map<String, String> cfg = new HashMap<>();
+        for (StoreConfig c : configs) {
+            if (c.getConfigKey() != null) cfg.put(c.getConfigKey(), c.getConfigValue());
+        }
+        String aiFlag = cfg.get("feature_ai_tryon");
+        boolean aiOn = aiFlag != null && ("true".equalsIgnoreCase(aiFlag.trim()) || "1".equals(aiFlag.trim())
+                || "on".equalsIgnoreCase(aiFlag.trim()) || "yes".equalsIgnoreCase(aiFlag.trim()));
+        String tryonOpt = cfg.get("tryon_options");
+        boolean tryonCustom = tryonOpt != null && !tryonOpt.trim().isEmpty();
+        String idle = cfg.get("kiosk_idle_minutes");
+        idle = (idle == null || idle.trim().isEmpty()) ? "5" : idle.trim();
+        boolean wxSet = wechat.getMpAppId() != null && !wechat.getMpAppId().trim().isEmpty();
+        model.addAttribute("stats", com.lenscabin.common.util.ListStats.of(
+                com.lenscabin.common.util.ListStats.stat("配置项", configs.size()),
+                com.lenscabin.common.util.ListStats.stat("AI 试戴开关", aiOn ? "已开启" : "已关闭", aiOn ? "ok" : ""),
+                com.lenscabin.common.util.ListStats.stat("试戴参数", tryonCustom ? "已自定义" : "默认选项", tryonCustom ? "ok" : ""),
+                com.lenscabin.common.util.ListStats.stat("试戴机闲置", idle + " 分钟", "accent"),
+                com.lenscabin.common.util.ListStats.stat("公众号", wxSet ? "已配置" : "未配置", wxSet ? "ok" : "warn")
+        ));
         model.addAttribute("pageTitle", "工厂店配置");
         return "store-config";
     }

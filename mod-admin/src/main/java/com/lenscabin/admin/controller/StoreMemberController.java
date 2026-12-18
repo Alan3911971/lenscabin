@@ -8,6 +8,7 @@ import com.lenscabin.common.util.MemberNames;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreFollowupRepository;
 import com.lenscabin.common.repository.StoreMemberRepository;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -92,6 +93,22 @@ public class StoreMemberController {
         model.addAttribute("keyword", keyword);
         model.addAttribute("level", level);
         model.addAttribute("totalCount", rows.size());
+
+        // 指标卡口径：全店会员全量数据（不受关键字 / 等级筛选影响）
+        List<StoreMember> allMembers = memberRepo.findByStoreId(storeId);
+        int goldPlus = 0, silver = 0;
+        for (StoreMember m : allMembers) {
+            String lv = m.getMemberLevel();
+            if ("GOLD".equals(lv) || "PLATINUM".equals(lv) || "DIAMOND".equals(lv)) goldPlus++;
+            else if ("SILVER".equals(lv)) silver++;
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("会员总数", allMembers.size(), "accent"),
+                ListStats.stat("黄金及以上", goldPlus, "warn"),
+                ListStats.stat("白银会员", silver),
+                ListStats.stat("普通会员", allMembers.size() - goldPlus - silver)
+        ));
+
         model.addAttribute("pageTitle", "会员管理");
         return "admin/store/members/list";
     }

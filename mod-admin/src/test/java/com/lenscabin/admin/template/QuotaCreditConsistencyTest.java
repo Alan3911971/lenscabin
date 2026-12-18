@@ -82,9 +82,14 @@ class QuotaCreditConsistencyTest {
     @Test
     void tryonPage_mainViewIsCredit() throws Exception {
         String html = read(TPL_TRYON);
-        assertTrue(html.contains("积分总余额"), "额度管理页主视图必须是积分余额");
+        // 2026-12-17：概览指标改用「列表页标准块」指标卡片段渲染（statsSo），
+        // 指标名与数值由 Controller 的 stats 注入，页面不再直写 cBalance/cConsumed。
+        assertTrue(html.contains("list-standard :: statsSo"),
+                "额度管理页必须用列表页标准指标卡片段渲染概览指标");
+        String ctrl = read(CTRL);
+        assertTrue(ctrl.contains("积分总余额"), "额度管理页主视图必须是积分余额");
         assertTrue(html.contains("creditRows"), "必须提供门店积分明细（creditRows）");
-        assertTrue(html.contains("cBalance") && html.contains("cConsumed"), "必须提供积分汇总指标");
+        assertTrue(ctrl.contains("cBalance") && ctrl.contains("cConsumed"), "必须提供积分汇总指标");
         assertTrue(html.contains("历史额度（已停用）"), "旧次数/Token 批发池必须降级并标注已停用");
         assertTrue(html.contains("积分消耗规则"), "必须说明积分消耗规则");
     }
@@ -104,7 +109,9 @@ class QuotaCreditConsistencyTest {
                 "resources/templates/admin/quota-recharge.html"}) {
             String html = read(rel);
             assertTrue(html.contains("sp-pagehead"), rel + " 须用 sp-pagehead");
-            assertTrue(html.contains("sp-kpi"), rel + " 须用 sp-kpi");
+            // 2026-12-17：概览指标卡允许用「列表页标准块」指标卡片段（statsSo）替代裸 sp-kpi
+            assertTrue(html.contains("sp-kpi") || html.contains("list-standard :: statsSo"),
+                    rel + " 须用 sp-kpi 或标准指标卡片段（statsSo）");
             assertFalse(html.contains("data-card"), rel + " 不应再有自造 data-card");
             assertFalse(html.contains("stat-card"), rel + " 不应再有自造 stat-card");
             assertFalse(html.contains("page-toolbar"), rel + " 不应再有自造 page-toolbar");

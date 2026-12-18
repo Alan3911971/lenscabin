@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.repository.StoreRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantScope;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -198,6 +199,14 @@ public class MerchantStoreRankingController {
         model.addAttribute("summary", summary);
         model.addAttribute("rows", rows);
         model.addAttribute("empty", rows.isEmpty());
+        // 指标卡（2026-12-17 列表页标准块）：口径为所选时段商家全量门店聚合（同 summary，不受排行排序影响）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("成交额（" + rangeStr + "）", summary.get("totalAmt"), "accent"),
+                ListStats.stat("成交单", summary.get("totalDeal")),
+                ListStats.stat("有业绩门店", activeStores + " / " + stores.size(), "ok"),
+                ListStats.stat("退款单", summary.get("refundCnt") + " 单", totalRefund > 0 ? "warn" : ""),
+                ListStats.stat("已取消", summary.get("cancelCnt") + " 单")
+        ));
         return "store-ranking";
     }
 

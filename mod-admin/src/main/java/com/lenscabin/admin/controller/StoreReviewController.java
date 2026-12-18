@@ -7,6 +7,7 @@ import com.lenscabin.common.entity.Site;
 import com.lenscabin.common.repository.ProductRepository;
 import com.lenscabin.common.repository.ReviewRepository;
 import com.lenscabin.common.repository.SiteRepository;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -85,6 +86,12 @@ public class StoreReviewController {
         model.addAttribute("countShown", shown);
         model.addAttribute("countHidden", all.size() - shown);
         model.addAttribute("avgRating", avgRating);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("评论总数", all.size(), "accent"),
+                ListStats.stat("平均评分", String.format(Locale.ROOT, "%.1f", avgRating), ""),
+                ListStats.stat("显示中", shown, "ok"),
+                ListStats.stat("已隐藏", all.size() - shown, "")
+        ));
         model.addAttribute("pageTitle", "评论管理");
         return "admin/store/reviews/list";
     }

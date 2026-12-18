@@ -9,6 +9,7 @@ import com.lenscabin.common.repository.RefundAiReviewRepository;
 import com.lenscabin.common.repository.RefundReviewerRepository;
 import com.lenscabin.common.repository.StoreRefundRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
+import com.lenscabin.common.util.ListStats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
@@ -93,6 +94,19 @@ public class StoreRefundsPageController {
         model.addAttribute("countCompleted", statusCounts.getOrDefault("COMPLETED", 0L));
         model.addAttribute("countRejected", statusCounts.getOrDefault("REJECTED", 0L));
         model.addAttribute("completedAmount", completedAmount);
+        // 列表页标准块指标：口径为全量退款申请（status/keyword 筛选前）
+        long pendingCount = statusCounts.getOrDefault("SUBMITTED", 0L)
+                + statusCounts.getOrDefault("APPROVED", 0L)
+                + statusCounts.getOrDefault("RETURN_SHIPPED", 0L);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("退款申请", all.size(), "accent"),
+                ListStats.stat("待处理", pendingCount, "warn",
+                        "待审核 " + statusCounts.getOrDefault("SUBMITTED", 0L)
+                                + " · 待寄回 " + statusCounts.getOrDefault("APPROVED", 0L)
+                                + " · 已寄回 " + statusCounts.getOrDefault("RETURN_SHIPPED", 0L), ""),
+                ListStats.stat("已驳回", statusCounts.getOrDefault("REJECTED", 0L), "danger"),
+                ListStats.stat("已退款金额", String.format("¥%,.2f", completedAmount), "ok",
+                        statusCounts.getOrDefault("COMPLETED", 0L) + " 笔已执行退款", "")));
         model.addAttribute("reviewerCount", reviewerRepo.findByStoreIdOrderByCreatedAtAsc(storeId).size());
         model.addAttribute("pageTitle", "退款管理");
         return "admin/store/refund-list";

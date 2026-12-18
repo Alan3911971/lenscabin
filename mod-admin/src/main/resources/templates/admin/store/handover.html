@@ -10,6 +10,9 @@
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
     <style>
         .ho-range { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--sp-ink-2);
                     font-variant-numeric: tabular-nums; }
@@ -27,6 +30,13 @@
         .ho-min { color: var(--sp-ink-3); font-weight: 500; }
         @media (max-width: 768px) { .ho-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -55,35 +65,24 @@
 
             <th:block th:if="${boundStore}">
 
+                <!-- 指标卡：口径为全量交接单，不受下方筛选影响 -->
+                <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
                 <!-- 当班实时汇总 -->
                 <div class="card mb-3">
                     <div class="sp-sec"><i class="fas fa-clock"></i>当班实时汇总
                         <span class="ho-range ms-2"><span th:text="${shiftStart}">—</span><i class="fas fa-arrow-right"></i><span>现在</span></span>
                     </div>
                     <div class="card-body pt-0">
-                        <div class="sp-kpi-grid">
-                            <div class="sp-kpi is-blue">
-                                <div class="k-label"><i class="fas fa-receipt me-1"></i>已支付配镜单</div>
-                                <div class="k-value" th:text="${preview.orderCount} + ' 单'">0 单</div>
-                                <div class="k-foot">含镜架 <span th:text="${preview.frameCount}">0</span> 副 · 镜片 <span th:text="${preview.lensCount}">0</span> 副</div>
-                            </div>
-                            <div class="sp-kpi is-mint">
-                                <div class="k-label"><i class="fas fa-coins me-1"></i>实收合计</div>
-                                <div class="k-value" th:text="'¥' + ${#numbers.formatDecimal(preview.actualReceived,1,'COMMA',2,'POINT')}">¥0.00</div>
-                                <div class="k-foot">订单金额 ¥<span th:text="${#numbers.formatDecimal(preview.totalAmount,1,'COMMA',2,'POINT')}">0</span></div>
-                            </div>
-                            <div class="sp-kpi is-danger">
-                                <div class="k-label"><i class="fas fa-undo me-1"></i>退款</div>
-                                <div class="k-value" th:text="'¥' + ${#numbers.formatDecimal(preview.refundAmount,1,'COMMA',2,'POINT')}">¥0.00</div>
-                                <div class="k-foot"><span th:text="${preview.refundCount}">0</span> 笔已通过退款</div>
-                            </div>
-                            <div class="sp-kpi" th:classappend="${(preview.netRevenue ?: 0) < 0 ? 'is-danger' : 'is-mint'}">
-                                <div class="k-label"><i class="fas fa-wallet me-1"></i>净收</div>
-                                <div class="k-value" th:text="${(preview.netRevenue ?: 0) < 0 ? '-' : ''} + '¥' + ${#numbers.formatDecimal((preview.netRevenue ?: 0).abs(),1,'COMMA',2,'POINT')}">¥0.00</div>
-                                <div class="k-foot">现金 ¥<span th:text="${#numbers.formatDecimal(preview.cashAmount,1,'COMMA',2,'POINT')}">0</span> · 微信 ¥<span th:text="${#numbers.formatDecimal(preview.wechatAmount,1,'COMMA',2,'POINT')}">0</span></div>
-                            </div>
-                        </div>
+                        <!-- 当班实时汇总指标（标准指标块，数据为当班实时汇总） -->
+                        <div th:replace="~{admin/fragments/list-standard :: statsSo(${previewStats})}"></div>
                         <div class="ho-pay mt-3">
+                            <span>订单金额 <b th:text="'¥' + ${#numbers.formatDecimal(preview.totalAmount,1,'COMMA',2,'POINT')}">¥0</b></span>
+                            <span>镜架 <b th:text="${preview.frameCount}">0</b> 副</span>
+                            <span>镜片 <b th:text="${preview.lensCount}">0</b> 副</span>
+                            <span>退款笔数 <b th:text="${preview.refundCount}">0</b> 笔</span>
+                            <span>现金 <b th:text="'¥' + ${#numbers.formatDecimal(preview.cashAmount,1,'COMMA',2,'POINT')}">¥0</b></span>
+                            <span>微信 <b th:text="'¥' + ${#numbers.formatDecimal(preview.wechatAmount,1,'COMMA',2,'POINT')}">¥0</b></span>
                             <span>支付宝 <b th:text="'¥' + ${#numbers.formatDecimal(preview.alipayAmount,1,'COMMA',2,'POINT')}">¥0</b></span>
                             <span>其他方式 <b th:text="'¥' + ${#numbers.formatDecimal(preview.otherAmount,1,'COMMA',2,'POINT')}">¥0</b></span>
                             <span>验光单 <b th:text="${preview.prescriptionCount}">0</b> 张</span>
@@ -150,7 +149,7 @@
                                 <th class="num">现金</th>
                                 <th class="num">净收</th>
                                 <th>接班人</th>
-                                <th></th>
+                                <th style="width:96px">操作</th>
                             </tr>
                             </thead>
                             <tbody>
@@ -174,7 +173,9 @@
                                     <span class="badge-tag" th:if="${h.selfConfirmed != null and h.selfConfirmed == 1}">本人确认</span>
                                 </td>
                                 <td class="text-end">
-                                    <button class="btn btn-sm" th:data-id="${h.id}" onclick="openDetail(this)"><i class="fas fa-eye me-1"></i>详情</button>
+                                    <span class="so-actions">
+                                        <button type="button" class="so-act is-primary" th:data-id="${h.id}" onclick="openDetail(this)" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></button>
+                                    </span>
                                 </td>
                             </tr>
                             <tr th:if="${#lists.isEmpty(handovers)}">

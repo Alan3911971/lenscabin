@@ -2,6 +2,7 @@ package com.lenscabin.admin.controller;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -55,6 +56,26 @@ public class AdminBalanceController {
         }
         model.addAttribute("tryonQuotaMap", tryonQuotaMap);
         model.addAttribute("modelQuotaMap", modelQuotaMap);
+        // 指标卡：口径为全部门店额度汇总（不受下方列表分页/展示影响）
+        long tryonBalanceSum = 0L;
+        long tryonConsumedSum = 0L;
+        long modelBalanceSum = 0L;
+        long modelConsumedSum = 0L;
+        for (StoreQuotaTryon t : tryonQuotas) {
+            tryonBalanceSum += t.getBalance() == null ? 0 : t.getBalance();
+            tryonConsumedSum += t.getTotalConsumed() == null ? 0 : t.getTotalConsumed();
+        }
+        for (StoreQuotaModel m : modelQuotas) {
+            modelBalanceSum += m.getBalance() == null ? 0L : m.getBalance();
+            modelConsumedSum += m.getTotalConsumed() == null ? 0L : m.getTotalConsumed();
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("门店总数", stores.size()),
+                ListStats.stat("AI试戴剩余合计", tryonBalanceSum, "ok"),
+                ListStats.stat("AI试戴已消耗合计", tryonConsumedSum, "warn"),
+                ListStats.stat("模型剩余合计", modelBalanceSum, "accent"),
+                ListStats.stat("模型已消耗合计", modelConsumedSum, "danger")
+        ));
         model.addAttribute("pageTitle", "门店额度管理");
         return "admin/store-quota";
     }
@@ -70,6 +91,14 @@ public class AdminBalanceController {
         model.addAttribute("tryon", tryon);
         model.addAttribute("quotaModel", quotaModel);
         model.addAttribute("logs", logs);
+        // 指标卡：口径为该门店全量额度与消耗流水（替换原 4 张非标准 KPI 卡）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("AI试戴剩余", tryon.getBalance() == null ? 0 : tryon.getBalance(), "ok"),
+                ListStats.stat("AI试戴累计消耗", tryon.getTotalConsumed() == null ? 0 : tryon.getTotalConsumed(), "warn"),
+                ListStats.stat("模型剩余", quotaModel.getBalance() == null ? 0L : quotaModel.getBalance(), "accent"),
+                ListStats.stat("模型累计消耗", quotaModel.getTotalConsumed() == null ? 0L : quotaModel.getTotalConsumed(), "danger"),
+                ListStats.stat("消耗流水", logs.size())
+        ));
         model.addAttribute("pageTitle", (store != null ? store.getStoreName() : "门店") + " - 额度明细");
         return "admin/store-quota-detail";
     }

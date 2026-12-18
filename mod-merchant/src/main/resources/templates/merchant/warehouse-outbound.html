@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{layout :: head(~{::title})}">
     <title th:text="|${pageTitle} - 商家管理后台|">总仓出库</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
@@ -15,36 +16,19 @@
         </div>
 
 
-        <!-- 统计卡片 -->
-        <div class="row g-3 mb-3">
-            <div class="col-md-3">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-body text-center">
-                        <div class="text-muted small">待门店确认</div>
-                        <div class="display-6 fw-bold text-warning" th:text="${pendingCount}">0</div>
-                    </div>
+        <!-- 指标卡：口径为全量总仓出库单（状态筛选之前），不受下方筛选影响 -->
+        <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+        <!-- 指引卡（原「总仓出库管理」卡原样保留；原 2 个非标准 KPI 卡已并入上方标准指标卡，避免同屏两套口径） -->
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body d-flex align-items-center justify-content-between">
+                <div>
+                    <h6 class="mb-1"><i class="fas fa-warehouse me-2 text-primary"></i>总仓出库管理</h6>
+                    <p class="text-muted small mb-0">每个门店都是一个独立仓库。从指定门店仓库出库，目标门店确认后自动入库。</p>
                 </div>
-            </div>
-            <div class="col-md-3">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-body text-center">
-                        <div class="text-muted small">已完成出库</div>
-                        <div class="display-6 fw-bold text-success" th:text="${confirmedCount}">0</div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-6">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-body d-flex align-items-center justify-content-between">
-                        <div>
-                            <h6 class="mb-1"><i class="fas fa-warehouse me-2 text-primary"></i>总仓出库管理</h6>
-                            <p class="text-muted small mb-0">每个门店都是一个独立仓库。从指定门店仓库出库，目标门店确认后自动入库。</p>
-                        </div>
-                        <a th:href="@{/merchant/warehouse/outbound/create}" class="btn btn-primary">
-                            <i class="fas fa-plus me-1"></i>新建出库单
-                        </a>
-                    </div>
-                </div>
+                <a th:href="@{/merchant/warehouse/outbound/create}" class="btn btn-primary">
+                    <i class="fas fa-plus me-1"></i>新建出库单
+                </a>
             </div>
         </div>
 
@@ -90,7 +74,7 @@
                             <th>金额</th>
                             <th>状态</th>
                             <th>创建时间</th>
-                            <th>操作</th>
+                            <th style="width:96px">操作</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -111,14 +95,17 @@
                             </td>
                             <td class="small" th:text="${#temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm')}">时间</td>
                             <td>
+                                <span class="row-actions">
+                                    <a th:href="@{'/merchant/warehouse/outbound/' + ${o.id}}" class="row-act is-primary" title="查看详情">
+                                        <i class="fas fa-eye"></i><span>详情</span>
+                                    </a>
+                                </span>
                                 <form th:if="${o.status == 'PENDING'}"
                                       th:action="@{'/merchant/warehouse/outbound/cancel/' + ${o.id}}" method="post"
                                       style="display:inline;" onsubmit="return confirm('取消出库单？将回滚出库门店库存。')">
                                     <button class="btn btn-sm btn-outline-danger"><i class="fas fa-times me-1"></i>取消</button>
                                 </form>
-                                <a th:href="@{'/merchant/warehouse/outbound/' + ${o.id}}" class="btn btn-sm btn-outline-info">
-                                    <i class="fas fa-eye me-1"></i>详情
-                                </a>
+                                <!-- 详情链接已上移到本单元格开头的 .row-actions（标准操作列），绑定未改 -->
                             </td>
                         </tr>
                     </tbody>

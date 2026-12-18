@@ -1,4 +1,5 @@
 ﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 <head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">控制数据大屏</title></head>
 <body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
 <div class="pv2-head">
@@ -8,29 +9,15 @@
 </div>
 
 
-<!-- ===== 数据大屏: 统计卡片 ===== -->
-<div class="row g-3 mb-3">
-    <div class="col-md-3 col-6"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-        <div class="d-flex align-items-center gap-2 mb-1"><i class="fas fa-receipt text-primary"></i><span class="text-muted small">累计订单</span></div>
-        <div class="fs-3 fw-bold" style="color:#4f46e5" th:text="${orderTotal}">0</div>
-        <div class="small text-muted">今日 +<span th:text="${orderToday}">0</span></div>
-    </div></div></div>
-    <div class="col-md-3 col-6"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-        <div class="d-flex align-items-center gap-2 mb-1"><i class="fas fa-yen-sign text-success"></i><span class="text-muted small">累计销售额</span></div>
-        <div class="fs-3 fw-bold" style="color:#10b981" th:text="'¥' + ${salesTotal}">0</div>
-        <div class="small text-muted">按配镜订单总价汇总</div>
-    </div></div></div>
-    <div class="col-md-3 col-6"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-        <div class="d-flex align-items-center gap-2 mb-1"><i class="fas fa-glasses text-warning"></i><span class="text-muted small">累计试戴</span></div>
-        <div class="fs-3 fw-bold" style="color:#f59e0b" th:text="${tryonTotal}">0</div>
-        <div class="small text-muted">今日 +<span th:text="${tryonToday}">0</span></div>
-    </div></div></div>
-    <div class="col-md-3 col-6"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-        <div class="d-flex align-items-center gap-2 mb-1"><i class="fas fa-users text-danger"></i><span class="text-muted small">本店员工</span></div>
-        <div class="fs-3 fw-bold" style="color:#ef4444" th:text="${#lists.size(staffList)}">0</div>
-        <div class="small text-muted">消费记录 <span th:text="${consumptionCount}">0</span> 笔</div>
-    </div></div></div>
-</div>
+<!--
+  2026-12-17 列表页标准块改造记录（store-board.html · 门店控制数据大屏）：
+  - 原 4 张彩色概览卡（累计订单/累计销售额/累计试戴/本店员工）换成标准指标块，避免同屏两套口径；
+    数值全部来自 MerchantStoreController#storeBoard 已注入的真实统计（orderTotal/salesTotal/tryonTotal/staffList）。
+  - 本页是"大屏"而非列表页：订单状态分布、最近订单/最近试戴、额度消耗、员工管理为分组/弹窗组件，
+    不作为列表主体改造；其中「最近订单」按标准列补了操作列（指向 /merchant/orders/{id} 详情页）。
+-->
+<!-- 指标卡：口径为本门店全量数据（服务端聚合），不随下方组件变化 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
 
 <div class="row g-3 mb-3">
     <div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-header bg-white py-2 fw-bold small"><i class="fas fa-chart-pie me-1 text-primary"></i>订单状态分布</div><div class="card-body">
@@ -38,14 +25,21 @@
         <div th:if="${#maps.isEmpty(statusCount)}" class="text-muted small text-center py-2">暂无订单</div>
     </div></div></div>
     <div class="col-md-8"><div class="pv2-panel"><div class="card-header bg-white py-2 fw-bold small"><i class="fas fa-clock me-1 text-info"></i>最近订单</div><div class="pv2-panel-bd is-flush"><table class="table table-sm admin-table mb-0">
-        <thead><tr><th>订单号</th><th>客户</th><th>金额</th><th>状态</th><th>时间</th></tr></thead>
+        <thead><tr><th>订单号</th><th>客户</th><th>金额</th><th>状态</th><th>时间</th><th style="width:96px">操作</th></tr></thead>
         <tbody><tr th:each="o : ${recentOrders}">
             <td class="small font-monospace" th:text="${o.orderNo ?: '#' + o.id}">#</td>
             <td class="small" th:text="${o.consumerName ?: '-'}">-</td>
             <td class="small fw-bold" th:text="'¥' + ${o.totalAmount ?: 0}">0</td>
             <td><span class="badge bg-info" th:text="${o.status}">PAID</span></td>
             <td class="small text-muted" th:text="${#temporals.format(o.createdAt, 'MM-dd HH:mm')}">-</td>
-        </tr><tr th:if="${#lists.isEmpty(recentOrders)}"><td colspan="5" class="text-center text-muted py-3">暂无订单</td></tr></tbody>
+            <td>
+              <span class="row-actions">
+                <a th:href="@{/merchant/orders/{id}(id=${o.id})}" class="row-act is-primary" title="查看订单详情">
+                  <i class="fas fa-eye"></i><span>详情</span>
+                </a>
+              </span>
+            </td>
+        </tr><tr th:if="${#lists.isEmpty(recentOrders)}"><td colspan="6" class="text-center text-muted py-3">暂无订单</td></tr></tbody>
     </table></div></div></div>
 </div>
 

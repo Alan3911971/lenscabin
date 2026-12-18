@@ -2,6 +2,10 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{admin/layout :: head(~{::title})}">
     <title th:text="|${pageTitle} - SaaS后台|">页面</title>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -9,6 +13,13 @@
 <div class="admin-main">
     <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
     <div class="admin-content pv2">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">页面</h1>
+              </div>
+            </div>
+<!-- 指标卡：口径为全量火山/巡检模型账号（含启用/禁用/当前激活） -->
+<div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
         <style>
             /* 智云聚合模型账号列表（参照火山账号列表功能） */
             .m-tbl th{ font-size:12px; color:#6c757d; font-weight:600; white-space:nowrap; }
@@ -51,8 +62,8 @@
         </div>
 
         <!-- ========== 巡检模型·供应商配置（视图D） ========== -->
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <div class="pv2-panel card border-0 shadow-sm core-v2 mb-3">
+            <div class="pv2-panel-hd card-header core-v2 bg-white py-3 d-flex justify-content-between align-items-center">
                 <div>
                     <h6 class="mb-0 fw-bold"><i class="fas fa-robot text-primary me-2"></i>巡检模型·供应商配置</h6>
                     <div class="text-muted small mt-1">点选「当前使用」标记主用供应商，保存后商户端门店注册页按所选供应商展示模型与价格</div>
@@ -66,7 +77,7 @@
                     </button>
                 </div>
             </div>
-            <div class="card-body">
+            <div class="pv2-panel-bd card-body core-v2">
                 <div id="providerGrid" class="row g-3">
                     <!-- 由 JS 从 /admin/volc-accounts/providers 拉取渲染 -->
                 </div>
@@ -76,8 +87,8 @@
 
         <!-- 火山引擎账号数据（摘要+列表）：隐藏容器，JS 移入火山引擎供应商卡片内融合展示（原功能原路保留） -->
         <div id="volcAccountsData" style="display:none;">
-            <div class="card border-0 shadow-sm mb-3" th:if="${activeAccount != null}">
-                <div class="card-body">
+            <div class="pv2-panel card border-0 shadow-sm core-v2 mb-3" th:if="${activeAccount != null}">
+                <div class="pv2-panel-bd card-body core-v2">
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
                             <span class="text-muted small">当前激活火山账号</span>
@@ -98,7 +109,7 @@
                 </div>
             </div>
             <div class="table-responsive">
-                <table class="table table-hover mb-0">
+                <table class="table table-hover admin-table core-v2 admin-table mb-0 core-v2">
                     <thead class="table-light">
                         <tr>
                             <th>账号手机号</th>
@@ -154,26 +165,26 @@
                                         <form th:action="@{'/admin/volc-accounts/switch/' + ${account.id}}" method="post" style="display:inline;"
                                               onsubmit="return confirmSwitch(this)"
                                               th:data-account-name="${account.accountName}">
-                                            <button type="submit" class="btn btn-outline-primary btn-sm"
+                                            <button type="submit" class="so-act"
                                                     th:disabled="${account.active || account.status != 'ACTIVE'}"
                                                     th:title="${account.active ? '当前激活账号' : '切换到此账号'}">
                                                 <i class="fas fa-exchange-alt"></i> 切换
                                             </button>
                                         </form>
                                         <!-- 编辑 -->
-                                        <a class="btn btn-outline-secondary btn-sm" th:href="@{'/admin/volc-accounts/edit/' + ${account.id}}">
+                                        <a class="so-act" th:href="@{'/admin/volc-accounts/edit/' + ${account.id}}">
                                             <i class="fas fa-edit"></i> 编辑
                                         </a>
                                         <!-- 启用/禁用 -->
                                         <form th:if="${account.status == 'ACTIVE'}" th:action="@{'/admin/volc-accounts/disable/' + ${account.id}}" method="post" style="display:inline;"
                                               onsubmit="return confirmDisable(this)"
                                               th:data-account-name="${account.accountName}">
-                                            <button type="submit" class="btn btn-outline-warning btn-sm" th:disabled="${account.active}">
+                                            <button type="submit" class="so-act" th:disabled="${account.active}">
                                                 <i class="fas fa-ban"></i> 禁用
                                             </button>
                                         </form>
                                         <form th:if="${account.status == 'DISABLED'}" th:action="@{'/admin/volc-accounts/enable/' + ${account.id}}" method="post" style="display:inline;">
-                                            <button type="submit" class="btn btn-outline-success btn-sm">
+                                            <button type="submit" class="so-act">
                                                 <i class="fas fa-check"></i> 启用
                                             </button>
                                         </form>
@@ -192,8 +203,8 @@
             </div>
 
         <!-- 使用说明 -->
-        <div class="card border-0 shadow-sm mt-3">
-            <div class="card-body">
+        <div class="pv2-panel card border-0 shadow-sm core-v2 mt-3">
+            <div class="pv2-panel-bd card-body core-v2">
                 <h6 class="fw-bold mb-3"><i class="fas fa-info-circle text-info me-2"></i>使用说明</h6>
                 <ul class="text-muted small mb-0" style="line-height: 1.8;">
                     <li><strong>智云（聚合）模型</strong>：门店扫码注册→选模型充值 Token→自动建门店账号，充值量合并至总账号，巡检使用客户自有模型</li>
@@ -317,7 +328,7 @@
         card.setAttribute('data-provider-key', p.key);
         card.innerHTML =
             '<div class="card h-100 border" style="border-color:' + (checked ? '#0d6efd' : '#dee2e6') + ' !important;">' +
-            '  <div class="card-body p-3">' +
+            '  <div class="pv2-panel-bd card-body core-v2 p-3">' +
             '    <div class="d-flex justify-content-between align-items-start mb-2">' +
             '      <div class="form-check">' +
             '        <input class="form-check-input provider-active" type="radio" name="providerActive" value="' + esc(p.key) + '" ' + checked + ' onchange="onSelectProvider(this)">' +

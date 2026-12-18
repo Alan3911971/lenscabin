@@ -2,6 +2,7 @@ package com.lenscabin.admin.controller;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.TryonStatsService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -43,6 +44,15 @@ public class TryonDeviceController {
         model.addAttribute("devices", devices);
         model.addAttribute("stores", storeRepo.findAll());
         model.addAttribute("pageTitle", "试镜舱设备管理");
+        // 列表页标准块指标：全量设备口径
+        int onlineCount = (int) devices.stream().filter(d -> "ONLINE".equals(d.getStatus())).count();
+        int errorCount = (int) devices.stream().filter(d -> "ERROR".equals(d.getStatus())).count();
+        int totalTryon = devices.stream().mapToInt(TryonDevice::getTotalTryonCount).sum();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("设备总数", devices.size(), "accent"),
+                ListStats.stat("在线", onlineCount, "ok"),
+                ListStats.stat("异常", errorCount, "danger"),
+                ListStats.stat("累计试戴", totalTryon)));
         return "admin/store/tryon-device-list";
     }
 
@@ -113,6 +123,14 @@ public class TryonDeviceController {
         model.addAttribute("stores", storeRepo.findAll());
         model.addAttribute("selectedStoreId", sid);
         model.addAttribute("pageTitle", "试戴记录");
+        // 列表页标准块指标
+        int rate = records.isEmpty() ? 0 : Math.round(successCount * 100f / records.size());
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("试戴记录", records.size(), "accent"),
+                ListStats.stat("今日试戴", todayCount),
+                ListStats.stat("成功试戴", successCount, "ok"),
+                ListStats.stat("覆盖顾客", customerIds.size()),
+                ListStats.stat("成功率", rate + "%", "ok")));
         return "admin/store/tryon-records";
     }
 

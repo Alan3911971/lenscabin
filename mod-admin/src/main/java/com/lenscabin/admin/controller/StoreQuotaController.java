@@ -4,6 +4,7 @@ import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import com.lenscabin.saas.service.WechatPayService;
+import com.lenscabin.common.util.ListStats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
@@ -72,12 +73,18 @@ public class StoreQuotaController {
             model.addAttribute("tryonPay", 0L);
             model.addAttribute("tryonBalance", 0L);
             model.addAttribute("tryonCheck", "OK");
+            model.addAttribute("stats", ListStats.of(
+                    ListStats.stat("充值记录", 0, "accent"),
+                    ListStats.stat("已生效", 0, "ok"),
+                    ListStats.stat("已作废", 0, "")
+            ));
             model.addAttribute("pageTitle", "充值台账");
             return "admin/store/quota/ledger";
         }
 
         List<QuotaTopup> topups = topupRepo.findByStoreIdOrderByIdDesc(storeId);
         model.addAttribute("topups", topups);
+        long effectiveTopups = topups.stream().filter(t -> "EFFECTIVE".equals(t.getStatus())).count();
 
         long modelTopup = value(topupRepo.sumEffectiveByStore(storeId, "MODEL"));
         long modelPay = value(consumptionRepo.sumModelTokensByStore(storeId));
@@ -96,6 +103,11 @@ public class StoreQuotaController {
         model.addAttribute("tryonCheck", (tryonTopup - tryonPay) == tryonBalance ? "OK" : "MISMATCH");
 
         model.addAttribute("storeId", storeId);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("充值记录", topups.size(), "accent"),
+                ListStats.stat("已生效", effectiveTopups, "ok"),
+                ListStats.stat("已作废", topups.size() - effectiveTopups, "")
+        ));
         model.addAttribute("pageTitle", "充值台账");
         return "admin/store/quota/ledger";
     }

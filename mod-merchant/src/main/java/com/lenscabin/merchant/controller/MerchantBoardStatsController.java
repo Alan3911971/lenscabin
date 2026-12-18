@@ -547,7 +547,7 @@ public class MerchantBoardStatsController {
                     + (single ? " WHERE store_id = " + targetStore + " AND " : " WHERE ")
                     + "settlement_type = '297' AND status <> 'PAID'");
             if (dividendPending != null) {
-                kpi.put("297分红待结", Arrays.asList("¥" + AMT.format(dividendPending), "297 结算单待分金额"));
+                kpi.put("知遇结算待结", Arrays.asList("¥" + AMT.format(dividendPending), "知遇会员结算单待分金额"));
             }
 
             // ---- 系统监控 ----

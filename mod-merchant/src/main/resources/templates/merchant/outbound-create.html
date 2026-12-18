@@ -1,13 +1,19 @@
 ﻿<!DOCTYPE html>
+<!--
+  列表页标准块（2026-12-17）本轮跳过：本页是「新增出库单」表单页，不是列表页。
+  页内无可聚合的全量列表数据（staffList 只是「领用人」下拉数据源，明细表是前端 JS 临时拼的已选商品行，
+  保存前不落库），强行加指标卡只会给出没有业务含义的数字，故按规范加注释说明后跳过。
+-->
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{layout :: head(~{::title})}">
   <title th:text="|${pageTitle} - LensCabin|">新增出库</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
   <div th:replace="~{layout :: header(${pageTitle})}"></div>
-  <div class="merchant-content pv2">
+  <div class="merchant-content pv2 pv2-form">
     <div class="pv2-head">
       <div class="pv2-head-titles">
         <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
@@ -19,7 +25,7 @@
 
     <!-- 上面：出库信息 -->
     <div class="pv2-panel">
-      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-info-circle me-2 text-danger"></i>出库信息</h6></div>
+      <div class="sx"><span class="sx-n">1</span><span class="sx-t">出库信息</span><span class="sx-d">先确定单据头</span><span class="sx-line"></span></div>
       <div class="pv2-panel-bd is-flush">
         <form method="post" th:action="@{/merchant/inventory/outbounds/save}" class="row g-3">
           <div class="col-md-3">
@@ -58,7 +64,7 @@
           <div class="col-12">
             <div class="card border-0 bg-light">
               <div class="card-body py-2">
-                <h6 class="small text-danger mb-2"><i class="fas fa-box me-1"></i>出库商品（从商品库查询选择）</h6>
+                <div class="sx"><span class="sx-n">2</span><span class="sx-t">出库商品</span><span class="sx-d">从商品库查询选择</span><span class="sx-line"></span></div>
                 <!-- 已选商品列表 -->
                 <div class="table-responsive mb-2">
                   <table class="table table-sm table-bordered mb-0" style="font-size:0.85rem">
@@ -102,10 +108,15 @@
             <textarea name="remark" class="form-control form-control-sm" rows="2" placeholder="请输入备注信息"></textarea>
           </div>
 
-          <!-- 保存按钮 -->
-          <div class="col-12 text-end">
-            <a th:href="@{/merchant/inventory/outbounds}" class="btn btn-outline-secondary btn-sm me-2"><i class="fas fa-arrow-left me-1"></i>返回</a>
-            <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-save me-1"></i>保存出库单</button>
+          <!-- 保存按钮（吸底操作条） -->
+          <div class="col-12">
+            <div class="sx-foot">
+              <span class="sx-l">出库合计 <b id="footTotalAmount">¥0.00</b></span>
+              <span class="sx-r">
+                <a th:href="@{/merchant/inventory/outbounds}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-1"></i>返回</a>
+                <button type="submit" class="btn btn-danger btn-sm"><i class="fas fa-save me-1"></i>保存出库单</button>
+              </span>
+            </div>
           </div>
         </form>
       </div>
@@ -185,6 +196,8 @@ function renderSelectedProducts() {
     tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-2">请从下方搜索并选择商品</td></tr>';
     document.getElementById('itemsJson').value = '[]';
     document.getElementById('totalAmount').textContent = '¥0.00';
+    var foot=document.getElementById('footTotalAmount');
+    if(foot){foot.textContent='¥0.00';}
     return;
   }
   var html = '';
@@ -203,6 +216,8 @@ function renderSelectedProducts() {
   });
   tbody.innerHTML = html;
   document.getElementById('totalAmount').textContent = '¥' + total.toFixed(2);
+  var foot=document.getElementById('footTotalAmount');
+  if(foot){foot.textContent='¥' + total.toFixed(2);}
   // 更新隐藏字段
   document.getElementById('itemsJson').value = JSON.stringify(selectedProducts);
 }

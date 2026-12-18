@@ -4,6 +4,7 @@ import com.lenscabin.common.entity.OutboundOrder;
 import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.repository.OutboundOrderRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -34,7 +35,8 @@ public class MerchantOutboundController {
                        @RequestParam(required = false) String keyword,
                        Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        List<OutboundOrder> list = storeId != null ? outboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        List<OutboundOrder> all = storeId != null ? outboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        List<OutboundOrder> list = all;
 
         if (outboundType != null && !outboundType.isEmpty()) {
             list = list.stream().filter(o -> outboundType.equals(o.getOutboundType())).collect(Collectors.toList());
@@ -48,10 +50,24 @@ public class MerchantOutboundController {
                     (o.getRelatedOrderNo() != null && o.getRelatedOrderNo().toLowerCase().contains(kw))).collect(Collectors.toList());
         }
 
+        // 指标卡统计口径：全量出库单（筛选之前），不随筛选条件变化
+        long totalCount = all.size();
+        long pendingCount = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+        long approvedCount = all.stream().filter(o -> "APPROVED".equals(o.getStatus())).count();
+        long cancelledCount = all.stream().filter(o -> "CANCELLED".equals(o.getStatus())).count();
+        int totalQty = all.stream().mapToInt(o -> o.getTotalQty() != null ? o.getTotalQty() : 0).sum();
+
         model.addAttribute("orders", list);
         model.addAttribute("outboundType", outboundType);
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("出库单总数", totalCount),
+                ListStats.stat("待审核", pendingCount, "warn"),
+                ListStats.stat("已出库", approvedCount, "ok"),
+                ListStats.stat("已取消", cancelledCount),
+                ListStats.stat("出库总数量", totalQty + " 件", "accent")
+        ));
         model.addAttribute("pageTitle", "出库管理");
         return "outbounds";
     }

@@ -5,6 +5,7 @@ import com.lenscabin.common.entity.FissionPlan;
 import com.lenscabin.common.entity.FissionReward;
 import com.lenscabin.common.repository.FissionPlanRepository;
 import com.lenscabin.common.repository.FissionRewardRepository;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -45,10 +46,17 @@ public class StoreFissionController {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         model.addAttribute("plans", plans);
         model.addAttribute("rewards", rewards);
-        model.addAttribute("planCount", plans.size());
-        model.addAttribute("rewardCount", rewards.size());
+        int planCount = plans.size();
+        int rewardCount = rewards.size();
+        model.addAttribute("planCount", planCount);
+        model.addAttribute("rewardCount", rewardCount);
         model.addAttribute("settledCount", settledCount);
         model.addAttribute("pendingAmount", pendingAmount);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("裂变活动", planCount, "ok"),
+                ListStats.stat("奖励记录", rewardCount, "accent"),
+                ListStats.stat("已结算", settledCount),
+                ListStats.stat("待结算金额", "¥" + pendingAmount.setScale(2, java.math.RoundingMode.HALF_UP), "warn")));
         model.addAttribute("tab", "orders".equals(tab) ? "orders" : "plans");
         model.addAttribute("pageTitle", "裂变营销");
         return "admin/store/fission/list";

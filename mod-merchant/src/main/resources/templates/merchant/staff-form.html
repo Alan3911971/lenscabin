@@ -1,6 +1,7 @@
 ﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{layout :: head(~{::title})}">
     <title th:text="|${pageTitle} - 商家|">员工表单</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 </head>
 <body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2 pv2-form">
 <div class="pv2-head">
@@ -26,7 +27,7 @@
   最终方案：**一个 form，action 由后端算好传进来**（formAction / preselectStoreId 同理）。
   模板里不再做任何条件拼装，少一层不确定性。
 -->
-<form method="post" th:action="${formAction}">
+<form method="post" th:action="${formAction}" id="staffForm">
 <input th:if="${preselectStoreId != null}" type="hidden" name="storeId" th:value="${preselectStoreId}">
     <!--
       登录账号（2026-10-18 改为可编辑，10-19 放宽长度下限）。
@@ -41,6 +42,7 @@
         下限改成 {2,50}，与库里已有的最短账号对齐。
 -->
 <div class="mb-3">
+    <div class="sx"><span class="sx-n">1</span><span class="sx-t">登录凭证</span><span class="sx-d">员工用什么账号登录</span><span class="sx-line"></span></div>
     <label class="form-label">登录账号 <span class="text-danger">*</span></label>
     <input type="text" name="username" class="form-control" required maxlength="50"
            th:value="${staff.username}" pattern="[A-Za-z0-9_.-]{2,50}"
@@ -48,8 +50,10 @@
     <small class="text-muted" th:if="${staff.id != null}">改完员工要用新账号登录。账号不能与他人重复。</small>
     <small class="text-muted" th:if="${staff.id == null}">2-50 位，可用字母、数字、下划线、点、短横线</small>
 </div>
+    <div class="sx"><span class="sx-n">2</span><span class="sx-t">员工信息</span><span class="sx-line"></span></div>
     <div class="mb-3"><label class="form-label">姓名 <span class="text-danger">*</span></label><input type="text" name="realName" class="form-control" required maxlength="50" th:value="${staff.realName}"></div>
     <div class="mb-3"><label class="form-label">电话</label><input type="text" name="phone" class="form-control" maxlength="20" th:value="${staff.phone}"></div>
+    <div class="sx"><span class="sx-n">3</span><span class="sx-t">角色与状态</span><span class="sx-d">决定可操作范围</span><span class="sx-line"></span></div>
     <!-- 店主（OWNER）是开店申请通过时总部自动建的号：
          这里只允许改账号/姓名/电话/密码，不能改角色，也不能被降成店长 ——
          下拉里没有 OWNER，硬塞进下拉就会一保存把店主降级成店员。 -->
@@ -68,9 +72,17 @@
         <option value="ACTIVE" th:selected="${staff.status == 'ACTIVE'}">启用</option>
         <option value="DISABLED" th:selected="${staff.status == 'DISABLED'}">禁用</option>
     </select></div>
+    <div class="sx"><span class="sx-n">4</span><span class="sx-t">登录密码</span><span class="sx-d">留空则自动生成</span><span class="sx-line"></span></div>
     <div class="mb-3"><label class="form-label"><span th:text="${staff.id == null} ? '初始密码（留空自动生成）' : '新密码（留空不修改）'"></span></label><input type="password" name="plainPassword" class="form-control" placeholder="留空则自动生成10位随机密码" maxlength="100"></div>
-    <div class="d-flex gap-2 pv2-formfoot"><button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>保存</button><a class="btn btn-outline-secondary" th:href="@{/merchant/stores}">取消</a></div>
+    
 </form>
+<div class="sx-foot is-flow">
+                        <span class="sx-l">员工账号 <b th:text="${staff.username}">账号</b></span>
+                        <span class="sx-r">
+                            <a class="btn btn-outline-secondary" th:href="@{/merchant/stores}">取消</a>
+                            <button type="submit" class="btn btn-primary" form="staffForm"><i class="fas fa-save me-1"></i>保存</button>
+                        </span>
+                    </div>
 </div></div>
 </div></div>
 <div th:replace="~{layout :: scripts}"></div>

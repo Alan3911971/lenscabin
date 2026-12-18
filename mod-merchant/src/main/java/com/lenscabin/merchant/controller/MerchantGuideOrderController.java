@@ -1,6 +1,7 @@
 package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.util.MemberNames;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.common.entity.GuideProfile;
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.entity.SpectacleOrder;
@@ -48,6 +49,8 @@ import java.net.URLEncoder;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import jakarta.persistence.criteria.Predicate;
 
 /** 门店后台 — 导购订单 */
 @Controller
@@ -125,6 +128,28 @@ public class MerchantGuideOrderController {
         model.addAttribute("totalPages", orderPage.getTotalPages());
         model.addAttribute("totalCount", orderPage.getTotalElements());
         List<GuideProfile> guides = guideRepo.findByStoreIdOrderByCreatedAtDesc(storeIdActual);
+
+        // ---- 指标卡统计口径（2026-12-17 列表页标准块）----
+        // 数全店订单（不带 guideId 筛选、不受分页影响）：用户切一下导购筛选，
+        // 指标卡数字不该跟着变，否则会被当成数据丢了。
+        // storeIdActual 为空（无门店上下文）时不统计任何订单，避免退化成全库计数。
+        Specification<SpectacleOrder> storeSpec = (root, q, cb) -> storeIdActual != null
+                ? cb.equal(root.get("storeId"), storeIdActual)
+                : cb.disjunction();
+        long statsTotal = orderRepo.count(storeSpec);
+        long statsPaid = orderRepo.count(storeSpec.and((root, q, cb) -> cb.equal(root.get("status"), "PAID")));
+        long statsPending = orderRepo.count(storeSpec.and((root, q, cb) -> cb.or(
+                cb.equal(root.get("status"), "PENDING"),
+                cb.equal(root.get("status"), "CREATED"))));
+        long statsCompleted = orderRepo.count(storeSpec.and((root, q, cb) -> cb.equal(root.get("status"), "COMPLETED")));
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("门店订单", statsTotal),
+                ListStats.stat("已支付", statsPaid, "ok"),
+                ListStats.stat("待支付", statsPending, "warn"),
+                ListStats.stat("已完成", statsCompleted, "accent"),
+                ListStats.stat("导购人数", guides.size())
+        ));
+
         model.addAttribute("guides", guides);
         Map<Long, String> guideNames = new HashMap<>();
         for (GuideProfile g : guides) {

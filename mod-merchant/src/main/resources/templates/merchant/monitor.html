@@ -1,8 +1,19 @@
 <!DOCTYPE html>
+<!--
+  列表页标准块（2026-12-17）：本页是「监控日志」页，主体为错误列表（筛选 + 表格 + 分页），属列表页，按标准改造：
+  ① 原 6 张非标准统计卡 → 标准指标卡 .pv2-stats（保留 totalErrors/jsErrors/networkErrors/resourceErrors/
+     pendingErrors/resolvedErrors 全部 DOM id，前端 updateStatistics() 仍按 getElementById 写入，JS 未改）；
+  ② 筛选栏 → .pv2-panel.pv2-filters 规范外壳（全部控件 id 与 onclick="loadErrors()" 原样保留）；
+  ③ 错误列表 → .pv2-panel 面板；操作列改为标准 .row-actions / .row-act（onclick 调用的函数与参数未改）。
+  说明：本页数据为纯前端演示数据（页内 mockErrors，无后端持久化，MonitorPageController 仅传 pageTitle），
+  因此指标卡由前端 JS 按全量 errorsData 聚合，而非 Controller 注入 ListStats；后续接入后端 API 时再改为服务端统计。
+-->
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head th:replace="~{layout :: head(~{::title})}">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
   <title th:text="|${pageTitle} - LensCabin|">监控日志</title>
-  <style>
+  
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">  
+  <style th:fragment="pageStyle">
     .monitor-table th { white-space: nowrap; font-size: 12px; }
     .monitor-table td { font-size: 13px; vertical-align: middle; }
     .error-type-javascript { background: #f44336; color: #fff; }
@@ -31,9 +42,11 @@
     }
     .stat-card { transition: transform 0.2s; }
     .stat-card:hover { transform: translateY(-2px); }
-  </style>
+  
+</style>
 </head>
 <body>
+
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
   <div th:replace="~{layout :: header(${pageTitle})}"></div>
@@ -56,61 +69,38 @@
       <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
 
-    <!-- 统计卡片 -->
-    <div class="row g-3 mb-3">
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm stat-card">
-          <div class="card-body text-center">
-            <div class="text-muted small">总错误数</div>
-            <div class="fs-4 fw-bold text-danger" id="totalErrors">0</div>
-          </div>
-        </div>
+    <!-- 指标卡：口径为全量错误数据（errorsData 全量，不受分页影响）；id 保留给 updateStatistics() 写入 -->
+    <div class="pv2-stats" id="monitorStats">
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">总错误数</span>
+        <span class="pv2-stat-val is-danger" id="totalErrors">0</span>
       </div>
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm stat-card">
-          <div class="card-body text-center">
-            <div class="text-muted small">JavaScript错误</div>
-            <div class="fs-4 fw-bold text-primary" id="jsErrors">0</div>
-          </div>
-        </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">JavaScript错误</span>
+        <span class="pv2-stat-val is-accent" id="jsErrors">0</span>
       </div>
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm stat-card">
-          <div class="card-body text-center">
-            <div class="text-muted small">网络错误</div>
-            <div class="fs-4 fw-bold text-warning" id="networkErrors">0</div>
-          </div>
-        </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">网络错误</span>
+        <span class="pv2-stat-val is-warn" id="networkErrors">0</span>
       </div>
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm stat-card">
-          <div class="card-body text-center">
-            <div class="text-muted small">资源错误</div>
-            <div class="fs-4 fw-bold text-info" id="resourceErrors">0</div>
-          </div>
-        </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">资源错误</span>
+        <span class="pv2-stat-val" id="resourceErrors">0</span>
       </div>
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm stat-card">
-          <div class="card-body text-center">
-            <div class="text-muted small">待处理</div>
-            <div class="fs-4 fw-bold text-danger" id="pendingErrors">0</div>
-          </div>
-        </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">待处理</span>
+        <span class="pv2-stat-val is-danger" id="pendingErrors">0</span>
       </div>
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm stat-card">
-          <div class="card-body text-center">
-            <div class="text-muted small">已解决</div>
-            <div class="fs-4 fw-bold text-success" id="resolvedErrors">0</div>
-          </div>
-        </div>
+      <div class="pv2-stat">
+        <span class="pv2-stat-lbl">已解决</span>
+        <span class="pv2-stat-val is-ok" id="resolvedErrors">0</span>
       </div>
     </div>
 
     <!-- 筛选栏 -->
-    <div class="card border-0 shadow-sm mb-3">
-      <div class="card-body">
+    <div class="pv2-panel pv2-filters">
+      <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+      <div class="pv2-panel-bd">
         <div class="row g-2 align-items-end">
           <div class="col-md-2">
             <label class="form-label small">错误类型</label>
@@ -158,7 +148,7 @@
     </div>
 
     <!-- 错误列表 -->
-    <div class="card border-0 shadow-sm">
+    <div class="pv2-panel">
       <div class="card-header bg-white d-flex justify-content-between align-items-center">
         <h6 class="mb-0 fw-bold">错误列表</h6>
         <div>
@@ -170,7 +160,7 @@
           </button>
         </div>
       </div>
-      <div class="card-body">
+      <div class="pv2-panel-bd">
         <div class="table-responsive">
           <table class="table table-hover monitor-table">
             <thead>
@@ -183,7 +173,7 @@
                 <th>优先级</th>
                 <th>状态</th>
                 <th>发生时间</th>
-                <th>操作</th>
+                <th style="width:96px">操作</th>
               </tr>
             </thead>
             <tbody id="errorTableBody">
@@ -361,10 +351,10 @@ function renderErrorTable() {
             '<td><span class="status-badge ' + priorityClass + '">' + priorityText + '</span></td>' +
             '<td><span class="status-badge ' + statusClass + '">' + statusText + '</span></td>' +
             '<td><small class="text-muted">' + error.timestamp + '</small></td>' +
-            '<td>' +
-                '<button type="button" class="btn btn-sm btn-outline-primary" onclick="viewErrorDetail(\'' + error.id + '\')">详情</button> ' +
-                '<button type="button" class="btn btn-sm btn-outline-success" onclick="resolveError(\'' + error.id + '\')">解决</button>' +
-            '</td>' +
+            '<td><span class="row-actions">' +
+                '<button type="button" class="row-act is-primary" title="查看错误详情" onclick="viewErrorDetail(\'' + error.id + '\')"><i class="fas fa-eye"></i><span>详情</span></button>' +
+                '<button type="button" class="row-act" title="标记为已解决" onclick="resolveError(\'' + error.id + '\')"><i class="fas fa-check"></i><span>解决</span></button>' +
+            '</span></td>' +
         '</tr>';
     }).join('');
 

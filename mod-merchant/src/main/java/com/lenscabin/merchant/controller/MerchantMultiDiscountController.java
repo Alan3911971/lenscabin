@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.MultiDiscount;
 import com.lenscabin.common.repository.MultiDiscountRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -10,6 +11,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 
 /** 门店后台 — 多副折扣 */
 @Controller
@@ -25,7 +27,26 @@ public class MerchantMultiDiscountController {
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        model.addAttribute("discounts", storeId != null ? discountRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
+        List<MultiDiscount> discounts = storeId != null
+                ? discountRepo.findByStoreIdOrderByCreatedAtDesc(storeId)
+                : List.of();
+        // 指标卡统计口径：全量折扣配置（页面无筛选条件，全量=当前列表）
+        long totalCount = discounts.size();
+        long activeCount = discounts.stream().filter(d -> "ACTIVE".equals(d.getStatus())).count();
+        long disabledCount = discounts.stream().filter(d -> "DISABLED".equals(d.getStatus())).count();
+        BigDecimal bestDiscount = discounts.stream()
+                .map(MultiDiscount::getDiscountPercent)
+                .filter(Objects::nonNull)
+                .min(BigDecimal::compareTo)
+                .orElse(BigDecimal.ZERO);
+
+        model.addAttribute("discounts", discounts);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("折扣规则", totalCount),
+                ListStats.stat("生效中", activeCount, "ok"),
+                ListStats.stat("已停用", disabledCount),
+                ListStats.stat("最低折扣", bestDiscount.stripTrailingZeros().toPlainString() + " 折", "accent")
+        ));
         model.addAttribute("pageTitle", "多副折扣");
         return "multi-discounts";
     }

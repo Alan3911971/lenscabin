@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.SessionUser;
 import com.lenscabin.common.entity.StoreDailySettlement;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.StoreCashDeskService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -10,10 +11,12 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -55,7 +58,19 @@ public class StoreSettlementPageController {
             model.addAttribute("preview", StoreHandoverPageController.json(
                     cashDesk.summarize(storeId, d.atStartOfDay(), d.plusDays(1).atStartOfDay())));
             model.addAttribute("previewSettlement", cashDesk.findSettlement(storeId, d));
-            model.addAttribute("settlements", cashDesk.listSettlements(storeId));
+            List<StoreDailySettlement> settlements = cashDesk.listSettlements(storeId);
+            model.addAttribute("settlements", settlements);
+            // 列表页标准块指标：本店全部日结单（全量口径，与所选结算日期无关）
+            long lockedCount = settlements.stream()
+                    .filter(s -> StoreDailySettlement.STATUS_LOCKED.equals(s.getStatus())).count();
+            BigDecimal netSum = settlements.stream()
+                    .map(s -> s.getNetRevenue() == null ? BigDecimal.ZERO : s.getNetRevenue())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            model.addAttribute("stats", ListStats.of(
+                    ListStats.stat("日结单总数", settlements.size(), "accent"),
+                    ListStats.stat("已锁定", lockedCount, "ok"),
+                    ListStats.stat("草稿", settlements.size() - lockedCount, "warn"),
+                    ListStats.stat("累计净收", String.format("¥%,.2f", netSum))));
         }
         return "admin/store/settlement";
     }

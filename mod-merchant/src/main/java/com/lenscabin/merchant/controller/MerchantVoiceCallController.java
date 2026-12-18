@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.VoiceCallTask;
 import com.lenscabin.common.repository.VoiceCallTaskRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -24,7 +25,21 @@ public class MerchantVoiceCallController {
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        model.addAttribute("calls", storeId != null ? voiceRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
+        List<VoiceCallTask> calls = storeId != null ? voiceRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        model.addAttribute("calls", calls);
+        // 指标卡统计口径：本店全量外呼任务
+        long pending = calls.stream().filter(v -> v.getStatus() == null || "PENDING".equals(v.getStatus())
+                || "QUEUED".equals(v.getStatus())).count();
+        long ringing = calls.stream().filter(v -> "RINGING".equals(v.getStatus())).count();
+        long success = calls.stream().filter(v -> "SUCCESS".equals(v.getStatus())).count();
+        long failed = calls.stream().filter(v -> "FAILED".equals(v.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("外呼任务总数", calls.size()),
+                ListStats.stat("待处理", pending, "warn"),
+                ListStats.stat("呼叫中", ringing, "accent"),
+                ListStats.stat("呼叫成功", success, "ok"),
+                ListStats.stat("呼叫失败", failed, "danger")
+        ));
         model.addAttribute("pageTitle", "外呼管理");
         return "voice-calls";
     }

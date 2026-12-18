@@ -4,6 +4,7 @@ import com.lenscabin.admin.config.SessionUtils;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -35,6 +36,18 @@ public class StorePromotionController {
             promotions = promoRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
         }
         model.addAttribute("promotions", promotions);
+        // 指标卡口径：本店全量营销活动（不受 type 筛选影响）
+        List<StorePromotion> all = (type == null || type.isEmpty())
+                ? promotions : promoRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        long activeCount = all.stream().filter(p -> "ACTIVE".equals(p.getStatus())).count();
+        long draftCount = all.stream().filter(p -> !"ACTIVE".equals(p.getStatus())
+                && !"ENDED".equals(p.getStatus()) && !"CANCELLED".equals(p.getStatus())).count();
+        long endedCount = all.stream().filter(p -> "ENDED".equals(p.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("活动总数", all.size(), "accent"),
+                ListStats.stat("进行中", activeCount, "ok"),
+                ListStats.stat("草稿", draftCount, "warn"),
+                ListStats.stat("已结束", endedCount)));
         model.addAttribute("type", type);
         model.addAttribute("pageTitle", "营销活动");
         return "admin/store/promotion-list";

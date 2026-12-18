@@ -4,7 +4,9 @@
     <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-    <script th:src="@{/static/admin/theme-switch.js}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <style>
         .po-state { font-size: 10.5px; letter-spacing: .4px; }
         .pos-table th:nth-child(1){width:158px}
@@ -15,6 +17,13 @@
         .pos-table th:nth-child(9){width:132px}
         .pos-table th:nth-child(10){width:64px}
     </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -32,29 +41,8 @@
                 </div>
             </div>
 
-            <!-- 指标 -->
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi">
-                    <div class="k-label">开单总数</div>
-                    <div class="k-value" th:text="${#lists.size(orders)}">0</div>
-                    <div class="k-foot">本店全部收银开单</div>
-                </div>
-                <div class="sp-kpi is-amber">
-                    <div class="k-label">待处理</div>
-                    <div class="k-value"><span th:text="${#lists.size(orders.?[status == 'PENDING'])}">0</span><small>条</small></div>
-                    <div class="k-foot">待加工处理</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">加工中</div>
-                    <div class="k-value"><span th:text="${#lists.size(orders.?[status == 'PROCESSING'])}">0</span><small>条</small></div>
-                    <div class="k-foot">已送加工</div>
-                </div>
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">已完成</div>
-                    <div class="k-value"><span th:text="${#lists.size(orders.?[status == 'PICKED_UP'])}">0</span><small>条</small></div>
-                    <div class="k-foot">顾客已取镜</div>
-                </div>
-            </div>
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
 
             <div th:if="${success}" class="sp-note mb-3"><i class="fas fa-check-circle"></i><div th:text="${success}"></div></div>
@@ -74,7 +62,7 @@
             <div class="card border-0" th:if="${!#lists.isEmpty(orders)}">
                 <div class="table-wrap">
                     <table class="sp-table pos-table">
-                        <thead><tr><th>订单号</th><th>消费者</th><th>电话</th><th>镜架</th><th>镜片</th><th class="text-end">总价</th><th>状态</th><th>来源</th><th>提交时间</th><th></th></tr></thead>
+                        <thead><tr><th>订单号</th><th>消费者</th><th>电话</th><th>镜架</th><th>镜片</th><th class="text-end">总价</th><th>状态</th><th>来源</th><th>提交时间</th><th style="width:96px">操作</th></tr></thead>
                         <tbody>
                             <tr th:each="o : ${orders}">
                                 <td class="font-monospace" style="font-size:12.5px" th:text="${o.orderNo}">LC20260720...</td>
@@ -93,7 +81,11 @@
                                     <span th:unless="${o.notes != null && o.notes.contains('线上商城下单')}" class="badge-tag"><i class="fas fa-store"></i> 门店</span>
                                 </td>
                                 <td style="font-size:12px;color:var(--sp-ink-3)" th:text="${o.submittedAt}">-</td>
-                                <td><a class="btn btn-outline-primary btn-sm" th:href="@{/admin/store/pos/detail/{id}(id=${o.id})}"><i class="fas fa-eye"></i></a></td>
+                                <td>
+                                    <span class="so-actions">
+                                        <a class="so-act is-primary" th:href="@{/admin/store/pos/detail/{id}(id=${o.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    </span>
+                                </td>
                             </tr>
                         </tbody>
                     </table>

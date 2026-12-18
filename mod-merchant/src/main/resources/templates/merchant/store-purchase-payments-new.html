@@ -14,6 +14,9 @@
     <link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
     <link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
     <script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/merchant/list-standard.js?v=20261218a}"></script>
     <style>
         .demo-banner { background:#fff8e1; border:1px dashed #f0ad4e; color:#8a6d3b; font-size:13px; }
         .kpi-card { background:linear-gradient(135deg,#0ea5e9 0%,#6366f1 100%); border-radius:14px; color:#fff; }
@@ -31,6 +34,9 @@
         .table-tabs .nav-link.active { color:#0d6efd; font-weight:600; border-bottom:2px solid #0d6efd; }
         .amount-input { font-size:1.25rem; font-weight:700; }
     </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+    <!-- 2026-12-17 列表页标准块：本页不走 layout :: head，需自行引入公共操作列样式 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
@@ -50,26 +56,39 @@
             <i class="fas fa-flask me-1"></i><b>演示模式</b> — 后端 <code>/merchant/store-purchases/{id}/payment</code> 不可达,当前展示 mock 付款数据;付款登记与流水查询不会真实生效。
         </div>
 
-        <!-- ===== KPI ===== -->
-        <div class="kpi-card p-4 mb-4">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="fas fa-money-check-alt fa-2x"></i>
-                    <div>
-                        <div class="fw-bold fs-5">付款总览</div>
-                        <div class="small opacity-75" id="kpiScope">全部采购订单</div>
-                    </div>
-                </div>
-                <div>
-                    <a class="btn btn-light btn-sm" href="/merchant/store-purchases-new"><i class="fas fa-arrow-left me-1"></i>返回采购看板</a>
-                </div>
+        <!--
+          2026-12-17 列表页标准块改造记录（store-purchase-payments-new.html · 门店采购付款管理）：
+          - 本页是前端 JS 渲染页（契约 GET /merchant/store-purchases、POST /{id}/payment），
+            Controller（MerchantPurchasePageController#payments）只注入 pageTitle、不查库，
+            故指标卡不走服务端 stats 片段：直接用标准类名 pv2-stats / pv2-stat / pv2-stat-lbl / pv2-stat-val，
+            数值由原 renderAll() 按同一批 DOM id（kpiTotal/kpiAmount/kpiPaid/kpiUnpaid）实时填入，id 未改。
+          - 原靛蓝渐变 .kpi-card 已移除，避免同屏两套口径；口径说明 #kpiScope 与「返回采购看板」链接保留在指标卡下方工具条。
+          - 本页没有 submit 式筛选表单（分组用 Bootstrap tabs：cntAll/cntUnpaid/cntInstall/cntFull 原样），故不套 pv2-filters；
+            付款明细表「操作」列改为标准 .row-actions / .row-act（流水→详情、登记付款，onclick 未改）。
+        -->
+
+        <!-- ===== 指标卡（标准块，JS 填充） ===== -->
+        <div class="pv2-stats mb-3" id="kpiStats">
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-file-invoice me-1"></i>订单总数</span>
+                <span class="pv2-stat-val" id="kpiTotal">—</span>
             </div>
-            <div class="row g-3">
-                <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-file-invoice me-1"></i>订单总数</div><div class="v" id="kpiTotal">—</div></div></div>
-                <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-coins me-1"></i>订单总金额</div><div class="v" id="kpiAmount">¥ —</div></div></div>
-                <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-check-circle me-1"></i>已收金额</div><div class="v" id="kpiPaid">¥ —</div></div></div>
-                <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-exclamation-triangle me-1"></i>未收金额</div><div class="v" id="kpiUnpaid">¥ —</div></div></div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-coins me-1"></i>订单总金额</span>
+                <span class="pv2-stat-val is-accent" id="kpiAmount">¥ —</span>
             </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-check-circle me-1"></i>已收金额</span>
+                <span class="pv2-stat-val is-ok" id="kpiPaid">¥ —</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-exclamation-triangle me-1"></i>未收金额</span>
+                <span class="pv2-stat-val is-warn" id="kpiUnpaid">¥ —</span>
+            </div>
+        </div>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <span class="small text-muted" id="kpiScope">全部采购订单</span>
+            <a class="btn btn-outline-secondary btn-sm" href="/merchant/store-purchases-new"><i class="fas fa-arrow-left me-1"></i>返回采购看板</a>
         </div>
 
         <!-- ===== 分组 Tabs ===== -->
@@ -85,19 +104,19 @@
         </div>
 
         <!-- ===== 主列表卡片 ===== -->
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white d-flex align-items-center">
-                <span class="fw-semibold"><i class="fas fa-receipt me-2 text-primary"></i>付款明细</span>
+        <div class="pv2-panel">
+            <div class="pv2-panel-hd">
+                <span class="pv2-panel-title"><i class="fas fa-receipt me-1"></i>付款明细</span>
                 <span class="badge bg-light text-secondary ms-2" id="listCount">0 条</span>
             </div>
-            <div class="card-body p-0">
+            <div class="pv2-panel-bd is-flush">
                 <div class="table-responsive">
                     <table class="table admin-table mb-0">
                         <thead>
                         <tr>
                             <th>单号</th><th>门店</th><th>总金额</th><th>已付</th>
                             <th>待付</th><th>付款进度</th><th>结算方式</th>
-                            <th>状态</th><th>操作</th>
+                            <th>状态</th><th style="width:150px">操作</th>
                         </tr>
                         </thead>
                         <tbody id="payBody">
@@ -276,8 +295,7 @@ function renderTab(orders) {
             + '<td style="min-width:140px"><div class="progress progress-thin"><div class="progress-bar ' + barColor + '" style="width:' + pct.toFixed(0) + '%"></div></div><div class="small text-muted mt-1">' + pct.toFixed(0) + '%</div></td>'
             + '<td><span class="badge bg-light text-secondary">' + (SETTLE_LABEL[o.settlementType] || o.settlementType || '—') + '</span></td>'
             + '<td><span class="pay-tag pt-' + (o.paymentStatus||'UNPAID') + '">' + (PAY_LABEL[o.paymentStatus]||o.paymentStatus||'未付款') + '</span></td>'
-            + '<td class="text-nowrap"><button class="btn btn-sm btn-outline-secondary me-1" onclick="viewHistory(' + o.id + ')"><i class="fas fa-history me-1"></i>流水</button>'
-            + '<button class="btn btn-sm btn-primary" onclick="openPay(' + o.id + ')"><i class="fas fa-yen-sign me-1"></i>登记付款</button></td>'
+            + '<td class="text-nowrap"><span class="row-actions"><button type="button" class="row-act is-primary" title="查看详情（付款流水）" onclick="viewHistory(' + o.id + ')"><i class="fas fa-eye"></i><span>详情</span></button><button type="button" class="row-act" title="登记付款" onclick="openPay(' + o.id + ')"><i class="fas fa-yen-sign"></i><span>登记付款</span></button></span></td>'
             + '</tr>';
     }).join('');
 }

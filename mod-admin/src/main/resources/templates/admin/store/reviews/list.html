@@ -7,6 +7,16 @@
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -24,29 +34,8 @@
             <div th:if="${success}" class="sp-receipt"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
             <div th:if="${error}" class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
 
-            <!-- 指标 -->
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi">
-                    <div class="k-label">评论总数</div>
-                    <div class="k-value" th:text="${countAll}">0</div>
-                    <div class="k-foot">本店全部商品评价</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">平均评分</div>
-                    <div class="k-value"><span th:text="${#numbers.formatDecimal(avgRating, 1, 1)}">0.0</span><small>/ 5</small></div>
-                    <div class="k-foot">按全部评价的星级取平均</div>
-                </div>
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">显示中</div>
-                    <div class="k-value"><span th:text="${countShown}">0</span><small>条</small></div>
-                    <div class="k-foot">顾客在商城可见</div>
-                </div>
-                <div class="sp-kpi">
-                    <div class="k-label">已隐藏</div>
-                    <div class="k-value"><span th:text="${countHidden}">0</span><small>条</small></div>
-                    <div class="k-foot">前台不展示</div>
-                </div>
-            </div>
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
             <!-- 筛选 -->
             <div class="card" style="margin-top:14px">
@@ -71,7 +60,7 @@
                 <div class="table-wrap">
                     <table class="sp-table">
                         <thead><tr>
-                            <th style="width:180px">商品</th><th>评价内容</th><th style="width:150px">用户</th><th style="width:104px">评分</th><th style="width:110px">状态</th><th style="width:132px">评价时间</th><th style="width:92px"></th>
+                            <th style="width:180px">商品</th><th>评价内容</th><th style="width:150px">用户</th><th style="width:104px">评分</th><th style="width:110px">状态</th><th style="width:132px">评价时间</th><th style="width:160px">操作</th>
                         </tr></thead>
                         <tbody>
                             <tr th:each="r : ${reviews}">
@@ -87,7 +76,8 @@
                                 </td>
                                 <td class="num" style="font-size:12px;color:var(--sp-ink-3);white-space:nowrap" th:text="${r.createdAt != null ? #temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
                                 <td>
-                                    <div style="display:flex;gap:8px;align-items:center">
+                                    <div class="so-actions" style="flex-wrap:wrap">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
                                         <form method="post" th:action="@{/admin/store/reviews/toggle/{id}(id=${r.id})}" style="margin:0">
                                             <button type="submit" class="btn btn-sm" style="display:inline-flex;align-items:center;gap:5px" th:classappend="${(r.status == 'SHOW' or r.status == 'APPROVED') ? 'btn-secondary' : 'btn-outline-primary'}" th:title="${(r.status == 'SHOW' or r.status == 'APPROVED') ? '隐藏该评论' : '恢复展示'}">
                                                 <i th:class="${(r.status == 'SHOW' or r.status == 'APPROVED') ? 'fas fa-eye-slash' : 'fas fa-eye'}"></i>

@@ -12,6 +12,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.lenscabin.common.util.ListStats;
 
 /**
  * 外呼管理 Controller
@@ -46,6 +47,15 @@ public class VoiceAdminController {
         model.addAttribute("status", status);
         model.addAttribute("pendingCount", pendingCount);
         model.addAttribute("failedCount", failedCount);
+        // 指标卡（2026-12-17 列表页标准块）：全量任务 + 黑名单
+        long successCount = tasks.stream().filter(t -> "SUCCESS".equals(t.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("总任务数", tasks.size(), "accent"),
+                ListStats.stat("待处理", pendingCount, pendingCount > 0 ? "warn" : ""),
+                ListStats.stat("呼叫成功", successCount, "ok"),
+                ListStats.stat("呼叫失败", failedCount, failedCount > 0 ? "danger" : ""),
+                ListStats.stat("黑名单", blacklists.size())
+        ));
         model.addAttribute("pageTitle", "外呼管理");
         return "admin/voice/index";
     }

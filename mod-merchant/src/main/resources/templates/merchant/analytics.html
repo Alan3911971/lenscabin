@@ -2,6 +2,7 @@
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{layout :: head(~{::title})}">
 <title th:text="|${pageTitle} - LensCabin|">经营分析</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
@@ -28,65 +29,8 @@
 
     <div th:unless="${noSession}">
 
-      <!-- KPI -->
-      <div class="row g-3 mb-3" th:if="${kpi}">
-        <div class="col-6 col-md-3">
-          <div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
-            <div class="text-muted small">实收金额</div>
-            <div class="fs-4 fw-bold" th:text="${kpi['dealAmt']}">¥0.00</div>
-            <div class="small text-muted" th:text="${kpi['dealAmtSub']}">—</div>
-          </div></div>
-        </div>
-        <div class="col-6 col-md-3">
-          <div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
-            <div class="text-muted small">成交订单</div>
-            <div class="fs-4 fw-bold" th:text="${kpi['dealCnt']}">0</div>
-            <div class="small text-muted" th:text="${kpi['dealCntSub']}">—</div>
-          </div></div>
-        </div>
-        <div class="col-6 col-md-3">
-          <div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
-            <div class="text-muted small">客单价</div>
-            <div class="fs-4 fw-bold" th:text="${kpi['avg']}">—</div>
-            <div class="small text-muted" th:text="${kpi['avgSub']}">—</div>
-          </div></div>
-        </div>
-        <div class="col-6 col-md-3">
-          <div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
-            <div class="text-muted small">到店取镜率</div>
-            <div class="fs-4 fw-bold" th:text="${kpi['pickRate']}">—</div>
-            <div class="small text-muted" th:text="${kpi['pickRateSub']}">—</div>
-          </div></div>
-        </div>
-        <div class="col-6 col-md-3">
-          <div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
-            <div class="text-muted small">待履约金额</div>
-            <div class="fs-4 fw-bold text-warning" th:text="${kpi['pendingAmt']}">¥0.00</div>
-            <div class="small text-muted" th:text="${kpi['pendingAmtSub']}">—</div>
-          </div></div>
-        </div>
-        <div class="col-6 col-md-3">
-          <div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
-            <div class="text-muted small">全部下单</div>
-            <div class="fs-4 fw-bold" th:text="${kpi['allCnt']}">0</div>
-            <div class="small text-muted" th:text="${kpi['allCntSub']}">—</div>
-          </div></div>
-        </div>
-        <div class="col-6 col-md-3">
-          <div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
-            <div class="text-muted small">退款率</div>
-            <div class="fs-4 fw-bold text-danger" th:text="${kpi['refundRate']}">—</div>
-            <div class="small text-muted" th:text="${kpi['refundRateSub']}">—</div>
-          </div></div>
-        </div>
-        <div class="col-6 col-md-3">
-          <div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
-            <div class="text-muted small">单日峰值</div>
-            <div class="fs-4 fw-bold" th:text="|${peak} 单|">0</div>
-            <div class="small text-muted">趋势里最高的那一天</div>
-          </div></div>
-        </div>
-      </div>
+      <!-- 指标卡：口径为当前时间区间的全量订单聚合，替换原非标准 KPI 卡 -->
+      <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
 
       <!-- 趋势 -->
       <div class="card border-0 shadow-sm mb-3">
@@ -154,7 +98,7 @@
         </div>
       </div>
 
-      <!-- 品类表现 -->
+      <!-- 品类表现（聚合排名表：每行是品类汇总而非单条记录，故不设「操作」列） -->
       <div class="card border-0 shadow-sm mb-3">
         <div class="card-header bg-white py-3">
           <h6 class="mb-0"><i class="fas fa-glasses me-2 text-primary"></i>品类表现</h6>
@@ -209,14 +153,19 @@
             </div>
             <div class="table-responsive">
               <table class="table table-sm mb-0 align-middle">
-                <thead class="table-light"><tr><th>顾客</th><th>手机</th><th class="text-end">最后下单</th><th class="text-end">已等</th></tr></thead>
+<thead class="table-light"><tr><th>顾客</th><th>手机</th><th class="text-end">最后下单</th><th class="text-end">已等</th><th style="width:96px">操作</th></tr></thead>
                 <tbody>
-                <tr th:if="${#lists.isEmpty(sleepers)}"><td colspan="4" class="text-center text-muted py-4">没有超过 60 天未下单的顾客</td></tr>
+                <tr th:if="${#lists.isEmpty(sleepers)}"><td colspan="5" class="text-center text-muted py-4">没有超过 60 天未下单的顾客</td></tr>
                 <tr th:each="s : ${sleepers}">
-                  <td th:text="${s.name}">顾客</td>
-                  <td class="text-muted" th:text="${s.phone}">—</td>
-                  <td class="text-end" th:text="${s.lastAt}">—</td>
-                  <td class="text-end"><span class="badge bg-danger-subtle text-danger" th:text="|${s.days} 天|">0 天</span></td>
+                <td th:text="${s.name}">顾客</td>
+                <td class="text-muted" th:text="${s.phone}">—</td>
+                <td class="text-end" th:text="${s.lastAt}">—</td>
+                <td class="text-end"><span class="badge bg-danger-subtle text-danger" th:text="|${s.days} 天|">0 天</span></td>
+                <td>
+                  <span class="row-actions">
+                    <span class="row-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                  </span>
+                </td>
                 </tr>
                 </tbody>
               </table>
@@ -257,7 +206,7 @@
           </div>
         </div>
 
-        <!-- 导购产出 -->
+        <!-- 导购产出（聚合排名表：每行是导购汇总而非单条记录，故不设「操作」列） -->
         <div class="col-lg-4">
           <div class="card border-0 shadow-sm h-100">
             <div class="card-header bg-white py-3">

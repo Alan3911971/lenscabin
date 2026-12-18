@@ -3,6 +3,9 @@ package com.lenscabin.merchant.config;
 import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.repository.StoreRepository;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * 商家后台的数据可见范围判定（门店维度）。
  *
@@ -76,6 +79,98 @@ public final class MerchantScope {
             case "AGENCY": return "代理店";
             default: return "其他";
         }
+    }
+
+    /**
+     * 门店层级分组（2026-12-16 新增，供门店列表页按层级展示）。
+     *
+     * <p><b>为什么要分组</b>：门店列表原先是一张平铺表格，一级店与二级店混在一起，
+     * 只能靠类型标签辨认，看不出「谁发展了谁」——而「门店后台管理自己的二级店」
+     * 正是这套层级要表达的核心信息。</p>
+     *
+     * <p><b>从属关系怎么定</b>：{@code lc_store} <b>没有</b> parent_store_id 列
+     * （不加列、不改表结构，纯按既有字段推导），所以从属关系由
+     * 「同商家内的母店 + 门店类型」共同决定：</p>
+     * <ul>
+     *   <li><b>一级店</b>：母店（{@code store_type=SELF} 且是同 {@code factory_id} 下最早创建的 SELF 门店）
+     *       以及其它 SELF 门店 —— SELF 就是自营一级店；</li>
+     *   <li><b>二级店</b>：{@code SUPPLY} / {@code AGENCY} —— 归到本商家母店之下；</li>
+     *   <li><b>其他</b>：类型为空或未知（如历史「试镜仓体验店」store_type=NULL），
+     *       没有明确层级归属，单列一组，<b>不能悄悄塞进二级店</b>。</li>
+     * </ul>
+     *
+     * <p>判据与 {@link #isMasterStore} / {@link #storeTypeLabel} 同源，
+     * 避免「谁能管谁」与「页面怎么显示」两套口径打架。</p>
+     */
+    public static final class StoreGroup {
+        /** 分组标题，如「Demo 门店 · 旗舰店」；其他分组为「其他门店」 */
+        public final String title;
+        /** 该组的一级店（可能为空 —— 例如商家下没有母店时，只有二级店） */
+        public final Store primary;
+        /** 该组下挂的二级店 */
+        public final List<Store> children;
+        /** 分组类型标签：一级店 / 二级店 / 其他门店 */
+        public final String kind;
+        /** 该组的一级店是否是本商家的母店（最早创建的 SELF 门店） */
+        public final boolean master;
+
+        StoreGroup(String title, Store primary, List<Store> children, String kind, boolean master) {
+            this.title = title;
+            this.primary = primary;
+            this.children = children;
+            this.kind = kind;
+            this.master = master;
+        }
+    }
+
+    /** 二级店归属的分组标题 —— 没有母店时归到「其他门店」 */
+    private static final String ORPHAN_GROUP_TITLE = "其他门店";
+
+    /**
+     * 把一批门店按层级分组（一级店在前，二级店挂在其下）。
+     *
+     * @param storeRepo  门店仓储（用于判定母店）
+     * @param stores     待分组的门店（通常是本商家全部门店）
+     * @return 分组列表，顺序：一级店组 → 其他门店组
+     */
+    public static List<StoreGroup> groupStores(StoreRepository storeRepo, List<Store> stores) {
+        if (stores == null || stores.isEmpty()) return List.of();
+        Long factoryId = stores.get(0).getFactoryId();
+        Long masterId = masterStoreId(storeRepo, factoryId);
+
+        List<StoreGroup> groups = new ArrayList<>();
+        // 一级店组：母店 + 其它 SELF 门店，各自成组
+        for (Store s : stores) {
+            if (!"SELF".equalsIgnoreCase(s.getStoreType())) continue;
+            List<Store> children = new ArrayList<>();
+            // 母店挂全部二级店；非母店 SELF 暂不挂（历史「商家后台新增门店」建的店不是母店）
+            if (masterId != null && masterId.equals(s.getId())) {
+                for (Store c : stores) {
+                    if (isSubStore(c)) children.add(c);
+                }
+            }
+            groups.add(new StoreGroup(s.getStoreName(), s, children, "一级店",
+                    masterId != null && masterId.equals(s.getId())));
+        }
+
+        // 其它门店组：类型为空/未知的店（如历史试镜仓），单列，不塞进二级店
+        List<Store> others = new ArrayList<>();
+        for (Store s : stores) {
+            if ("SELF".equalsIgnoreCase(s.getStoreType())) continue;
+            if (isSubStore(s)) continue;         // 二级店已挂到母店下
+            others.add(s);
+        }
+        if (!others.isEmpty()) {
+            groups.add(new StoreGroup(ORPHAN_GROUP_TITLE, null, others, "其他门店", false));
+        }
+        return groups;
+    }
+
+    /** 是否二级店（个人开的分店 / 代理店） */
+    public static boolean isSubStore(Store store) {
+        if (store == null || store.getStoreType() == null) return false;
+        String t = store.getStoreType().toUpperCase();
+        return "SUPPLY".equals(t) || "AGENCY".equals(t);
     }
 
     /**

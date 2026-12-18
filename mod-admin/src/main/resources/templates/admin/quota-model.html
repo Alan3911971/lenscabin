@@ -1,23 +1,41 @@
 ﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head><title th:text="|${pageTitle} - LensCabin|">模型额度管理</title>
-    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-    <script th:src="@{/static/admin/theme-switch.js}"></script></head>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title th:text="|${pageTitle} - LensCabin|">模型额度管理</title></head>
 <body>
 <div class="admin-wrapper">
     <div th:replace="~{admin/layout :: sidebar}"></div>
     <div class="admin-main">
         <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
         <div class="admin-content pv2">
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">模型额度管理</h1>
+              </div>
+            </div>
+            <!-- 指标卡：口径为全部商家模型额度汇总 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
             <div class="row g-3 mb-4">
                 <div class="col-md-12">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-white py-3">
+                    <div class="pv2-panel card border-0 shadow-sm core-v2">
+                        <div class="pv2-panel-hd card-header core-v2 bg-white py-3">
                             <h6 class="mb-0 fw-bold"><i class="fas fa-microchip me-2 text-info"></i>各商家模型API额度概况</h6>
                         </div>
-                        <div class="card-body p-0">
+                        <div class="pv2-panel-bd card-body core-v2 p-0">
                             <table class="table admin-table mb-0">
                                 <thead><tr>
                                     <th>商家ID</th><th>商家名称</th><th>已采购(Token)</th><th>已分销(Token)</th><th>剩余可分销</th><th>操作</th>
@@ -30,10 +48,15 @@
                                     <td th:text="${q.totalDistributed}">0</td>
                                     <td class="fw-bold text-success" th:text="${q.balance}">0</td>
                                     <td>
-                                        <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/quota/model/detail/{fid}(fid=${q.factoryId})}">
-                                            <i class="fas fa-search me-1"></i>详情
-                                        </a>
+                                        <span class="so-actions">
+                                            <a class="so-act is-primary" th:href="@{/admin/quota/model/detail/{fid}(fid=${q.factoryId})}" title="查看详情">
+                                                <i class="fas fa-eye"></i><span>详情</span>
+                                            </a>
+                                        </span>
                                     </td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(quotas)}">
+                                    <td colspan="6" class="text-center text-muted py-4">暂无商家模型额度</td>
                                 </tr>
                                 </tbody>
                             </table>

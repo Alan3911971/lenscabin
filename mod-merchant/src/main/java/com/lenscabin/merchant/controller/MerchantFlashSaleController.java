@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.FlashSale;
 import com.lenscabin.common.repository.FlashSaleRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -28,7 +29,22 @@ public class MerchantFlashSaleController {
         List<FlashSale> sales = storeId != null
                 ? saleRepo.findByStoreIdOrderByCreatedAtDesc(storeId)
                 : List.of();
+        // 指标卡统计口径：全量秒杀活动（列表本就无筛选，全量=当前列表）
+        long totalCount = sales.size();
+        long activeCount = sales.stream().filter(s -> "ACTIVE".equals(s.getStatus())).count();
+        long endedCount = sales.stream()
+                .filter(s -> "ENDED".equals(s.getStatus()) || "CANCELLED".equals(s.getStatus())).count();
+        int totalStock = sales.stream().mapToInt(FlashSale::getTotalStock).sum();
+        int soldStock = sales.stream().mapToInt(FlashSale::getSoldStock).sum();
+
         model.addAttribute("sales", sales);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("秒杀活动", totalCount),
+                ListStats.stat("进行中", activeCount, "ok"),
+                ListStats.stat("已结束", endedCount),
+                ListStats.stat("总库存", totalStock),
+                ListStats.stat("已售数量", soldStock, "accent")
+        ));
         model.addAttribute("pageTitle", "秒杀订单");
         return "flash-sale";
     }

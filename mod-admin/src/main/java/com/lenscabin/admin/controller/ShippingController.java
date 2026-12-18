@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.ShippingZone;
 import com.lenscabin.common.repository.ShippingZoneRepository;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -33,6 +34,11 @@ public class ShippingController {
         m.addAttribute("zones", zones);
         m.addAttribute("activeCount", activeCount);
         m.addAttribute("minFree", minFree);
+        m.addAttribute("stats", ListStats.of(
+                ListStats.stat("运费模板", zones.size(), "accent"),
+                ListStats.stat("生效中", activeCount, "ok"),
+                ListStats.stat("最低包邮门槛", minFree != null ? String.format("¥%.2f", minFree) : "未设置", "warn")
+        ));
         m.addAttribute("pageTitle", "运费设置");
         return "admin/store/shipping/list";
     }

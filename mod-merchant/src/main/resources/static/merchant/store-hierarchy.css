@@ -1,0 +1,241 @@
+/* ==========================================================================
+ * LensCabin 商家后台 · 门店层级分组卡片
+ * 文件：mod-merchant/src/main/resources/static/merchant/store-hierarchy.css
+ * 设计：UI Designer / 像素君 · 2026-12-16
+ *
+ * 定位：只服务「门店与员工」页的门店列表区（/merchant/stores），
+ *      把原先一张平铺表格改成「一级店分组头 + 下辖二级店」的层级卡片。
+ *
+ * 设计依据：docs/ybg-v3-spec-extract.md §03 字号 8 档、§04 间距 4px 基准 /
+ *      圆角阶梯、§08 WCAG 2.1 AA。8pt 网格：4/8/12/16/20/24。
+ *
+ * 原则（与既有 v3 层一致）：
+ *   1. 纯增量：不改既有 DOM 结构、不改既有类名，只新增 st-* 类；
+ *   2. 颜色一律走 theme-ybg-v3.css 既有令牌，且**不带 hex fallback**
+ *      —— fallback 会在令牌缺失时硬编码旧色、破坏主题切换；宁可让浏览器
+ *      回落到继承色，也不能写死色值。令牌缺失属配置错误，测试会拦。
+ *   3. 只在 .st-* 前缀下作用域，绝不影响其它页；
+ *   4. 所有前景色对底色满足 AA；焦点态可见；尊重 reduced-motion。
+ *
+ * 令牌映射（本项目真实令牌，见 theme-ybg-v3.css）：
+ *   背景 surface / surface-2 / surface-3；正文 ink / text；
+ *   辅助文字 ink-3（AA 4.51:1）；分割线 ybg-line / line；
+ *   语意 success-* / info-* / danger-*；圆角 r-sm / radius-card。
+ *
+ * 版本戳口径：merchant 模板的 @{/static/merchant/*.css} 引用不带 ?v=；
+ *      本文件为唯一例外（带 v=20261216a），因为它在 2026-12-16 新增，
+ *      生产端需要强刷才能取到（见 layout.html 引入处注释）。
+ *
+ * 回滚：删除本文件 + 删掉 layout.html 里这一行 link（零副作用）。
+ * ========================================================================== */
+
+/* --------------------------------------------------------------------------
+ * 1. 概览指标条：门店总数 / 一级店 / 二级店 / 其他
+ *    用次级底色 + 无边框的紧凑卡片，避免与下方分组卡抢视觉层级。
+ * -------------------------------------------------------------------------- */
+.st-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: var(--sp-3);
+  margin-bottom: var(--d-gap-card);
+}
+.st-kpi {
+  background: var(--surface-2);
+  border-radius: var(--d-radius-card);
+  padding: var(--sp-3) var(--sp-4);
+}
+.st-kpi-label {
+  font-size: var(--fs-body-s);
+  color: var(--ink-3);
+  margin: 0 0 2px;
+}
+.st-kpi-value {
+  font-size: var(--fs-h1);
+  font-weight: 600;
+  line-height: 1.2;
+  margin: 0;
+  letter-spacing: -.02em;
+  color: var(--ink);
+}
+.st-kpi-note {
+  font-size: var(--fs-caption);
+  color: var(--ink-3);
+  margin: 2px 0 0;
+}
+
+/* --------------------------------------------------------------------------
+ * 2. 分组容器：一级店为一组，组头是这组一级店本身
+ * -------------------------------------------------------------------------- */
+.st-group {
+  background: var(--surface);
+  border: 1px solid var(--ybg-line);
+  border-radius: var(--d-radius-card);
+  margin-bottom: var(--sp-3);
+  overflow: hidden;
+}
+.st-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--ybg-line);
+}
+.st-group-title {
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  margin: 0;
+  color: var(--ink);
+}
+.st-group-meta {
+  font-size: var(--fs-body-s);
+  color: var(--ink-3);
+}
+.st-group-tail {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+/* --------------------------------------------------------------------------
+ * 3. 层级标签
+ *    一级店 / 二级店：info 底；母店：success 底（母店是事实上的管理主体）；
+ *    其他：中性底。形状是药丸，文字即含义，不靠颜色单独区分。
+ * -------------------------------------------------------------------------- */
+.st-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--fs-body-s);
+  line-height: 1.6;
+  padding: 1px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--info-dim);
+  color: var(--info-text);
+  white-space: nowrap;
+}
+.st-tag--master {
+  background: var(--success-dim);
+  color: var(--success-text);
+}
+.st-tag--muted {
+  background: var(--surface-3);
+  color: var(--ink-2);
+}
+.st-tag--danger {
+  background: var(--danger-dim);
+  color: var(--danger-text);
+}
+
+/* --------------------------------------------------------------------------
+ * 4. 组内门店行（二级店 / 其他门店）
+ *    行间用分隔线，不用卡片套卡片 —— 层级靠缩进与组头表达，不靠盒子深度。
+ * -------------------------------------------------------------------------- */
+.st-group-body {
+  padding: var(--sp-1) var(--sp-2) var(--sp-2);
+}
+.st-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  padding: var(--sp-2);
+  border-radius: var(--r-sm);
+}
+.st-row + .st-row {
+  border-top: 1px solid var(--ybg-line);
+}
+.st-row:hover {
+  background: var(--brand-softer);
+}
+.st-row-name {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ink);
+}
+.st-row-meta {
+  font-size: var(--fs-body-s);
+  color: var(--ink-3);
+}
+.st-row-code {
+  font-family: var(--font-mono);
+  font-size: var(--fs-body-s);
+}
+
+/* 右侧量级指标（订单数 / 成交额） */
+.st-row-metrics {
+  margin-left: auto;
+  display: flex;
+  gap: 18px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+.st-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.3;
+}
+.st-metric-value {
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  color: var(--ink);
+}
+.st-metric-label {
+  font-size: var(--fs-caption);
+  color: var(--ink-3);
+}
+
+/* 操作区 */
+.st-row-actions {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* --------------------------------------------------------------------------
+ * 5. 组为空时的占位（母店还没有二级店 —— 这是正常状态，不是数据缺失）
+ * -------------------------------------------------------------------------- */
+.st-group-empty {
+  padding: var(--sp-3) var(--sp-4);
+  font-size: var(--fs-body-s);
+  color: var(--ink-3);
+}
+
+/* --------------------------------------------------------------------------
+ * 6. 页脚口径说明
+ * -------------------------------------------------------------------------- */
+.st-note {
+  font-size: var(--fs-body-s);
+  color: var(--ink-3);
+  margin: var(--sp-2) 0 0;
+}
+
+/* --------------------------------------------------------------------------
+ * 7. 无障碍与响应式
+ *    · 行内按钮保留 Bootstrap 既有 focus 态，不额外覆盖；
+ *    · 窄屏下指标区换行，不压缩名称。
+ * -------------------------------------------------------------------------- */
+@media (max-width: 720px) {
+  .st-row-metrics {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-start;
+    gap: var(--sp-4);
+  }
+  .st-metric {
+    align-items: flex-start;
+  }
+  .st-group-tail {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-row {
+    transition: none;
+  }
+}

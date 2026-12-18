@@ -12,8 +12,13 @@
 <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2.css}">
 <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-fix.css}">
 <link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
-<link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
-<script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
+    <!-- 列表页标准块（2026-12-17）：.row-act / .row-actions 操作列公共样式 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/merchant/list-standard.js?v=20261218a}"></script>
 <style>
 .zy-sheet{position:fixed; inset:0; z-index:1080; display:none; background:rgba(21,23,27,.55); backdrop-filter:blur(2px)}
 .zy-sheet.show{display:block}
@@ -52,6 +57,7 @@
 .zy-acts{padding-top:12px}
 .zy-acts .btn{width:100%}
 </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
@@ -66,18 +72,24 @@
   </div>
 </div>
 
-<div class="filter-bar mb-3">
-<form class="row g-2 align-items-end" method="get" th:action="@{/merchant/fission/members}">
-  <div class="col-md-4"><label class="form-label small">关键词</label><input type="text" name="keyword" class="form-control form-control-sm" th:value="${keyword}" placeholder="姓名 / 手机号"></div>
-  <div class="col-md-2 text-end"><button class="btn btn-primary btn-sm" type="submit"><i class="fas fa-search me-1"></i>查询</button></div>
-</form>
+<!-- 指标卡：口径为全量入会会员，不受下方筛选影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
+<div class="pv2-panel pv2-filters">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+  <div class="pv2-panel-bd">
+    <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/fission/members}">
+      <div class="col-md-4"><label class="form-label small">关键词</label><input type="text" name="keyword" class="form-control form-control-sm" th:value="${keyword}" placeholder="姓名 / 手机号"></div>
+      <div class="col-md-2 text-end"><button class="btn btn-primary btn-sm" type="submit"><i class="fas fa-search me-1"></i>查询</button></div>
+    </form>
+  </div>
 </div>
 
 <div class="pv2-panel">
 <div class="card-header bg-white d-flex align-items-center"><span class="fw-semibold"><i class="fas fa-user-friends me-2 text-primary"></i>入会会员</span><span class="badge bg-light text-secondary ms-2" th:text="${#lists.size(members)} + ' 人'">0 人</span></div>
 <div class="pv2-panel-bd is-flush">
 <table class="table admin-table mb-0">
-<thead><tr><th>姓名</th><th>手机</th><th>活动</th><th>入会日期</th><th>直推</th><th>成团</th><th>余额</th><th>分红</th><th></th></tr></thead>
+<thead><tr><th>姓名</th><th>手机</th><th>活动</th><th>入会日期</th><th>直推</th><th>成团</th><th>余额</th><th>分红</th><th style="width:96px">操作</th></tr></thead>
 <tbody>
 <tr th:if="${#lists.isEmpty(members)}"><td colspan="9" class="text-center text-muted py-4">暂无入会会员</td></tr>
 <tr th:each="m : ${members}" th:data-member-id="${m.memberId}" style="cursor:pointer">
@@ -89,7 +101,13 @@
   <td class="small" th:text="${m.teamCount}">0</td>
   <td class="small fw-bold" th:text="'¥' + ${m.balance}">-</td>
   <td><span class="badge" th:classappend="${m.dividendUnlocked} ? 'bg-success' : 'bg-secondary'" th:text="${m.dividendUnlocked} ? '已解锁' : '未解锁'">-</span></td>
-  <td class="text-nowrap"><a class="btn btn-sm btn-outline-primary" th:href="@{/merchant/fission/members/{id}(id=${m.memberId})}">分润明细</a></td>
+  <td class="text-nowrap">
+    <span class="row-actions">
+      <a th:href="@{/merchant/fission/members/{id}(id=${m.memberId})}" class="row-act is-primary" title="查看该会员的分润/提现明细">
+        <i class="fas fa-eye"></i><span>详情</span>
+      </a>
+    </span>
+  </td>
 </tr>
 </tbody>
 </table>

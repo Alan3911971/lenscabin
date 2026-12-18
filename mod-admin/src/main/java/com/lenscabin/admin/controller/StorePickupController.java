@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.NotificationService;
 import com.lenscabin.saas.service.StoreCashDeskService;
 import org.springframework.http.ResponseEntity;
@@ -88,6 +89,18 @@ public class StorePickupController {
                 .filter(o -> o.get("overdueDays") != null && (int) o.get("overdueDays") >= 7).toList());
         model.addAttribute("boundStore", storeId != null);
         model.addAttribute("pageTitle", "取镜管理");
+        if (storeId != null) {
+            // 列表页标准块指标：口径为全量取镜单（不受页面搜索/分页签影响）
+            long overdueCount = arrived.stream()
+                    .filter(o -> o.get("overdueDays") != null && (int) o.get("overdueDays") >= 7).count();
+            long historyCount = all.stream()
+                    .filter(o -> !"PENDING_DELIVERY".equals(o.get("pickupStatus")) && !"ARRIVED".equals(o.get("pickupStatus"))).count();
+            model.addAttribute("stats", ListStats.of(
+                    ListStats.stat("待到货", pending.size(), "accent"),
+                    ListStats.stat("待取镜", arrived.size(), "ok"),
+                    ListStats.stat("逾期未取", overdueCount, "danger"),
+                    ListStats.stat("已取镜 / 其他", historyCount)));
+        }
     }
 
     /** 取镜管理页面：数据与操作走 /admin/store/pickup/api/*（旧的表单页与表单接口已删除） */

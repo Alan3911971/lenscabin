@@ -1,13 +1,21 @@
 ﻿<!DOCTYPE html>
+<!--
+  2026-12-17 列表页标准块改造记录：本页跳过指标卡/操作列改造。
+  原因：stocktake-form.html 是「新建盘点单」表单页（pv2-form，含盘点信息表单 + 盘点商品动态表格 + 吸底保存条），
+        不是列表页：没有列表数据源、没有筛选区、也没有逐行数据的操作列（商品行由 JS 动态渲染）。
+        按规范「语义不适合指标卡的页面可跳过并在页 HTML 顶部注释说明」处理；盘点单列表的指标卡见 stocktakes.html。
+  Controller: MerchantStocktakeController#create → "stocktake-form"（只注入 staffList / stocktake / pageTitle）。
+-->
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head th:replace="~{layout :: head(~{::title})}">
   <title th:text="|${pageTitle} - LensCabin|">新建盘点单</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
 <div class="merchant-main">
   <div th:replace="~{layout :: header(${pageTitle})}"></div>
-  <div class="merchant-content pv2">
+  <div class="merchant-content pv2 pv2-form">
     <div class="pv2-head">
       <div class="pv2-head-titles">
         <h1 class="pv2-title" th:text="${pageTitle}">页面</h1>
@@ -19,7 +27,7 @@
 
     <!-- 上面：盘点信息 -->
     <div class="pv2-panel">
-      <div class="card-header bg-white py-3"><h6 class="mb-0"><i class="fas fa-clipboard-check me-2 text-success"></i>盘点信息</h6></div>
+      <div class="sx"><span class="sx-n">1</span><span class="sx-t">盘点信息</span><span class="sx-d">先确定仓库与盘点人</span><span class="sx-line"></span></div>
       <div class="pv2-panel-bd is-flush">
         <form method="post" th:action="@{/merchant/inventory/stocktakes/save}" class="row g-3">
           <div class="col-md-3">
@@ -58,7 +66,7 @@
             <div class="card border-0 bg-light">
               <div class="card-body py-2">
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                  <h6 class="small text-success mb-0"><i class="fas fa-box me-1"></i>盘点商品（选择仓库后自动加载所有商品）</h6>
+                  <div class="sx"><span class="sx-n">2</span><span class="sx-t">盘点商品</span><span class="sx-d">选择仓库后自动加载所有商品</span><span class="sx-line"></span></div>
                   <button type="button" class="btn btn-sm btn-outline-primary" onclick="loadProducts()"><i class="fas fa-sync me-1"></i>刷新商品</button>
                 </div>
                 <!-- 商品搜索 -->
@@ -102,10 +110,15 @@
             <textarea name="notes" class="form-control form-control-sm" rows="2" placeholder="请输入备注信息"></textarea>
           </div>
 
-          <!-- 保存按钮 -->
-          <div class="col-12 text-end">
-            <a th:href="@{/merchant/inventory/stocktakes}" class="btn btn-outline-secondary btn-sm me-2"><i class="fas fa-arrow-left me-1"></i>返回</a>
-            <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-save me-1"></i>保存盘点单</button>
+          <!-- 保存按钮（吸底操作条） -->
+          <div class="col-12">
+            <div class="sx-foot">
+              <span class="sx-l">盘点盈亏 <b id="footTotalDiff">0</b> 件</span>
+              <span class="sx-r">
+                <a th:href="@{/merchant/inventory/stocktakes}" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left me-1"></i>返回</a>
+                <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-save me-1"></i>保存盘点单</button>
+              </span>
+            </div>
           </div>
         </form>
       </div>
@@ -203,6 +216,11 @@ function updateTotals() {
   var diffEl = document.getElementById('totalDiff');
   diffEl.textContent = totalDiff > 0 ? '+' + totalDiff : totalDiff;
   diffEl.className = 'fw-bold ' + (totalDiff > 0 ? 'text-success' : (totalDiff < 0 ? 'text-danger' : 'text-muted'));
+  var foot=document.getElementById('footTotalDiff');
+  if(foot){
+    foot.textContent = totalDiff > 0 ? '+' + totalDiff : totalDiff;
+    foot.className = totalDiff > 0 ? 'text-success' : (totalDiff < 0 ? 'text-danger' : '');
+  }
 }
 
 // 更新隐藏字段

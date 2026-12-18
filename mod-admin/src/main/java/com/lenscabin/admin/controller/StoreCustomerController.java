@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -44,9 +45,10 @@ public class StoreCustomerController {
     @GetMapping
     public String customerList(@RequestParam(required = false) String keyword, Model model) {
         // 查询所有用户，不按 storeId 过滤（createdAt 可能为空，需空值安全排序，否则 NPE 导致页面 500）
-        List<User> customers = customerRepo.findAll().stream()
+        List<User> allCustomers = customerRepo.findAll().stream()
             .sorted(Comparator.comparing(User::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
             .toList();
+        List<User> customers = allCustomers;
         
         if (keyword != null && !keyword.isEmpty()) {
             customers = customers.stream()
@@ -55,6 +57,19 @@ public class StoreCustomerController {
                     || (c.getRealName() != null && c.getRealName().contains(keyword)))
                 .toList();
         }
+
+        // 指标卡：口径为全量数据（关键词筛选之前）
+        long withPhone = allCustomers.stream().filter(c -> c.getPhone() != null && !c.getPhone().isBlank()).count();
+        long tryonTotal = allCustomers.stream().mapToLong(c -> c.getTotalTryonCount()).sum();
+        java.math.BigDecimal spentTotal = allCustomers.stream()
+            .map(c -> c.getTotalSpent() != null ? c.getTotalSpent() : java.math.BigDecimal.ZERO)
+            .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("顾客总数", allCustomers.size()),
+                ListStats.stat("已登记手机", withPhone, "ok"),
+                ListStats.stat("累计试戴", tryonTotal),
+                ListStats.stat("累计消费", "¥" + spentTotal.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString(), "accent")
+        ));
         
         // 积分（按 userId 关联门店会员）
         Long storeId = SessionUtils.currentStoreId() != null ? SessionUtils.currentStoreId() : 1L;

@@ -1,7 +1,35 @@
 
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<!-- 2026-12-17：head 片段增加 extraStyle 参数。
+     用法：<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+     页面把自己的 <style> 用 th:fragment="pageStyle" 标在 head 里，片段会把它插到
+     公共 CSS 之后、head 闭合之前 —— 既能被渲染（不会被 th:replace 吞掉），
+     又保持「页面私有样式在公共样式之后」的加载顺序。
+     不传第二参时行为与原来完全一致。 -->
+<!-- 2026-12-17：head 片段拆成两个签名（Thymeleaf 要求实参数量精确匹配，不能省略参数）。
+     ① head(title)                 —— 普通页面：<head th:replace="~{layout :: head(~{::title})}">
+     ② styledHead(title, style) —— 带页面私有样式的页面：
+          <head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
+     页面把 <style th:fragment="pageStyle"> 放 head 内，片段会把它插到公共 CSS 之后、
+     head 闭合之前 —— 既不会被 th:replace 吞掉，又保持「私有样式在公共样式之后」的加载顺序。 -->
+<!-- 2026-12-18 线上事故复盘：片段名不能共享前缀（head / headWithStyle 时，
+     选 head(...) 会命中 headWithStyle 片段 → extraStyle 为 null 直接 500），
+     故改为 head(title) / styledHead(title, extraStyle) / baseHead(title)，互不为前缀。
+     另外 th:replace 优先级(100) 高于 th:if(300)，两者写在同一元素上会先执行 replace，
+     必须把 th:replace 套在 th:if 的子元素里。 -->
 <head th:fragment="head(title)">
+    <th:block th:replace="~{layout :: baseHead(${title})}"></th:block>
+</head>
+
+<head th:fragment="styledHead(title, extraStyle)">
+    <th:block th:replace="~{layout :: baseHead(${title})}"></th:block>
+    <th:block th:if="${extraStyle != null}">
+        <th:block th:replace="${extraStyle}"></th:block>
+    </th:block>
+</head>
+
+<th:block th:fragment="baseHead(title)">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title th:replace="${title}">LensCabin Merchant</title>
@@ -18,6 +46,9 @@
     <!-- 分组色相层（2026-12-14 像素君）：10 个折叠组各配一个色相，与平台后台同一套语言。
          必须排在 sidebar-v2-fix.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
     <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+    <!-- 门店与员工层级分组层（2026-12-16 像素君）：门店页的分组卡片 / 二级店缩进。
+         必须排在 sidebar-v2-hue.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/store-hierarchy.css(v='20261216a')}">
     <!-- 表单信息层级层（2026-12-14 像素君）：sx 分区序号 / 必填选填分组 / 吸底操作条。
          必须排在 sidebar-v2-hue.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
     <link rel="stylesheet" th:href="@{/static/merchant/form-v2-hierarchy.css(v='20261214a')}">
@@ -26,6 +57,13 @@
     <!-- 列表页视觉一致性层（2026-12-14 像素君）：补齐 stat-card（此前零定义）、对齐 filter-bar。
          必须排在最后（要覆盖既有 card/filter 样式）。?v= 是缓存戳，改本文件要同步改。 -->
     <link rel="stylesheet" th:href="@{/static/merchant/list-consistency.css(v='20261214b')}">
+    <!-- 列表页标准块层（2026-12-17 像素君）：.row-actions / .row-act / .row-more-menu 操作列样式。
+         此前这套规则只内联在 orders.html 里，其它页面用不了 —— 提到公共层统一提供。
+         必须排在 list-consistency.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/list-standard.css(v='20261218a')}">
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/溢出翻转/外部关闭/ESC关闭。
+         此前 openRowMoreMenu 只定义在 orders.html，其余页面点了⋯没反应。 -->
+    <script th:src="@{/static/merchant/list-standard.js(v='20261218a')}"></script>
     <script th:src="@{/static/merchant/theme-switch.js}"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -90,7 +128,9 @@
       padding: 18px 20px !important;
     }
     </style>
-</head>
+    
+</th:block>
+
 <body>
 <!-- ===== 侧边栏 fragment ===== -->
 <div th:fragment="sidebar">

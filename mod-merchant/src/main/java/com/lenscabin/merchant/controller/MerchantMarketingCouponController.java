@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.Coupon;
 import com.lenscabin.common.repository.CouponRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Controller;
@@ -37,7 +38,14 @@ public class MerchantMarketingCouponController {
                        @RequestParam(required = false) String keyword,
                        Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        List<Coupon> list = storeId != null ? couponRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        List<Coupon> all = storeId != null ? couponRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        // 指标卡统计口径：本店全量优惠券（不受 type/channel/status/keyword 筛选影响）
+        long activeCount = all.stream().filter(c -> "ACTIVE".equals(c.getStatus())).count();
+        long draftCount = all.stream().filter(c -> "DRAFT".equals(c.getStatus())).count();
+        long endedCount = all.stream().filter(c -> "ENDED".equals(c.getStatus())).count();
+        long issuedTotal = all.stream().mapToLong(Coupon::getIssuedQuantity).sum();
+        long usedTotal = all.stream().mapToLong(Coupon::getUsedQuantity).sum();
+        List<Coupon> list = all;
         if (type != null && !type.isEmpty()) {
             list = list.stream().filter(c -> type.equals(c.getCouponType())).collect(Collectors.toList());
         }
@@ -53,6 +61,14 @@ public class MerchantMarketingCouponController {
                     || (c.getCouponNo() != null && c.getCouponNo().toLowerCase().contains(kw))).collect(Collectors.toList());
         }
         model.addAttribute("coupons", list);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("优惠券总数", all.size()),
+                ListStats.stat("生效中", activeCount, "ok"),
+                ListStats.stat("草稿", draftCount, "warn"),
+                ListStats.stat("已结束", endedCount),
+                ListStats.stat("发放总量", issuedTotal, "accent"),
+                ListStats.stat("已核销", usedTotal, "ok")
+        ));
         model.addAttribute("type", type);
         model.addAttribute("channel", channel);
         model.addAttribute("status", status);

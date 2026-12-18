@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.Coupon;
 import com.lenscabin.common.repository.CouponRepository;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -10,6 +11,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 门店后台 — 优惠券管理
@@ -27,7 +29,16 @@ public class StoreCouponController {
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = SessionUtils.currentStoreIdOrDefault();
-        model.addAttribute("coupons", couponRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
+        List<Coupon> coupons = couponRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        model.addAttribute("coupons", coupons);
+        long activeCount = coupons.stream().filter(c -> "ACTIVE".equals(c.getStatus())).count();
+        long draftCount = coupons.stream().filter(c -> "DRAFT".equals(c.getStatus())).count();
+        long endedCount = coupons.stream().filter(c -> "ENDED".equals(c.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("优惠券", coupons.size(), "accent"),
+                ListStats.stat("生效中", activeCount, "ok"),
+                ListStats.stat("草稿", draftCount, "warn"),
+                ListStats.stat("已结束", endedCount)));
         model.addAttribute("pageTitle", "优惠券");
         return "admin/store/coupon/list";
     }

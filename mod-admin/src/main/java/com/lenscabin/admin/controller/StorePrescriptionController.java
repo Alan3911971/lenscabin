@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.Prescription;
 import com.lenscabin.common.repository.PrescriptionRepository;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -26,7 +27,8 @@ public class StorePrescriptionController {
     @GetMapping
     public String list(@RequestParam(required = false) String keyword, Model model) {
         Long storeId = SessionUtils.currentStoreId();
-        List<Prescription> all = repo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        List<Prescription> allData = repo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        List<Prescription> all = allData;
         if (keyword != null && !keyword.isEmpty()) {
             String kw = keyword.toLowerCase();
             all = all.stream()
@@ -36,6 +38,21 @@ public class StorePrescriptionController {
         }
         model.addAttribute("prescriptions", all);
         model.addAttribute("keyword", keyword);
+
+        // 指标卡口径：全量数据（不受关键字搜索影响）
+        int single = 0, progressive = 0, dml = 0;
+        for (Prescription p : allData) {
+            String t = p.getPrescType();
+            if ("SINGLE".equals(t)) single++;
+            else if ("PROGRESSIVE".equals(t)) progressive++;
+            else if ("DML".equals(t)) dml++;
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("验光单总数", allData.size()),
+                ListStats.stat("单光", single),
+                ListStats.stat("渐进", progressive, "accent"),
+                ListStats.stat("离焦", dml, "ok")
+        ));
         model.addAttribute("pageTitle", "验光处置单");
         return "admin/store/prescription/list";
     }

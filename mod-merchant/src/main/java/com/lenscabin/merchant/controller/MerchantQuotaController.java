@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -106,8 +107,23 @@ public class MerchantQuotaController {
     @GetMapping("/purchases")
     public String purchases(Model model) {
         Long factoryId = MerchantSessionUtils.currentFactoryId();
-        model.addAttribute("purchases", purchaseRepo.findByFactoryIdOrderByCreatedAtDesc(factoryId));
+        List<QuotaPurchase> list = purchaseRepo.findByFactoryIdOrderByCreatedAtDesc(factoryId);
+        model.addAttribute("purchases", list);
         model.addAttribute("pageTitle", "采购记录");
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量采购记录，不受页面筛选影响
+        long paid = list.stream().filter(p -> "PAID".equals(p.getPaymentStatus())).count();
+        long unpaid = list.stream().filter(p -> "UNPAID".equals(p.getPaymentStatus())).count();
+        long refunded = list.stream().filter(p -> "REFUNDED".equals(p.getPaymentStatus())).count();
+        BigDecimal total = list.stream()
+                .map(p -> p.getTotalAmount() != null ? p.getTotalAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("采购总数", list.size()),
+                ListStats.stat("已到账", paid, "ok"),
+                ListStats.stat("待确认", unpaid, "warn"),
+                ListStats.stat("已退款", refunded, "danger"),
+                ListStats.stat("采购总额", "¥" + total, "accent")
+        ));
         return "purchases";
     }
 

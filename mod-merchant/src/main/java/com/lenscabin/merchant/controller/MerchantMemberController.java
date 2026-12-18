@@ -4,6 +4,7 @@ import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.common.util.MemberNames;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.common.audit.AuditLogger;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -270,6 +271,20 @@ public class MerchantMemberController {
         model.addAttribute("coupons", coupons);
         model.addAttribute("pointsLogs", pointsLogs);
         model.addAttribute("pageTitle", "会员档案 - " + MemberNames.of(member));
+        // 指标卡（2026-12-17 列表页标准块）：口径为该会员的全量数据
+        // （积分记录列表只取最近 10 条，故积分数用 member.points 而非 pointsLogs.size()）
+        java.math.BigDecimal orderAmount = orders.stream()
+                .map(SpectacleOrder::getTotalAmount)
+                .filter(java.util.Objects::nonNull)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("累计订单", orders.size()),
+                ListStats.stat("订单总额", "¥" + orderAmount.setScale(2, java.math.RoundingMode.HALF_UP), "accent"),
+                ListStats.stat("AI试戴次数", records.size()),
+                ListStats.stat("持有优惠券", coupons.size()),
+                ListStats.stat("收货地址", addresses.size()),
+                ListStats.stat("当前积分", member.getPoints() != null ? member.getPoints() : 0, "ok")
+        ));
         return "customer-profile";
     }
 

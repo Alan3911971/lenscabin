@@ -4,6 +4,7 @@ import com.lenscabin.admin.config.SessionUtils;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -42,6 +43,12 @@ public class StoreContentController {
         model.addAttribute("publishedCount", published);
         model.addAttribute("draftCount", draft);
         model.addAttribute("viewTotal", views);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("内容总数", all.size()),
+                ListStats.stat("已发布", published, "ok"),
+                ListStats.stat("草稿", draft, "warn"),
+                ListStats.stat("累计浏览", views, "accent")
+        ));
         model.addAttribute("type", type);
         model.addAttribute("pageTitle", "内容管理");
         return "admin/store/content-list";

@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.repository.StoreStaffRepository;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import com.lenscabin.common.audit.AuditLogger;
 import org.springframework.stereotype.Controller;
@@ -46,6 +47,13 @@ public class StoreStaffController {
         model.addAttribute("totalCount", totalCount);
         model.addAttribute("activeCount", activeCount);
         model.addAttribute("inactiveCount", inactiveCount);
+        // 列表页标准块指标：口径为全量店员（role/status 筛选前）
+        long opticianCount = all.stream().filter(s -> "OPTICIAN".equals(s.getRole())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("店员总数", totalCount, "accent"),
+                ListStats.stat("启用", activeCount, "ok"),
+                ListStats.stat("停用", inactiveCount, "warn"),
+                ListStats.stat("验光师", opticianCount)));
         model.addAttribute("role", role);
         model.addAttribute("status", status);
         model.addAttribute("pageTitle", "店员管理");

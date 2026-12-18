@@ -7,7 +7,17 @@
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
     <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -27,24 +37,8 @@
                 </div>
             </div>
 
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">总销售额</div>
-                    <div class="k-value" th:text="'¥' + ${#numbers.formatDecimal(totalSales != null ? totalSales : 0, 1, 'COMMA', 2, 'POINT')}">¥0.00</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">总订单数</div>
-                    <div class="k-value" th:text="${totalOrders}">0</div>
-                </div>
-                <div class="sp-kpi is-amber">
-                    <div class="k-label">试戴转化订单</div>
-                    <div class="k-value" th:text="${tryonOrders}">0</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">试戴转化率</div>
-                    <div class="k-value" th:text="|${tryonConversionRate}%|">0%</div>
-                </div>
-            </div>
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
             <div class="sp-note" style="margin-top:14px">
                 <i class="fas fa-circle-info"></i>
@@ -60,7 +54,7 @@
                     <table class="sp-table">
                         <thead><tr>
                             <th>导购</th><th>类型</th><th class="num">订单数</th><th class="num">销售额</th><th class="num">客单价</th>
-                            <th class="num">试戴转化</th><th class="num">直接到店</th><th style="width:70px">操作</th>
+                            <th class="num">试戴转化</th><th class="num">直接到店</th><th style="width:96px">操作</th>
                         </tr></thead>
                         <tbody>
                         <tr th:each="g : ${guides}">
@@ -75,7 +69,11 @@
                             <td class="num" th:text="|¥${g.avgOrderValue}|">¥0</td>
                             <td class="num" th:text="${g.tryonOrders}">0</td>
                             <td class="num" th:text="${g.walkinOrders}">0</td>
-                            <td><a class="btn btn-sm" th:href="@{/admin/store/guide-report/detail/{id}(id=${g.guideId})}">明细</a></td>
+                            <td>
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/store/guide-report/detail/{id}(id=${g.guideId})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                </span>
+                            </td>
                         </tr>
                         </tbody>
                     </table>

@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
@@ -83,6 +84,22 @@ public class MerchantFissionOrderController {
         long total = result.getTotalElements();
         List<SpectacleOrder> pageList = result.getContent();
 
+        // ---- 指标卡统计口径（2026-12-17 列表页标准块）----
+        // 只数 marketingType=FISSION + 本店的"全量"订单，不带任何筛选条件、不受分页影响。
+        // 否则用户一筛选，指标卡上的数字就跟着变小，会被当成数据丢了。
+        Specification<SpectacleOrder> countSpec = (root, q, cb) -> {
+            List<Predicate> conds = new ArrayList<>();
+            conds.add(cb.equal(root.get("marketingType"), "FISSION"));
+            if (siteId != null) conds.add(cb.equal(root.get("storeId"), siteId));
+            return cb.and(conds.toArray(new Predicate[0]));
+        };
+        long totalCount = orderRepo.count(countSpec);
+        long paidCount = orderRepo.count(countSpec.and((root, q, cb) -> cb.equal(root.get("status"), "PAID")));
+        long processingCount = orderRepo.count(countSpec.and((root, q, cb) -> cb.equal(root.get("status"), "PROCESSING")));
+        long completedCount = orderRepo.count(countSpec.and((root, q, cb) -> cb.equal(root.get("status"), "COMPLETED")));
+        long level1Count = orderRepo.count(countSpec.and((root, q, cb) -> cb.equal(root.get("fissionLevel"), "LEVEL1")));
+        long level2Count = orderRepo.count(countSpec.and((root, q, cb) -> cb.equal(root.get("fissionLevel"), "LEVEL2")));
+
         model.addAttribute("orders", pageList);
         model.addAttribute("total", total);
         model.addAttribute("page", pg);
@@ -94,6 +111,14 @@ public class MerchantFissionOrderController {
         model.addAttribute("keyword", keyword);
         model.addAttribute("startDate", startDate);
         model.addAttribute("endDate", endDate);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("裂变订单", totalCount),
+                ListStats.stat("已支付", paidCount, "ok"),
+                ListStats.stat("加工中", processingCount, "warn"),
+                ListStats.stat("已完成", completedCount, "accent"),
+                ListStats.stat("一级裂变", level1Count),
+                ListStats.stat("二级裂变", level2Count)
+        ));
         model.addAttribute("pageTitle", "裂变订单");
         return "fission-orders";
     }

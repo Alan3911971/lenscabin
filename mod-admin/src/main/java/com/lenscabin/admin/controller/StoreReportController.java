@@ -4,6 +4,7 @@ import com.lenscabin.admin.config.SessionUtils;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -143,6 +144,13 @@ public class StoreReportController {
         model.addAttribute("totalProcessingRev", totalProcessingRev);
         model.addAttribute("totalRevenue", totalRevenue);
         model.addAttribute("frameRevPct", frameRevPct);
+        // 列表页标准块指标：全量口径（今日 / 本周 / 库存 / AI 消耗）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("今日订单", todayOrders, "accent", "本周 " + weekOrders + " 单", ""),
+                ListStats.stat("今日营收", String.format("¥%,.2f", todayRevenue), "ok",
+                        "本周 " + String.format("¥%,.2f", weekRevenue), ""),
+                ListStats.stat("库存预警", lowStock, lowStock > 0 ? "danger" : "warn", "库存低于 5 件的商品", ""),
+                ListStats.stat("模型消耗", modelUsed, "", "AI 试戴 " + tryonUsed + " 次", "")));
         model.addAttribute("pageTitle", "数据报表");
 
         return "admin/store/report-dashboard";

@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head th:replace="~{admin/layout :: head(~{::title})}"><title th:text="|${pageTitle} - LensCabin|">裂变营销</title></head>
+<head th:replace="~{admin/layout :: head(~{::title})}"><title th:text="|${pageTitle} - LensCabin|">裂变营销</title>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
 <body><style>
         .fs-table th:nth-child(1){width:auto}
         .fs-table th:nth-child(2){width:112px}
@@ -33,28 +39,8 @@
                 </div>
             </div>
 
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">裂变活动</div>
-                    <div class="k-value" th:text="${planCount}">0</div>
-                    <div class="k-foot">当前门店已建活动</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">奖励记录</div>
-                    <div class="k-value" th:text="${rewardCount}">0</div>
-                    <div class="k-foot">分享成交产生的奖励</div>
-                </div>
-                <div class="sp-kpi">
-                    <div class="k-label">已结算</div>
-                    <div class="k-value" th:text="${settledCount}">0</div>
-                    <div class="k-foot">结算或已支付</div>
-                </div>
-                <div class="sp-kpi is-amber">
-                    <div class="k-label">待结算金额</div>
-                    <div class="k-value" th:text="${'¥' + #numbers.formatDecimal(pendingAmount, 1, 'COMMA', 2, 'POINT')}">¥0.00</div>
-                    <div class="k-foot">订单完成后进入结算</div>
-                </div>
-            </div>
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
             <div th:if="${success}" class="sp-receipt"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
             <div th:if="${error}" class="sp-receipt is-error"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
@@ -70,7 +56,7 @@
                     <div class="table-wrap">
                         <table class="sp-table fs-table">
                             <thead><tr>
-                                <th>活动名称</th><th>奖励类型</th><th class="text-end">奖励值</th><th class="text-end">层级</th><th>状态</th><th>创建时间</th><th></th>
+                                <th>活动名称</th><th>奖励类型</th><th class="text-end">奖励值</th><th class="text-end">层级</th><th>状态</th><th>创建时间</th><th style="width:150px">操作</th>
                             </tr></thead>
                             <tbody>
                             <tr th:each="p : ${plans}">
@@ -97,9 +83,12 @@
                                 </td>
                                 <td class="num" style="font-size:12px;color:var(--sp-ink-3);white-space:nowrap" th:text="${p.createdAt != null ? #temporals.format(p.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
                                 <td>
-                                    <form method="post" th:action="@{/admin/store/fission/toggle/{id}(id=${p.id})}" style="margin:0">
-                                        <button type="submit" class="btn btn-sm" th:classappend="${p.status == 'ACTIVE' ? 'btn-secondary' : 'btn-outline-primary'}" th:text="${p.status == 'ACTIVE'} ? '停用' : '启用'">启停</button>
-                                    </form>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                        <form method="post" th:action="@{/admin/store/fission/toggle/{id}(id=${p.id})}" style="margin:0">
+                                            <button type="submit" class="btn btn-sm" th:classappend="${p.status == 'ACTIVE' ? 'btn-secondary' : 'btn-outline-primary'}" th:text="${p.status == 'ACTIVE'} ? '停用' : '启用'">启停</button>
+                                        </form>
+                                    </span>
                                 </td>
                             </tr>
                             </tbody>
@@ -122,7 +111,7 @@
                     <div class="table-wrap">
                         <table class="sp-table fr-table">
                             <thead><tr>
-                                <th>ID</th><th>活动</th><th>推广人</th><th>订单</th><th class="text-end">奖励金额</th><th class="text-end">层级</th><th>状态</th><th>时间</th>
+                                <th>ID</th><th>活动</th><th>推广人</th><th>订单</th><th class="text-end">奖励金额</th><th class="text-end">层级</th><th>状态</th><th>时间</th><th style="width:96px">操作</th>
                             </tr></thead>
                             <tbody>
                             <tr th:each="r : ${rewards}">
@@ -139,6 +128,11 @@
                                           th:text="${r.status == 'PAID' ? '已发放' : (r.status == 'SETTLED' ? '已结算' : '待结算')}">-</span>
                                 </td>
                                 <td class="num" style="font-size:12px;color:var(--sp-ink-3);white-space:nowrap" th:text="${r.createdAt != null ? #temporals.format(r.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
+                                <td>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    </span>
+                                </td>
                             </tr>
                             </tbody>
                         </table>

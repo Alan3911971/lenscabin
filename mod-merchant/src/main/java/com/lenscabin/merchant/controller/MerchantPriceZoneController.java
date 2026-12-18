@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.PriceZone;
 import com.lenscabin.common.repository.PriceZoneRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -24,8 +25,17 @@ public class MerchantPriceZoneController {
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        model.addAttribute("zones", storeId != null ? zoneRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
+        List<PriceZone> zones = storeId != null ? zoneRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        model.addAttribute("zones", zones);
         model.addAttribute("pageTitle", "价格专区");
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量价格专区，不受页面筛选影响
+        long active = zones.stream().filter(z -> "ACTIVE".equals(z.getStatus())).count();
+        long disabled = zones.size() - active;
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("专区总数", zones.size()),
+                ListStats.stat("启用中", active, "ok"),
+                ListStats.stat("已停用", disabled, "warn")
+        ));
         return "price-zones";
     }
 

@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.GroupBuyLevel;
 import com.lenscabin.common.repository.GroupBuyLevelRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -10,6 +11,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 
 /** 门店后台 — 阶梯拼团 */
 @Controller
@@ -25,7 +27,23 @@ public class MerchantGroupBuyLevelController {
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        model.addAttribute("levels", storeId != null ? levelRepo.findByStoreIdOrderByLevelNoAsc(storeId) : List.of());
+        List<GroupBuyLevel> levels = storeId != null ? levelRepo.findByStoreIdOrderByLevelNoAsc(storeId) : List.of();
+        // 指标卡统计口径：全量拼团档位（列表本就无筛选，全量=当前列表）
+        long totalCount = levels.size();
+        long activeCount = levels.stream().filter(l -> "ACTIVE".equals(l.getStatus())).count();
+        int minPeople = levels.stream().mapToInt(GroupBuyLevel::getMinPeople).min().orElse(0);
+        BigDecimal lowestDiscount = levels.stream()
+                .map(GroupBuyLevel::getDiscountPercent).filter(Objects::nonNull)
+                .min(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+
+        model.addAttribute("levels", levels);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("档位总数", totalCount),
+                ListStats.stat("启用中", activeCount, "ok"),
+                ListStats.stat("已停用", totalCount - activeCount),
+                ListStats.stat("最低成团人数", minPeople + " 人"),
+                ListStats.stat("最低折扣", lowestDiscount.toPlainString(), "accent")
+        ));
         model.addAttribute("pageTitle", "阶梯拼团");
         return "group-buy-levels";
     }

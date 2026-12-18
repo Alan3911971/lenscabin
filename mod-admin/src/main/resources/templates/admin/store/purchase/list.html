@@ -4,7 +4,9 @@
     <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-    <script th:src="@{/static/admin/theme-switch.js}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <style>
         .pc-table th:nth-child(1){width:160px}
         .pc-table th:nth-child(2){width:180px}
@@ -14,6 +16,13 @@
         .pc-table th:nth-child(6){width:150px}
         .pc-table th:nth-child(7){width:100px}
     </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -31,37 +40,15 @@
                 </div>
             </div>
 
-            <!-- 指标 -->
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi">
-                    <div class="k-label">采购单</div>
-                    <div class="k-value" th:text="${#lists.size(orders)}">0</div>
-                    <div class="k-foot">本店全部采购单</div>
-                </div>
-                <div class="sp-kpi is-amber">
-                    <div class="k-label">待付款</div>
-                    <div class="k-value"><span th:text="${#lists.size(orders.?[status == 'PENDING'])}">0</span><small>条</small></div>
-                    <div class="k-foot">等待付款</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">生产运输中</div>
-                    <div class="k-value"><span th:text="${#lists.size(orders.?[status == 'IN_PRODUCTION' or status == 'SHIPPED'])}">0</span><small>条</small></div>
-                    <div class="k-foot">加工厂已接单</div>
-                </div>
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">已完成</div>
-                    <div class="k-value"><span th:text="${#lists.size(orders.?[status == 'COMPLETED' or status == 'RECEIVED'])}">0</span><small>条</small></div>
-                    <div class="k-foot">已到货签收</div>
-                </div>
-            </div>
-
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
             <div class="card border-0" th:if="${!#lists.isEmpty(orders)}">
                 <div class="sp-toolbar"><span class="sp-count" th:text="|共 ${#lists.size(orders)} 张采购单|"></span></div>
                 <div class="table-wrap">
                     <table class="sp-table pc-table">
                         <thead><tr>
-                            <th>单号</th><th>供应商</th><th class="text-end">金额</th><th>状态</th><th>付款</th><th>创建时间</th><th></th>
+                            <th>单号</th><th>供应商</th><th class="text-end">金额</th><th>状态</th><th>付款</th><th>创建时间</th><th style="width:96px">操作</th>
                         </tr></thead>
                         <tbody>
                         <tr th:each="o : ${orders}">
@@ -77,7 +64,12 @@
                                       th:text="${o.paymentStatus == 'UNPAID' ? '未付款' : (o.paymentStatus == 'FULL' ? '已付清' : (o.paymentStatus == 'INSTALLMENT' ? '分期' : '异常'))}">未付款</span>
                             </td>
                             <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${#temporals.format(o.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
-                            <td><a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/purchase/{id}(id=${o.id})}"><i class="fas fa-eye"></i> 查看</a></td>
+                            <td>
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" title="查看详情" th:href="@{/admin/store/purchase/{id}(id=${o.id})}"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/purchase/{id}(id=${o.id})}"><i class="fas fa-eye"></i> 查看</a>
+                                </span>
+                            </td>
                         </tr>
                         </tbody>
                     </table>

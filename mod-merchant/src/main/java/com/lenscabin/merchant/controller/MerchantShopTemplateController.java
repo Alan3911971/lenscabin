@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.ShopTemplate;
 import com.lenscabin.common.repository.ShopTemplateRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -24,7 +25,21 @@ public class MerchantShopTemplateController {
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        model.addAttribute("templates", storeId != null ? templateRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
+        List<ShopTemplate> templates = storeId != null ? templateRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        model.addAttribute("templates", templates);
+        // 指标卡统计口径：本店全量模板（页面无筛选，天然全量）
+        long activeCount = templates.stream().filter(t -> "ACTIVE".equals(t.getStatus())).count();
+        long draftCount = templates.stream().filter(t -> !"ACTIVE".equals(t.getStatus())).count();
+        long typeCount = templates.stream()
+                .map(ShopTemplate::getTemplateType)
+                .filter(t -> t != null && !t.isBlank())
+                .distinct().count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("模板总数", templates.size()),
+                ListStats.stat("已启用", activeCount, "ok"),
+                ListStats.stat("未启用", draftCount, "warn"),
+                ListStats.stat("模板类型", typeCount + " 类", "accent")
+        ));
         model.addAttribute("pageTitle", "工厂店模板");
         return "shop-templates";
     }

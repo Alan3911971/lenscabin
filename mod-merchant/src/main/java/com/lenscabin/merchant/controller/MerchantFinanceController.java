@@ -2,11 +2,13 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -87,6 +89,7 @@ public class MerchantFinanceController {
         List<Map<String, Object>> storeQuotas = new ArrayList<>();
         for (Store s : stores) {
             Map<String, Object> sq = new LinkedHashMap<>();
+            sq.put("storeId", s.getId());
             sq.put("storeName", s.getStoreName());
             StoreQuotaTryon st = sTryonRepo.findByStoreId(s.getId()).orElse(new StoreQuotaTryon());
             sq.put("tryonBalance", st.getBalance());
@@ -96,28 +99,30 @@ public class MerchantFinanceController {
         }
 
         // 获取财务对账数据 - 订单收款明细（只取可见门店，避免二级店看到母店/其他店订单）
-        List<SpectacleOrder> allOrders = orderRepo.findAll((root, q, cb) ->
+        // 全量口径：visibleOrders 是可见门店的全部订单（指标卡统计用这个，不受表格 50 条窗口影响）
+        List<SpectacleOrder> visibleOrders = orderRepo.findAll((root, q, cb) ->
                         visibleStoreIds.isEmpty() ? cb.disjunction() : root.get("storeId").in(visibleStoreIds))
                 .stream()
                 .sorted(Comparator.comparing(SpectacleOrder::getCreatedAt).reversed())
-                .limit(50)
                 .collect(Collectors.toList());
+        // 表格只展示最近 50 条
+        List<SpectacleOrder> allOrders = visibleOrders.stream().limit(50).collect(Collectors.toList());
 
-        // 财务统计
-        java.math.BigDecimal totalOrderAmount = allOrders.stream()
+        // 财务统计（全量口径）
+        java.math.BigDecimal totalOrderAmount = visibleOrders.stream()
                 .map(SpectacleOrder::getTotalAmount)
                 .filter(Objects::nonNull)
                 .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-        java.math.BigDecimal totalPaidAmount = allOrders.stream()
+        java.math.BigDecimal totalPaidAmount = visibleOrders.stream()
                 .map(SpectacleOrder::getActualPayAmount)
                 .filter(Objects::nonNull)
                 .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-        java.math.BigDecimal totalRefundAmount = allOrders.stream()
+        java.math.BigDecimal totalRefundAmount = visibleOrders.stream()
                 .filter(o -> "REFUNDED".equals(o.getStatus()))
                 .map(SpectacleOrder::getActualPayAmount)
                 .filter(Objects::nonNull)
                 .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
-        long totalOrderCount = allOrders.size();
+        long totalOrderCount = visibleOrders.size();
 
         model.addAttribute("tryon", wqt);
         model.addAttribute("quotaModel", wqm);
@@ -128,6 +133,17 @@ public class MerchantFinanceController {
         model.addAttribute("totalRefundAmount", totalRefundAmount);
         model.addAttribute("totalOrderCount", totalOrderCount);
         model.addAttribute("pageTitle", "财务对账");
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量可见门店订单
+        java.math.RoundingMode rm = java.math.RoundingMode.HALF_UP;
+        java.math.BigDecimal netPaid = totalPaidAmount.subtract(totalRefundAmount);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("订单总金额", "¥" + totalOrderAmount.setScale(2, rm), "accent"),
+                ListStats.stat("实收金额", "¥" + totalPaidAmount.setScale(2, rm), "ok"),
+                ListStats.stat("退款金额", "¥" + totalRefundAmount.setScale(2, rm), "danger"),
+                ListStats.stat("净收款", "¥" + netPaid.setScale(2, rm)),
+                ListStats.stat("订单总数", totalOrderCount),
+                ListStats.stat("覆盖门店", stores.size())
+        ));
         return "finance";
     }
 
@@ -204,6 +220,20 @@ public class MerchantFinanceController {
                 MerchantSessionUtils.currentFactoryId());
         model.addAttribute("purchases", list);
         model.addAttribute("pageTitle", "采购记录");
+        // 指标卡（2026-12-17 列表页标准块）：与 /merchant/purchases 同一模板、同一口径
+        long paid = list.stream().filter(p -> "PAID".equals(p.getPaymentStatus())).count();
+        long unpaid = list.stream().filter(p -> "UNPAID".equals(p.getPaymentStatus())).count();
+        long refunded = list.stream().filter(p -> "REFUNDED".equals(p.getPaymentStatus())).count();
+        BigDecimal total = list.stream()
+                .map(p -> p.getTotalAmount() != null ? p.getTotalAmount() : java.math.BigDecimal.ZERO)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("采购总数", list.size()),
+                ListStats.stat("已到账", paid, "ok"),
+                ListStats.stat("待确认", unpaid, "warn"),
+                ListStats.stat("已退款", refunded, "danger"),
+                ListStats.stat("采购总额", "¥" + total, "accent")
+        ));
         return "purchases";
     }
 }

@@ -4,7 +4,9 @@
     <link rel="stylesheet" href="/static/admin/css/bootstrap.min.css">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-    <script th:src="@{/static/admin/theme-switch.js}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <style>
         .lg-table th:nth-child(1){width:160px}
         .lg-table th:nth-child(2){width:110px}
@@ -12,6 +14,13 @@
         .lg-table th:nth-child(6){width:130px}
         .lg-table th:nth-child(3){width:150px}
     </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body><div class="admin-wrapper"><div th:replace="~{admin/layout :: sidebar}"></div><div class="admin-main"><div th:replace="~{admin/layout :: header('系统日志')}"></div><div class="admin-content pv2">
 
@@ -22,23 +31,8 @@
     </div>
 </div>
 
-<div class="sp-kpi-grid">
-    <div class="sp-kpi is-mint">
-        <div class="k-label">日志总数</div>
-        <div class="k-value"><span th:text="${countAll}">0</span><small>条</small></div>
-        <div class="k-foot">当前账号的全部操作留痕</div>
-    </div>
-    <div class="sp-kpi">
-        <div class="k-label">成功</div>
-        <div class="k-value"><span th:text="${countOk}">0</span><small>条</small></div>
-        <div class="k-foot">执行成功的操作</div>
-    </div>
-    <div class="sp-kpi is-danger">
-        <div class="k-label">失败</div>
-        <div class="k-value"><span th:text="${countFail}">0</span><small>条</small></div>
-        <div class="k-foot">需排查的异常操作</div>
-    </div>
-</div>
+<!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+<div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
 <div class="sp-filter">
     <form class="sp-filter-row" method="get" th:action="@{/admin/store/logs}">
@@ -75,7 +69,7 @@
     </div>
     <div class="table-wrap"><table class="sp-table lg-table">
         <thead><tr>
-            <th>时间</th><th>模块</th><th>操作</th><th>详情</th><th>结果</th><th>IP</th>
+            <th>时间</th><th>模块</th><th>操作</th><th>详情</th><th>结果</th><th>IP</th><th style="width:96px">操作</th>
         </tr></thead>
         <tbody><tr th:each="l : ${logs}">
             <td class="num" style="font-size:12px;color:var(--sp-ink-3);white-space:nowrap" th:text="${#temporals.format(l.createdAt, 'yyyy-MM-dd HH:mm:ss')}">-</td>
@@ -84,6 +78,11 @@
             <td style="font-size:12.5px;color:var(--sp-ink-2)" th:text="${l.detail ?: '-'}">-</td>
             <td><span class="badge-tag" th:classappend="${l.result == 'SUCCESS' ? 'is-brand' : 'is-danger'}" th:text="${l.result == 'SUCCESS' ? '成功' : '失败'}">成功</span></td>
             <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${l.ipAddress ?: '-'}">-</td>
+            <td>
+                <span class="so-actions">
+                    <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                </span>
+            </td>
         </tr>
         </tbody>
     </table></div>

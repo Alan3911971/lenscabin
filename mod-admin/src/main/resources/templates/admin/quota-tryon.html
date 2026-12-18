@@ -6,6 +6,10 @@
     <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
     <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
     <title>额度管理 - LensCabin SaaS</title>
     <meta charset="UTF-8">
@@ -41,28 +45,7 @@
             <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
             <div th:if="${error}" class="sp-error mb-3"><i class="fas fa-circle-exclamation"></i><span th:text="${error}"></span></div>
 
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi is-mint">
-                    <div class="k-label"><i class="fas fa-bolt me-1"></i>积分总余额</div>
-                    <div class="k-value" th:text="${cBalance}">0</div>
-                    <div class="k-foot">全部门店当前可用积分</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label"><i class="fas fa-arrow-down me-1"></i>累计充值</div>
-                    <div class="k-value" th:text="${cRecharged}">0</div>
-                    <div class="k-foot">历史入账积分</div>
-                </div>
-                <div class="sp-kpi is-amber">
-                    <div class="k-label"><i class="fas fa-arrow-up me-1"></i>累计消耗</div>
-                    <div class="k-value" th:text="${cConsumed}">0</div>
-                    <div class="k-foot">按动作扣减</div>
-                </div>
-                <div class="sp-kpi" th:classappend="${cLowCount > 0} ? 'is-danger' : ''">
-                    <div class="k-label"><i class="fas fa-triangle-exclamation me-1"></i>余额偏低门店</div>
-                    <div class="k-value" th:text="${cLowCount}">0</div>
-                    <div class="k-foot">余额不足 5 分</div>
-                </div>
-            </div>
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
             <div class="card mb-3">
                 <div class="sp-toolbar" style="justify-content:space-between">
@@ -91,8 +74,16 @@
                                 </div>
                             </td>
                             <td class="text-end">
-                                <a class="btn btn-sm" th:href="@{/admin/ai-credit(storeId=${r.storeId})}"><i class="fas fa-search me-1"></i>详情</a>
-                                <a class="btn btn-sm" th:href="@{/admin/quota/recharge(storeId=${r.storeId})}"><i class="fas fa-coins me-1"></i>充值</a>
+                                <!-- 2026-12-18 像素君：改为标准操作列「详情 + ⋯更多」。
+                                     详情=主按钮（跳门店积分档案），充值=次要动作收进 ⋯ 菜单，
+                                     菜单项由 window.lcRowMoreItems 提供，通用机制在 static/admin/list-standard.js。 -->
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/ai-credit(storeId=${r.storeId})}" title="查看门店积分档案"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <button type="button" class="so-act is-more" title="更多操作"
+                                            th:attr="data-row-id=${r.storeId}, onclick='LCMore.open(this, lcRowMoreItems(this.getAttribute(&quot;data-row-id&quot;), this))'">
+                                        <i class="fas fa-ellipsis-h"></i>
+                                    </button>
+                                </span>
                             </td>
                         </tr>
                         <tr th:if="${#lists.isEmpty(creditRows)}"><td colspan="6"><div class="sp-empty"><div class="e-title">还没有门店积分账户</div><div class="e-desc">门店开通后自动建账，可在「充值积分」为门店充值</div></div></td></tr>
@@ -139,4 +130,11 @@
     </div>
 </div>
 <div th:replace="~{admin/layout :: scripts}"></div>
+
+<script>
+    // 2026-12-18：列表页标准块 · 更多菜单项（通用机制见 static/admin/list-standard.js）
+    function lcRowMoreItems(storeId) {
+        return '<button type="button" onclick="location.href=\'/admin/quota/recharge?storeId=\' + storeId + '\'"><i class="fas fa-coins"></i>充值积分</button>';
+    }
+</script>
 </body></html>

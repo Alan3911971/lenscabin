@@ -2,6 +2,7 @@ package com.lenscabin.admin.controller;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.StoreOpenService;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,8 +46,15 @@ public class StoreApplyAdminController {
         model.addAttribute("pageTitle", "开店申请");
         model.addAttribute("list", list);
         model.addAttribute("filterStatus", status);
-        model.addAttribute("pendingCount", applyRepo.countByStatus("PENDING"));
-        model.addAttribute("openedCount", applyRepo.countByStatus("OPENED"));
+        long pendingCount = applyRepo.countByStatus("PENDING");
+        long openedCount = applyRepo.countByStatus("OPENED");
+        model.addAttribute("pendingCount", pendingCount);
+        model.addAttribute("openedCount", openedCount);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("待开通", pendingCount, "warn"),
+                ListStats.stat("已开通", openedCount, "ok"),
+                ListStats.stat("申请总数", pendingCount + openedCount, "accent")
+        ));
         return "admin/store/apply-list";
     }
 

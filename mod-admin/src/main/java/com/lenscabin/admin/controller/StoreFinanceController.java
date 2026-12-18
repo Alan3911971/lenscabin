@@ -5,6 +5,7 @@ import com.lenscabin.common.entity.Commission;
 import com.lenscabin.common.repository.CommissionRepository;
 import com.lenscabin.common.repository.SettlementRepository;
 import com.lenscabin.common.repository.WithdrawalRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.FinanceService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -50,7 +51,16 @@ public class StoreFinanceController {
     @GetMapping("/statement")
     public String statement(Model model) {
         Long storeId = SessionUtils.currentStoreIdOrDefault();
-        model.addAttribute("settlements", settlementRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
+        List<com.lenscabin.common.entity.Settlement> settlements = settlementRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        model.addAttribute("settlements", settlements);
+        long pending = settlements.stream().filter(s -> "PENDING".equals(s.getStatus())).count();
+        long settled = settlements.stream().filter(s -> "SETTLED".equals(s.getStatus())).count();
+        long paid = settlements.stream().filter(s -> "PAID".equals(s.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("结算单", settlements.size(), "accent"),
+                ListStats.stat("待结算", pending, "warn"),
+                ListStats.stat("已结算", settled),
+                ListStats.stat("已打款", paid, "ok")));
         model.addAttribute("pageTitle", "对账单");
         return "admin/store/finance/settlements";
     }
@@ -58,7 +68,16 @@ public class StoreFinanceController {
     @GetMapping("/withdraw")
     public String withdraw(Model model) {
         Long storeId = SessionUtils.currentStoreIdOrDefault();
-        model.addAttribute("withdrawals", withdrawalRepo.findByStoreIdOrderByCreatedAtDesc(storeId));
+        List<com.lenscabin.common.entity.Withdrawal> withdrawals = withdrawalRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        model.addAttribute("withdrawals", withdrawals);
+        long pending = withdrawals.stream().filter(w -> "PENDING".equals(w.getStatus()) || "APPROVED".equals(w.getStatus())).count();
+        long paid = withdrawals.stream().filter(w -> "PAID".equals(w.getStatus())).count();
+        long rejected = withdrawals.stream().filter(w -> "REJECTED".equals(w.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("提现申请", withdrawals.size(), "accent"),
+                ListStats.stat("待处理", pending, "warn"),
+                ListStats.stat("已打款", paid, "ok"),
+                ListStats.stat("已驳回", rejected, "danger")));
         model.addAttribute("pageTitle", "提现管理");
         return "admin/store/finance/withdrawals";
     }
@@ -79,6 +98,14 @@ public class StoreFinanceController {
                         Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toList());
         model.addAttribute("commissions", commissions);
+        long pending = commissions.stream().filter(c -> "PENDING".equals(c.getStatus())).count();
+        long settled = commissions.stream().filter(c -> "SETTLED".equals(c.getStatus())).count();
+        long paid = commissions.stream().filter(c -> "PAID".equals(c.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("佣金记录", commissions.size(), "accent"),
+                ListStats.stat("待结算", pending, "warn"),
+                ListStats.stat("已结算", settled),
+                ListStats.stat("已发放", paid, "ok")));
         model.addAttribute("pageTitle", "导购佣金结算");
         return "admin/store/finance/commissions";
     }

@@ -4,6 +4,7 @@ import com.lenscabin.common.entity.GroupBuy;
 import com.lenscabin.common.entity.GroupBuyInstance;
 import com.lenscabin.common.repository.GroupBuyInstanceRepository;
 import com.lenscabin.common.repository.GroupBuyRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
@@ -46,7 +47,15 @@ public class MerchantMarketingGroupController {
                        @RequestParam(required = false) String keyword,
                        Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        List<GroupBuy> list = storeId != null ? groupRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        List<GroupBuy> all = storeId != null ? groupRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        // 指标卡统计口径：本店全量拼团活动（不受 groupType/channel/status/keyword 筛选影响）
+        long activeCount = all.stream().filter(g -> "ACTIVE".equals(g.getStatus())).count();
+        long formedGroups = all.stream().mapToLong(GroupBuy::getFormedGroups).sum();
+        long orderCount = all.stream().mapToLong(GroupBuy::getOrderCount).sum();
+        BigDecimal saleAmount = all.stream()
+                .map(g -> g.getSaleAmount() != null ? g.getSaleAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<GroupBuy> list = all;
         if (groupType != null && !groupType.isEmpty()) {
             list = list.stream().filter(g -> groupType.equals(g.getGroupType())).collect(Collectors.toList());
         }
@@ -61,6 +70,13 @@ public class MerchantMarketingGroupController {
             list = list.stream().filter(g -> g.getProductName() != null && g.getProductName().toLowerCase().contains(kw)).collect(Collectors.toList());
         }
         model.addAttribute("groups", list);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("拼团活动", all.size()),
+                ListStats.stat("生效中", activeCount, "ok"),
+                ListStats.stat("已成团数", formedGroups, "accent"),
+                ListStats.stat("活动订单数", orderCount),
+                ListStats.stat("活动销售额", "¥" + saleAmount, "accent")
+        ));
         model.addAttribute("groupType", groupType);
         model.addAttribute("channel", channel);
         model.addAttribute("status", status);
@@ -129,10 +145,23 @@ public class MerchantMarketingGroupController {
         } else {
             list = storeId != null ? instanceRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
         }
+        // 指标卡统计口径：当前范围（本店/指定活动）全量拼团实例，先统计再按 status 筛选
+        long totalCount = list.size();
+        long pendingCount = list.stream().filter(i -> "PENDING".equals(i.getStatus())).count();
+        long fullCount = list.stream().filter(i -> "FULL".equals(i.getStatus())).count();
+        long completedCount = list.stream().filter(i -> "COMPLETED".equals(i.getStatus())).count();
+        long failedCount = list.stream().filter(i -> "FAILED".equals(i.getStatus())).count();
         if (status != null && !status.isEmpty()) {
             list = list.stream().filter(i -> status.equals(i.getStatus())).collect(Collectors.toList());
         }
         model.addAttribute("instances", list);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("拼团实例", totalCount),
+                ListStats.stat("拼团中", pendingCount, "warn"),
+                ListStats.stat("已成团", fullCount, "accent"),
+                ListStats.stat("已完成", completedCount, "ok"),
+                ListStats.stat("已失败", failedCount, "danger")
+        ));
         model.addAttribute("groupBuyId", groupBuyId);
         model.addAttribute("status", status);
         model.addAttribute("pageTitle", "拼团管理");

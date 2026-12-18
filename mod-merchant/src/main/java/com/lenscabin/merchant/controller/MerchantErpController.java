@@ -8,6 +8,7 @@ import com.lenscabin.common.repository.MerchantWorkOrderProcessRepository;
 import com.lenscabin.common.repository.MerchantWorkOrderRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.saas.service.ErpAiAgentService;
 import com.lenscabin.saas.service.MerchantErpService;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,9 +62,20 @@ public class MerchantErpController {
     @GetMapping("/materials")
     public String materials(@RequestParam(required = false) String category, Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantMaterial> allMaterials = erpService.getMaterials(fId, null);
+        List<MerchantMaterial> lowStockAlerts = erpService.getLowStockAlerts(fId);
         model.addAttribute("materials", erpService.getMaterials(fId, category));
         model.addAttribute("category", category);
-        model.addAttribute("lowStockAlerts", erpService.getLowStockAlerts(fId));
+        model.addAttribute("lowStockAlerts", lowStockAlerts);
+        // 指标卡统计口径：全厂物料全量（不受分类筛选影响）
+        long totalStock = allMaterials.stream().mapToLong(MerchantMaterial::getCurrentStock).sum();
+        long normalCount = Math.max(0, allMaterials.size() - lowStockAlerts.size());
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("物料总数", allMaterials.size()),
+                ListStats.stat("库存总量", totalStock + " 件", "accent"),
+                ListStats.stat("库存正常", normalCount, "ok"),
+                ListStats.stat("低库存预警", lowStockAlerts.size(), "warn")
+        ));
         model.addAttribute("pageTitle", "物料库存");
         return "erp/materials";
     }
@@ -104,7 +117,18 @@ public class MerchantErpController {
 
     @GetMapping("/materials/tx")
     public String txList(Long materialId, Model model) {
-        model.addAttribute("txs", erpService.getTransactions(MerchantSessionUtils.currentFactoryId(), materialId));
+        List<MerchantMaterialTransaction> txs = erpService.getTransactions(MerchantSessionUtils.currentFactoryId(), materialId);
+        model.addAttribute("txs", txs);
+        // 指标卡统计口径：当前范围全量流水（非分页/非当前页）
+        long inboundCount = txs.stream().filter(t -> "INBOUND".equals(t.getType())).count();
+        long outboundCount = txs.stream().filter(t -> "OUTBOUND".equals(t.getType())).count();
+        int netQty = txs.stream().mapToInt(MerchantMaterialTransaction::getQuantity).sum();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("流水总数", txs.size()),
+                ListStats.stat("入库笔数", inboundCount, "ok"),
+                ListStats.stat("出库笔数", outboundCount, "warn"),
+                ListStats.stat("净变动", (netQty > 0 ? "+" : "") + netQty, "accent")
+        ));
         model.addAttribute("pageTitle", "物料流水");
         return "erp/material-tx";
     }
@@ -113,8 +137,21 @@ public class MerchantErpController {
     @GetMapping("/bom")
     public String bomList(Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
-        model.addAttribute("boms", erpService.getBoms(fId));
-        model.addAttribute("materials", erpService.getMaterials(fId, null));
+        List<MerchantBomItem> boms = erpService.getBoms(fId);
+        List<MerchantMaterial> materials = erpService.getMaterials(fId, null);
+        model.addAttribute("boms", boms);
+        model.addAttribute("materials", materials);
+        // 指标卡统计口径：全量 BOM 清单（本厂全部），不随任何筛选变化
+        long withProduct = boms.stream()
+                .filter(b -> b.getProductName() != null && !b.getProductName().isBlank()).count();
+        long totalQty = boms.stream().mapToLong(b -> b.getQuantity()).sum();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("BOM 总数", boms.size()),
+                ListStats.stat("已关联产品", withProduct, "ok"),
+                ListStats.stat("未关联产品", boms.size() - withProduct, "warn"),
+                ListStats.stat("可选物料", materials.size(), "accent"),
+                ListStats.stat("单套用量合计", totalQty + " 件", "accent")
+        ));
         model.addAttribute("pageTitle", "BOM管理");
         return "erp/bom";
     }
@@ -131,7 +168,23 @@ public class MerchantErpController {
     @GetMapping("/work-orders")
     public String workOrders(String status, Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
-        model.addAttribute("orders", erpService.getWorkOrders(fId, status));
+        // 指标卡统计口径：本厂全量工单（先统计再按 status 筛选，避免筛选后数字变小）
+        List<MerchantWorkOrder> allOrders = erpService.getWorkOrders(fId, null);
+        List<MerchantWorkOrder> orders = (status != null && !status.isBlank())
+                ? allOrders.stream().filter(o -> status.equals(o.getStatus())).collect(java.util.stream.Collectors.toList())
+                : allOrders;
+        long pending = allOrders.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+        long inProcess = allOrders.stream().filter(o -> "IN_PROCESS".equals(o.getStatus())).count();
+        long completed = allOrders.stream().filter(o -> "COMPLETED".equals(o.getStatus())).count();
+        long urgent = allOrders.stream().filter(o -> "URGENT".equals(o.getPriority())).count();
+        model.addAttribute("orders", orders);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("工单总数", allOrders.size()),
+                ListStats.stat("待排产", pending, "warn"),
+                ListStats.stat("生产中", inProcess, "accent"),
+                ListStats.stat("已完成", completed, "ok"),
+                ListStats.stat("紧急工单", urgent, "danger")
+        ));
         model.addAttribute("status", status);
         model.addAttribute("pageTitle", "工单管理");
         return "erp/work-orders";
@@ -177,8 +230,20 @@ public class MerchantErpController {
     @GetMapping("/qc")
     public String qcList(Long workOrderId, Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantQualityInspection> all = erpService.getInspections(fId, null);
         model.addAttribute("inspections", erpService.getInspections(fId, workOrderId));
         model.addAttribute("orders", erpService.getWorkOrders(fId, null));
+        // 指标卡统计口径：全厂质检记录全量（不受工单筛选影响）
+        long passCount = all.stream().filter(q -> "PASS".equals(q.getResult())).count();
+        int totalQty = all.stream().mapToInt(MerchantQualityInspection::getTotalQty).sum();
+        int defectiveQty = all.stream().mapToInt(MerchantQualityInspection::getDefectiveQty).sum();
+        String defectRate = totalQty > 0 ? String.format("%.1f%%", defectiveQty * 100.0 / totalQty) : "0%";
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("质检总数", all.size()),
+                ListStats.stat("合格", passCount, "ok"),
+                ListStats.stat("不合格/返工", all.size() - passCount, "danger"),
+                ListStats.stat("平均不良率", defectRate, "warn")
+        ));
         model.addAttribute("pageTitle", "品质管控");
         return "erp/qc";
     }
@@ -194,7 +259,24 @@ public class MerchantErpController {
     // ===== 计件工资 =====
     @GetMapping("/wages")
     public String wages(String month, Model model) {
-        model.addAttribute("wages", erpService.getWages(MerchantSessionUtils.currentFactoryId(), month));
+        Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantPieceRateWage> all = erpService.getWages(fId, null);
+        model.addAttribute("wages", erpService.getWages(fId, month));
+        // 指标卡统计口径：全厂全部计件工资记录（不受月份筛选影响）
+        long draftCount = all.stream().filter(w -> "DRAFT".equals(w.getStatus())).count();
+        long confirmedCount = all.stream().filter(w -> "CONFIRMED".equals(w.getStatus())).count();
+        long paidCount = all.stream().filter(w -> "PAID".equals(w.getStatus())).count();
+        BigDecimal totalWage = all.stream()
+                .filter(w -> w.getTotalWage() != null)
+                .map(MerchantPieceRateWage::getTotalWage)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("工资记录总数", all.size()),
+                ListStats.stat("待确认", draftCount, "warn"),
+                ListStats.stat("已确认", confirmedCount, "accent"),
+                ListStats.stat("已发放", paidCount, "ok"),
+                ListStats.stat("工资总额", "¥" + totalWage, "accent")
+        ));
         model.addAttribute("pageTitle", "计件工资");
         return "erp/wages";
     }
@@ -250,7 +332,18 @@ public class MerchantErpController {
     // ===== 财务 =====
     @GetMapping("/finance")
     public String finance(Model model) {
-        model.addAttribute("summary", erpService.getFinanceSummary(MerchantSessionUtils.currentFactoryId()));
+        Map<String, Object> summary = erpService.getFinanceSummary(MerchantSessionUtils.currentFactoryId());
+        model.addAttribute("summary", summary);
+        // 指标卡统计口径：全厂财务汇总（全量数据）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("库存价值", "¥" + summary.get("totalInventoryValue"), "ok"),
+                ListStats.stat("物料种类", summary.get("totalMaterials")),
+                ListStats.stat("应收金额", "¥" + summary.get("totalReceivable"), "accent"),
+                ListStats.stat("应收笔数", summary.get("receivableCount")),
+                ListStats.stat("应付金额(估)", "¥" + summary.get("totalPayable"), "warn"),
+                ListStats.stat("工资总额", "¥" + summary.get("totalWages"), "warn"),
+                ListStats.stat("工单总数", summary.get("totalOrders"))
+        ));
         model.addAttribute("pageTitle", "财务核算");
         return "erp/finance";
     }
@@ -259,8 +352,21 @@ public class MerchantErpController {
     @GetMapping("/orders")
     public String salesOrders(String status, Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantSalesOrder> all = erpService.getSalesOrders(fId, null);
         model.addAttribute("orders", erpService.getSalesOrders(fId, status));
         model.addAttribute("status", status);
+        // 指标卡统计口径：全厂销售订单全量（不受状态筛选影响）
+        long quotingCount = all.stream().filter(o -> "QUOTING".equals(o.getStatus())).count();
+        long producingCount = all.stream().filter(o -> "IN_PRODUCTION".equals(o.getStatus())).count();
+        long completedCount = all.stream().filter(o -> "COMPLETED".equals(o.getStatus())).count();
+        long cancelledCount = all.stream().filter(o -> "CANCELLED".equals(o.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("订单总数", all.size()),
+                ListStats.stat("报价中", quotingCount, "warn"),
+                ListStats.stat("生产中", producingCount, "accent"),
+                ListStats.stat("已完成", completedCount, "ok"),
+                ListStats.stat("已取消", cancelledCount, "danger")
+        ));
         model.addAttribute("pageTitle", "销售订单");
         return "erp/orders";
     }
@@ -303,8 +409,24 @@ public class MerchantErpController {
     // ===== 呆滞物料 =====
     @GetMapping("/stagnant")
     public String stagnant(@RequestParam(defaultValue = "30") int days, Model model) {
-        model.addAttribute("items", erpService.getStagnantMaterials(MerchantSessionUtils.currentFactoryId(), days));
+        List<Map<String, Object>> items = erpService.getStagnantMaterials(MerchantSessionUtils.currentFactoryId(), days);
+        model.addAttribute("items", items);
         model.addAttribute("days", days);
+        // 指标卡统计口径：当前呆滞阈值下的全量呆滞物料（非分页/非当前页）
+        BigDecimal totalValue = items.stream()
+                .map(i -> i.get("stockValue") instanceof BigDecimal b ? b : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        List<Long> dormantDays = items.stream()
+                .map(i -> i.get("dormantDays") instanceof Number n ? n.longValue() : 0L)
+                .toList();
+        long maxDays = dormantDays.stream().mapToLong(Long::longValue).max().orElse(0L);
+        long avgDays = Math.round(dormantDays.stream().mapToLong(Long::longValue).average().orElse(0));
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("呆滞物料", items.size(), "warn"),
+                ListStats.stat("呆滞金额", "¥" + totalValue, "accent"),
+                ListStats.stat("最长呆滞", maxDays + " 天", "danger"),
+                ListStats.stat("平均呆滞", avgDays + " 天")
+        ));
         model.addAttribute("pageTitle", "呆滞物料");
         return "erp/stagnant";
     }
@@ -312,9 +434,22 @@ public class MerchantErpController {
     // ===== 外协管理 =====
     @GetMapping("/outsource")
     public String outsourceList(Model model) {
-        model.addAttribute("processes", erpService.getOutsourceProcesses(MerchantSessionUtils.currentFactoryId()));
+        List<MerchantWorkOrderProcess> processes = erpService.getOutsourceProcesses(MerchantSessionUtils.currentFactoryId());
+        model.addAttribute("processes", processes);
         model.addAttribute("orders", erpService.getWorkOrders(MerchantSessionUtils.currentFactoryId(), null));
         model.addAttribute("processableProcesses", erpService.getProcessableProcesses(MerchantSessionUtils.currentFactoryId()));
+        // 指标卡统计口径：全厂外协工序全量
+        long outsourcedCount = processes.stream().filter(p -> "OUTSOURCED".equals(p.getStatus())).count();
+        long returnedCount = processes.stream().filter(p -> "COMPLETED".equals(p.getStatus())).count();
+        BigDecimal totalCost = processes.stream()
+                .map(p -> p.getOutsourceCost() != null ? p.getOutsourceCost() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("外协工序总数", processes.size()),
+                ListStats.stat("外协中", outsourcedCount, "warn"),
+                ListStats.stat("已回厂", returnedCount, "ok"),
+                ListStats.stat("外协费用合计", "¥" + totalCost, "accent")
+        ));
         model.addAttribute("pageTitle", "外协管理");
         return "erp/outsource";
     }
@@ -336,7 +471,22 @@ public class MerchantErpController {
     // ===== 客户档案 =====
     @GetMapping("/customers")
     public String customers(Model model) {
-        model.addAttribute("customers", erpService.getCustomers(MerchantSessionUtils.currentFactoryId()));
+        List<MerchantCustomer> customers = erpService.getCustomers(MerchantSessionUtils.currentFactoryId());
+        model.addAttribute("customers", customers);
+        // 指标卡统计口径：全量客户档案（本厂全部）
+        long activeCount = customers.stream().filter(c -> "ACTIVE".equals(c.getStatus())).count();
+        int totalOrders = customers.stream().mapToInt(c -> c.getTotalOrders()).sum();
+        BigDecimal totalAmount = customers.stream()
+                .map(c -> c.getTotalAmount() != null ? c.getTotalAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("客户总数", customers.size()),
+                ListStats.stat("正常合作", activeCount, "ok"),
+                ListStats.stat("停用/其他", customers.size() - activeCount, "warn"),
+                ListStats.stat("累计订单", totalOrders, "accent"),
+                ListStats.stat("累计金额", "¥" + totalAmount, "accent")
+        ));
         model.addAttribute("pageTitle", "客户档案");
         return "erp/customers";
     }
@@ -711,8 +861,19 @@ public class MerchantErpController {
     @GetMapping("/inv-ops")
     public String inventoryOps(@RequestParam(defaultValue = "PENDING") String status, Model model) {
         Long fId = MerchantSessionUtils.currentFactoryId();
+        List<MerchantInventoryOp> all = erpService.getPendingOps(fId, null);
         model.addAttribute("ops", erpService.getPendingOps(fId, status));
         model.addAttribute("status", status);
+        // 指标卡统计口径：全厂库存单据全量（不受状态筛选影响）
+        long pendingCount = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+        long approvedCount = all.stream().filter(o -> "APPROVED".equals(o.getStatus())).count();
+        long rejectedCount = all.stream().filter(o -> "REJECTED".equals(o.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("单据总数", all.size()),
+                ListStats.stat("待审核", pendingCount, "warn"),
+                ListStats.stat("已通过", approvedCount, "ok"),
+                ListStats.stat("已驳回", rejectedCount, "danger")
+        ));
         model.addAttribute("pageTitle", "库存单据审核");
         return "erp/inv-ops";
     }

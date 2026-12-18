@@ -14,6 +14,7 @@ import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.StoreRepository;
 import com.lenscabin.common.repository.FissionMemberRepository;
 import com.lenscabin.common.repository.UserRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.OrderService;
 import org.springframework.data.domain.Page;
@@ -278,6 +279,17 @@ public class MerchantOrderController {
                 ? Collections.emptyMap()
                 : paymentRepo.findByOrderIdInOrderByCreatedAtDesc(pageOrderIds).stream()
                         .collect(Collectors.groupingBy(PaymentRecord::getOrderId));
+        /* 2026-12-17：付款方式 / 支付时间补全。
+           订单主表 lc_spectacle_order.paymentMethod / payTime 大量为 NULL（历史数据如此），
+           真实支付渠道与时间只在 lc_payment_record（platform / paidAt）。
+           这里复用上面已按 IN 查好的 paymentsByOrder，取每单最新一笔 PAID 流水的
+           platform + paidAt，做展示层映射（Map），不回写订单表、不动历史数据。
+           Template 优先读 Map，Map 无值再回退订单主表字段，兼容老数据。 */
+        Map<Long, String> paymentMethodMap = new HashMap<>();
+        Map<Long, String> paymentLabelMap = new HashMap<>();
+        Map<Long, String> paymentClassMap = new HashMap<>();
+        Map<Long, String> paymentTimeMap = new HashMap<>();
+        java.time.format.DateTimeFormatter payFmt = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
         for (SpectacleOrder o : pageList) {
             List<PaymentRecord> payments = paymentsByOrder.getOrDefault(o.getId(), List.of());
             java.math.BigDecimal totalPaid = java.math.BigDecimal.ZERO;
@@ -298,7 +310,34 @@ public class MerchantOrderController {
             } else {
                 o.setReceiveStatus("pending");
             }
+            // 最新一笔成功支付：payments 已按 createdAt DESC 排序，findFirst 即最新
+            PaymentRecord latestPaid = payments.stream()
+                    .filter(p -> "PAID".equals(p.getStatus()))
+                    .findFirst().orElse(null);
+            if (latestPaid != null) {
+                String platform = latestPaid.getPlatform();
+                if (platform != null && !platform.isEmpty()) {
+                    paymentMethodMap.put(o.getId(), platform);
+                    // 与收款明细弹窗 platMap 口径一致：WECHAT/ALIPAY/CASH/CARD
+                    String p = platform.toLowerCase();
+                    String label, css;
+                    if ("wechat".equals(p)) { label = "微信支付"; css = "pay-wechat"; }
+                    else if ("alipay".equals(p)) { label = "支付宝"; css = "pay-alipay"; }
+                    else if ("cash".equals(p)) { label = "现金"; css = "pay-cash"; }
+                    else if ("card".equals(p)) { label = "银行卡"; css = "pay-card"; }
+                    else { label = platform; css = "pay-other"; }
+                    paymentLabelMap.put(o.getId(), label);
+                    paymentClassMap.put(o.getId(), css);
+                }
+                java.time.LocalDateTime payAt = latestPaid.getPaidAt() != null
+                        ? latestPaid.getPaidAt() : latestPaid.getCreatedAt();
+                if (payAt != null) paymentTimeMap.put(o.getId(), payAt.format(payFmt));
+            }
         }
+        model.addAttribute("paymentMethodMap", paymentMethodMap);
+        model.addAttribute("paymentLabelMap", paymentLabelMap);
+        model.addAttribute("paymentClassMap", paymentClassMap);
+        model.addAttribute("paymentTimeMap", paymentTimeMap);
         model.addAttribute("orders", pageList);
         // 2026-12-02：按店主编号筛选时，顶部标明「当前查看：xxx」，避免母店误读成自己店的数据
         if (storeId != null && storeIds.contains(storeId)) {
@@ -329,7 +368,35 @@ public class MerchantOrderController {
         model.addAttribute("commissionStatus", commissionStatus);
         model.addAttribute("storeId", storeId);
         model.addAttribute("storeCodeMap", storeCodeMap);
-        model.addAttribute("storeOptions", visibleStores);
+        // 2026-12-17：店主编号下拉一律只显示「本门店 + 本门店名下的二级店」，
+        // 包括厂商管理员在内的所有账号都收窄，不留"看全部"的例外。
+        // 判据复用 MerchantScope（与门店列表层级、越权校验同源），不写死门店编号。
+        List<Store> storeOptions = new ArrayList<>();
+        Long curStoreId = MerchantSessionUtils.currentStoreId();
+        Store mine = curStoreId != null
+                ? visibleStores.stream().filter(s -> s.getId().equals(curStoreId)).findFirst().orElse(null)
+                : null;
+        if (mine == null) {
+            // 管理员账号的 storeId 常被设成 factoryId，对不上具体门店：以本商家母店作为"自己的门店"兜底
+            Long masterId = com.lenscabin.merchant.config.MerchantScope.masterStoreId(
+                    storeRepo, MerchantSessionUtils.currentFactoryId());
+            if (masterId != null) {
+                mine = visibleStores.stream().filter(s -> s.getId().equals(masterId)).findFirst().orElse(null);
+            }
+        }
+        if (mine != null) {
+            storeOptions.add(mine); // 本门店自己
+            // 只有母店（最早创建的 SELF）才挂二级店；二级店自己没有下级
+            if (com.lenscabin.merchant.config.MerchantScope.isMasterStore(storeRepo, mine)) {
+                for (Store s : visibleStores) {
+                    if (!s.getId().equals(mine.getId())
+                            && com.lenscabin.merchant.config.MerchantScope.isSubStore(s)) {
+                        storeOptions.add(s);
+                    }
+                }
+            }
+        }
+        model.addAttribute("storeOptions", storeOptions);
         model.addAttribute("pageTitle", "订单管理");
         return "orders";
     }
@@ -646,6 +713,17 @@ public class MerchantOrderController {
         model.addAttribute("lensSummary", lensSummary);
         model.addAttribute("pendingOrders", pendingOrders);
         model.addAttribute("pageTitle", "生产管理");
+        // 指标卡（2026-12-17 列表页标准块）：口径为本商家当前可见门店的全量订单，
+        // 与原先页面顶部「总订单 / 待处理 / 各状态单量」那三张色块卡同源同值，只是换成标准块外壳。
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("总订单", allOrders.size()),
+                ListStats.stat("待处理", totalPending, "warn"),
+                ListStats.stat("生产中", statusStats.getOrDefault("PRODUCING", 0L)),
+                ListStats.stat("已发货", statusStats.getOrDefault("SHIPPED", 0L)),
+                ListStats.stat("已到店", statusStats.getOrDefault("ARRIVED", 0L)),
+                ListStats.stat("已取镜", statusStats.getOrDefault("PICKED_UP", 0L)),
+                ListStats.stat("已取消", statusStats.getOrDefault("CANCELLED", 0L), "danger")
+        ));
         return "production";
     }
 

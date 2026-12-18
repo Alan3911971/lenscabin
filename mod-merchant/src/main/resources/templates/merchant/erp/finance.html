@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 <head th:replace="~{layout :: head(~{::title})}"><title>财务核算</title></head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
@@ -14,29 +15,8 @@
       </div>
     </div>
 
-<div class="row g-4">
-    <!-- 汇总卡片 -->
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body text-center">
-        <div class="text-muted small">库存价值</div>
-        <div class="fs-4 fw-bold text-success" th:text="|¥${summary.totalInventoryValue}|">0</div>
-        <small class="text-muted" th:text="|${summary.totalMaterials} 种物料|">0</small>
-    </div></div></div>
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body text-center">
-        <div class="text-muted small">应收金额</div>
-        <div class="fs-4 fw-bold text-primary" th:text="|¥${summary.totalReceivable}|">0</div>
-        <small class="text-muted" th:text="|${summary.receivableCount} 笔已完成订单|">0</small>
-    </div></div></div>
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body text-center">
-        <div class="text-muted small">应付金额(估)</div>
-        <div class="fs-4 fw-bold text-danger" th:text="|¥${summary.totalPayable}|">0</div>
-        <small class="text-muted">含采购价物料库存</small>
-    </div></div></div>
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body text-center">
-        <div class="text-muted small">工资总额</div>
-        <div class="fs-4 fw-bold text-warning" th:text="|¥${summary.totalWages}|">0</div>
-        <small class="text-muted" th:text="|${summary.totalOrders} 笔工单|">0</small>
-    </div></div></div>
-</div>
+    <!-- 指标卡：口径为全厂财务汇总（全量数据），不受下方内容影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
 
 <!-- 客户对账单 -->
 <div class="card border-0 shadow-sm mt-4">
@@ -46,13 +26,18 @@
             <i class="fas fa-file-invoice fa-3x mb-3 d-block"></i><span>暂无已完成订单</span>
         </div>
         <table class="table table-hover mb-0" th:unless="${summary.reconciliation == null or #lists.isEmpty(summary.reconciliation)}">
-            <thead class="table-light"><tr><th>客户</th><th>订单数</th><th>应收金额</th><th>状态</th></tr></thead>
+            <thead class="table-light"><tr><th>客户</th><th>订单数</th><th>应收金额</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
             <tbody>
                 <tr th:each="r : ${summary.reconciliation}">
                     <td th:text="${r.customerName}">客户</td>
                     <td th:text="${r.orderCount}">0</td>
                     <td class="fw-bold text-primary" th:text="|¥${r.totalAmount}|">0</td>
                     <td><span class="badge bg-warning">待对账</span></td>
+                    <td>
+                        <span class="row-actions">
+                            <span class="row-readonly" title="对账单为汇总数据，无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                        </span>
+                    </td>
                 </tr>
             </tbody>
         </table>

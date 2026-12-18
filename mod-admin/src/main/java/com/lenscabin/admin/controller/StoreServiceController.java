@@ -4,6 +4,7 @@ import com.lenscabin.admin.config.SessionUtils;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.NotificationService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -41,8 +42,19 @@ public class StoreServiceController {
     // ─── 售后维修 ───
     @GetMapping("/repair")
     public String repairList(Model model) {
-        model.addAttribute("repairs", repairRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreId()));
+        List<StoreRepair> repairs = repairRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreId());
+        model.addAttribute("repairs", repairs);
         model.addAttribute("pageTitle", "售后维修");
+        // 列表页标准块指标：本店全部维修单（全量口径）
+        long completed = repairs.stream().filter(r -> "COMPLETED".equals(r.getStatus())).count();
+        BigDecimal totalCost = repairs.stream()
+                .map(r -> r.getRepairCost() == null ? BigDecimal.ZERO : r.getRepairCost())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("维修单总数", repairs.size(), "accent"),
+                ListStats.stat("已完成", completed, "ok"),
+                ListStats.stat("待处理", repairs.size() - completed, "warn"),
+                ListStats.stat("维修费用合计", String.format("¥%,.2f", totalCost))));
         return "admin/store/repair-list";
     }
 
@@ -93,7 +105,14 @@ public class StoreServiceController {
     // ─── 回访管理 ───
     @GetMapping("/followup")
     public String followupList(Model model) {
-        model.addAttribute("followups", followupRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreId()));
+        List<StoreFollowup> followups = followupRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreId());
+        long completedCount = followups.stream().filter(f -> "COMPLETED".equals(f.getStatus())).count();
+        model.addAttribute("followups", followups);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("回访总数", followups.size()),
+                ListStats.stat("已回访", completedCount, "ok"),
+                ListStats.stat("待回访", followups.size() - completedCount, "warn")
+        ));
         model.addAttribute("pageTitle", "回访管理");
         return "admin/store/followup-list";
     }

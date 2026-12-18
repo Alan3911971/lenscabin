@@ -2,6 +2,7 @@ package com.lenscabin.admin.controller;
 
 import com.lenscabin.common.entity.WechatPayConfig;
 import com.lenscabin.saas.service.WechatPayConfigService;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +26,19 @@ public class AdminWechatPayConfigController {
     public String index(Model model) {
         List<WechatPayConfig> configs = configService.findAll();
         model.addAttribute("configs", configs);
+        // 指标卡：口径为全量微信支付配置
+        long enabled = 0;
+        long certReady = 0;
+        for (WechatPayConfig c : configs) {
+            if (Boolean.TRUE.equals(c.getEnabled())) enabled++;
+            if (c.getApiCert() != null && !c.getApiCert().trim().isEmpty()) certReady++;
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("配置总数", configs.size()),
+                ListStats.stat("已启用", enabled, "ok"),
+                ListStats.stat("已禁用", configs.size() - enabled, "warn"),
+                ListStats.stat("已配置证书", certReady, "accent")
+        ));
         model.addAttribute("pageTitle", "微信支付配置");
         return "admin/wechat-pay-config";
     }

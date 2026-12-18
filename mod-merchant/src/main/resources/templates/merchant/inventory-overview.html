@@ -1,7 +1,36 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head th:replace="~{layout :: head(~{::title})}">
+<head th:replace="~{layout :: styledHead(~{::title}, ~{::pageStyle})}">
   <title th:text="|${pageTitle} - LensCabin|">库存总览</title>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+  
+  <style th:fragment="pageStyle">
+#aibFab{position:fixed;right:24px;bottom:24px;z-index:1050;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border:none;box-shadow:0 4px 16px rgba(99,102,241,.45);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+#aibFab:hover{transform:scale(1.06);}
+#aibPanel{position:fixed;right:24px;bottom:92px;z-index:1050;width:400px;max-width:calc(100vw - 32px);height:540px;max-height:calc(100vh - 150px);background:var(--surface);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.2);display:none;flex-direction:column;overflow:hidden;}
+#aibPanel.open{display:flex;}
+.aib-head{padding:12px 16px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font-weight:600;display:flex;justify-content:space-between;align-items:center;font-size:14px;}
+.aib-msgs{flex:1;overflow-y:auto;padding:12px;background:#f8f9fb;}
+.aib-msg{margin-bottom:10px;display:flex;flex-direction:column;}
+.aib-msg.user{align-items:flex-end;}
+.aib-msg .bubble{max-width:84%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word;}
+.aib-msg.user .bubble{background:#6366f1;color:#fff;border-bottom-right-radius:4px;}
+.aib-msg.bot .bubble{background:var(--surface);color:#1a1b1c;border:1px solid #e5e7eb;border-bottom-left-radius:4px;}
+.aib-msg .img{max-width:180px;border-radius:8px;margin-top:4px;border:1px solid #e5e7eb;}
+.aib-input{display:flex;gap:8px;padding:10px;border-top:1px solid #eef0f3;background:var(--surface);align-items:flex-end;}
+.aib-input textarea{flex:1;border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;font-size:13px;resize:none;height:38px;line-height:1.4;}
+.aib-input button{border:none;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;white-space:nowrap;}
+.aib-send{background:#6366f1;color:#fff;}
+.aib-up{background:var(--bg);color:#374151;}
+.aib-draft{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:12.5px;}
+.aib-draft h6{margin:0 0 6px;color:#92400e;font-size:13px;}
+.aib-go-btn{background:#f59e0b;color:#fff;border:none;border-radius:8px;padding:7px 14px;font-size:12.5px;cursor:pointer;margin-top:8px;width:100%;font-weight:600;}
+.aib-go-btn:hover{background:#d97706;}
+.aib-loading{display:inline-flex;align-items:center;gap:6px;color:#6b7280;font-size:12.5px;}
+.aib-loading .sp{width:14px;height:14px;border:2px solid #e5e7eb;border-top-color:#6366f1;border-radius:50%;animation:aibSpin .8s linear infinite;}
+@keyframes aibSpin{to{transform:rotate(360deg);}}
+
+</style>
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
@@ -16,56 +45,8 @@
       </div>
     </div>
 
-    <div class="row g-3 mb-3">
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-body text-center">
-            <div class="small text-muted mb-1">库存 SKU</div>
-            <h4 class="mb-0 fw-bold" th:text="${totalSku}">0</h4>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-body text-center">
-            <div class="small text-muted mb-1">总库存</div>
-            <h4 class="mb-0 fw-bold text-primary" th:text="${totalStock}">0</h4>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-body text-center">
-            <div class="small text-muted mb-1">可用库存</div>
-            <h4 class="mb-0 fw-bold text-success" th:text="${availableStock}">0</h4>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-body text-center">
-            <div class="small text-muted mb-1">锁定库存</div>
-            <h4 class="mb-0 fw-bold text-warning" th:text="${lockedStock}">0</h4>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-body text-center">
-            <div class="small text-muted mb-1">库存预警</div>
-            <h4 class="mb-0 fw-bold text-danger" th:text="${warningCount}">0</h4>
-          </div>
-        </div>
-      </div>
-      <div class="col-md-2">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-body text-center">
-            <div class="small text-muted mb-1">库存成本</div>
-            <h4 class="mb-0 fw-bold" th:text="${totalValue}">0</h4>
-          </div>
-        </div>
-      </div>
-    </div>
+    <!-- 指标卡：口径为当前门店全量库存，不受筛选影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
 
     <div class="row g-3 mb-3">
       <div class="col-md-6">
@@ -77,7 +58,7 @@
           <div class="card-body p-0">
             <div class="table-responsive">
               <table class="table table-hover admin-table mb-0">
-                <thead><tr><th>单号</th><th>类型</th><th>数量</th><th>状态</th></tr></thead>
+                <thead><tr><th>单号</th><th>类型</th><th>数量</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
                 <tbody>
                   <tr th:each="o : ${inbounds}">
                     <td class="small font-monospace" th:text="${o.orderNo}">-</td>
@@ -93,8 +74,13 @@
                       <span th:case="'APPROVED'" class="badge bg-success">已入</span>
                       <span th:case="*" class="badge bg-secondary">-</span>
                     </td>
+                    <td>
+                      <span class="row-actions">
+                        <span class="row-readonly" title="入库单为只读记录，暂无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                      </span>
+                    </td>
                   </tr>
-                  <tr th:if="${#lists.isEmpty(inbounds)}"><td colspan="4" class="text-center text-muted py-3">暂无入库</td></tr>
+                  <tr th:if="${#lists.isEmpty(inbounds)}"><td colspan="5" class="text-center text-muted py-3">暂无入库</td></tr>
                 </tbody>
               </table>
             </div>
@@ -110,7 +96,7 @@
           <div class="card-body p-0">
             <div class="table-responsive">
               <table class="table table-hover admin-table mb-0">
-                <thead><tr><th>单号</th><th>类型</th><th>数量</th><th>状态</th></tr></thead>
+                <thead><tr><th>单号</th><th>类型</th><th>数量</th><th>状态</th><th style="width:96px">操作</th></tr></thead>
                 <tbody>
                   <tr th:each="o : ${outbounds}">
                     <td class="small font-monospace" th:text="${o.orderNo}">-</td>
@@ -126,8 +112,13 @@
                       <span th:case="'APPROVED'" class="badge bg-success">已出</span>
                       <span th:case="*" class="badge bg-secondary">-</span>
                     </td>
+                    <td>
+                      <span class="row-actions">
+                        <span class="row-readonly" title="出库单为只读记录，暂无详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+                      </span>
+                    </td>
                   </tr>
-                  <tr th:if="${#lists.isEmpty(outbounds)}"><td colspan="4" class="text-center text-muted py-3">暂无出库</td></tr>
+                  <tr th:if="${#lists.isEmpty(outbounds)}"><td colspan="5" class="text-center text-muted py-3">暂无出库</td></tr>
                 </tbody>
               </table>
             </div>
@@ -170,7 +161,9 @@
                   <span th:if="${(sp.availableStock != null ? sp.availableStock : 0) > (sp.safetyStock != null ? sp.safetyStock : 10) && (sp.availableStock != null ? sp.availableStock : 0) > 0}" class="badge bg-success">正常</span>
                 </td>
                 <td>
-                  <a th:href="@{/merchant/inventory/overview/product/{id}(id=${sp.id})}" class="btn btn-sm btn-outline-primary">查看明细</a>
+                  <a th:href="@{/merchant/inventory/overview/product/{id}(id=${sp.id})}" class="row-act is-primary" title="查看商品库存明细">
+                    <i class="fas fa-eye"></i><span>详情</span>
+                  </a>
                 </td>
               </tr>
               <tr th:if="${#lists.isEmpty(products)}"><td colspan="9" class="text-center text-muted py-4">暂无商品库存</td></tr>
@@ -186,7 +179,7 @@
         <div class="table-responsive">
           <table class="table table-hover admin-table mb-0">
             <thead>
-              <tr><th>商品编码</th><th>名称</th><th>总库存</th><th>可用库存</th><th>锁定库存</th><th>安全库存</th><th>状态</th></tr>
+              <tr><th>商品编码</th><th>名称</th><th>总库存</th><th>可用库存</th><th>锁定库存</th><th>安全库存</th><th>状态</th><th style="width:96px">操作</th></tr>
             </thead>
             <tbody>
               <tr th:each="sp : ${products}" th:if="${(sp.safetyStock == null ? 10 : sp.safetyStock) >= (sp.availableStock != null ? sp.availableStock : 0)}">
@@ -197,8 +190,13 @@
                 <td th:text="${sp.lockedStock} ?: '0'">0</td>
                 <td th:text="${sp.safetyStock} ?: '0'">0</td>
                 <td><span class="badge bg-danger">预警</span></td>
+                <td>
+                  <a th:href="@{/merchant/inventory/overview/product/{id}(id=${sp.id})}" class="row-act is-primary" title="查看商品库存明细">
+                    <i class="fas fa-eye"></i><span>详情</span>
+                  </a>
+                </td>
               </tr>
-              <tr th:if="${#lists.isEmpty(products)}"><td colspan="7" class="text-center text-muted py-4">暂无商品</td></tr>
+              <tr th:if="${#lists.isEmpty(products)}"><td colspan="8" class="text-center text-muted py-4">暂无商品</td></tr>
             </tbody>
           </table>
         </div>
@@ -213,32 +211,6 @@
 
 
 <!-- ===== AI 仓管助手（浮窗） ===== -->
-<style>
-#aibFab{position:fixed;right:24px;bottom:24px;z-index:1050;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border:none;box-shadow:0 4px 16px rgba(99,102,241,.45);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
-#aibFab:hover{transform:scale(1.06);}
-#aibPanel{position:fixed;right:24px;bottom:92px;z-index:1050;width:400px;max-width:calc(100vw - 32px);height:540px;max-height:calc(100vh - 150px);background:var(--surface);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.2);display:none;flex-direction:column;overflow:hidden;}
-#aibPanel.open{display:flex;}
-.aib-head{padding:12px 16px;background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;font-weight:600;display:flex;justify-content:space-between;align-items:center;font-size:14px;}
-.aib-msgs{flex:1;overflow-y:auto;padding:12px;background:#f8f9fb;}
-.aib-msg{margin-bottom:10px;display:flex;flex-direction:column;}
-.aib-msg.user{align-items:flex-end;}
-.aib-msg .bubble{max-width:84%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word;}
-.aib-msg.user .bubble{background:#6366f1;color:#fff;border-bottom-right-radius:4px;}
-.aib-msg.bot .bubble{background:var(--surface);color:#1a1b1c;border:1px solid #e5e7eb;border-bottom-left-radius:4px;}
-.aib-msg .img{max-width:180px;border-radius:8px;margin-top:4px;border:1px solid #e5e7eb;}
-.aib-input{display:flex;gap:8px;padding:10px;border-top:1px solid #eef0f3;background:var(--surface);align-items:flex-end;}
-.aib-input textarea{flex:1;border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;font-size:13px;resize:none;height:38px;line-height:1.4;}
-.aib-input button{border:none;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;white-space:nowrap;}
-.aib-send{background:#6366f1;color:#fff;}
-.aib-up{background:var(--bg);color:#374151;}
-.aib-draft{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;margin:8px 0;font-size:12.5px;}
-.aib-draft h6{margin:0 0 6px;color:#92400e;font-size:13px;}
-.aib-go-btn{background:#f59e0b;color:#fff;border:none;border-radius:8px;padding:7px 14px;font-size:12.5px;cursor:pointer;margin-top:8px;width:100%;font-weight:600;}
-.aib-go-btn:hover{background:#d97706;}
-.aib-loading{display:inline-flex;align-items:center;gap:6px;color:#6b7280;font-size:12.5px;}
-.aib-loading .sp{width:14px;height:14px;border:2px solid #e5e7eb;border-top-color:#6366f1;border-radius:50%;animation:aibSpin .8s linear infinite;}
-@keyframes aibSpin{to{transform:rotate(360deg);}}
-</style>
 <button id="aibFab" title="AI 仓管助手"><i class="fas fa-robot"></i></button>
 <div id="aibPanel">
   <div class="aib-head"><span><i class="fas fa-robot me-1"></i>AI 仓管助手</span><button type="button" onclick="aibToggle(false)" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;line-height:1;">&times;</button></div>

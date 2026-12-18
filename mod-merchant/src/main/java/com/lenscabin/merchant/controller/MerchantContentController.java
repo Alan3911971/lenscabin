@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.StoreContent;
 import com.lenscabin.common.repository.StoreContentRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -24,8 +25,19 @@ public class MerchantContentController {
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        model.addAttribute("contents", storeId != null ? contentRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
+        List<StoreContent> contents = storeId != null ? contentRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        model.addAttribute("contents", contents);
         model.addAttribute("pageTitle", "内容列表");
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量内容，不受页面筛选影响
+        long published = contents.stream().filter(c -> "PUBLISHED".equals(c.getStatus())).count();
+        long draft = contents.size() - published;
+        long viewCount = contents.stream().mapToLong(c -> c.getViewCount()).sum();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("内容总数", contents.size()),
+                ListStats.stat("已发布", published, "ok"),
+                ListStats.stat("草稿", draft, "warn"),
+                ListStats.stat("总浏览量", viewCount, "accent")
+        ));
         return "contents";
     }
 

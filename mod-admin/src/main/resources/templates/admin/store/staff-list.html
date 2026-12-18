@@ -4,7 +4,13 @@
     <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-    <script th:src="@{/static/admin/theme-switch.js}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单定位/翻转/外部关闭/ESC关闭。本页手写 head，需自行引入。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script><link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -23,25 +29,8 @@
                 </div>
             </div>
 
-            <!-- 指标 -->
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi">
-                    <div class="k-label">店员总数</div>
-                    <div class="k-value" th:text="${totalCount}">0</div>
-                    <div class="k-foot">本店全部账号</div>
-                </div>
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">启用</div>
-                    <div class="k-value"><span th:text="${activeCount}">0</span><small>个</small></div>
-                    <div class="k-foot">可正常登录</div>
-                </div>
-                <div class="sp-kpi">
-                    <div class="k-label">停用</div>
-                    <div class="k-value"><span th:text="${inactiveCount}">0</span><small>个</small></div>
-                    <div class="k-foot">已停用，无法登录</div>
-                </div>
-            </div>
-
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
             <div th:if="${!#strings.isEmpty(success)}" class="sp-receipt" style="margin-bottom:14px"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
             <div th:if="${!#strings.isEmpty(error)}" class="sp-receipt is-error" style="margin-bottom:14px"><i class="fas fa-exclamation-circle"></i><span th:text="${error}"></span></div>
@@ -85,6 +74,8 @@
                             </td>
                             <td class="text-muted" style="font-size:12px;white-space:nowrap" th:text="${s.createdAt != null ? #temporals.format(s.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">2026-07-20</td>
                             <td style="text-align:right;white-space:nowrap">
+                                <span class="so-actions">
+                                <a class="so-act is-primary" th:href="@{/admin/store/staff/edit/{id}(id=${s.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
                                 <div style="display:inline-flex;gap:6px;align-items:center">
                                 <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/staff/edit/{id}(id=${s.id})}" title="编辑"><i class="fas fa-pen"></i></a>
                                 <form method="post" th:action="@{/admin/store/staff/reset-password/{id}(id=${s.id})}" style="display:inline;margin:0" onsubmit="return confirm('重置密码为 123456？')">
@@ -94,6 +85,7 @@
                                     <button class="btn btn-sm btn-outline-primary" title="删除" style="color:var(--sp-danger);border-color:rgba(214,44,31,.38)"><i class="fas fa-trash"></i></button>
                                 </form>
                                 </div>
+                                </span>
                             </td>
                         </tr>
                         </tbody>

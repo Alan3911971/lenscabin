@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.StoreRolePermission;
 import com.lenscabin.common.repository.StoreRolePermissionRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -34,9 +35,18 @@ public class MerchantRoleController {
         model.addAttribute("perms", perms);
         model.addAttribute("allowedModules", allowedModules);
         model.addAttribute("role", role);
-        model.addAttribute("roles", new String[]{"MANAGER", "STAFF", "OPTICIAN", "GUIDE"});
+        String[] roles = {"MANAGER", "STAFF", "OPTICIAN", "GUIDE"};
+        model.addAttribute("roles", roles);
         model.addAttribute("modules", MODULES);
         model.addAttribute("pageTitle", "角色权限");
+        // 指标卡（2026-12-17 列表页标准块）：口径为当前角色的全量权限模块
+        // （allowedModules 来自整份权限表，不随页面筛选变化）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("可配置角色", roles.length),
+                ListStats.stat("权限模块", MODULES.length),
+                ListStats.stat("已授权模块", allowedModules.size(), "ok"),
+                ListStats.stat("未授权模块", MODULES.length - allowedModules.size(), "warn")
+        ));
         return "roles";
     }
 

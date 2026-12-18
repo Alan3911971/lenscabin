@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -32,6 +33,15 @@ public class StorePurchaseController {
         Long storeId = SessionUtils.currentStoreId();
         List<PurchaseOrder> orders = purchaseOrderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
         model.addAttribute("orders", orders);
+        long pending = orders.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+        long inProgress = orders.stream().filter(o -> "IN_PRODUCTION".equals(o.getStatus()) || "SHIPPED".equals(o.getStatus())).count();
+        long done = orders.stream().filter(o -> "COMPLETED".equals(o.getStatus()) || "RECEIVED".equals(o.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("采购单", orders.size(), "accent"),
+                ListStats.stat("待付款", pending, "warn"),
+                ListStats.stat("生产运输中", inProgress, ""),
+                ListStats.stat("已完成", done, "ok")
+        ));
         model.addAttribute("pageTitle", "采购申请");
         return "admin/store/purchase/list";
     }

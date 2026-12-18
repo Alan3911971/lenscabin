@@ -6,7 +6,14 @@
     <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
     <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
     <title>充值记录 - LensCabin SaaS</title>
     <style>
         .qp-tabs { display: inline-flex; gap: 4px; padding: 4px; background: #F1F3F5; border-radius: 10px; }
@@ -45,23 +52,7 @@
 <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
 <div th:if="${error}" class="sp-error mb-3"><i class="fas fa-circle-exclamation"></i><span th:text="${error}"></span></div>
 
-<div class="sp-kpi-grid mb-3" style="grid-template-columns:repeat(3,minmax(0,1fr));max-width:720px">
-    <div class="sp-kpi is-mint">
-        <div class="k-label"><i class="fas fa-bolt me-1"></i>累计充值积分</div>
-        <div class="k-value" th:text="${totalCredits}">0</div>
-        <div class="k-foot">近 300 条入账记录合计</div>
-    </div>
-    <div class="sp-kpi is-blue">
-        <div class="k-label"><i class="fas fa-list me-1"></i>记录条数</div>
-        <div class="k-value" th:text="${#lists.size(creditTopups)}">0</div>
-        <div class="k-foot">充值 + 赠送</div>
-    </div>
-    <div class="sp-kpi">
-        <div class="k-label"><i class="fas fa-store me-1"></i>覆盖门店</div>
-        <div class="k-value" th:text="${#lists.size(stores)}">0</div>
-        <div class="k-foot">平台在营门店数</div>
-    </div>
-</div>
+<div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
 <div class="card mb-3">
     <div class="sp-toolbar" style="justify-content:space-between">
@@ -113,7 +104,17 @@
                     <td><span class="badge-tag is-brand" th:if="${p.paymentStatus == 'PAID'}">已到账</span><span class="badge-tag is-amber" th:if="${p.paymentStatus != 'PAID'}">待确认</span></td>
                     <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${p.operator}">管理员</td>
                     <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${#temporals.format(p.createdAt, 'yyyy-MM-dd HH:mm')}">-</td>
-                    <td><form th:if="${p.paymentStatus == 'UNPAID'}" method="post" th:action="@{/admin/quota/purchases/confirm/{id}(id=${p.id})}" onsubmit="return confirm('确认该笔充值已到账？确认后额度立即入账')"><button type="submit" class="btn btn-sm btn-primary">确认到账</button></form></td>
+                    <td>
+                        <!-- 2026-12-18 像素君：改用标准操作列规格。
+                             本页是「单动作页」：无独立详情页，只有「确认到账」一个动作，
+                             故不套「详情 + ⋯更多」（没详情可点），只把按钮换成标准操作按钮外观。 -->
+                        <span class="so-actions">
+                            <form th:if="${p.paymentStatus == 'UNPAID'}" method="post" th:action="@{/admin/quota/purchases/confirm/{id}(id=${p.id})}" onsubmit="return confirm('确认该笔充值已到账？确认后额度立即入账')" style="display:inline">
+                                <button type="submit" class="so-act is-primary" title="确认该笔充值已到账？确认后额度立即入账">确认到账</button>
+                            </form>
+                            <span th:unless="${p.paymentStatus == 'UNPAID'}" class="so-readonly" title="该笔充值已到账，无待办操作"><i class="fas fa-lock"></i><span>只读</span></span>
+                        </span>
+                    </td>
                 </tr>
                 <tr th:if="${#lists.isEmpty(purchases)}"><td colspan="9"><div class="sp-empty"><div class="e-title">没有历史采购单据</div></div></div></td></tr>
                 </tbody>

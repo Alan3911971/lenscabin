@@ -6,6 +6,9 @@
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
     <style>
         .batch-bar { background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 8px 16px; margin-bottom: 16px; display: none; }
         .batch-bar.show { display: flex; align-items: center; gap: 12px; }
@@ -14,6 +17,10 @@
         .lens-row:hover { background: #f8f9fa; }
     </style>
 <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -27,6 +34,10 @@
               </div>
             </div>
 
+
+            <!-- 列表页标准块（2026-12-17）：未在 mod-admin 找到渲染本模板的 Controller，
+                 仅完成 HTML 侧改造；指标卡片段待 Controller 注入 stats 后生效 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
 
             <!-- 批量操作栏 -->
             <div class="batch-bar" id="batchBar">
@@ -142,10 +153,13 @@
                                           th:text="${l.status == 'ACTIVE' ? '上架' : '下架'}">上架</span>
                                 </td>
                                 <td>
-                                    <a class="btn btn-sm btn-outline-primary" title="编辑" th:href="@{/admin/store/lenses/edit/{id}(id=${l.id})}"><i class="fas fa-edit"></i></a>
-                                    <form method="post" th:action="@{/admin/store/lenses/delete/{id}(id=${l.id})}" class="d-inline" onsubmit="return confirm('确认删除该镜片?');">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="删除"><i class="fas fa-trash"></i></button>
-                                    </form>
+                                    <div class="so-actions">
+                                        <a class="so-act is-primary" title="查看详情" th:href="@{/admin/store/lenses/edit/{id}(id=${l.id})}"><i class="fas fa-eye"></i><span>详情</span></a>
+                                        <a class="btn btn-sm btn-outline-primary" title="编辑" th:href="@{/admin/store/lenses/edit/{id}(id=${l.id})}"><i class="fas fa-edit"></i></a>
+                                        <form method="post" th:action="@{/admin/store/lenses/delete/{id}(id=${l.id})}" class="d-inline" onsubmit="return confirm('确认删除该镜片?');">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="删除"><i class="fas fa-trash"></i></button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                             <tr th:if="${#lists.isEmpty(lenses)}">

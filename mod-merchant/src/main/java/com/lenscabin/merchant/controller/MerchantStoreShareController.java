@@ -1,6 +1,7 @@
 package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.repository.StoreRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantScope;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.saas.service.FissionService;
@@ -106,6 +107,14 @@ import java.util.*;
             model.addAttribute("rateHistory", jdbc.queryForList(                    "SELECT c.share_rate, c.effective_from, c.created_at, s.store_code, s.store_name"                            + " FROM lc_store_share_config c LEFT JOIN lc_store s ON s.id = c.store_id"                            + " WHERE c.factory_id = ? ORDER BY c.effective_from DESC, c.id DESC LIMIT 40", factoryId));
             List<Map<String, Object>> audits = jdbc.queryForList(                    "SELECT w.id, w.amount, w.status, w.created_at, w.paid_at, w.reject_reason, w.bank_account,"                            + " s.store_code, s.store_name, st.username applicant"                            + " FROM lc_withdrawal w"                            + " LEFT JOIN lc_store s ON s.id = w.store_id"                            + " LEFT JOIN lc_store_staff st ON st.id = w.applicant_id"                            + " WHERE w.biz_type = 'SHARE' AND w.store_id IN"                            + " (SELECT id FROM lc_store WHERE factory_id = ?)"                            + " ORDER BY w.created_at DESC LIMIT 50", factoryId);
             model.addAttribute("audits", audits);
+            // 指标卡（2026-12-17 列表页标准块）：口径为本商家全部二级店的分成/会员提现汇总（全量，不受表格分页 limit 影响）
+            model.addAttribute("stats", ListStats.of(
+                    ListStats.stat("二级店可提现合计", money(totalAvailable), "ok"),
+                    ListStats.stat("冻结中（未满 30 天）", money(totalFrozen)),
+                    ListStats.stat("已提现（含在途）", money(totalSettled), "accent"),
+                    ListStats.stat("会员提现待审", money(totalFissionPending), totalFissionPending.compareTo(BigDecimal.ZERO) > 0 ? "warn" : ""),
+                    ListStats.stat("会员提现已到账", money(totalFissionPaid), "ok")
+            ));
         }
  else {
             Map<String, Object> cur = currentRate(myStoreId);
@@ -116,6 +125,14 @@ import java.util.*;
             model.addAttribute("fission", fissionWithdrawSum(myStoreId));
             model.addAttribute("records", jdbc.queryForList(                    "SELECT order_no, order_amount, share_rate, gross_share, activity_fee, share_amount,"                            + " deducted_amount, status, available_at, created_at"                            + " FROM lc_store_share_record WHERE store_id = ?"                            + " ORDER BY created_at DESC, id DESC LIMIT 100", myStoreId));
             model.addAttribute("myWithdrawals", jdbc.queryForList(                    "SELECT id, amount, status, created_at, paid_at, reject_reason"                            + " FROM lc_withdrawal WHERE store_id = ? AND biz_type = 'SHARE'"                            + " ORDER BY created_at DESC LIMIT 30", myStoreId));
+            // 指标卡（2026-12-17 列表页标准块）：我的分成视角，口径为本店全量余额（balance 为账号级聚合）
+            model.addAttribute("stats", ListStats.of(
+                    ListStats.stat("分成比例", (cur == null || cur.get("share_rate") == null ? BigDecimal.ZERO : cur.get("share_rate")) + "%", "accent"),
+                    ListStats.stat("可提现", bal.get("availableText"), "ok"),
+                    ListStats.stat("冻结中（满 30 天转可提）", bal.get("frozenText")),
+                    ListStats.stat("已提现", bal.get("settledText")),
+                    ListStats.stat("退款冲减", bal.get("deductedText"), "danger")
+            ));
         }
         return "store-share";
     }

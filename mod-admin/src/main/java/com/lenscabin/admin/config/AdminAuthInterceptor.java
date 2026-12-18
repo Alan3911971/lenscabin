@@ -119,7 +119,16 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
                 || uri.equals("/admin/volc-accounts")
                 || uri.startsWith("/admin/volc-accounts/")
                 || uri.equals("/admin/wechat-pay")
-                || uri.startsWith("/admin/wechat-pay/")) {
+                || uri.startsWith("/admin/wechat-pay/")
+                // 2026-12-18 像素君：补平台级页面白名单。
+                // 这两个页面 Controller 与视图都齐备（AdminOrderController → admin/orders、
+                // VoiceAdminController → admin/voice/index），2026-12-17 还做过列表标准块改造，
+                // 但因为末尾是「默认拒绝」分支、侧栏也没入口，导致用户从任何路径都进不去（恒 403）。
+                // 归属与 /admin/quota 同级：平台运营职能，只给 SAAS_ADMIN。
+                || uri.equals("/admin/orders")
+                || uri.startsWith("/admin/orders/")
+                || uri.equals("/admin/voice")
+                || uri.startsWith("/admin/voice/")) {
             if (!SAAS_ADMIN_ROLES.contains(role)) {
                 send403(response, "此功能仅限 SAAS 管理员访问");
                 return false;

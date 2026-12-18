@@ -12,14 +12,20 @@
 <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2.css}">
 <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-fix.css}">
 <link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
-<link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
-<script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
+    <!-- 列表页标准块（2026-12-17）：.row-act / .row-actions 操作列公共样式 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/merchant/list-standard.js?v=20261218a}"></script>
 <style>
 .kpi-card{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:14px;color:#fff}
 .kpi-card .stat{background:rgba(255,255,255,.14);border-radius:10px;padding:10px 14px}
 .filter-bar{background:var(--surface);border:1px solid #eef2f7;border-radius:10px;padding:12px 14px}
 .status-tag{font-size:11px;padding:3px 9px;border-radius:20px;font-weight:600}
 </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
@@ -34,36 +40,32 @@
 
 <div th:if="${success != null}" class="alert alert-success py-2" th:text="${success}"></div>
 
-<div class="kpi-card p-4 mb-4">
-<div class="d-flex align-items-center gap-2 mb-3"><i class="fas fa-users fa-2x"></i><div><div class="fw-bold fs-5">拼团订单总览</div></div></div>
-<div class="row g-3">
-<div class="col-6 col-md-3"><div class="stat"><div class="k">订单总数</div><div class="v" th:text="${total}">0</div></div></div>
-<div class="col-6 col-md-3"><div class="stat"><div class="k">成团中</div><div class="v">-</div></div></div>
-<div class="col-6 col-md-3"><div class="stat"><div class="k">已成团</div><div class="v">-</div></div></div>
-<div class="col-6 col-md-3"><div class="stat"><div class="k">成团失败</div><div class="v">-</div></div></div>
-</div>
-</div>
+<!-- 指标卡：口径为全量拼团订单，不受下方筛选影响 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
 
-<div class="filter-bar mb-3">
-<form class="row g-2 align-items-end" method="get" th:action="@{/merchant/group-buy-orders}">
-<div class="col-md-2"><label class="form-label small">订单状态</label>
-<select name="status" class="form-select form-select-sm"><option value="">全部</option><option value="PAID" th:selected="${status == 'PAID'}">已支付</option><option value="PROCESSING" th:selected="${status == 'PROCESSING'}">加工中</option><option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option></select></div>
-<div class="col-md-2"><label class="form-label small">成团状态</label>
-<select name="groupStatus" class="form-select form-select-sm"><option value="">全部</option><option value="PENDING" th:selected="${groupStatus == 'PENDING'}">拼团中</option><option value="SUCCESS" th:selected="${groupStatus == 'SUCCESS'}">已成团</option><option value="FAILED" th:selected="${groupStatus == 'FAILED'}">失败</option></select></div>
-<div class="col-md-2"><label class="form-label small">来源</label>
-<select name="channelType" class="form-select form-select-sm"><option value="">全部</option><option value="STORE" th:selected="${channelType == 'STORE'}">门店</option><option value="ONLINE" th:selected="${channelType == 'ONLINE'}">线上</option><option value="THIRD_PARTY" th:selected="${channelType == 'THIRD_PARTY'}">渠道</option></select></div>
-<div class="col-md-3"><label class="form-label small">关键词</label><input type="text" name="keyword" class="form-control form-control-sm" th:value="${keyword}" placeholder="订单号/手机号/团号"></div>
-<div class="col-md-2"><label class="form-label small">开始日期</label><input type="date" name="startDate" class="form-control form-control-sm" th:value="${startDate}"></div>
-<div class="col-md-2"><label class="form-label small">结束日期</label><input type="date" name="endDate" class="form-control form-control-sm" th:value="${endDate}"></div>
-<div class="col-md-4 text-end"><button class="btn btn-primary btn-sm me-1" type="submit"><i class="fas fa-search me-1"></i>查询</button><a class="btn btn-outline-secondary btn-sm" th:href="@{/merchant/group-buy-orders}"><i class="fas fa-undo me-1"></i>重置</a></div>
-</form>
+<div class="pv2-panel pv2-filters">
+  <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+  <div class="pv2-panel-bd">
+    <form class="row g-2 align-items-end" method="get" th:action="@{/merchant/group-buy-orders}">
+    <div class="col-md-2"><label class="form-label small">订单状态</label>
+    <select name="status" class="form-select form-select-sm"><option value="">全部</option><option value="PAID" th:selected="${status == 'PAID'}">已支付</option><option value="PROCESSING" th:selected="${status == 'PROCESSING'}">加工中</option><option value="COMPLETED" th:selected="${status == 'COMPLETED'}">已完成</option></select></div>
+    <div class="col-md-2"><label class="form-label small">成团状态</label>
+    <select name="groupStatus" class="form-select form-select-sm"><option value="">全部</option><option value="PENDING" th:selected="${groupStatus == 'PENDING'}">拼团中</option><option value="SUCCESS" th:selected="${groupStatus == 'SUCCESS'}">已成团</option><option value="FAILED" th:selected="${groupStatus == 'FAILED'}">失败</option></select></div>
+    <div class="col-md-2"><label class="form-label small">来源</label>
+    <select name="channelType" class="form-select form-select-sm"><option value="">全部</option><option value="STORE" th:selected="${channelType == 'STORE'}">门店</option><option value="ONLINE" th:selected="${channelType == 'ONLINE'}">线上</option><option value="THIRD_PARTY" th:selected="${channelType == 'THIRD_PARTY'}">渠道</option></select></div>
+    <div class="col-md-3"><label class="form-label small">关键词</label><input type="text" name="keyword" class="form-control form-control-sm" th:value="${keyword}" placeholder="订单号/手机号/团号"></div>
+    <div class="col-md-2"><label class="form-label small">开始日期</label><input type="date" name="startDate" class="form-control form-control-sm" th:value="${startDate}"></div>
+    <div class="col-md-2"><label class="form-label small">结束日期</label><input type="date" name="endDate" class="form-control form-control-sm" th:value="${endDate}"></div>
+    <div class="col-md-4 text-end"><button class="btn btn-primary btn-sm me-1" type="submit"><i class="fas fa-search me-1"></i>查询</button><a class="btn btn-outline-secondary btn-sm" th:href="@{/merchant/group-buy-orders}"><i class="fas fa-undo me-1"></i>重置</a></div>
+    </form>
+  </div>
 </div>
 
 <div class="pv2-panel">
 <div class="card-header bg-white d-flex align-items-center"><span class="fw-semibold"><i class="fas fa-list me-2 text-primary"></i>拼团订单列表</span><span class="badge bg-light text-secondary ms-2" th:text="${total + ' 条'}">0 条</span></div>
 <div class="pv2-panel-bd is-flush">
 <table class="table admin-table mb-0">
-<thead><tr><th>订单号</th><th>团号</th><th>来源</th><th>用户/手机</th><th>商品摘要</th><th>实付</th><th>成团状态</th><th>成团进度</th><th>下单时间</th><th>操作</th></tr></thead>
+<thead><tr><th>订单号</th><th>团号</th><th>来源</th><th>用户/手机</th><th>商品摘要</th><th>实付</th><th>成团状态</th><th>成团进度</th><th>下单时间</th><th style="width:96px">操作</th></tr></thead>
 <tbody>
 <tr th:if="${#lists.isEmpty(orders)}"><td colspan="10" class="text-center text-muted py-4">暂无拼团订单</td></tr>
 <tr th:each="o : ${orders}">
@@ -76,7 +78,13 @@
 <td><span class="status-tag" th:classappend="${o.groupStatus == 'SUCCESS' ? 'bg-success' : (o.groupStatus == 'PENDING' ? 'bg-warning' : 'bg-danger')}" th:text="${o.groupStatus == 'SUCCESS' ? '已成团' : (o.groupStatus == 'PENDING' ? '拼团中' : '失败')}">-</span></td>
 <td class="small"><span th:text="${o.groupCurrentNum + '/' + o.groupRequiredNum}">-</span></td>
 <td class="small text-muted" th:text="${#temporals.format(o.createdAt,'MM-dd HH:mm')}">-</td>
-<td class="text-nowrap"><a class="btn btn-sm btn-outline-primary" th:href="@{/merchant/orders/{id}(id=${o.id})}">详情</a></td>
+<td>
+  <span class="row-actions">
+    <a th:href="@{/merchant/orders/{id}(id=${o.id})}" class="row-act is-primary" title="查看详情">
+      <i class="fas fa-eye"></i><span>详情</span>
+    </a>
+  </span>
+</td>
 </tr>
 </tbody>
 </table>

@@ -4,6 +4,7 @@ import com.lenscabin.admin.config.SessionUtils;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.AiOrderNlpService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -84,6 +85,20 @@ public class StorePosController {
         List<SpectacleOrder> orders = orderRepository.findByStoreIdOrderByCreatedAtDesc(storeId);
         model.addAttribute("orders", orders);
         model.addAttribute("storeId", storeId);
+
+        // 指标卡口径：全量数据（不受来源筛选影响）
+        int pending = 0, processing = 0, done = 0;
+        for (SpectacleOrder o : orders) {
+            if ("PENDING".equals(o.getStatus())) pending++;
+            else if ("PROCESSING".equals(o.getStatus())) processing++;
+            else if ("PICKED_UP".equals(o.getStatus())) done++;
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("开单总数", orders.size()),
+                ListStats.stat("待处理", pending, "warn"),
+                ListStats.stat("加工中", processing, "accent"),
+                ListStats.stat("已完成", done, "ok")
+        ));
         return "admin/store/pos/orders";
     }
 

@@ -4,6 +4,8 @@ import com.lenscabin.common.entity.Factory;
 import com.lenscabin.common.entity.MerchantBill;
 import com.lenscabin.common.entity.MerchantInvoice;
 import com.lenscabin.common.repository.FactoryRepository;
+import com.lenscabin.common.repository.MerchantInvoiceRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.MerchantBillingService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -11,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 /**
@@ -24,11 +27,14 @@ public class AdminBillingController {
 
     private final MerchantBillingService billingService;
     private final FactoryRepository factoryRepo;
+    private final MerchantInvoiceRepository invoiceRepo;
 
     public AdminBillingController(MerchantBillingService billingService,
-                                  FactoryRepository factoryRepo) {
+                                  FactoryRepository factoryRepo,
+                                  MerchantInvoiceRepository invoiceRepo) {
         this.billingService = billingService;
         this.factoryRepo = factoryRepo;
+        this.invoiceRepo = invoiceRepo;
     }
 
     /**
@@ -52,6 +58,19 @@ public class AdminBillingController {
         model.addAttribute("merchantId", merchantId);
         model.addAttribute("unpaidCount", billingService.getUnpaidCount());
         model.addAttribute("overdueCount", billingService.getOverdueCount());
+        // 指标卡：口径为全量账单（不受 status / merchantId 筛选影响）
+        List<MerchantBill> allBills = billingService.getAllBills(null);
+        long paidBillCount = allBills.stream().filter(b -> "PAID".equals(b.getStatus())).count();
+        BigDecimal paidTotal = allBills.stream()
+                .map(b -> b.getPaidAmount() != null ? b.getPaidAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("账单总数", allBills.size()),
+                ListStats.stat("已支付", paidBillCount, "ok"),
+                ListStats.stat("待支付", billingService.getUnpaidCount(), "warn"),
+                ListStats.stat("已逾期", billingService.getOverdueCount(), "danger"),
+                ListStats.stat("已收款金额", "¥" + paidTotal.setScale(2, RoundingMode.HALF_UP).toPlainString(), "accent")
+        ));
         model.addAttribute("pageTitle", "知遇会员收款");
         return "admin/billing/index";
     }
@@ -126,6 +145,22 @@ public class AdminBillingController {
         model.addAttribute("invoices", invoices);
         model.addAttribute("merchants", factoryRepo.findByStatus("ACTIVE"));
         model.addAttribute("merchantId", merchantId);
+        // 指标卡：口径为全量发票（不受 merchantId 筛选影响）
+        List<MerchantInvoice> allInvoices = invoiceRepo.findAll();
+        long pendingInv = allInvoices.stream().filter(i -> "PENDING".equals(i.getStatus())).count();
+        long issuedInv = allInvoices.stream().filter(i -> "ISSUED".equals(i.getStatus())).count();
+        long cancelledInv = allInvoices.stream().filter(i -> "CANCELLED".equals(i.getStatus())).count();
+        BigDecimal issuedAmount = allInvoices.stream()
+                .filter(i -> "ISSUED".equals(i.getStatus()))
+                .map(i -> i.getAmount() != null ? i.getAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("发票总数", allInvoices.size()),
+                ListStats.stat("待开具", pendingInv, "warn"),
+                ListStats.stat("已开具", issuedInv, "ok"),
+                ListStats.stat("已作废", cancelledInv, "danger"),
+                ListStats.stat("开票金额", "¥" + issuedAmount.setScale(2, RoundingMode.HALF_UP).toPlainString(), "accent")
+        ));
         model.addAttribute("pageTitle", "发票管理");
         return "admin/billing/invoices";
     }

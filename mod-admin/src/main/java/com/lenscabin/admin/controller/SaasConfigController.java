@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.ConfigUpsertPolicy;
 import com.lenscabin.common.entity.SaasConfig;
 import com.lenscabin.common.repository.SaasConfigRepository;
+import com.lenscabin.common.util.ListStats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
@@ -123,6 +124,17 @@ public class SaasConfigController {
             draftKeys.add(k);
         }
 
+        // 指标卡：口径为全量配置项（含白名单登记但库中尚无行的待补键），不受下方表单编辑影响
+        int totalKeys = 0;
+        for (Map<String, SaasConfig> g : groups.values()) {
+            totalKeys += g.size();
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("配置项总数", totalKeys),
+                ListStats.stat("配置分组", groups.size()),
+                ListStats.stat("敏感项（已脱敏）", rawValues.size(), "accent"),
+                ListStats.stat("待补键", draftKeys.size(), draftKeys.isEmpty() ? "ok" : "warn")
+        ));
         model.addAttribute("groups", groups);
         model.addAttribute("rawValues", rawValues);
         model.addAttribute("draftKeys", draftKeys);

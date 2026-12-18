@@ -9,6 +9,7 @@ import com.lenscabin.common.repository.ProductRepository;
 import com.lenscabin.common.repository.StoreProductRepository;
 import com.lenscabin.common.repository.CategoryRepository;
 import com.lenscabin.common.entity.Category;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.PrintWriter;
@@ -22,6 +23,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -395,6 +397,19 @@ public class MerchantProductController {
         }
         model.addAttribute("marginRate", margin.setScale(1, BigDecimal.ROUND_HALF_UP));
         model.addAttribute("specMap", parseSpecJson(p.getSpecJson()));
+
+        // 指标卡（2026-12-17 列表页标准块）：本页是商品详情/分析页，口径为当前商品的单品指标。
+        // 数值与原先页面顶部那四张色块卡完全同源同值（零售价 / 结算价 / 毛利率 / 当前库存），
+        // 只是换成标准块外壳，避免同屏两套 KPI 口径。
+        int stock = p.getStock() != null ? p.getStock() : 0;
+        boolean lowStock = stock < 20;
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("零售价", "¥" + retail.setScale(2, RoundingMode.HALF_UP), "accent"),
+                ListStats.stat("结算价", "¥" + cost.setScale(2, RoundingMode.HALF_UP)),
+                ListStats.stat("毛利率", margin.setScale(1, RoundingMode.HALF_UP).toPlainString() + "%", "ok"),
+                ListStats.stat("当前库存", stock, lowStock ? "danger" : "",
+                        lowStock ? "库存不足，请及时补货" : "", "")
+        ));
 
         return "product-detail";
     }

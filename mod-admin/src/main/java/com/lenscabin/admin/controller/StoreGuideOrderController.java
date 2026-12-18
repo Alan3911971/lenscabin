@@ -8,6 +8,7 @@ import com.lenscabin.common.repository.GuideProfileRepository;
 import com.lenscabin.common.repository.LensProductRepository;
 import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.AiOrderService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -51,6 +52,22 @@ public class StoreGuideOrderController {
     public String list(@RequestParam(required = false) Long guideId,
                        @RequestParam(required = false) String source, Model model) {
         Long storeId = SessionUtils.currentStoreIdOrDefault();
+        // 指标卡口径：全量数据（不受来源 / 导购筛选影响）
+        List<SpectacleOrder> allOrders = orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        BigDecimal allAmount = BigDecimal.ZERO;
+        int tryonConvert = 0;
+        for (SpectacleOrder o : allOrders) {
+            if (o.getTotalAmount() != null) allAmount = allAmount.add(o.getTotalAmount());
+            if ("TRYON_CONVERT".equals(o.getOrderSource())) tryonConvert++;
+        }
+        allAmount = allAmount.setScale(2, java.math.RoundingMode.HALF_UP);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("订单数", allOrders.size()),
+                ListStats.stat("订单金额合计", "¥" + allAmount, "ok"),
+                ListStats.stat("试戴转化", tryonConvert, "accent"),
+                ListStats.stat("直接到店", allOrders.size() - tryonConvert)
+        ));
+
         List<SpectacleOrder> orders = guideId != null
                 ? orderRepo.findByGuideIdOrderByCreatedAtDesc(guideId)
                 : orderRepo.findByStoreIdOrderByCreatedAtDesc(storeId);

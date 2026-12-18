@@ -8,6 +8,9 @@
   </div>
 </div>
 
+<!-- 指标卡：口径为全量门店与员工（服务端统计），替代原 st-kpi 概览卡片，避免同屏两套口径 -->
+<div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
 <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
 <div th:if="${error}" class="alert alert-danger" th:text="${error}"></div>
 
@@ -19,29 +22,106 @@
   侧边栏保留「门店与员工管理」一个入口；/merchant/staff 旧地址仍然可用（老书签不断）。
 -->
 
-<!-- ============ ① 门店列表 ============ -->
+<!-- ============ ① 门店列表（2026-12-16 改为层级分组卡片） ============ -->
 <!--
-  「新增门店」只给工厂管理员：店长没有 factoryId，新建出来的店他管不了，
+  改动说明：
+  原先是一张平铺表格，一级店与二级店混在一起，只能靠「类型」标签辨认，
+  看不出谁发展了谁 —— 而「门店后台管理自己的二级店」正是这套层级要表达的核心信息。
+  现在按层级分组：一级店做组头，其下挂它辖下的二级店。
+
+  数据口径（不猜的地方）：
+  · 分组由后端 MerchantScope.groupStores() 算好（从属关系不靠新列，
+    lc_store 无 parent_store_id，按「同商家母店 + 门店类型」推导）；
+  · 类型为空的历史门店（如「试镜仓体验店」store_type=NULL）单列「其他门店」组，
+    不塞进二级店 —— 否则页面会伪装出并不存在的从属关系；
+  · 订单数 / 成交额只是量级参考，不是财务口径（财务口径见「二级店分成」页）。
+
+  「新增门店」仍只给工厂管理员：店长没有 factoryId，新建出来的店他管不了，
   给按钮等于让人做出一个自己都打不开的店。
 -->
-<div class="pv2-panel"><div class="card-header bg-white py-3 d-flex justify-content-between align-items-center"><h6 class="mb-0"><i class="fas fa-store me-2"></i>门店列表</h6>
+<div class="pv2-panel"><div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+<h6 class="mb-0"><i class="fas fa-store me-2"></i>门店列表</h6>
+<div class="d-flex gap-2 align-items-center">
+<span class="text-muted small">按层级查看：先看一级店，再看它下辖的二级店</span>
 <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal"><i class="fas fa-plus me-1"></i>新增门店</button>
-</div><div class="pv2-panel-bd is-flush"><table class="table admin-table mb-0">
-<thead><tr><th>ID</th><th>门店</th><th>地址</th><th>电话</th><th>类型</th><th>状态</th><th>店主账号</th><th>店长账号</th><th>绑定域名</th><th class="text-end">操作</th></tr></thead>
-<tbody><tr th:each="s : ${stores}"><td th:text="${s.id}">1</td><td class="fw-bold" th:text="${s.storeName}">门店</td><td th:text="${s.address}">地址</td><td th:text="${s.phone}">电话</td><td><span class="badge bg-light text-dark border" th:text="${typeLabels != null and typeLabels[s.id] != null ? typeLabels[s.id] : s.storeType}">自营</span></td><td><span class="badge" th:classappend="${s.status == 'ACTIVE' ? 'bg-success' : 'bg-danger'}" th:text="${s.status == 'ACTIVE' ? '营业中' : '停用'}">状态</span></td>
-<td><span th:if="${ownerAccounts != null and ownerAccounts[s.id] != null}" th:text="${ownerAccounts[s.id]}" class="fw-semibold">店主账号</span><span th:unless="${ownerAccounts != null and ownerAccounts[s.id] != null}" class="text-muted small" title="这家店没有开店申请流程建的店主号，下面店长号就是实际登录人">未设店主</span></td>
-<td><span th:if="${managerAccounts != null and managerAccounts[s.id] != null}" th:text="${managerAccounts[s.id]}">店长账号</span><span th:unless="${managerAccounts != null and managerAccounts[s.id] != null}" class="text-muted small">-</span></td>
-<td><span th:if="${s.bindDomain != null and s.bindDomain != ''}" class="small"><a th:href="|http://${s.bindDomain}:${serverPort}/merchant/login|" target="_blank" title="点击打开门店后台"><code th:text="${s.bindDomain}">store.lingdie.com</code> <i class="fas fa-external-link-alt"></i></a><span class="badge bg-success ms-1">已绑定</span></span><span th:if="${s.bindDomain == null or s.bindDomain == ''}" class="text-muted small">未绑定</span></td>
-<td class="text-end">
-<!-- 域名/店长账号/密码 都是工厂管理员的活（后端也按 factoryId 校验，店长提交会被拒）。
-     这里直接不显示，免得店长点了白挨一句「无权操作该门店」。 -->
-<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-success ms-1 js-store-domain" th:attr="data-id=${s.id},data-domain=${s.bindDomain ?: ''}" title="绑定/解绑门店域名"><i class="fas fa-globe"></i> 域名配置</button>
-<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-primary ms-1 js-store-account" th:attr="data-id=${s.id},data-account=${ownerAccounts[s.id] ?: (managerAccounts[s.id] ?: '')}" title="修改店主/店长登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
-<button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-warning ms-1 js-store-password" th:attr="data-id=${s.id}" title="修改店主/店长登录密码"><i class="fas fa-key"></i> 修改密码</button>
-<a class="btn btn-sm btn-outline-secondary ms-1" th:href="@{/merchant/stores/{id}(id=${s.id})}"><i class="fas fa-eye"></i> 管理</a>
-</td></tr>
-<tr th:if="${#lists.isEmpty(stores)}"><td colspan="10" class="text-center text-muted py-4"><i class="fas fa-store fa-2x d-block mb-2"></i>暂无门店，点击右上角「新增门店」开店</td></tr></tbody>
-</table></div></div></div>
+</div>
+</div>
+
+<!-- 概览指标已上移到页头后的标准指标卡（pv2-stats），此处不再重复摆一套 .st-kpi -->
+<div class="pv2-panel-bd">
+<!-- 分组卡片：一级店为组头，二级店缩进挂在其下 -->
+<div th:each="g : ${storeGroups}" class="st-group">
+  <div class="st-group-head">
+    <h3 class="st-group-title" th:text="${g.title}">门店</h3>
+    <span class="st-tag" th:text="${g.kind}">一级店</span>
+    <!-- 母店标记：本商家最早创建的 SELF 门店，是二级店真正的管理主体 -->
+    <span class="st-tag st-tag--master" th:if="${g.master}">母店</span>
+    <span class="st-group-meta" th:text="|下辖二级店 ${#lists.size(g.children)} 家|">下辖二级店 0 家</span>
+    <div class="st-group-tail">
+      <span class="st-group-meta" th:if="${g.primary != null}" th:text="|编号 ${g.primary.storeCode != null and g.primary.storeCode != '' ? g.primary.storeCode : '—'} · ${g.primary.status == 'ACTIVE' ? '营业中' : '停用'}|">编号 — · 营业中</span>
+    </div>
+  </div>
+
+  <div class="st-group-body">
+    <!-- 一级店自身：名称 + 账号 + 指标 + 操作 -->
+    <div class="st-row" th:if="${g.primary != null}">
+      <span class="st-row-name" th:text="${g.primary.storeName}">门店</span>
+      <span class="st-tag st-tag--muted" th:text="${typeLabels != null and typeLabels[g.primary.id] != null ? typeLabels[g.primary.id] : g.primary.storeType}">自营</span>
+      <span class="st-row-meta">店主 <span th:if="${ownerAccounts != null and ownerAccounts[g.primary.id] != null}" th:text="${ownerAccounts[g.primary.id]}">账号</span><span th:unless="${ownerAccounts != null and ownerAccounts[g.primary.id] != null}">未设</span></span>
+      <span class="st-row-meta" th:if="${g.primary.phone != null and g.primary.phone != ''}" th:text="${g.primary.phone}">电话</span>
+      <div class="st-row-metrics">
+        <div class="st-metric"><span class="st-metric-value" th:text="${storeOrderCounts != null and storeOrderCounts[g.primary.id] != null ? storeOrderCounts[g.primary.id] : 0}">0</span><span class="st-metric-label">订单</span></div>
+        <div class="st-metric"><span class="st-metric-value" th:text="|¥${storeAmounts != null and storeAmounts[g.primary.id] != null ? #numbers.formatDecimal(storeAmounts[g.primary.id], 1, 2) : '0.00'}|">¥0.00</span><span class="st-metric-label">成交额</span></div>
+      </div>
+      <div class="st-row-actions">
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-success js-store-domain" th:attr="data-id=${g.primary.id},data-domain=${g.primary.bindDomain ?: ''}" title="绑定/解绑门店域名"><i class="fas fa-globe"></i> 域名配置</button>
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-primary js-store-account" th:attr="data-id=${g.primary.id},data-account=${ownerAccounts[g.primary.id] ?: (managerAccounts[g.primary.id] ?: '')}" title="修改店主/店长登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-warning js-store-password" th:attr="data-id=${g.primary.id}" title="修改店主/店长登录密码"><i class="fas fa-key"></i> 修改密码</button>
+        <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/stores/{id}(id=${g.primary.id})}"><i class="fas fa-eye"></i> 管理</a>
+      </div>
+    </div>
+
+    <!-- 二级店：缩进挂在组头下 -->
+    <div th:each="s : ${g.children}" class="st-row">
+      <span class="st-row-name" th:text="${s.storeName}">二级店</span>
+      <span class="st-tag" th:text="${typeLabels != null and typeLabels[s.id] != null ? typeLabels[s.id] : s.storeType}">二级店</span>
+      <span class="st-row-meta">店主 <span th:if="${ownerAccounts != null and ownerAccounts[s.id] != null}" th:text="${ownerAccounts[s.id]}">账号</span><span th:unless="${ownerAccounts != null and ownerAccounts[s.id] != null}">未设</span></span>
+      <span class="st-row-code st-row-meta" th:if="${s.storeCode != null and s.storeCode != ''}" th:text="|编号 ${s.storeCode}|">编号 866</span>
+      <span class="st-row-meta" th:if="${s.phone != null and s.phone != ''}" th:text="${s.phone}">电话</span>
+      <span class="st-tag st-tag--muted" th:if="${s.status != 'ACTIVE'}">已停用</span>
+      <div class="st-row-metrics">
+        <div class="st-metric"><span class="st-metric-value" th:text="${storeOrderCounts != null and storeOrderCounts[s.id] != null ? storeOrderCounts[s.id] : 0}">0</span><span class="st-metric-label">订单</span></div>
+        <div class="st-metric"><span class="st-metric-value" th:text="|¥${storeAmounts != null and storeAmounts[s.id] != null ? #numbers.formatDecimal(storeAmounts[s.id], 1, 2) : '0.00'}|">¥0.00</span><span class="st-metric-label">成交额</span></div>
+      </div>
+      <div class="st-row-actions">
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-success js-store-domain" th:attr="data-id=${s.id},data-domain=${s.bindDomain ?: ''}" title="绑定/解绑门店域名"><i class="fas fa-globe"></i> 域名配置</button>
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-primary js-store-account" th:attr="data-id=${s.id},data-account=${ownerAccounts[s.id] ?: (managerAccounts[s.id] ?: '')}" title="修改店主/店长登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
+        <button th:if="${session.merchantRole == 'FACTORY_ADMIN'}" class="btn btn-sm btn-outline-warning js-store-password" th:attr="data-id=${s.id}" title="修改店主/店长登录密码"><i class="fas fa-key"></i> 修改密码</button>
+        <a class="btn btn-sm btn-outline-secondary" th:href="@{/merchant/stores/{id}(id=${s.id})}"><i class="fas fa-eye"></i> 管理</a>
+      </div>
+    </div>
+
+    <!-- 还没有二级店：这是正常状态（母店刚开张），不是数据缺失 -->
+    <div class="st-group-empty" th:if="${#lists.isEmpty(g.children)}">
+      <i class="fas fa-circle-info me-1"></i>这家一级店还没有二级店。顾客在小程序开通知遇会员后可申请开店，申请会自动落到本商家下。
+    </div>
+  </div>
+</div>
+
+<!-- 一家门店都没有：空态 -->
+<div class="st-group" th:if="${#lists.isEmpty(storeGroups) and #lists.isEmpty(stores)}">
+  <div class="st-group-empty text-center py-4">
+    <i class="fas fa-store fa-2x d-block mb-2"></i>暂无门店，点击右上角「新增门店」开店
+  </div>
+</div>
+
+<p class="st-note">
+  <i class="fas fa-circle-info me-1"></i>
+  读数提示：① 订单数与成交额是<b>量级参考</b>，不是财务口径 —— 财务口径见「二级店分成」页；
+  ② 二级店是顾客在小程序申请开店的，由总部自动开通并挂到本商家下；
+  ③ 类型未设置的门店单列在「其他门店」组，不计入一级店或二级店。
+</p>
+</div></div>
 
 <!-- ============ ② 员工列表（合并进来的，原 /merchant/staff） ============ -->
 <!--
@@ -75,6 +155,9 @@
       <span class="badge bg-secondary" th:unless="${s.status == 'ACTIVE'}">已停用</span></td>
   <td class="small" th:text="${s.storeId != null} ? ${s.storeId} : '—'">门店</td>
   <td class="text-end">
+    <span class="row-actions">
+      <span class="row-readonly" title="员工无独立详情页，编辑请用右侧「编辑」"><i class="fas fa-lock"></i><span>只读</span></span>
+    </span>
     <a class="btn btn-sm btn-outline-primary" th:href="@{/merchant/staff/edit/{id}(id=${s.id})}" title="编辑员工（含登录账号）"><i class="fas fa-edit"></i> 编辑</a>
     <form method="post" th:action="@{/merchant/staff/reset-password/{id}(id=${s.id})}" style="display:inline"
           onsubmit="return confirm('确定重置【' + '${s.username}' + '】的密码？新密码会显示在页面上，请转交给本人。');">
@@ -113,7 +196,7 @@
     </form>
   </div>
   <div class="card-body p-0"><table class="table admin-table mb-0">
-<thead><tr><th>流水号</th><th>下单时间</th><th>订单号</th><th>顾客</th><th>金额</th><th>支付方式</th><th>状态</th><th>到账时间</th></tr></thead>
+<thead><tr><th>流水号</th><th>下单时间</th><th>订单号</th><th>顾客</th><th>金额</th><th>支付方式</th><th>状态</th><th>到账时间</th><th style="width:96px">操作</th></tr></thead>
 <tbody>
 <tr th:each="f : ${flows}">
   <td class="font-monospace small" th:text="${f.outTradeNo}">-</td>
@@ -135,9 +218,19 @@
           th:text="${f.status}">-</span>
   </td>
   <td class="small text-muted" th:text="${f.paidAt != null} ? ${#temporals.format(f.paidAt, 'MM-dd HH:mm')} : '—'">-</td>
+  <td>
+    <span class="row-actions">
+      <a th:if="${flowOrderMap[f.orderId] != null}" th:href="@{/merchant/orders/{id}(id=${f.orderId})}" class="row-act is-primary" title="查看关联订单详情">
+        <i class="fas fa-eye"></i><span>详情</span>
+      </a>
+      <span th:unless="${flowOrderMap[f.orderId] != null}" class="row-readonly" title="关联订单已删除或查不到，无详情可看">
+        <i class="fas fa-lock"></i><span>只读</span>
+      </span>
+    </span>
+  </td>
 </tr>
 <tr th:if="${#lists.isEmpty(flows)}">
-  <td colspan="8" class="text-center text-muted py-4"><i class="fas fa-receipt fa-2x d-block mb-2"></i>暂无消费流水</td></tr>
+  <td colspan="9" class="text-center text-muted py-4"><i class="fas fa-receipt fa-2x d-block mb-2"></i>暂无消费流水</td></tr>
 </tbody></table></div>
 
 <!-- 分页条：上下页切换 -->
@@ -166,6 +259,8 @@
   ②「待支付」是已发起但未到账，<b>不计入收入</b>；
   ③ 「—」表示关联的订单已删除或查不到，不是数据丢了。
 </div></div>
+<!-- 2026-12-17 自检补齐：原文件此处少了 merchant-main 的收尾 </div>（div 开合 66:65），否则弹窗与脚本体都落在 .merchant-main 内 -->
+</div>
 <div class="modal-overlay" id="createModal"><div class="modal-content">
 <form method="post" th:action="@{/merchant/stores/create}">
 <div class="modal-header"><h5>新增门店</h5><button type="button" class="modal-close" data-bs-dismiss="modal">&times;</button></div>

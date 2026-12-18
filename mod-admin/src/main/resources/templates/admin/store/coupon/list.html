@@ -6,7 +6,14 @@
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
 <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -25,29 +32,8 @@
                 </div>
             </div>
 
-            <!-- 指标 -->
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi">
-                    <div class="k-label">优惠券</div>
-                    <div class="k-value" th:text="${#lists.size(coupons)}">0</div>
-                    <div class="k-foot">本店全部券模板</div>
-                </div>
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">生效中</div>
-                    <div class="k-value"><span th:text="${#lists.size(coupons.?[status == 'ACTIVE'])}">0</span><small>张</small></div>
-                    <div class="k-foot">顾客下单可领取使用</div>
-                </div>
-                <div class="sp-kpi is-amber">
-                    <div class="k-label">草稿</div>
-                    <div class="k-value"><span th:text="${#lists.size(coupons.?[status == 'DRAFT'])}">0</span><small>张</small></div>
-                    <div class="k-foot">尚未生效</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">已结束</div>
-                    <div class="k-value"><span th:text="${#lists.size(coupons.?[status == 'ENDED'])}">0</span><small>张</small></div>
-                    <div class="k-foot">已过结束时间</div>
-                </div>
-            </div>
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
             <div class="card" th:if="${not #lists.isEmpty(coupons)}" style="margin-top:14px">
                 <div class="sp-toolbar"><span class="sp-count">共 <span th:text="${#lists.size(coupons)}">0</span> 张优惠券</span></div>
@@ -61,6 +47,7 @@
                             <th style="width:140px">生效时间</th>
                             <th style="width:140px">结束时间</th>
                             <th style="width:100px">状态</th>
+                            <th style="width:96px">操作</th>
                         </tr></thead>
                         <tbody>
                             <tr th:each="c : ${coupons}">
@@ -81,6 +68,11 @@
                                     <span th:if="${c.status == 'ENDED'}" class="badge-tag">已结束</span>
                                     <span th:if="${c.status == 'CANCELLED'}" class="badge-tag is-danger">已取消</span>
                                     <span th:unless="${c.status == 'ACTIVE' or c.status == 'DRAFT' or c.status == 'ENDED' or c.status == 'CANCELLED'}" class="badge-tag" th:text="${c.status}">-</span>
+                                </td>
+                                <td>
+                                    <span class="so-actions">
+                                        <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    </span>
                                 </td>
                             </tr>
                         </tbody>

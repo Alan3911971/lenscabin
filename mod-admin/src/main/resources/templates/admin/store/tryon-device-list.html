@@ -6,7 +6,14 @@
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
     <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -27,24 +34,8 @@
                 </div>
             </div>
 
-            <!-- 指标 -->
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi">
-                    <div class="k-label">试戴设备</div>
-                    <div class="k-value" th:text="${#lists.size(devices)}">0</div>
-                    <div class="k-foot">本店全部试戴设备</div>
-                </div>
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">在线</div>
-                    <div class="k-value"><span th:text="${#lists.size(devices.?[status == 'ONLINE'])}">0</span><small>条</small></div>
-                    <div class="k-foot">设备可正常试戴</div>
-                </div>
-                <div class="sp-kpi is-danger">
-                    <div class="k-label">异常</div>
-                    <div class="k-value"><span th:text="${#lists.size(devices.?[status == 'ERROR'])}">0</span><small>条</small></div>
-                    <div class="k-foot">需要检修</div>
-                </div>
-            </div>
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
 
             <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
@@ -79,14 +70,17 @@
                             </td>
                             <td style="font-size:12px;color:var(--sp-ink-3)" th:text="${d.lastHeartbeat != null ? #temporals.format(d.lastHeartbeat, 'MM-dd HH:mm') : '—'}">—</td>
                             <td>
-                                <div class="btn-group">
-                                    <button class="btn btn-sm" th:attr="onclick=|showQR('${d.deviceSn}')|"><i class="fas fa-qrcode"></i></button>
-                                    <a class="btn btn-sm" th:href="@{/admin/store/tryon/detail/{id}(id=${d.id})}">详情</a>
-                                    <a class="btn btn-sm" th:href="@{/tryon/kiosk(sn=${d.deviceSn})}" target="_blank">启动</a>
-                                </div>
-                                <form th:action="@{/admin/store/tryon/delete/{id}(id=${d.id})}" method="post" style="display:inline" onsubmit="return confirm('确认删除该设备？')">
-                                    <button class="btn btn-sm" style="color:var(--sp-danger)"><i class="fas fa-trash"></i></button>
-                                </form>
+                                <span class="so-actions">
+                                    <a th:href="@{/admin/store/tryon/detail/{id}(id=${d.id})}" class="so-act is-primary" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                    <div class="btn-group">
+                                        <button class="btn btn-sm" th:attr="onclick=|showQR('${d.deviceSn}')|"><i class="fas fa-qrcode"></i></button>
+                                        <a class="btn btn-sm" th:href="@{/admin/store/tryon/detail/{id}(id=${d.id})}">详情</a>
+                                        <a class="btn btn-sm" th:href="@{/tryon/kiosk(sn=${d.deviceSn})}" target="_blank">启动</a>
+                                    </div>
+                                    <form th:action="@{/admin/store/tryon/delete/{id}(id=${d.id})}" method="post" style="display:inline" onsubmit="return confirm('确认删除该设备？')">
+                                        <button class="btn btn-sm" style="color:var(--sp-danger)"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                </span>
                             </td>
                         </tr>
                         </tbody>

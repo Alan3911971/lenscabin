@@ -2,12 +2,16 @@ package com.lenscabin.admin.controller;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * SaaS后台购买记录Controller
@@ -46,6 +50,7 @@ public class AdminPurchaseRecordController {
 
         if ("factory".equals(type)) {
             // 商家购买记录
+            List<QuotaPurchase> all = quotaPurchaseRepo.findAll();
             List<QuotaPurchase> purchases;
             if (status != null && !status.isEmpty()) {
                 purchases = quotaPurchaseRepo.findByPaymentStatusOrderByCreatedAtDesc(status);
@@ -54,8 +59,20 @@ public class AdminPurchaseRecordController {
             }
             model.addAttribute("purchases", purchases);
             model.addAttribute("type", "factory");
+            // 指标卡口径：商家购买记录全量（不受支付状态筛选影响）
+            long paid = all.stream().filter(p -> "PAID".equals(p.getPaymentStatus())).count();
+            long pending = all.stream().filter(p -> "PENDING".equals(p.getPaymentStatus()) || "UNPAID".equals(p.getPaymentStatus())).count();
+            BigDecimal totalAmount = all.stream().map(QuotaPurchase::getTotalAmount).filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            model.addAttribute("stats", ListStats.of(
+                    ListStats.stat("购买记录总数", all.size(), "accent"),
+                    ListStats.stat("已支付", paid, "ok"),
+                    ListStats.stat("待支付", pending),
+                    ListStats.stat("累计金额", "¥" + totalAmount.setScale(2, RoundingMode.HALF_UP).toPlainString())
+            ));
         } else {
             // 门店购买记录
+            List<StoreQuotaPurchase> all = storeQuotaPurchaseRepo.findAll();
             List<StoreQuotaPurchase> storePurchases;
             if (status != null && !status.isEmpty()) {
                 storePurchases = storeQuotaPurchaseRepo.findByPaymentStatusOrderByCreatedAtDesc(status);
@@ -64,6 +81,17 @@ public class AdminPurchaseRecordController {
             }
             model.addAttribute("storePurchases", storePurchases);
             model.addAttribute("type", "store");
+            // 指标卡口径：门店购买记录全量（不受支付状态筛选影响）
+            long paid = all.stream().filter(p -> "PAID".equals(p.getPaymentStatus())).count();
+            long pending = all.stream().filter(p -> "PENDING".equals(p.getPaymentStatus()) || "UNPAID".equals(p.getPaymentStatus())).count();
+            BigDecimal totalAmount = all.stream().map(StoreQuotaPurchase::getTotalAmount).filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            model.addAttribute("stats", ListStats.of(
+                    ListStats.stat("购买记录总数", all.size(), "accent"),
+                    ListStats.stat("已支付", paid, "ok"),
+                    ListStats.stat("待支付", pending),
+                    ListStats.stat("累计金额", "¥" + totalAmount.setScale(2, RoundingMode.HALF_UP).toPlainString())
+            ));
         }
 
         model.addAttribute("status", status);

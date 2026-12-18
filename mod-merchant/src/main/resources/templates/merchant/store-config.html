@@ -1,4 +1,5 @@
 <!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 <head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">页面</title></head>
 <body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
 
@@ -8,6 +9,9 @@
         <h1 class="pv2-title"><span th:text="${pageTitle}">页面标题</span></h1>
       </div>
     </div>
+
+    <!-- 指标卡：口径为本店全量配置项，不受下方「新增配置」表单影响 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
 
 <div th:if="${success}" class="alert alert-success" th:text="${success}"></div>
 <div class="page-header"><div><h4>工厂店配置</h4><div class="page-desc">门店通用配置，支持动态添加、编辑、删除</div></div></div>
@@ -177,6 +181,9 @@
 <td th:text="${c.configValue ?: '-'}">-</td>
 <td class="small text-muted" th:text="${c.description ?: '-'}">-</td>
 <td>
+<span class="row-actions">
+<span class="row-readonly" title="动态配置无独立详情页，请用右侧编辑/删除"><i class="fas fa-lock"></i><span>只读</span></span>
+</span>
 <button class="btn btn-outline-primary btn-sm me-1 config-edit-btn" th:data-id="${c.id}" th:data-key="${c.configKey}"><i class="fas fa-edit"></i></button>
 <button class="btn btn-outline-danger btn-sm config-delete-btn" th:data-id="${c.id}" th:data-key="${c.configKey}"><i class="fas fa-trash"></i></button>
 </td>
@@ -267,16 +274,21 @@ function toggleQuickConfig() {
 
 // 保存公众号配置（员工微信下单）
 function saveMpConfig() {
-    var secret = document.getElementById('mp_app_secret').value;
-    var name = document.getElementById('mp_name').value;
+    // 2026-12-17：旧「快速配置」输入框（mp_app_secret / mp_name）已并入上方「公众号配置」表单，
+    // 本函数为遗留入口、当前无按钮调用；加空值保护，避免被误调时抛 TypeError。
+    var secretEl = document.getElementById('mp_app_secret');
+    var nameEl = document.getElementById('mp_name');
+    if (!secretEl || !nameEl) { alert('请使用上方「公众号配置」表单保存'); return; }
+    var secret = secretEl.value;
+    var name = nameEl.value;
     if (!secret) { alert('请填写公众号 AppSecret'); return; }
-    fetch('/merchant/api/wx/config', {
+    fetch('/merchant/store-config/wx-config', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({mpAppSecret: secret, mpName: name})
     }).then(function(r) { return r.json(); }).then(function(d) {
         alert(d.message || '已保存');
-        if (d.success) { document.getElementById('mp_app_secret').value = ''; }
+        if (d.success) { secretEl.value = ''; }
     }).catch(function() { alert('保存失败'); });
 }
 

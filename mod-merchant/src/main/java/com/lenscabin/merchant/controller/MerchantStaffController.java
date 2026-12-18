@@ -6,6 +6,7 @@ import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.repository.StoreStaffRepository;
 import com.lenscabin.common.repository.StoreRepository;
+import com.lenscabin.common.util.ListStats;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -85,6 +86,12 @@ public class MerchantStaffController {
                 staffList = repo.findByStoreIdOrderByCreatedAtDesc(currentStoreId);
             }
         }
+        // 指标卡统计口径：当前可见范围（本店/本商家）全量员工，先统计再按 keyword/role/status 筛选
+        int totalStaff = staffList.size();
+        long activeStaff = staffList.stream().filter(s -> "ACTIVE".equals(s.getStatus())).count();
+        long disabledStaff = totalStaff - activeStaff;
+        long managers = staffList.stream().filter(s -> "OWNER".equals(s.getRole()) || "MANAGER".equals(s.getRole())).count();
+        long opticians = staffList.stream().filter(s -> "OPTICIAN".equals(s.getRole())).count();
         if (keyword != null && !keyword.isEmpty()) {
             String kw = keyword.trim().toLowerCase();
             staffList = staffList.stream()
@@ -106,6 +113,13 @@ public class MerchantStaffController {
         }
         java.util.List<Store> allStores = storeRepo.findAll();
         model.addAttribute("staffList", staffList);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("员工总数", totalStaff),
+                ListStats.stat("启用中", activeStaff, "ok"),
+                ListStats.stat("已禁用", disabledStaff, "warn"),
+                ListStats.stat("店长/店主", managers, "accent"),
+                ListStats.stat("验光师", opticians)
+        ));
         model.addAttribute("role", role);
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);

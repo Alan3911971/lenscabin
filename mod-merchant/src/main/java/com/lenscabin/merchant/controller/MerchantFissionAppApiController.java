@@ -20,9 +20,9 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /**
- * 店员端 App · 297 裂变提现（2026-10-18 新建）
+ * 店员端 App · 知遇会员裂变提现（2026-10-18 新建）
  *
- * <p>用户口径：「297 活动后台处理提现」要在 App 里能操作，且<b>店长可直接打款</b>。
+ * <p>用户口径：「知遇会员活动后台处理提现」要在 App 里能操作，且<b>店长可直接打款</b>。
  *
  * <p>为什么不用现有的 {@code approveWithdraw}：
  * 它只把状态改成 PAID，<b>并不真的打钱</b>；真打款在 {@link WechatTransferService}

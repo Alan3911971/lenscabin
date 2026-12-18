@@ -11,7 +11,18 @@ import java.math.BigDecimal;
 public class GroupBuyController {
     private final GroupBuyRepository groupRepo;
     public GroupBuyController(GroupBuyRepository groupRepo){this.groupRepo=groupRepo;}
-    @GetMapping({"","/"}) public String list(Model m){m.addAttribute("groups",groupRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreIdOrDefault()));return "admin/store/group-buy/list";}
+    @GetMapping({"","/"}) public String list(Model m){
+        java.util.List<GroupBuy> groups=groupRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreIdOrDefault());
+        m.addAttribute("groups",groups);
+        long active=groups.stream().filter(g->"ACTIVE".equals(g.getStatus())).count();
+        long draft=groups.stream().filter(g->!"ACTIVE".equals(g.getStatus())&&!"ENDED".equals(g.getStatus())&&!"CANCELLED".equals(g.getStatus())).count();
+        long ended=groups.stream().filter(g->"ENDED".equals(g.getStatus())).count();
+        m.addAttribute("stats",com.lenscabin.common.util.ListStats.of(
+                com.lenscabin.common.util.ListStats.stat("拼团活动",groups.size(),"accent"),
+                com.lenscabin.common.util.ListStats.stat("进行中",active,"ok"),
+                com.lenscabin.common.util.ListStats.stat("草稿",draft,"warn"),
+                com.lenscabin.common.util.ListStats.stat("已结束",ended)));
+        return "admin/store/group-buy/list";}
     @GetMapping("/add") public String add(Model m){m.addAttribute("group",new GroupBuy());return "admin/store/group-buy/form";}
     @GetMapping("/edit/{id}") public String edit(@PathVariable Long id, Model m){
         GroupBuy g=groupRepo.findById(id).orElse(null);

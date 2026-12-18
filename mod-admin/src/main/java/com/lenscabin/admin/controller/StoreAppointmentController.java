@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -33,7 +34,23 @@ public class StoreAppointmentController {
                        @RequestParam(required = false) String status,
                        Model model) {
         Long storeId = SessionUtils.currentStoreId();
-        List<StoreAppointment> all = repo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        List<StoreAppointment> allData = repo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        List<StoreAppointment> all = allData;
+
+        // 指标卡：口径为全量数据（筛选之前）
+        long statPending = allData.stream().filter(a -> "PENDING".equals(a.getStatus())).count();
+        long statConfirmed = allData.stream().filter(a -> "CONFIRMED".equals(a.getStatus())).count();
+        long statCompleted = allData.stream().filter(a -> "COMPLETED".equals(a.getStatus())).count();
+        String statToday = LocalDate.now().toString();
+        long statTodayCount = allData.stream().filter(a -> a.getAppointmentTime() != null
+            && a.getAppointmentTime().toLocalDate().toString().equals(statToday)).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("预约总数", allData.size()),
+                ListStats.stat("待确认", statPending, "warn"),
+                ListStats.stat("已确认", statConfirmed, "accent"),
+                ListStats.stat("已完成", statCompleted, "ok"),
+                ListStats.stat("今日预约", statTodayCount)
+        ));
 
         // 按类型筛选
         if (type != null && !type.isEmpty()) {

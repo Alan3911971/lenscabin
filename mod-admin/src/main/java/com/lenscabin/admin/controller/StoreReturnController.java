@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.NotificationService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -74,6 +75,19 @@ public class StoreReturnController {
                        Model model) {
         Long storeId = currentStoreId();
         List<StoreReturnOrder> all = returnRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        // 列表页标准块指标：口径为全量退换单（status/type 筛选前）
+        long pendingCount = all.stream().filter(r -> "PENDING".equals(r.getStatus())).count();
+        long doneCount = all.stream().filter(r -> "REFUNDED".equals(r.getStatus()) || "DONE".equals(r.getStatus())).count();
+        long rejectedCount = all.stream().filter(r -> "REJECTED".equals(r.getStatus())).count();
+        BigDecimal refundSum = all.stream()
+                .map(r -> r.getRefundAmount() == null ? BigDecimal.ZERO : r.getRefundAmount())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("退换单总数", all.size(), "accent"),
+                ListStats.stat("待审核", pendingCount, "warn"),
+                ListStats.stat("已完成", doneCount, "ok"),
+                ListStats.stat("已拒绝", rejectedCount, "danger"),
+                ListStats.stat("申请退款金额", String.format("¥%,.2f", refundSum))));
         if (status != null && !status.isBlank()) {
             all = all.stream().filter(r -> status.equals(r.getStatus())).toList();
         }

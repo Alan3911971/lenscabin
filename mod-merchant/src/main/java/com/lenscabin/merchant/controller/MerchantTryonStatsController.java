@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.TryonRecord;
 import com.lenscabin.common.repository.TryonRecordRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -54,6 +55,15 @@ public class MerchantTryonStatsController {
         model.addAttribute("other", other);
         model.addAttribute("withSnapshot", withSnapshot);
         model.addAttribute("byGuide", byGuide);
+        // 指标卡：口径为全部试戴记录（与下方按导购汇总同源）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("总试戴次数", total, "accent"),
+                ListStats.stat("试戴机", device),
+                ListStats.stat("线上", online),
+                ListStats.stat("PC端", pc),
+                ListStats.stat("移动端", mobile, "warn"),
+                ListStats.stat("带结果图", withSnapshot, "ok")
+        ));
         model.addAttribute("pageTitle", "试戴记录统计");
         return "tryon-stats";
     }

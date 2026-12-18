@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.FaceRecommend;
 import com.lenscabin.common.repository.FaceRecommendRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -24,8 +25,20 @@ public class MerchantFaceRecommendController {
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        model.addAttribute("recommends", storeId != null ? recommendRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
+        List<FaceRecommend> recommends = storeId != null ? recommendRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        model.addAttribute("recommends", recommends);
         model.addAttribute("pageTitle", "脸型推荐");
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量推荐配置，不受页面筛选影响
+        long active = recommends.stream().filter(f -> "ACTIVE".equals(f.getStatus())).count();
+        long disabled = recommends.size() - active;
+        long faceTypes = recommends.stream().map(FaceRecommend::getFaceType)
+                .filter(java.util.Objects::nonNull).distinct().count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("推荐配置总数", recommends.size()),
+                ListStats.stat("生效中", active, "ok"),
+                ListStats.stat("已停用", disabled, "warn"),
+                ListStats.stat("覆盖脸型", faceTypes, "accent")
+        ));
         return "face-recommends";
     }
 

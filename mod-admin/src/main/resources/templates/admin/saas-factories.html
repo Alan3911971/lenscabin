@@ -1,12 +1,22 @@
 ﻿<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head>
-<title>商家管理 - LensCabin SaaS</title>
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title>商家管理 - LensCabin SaaS</title>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
-<link rel="stylesheet" th:href="@{/static/admin/admin.css}">
-<link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-<script th:src="@{/static/admin/theme-switch.js}"></script>
 <style>
 .factories-page{ display:flex; flex-direction:column; gap:20px; }
 .factories-page .page-toolbar{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -45,8 +55,7 @@
 .factories-page .lc-pwd-row .lc-input{flex:1;min-width:0}
 @media (max-width:760px){ .factories-page .lc-form-grid{grid-template-columns:1fr} }
 
-</style>
-</head>
+</style></head>
 <body>
 <div class="admin-wrapper">
 <div th:replace="~{admin/layout :: sidebar}"></div>
@@ -54,6 +63,13 @@
 <div th:replace="~{admin/layout :: header('商家管理')}"></div>
 <div class="admin-content pv2">
 
+            <div class="pv2-head">
+              <div class="pv2-head-titles">
+                <h1 class="pv2-title">商家管理</h1>
+              </div>
+            </div>
+<!-- 指标卡：口径为全量商家（替换原 3 张非标准 KPI 卡，统一标准块） -->
+<div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
 <div class="factories-page">
 
 
@@ -70,11 +86,6 @@
 <div th:if="${success != null}" class="alert alert-success py-2 px-3 mb-3" style="border-radius:10px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;font-size:13px"><i class="fas fa-check-circle me-1"></i><span th:text="${success}">操作成功</span></div>
 <div th:if="${error != null}" class="alert alert-danger py-2 px-3 mb-3" style="border-radius:10px;background:#fef2f2;color:#991b1b;border:1px solid #fecaca;font-size:13px"><i class="fas fa-exclamation-circle me-1"></i><span th:text="${error}">操作失败</span></div>
 
-<div class="row g-3">
-<div class="col-md-4"><div class="data-card stat-card"><div class="icon" style="background:#eef2ff;color:#4f46e5"><i class="fas fa-industry"></i></div><div><div class="label">商家总数</div><div class="value" style="color:#4f46e5" th:text="${factoryCount}">0</div></div></div></div>
-<div class="col-md-4"><div class="data-card stat-card"><div class="icon" style="background:#ecfdf5;color:#10b981"><i class="fas fa-check-circle"></i></div><div><div class="label">活跃商家</div><div class="value" style="color:#10b981" th:text="${activeCount}">0</div></div></div></div>
-<div class="col-md-4"><div class="data-card stat-card"><div class="icon" style="background:#f0f9ff;color:#0ea5e9"><i class="fas fa-store"></i></div><div><div class="label">总门店数</div><div class="value" style="color:#0ea5e9" th:text="${totalStores}">0</div></div></div></div>
-</div>
 
 <div class="data-card">
 <div class="data-head">
@@ -111,12 +122,12 @@
 <span th:if="${f.bindDomain == null or f.bindDomain == ''}" class="text-muted small">未绑定</span>
 </td>
 <td class="text-end">
-<button class="btn btn-sm btn-outline-info js-reset-factory" th:attr="data-id=${f.id}" title="重置/开通商家后台登录账号"><i class="fas fa-user-shield"></i> 重置账号</button>
-<button class="btn btn-sm btn-outline-primary ms-1 js-edit-account" th:attr="data-id=${f.id},data-account=${f.loginAccount != null ? f.loginAccount : (f.adminUsername ?: '')}" title="修改商家后台登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
-<button class="btn btn-sm btn-outline-warning ms-1 js-edit-password" th:attr="data-id=${f.id}" title="修改登录密码"><i class="fas fa-key"></i> 修改密码</button>
-<button class="btn btn-sm btn-outline-success ms-1 js-edit-domain" th:attr="data-id=${f.id},data-domain=${f.bindDomain ?: ''}" title="域名配置"><i class="fas fa-globe"></i> 域名配置</button>
-<button class="btn btn-sm ms-1 js-toggle-factory" th:classappend="${f.status == 'ACTIVE' ? 'btn-outline-danger' : 'btn-outline-success'}" th:attr="data-id=${f.id},data-next=${f.status == 'ACTIVE' ? 'DISABLED' : 'ACTIVE'}" th:text="${f.status == 'ACTIVE' ? '停用' : '启用'}">停用</button>
-<button class="btn btn-sm btn-outline-danger ms-1 js-delete-factory" th:attr="data-id=${f.id},data-name=${f.factoryName}" title="删除商家(级联清理门店/站点/账号数据，不可恢复)"><i class="fas fa-trash"></i> 删除</button>
+<button class="so-act js-reset-factory" th:attr="data-id=${f.id}" title="重置/开通商家后台登录账号"><i class="fas fa-user-shield"></i> 重置账号</button>
+<button class="so-act js-edit-account" th:attr="data-id=${f.id},data-account=${f.loginAccount != null ? f.loginAccount : (f.adminUsername ?: '')}" title="修改商家后台登录账号"><i class="fas fa-id-badge"></i> 修改账号</button>
+<button class="so-act js-edit-password" th:attr="data-id=${f.id}" title="修改登录密码"><i class="fas fa-key"></i> 修改密码</button>
+<button class="so-act js-edit-domain" th:attr="data-id=${f.id},data-domain=${f.bindDomain ?: ''}" title="域名配置"><i class="fas fa-globe"></i> 域名配置</button>
+<button class="so-act js-toggle-factory" th:classappend="${f.status == 'ACTIVE' ? 'btn-outline-danger' : 'btn-outline-success'}" th:attr="data-id=${f.id},data-next=${f.status == 'ACTIVE' ? 'DISABLED' : 'ACTIVE'}" th:text="${f.status == 'ACTIVE' ? '停用' : '启用'}">停用</button>
+<button class="so-act js-delete-factory" th:attr="data-id=${f.id},data-name=${f.factoryName}" title="删除商家(级联清理门店/站点/账号数据，不可恢复)"><i class="fas fa-trash"></i> 删除</button>
 </td>
 </tr>
 <tr th:if="${#lists.isEmpty(factories)}"><td colspan="11"><div class="empty-state"><i class="fas fa-inbox"></i>暂无商家，点击右上角「新建商家」开始</div></td></tr>
@@ -206,7 +217,7 @@
 </div>
 </div>
 
-</div></div></div>
+</div></div>
 <div th:replace="~{admin/layout :: scripts}"></div>
 
 

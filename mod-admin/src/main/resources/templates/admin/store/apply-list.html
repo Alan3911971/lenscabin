@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <title th:text="|${pageTitle} - LensCabin|">开店申请</title>
+    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+</head>
+<body>
+<div class="admin-wrapper">
+    <div th:replace="~{admin/layout :: sidebar}"></div>
+    <div class="admin-main">
+        <div th:replace="~{admin/layout :: header(${pageTitle})}"></div>
+        <div class="admin-content pv2">
+
+            <div class="sp-pagehead">
+                <div>
+                    <div class="sp-title">开店申请</div>
+                    <div class="sp-sub">点「开通」即分配编号、建店、发店主 APP 账号并生成工厂店码</div>
+                </div>
+            </div>
+
+            <div th:if="${!#strings.isEmpty(success)}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
+            <div th:if="${!#strings.isEmpty(error)}" class="sp-error mb-3"><i class="fas fa-circle-exclamation"></i><span th:text="${error}"></span></div>
+
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
+
+
+            <div class="sp-note mb-3" style="margin-top:16px">
+                资格规则：提交前须为知遇会员（lc_fission_member 状态 ACTIVE）；同一手机号只保留一条申请。开通默认挂总部工厂（factory_id=1），编号从 866 起递增。
+            </div>
+
+            <div style="display:flex;gap:6px;margin-bottom:12px">
+                <a class="btn btn-sm" th:classappend="${filterStatus == null or filterStatus == '' ? 'btn-primary' : ''}" th:href="@{/admin/store/apply}">全部</a>
+                <a class="btn btn-sm" th:classappend="${filterStatus == 'PENDING' ? 'btn-primary' : ''}" th:href="@{/admin/store/apply(status='PENDING')}">待开通</a>
+                <a class="btn btn-sm" th:classappend="${filterStatus == 'OPENED' ? 'btn-primary' : ''}" th:href="@{/admin/store/apply(status='OPENED')}">已开通</a>
+            </div>
+
+            <div class="card">
+                <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 16px;border-bottom:1px solid var(--sp-line)">
+                    <span style="font-weight:650;font-size:13px">申请记录</span>
+                    <span class="sp-count" th:text="|共 ${#lists.size(list)} 条|">共 0 条</span>
+                </div>
+                <div class="table-wrap">
+                    <table class="sp-table">
+                        <thead><tr>
+                            <th style="width:52px">ID</th><th>姓名</th><th>手机号</th><th>状态</th><th>门店编号</th>
+                            <th>店主 APP 账号</th><th>初始密码</th><th>工厂店码</th><th>提交时间</th><th style="width:170px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        <tr th:each="a : ${list}">
+                            <td style="color:var(--sp-ink-3);font-size:12px" th:text="${a.id}">1</td>
+                            <td style="font-weight:600" th:text="${a.realName}">张三</td>
+                            <td style="font-family:ui-monospace,monospace;font-size:12px" th:text="${a.phone}">138</td>
+                            <td>
+                                <span class="badge-tag is-brand" th:if="${a.status == 'OPENED'}">已开通</span>
+                                <span class="badge-tag is-amber" th:if="${a.status == 'PENDING'}">待开通</span>
+                                <span class="badge-tag" th:if="${a.status != 'OPENED' and a.status != 'PENDING'}" th:text="${a.status}">—</span>
+                            </td>
+                            <td style="font-weight:700" th:text="${a.storeCode != null ? a.storeCode : '—'}">—</td>
+                            <td style="font-family:ui-monospace,monospace;font-size:12px" th:text="${a.staffUsername != null ? a.staffUsername : '—'}">—</td>
+                            <td style="font-family:ui-monospace,monospace;font-size:12px;color:var(--sp-ink-2)" th:text="${a.staffPassword != null ? a.staffPassword : '—'}">—</td>
+                            <td>
+                                <a th:if="${a.qrcodeUrl != null}" th:href="${a.qrcodeUrl}" target="_blank">
+                                    <img th:src="${a.qrcodeUrl}" alt="工厂店码" style="width:40px;height:40px;object-fit:contain;border:1px solid var(--sp-line);border-radius:6px">
+                                </a>
+                                <span th:if="${a.qrcodeUrl == null}" style="font-size:12px;color:var(--sp-ink-3)" th:text="${a.remark != null ? a.remark : '—'}">—</span>
+                            </td>
+                            <td style="font-size:12px;color:var(--sp-ink-2);white-space:nowrap" th:text="${a.createdAt != null ? #temporals.format(a.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">—</td>
+                            <td>
+                                <div class="so-actions">
+                                    <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                    <div style="display:flex;gap:5px">
+                                    <form th:if="${a.status != 'OPENED'}" method="post" th:action="@{/admin/store/apply/{id}/open(id=${a.id})}" onsubmit="return confirm('确认开通？将建店、分配编号并生成账号')">
+                                        <button class="btn btn-sm btn-primary">开通</button>
+                                    </form>
+                                    <form th:if="${a.status == 'OPENED' and a.qrcodeUrl == null}" method="post" th:action="@{/admin/store/apply/{id}/qrcode(id=${a.id})}">
+                                        <button class="btn btn-sm">补码</button>
+                                    </form>
+                                    <form th:if="${a.status != 'OPENED'}" method="post" th:action="@{/admin/store/apply/{id}/delete(id=${a.id})}" onsubmit="return confirm('删除这条申请记录？')">
+                                        <button class="btn btn-sm" style="color:var(--sp-danger)"><i class="fas fa-trash"></i></button>
+                                    </form>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="sp-empty" th:if="${#lists.isEmpty(list)}">
+                    <div class="e-title">暂无申请记录</div>
+                    <div class="e-desc">顾客在小程序提交开店申请后出现在这里</div>
+                </div>
+                <div class="sp-hint" style="padding:0 16px 14px">
+                    店主用 LensCabin 门店 APP 登录（首次登录需改密码）；工厂店码指向小程序首页，扫码进来的顾客订单自动归该店。
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+<div th:replace="~{admin/layout :: scripts}"></div>
+</body>
+</html>
+

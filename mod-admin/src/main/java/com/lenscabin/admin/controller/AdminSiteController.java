@@ -6,6 +6,7 @@ import com.lenscabin.common.entity.User;
 import com.lenscabin.common.repository.SiteBalanceRepository;
 import com.lenscabin.common.repository.SiteRepository;
 import com.lenscabin.common.repository.UserRepository;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -35,7 +36,21 @@ public class AdminSiteController {
 
     @GetMapping
     public String list(Model model) {
-        model.addAttribute("sites", siteRepository.findAll());
+        List<Site> sites = siteRepository.findAll();
+        model.addAttribute("sites", sites);
+        // 指标卡：口径为全量站点
+        long active = 0;
+        long boundStore = 0;
+        for (Site s : sites) {
+            if ("ACTIVE".equals(s.getStatus())) active++;
+            if (s.getStoreId() != null && s.getStoreId() > 0) boundStore++;
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("站点总数", sites.size()),
+                ListStats.stat("正常站点", active, "ok"),
+                ListStats.stat("已禁用", sites.size() - active, "warn"),
+                ListStats.stat("已关联门店", boundStore, "accent")
+        ));
         return "admin/sites";
     }
 

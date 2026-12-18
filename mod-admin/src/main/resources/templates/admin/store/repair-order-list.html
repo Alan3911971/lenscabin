@@ -6,6 +6,9 @@
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
     <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <style>
         .rp-no { font-family: ui-monospace, monospace; font-size: 12px; font-weight: 600; }
@@ -14,6 +17,10 @@
         .rp-ops .form-control { height: 28px; width: 76px; font-size: 12px; padding: 2px 8px; }
         .rp-kv .k { width: 92px; }
     </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -32,30 +39,8 @@
                 </div>
             </div>
 
-            <!-- 指标 -->
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi">
-                    <div class="k-label">维修单</div>
-                    <div class="k-value" th:text="${#lists.size(repairs)}">0</div>
-                    <div class="k-foot">本店全部维修单</div>
-                </div>
-                <div class="sp-kpi is-amber">
-                    <div class="k-label">待处理</div>
-                    <div class="k-value"><span th:text="${#lists.size(repairs.?[status == 'RECEIVED'])}">0</span><small>条</small></div>
-                    <div class="k-foot">已收件待处理</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">维修中</div>
-                    <div class="k-value"><span th:text="${#lists.size(repairs.?[status == 'IN_REPAIR'])}">0</span><small>条</small></div>
-                    <div class="k-foot">维修进行中</div>
-                </div>
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">已完成</div>
-                    <div class="k-value"><span th:text="${#lists.size(repairs.?[status == 'DONE' or status == 'PICKED'])}">0</span><small>条</small></div>
-                    <div class="k-foot">维修完成</div>
-                </div>
-            </div>
-
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
             <div class="card border-0 mb-3">
             <form method="get" class="sp-filter d-flex flex-wrap gap-2 align-items-center">
@@ -110,6 +95,8 @@
                             </td>
                             <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${r.staffName != null ? r.staffName : '—'}">—</td>
                             <td>
+                                <span class="so-actions">
+                                <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
                                 <div class="rp-ops">
                                     <form th:if="${r.status == 'RECEIVED' or r.status == 'IN_REPAIR'}" method="post" th:action="@{/admin/store/repair/status/{id}(id=${r.id})}">
                                         <input type="hidden" name="toStatus" th:value="${r.status == 'RECEIVED' ? 'IN_REPAIR' : 'DONE'}">
@@ -129,6 +116,7 @@
                                     </form>
                                     <button class="btn btn-sm" onclick="viewRepair(${r.id})"><i class="fas fa-eye"></i></button>
                                 </div>
+                                </span>
                             </td>
                         </tr>
                         </tbody>

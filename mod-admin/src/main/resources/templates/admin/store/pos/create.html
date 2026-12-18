@@ -1,3 +1,4 @@
+<!-- 列表页标准块改造（2026-12-17）：本页为「配镜开单」录入表单页，非列表页，不适用指标卡与操作列，跳过。 -->
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 <head><title>配镜开单 - LensCabin</title>
@@ -31,13 +32,16 @@
                              font-size: 13px; resize: none; background: #fff; }
         .ai-strip .ai-status { font-size: 12px; color: var(--sp-brand-deep); min-width: 120px; text-align: right; }
     </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
 </head>
 <body>
 <div class="admin-wrapper">
     <div th:replace="~{admin/layout :: sidebar}"></div>
     <div class="admin-main">
         <div th:replace="~{admin/layout :: header('配镜开单')}"></div>
-        <div class="admin-content pv2">
+        <div class="admin-content pv2 pv2-form">
             <div class="sp-pagehead">
                 <div>
                     <div class="sp-title">配镜开单</div>
@@ -58,39 +62,45 @@
             </div>
 
             <form th:action="@{/admin/store/pos/save}" method="post" id="posForm">
-                <div class="row g-3">
+                <div class="sx-grid sx-grid-2">
                     <!-- 左栏 -->
-                    <div class="col-lg-8">
+                    <div>
 
                         <div class="card mb-3">
-                            <div class="pc-sec"><i class="fas fa-user"></i>客户信息</div>
+                            <div class="sx"><span class="sx-n">1</span><span class="sx-t">客户信息</span><span class="sx-d">先确定人</span><span class="sx-line"></span></div>
                             <div class="pc-body">
-                                <div class="row">
-                                    <div class="col-md-4">
-                                        <label class="form-label">姓名 <span style="color:var(--sp-danger)">*</span></label>
-                                        <input type="text" name="consumerName" id="fName" class="form-control" required placeholder="顾客姓名">
+                                <div class="sx-group">
+                                    <div class="sx-group-hd"><span class="tag tag-req">必填</span><span class="hint">未填写无法提交配镜单</span></div>
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <label class="form-label">姓名 <span style="color:var(--sp-danger)">*</span></label>
+                                            <input type="text" name="consumerName" id="fName" class="form-control" required placeholder="顾客姓名">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label">电话 <span style="color:var(--sp-danger)">*</span></label>
+                                            <input type="text" name="consumerPhone" id="fPhone" class="form-control" required placeholder="11 位手机号">
+                                        </div>
                                     </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label">电话 <span style="color:var(--sp-danger)">*</span></label>
-                                        <input type="text" name="consumerPhone" id="fPhone" class="form-control" required placeholder="11 位手机号">
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label">关联会员</label>
-                                        <select name="memberId" id="fMember" class="form-select">
-                                            <option value="">— 不关联 —</option>
-                                            <option th:each="m : ${members}" th:value="${m.id}"
-                                                    th:text="${m.memberName + ' (' + m.memberPhone + ')'}"
-                                                    th:attr="data-name=${m.memberName},data-phone=${m.memberPhone}">会员</option>
-                                        </select>
+                                </div>
+                                <div class="sx-group">
+                                    <div class="sx-group-hd"><span class="tag tag-opt">选填</span><span class="hint">关联后自动累计会员消费</span></div>
+                                    <div class="row">
+                                        <div class="col-md-12">
+                                            <label class="form-label">关联会员</label>
+                                            <select name="memberId" id="fMember" class="form-select">
+                                                <option value="">— 不关联 —</option>
+                                                <option th:each="m : ${members}" th:value="${m.id}"
+                                                        th:text="${m.memberName + ' (' + m.memberPhone + ')'}"
+                                                        th:attr="data-name=${m.memberName},data-phone=${m.memberPhone}">会员</option>
+                                            </select>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
                         <div class="card mb-3">
-                            <div class="pc-sec"><i class="fas fa-microscope"></i>验光处置单
-                                <span class="hint">仅填可获得的数据，未测项可留空</span>
-                            </div>
+                            <div class="sx"><span class="sx-n">2</span><span class="sx-t">验光处置单</span><span class="sx-d">仅填可获得的数据，未测项可留空</span><span class="sx-line"></span></div>
                             <div class="pc-body" style="padding:0 6px 10px">
                                 <div class="table-wrap" style="border:none">
                                     <table class="sp-table pc-rx">
@@ -135,31 +145,39 @@
                         </div>
 
                         <div class="card mb-3">
-                            <div class="pc-sec"><i class="fas fa-credit-card"></i>收款信息</div>
+                            <div class="sx"><span class="sx-n">3</span><span class="sx-t">收款信息</span><span class="sx-d">决定收款方式</span><span class="sx-line"></span></div>
                             <div class="pc-body">
-                                <div class="row">
-                                    <div class="col-md-3">
-                                        <label class="form-label">加工费（¥）</label>
-                                        <input type="number" name="processingFee" id="processingFee" step="0.01" min="0" class="form-control" value="0" oninput="recalc()">
+                                <div class="sx-group">
+                                    <div class="sx-group-hd"><span class="tag tag-req">必填</span><span class="hint">决定本单如何收款</span></div>
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <label class="form-label">支付方式 <span style="color:var(--sp-danger)">*</span></label>
+                                            <select name="paymentMethod" class="form-select">
+                                                <option value="CASH">现金</option>
+                                                <option value="WECHAT" selected>微信</option>
+                                                <option value="ALIPAY">支付宝</option>
+                                            </select>
+                                        </div>
                                     </div>
-                                    <div class="col-md-3">
-                                        <label class="form-label">支付方式 <span style="color:var(--sp-danger)">*</span></label>
-                                        <select name="paymentMethod" class="form-select">
-                                            <option value="CASH">现金</option>
-                                            <option value="WECHAT" selected>微信</option>
-                                            <option value="ALIPAY">支付宝</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2">
-                                        <label class="form-label">加急</label>
-                                        <select name="urgent" class="form-select">
-                                            <option value="NORMAL">正常</option>
-                                            <option value="URGENT">加急</option>
-                                        </select>
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label">备注</label>
-                                        <textarea name="notes" class="form-control" rows="1" placeholder="选填"></textarea>
+                                </div>
+                                <div class="sx-group">
+                                    <div class="sx-group-hd"><span class="tag tag-opt">选填</span><span class="hint">留空按默认值处理</span></div>
+                                    <div class="row">
+                                        <div class="col-md-4">
+                                            <label class="form-label">加工费（¥）</label>
+                                            <input type="number" name="processingFee" id="processingFee" step="0.01" min="0" class="form-control" value="0" oninput="recalc()">
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label">加急</label>
+                                            <select name="urgent" class="form-select">
+                                                <option value="NORMAL">正常</option>
+                                                <option value="URGENT">加急</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label">备注</label>
+                                            <textarea name="notes" class="form-control" rows="1" placeholder="选填"></textarea>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -168,10 +186,10 @@
                     </div>
 
                     <!-- 右栏 -->
-                    <div class="col-lg-4">
+                    <div>
 
                         <div class="card mb-3">
-                            <div class="pc-sec"><i class="fas fa-glasses"></i>镜架</div>
+                            <div class="sx is-sub"><span class="sx-n">1</span><span class="sx-t">镜架</span><span class="sx-line"></span></div>
                             <div class="pc-body">
                                 <select name="frameId" id="frameId" class="form-select" required onchange="onFrameChange()">
                                     <option value="">— 请选择镜架 —</option>
@@ -197,7 +215,7 @@
                         </div>
 
                         <div class="card mb-3">
-                            <div class="pc-sec"><i class="fas fa-circle"></i>镜片</div>
+                            <div class="sx is-sub"><span class="sx-n">2</span><span class="sx-t">镜片</span><span class="sx-line"></span></div>
                             <div class="pc-body">
                                 <select name="lensId" id="lensId" class="form-select" required onchange="onLensChange()">
                                     <option value="">— 请选择镜片 —</option>
@@ -220,19 +238,25 @@
 
                         <div class="card pc-total mb-3">
                             <div class="pc-body">
-                                <div class="line"><span>镜架</span><span id="sumFrame">¥0.00</span></div>
-                                <div class="line"><span>镜片</span><span id="sumLens">¥0.00</span></div>
-                                <div class="line"><span>加工费</span><span id="sumFee">¥0.00</span></div>
-                                <div class="total"><span style="font-size:13px;color:var(--sp-ink-2)">合计</span><span class="amt" id="sumTotal">¥0.00</span></div>
+                                <div class="sx-sum"><span>镜架</span><span id="sumFrame">¥0.00</span></div>
+                                <div class="sx-sum"><span>镜片</span><span id="sumLens">¥0.00</span></div>
+                                <div class="sx-sum"><span>加工费</span><span id="sumFee">¥0.00</span></div>
+                                <div class="sx-sum is-total"><span>合计</span><b id="sumTotal">¥0.00</b></div>
                             </div>
                         </div>
 
-                        <button type="submit" class="btn btn-primary w-100" id="submitBtn" style="height:44px">
-                            <i class="fas fa-save"></i> 提交配镜单
-                        </button>
-                        <a th:href="@{/admin/store/pos/orders}" class="btn w-100 mt-2" style="height:40px;display:flex;align-items:center;justify-content:center">取消</a>
 
                     </div>
+                </div>
+
+                <div class="sx-foot">
+                    <span class="sx-l">应付合计 <b id="sumTotalFoot">¥0.00</b></span>
+                    <span class="sx-r">
+                        <a th:href="@{/admin/store/pos/orders}" class="btn">取消</a>
+                        <button type="submit" class="btn btn-primary" id="submitBtn">
+                            <i class="fas fa-save"></i> 提交配镜单
+                        </button>
+                    </span>
                 </div>
             </form>
         </div>
@@ -271,6 +295,8 @@ function recalc(){
     document.getElementById('sumLens').textContent=fmt(l);
     document.getElementById('sumFee').textContent=fmt(fee);
     document.getElementById('sumTotal').textContent=fmt(f+l+fee);
+    var foot=document.getElementById('sumTotalFoot');
+    if(foot){foot.textContent=fmt(f+l+fee);}
 }
 
 // AI 智能解析

@@ -3,6 +3,7 @@ package com.lenscabin.merchant.controller;
 import com.lenscabin.common.entity.Store;
 import com.lenscabin.common.entity.TransferOrder;
 import com.lenscabin.common.repository.StoreRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.TransferService;
 import org.slf4j.Logger;
@@ -12,6 +13,8 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 /**
@@ -38,17 +41,33 @@ public class MerchantWarehouseController {
                                Model model) {
         List<TransferOrder> all = transferService.getAllTransfers();
 
+        // 指标卡统计口径：全量总仓出库单（状态筛选之前），不随下方筛选条件变化
+        long statTotal = all.size();
+        long pendingCount = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+        long confirmedCount = all.stream().filter(o -> "CONFIRMED".equals(o.getStatus())).count();
+        long statCancelled = all.stream().filter(o -> "CANCELLED".equals(o.getStatus())).count();
+        int statQty = all.stream().mapToInt(o -> o.getTotalQty() != null ? o.getTotalQty() : 0).sum();
+        BigDecimal statAmount = all.stream()
+                .map(o -> o.getTotalAmount() != null ? o.getTotalAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+
         if (status != null && !status.isEmpty()) {
             all = all.stream().filter(o -> status.equals(o.getStatus())).collect(java.util.stream.Collectors.toList());
         }
-
-        long pendingCount = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
-        long confirmedCount = all.stream().filter(o -> "CONFIRMED".equals(o.getStatus())).count();
 
         model.addAttribute("orders", all);
         model.addAttribute("status", status);
         model.addAttribute("pendingCount", pendingCount);
         model.addAttribute("confirmedCount", confirmedCount);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("出库单总数", statTotal),
+                ListStats.stat("待门店确认", pendingCount, "warn"),
+                ListStats.stat("已完成出库", confirmedCount, "ok"),
+                ListStats.stat("已取消", statCancelled),
+                ListStats.stat("出库总数量", statQty + " 件", "accent"),
+                ListStats.stat("出库总金额", "¥" + statAmount, "accent")
+        ));
         model.addAttribute("pageTitle", "总仓出库");
         return "warehouse-outbound";
     }

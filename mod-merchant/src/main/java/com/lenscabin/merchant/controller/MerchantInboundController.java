@@ -6,6 +6,7 @@ import com.lenscabin.common.entity.StoreStaff;
 import com.lenscabin.common.repository.InboundOrderRepository;
 import com.lenscabin.common.repository.MerchantProductRepository;
 import com.lenscabin.common.repository.StoreStaffRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Controller;
@@ -44,7 +45,8 @@ public class MerchantInboundController {
                        @RequestParam(required = false) String keyword,
                        Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        List<InboundOrder> list = storeId != null ? inboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        List<InboundOrder> all = storeId != null ? inboundRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        List<InboundOrder> list = all;
 
         if (inboundType != null && !inboundType.isEmpty()) {
             list = list.stream().filter(o -> inboundType.equals(o.getInboundType())).collect(Collectors.toList());
@@ -57,10 +59,24 @@ public class MerchantInboundController {
             list = list.stream().filter(o -> o.getOrderNo() != null && o.getOrderNo().toLowerCase().contains(kw)).collect(Collectors.toList());
         }
 
+        // 指标卡统计口径：全量入库单（筛选之前），不随筛选条件变化
+        long totalCount = all.size();
+        long pendingCount = all.stream().filter(o -> "PENDING".equals(o.getStatus())).count();
+        long approvedCount = all.stream().filter(o -> "APPROVED".equals(o.getStatus())).count();
+        long rejectedCount = all.stream().filter(o -> "REJECTED".equals(o.getStatus())).count();
+        int totalQty = all.stream().mapToInt(o -> o.getTotalQty() != null ? o.getTotalQty() : 0).sum();
+
         model.addAttribute("orders", list);
         model.addAttribute("inboundType", inboundType);
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("入库单总数", totalCount),
+                ListStats.stat("待审核", pendingCount, "warn"),
+                ListStats.stat("已入库", approvedCount, "ok"),
+                ListStats.stat("已驳回", rejectedCount, "danger"),
+                ListStats.stat("入库总数量", totalQty + " 件", "accent")
+        ));
         model.addAttribute("pageTitle", "入库管理");
         return "inbounds";
     }

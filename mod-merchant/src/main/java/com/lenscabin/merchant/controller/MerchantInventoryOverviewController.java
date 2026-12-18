@@ -6,6 +6,7 @@ import com.lenscabin.common.entity.StoreProduct;
 import com.lenscabin.common.repository.InboundOrderRepository;
 import com.lenscabin.common.repository.OutboundOrderRepository;
 import com.lenscabin.common.repository.StoreProductRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -67,6 +68,16 @@ public class MerchantInventoryOverviewController {
         model.addAttribute("outboundPending", outboundPending);
         model.addAttribute("inbounds", inbounds.stream().limit(5).toList());
         model.addAttribute("outbounds", outbounds.stream().limit(5).toList());
+        // 指标卡统计口径：当前门店全量库存（页面无筛选条件，全量=当前列表）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("库存SKU", totalSku),
+                ListStats.stat("总库存", totalStock + " 件", "accent"),
+                ListStats.stat("可用库存", availableStock + " 件", "ok"),
+                ListStats.stat("锁定库存", lockedStock + " 件", "warn"),
+                ListStats.stat("库存预警", warningCount, "danger"),
+                ListStats.stat("待审入库", inboundPending),
+                ListStats.stat("待审出库", outboundPending)
+        ));
         model.addAttribute("pageTitle", "库存总览");
         return "inventory-overview";
     }
@@ -102,6 +113,18 @@ public class MerchantInventoryOverviewController {
         model.addAttribute("product", product);
         model.addAttribute("inbounds", productInbounds);
         model.addAttribute("outbounds", productOutbounds);
+        // 指标卡统计口径：该商品的全量出入库明细（页面无筛选条件，全量=当前列表）
+        int inboundQty = productInbounds.stream().mapToInt(o -> o.getTotalQty() != null ? o.getTotalQty() : 0).sum();
+        int outboundQty = productOutbounds.stream().mapToInt(o -> o.getTotalQty() != null ? o.getTotalQty() : 0).sum();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("总库存", (product.getTotalStock() != null ? product.getTotalStock() : 0) + " 件", "accent"),
+                ListStats.stat("可用库存", (product.getAvailableStock() != null ? product.getAvailableStock() : 0) + " 件", "ok"),
+                ListStats.stat("锁定库存", (product.getLockedStock() != null ? product.getLockedStock() : 0) + " 件", "warn"),
+                ListStats.stat("入库记录", productInbounds.size()),
+                ListStats.stat("出库记录", productOutbounds.size()),
+                ListStats.stat("累计入库", inboundQty + " 件"),
+                ListStats.stat("累计出库", outboundQty + " 件")
+        ));
         model.addAttribute("pageTitle", "商品库存详情 - " + product.getProductName());
         return "inventory-product-detail";
     }

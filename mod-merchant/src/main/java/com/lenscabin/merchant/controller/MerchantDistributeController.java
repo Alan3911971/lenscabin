@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.Distribute;
 import com.lenscabin.common.repository.DistributeRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -24,8 +25,19 @@ public class MerchantDistributeController {
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        model.addAttribute("distributes", storeId != null ? distributeRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
+        List<Distribute> distributes = storeId != null ? distributeRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        model.addAttribute("distributes", distributes);
         model.addAttribute("pageTitle", "分发管理");
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量分发渠道，不受页面筛选影响
+        long active = distributes.stream().filter(d -> "ACTIVE".equals(d.getStatus())).count();
+        long disabled = distributes.size() - active;
+        long staffChannels = distributes.stream().filter(d -> "STAFF".equals(d.getDistributeType())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("渠道总数", distributes.size()),
+                ListStats.stat("生效中", active, "ok"),
+                ListStats.stat("已停用", disabled, "warn"),
+                ListStats.stat("导购渠道", staffChannels, "accent")
+        ));
         return "distributes";
     }
 

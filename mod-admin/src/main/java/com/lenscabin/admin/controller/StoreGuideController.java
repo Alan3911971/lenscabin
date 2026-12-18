@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -57,6 +58,19 @@ public class StoreGuideController {
         }
         model.addAttribute("guides", guides);
         model.addAttribute("storeId", storeId);
+        // 列表页标准块指标：全量导购口径
+        java.math.BigDecimal totalSales = guides.stream()
+                .map(g -> g.getTotalSales() != null ? g.getTotalSales() : java.math.BigDecimal.ZERO)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        int totalOrders = guides.stream().mapToInt(GuideProfile::getTotalOrders).sum();
+        long boundDevices = guides.stream().filter(g -> g.getTryonDeviceId() != null).count();
+        long activeGuides = guides.stream().filter(g -> "ACTIVE".equals(g.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("导购人数", guides.size(), "accent"),
+                ListStats.stat("累计销售", "¥" + totalSales.setScale(2, java.math.RoundingMode.HALF_UP)),
+                ListStats.stat("累计订单", totalOrders),
+                ListStats.stat("已绑定试戴机", boundDevices, "ok"),
+                ListStats.stat("启用中", activeGuides, "ok")));
         return "admin/store/guide/list";
     }
 

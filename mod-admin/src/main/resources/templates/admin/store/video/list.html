@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head th:replace="~{admin/layout :: head(~{::title})}"><title th:text="|${pageTitle} - LensCabin|">种草短视频</title></head>
+<head th:replace="~{admin/layout :: head(~{::title})}"><title th:text="|${pageTitle} - LensCabin|">种草短视频</title>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+</head>
 <body><style>
         .vp-table th:nth-child(1){width:auto}
         .vp-table th:nth-child(2){width:110px}
@@ -26,29 +31,8 @@
                 </div>
             </div>
 
-            <!-- 指标 -->
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi">
-                    <div class="k-label">视频总数</div>
-                    <div class="k-value" th:text="${#lists.size(videos)}">0</div>
-                    <div class="k-foot">本店全部种草视频</div>
-                </div>
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">生成成功</div>
-                    <div class="k-value"><span th:text="${#lists.size(videos.?[status == 'SUCCESS'])}">0</span><small>条</small></div>
-                    <div class="k-foot">可发布到各平台</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">生成中</div>
-                    <div class="k-value"><span th:text="${#lists.size(videos.?[status != 'SUCCESS' and status != 'FAILED'])}">0</span><small>条</small></div>
-                    <div class="k-foot">排队或生成中</div>
-                </div>
-                <div class="sp-kpi is-danger">
-                    <div class="k-label">失败</div>
-                    <div class="k-value"><span th:text="${#lists.size(videos.?[status == 'FAILED'])}">0</span><small>条</small></div>
-                    <div class="k-foot">需要重新生成</div>
-                </div>
-            </div>
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
 
             <div th:if="${success}" class="sp-receipt mb-3"><i class="fas fa-check-circle"></i><span th:text="${success}"></span></div>
@@ -58,7 +42,7 @@
                 <div class="table-wrap">
                     <table class="sp-table vp-table">
                         <thead><tr>
-                            <th>内容标题</th><th>平台</th><th>状态</th><th class="text-end">观看</th><th class="text-end">点赞</th><th>发布时间</th><th></th>
+                            <th>内容标题</th><th>平台</th><th>状态</th><th class="text-end">观看</th><th class="text-end">点赞</th><th>发布时间</th><th style="width:96px">操作</th>
                         </tr></thead>
                         <tbody>
                         <tr th:each="v : ${videos}">
@@ -72,7 +56,8 @@
                             <td class="num text-end" th:text="${v.likeCount ?: 0}">0</td>
                             <td class="num" style="font-size:12px;color:var(--sp-ink-3)" th:text="${v.createdAt != null ? #temporals.format(v.createdAt, 'yyyy-MM-dd HH:mm') : '—'}">-</td>
                             <td>
-                                <div class="d-flex justify-content-end">
+                                <div class="so-actions" style="justify-content:flex-end">
+                                    <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
                                     <form method="post" th:action="@{/admin/store/video/delete/{id}(id=${v.id})}" style="margin:0" onsubmit="return confirm('确认删除该投放记录？')">
                                         <button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i></button>
                                     </form>

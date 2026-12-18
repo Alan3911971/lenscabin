@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.Brand;
 import com.lenscabin.common.repository.BrandRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -24,8 +25,17 @@ public class MerchantBrandController {
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        model.addAttribute("brands", storeId != null ? brandRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
+        List<Brand> brands = storeId != null ? brandRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        model.addAttribute("brands", brands);
         model.addAttribute("pageTitle", "品牌管理");
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量品牌，不受页面筛选影响
+        long active = brands.stream().filter(b -> "ACTIVE".equals(b.getStatus())).count();
+        long disabled = brands.size() - active;
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("品牌总数", brands.size()),
+                ListStats.stat("启用中", active, "ok"),
+                ListStats.stat("已停用", disabled, "warn")
+        ));
         return "brands";
     }
 

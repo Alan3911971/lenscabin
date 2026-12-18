@@ -14,6 +14,9 @@
     <link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
     <link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
     <script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/merchant/list-standard.js?v=20261218a}"></script>
     <style>
         .demo-banner { background:#fff8e1; border:1px dashed #f0ad4e; color:#8a6d3b; font-size:13px; }
         .kpi-card { background:linear-gradient(135deg,#667eea 0%,#764ba2 100%); border-radius:14px; color:#fff; }
@@ -35,6 +38,9 @@
         .pt-FULL       { background:#d1fae5; color:#065f46; }
         .filter-bar { background:var(--surface); border:1px solid #eef2f7; border-radius:10px; padding:12px 14px; }
     </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+    <!-- 2026-12-17 列表页标准块：本页不走 layout :: head，需自行引入公共操作列样式 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
@@ -49,37 +55,57 @@
       </div>
     </div>
 
+        <!--
+          2026-12-17 列表页标准块改造记录（store-purchases-new.html · 门店采购看板）：
+          - 本页是前端 JS 渲染页（契约 GET /merchant/store-purchases，接口不可达时降级 mock），
+            Controller（MerchantPurchasePageController#kanban）只注入 pageTitle、不查库，
+            因此指标卡不走服务端 stats 片段，而是直接使用标准类名 pv2-stats / pv2-stat / pv2-stat-lbl / pv2-stat-val，
+            数值仍由原 renderKPI() 用同一批 DOM id 实时填入（id 一个没改，JS 不报错）。
+          - 原紫色渐变 .kpi-card 已移除，避免同屏两套口径；筛选条换成 pv2-panel pv2-filters 外壳（controls 与 id 原样）。
+          - 列表行操作按钮改为标准 .row-actions / .row-act.is-primary（onclick 未改）。
+        -->
+
         <!-- 演示模式提示(mock 降级时显示) -->
         <div class="alert demo-banner py-2 d-none" id="demoBanner">
             <i class="fas fa-flask me-1"></i><b>演示模式</b> — 后端 <code>/merchant/store-purchases</code> 契约尚未就绪,当前展示 mock 看板数据。
         </div>
 
-        <!-- ===== KPI 总览 ===== -->
-        <div class="kpi-card p-4 mb-4">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="fas fa-truck fa-2x"></i>
-                    <div>
-                        <div class="fw-bold fs-5">门店采购汇总</div>
-                        <div class="small opacity-75" id="kpiScope">— 家门店 · 全部状态</div>
-                    </div>
-                </div>
-                <div>
-                    <button class="btn btn-light btn-sm" onclick="exportList()"><i class="fas fa-file-export me-1"></i>导出列表</button>
-                </div>
+        <!-- ===== 指标卡（标准块，JS 填充） ===== -->
+        <div class="pv2-stats mb-3" id="kpiStats">
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-file-invoice me-1"></i>采购订单总数</span>
+                <span class="pv2-stat-val" id="kpiTotal">—</span>
             </div>
-            <div class="row g-3">
-                <div class="col-6 col-md-2"><div class="stat"><div class="k"><i class="fas fa-file-invoice me-1"></i>采购订单总数</div><div class="v" id="kpiTotal">—</div></div></div>
-                <div class="col-6 col-md-2"><div class="stat"><div class="k"><i class="fas fa-money-bill-wave me-1"></i>未付款</div><div class="v" id="kpiUnpaidCount">—</div></div></div>
-                <div class="col-6 col-md-2"><div class="stat"><div class="k"><i class="fas fa-hourglass-half me-1"></i>在途</div><div class="v" id="kpiTransit">—</div></div></div>
-                <div class="col-6 col-md-2"><div class="stat"><div class="k"><i class="fas fa-truck me-1"></i>已发货</div><div class="v" id="kpiShipped">—</div></div></div>
-                <div class="col-6 col-md-2"><div class="stat"><div class="k"><i class="fas fa-check-circle me-1"></i>已完成</div><div class="v" id="kpiDone">—</div></div></div>
-                <div class="col-6 col-md-2"><div class="stat"><div class="k"><i class="fas fa-coins me-1"></i>采购总金额</div><div class="v" id="kpiAmount">¥ —</div></div></div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-money-bill-wave me-1"></i>未付款</span>
+                <span class="pv2-stat-val is-warn" id="kpiUnpaidCount">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-hourglass-half me-1"></i>在途</span>
+                <span class="pv2-stat-val" id="kpiTransit">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-truck me-1"></i>已发货</span>
+                <span class="pv2-stat-val is-ok" id="kpiShipped">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-check-circle me-1"></i>已完成</span>
+                <span class="pv2-stat-val is-ok" id="kpiDone">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-coins me-1"></i>采购总金额</span>
+                <span class="pv2-stat-val is-accent" id="kpiAmount">¥ —</span>
             </div>
         </div>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <span class="small text-muted" id="kpiScope">— 家门店 · 全部状态</span>
+            <button class="btn btn-outline-secondary btn-sm" onclick="exportList()"><i class="fas fa-file-export me-1"></i>导出列表</button>
+        </div>
 
-        <!-- ===== 筛选 ===== -->
-        <div class="filter-bar mb-3">
+        <!-- ===== 筛选（标准外壳，控件/事件/筛选项原样保留） ===== -->
+        <div class="pv2-panel pv2-filters mb-3">
+            <div class="pv2-panel-hd"><span class="pv2-panel-title"><i class="fas fa-filter"></i>筛选条件</span></div>
+            <div class="pv2-panel-bd">
             <div class="row g-2 align-items-center">
                 <div class="col-md-3">
                     <select class="form-select form-select-sm" id="filterStore">
@@ -110,21 +136,22 @@
                     <button class="btn btn-outline-secondary btn-sm" onclick="resetFilter()"><i class="fas fa-undo me-1"></i>重置</button>
                 </div>
             </div>
+            </div>
         </div>
 
         <!-- ===== 采购单列表 ===== -->
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white d-flex align-items-center">
-                <span class="fw-semibold"><i class="fas fa-list me-2 text-primary"></i>采购订单</span>
+        <div class="pv2-panel">
+            <div class="pv2-panel-hd">
+                <span class="pv2-panel-title"><i class="fas fa-list me-1"></i>采购订单</span>
                 <span class="badge bg-light text-secondary ms-2" id="listCount">0 条</span>
             </div>
-            <div class="card-body p-0">
+            <div class="pv2-panel-bd is-flush">
                 <div class="table-responsive">
                     <table class="table admin-table mb-0">
                         <thead>
                         <tr>
                             <th>单号</th><th>门店</th><th>商品明细</th><th>金额</th>
-                            <th>状态</th><th>付款</th><th>提交时间</th><th>操作</th>
+                            <th>状态</th><th>付款</th><th>提交时间</th><th style="width:96px">操作</th>
                         </tr>
                         </thead>
                         <tbody id="orderBody">
@@ -284,7 +311,7 @@ function renderList(orders) {
             + '<td><span class="status-tag st-' + (o.status||'PENDING') + '">' + (STATUS_LABEL[o.status]||o.status||'—') + '</span></td>'
             + '<td><span class="pay-tag pt-' + (o.paymentStatus||'UNPAID') + '">' + (PAY_LABEL[o.paymentStatus]||o.paymentStatus||'未付款') + '</span></td>'
             + '<td class="small text-muted">' + fmtTime(o.createdAt) + '</td>'
-            + '<td><button class="btn btn-sm btn-outline-primary" onclick="event.stopPropagation();showDetail(' + o.id + ')"><i class="fas fa-eye"></i></button></td>'
+            + '<td><span class="row-actions"><button type="button" class="row-act is-primary" title="查看详情" onclick="event.stopPropagation();showDetail(' + o.id + ')"><i class="fas fa-eye"></i><span>详情</span></button></span></td>'
             + '</tr>';
     }).join('');
 }

@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.SessionUser;
 import com.lenscabin.common.entity.StoreHandover;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.saas.service.StoreCashDeskService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -40,9 +41,27 @@ public class StoreHandoverPageController {
         if (storeId != null) {
             LocalDateTime start = cashDesk.currentShiftStart(storeId);
             model.addAttribute("shiftStart", StoreCashDeskService.fmt(start));
-            model.addAttribute("preview", cashDesk.summarize(storeId, start, LocalDateTime.now()));
+            StoreCashDeskService.Summary preview = cashDesk.summarize(storeId, start, LocalDateTime.now());
+            model.addAttribute("preview", preview);
+            boolean netNegative = preview.getNetRevenue() != null && preview.getNetRevenue().signum() < 0;
+            model.addAttribute("previewStats", ListStats.of(
+                    ListStats.stat("已支付配镜单", preview.getOrderCount() + " 单", "accent"),
+                    ListStats.stat("实收合计", "¥" + money(preview.getActualReceived()), "ok"),
+                    ListStats.stat("退款", "¥" + money(preview.getRefundAmount()), "danger"),
+                    ListStats.stat("净收", (netNegative ? "-¥" : "¥") + money(netNegative ? preview.getNetRevenue().abs() : preview.getNetRevenue()))
+            ));
             model.addAttribute("openHandover", cashDesk.openHandover(storeId));
-            model.addAttribute("handovers", cashDesk.listHandovers(storeId));
+            java.util.List<StoreHandover> handovers = cashDesk.listHandovers(storeId);
+            model.addAttribute("handovers", handovers);
+            long statOpen = handovers.stream().filter(h -> "OPEN".equals(h.getStatus())).count();
+            long statConfirmed = handovers.stream().filter(h -> "CONFIRMED".equals(h.getStatus())).count();
+            long statRejected = handovers.stream().filter(h -> "REJECTED".equals(h.getStatus())).count();
+            model.addAttribute("stats", ListStats.of(
+                    ListStats.stat("交接单总数", handovers.size()),
+                    ListStats.stat("待接班确认", statOpen, "warn"),
+                    ListStats.stat("已接班", statConfirmed, "ok"),
+                    ListStats.stat("已驳回", statRejected, "danger")
+            ));
         }
         return "admin/store/handover";
     }
@@ -122,6 +141,10 @@ public class StoreHandoverPageController {
     }
 
     // ───────────────────────── 工具 ─────────────────────────
+
+    private static String money(BigDecimal v) {
+        return new java.text.DecimalFormat("#,##0.00").format(v == null ? BigDecimal.ZERO : v);
+    }
 
     static Map<String, Object> json(StoreHandover h) {
         Map<String, Object> m = new LinkedHashMap<>();

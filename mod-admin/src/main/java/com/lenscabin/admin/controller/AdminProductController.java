@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.common.entity.Category;
 import com.lenscabin.common.entity.Product;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
@@ -30,6 +31,17 @@ public class AdminProductController {
     @GetMapping
     public String list(@RequestParam(defaultValue = "0") int page, Model model) {
         Page<Product> products = productRepository.findAll(PageRequest.of(page, 20));
+        // 指标卡口径：全量商品（非当前页），真实聚合
+        java.util.List<Product> allProducts = productRepository.findAll();
+        long activeCount = allProducts.stream().filter(p -> "ACTIVE".equals(p.getStatus())).count();
+        long aiTryonCount = allProducts.stream().filter(p -> Boolean.TRUE.equals(p.getAiTryon())).count();
+        long lowStockCount = allProducts.stream().filter(p -> p.getStock() != null && p.getStock() < 5).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("商品总数", allProducts.size(), "accent"),
+                ListStats.stat("上架中", activeCount, "ok"),
+                ListStats.stat("支持 AI 试戴", aiTryonCount),
+                ListStats.stat("库存预警(<5)", lowStockCount)
+        ));
         model.addAttribute("products", products.getContent());
         model.addAttribute("currentPage", page);
         model.addAttribute("totalPages", products.getTotalPages());

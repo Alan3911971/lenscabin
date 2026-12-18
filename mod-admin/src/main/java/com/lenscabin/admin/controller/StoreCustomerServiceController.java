@@ -4,6 +4,7 @@ import com.lenscabin.common.entity.CsMessage;
 import com.lenscabin.common.entity.CsSession;
 import com.lenscabin.common.repository.CsMessageRepository;
 import com.lenscabin.common.repository.CsSessionRepository;
+import com.lenscabin.common.util.ListStats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
@@ -42,9 +43,18 @@ public class StoreCustomerServiceController {
     @GetMapping("")
     public String list(Model model) {
         List<CsSession> sessions = sessionRepo.findAllByOrderByUpdatedAtDesc();
+        long waitingCount = sessions.stream().filter(s -> "WAITING".equals(s.getStatus())).count();
+        long humanCount = sessions.stream().filter(s -> "HUMAN".equals(s.getStatus())).count();
+        long closedCount = sessions.stream().filter(s -> "CLOSED".equals(s.getStatus())).count();
         model.addAttribute("sessions", sessions);
-        model.addAttribute("waitingCount", sessions.stream().filter(s -> "WAITING".equals(s.getStatus())).count());
-        model.addAttribute("humanCount", sessions.stream().filter(s -> "HUMAN".equals(s.getStatus())).count());
+        model.addAttribute("waitingCount", waitingCount);
+        model.addAttribute("humanCount", humanCount);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("总会话", sessions.size()),
+                ListStats.stat("待接入", waitingCount, "warn"),
+                ListStats.stat("人工中", humanCount, "accent"),
+                ListStats.stat("已结束", closedCount, "ok")
+        ));
         model.addAttribute("pageTitle", "客服工作台");
         return "admin/store/customer-service";
     }

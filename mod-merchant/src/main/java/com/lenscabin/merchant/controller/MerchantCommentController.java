@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.Review;
 import com.lenscabin.common.repository.ReviewRepository;
+import com.lenscabin.common.util.ListStats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -167,6 +168,14 @@ public class MerchantCommentController {
         model.addAttribute("showCount", showCount);
         model.addAttribute("hiddenCount", hiddenCount);
         model.addAttribute("avgRating", avgRating);
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量评论（totalComments/showCount/hiddenCount/avgRating
+        // 都是整表聚合，不随下方筛选条件变化），与筛后的当前页条数 ${total} 区分开。
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("评论总数", totalComments),
+                ListStats.stat("平均评分", avgRating, "accent"),
+                ListStats.stat("已展示", showCount, "ok"),
+                ListStats.stat("已隐藏", hiddenCount, "warn")
+        ));
         model.addAttribute("page", safePage);
         model.addAttribute("pages", pages);
         model.addAttribute("size", safeSize);

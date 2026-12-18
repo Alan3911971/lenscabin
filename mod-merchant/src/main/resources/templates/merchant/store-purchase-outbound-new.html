@@ -14,6 +14,9 @@
     <link rel="stylesheet" th:href="@{/static/merchant/design-v2-system.css}">
     <link rel="stylesheet" th:href="@{/static/merchant/v2-ops-console.css}">
     <script th:src="@{/static/merchant/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/merchant/list-standard.js?v=20261218a}"></script>
     <style>
         .demo-banner { background:#fff8e1; border:1px dashed #f0ad4e; color:#8a6d3b; font-size:13px; }
         .kpi-card { background:linear-gradient(135deg,#0ea5e9 0%,#2563eb 100%); border-radius:14px; color:#fff; }
@@ -32,6 +35,9 @@
         .scan-matched { box-shadow:0 0 0 2px #10b981; }
         .filter-bar { background:var(--surface); border:1px solid #eef2f7; border-radius:10px; padding:12px 14px; }
     </style>
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
+    <!-- 2026-12-17 列表页标准块：本页不走 layout :: head，需自行引入公共操作列样式 -->
+    <link rel="stylesheet" th:href="@{/static/merchant/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div>
@@ -51,29 +57,46 @@
             <i class="fas fa-flask me-1"></i><b>演示模式</b> — 后端 <code>/merchant/store-purchases/{id}/ship</code> 不可达，出库与物流信息不会真实落库。
         </div>
 
-        <!-- ===== KPI ===== -->
-        <div class="kpi-card p-4 mb-4">
-            <div class="d-flex align-items-center justify-content-between mb-3">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="fas fa-box-open fa-2x"></i>
-                    <div>
-                        <div class="fw-bold fs-5">采购出库工作台</div>
-                        <div class="small opacity-75">待出库（生产中/待发货）→ 扫码确认 → 选物流 → 提交发货</div>
-                    </div>
-                </div>
-                <button class="btn btn-light btn-sm" onclick="refresh()"><i class="fas fa-sync me-1"></i>刷新</button>
+        <!--
+          2026-12-17 列表页标准块改造记录（store-purchase-outbound-new.html · 采购出库工作台）：
+          - 本页是前端 JS 渲染页（契约 GET /merchant/store-purchases、POST /{id}/ship），
+            Controller（MerchantPurchasePageController#outbound）只注入 pageTitle、不查库，
+            故指标卡不走服务端 stats 片段：直接用标准类名 pv2-stats / pv2-stat / pv2-stat-lbl / pv2-stat-val，
+            数值由原 renderKPI() 按同一批 DOM id（kpiReady/kpiShipped/kpiAmount/kpiItems）实时填入，id 未改。
+          - 原蓝色渐变 .kpi-card 已移除，避免同屏两套口径；「刷新」按钮移到扫码面板标题栏（onclick="refresh()" 原样）。
+          - 本页没有 submit 式筛选表单（只有门店下拉 + 扫码定位），故不套 pv2-filters；
+            待出库列表表头「操作」列与行内按钮改为标准 .row-actions / .row-act.is-primary（onclick 未改）。
+        -->
+
+        <!-- ===== 指标卡（标准块，JS 填充） ===== -->
+        <div class="pv2-stats mb-3" id="kpiStats">
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-hourglass-half me-1"></i>待出库</span>
+                <span class="pv2-stat-val is-accent" id="kpiReady">—</span>
             </div>
-            <div class="row g-3">
-                <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-hourglass-half me-1"></i>待出库</div><div class="v" id="kpiReady">—</div></div></div>
-                <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-truck me-1"></i>今日已发</div><div class="v" id="kpiShipped">—</div></div></div>
-                <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-coins me-1"></i>待出库金额</div><div class="v" id="kpiAmount">¥ —</div></div></div>
-                <div class="col-6 col-md-3"><div class="stat"><div class="k"><i class="fas fa-boxes me-1"></i>出库明细行</div><div class="v" id="kpiItems">—</div></div></div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-truck me-1"></i>今日已发</span>
+                <span class="pv2-stat-val is-ok" id="kpiShipped">—</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-coins me-1"></i>待出库金额</span>
+                <span class="pv2-stat-val" id="kpiAmount">¥ —</span>
+            </div>
+            <div class="pv2-stat">
+                <span class="pv2-stat-lbl"><i class="fas fa-boxes me-1"></i>出库明细行</span>
+                <span class="pv2-stat-val" id="kpiItems">—</span>
             </div>
         </div>
 
         <!-- ===== 扫码确认 ===== -->
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-body py-3">
+        <div class="pv2-panel mb-3">
+            <div class="pv2-panel-hd">
+                <span class="pv2-panel-title"><i class="fas fa-qrcode me-1"></i>扫码确认出库</span>
+                <div class="pv2-panel-actions">
+                    <button class="btn btn-outline-secondary btn-sm" onclick="refresh()"><i class="fas fa-sync me-1"></i>刷新</button>
+                </div>
+            </div>
+            <div class="pv2-panel-bd">
                 <div class="row g-2 align-items-center">
                     <div class="col-auto">
                         <i class="fas fa-qrcode fa-lg text-primary"></i>
@@ -93,24 +116,24 @@
         </div>
 
         <!-- ===== 待出库列表 ===== -->
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white d-flex align-items-center">
-                <span class="fw-semibold"><i class="fas fa-list me-2 text-primary"></i>待出库列表</span>
+        <div class="pv2-panel">
+            <div class="pv2-panel-hd">
+                <span class="pv2-panel-title"><i class="fas fa-list me-1"></i>待出库列表</span>
                 <span class="badge bg-light text-secondary ms-2" id="listCount">0 条</span>
-                <div class="ms-auto">
+                <div class="pv2-panel-actions">
                     <select class="form-select form-select-sm d-inline-block w-auto" id="filterStore" onchange="renderList()">
                         <option value="">全部门店</option>
                     </select>
                 </div>
             </div>
-            <div class="card-body p-0">
+            <div class="pv2-panel-bd is-flush">
                 <div class="table-responsive">
                     <table class="table admin-table mb-0">
                         <thead>
                         <tr>
                             <th style="width:32px"></th>
                             <th>单号</th><th>门店</th><th>商品明细</th><th>金额</th>
-                            <th>状态</th><th>提交时间</th><th>操作</th>
+                            <th>状态</th><th>提交时间</th><th style="width:96px">操作</th>
                         </tr>
                         </thead>
                         <tbody id="outBody">
@@ -268,7 +291,7 @@ function renderList() {
             + '<td class="fw-semibold">' + fmtMoney(o.totalAmount) + ' <span class="badge bg-light text-muted ms-1">×' + qty + '</span></td>'
             + '<td><span class="status-tag st-' + (o.status || 'IN_PRODUCTION') + '">' + (STATUS_LABEL[o.status] || o.status) + '</span></td>'
             + '<td class="small text-muted">' + fmtTime(o.createdAt) + '</td>'
-            + '<td><button class="btn btn-sm btn-success" onclick="event.stopPropagation();openShip(' + o.id + ')"><i class="fas fa-box-open me-1"></i>出库</button></td>'
+            + '<td><span class="row-actions"><button type="button" class="row-act is-primary" title="查看详情并出库" onclick="event.stopPropagation();openShip(' + o.id + ')"><i class="fas fa-eye"></i><span>详情</span></button><button type="button" class="row-act" title="确认出库" onclick="event.stopPropagation();openShip(' + o.id + ')"><i class="fas fa-box-open"></i><span>出库</span></button></span></td>'
             + '</tr>';
     }).join('');
 }

@@ -1,4 +1,5 @@
 <!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+    <link rel="stylesheet" th:href="@{/static/merchant/sidebar-v2-hue.css(v='20261214a')}">
 <head th:replace="~{layout :: head(~{::title})}"><title th:text="|${pageTitle} - 商家|">二级店分成</title></head>
 <body><div class="merchant-sidebar" th:replace="~{layout :: sidebar}"></div><div class="merchant-main"><div th:replace="~{layout :: header(${pageTitle})}"></div><div class="merchant-content pv2">
 
@@ -9,6 +10,10 @@
       </div>
     </div>
 
+    <!-- 指标卡：口径为全量门店结算汇总（服务端聚合，canManage=审核视角 / 否则=我的分成视角），
+         原两套彩色概览卡已替换为标准块，避免同屏两套口径 -->
+    <div th:replace="~{fragments/list-standard :: stats(${stats})}"></div>
+
 <div th:if="${canManage}">
   <div class="page-header">
     <h4>二级店分成</h4>
@@ -17,33 +22,14 @@
     </div>
   </div>
 
-  <div class="row g-3 mb-3">
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body">
-      <div class="text-muted small">二级店可提现合计</div>
-      <div class="fs-4 fw-bold" style="color:#0E7A6B" th:text="${sumAvailable}">¥0.00</div>
-    </div></div></div>
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body">
-      <div class="text-muted small">冻结中（未满 30 天）</div>
-      <div class="fs-4 fw-bold text-secondary" th:text="${sumFrozen}">¥0.00</div>
-    </div></div></div>
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body">
-      <div class="text-muted small">已提现（含在途）</div>
-      <div class="fs-4 fw-bold text-primary" th:text="${sumSettled}">¥0.00</div>
-    </div></div></div>
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body">
-      <div class="text-muted small">知遇会员提现（待审 / 已到账）</div>
-      <div class="fs-5 fw-bold text-warning" th:text="${sumFissionPending} + ' / ' + ${sumFissionPaid}">¥0.00 / ¥0.00</div>
-      <div class="text-muted small">会员本人提，直接打给会员</div>
-    </div></div></div>
-  </div>
   <div class="alert alert-light border py-2 small mb-3">
     结算合计（分成可提现 + 会员待付）：<b th:text="${grandTotal}">¥0.00</b>。
     两笔钱各自独立：分成是店主的，会员提现是会员本人的，合并只做结算口径，不能混提。
   </div>
 
-  <div class="card border-0 shadow-sm mb-4">
+  <div class="pv2-panel mb-4">
     <div class="card-header bg-white fw-semibold">分成比例与余额</div>
-    <div class="card-body p-0">
+    <div class="pv2-panel-bd is-flush">
       <table class="table admin-table mb-0 align-middle">
         <thead><tr>
           <th style="width:90px">店主编号</th><th>门店</th><th style="width:86px">类型</th>
@@ -88,17 +74,17 @@
           <td class="text-end text-danger" th:text="${s.deducted}">¥0.00</td>
           <td class="text-end small" th:text="${s.fissionPending} + ' / ' + ${s.fissionPaid}">¥0.00 / ¥0.00</td>
         </tr>
-        <tr th:if="${#lists.isEmpty(stores)}"><td colspan="8" class="text-center text-muted py-4">该商家还没有二级店</td></tr>
+        <tr th:if="${#lists.isEmpty(stores)}"><td colspan="10" class="text-center text-muted py-4">该商家还没有二级店</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 
-  <div class="card border-0 shadow-sm mb-4">
+  <div class="pv2-panel mb-4">
     <div class="card-header bg-white fw-semibold">比例变更记录</div>
-    <div class="card-body p-0">
+    <div class="pv2-panel-bd is-flush">
       <table class="table admin-table mb-0">
-        <thead><tr><th style="width:90px">店主编号</th><th>门店</th><th style="width:110px">比例</th><th>生效时间</th><th>录入时间</th></tr></thead>
+        <thead><tr><th style="width:90px">店主编号</th><th>门店</th><th style="width:110px">比例</th><th>生效时间</th><th>录入时间</th><th style="width:96px">操作</th></tr></thead>
         <tbody>
         <tr th:each="h : ${rateHistory}">
           <td><span class="badge" style="background:#0E7A6B" th:text="${h.store_code} ?: '—'">866</span></td>
@@ -106,19 +92,24 @@
           <td class="fw-bold" th:text="${h.share_rate} + '%'">30%</td>
           <td th:text="${#strings.substring(h.effective_from.toString(),0,16)}">生效</td>
           <td class="text-muted small" th:text="${#strings.substring(h.created_at.toString(),0,16)}">录入</td>
+          <td>
+            <span class="row-actions">
+              <span class="row-readonly" title="比例变更历史为只读，无独立详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+            </span>
+          </td>
         </tr>
-        <tr th:if="${#lists.isEmpty(rateHistory)}"><td colspan="5" class="text-center text-muted py-4">还没有设置过比例</td></tr>
+        <tr th:if="${#lists.isEmpty(rateHistory)}"><td colspan="6" class="text-center text-muted py-4">还没有设置过比例</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 
-  <div class="card border-0 shadow-sm mb-4">
+  <div class="pv2-panel mb-4">
     <div class="card-header bg-white fw-semibold">知遇会员提现（会员本人在小程序申请，钱直接打给会员）</div>
     <div class="card-body pb-0"><div class="alert alert-light border py-2 small mb-0">
       会员在小程序申请时<b>先冻结其会员余额、不自动转账</b>，由母店在这里审核：<b>打款</b>才真正发起微信商家转账（会员需在微信确认收款），<b>驳回</b>则把钱退回会员余额。会员提现的钱属于会员，与上面的分成余额完全独立。
     </div></div>
-    <div class="card-body p-0">
+    <div class="pv2-panel-bd is-flush">
       <table class="table admin-table mb-0 align-middle">
         <thead><tr>
           <th style="width:90px">店主编号</th><th>门店</th><th>会员</th>
@@ -165,9 +156,9 @@
     </div>
   </div>
 
-  <div class="card border-0 shadow-sm">
+  <div class="pv2-panel">
     <div class="card-header bg-white fw-semibold">提现申请（二级店主提交，母店审核）</div>
-    <div class="card-body p-0">
+    <div class="pv2-panel-bd is-flush">
       <table class="table admin-table mb-0 align-middle">
         <thead><tr>
           <th style="width:90px">店主编号</th><th>门店</th><th>申请人</th>
@@ -202,7 +193,7 @@
             <span th:if="${w.status == 'REJECTED'}" class="small text-muted" th:text="${w.reject_reason}">—</span>
           </td>
         </tr>
-        <tr th:if="${#lists.isEmpty(audits)}"><td colspan="10" class="text-center text-muted py-4">暂无提现申请</td></tr>
+        <tr th:if="${#lists.isEmpty(audits)}"><td colspan="8" class="text-center text-muted py-4">暂无提现申请</td></tr>
         </tbody>
       </table>
     </div>
@@ -215,32 +206,12 @@
     <div class="page-desc">分成 = （成交额 − 结算价）× 比例 − 该单优惠让利；订单支付满 30 天后才可提现，退款会直接扣回。</div>
   </div>
 
-  <div class="row g-3 mb-3">
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body">
-      <div class="text-muted small">分成比例</div>
-      <div class="fs-4 fw-bold" th:text="${rate} + '%'">0%</div>
-      <div class="text-muted small" th:if="${effFrom != null and !effFrom.isEmpty()}" th:text="'自 ' + ${effFrom} + ' 起'">自 — 起</div>
-    </div></div></div>
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body">
-      <div class="text-muted small">可提现</div>
-      <div class="fs-4 fw-bold" style="color:#0E7A6B" th:text="${balance.availableText}">¥0.00</div>
-    </div></div></div>
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body">
-      <div class="text-muted small">冻结中（满 30 天转可提）</div>
-      <div class="fs-4 fw-bold text-secondary" th:text="${balance.frozenText}">¥0.00</div>
-    </div></div></div>
-    <div class="col-md-3"><div class="card border-0 shadow-sm"><div class="card-body">
-      <div class="text-muted small">已提现 / 退款冲减</div>
-      <div class="fs-5 fw-bold" th:text="${balance.settledText} + ' / ' + ${balance.deductedText}">¥0.00 / ¥0.00</div>
-    </div></div></div>
-  </div>
-
   <div class="alert alert-light border py-2 small mb-4">
     本店知遇会员提现：待审 <b th:text="${fission.pendingText}">¥0.00</b>，已到账 <b th:text="${fission.paidText}">¥0.00</b>（共 <span th:text="${fission.count}">0</span> 笔）。
     这笔钱由会员本人在小程序申请、直接打给会员，<b>不计入你的分成余额，也不能由你提</b>。
   </div>
 
-  <div class="card border-0 shadow-sm mb-4">
+  <div class="pv2-panel mb-4">
     <div class="card-header bg-white fw-semibold">申请提现</div>
     <div class="card-body">
       <form class="row g-2 align-items-end" th:action="@{/merchant/store-share/withdraw}" method="post">
@@ -260,15 +231,15 @@
     </div>
   </div>
 
-  <div class="card border-0 shadow-sm mb-4">
+  <div class="pv2-panel mb-4">
     <div class="card-header bg-white fw-semibold">分成明细（最近 100 单）</div>
-    <div class="card-body p-0">
+    <div class="pv2-panel-bd is-flush">
       <table class="table admin-table mb-0 align-middle">
         <thead><tr>
           <th>订单号</th><th class="text-end">成交额</th><th class="text-end">结算价</th>
           <th class="text-end">毛利</th><th class="text-end">比例</th>
           <th class="text-end">毛分成</th><th class="text-end">活动让利</th>
-          <th class="text-end">实得</th><th>状态</th><th>可提现时间</th>
+          <th class="text-end">实得</th><th>状态</th><th>可提现时间</th><th style="width:96px">操作</th>
         </tr></thead>
         <tbody>
         <tr th:each="r : ${records}">
@@ -286,18 +257,23 @@
             <span th:if="${r.status == 'DEDUCTED'}" class="badge bg-danger">已退款冲减</span>
           </td>
           <td class="small text-muted" th:text="${r.available_at != null ? #strings.substring(r.available_at.toString(),0,10) : '—'}">—</td>
+          <td>
+            <span class="row-actions">
+              <span class="row-readonly" title="分成明细为只读，无独立详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+            </span>
+          </td>
         </tr>
-        <tr th:if="${#lists.isEmpty(records)}"><td colspan="10" class="text-center text-muted py-4">还没有分成记录，等第一单成交</td></tr>
+        <tr th:if="${#lists.isEmpty(records)}"><td colspan="11" class="text-center text-muted py-4">还没有分成记录，等第一单成交</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 
-  <div class="card border-0 shadow-sm">
+  <div class="pv2-panel">
     <div class="card-header bg-white fw-semibold">我的提现记录</div>
-    <div class="card-body p-0">
+    <div class="pv2-panel-bd is-flush">
       <table class="table admin-table mb-0">
-        <thead><tr><th>申请时间</th><th class="text-end">金额</th><th>状态</th><th>说明</th></tr></thead>
+        <thead><tr><th>申请时间</th><th class="text-end">金额</th><th>状态</th><th>说明</th><th style="width:96px">操作</th></tr></thead>
         <tbody>
         <tr th:each="w : ${myWithdrawals}">
           <td class="small" th:text="${#strings.substring(w.created_at.toString(),0,16)}">时间</td>
@@ -308,8 +284,13 @@
             <span th:if="${w.status == 'REJECTED'}" class="badge bg-secondary">已驳回</span>
           </td>
           <td class="small text-muted" th:text="${w.reject_reason} ?: '—'">—</td>
+          <td>
+            <span class="row-actions">
+              <span class="row-readonly" title="提现记录为只读，无独立详情页"><i class="fas fa-lock"></i><span>只读</span></span>
+            </span>
+          </td>
         </tr>
-        <tr th:if="${#lists.isEmpty(myWithdrawals)}"><td colspan="4" class="text-center text-muted py-4">暂无提现记录</td></tr>
+        <tr th:if="${#lists.isEmpty(myWithdrawals)}"><td colspan="5" class="text-center text-muted py-4">暂无提现记录</td></tr>
         </tbody>
       </table>
     </div>

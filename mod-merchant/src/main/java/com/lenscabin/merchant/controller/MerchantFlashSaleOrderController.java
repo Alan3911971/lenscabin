@@ -2,11 +2,13 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -36,6 +38,18 @@ public class MerchantFlashSaleOrderController {
                 .filter(o -> "FLASH_SALE".equals(o.getMarketingType()))
                 .filter(o -> siteId == null || Objects.equals(siteId, o.getStoreId()))
                 .collect(Collectors.toList());
+
+        // 指标卡统计口径（2026-12-17 列表页标准块）：在下面筛选之前取全量秒杀订单，
+        // 否则用户一筛选指标卡数字就跟着变小，会被当成数据丢了。
+        long totalCount = list.size();
+        long paidCount = list.stream().filter(o -> "PAID".equals(o.getStatus())).count();
+        long completedCount = list.stream().filter(o -> "COMPLETED".equals(o.getStatus())).count();
+        BigDecimal salesAmount = list.stream()
+                .map(SpectacleOrder::getActualPayAmount).filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal discountAmount = list.stream()
+                .map(SpectacleOrder::getDiscountAmount).filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         if (status != null && !status.isEmpty()) list = list.stream().filter(o -> status.equals(o.getStatus())).collect(Collectors.toList());
         if (channelType != null && !channelType.isEmpty()) list = list.stream().filter(o -> channelType.equals(o.getChannelType())).collect(Collectors.toList());
@@ -70,6 +84,13 @@ public class MerchantFlashSaleOrderController {
         model.addAttribute("keyword", keyword);
         model.addAttribute("startDate", startDate);
         model.addAttribute("endDate", endDate);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("秒杀订单", totalCount),
+                ListStats.stat("已支付", paidCount, "ok"),
+                ListStats.stat("已完成", completedCount, "accent"),
+                ListStats.stat("成交总额", "¥" + salesAmount, "accent"),
+                ListStats.stat("优惠金额", "¥" + discountAmount, "warn")
+        ));
         model.addAttribute("pageTitle", "秒杀订单");
         return "flash-sale-orders";
     }

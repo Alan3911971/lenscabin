@@ -133,6 +133,53 @@ public class MerchantStoreController {
         model.addAttribute("typeLabels", typeLabels);
 
         // ============================================================
+        // 门店层级分组（2026-12-16 新增）
+        //
+        // 为什么要分组：门店列表原先是一张平铺表格，一级店与二级店混在一起，
+        // 只能靠类型标签辨认，看不出「谁发展了谁」——而「门店后台管理自己的二级店」
+        // 正是这套层级要表达的核心信息。
+        //
+        // 口径说明（不猜的地方）：
+        //  · 从属关系不靠新列（lc_store 没有 parent_store_id），而是按
+        //    「同商家母店 + 门店类型」推导，与 MerchantScope 的既有二级店判据同源；
+        //  · 类型为空的历史门店（如「试镜仓体验店」store_type=NULL）单列「其他门店」组，
+        //    不塞进二级店 —— 否则页面会把它们伪装成有从属关系，运营会误判；
+        //  · 统计口径：订单数 = 该店全部订单条数（不含状态过滤），成交额 = 订单实付金额合计，
+        //    只用于分组卡片的量级参考，不作为财务口径（财务口径见「二级店分成」页）。
+        // ============================================================
+        List<com.lenscabin.merchant.config.MerchantScope.StoreGroup> storeGroups =
+                com.lenscabin.merchant.config.MerchantScope.groupStores(storeRepo, stores);
+        model.addAttribute("storeGroups", storeGroups);
+
+        // 每家门店的订单量与成交额（分组卡片上的量级参考）
+        Map<Long, Long> storeOrderCounts = new HashMap<>();
+        Map<Long, java.math.BigDecimal> storeAmounts = new HashMap<>();
+        for (Store store : stores) {
+            List<com.lenscabin.common.entity.SpectacleOrder> so =
+                    orderRepo.findByStoreIdOrderByCreatedAtDesc(store.getId());
+            storeOrderCounts.put(store.getId(), (long) so.size());
+            java.math.BigDecimal sum = java.math.BigDecimal.ZERO;
+            for (com.lenscabin.common.entity.SpectacleOrder o : so) {
+                java.math.BigDecimal amt = o.getActualPayAmount() != null ? o.getActualPayAmount()
+                        : o.getTotalAmount();
+                if (amt != null) sum = sum.add(amt);
+            }
+            storeAmounts.put(store.getId(), sum);
+        }
+        model.addAttribute("storeOrderCounts", storeOrderCounts);
+        model.addAttribute("storeAmounts", storeAmounts);
+        model.addAttribute("subStoreTotal", (long) stores.stream()
+                .filter(com.lenscabin.merchant.config.MerchantScope::isSubStore).count());
+        // 一级店数 = 一级店分组数；其他门店数由后端算，模板不做算术
+        long primaryStoreCount = (long) storeGroups.stream()
+                .filter(g -> "一级店".equals(g.kind)).count();
+        model.addAttribute("primaryStoreCount", primaryStoreCount);
+        model.addAttribute("otherStoreCount",
+                (long) stores.size() - primaryStoreCount
+                        - (long) stores.stream()
+                                .filter(com.lenscabin.merchant.config.MerchantScope::isSubStore).count());
+
+        // ============================================================
         // 员工列表（2026-10-18 用户要求「门店管理和员工管理合并一个」）
         //
         // 原来员工管理是独立页面 /merchant/staff，现在并到门店管理里。
@@ -167,6 +214,16 @@ public class MerchantStoreController {
         model.addAttribute("staffList", allStaff);
         model.addAttribute("staffRoleNames", roleNames);
         model.addAttribute("staffStatusNames", statusNames);
+        // 指标卡（2026-12-17 列表页标准块）：门店与员工全量构成（服务端统计），替代页面内原 .st-kpi 概览卡片
+        long subStoreCount = (long) stores.stream()
+                .filter(com.lenscabin.merchant.config.MerchantScope::isSubStore).count();
+        model.addAttribute("stats", com.lenscabin.common.util.ListStats.of(
+                com.lenscabin.common.util.ListStats.stat("门店总数", stores.size()),
+                com.lenscabin.common.util.ListStats.stat("一级店", primaryStoreCount, "accent"),
+                com.lenscabin.common.util.ListStats.stat("二级店", subStoreCount, "ok"),
+                com.lenscabin.common.util.ListStats.stat("其他门店", (long) stores.size() - primaryStoreCount - subStoreCount, "warn"),
+                com.lenscabin.common.util.ListStats.stat("员工总数", allStaff.size())
+        ));
 
         // ============================================================
         // 消费流水（2026-10-18 用户要求「门店管理里面消费流水10条显示，上下页切换」）
@@ -478,9 +535,10 @@ public class MerchantStoreController {
         Store store = storeRepo.findById(id).orElse(null);
         if (store == null) {
             String role = MerchantSessionUtils.currentRole();
-            if ("FACTORY_ADMIN".equals(role)) return "redirect:/merchant/stores";
+            // 2026-12-17：兜底也进大屏，绝不落到 /merchant/stores 管理页（用户口径：登录后进大屏）
+            if ("FACTORY_ADMIN".equals(role)) return "redirect:/merchant/board/fullscreen";
             Long sid = MerchantSessionUtils.currentStoreId();
-            return sid != null ? "redirect:/merchant/stores/" + sid : "redirect:/merchant/board/fullscreen";
+            return sid != null ? "redirect:/merchant/stores/" + sid + "/fullscreen" : "redirect:/merchant/board/fullscreen";
         }
         String role = MerchantSessionUtils.currentRole();
         Long sessionStoreId = MerchantSessionUtils.currentStoreId();
@@ -566,6 +624,15 @@ public class MerchantStoreController {
         model.addAttribute("consumptionCount", consumptions.size());
         model.addAttribute("consumptionTokens", consumptionTokens);
         model.addAttribute("isFactoryAdmin", "FACTORY_ADMIN".equals(role));
+        // 指标卡（2026-12-17 列表页标准块）：替换原 4 张彩色概览卡；口径为本门店全量数据（服务端聚合）
+        java.math.BigDecimal salesShown = salesTotal == null ? java.math.BigDecimal.ZERO : salesTotal;
+        model.addAttribute("stats", com.lenscabin.common.util.ListStats.of(
+                com.lenscabin.common.util.ListStats.stat("累计订单", orderTotal, "accent", "今日 +" + orderToday, "up"),
+                com.lenscabin.common.util.ListStats.stat("累计销售额",
+                        "¥" + salesShown.setScale(2, java.math.RoundingMode.HALF_UP), "ok", "按配镜订单总价汇总", ""),
+                com.lenscabin.common.util.ListStats.stat("累计试戴", tryonTotal, "warn", "今日 +" + tryonToday, "up"),
+                com.lenscabin.common.util.ListStats.stat("本店员工", staffList.size(), "", "消费记录 " + consumptions.size() + " 笔", "")
+        ));
         model.addAttribute("pageTitle", "控制数据大屏 - " + store.getStoreName());
         return "store-board";
     }

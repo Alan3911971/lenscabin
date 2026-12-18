@@ -1,10 +1,21 @@
 ﻿<!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
-<head><title>评价管理 - LensCabin Admin</title>
-    <link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
+<head><link rel="stylesheet" th:href="@{/static/admin/fontawesome/css/all.min.css}">
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
-    <script th:src="@{/static/admin/theme-switch.js}"></script></head>
+    <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
+    <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
+    <title>评价管理 - LensCabin Admin</title></head>
 <body>
 <div class="admin-wrapper">
     <div th:replace="~{admin/layout :: sidebar}"></div>
@@ -17,8 +28,11 @@
               </div>
             </div>
 
+            <!-- 指标卡：口径为全量评价，不受下方任何条件影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: stats(${stats})}"></div>
+
             <div class="pv2-panel">
-                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <div class="pv2-panel-hd card-header core-v2 bg-white d-flex justify-content-between align-items-center">
                     <span class="fw-bold"><i class="fas fa-star me-2"></i>全部评价</span>
                     <span class="badge bg-secondary" th:text="${#lists.size(reviews)} + ' 条'">0 条</span>
                 </div>
@@ -27,7 +41,7 @@
                         <i class="fas fa-comment-dots fs-1 mb-2 d-block"></i>
                         <p>暂无评价</p>
                     </div>
-                    <table class="table table-hover mb-0" th:if="${!#lists.isEmpty(reviews)}">
+                    <table class="table table-hover admin-table core-v2 admin-table mb-0 core-v2" th:if="${!#lists.isEmpty(reviews)}">
                         <thead class="table-light">
                             <tr>
                                 <th style="width:50px;">ID</th>
@@ -56,15 +70,14 @@
                                 <td class="small text-muted" th:text="${#temporals.format(review.createdAt, 'MM-dd HH:mm')}">时间</td>
                                 <td>
                                     <form method="post" th:action="@{/admin/reviews/toggle/{id}(id=${review.id})}" style="display:inline">
-                                        <button class="btn btn-sm" type="submit"
-                                                th:classappend="${review.status == 'SHOW' or review.status == 'APPROVED'} ? 'btn-outline-warning' : 'btn-outline-success'">
+                                        <button class="so-act "
                                             <i class="fas" th:classappend="${review.status == 'SHOW' or review.status == 'APPROVED'} ? 'fa-eye-slash' : 'fa-eye'"></i>
                                             <span th:text="${review.status == 'SHOW' or review.status == 'APPROVED'} ? '隐藏' : '显示'">切换</span>
                                         </button>
                                     </form>
                                     <form method="post" th:action="@{/admin/reviews/delete/{id}(id=${review.id})}" style="display:inline"
                                           onsubmit="return confirm('确定删除此评价？')">
-                                        <button class="btn btn-sm btn-outline-danger" type="submit">
+                                        <button class="so-act "
                                             <i class="fas fa-trash"></i>
                                         </button>
                                     </form>

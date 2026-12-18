@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.Withdrawal;
 import com.lenscabin.common.repository.WithdrawalRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -9,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 
 /** 门店后台 — 提现管理 */
@@ -25,7 +27,25 @@ public class MerchantWithdrawalController {
     @GetMapping({"", "/"})
     public String list(Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        model.addAttribute("withdrawals", storeId != null ? withdrawalRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of());
+        List<Withdrawal> list = storeId != null ? withdrawalRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        model.addAttribute("withdrawals", list);
+        // 指标卡统计口径：本店全量提现申请
+        long pending = list.stream().filter(w -> "PENDING".equals(w.getStatus())).count();
+        long approved = list.stream().filter(w -> "APPROVED".equals(w.getStatus())).count();
+        long paid = list.stream().filter(w -> "PAID".equals(w.getStatus())).count();
+        long rejected = list.stream().filter(w -> "REJECTED".equals(w.getStatus())).count();
+        BigDecimal totalAmount = list.stream()
+                .map(w -> w.getAmount() != null ? w.getAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("提现申请总数", list.size()),
+                ListStats.stat("待审核", pending, "warn"),
+                ListStats.stat("已通过", approved, "ok"),
+                ListStats.stat("已打款", paid, "ok"),
+                ListStats.stat("已拒绝", rejected, "danger"),
+                ListStats.stat("累计申请金额", "¥" + totalAmount, "accent")
+        ));
         model.addAttribute("pageTitle", "提现管理");
         return "withdrawals";
     }

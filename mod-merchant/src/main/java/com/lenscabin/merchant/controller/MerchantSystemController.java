@@ -12,6 +12,7 @@ import com.lenscabin.common.repository.TryonDeviceRepository;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
 import com.lenscabin.common.repository.PaymentRecordRepository;
 import com.lenscabin.common.repository.StoreRefundRepository;
+import com.lenscabin.common.util.ListStats;
 import java.math.BigDecimal;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
@@ -75,6 +76,20 @@ public class MerchantSystemController {
         model.addAttribute("stores", stores);
         model.addAttribute("storeNames", storeNames);
         model.addAttribute("pageTitle", "设备管理");
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量设备，不受页面筛选影响
+        long online = devices.stream().filter(d -> "ONLINE".equals(d.getStatus())).count();
+        long offline = devices.stream().filter(d -> "OFFLINE".equals(d.getStatus())).count();
+        long maintenance = devices.stream().filter(d -> "MAINTENANCE".equals(d.getStatus())).count();
+        long error = devices.stream().filter(d -> "ERROR".equals(d.getStatus())).count();
+        long totalTryon = devices.stream().mapToLong(d -> d.getTotalTryonCount()).sum();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("设备总数", devices.size()),
+                ListStats.stat("在线", online, "ok"),
+                ListStats.stat("离线", offline),
+                ListStats.stat("维护中", maintenance, "warn"),
+                ListStats.stat("故障", error, "danger"),
+                ListStats.stat("累计试戴", totalTryon, "accent")
+        ));
         return "devices";
     }
 
@@ -149,6 +164,9 @@ public class MerchantSystemController {
                 .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
                 .collect(Collectors.toList());
 
+        // 全量快照（筛选之前）：指标卡口径必须是全量，不能是筛选后的当前结果
+        List<PaymentRecord> allPayments = payments;
+
         // 状态筛选
         if (status != null && !status.isEmpty()) {
             payments = payments.stream().filter(p -> status.equals(p.getStatus())).collect(Collectors.toList());
@@ -184,6 +202,33 @@ public class MerchantSystemController {
         model.addAttribute("status", status);
         model.addAttribute("keyword", keyword);
         model.addAttribute("pageTitle", "收费管理");
+        // 指标卡（2026-12-17 列表页标准块）：口径为全量收款记录（allPayments），不受筛选影响
+        BigDecimal allPaidAmount = BigDecimal.ZERO;
+        long paidCount = 0;
+        long createdCount = 0;
+        long refundedCount = 0;
+        for (PaymentRecord p : allPayments) {
+            if ("PAID".equals(p.getStatus())) {
+                paidCount++;
+                if (p.getAmount() != null) allPaidAmount = allPaidAmount.add(p.getAmount());
+            } else if ("CREATED".equals(p.getStatus())) {
+                createdCount++;
+            } else if ("REFUNDED".equals(p.getStatus())) {
+                refundedCount++;
+            }
+        }
+        long pendingRefund = refundRepo.findAll().stream()
+                .filter(r -> r.getStoreId() != null && storeIds.contains(r.getStoreId()))
+                .filter(r -> "SUBMITTED".equals(r.getStatus()))
+                .count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("收款笔数", allPayments.size()),
+                ListStats.stat("已收款总额", "¥" + allPaidAmount.setScale(2, java.math.RoundingMode.HALF_UP), "accent"),
+                ListStats.stat("已支付笔数", paidCount, "ok"),
+                ListStats.stat("待支付笔数", createdCount, "warn"),
+                ListStats.stat("已退款笔数", refundedCount, "danger"),
+                ListStats.stat("待处理退款", pendingRefund, "warn")
+        ));
         return "charges";
     }
 

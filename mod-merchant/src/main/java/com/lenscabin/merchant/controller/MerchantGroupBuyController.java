@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.GroupBuy;
 import com.lenscabin.common.repository.GroupBuyRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -10,6 +11,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 
 /** 门店后台 — 拼团活动管理 */
 @Controller
@@ -28,7 +30,23 @@ public class MerchantGroupBuyController {
         List<GroupBuy> groups = storeId != null
                 ? groupRepo.findByStoreIdOrderByCreatedAtDesc(storeId)
                 : List.of();
+        // 指标卡统计口径：全量拼团活动（列表本就无筛选，全量=当前列表）
+        long totalCount = groups.size();
+        long activeCount = groups.stream().filter(g -> "ACTIVE".equals(g.getStatus())).count();
+        int formedGroups = groups.stream().mapToInt(GroupBuy::getFormedGroups).sum();
+        int orderCount = groups.stream().mapToInt(GroupBuy::getOrderCount).sum();
+        BigDecimal saleAmount = groups.stream()
+                .map(GroupBuy::getSaleAmount).filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
         model.addAttribute("groups", groups);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("拼团活动", totalCount),
+                ListStats.stat("进行中", activeCount, "ok"),
+                ListStats.stat("已成团数", formedGroups, "accent"),
+                ListStats.stat("活动订单数", orderCount),
+                ListStats.stat("活动销售额", "¥" + saleAmount)
+        ));
         model.addAttribute("pageTitle", "拼团订单");
         return "group-buy";
     }

@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.FlashSale;
 import com.lenscabin.common.repository.FlashSaleRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -37,7 +38,13 @@ public class MerchantMarketingFlashSaleController {
                        @RequestParam(required = false) String keyword,
                        Model model) {
         Long storeId = MerchantSessionUtils.currentStoreId();
-        List<FlashSale> list = storeId != null ? saleRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        List<FlashSale> all = storeId != null ? saleRepo.findByStoreIdOrderByCreatedAtDesc(storeId) : List.of();
+        // 指标卡统计口径：本店全量秒杀活动（不受 seckillType/channel/status/keyword 筛选影响）
+        long activeCount = all.stream().filter(s -> "ACTIVE".equals(s.getStatus())).count();
+        long endedCount = all.stream().filter(s -> "ENDED".equals(s.getStatus())).count();
+        long totalStock = all.stream().mapToLong(FlashSale::getTotalStock).sum();
+        long soldStock = all.stream().mapToLong(FlashSale::getSoldStock).sum();
+        List<FlashSale> list = all;
         if (seckillType != null && !seckillType.isEmpty()) {
             list = list.stream().filter(s -> seckillType.equals(s.getSeckillType())).collect(Collectors.toList());
         }
@@ -53,6 +60,13 @@ public class MerchantMarketingFlashSaleController {
                     || (s.getActivityNo() != null && s.getActivityNo().toLowerCase().contains(kw))).collect(Collectors.toList());
         }
         model.addAttribute("sales", list);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("秒杀活动", all.size()),
+                ListStats.stat("生效中", activeCount, "ok"),
+                ListStats.stat("已结束", endedCount),
+                ListStats.stat("总库存", totalStock),
+                ListStats.stat("已售数量", soldStock, "accent")
+        ));
         model.addAttribute("seckillType", seckillType);
         model.addAttribute("channel", channel);
         model.addAttribute("status", status);

@@ -3,6 +3,7 @@ package com.lenscabin.admin.controller;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.entity.SysLog;
 import com.lenscabin.common.repository.SysLogRepository;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -71,9 +72,17 @@ public class StoreLogsController {
                         || contains(l.getModule(), kw))
                 .toList();
         model.addAttribute("logs", filtered);
-        model.addAttribute("countAll", all.size());
-        model.addAttribute("countOk", all.stream().filter(l -> "SUCCESS".equals(l.getResult())).count());
-        model.addAttribute("countFail", all.stream().filter(l -> !"SUCCESS".equals(l.getResult())).count());
+        long countAll = all.size();
+        long countOk = all.stream().filter(l -> "SUCCESS".equals(l.getResult())).count();
+        long countFail = all.stream().filter(l -> !"SUCCESS".equals(l.getResult())).count();
+        model.addAttribute("countAll", countAll);
+        model.addAttribute("countOk", countOk);
+        model.addAttribute("countFail", countFail);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("日志总数", countAll),
+                ListStats.stat("成功", countOk, "ok"),
+                ListStats.stat("失败", countFail, "danger")
+        ));
         model.addAttribute("modules", all.stream().map(SysLog::getModule).filter(m -> m != null && !m.isEmpty())
                 .distinct().sorted().toList());
         model.addAttribute("moduleLabels", MODULE_LABELS);

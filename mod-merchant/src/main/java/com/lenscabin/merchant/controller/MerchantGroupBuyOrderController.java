@@ -2,12 +2,14 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.SpectacleOrder;
 import com.lenscabin.common.repository.SpectacleOrderRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -38,6 +40,16 @@ public class MerchantGroupBuyOrderController {
                 .filter(o -> "GROUP_BUY".equals(o.getMarketingType()))
                 .filter(o -> siteId == null || Objects.equals(siteId, o.getStoreId()))
                 .collect(Collectors.toList());
+
+        // 指标卡统计口径（2026-12-17 列表页标准块）：在下面筛选之前取全量拼团订单，
+        // 否则用户一筛选指标卡数字就跟着变小，会被当成数据丢了。
+        long totalCount = list.size();
+        long pendingCount = list.stream().filter(o -> "PENDING".equals(o.getGroupStatus())).count();
+        long successCount = list.stream().filter(o -> "SUCCESS".equals(o.getGroupStatus())).count();
+        long failedCount = list.stream().filter(o -> "FAILED".equals(o.getGroupStatus())).count();
+        BigDecimal salesAmount = list.stream()
+                .map(SpectacleOrder::getActualPayAmount).filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         if (status != null && !status.isEmpty()) list = list.stream().filter(o -> status.equals(o.getStatus())).collect(Collectors.toList());
         if (groupStatus != null && !groupStatus.isEmpty()) list = list.stream().filter(o -> groupStatus.equals(o.getGroupStatus())).collect(Collectors.toList());
@@ -75,6 +87,13 @@ public class MerchantGroupBuyOrderController {
         model.addAttribute("keyword", keyword);
         model.addAttribute("startDate", startDate);
         model.addAttribute("endDate", endDate);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("拼团订单", totalCount),
+                ListStats.stat("拼团中", pendingCount, "warn"),
+                ListStats.stat("已成团", successCount, "ok"),
+                ListStats.stat("成团失败", failedCount, "danger"),
+                ListStats.stat("成交总额", "¥" + salesAmount, "accent")
+        ));
         model.addAttribute("pageTitle", "拼团订单");
         return "group-buy-orders";
     }

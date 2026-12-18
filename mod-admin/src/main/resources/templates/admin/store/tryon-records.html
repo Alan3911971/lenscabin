@@ -6,11 +6,18 @@
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
     <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
     <style>
         .face-tag { display:inline-block; padding:1px 9px; border-radius:999px; font-size:11px; font-weight:600;
                     background: var(--sp-brand-soft); color: var(--sp-brand-deep); }
     </style>
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -30,28 +37,8 @@
                 </div>
             </div>
 
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">试戴记录</div>
-                    <div class="k-value" th:text="${totalCount}">0</div>
-                    <div class="k-foot">当前筛选范围</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">今日试戴</div>
-                    <div class="k-value" th:text="${todayCount}">0</div>
-                    <div class="k-foot">设备与线上合计</div>
-                </div>
-                <div class="sp-kpi is-amber">
-                    <div class="k-label">成功试戴</div>
-                    <div class="k-value"><span th:text="${successCount}">0</span> <span style="font-size:12px;font-weight:600">次</span></div>
-                    <div class="k-foot" th:text="|成功率 ${successRate}%|">成功率 0%</div>
-                </div>
-                <div class="sp-kpi">
-                    <div class="k-label">覆盖顾客</div>
-                    <div class="k-value"><span th:text="${customerCount}">0</span> <span style="font-size:12px;font-weight:600">人</span></div>
-                    <div class="k-foot" th:text="|${deviceCount} 台设备|">0 台设备</div>
-                </div>
-            </div>
+            <!-- 指标卡：口径为全量数据（当前筛选范围内的试戴记录），不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
             <div class="card">
                 <div class="sp-filter" style="padding:14px 18px">
@@ -80,7 +67,7 @@
                 <div class="table-wrap">
                     <table class="sp-table">
                         <thead><tr>
-                            <th style="width:140px">时间</th><th style="width:150px">设备</th><th>镜框</th><th style="width:90px">来源</th><th style="width:100px">脸型</th><th style="width:90px">结果</th><th>用户</th>
+                            <th style="width:140px">时间</th><th style="width:150px">设备</th><th>镜框</th><th style="width:90px">来源</th><th style="width:100px">脸型</th><th style="width:90px">结果</th><th>用户</th><th style="width:96px">操作</th>
                         </tr></thead>
                         <tbody>
                         <tr th:each="r : ${records}">
@@ -103,6 +90,11 @@
                                 <span th:if="${r.resultImage == null or r.resultImage.isEmpty()}" style="font-size:12px;color:var(--sp-ink-3)">—</span>
                             </td>
                             <td style="font-size:12px;color:var(--sp-ink-2)" th:text="${r.customerId != null ? (customerNames[r.customerId] ?: ('客户 #' + r.customerId)) : '散客'}">-</td>
+                            <td>
+                                <span class="so-actions">
+                                    <span class="so-readonly" title="查看详情"><i class="fas fa-lock"></i><span>只读</span></span>
+                                </span>
+                            </td>
                         </tr>
                         </tbody>
                     </table>

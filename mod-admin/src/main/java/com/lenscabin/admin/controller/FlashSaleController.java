@@ -12,7 +12,18 @@ import java.time.LocalDateTime;
 public class FlashSaleController {
     private final FlashSaleRepository saleRepo;
     public FlashSaleController(FlashSaleRepository saleRepo){this.saleRepo=saleRepo;}
-    @GetMapping({"","/"}) public String list(Model m){m.addAttribute("sales",saleRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreIdOrDefault()));return "admin/store/flash-sale/list";}
+    @GetMapping({"","/"}) public String list(Model m){
+        java.util.List<FlashSale> sales=saleRepo.findByStoreIdOrderByCreatedAtDesc(SessionUtils.currentStoreIdOrDefault());
+        m.addAttribute("sales",sales);
+        long active=sales.stream().filter(s->"ACTIVE".equals(s.getStatus())).count();
+        int sold=sales.stream().mapToInt(FlashSale::getSoldStock).sum();
+        int total=sales.stream().mapToInt(FlashSale::getTotalStock).sum();
+        m.addAttribute("stats",com.lenscabin.common.util.ListStats.of(
+                com.lenscabin.common.util.ListStats.stat("秒杀活动",sales.size(),"accent"),
+                com.lenscabin.common.util.ListStats.stat("进行中",active,"ok"),
+                com.lenscabin.common.util.ListStats.stat("已售出",sold),
+                com.lenscabin.common.util.ListStats.stat("剩余库存",Math.max(0,total-sold))));
+        return "admin/store/flash-sale/list";}
     @GetMapping("/add") public String add(Model m){m.addAttribute("sale",new FlashSale());return "admin/store/flash-sale/form";}
     @GetMapping("/edit/{id}") public String edit(@PathVariable Long id, Model m){
         FlashSale s=saleRepo.findById(id).orElse(null);

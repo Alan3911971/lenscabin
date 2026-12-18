@@ -1,6 +1,7 @@
 package com.lenscabin.admin.controller;
 
 import com.lenscabin.admin.config.SessionUtils;
+import com.lenscabin.common.util.ListStats;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
@@ -43,14 +44,23 @@ public class AgentController {
 
     @GetMapping
     public String taskList(@RequestParam(required = false) String type, Model model) {
-        List<AgentTask> tasks;
         Long storeId = SessionUtils.currentStoreIdOrDefault();
+        List<AgentTask> allTasks = taskRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+        List<AgentTask> tasks;
         if (type != null && !type.isEmpty()) {
-            tasks = taskRepo.findByStoreIdAndAgentTypeOrderByCreatedAtDesc(storeId, type);
+            tasks = allTasks.stream().filter(t -> type.equals(t.getAgentType())).toList();
         } else {
-            tasks = taskRepo.findByStoreIdOrderByCreatedAtDesc(storeId);
+            tasks = allTasks;
         }
         StoreQuotaModel quota = quotaRepo.findByStoreId(storeId).orElse(new StoreQuotaModel());
+        long completedCount = allTasks.stream().filter(t -> "COMPLETED".equals(t.getStatus())).count();
+        long failedCount = allTasks.stream().filter(t -> "FAILED".equals(t.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("任务总数", allTasks.size()),
+                ListStats.stat("已完成", completedCount, "ok"),
+                ListStats.stat("未完成", allTasks.size() - completedCount - failedCount, "accent"),
+                ListStats.stat("失败", failedCount, "danger")
+        ));
         model.addAttribute("tasks", tasks);
         model.addAttribute("agentNames", agentDisplayNames());
         model.addAttribute("quota", quota);

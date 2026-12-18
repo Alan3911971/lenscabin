@@ -5,6 +5,7 @@ import com.lenscabin.common.audit.AuditLogger;
 import com.lenscabin.common.audit.AuditLog;
 import com.lenscabin.admin.config.SessionUtils;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -95,6 +96,16 @@ public class SaasAdminController {
         }
         model.addAttribute("tryonQuotaMap", tryonQuotaMap);
         model.addAttribute("modelQuotaMap", modelQuotaMap);
+        // 指标卡：口径为全平台数据（替换原 2 行紫色 KPI 卡，统一标准块）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("商家总数", factoryRepo.count()),
+                ListStats.stat("门店总数", storeRepo.count(), "ok"),
+                ListStats.stat("商品总数", productCount),
+                ListStats.stat("总库存", totalStock),
+                ListStats.stat("总订单数", orderCount, "accent"),
+                ListStats.stat("总销售额", "¥" + salesAmount, "accent"),
+                ListStats.stat("采购单数", purchaseRepo.count(), "warn")
+        ));
         model.addAttribute("pageTitle", "SaaS平台");
         return "admin/saas-dashboard";
     }
@@ -104,6 +115,7 @@ public class SaasAdminController {
         List<Map<String, Object>> enriched = new ArrayList<>();
         long activeCount = 0;
         long totalStores = 0;
+        long boundDomainCount = 0;
 
         for (Factory f : factoryRepo.findAll()) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -142,12 +154,20 @@ public class SaasAdminController {
             item.put("loginAccount", f.getLoginAccount());
             item.put("bindDomain", f.getBindDomain());
             item.put("domainStatus", f.getDomainStatus());
+            if (f.getBindDomain() != null && !f.getBindDomain().trim().isEmpty()) boundDomainCount++;
             enriched.add(item);
         }
 
         model.addAttribute("factoryCount", factoryRepo.count());
         model.addAttribute("activeCount", activeCount);
         model.addAttribute("totalStores", totalStores);
+        // 指标卡：口径为全量商家（替换原 3 张非标准 KPI 卡，统一标准块）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("商家总数", factoryRepo.count()),
+                ListStats.stat("活跃商家", activeCount, "ok"),
+                ListStats.stat("总门店数", totalStores),
+                ListStats.stat("已绑定域名", boundDomainCount, "accent")
+        ));
         model.addAttribute("factories", enriched);
         model.addAttribute("pageTitle", "商家管理");
         return "admin/saas-factories";
@@ -520,6 +540,24 @@ public class SaasAdminController {
         }
         model.addAttribute("logs", logs);
         model.addAttribute("module", module);
+        // 指标卡：口径为当前查询范围（按所选模块查询）内的全部审计日志
+        long successCount = 0;
+        Set<String> logModules = new LinkedHashSet<>();
+        for (AuditLog l : logs) {
+            if ("SUCCESS".equalsIgnoreCase(l.getResult())) {
+                successCount++;
+            }
+            if (l.getModule() != null && !l.getModule().isEmpty()) {
+                logModules.add(l.getModule());
+            }
+        }
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("日志条数", logs.size()),
+                ListStats.stat("成功", successCount, "ok"),
+                ListStats.stat("失败", logs.size() - successCount, logs.size() - successCount > 0 ? "danger" : ""),
+                ListStats.stat("涉及模块", logModules.size(), "accent"),
+                ListStats.stat("当前筛选", (module == null || module.isEmpty()) ? "全部" : module, "")
+        ));
         model.addAttribute("pageTitle", "操作日志");
         return "admin/saas-logs";
     }

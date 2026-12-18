@@ -7,7 +7,17 @@
     <link rel="stylesheet" th:href="@{/static/admin/admin.css}">
     <link rel="stylesheet" th:href="@{/static/admin/layout-v2.css}">
     <script th:src="@{/static/admin/theme-switch.js}"></script>
+    <!-- 列表页标准块公共交互（2026-12-18）：更多菜单的定位/翻转/外部关闭/ESC关闭。
+         本页手写 head，需自行引入公共层。 -->
+    <script th:src="@{/static/admin/list-standard.js?v=20261218a}"></script>
     <link rel="stylesheet" th:href="@{/static/admin/store-spec.css(v='20261209a')}">
+    <link rel="stylesheet" th:href="@{/static/admin/theme.css}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-menu-v2.css(v='20261213b')}">
+    <link rel="stylesheet" th:href="@{/static/admin/saas-ops-v2.css(v='20261213c')}">
+    <!-- 列表页标准块层（2026-12-18 像素君）：.so-actions / .so-act / .so-readonly / .so-more-menu。
+         本页手写 head，未走 layout 片段，必须自行引入，否则标准操作列无样式。
+         必须排在 saas-ops-v2.css 之后（要覆盖既有配色）。?v= 是缓存戳，改本文件要同步改。 -->
+    <link rel="stylesheet" th:href="@{/static/admin/list-standard.css(v='20261218a')}">
 </head>
 <body>
 <div class="admin-wrapper">
@@ -30,29 +40,8 @@
                 </div>
             </div>
 
-            <!-- 指标（按当前筛选结果统计） -->
-            <div class="sp-kpi-grid">
-                <div class="sp-kpi">
-                    <div class="k-label">订单数</div>
-                    <div class="k-value" th:text="${#lists.size(orders)}">0</div>
-                    <div class="k-label k-foot">当前筛选条件下的导购订单</div>
-                </div>
-                <div class="sp-kpi is-mint">
-                    <div class="k-label">订单金额合计</div>
-                    <div class="k-value" th:with="amt=${#aggregates.sum(orders.![totalAmount != null ? totalAmount : 0])}" th:text="${'¥' + #numbers.formatDecimal(amt != null ? amt : 0, 1, 'COMMA', 2, 'POINT')}">¥0.00</div>
-                    <div class="k-foot">按订单金额汇总</div>
-                </div>
-                <div class="sp-kpi is-blue">
-                    <div class="k-label">试戴转化</div>
-                    <div class="k-value"><span th:text="${#lists.size(orders.?[orderSource == 'TRYON_CONVERT'])}">0</span><small>单</small></div>
-                    <div class="k-foot">顾客试戴后下单</div>
-                </div>
-                <div class="sp-kpi">
-                    <div class="k-label">直接到店</div>
-                    <div class="k-value"><span th:text="${#lists.size(orders.?[orderSource != 'TRYON_CONVERT'])}">0</span><small>单</small></div>
-                    <div class="k-foot">未经过试戴直接下单</div>
-                </div>
-            </div>
+            <!-- 指标卡：口径为全量数据，不受下方筛选影响 -->
+            <div th:replace="~{admin/fragments/list-standard :: statsSo(${stats})}"></div>
 
             <!-- 筛选 -->
             <div class="card" style="margin-top:14px">
@@ -88,7 +77,7 @@
                     <table class="sp-table">
                         <thead><tr>
                             <th style="width:190px">订单</th><th style="width:150px">消费者</th><th>镜架 / 镜片</th>
-                            <th style="width:110px;text-align:right">金额</th><th style="width:100px">来源</th><th style="width:96px">状态</th><th style="width:72px"></th>
+                            <th style="width:110px;text-align:right">金额</th><th style="width:100px">来源</th><th style="width:96px">状态</th><th style="width:96px">操作</th>
                         </tr></thead>
                         <tbody>
                         <tr th:each="o : ${orders}">
@@ -109,7 +98,11 @@
                                 <span class="badge-tag is-blue" th:unless="${o.orderSource == 'TRYON_CONVERT'}">直接到店</span>
                             </td>
                             <td><span class="badge-tag" th:classappend="${o.status == 'PENDING' ? 'is-amber' : (o.status == 'PICKED_UP' ? 'is-brand' : (o.status == 'COMPLETED' ? 'is-brand' : (o.status == 'CANCELLED' ? 'is-danger' : (o.status == 'REFUNDING' ? 'is-danger' : (o.status == 'REFUNDED' ? 'is-danger' : 'is-blue')))))}" th:text="${o.status == 'PENDING' ? '待支付' : (o.status == 'PAID' ? '已支付' : (o.status == 'PENDING_PROCESS' ? '待加工' : (o.status == 'PROCESSING' ? '加工中' : (o.status == 'PENDING_DELIVERY' ? '待交付' : (o.status == 'SHIPPED' ? '已发货' : (o.status == 'ARRIVED' ? '已到店' : (o.status == 'PICKED_UP' ? '已取镜' : (o.status == 'COMPLETED' ? '已完成' : (o.status == 'CANCELLED' ? '已取消' : (o.status == 'REFUNDING' ? '退款中' : (o.status == 'REFUNDED' ? '已退款' : '未知')))))))))))}">未知</span></td>
-                            <td><a class="btn btn-sm btn-outline-primary" th:href="@{/admin/store/guide-order/detail/{id}(id=${o.id})}">详情</a></td>
+                            <td>
+                                <span class="so-actions">
+                                    <a class="so-act is-primary" th:href="@{/admin/store/guide-order/detail/{id}(id=${o.id})}" title="查看详情"><i class="fas fa-eye"></i><span>详情</span></a>
+                                </span>
+                            </td>
                         </tr>
                         </tbody>
                     </table>

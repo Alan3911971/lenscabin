@@ -2,6 +2,7 @@ package com.lenscabin.merchant.controller;
 
 import com.lenscabin.common.entity.TryonMedia;
 import com.lenscabin.common.repository.TryonMediaRepository;
+import com.lenscabin.common.util.ListStats;
 import com.lenscabin.merchant.config.MerchantSessionUtils;
 import com.lenscabin.merchant.service.AiAutomationQueryService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +39,17 @@ public class MerchantTryonMediaController {
     public String list(Model model) {
         List<TryonMedia> list = tryonMediaRepository.findByStoreIdOrderBySortOrderAscCreatedAtDesc(getStoreId());
         model.addAttribute("mediaList", list);
+        // 指标卡统计口径：本店全量媒体素材
+        long imageCount = list.stream().filter(m -> "IMAGE".equals(m.getMediaType())).count();
+        long videoCount = list.stream().filter(m -> "VIDEO".equals(m.getMediaType())).count();
+        long activeCount = list.stream().filter(m -> "ACTIVE".equals(m.getStatus())).count();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("媒体总数", list.size()),
+                ListStats.stat("图片", imageCount, "accent"),
+                ListStats.stat("视频", videoCount, "accent"),
+                ListStats.stat("启用中", activeCount, "ok"),
+                ListStats.stat("已停用", list.size() - activeCount, "warn")
+        ));
         model.addAttribute("pageTitle", "试戴屏保媒体");
         return "tryon-media";
     }

@@ -2,6 +2,7 @@ package com.lenscabin.admin.controller;
 
 import com.lenscabin.common.entity.*;
 import com.lenscabin.common.repository.*;
+import com.lenscabin.common.util.ListStats;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -229,6 +230,14 @@ public class SaasQuotaController {
         model.addAttribute("cRecharged", cRecharged);
         model.addAttribute("cConsumed", cConsumed);
         model.addAttribute("cLowCount", lowCount);
+        // 指标卡（2026-12-17 列表页标准块）：全部门店 AI 积分汇总，不受筛选影响
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("门店数", creditRows.size(), "accent"),
+                ListStats.stat("积分总余额", cBalance),
+                ListStats.stat("累计充值", cRecharged, "ok"),
+                ListStats.stat("累计消耗", cConsumed, "warn"),
+                ListStats.stat("低余额门店", lowCount, lowCount > 0 ? "danger" : "")
+        ));
 
         model.addAttribute("pageTitle", "额度管理");
         model.addAttribute("quotaType", "TRYON");
@@ -267,6 +276,13 @@ public class SaasQuotaController {
         model.addAttribute("quota", quota);
         model.addAttribute("factory", factoryRepository.findById(factoryId).orElse(null));
         model.addAttribute("purchases", purchases);
+        // 指标卡：口径为商家全量额度（不受下方采购记录列表影响）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("累计采购", quota.getTotalPurchased()),
+                ListStats.stat("已分销", quota.getTotalDistributed(), "warn"),
+                ListStats.stat("剩余可分销", quota.getBalance(), "ok"),
+                ListStats.stat("采购记录", purchases.size(), "accent")
+        ));
         model.addAttribute("pageTitle", "商家火山额度详情");
         return "admin/quota-tryon-detail";
     }
@@ -287,6 +303,16 @@ public class SaasQuotaController {
             if (f != null && f.getId() != null) factoryNames.put(f.getId(), f.getFactoryName());
         }
         model.addAttribute("factoryNames", factoryNames);
+        // 指标卡口径：全部商家模型额度汇总（真实聚合）
+        long mTotalPurchased = quotas.stream().mapToLong(q -> q.getTotalPurchased() == null ? 0L : q.getTotalPurchased()).sum();
+        long mTotalDistributed = quotas.stream().mapToLong(q -> q.getTotalDistributed() == null ? 0L : q.getTotalDistributed()).sum();
+        long mTotalBalance = quotas.stream().mapToLong(q -> q.getBalance() == null ? 0L : q.getBalance()).sum();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("商家数", quotas.size(), "accent"),
+                ListStats.stat("已采购 Token", mTotalPurchased),
+                ListStats.stat("已分销 Token", mTotalDistributed),
+                ListStats.stat("剩余可分销 Token", mTotalBalance, "ok")
+        ));
         model.addAttribute("pageTitle", "模型API额度管理");
         model.addAttribute("quotaType", "MODEL");
         return "admin/quota-model";
@@ -300,6 +326,12 @@ public class SaasQuotaController {
         model.addAttribute("quota", quota);
         model.addAttribute("factory", factoryRepository.findById(factoryId).orElse(null));
         model.addAttribute("purchases", purchases);
+        // 指标卡口径：该商家模型额度全量（采购/分销/剩余），替换原三张自定义 KPI 卡
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("累计采购(Token)", quota.getTotalPurchased() == null ? 0L : quota.getTotalPurchased(), "accent"),
+                ListStats.stat("已分销(Token)", quota.getTotalDistributed() == null ? 0L : quota.getTotalDistributed()),
+                ListStats.stat("剩余可分销(Token)", quota.getBalance() == null ? 0L : quota.getBalance(), "ok")
+        ));
         model.addAttribute("pageTitle", "商家模型额度详情");
         return "admin/quota-model-detail";
     }
@@ -358,6 +390,20 @@ public class SaasQuotaController {
         model.addAttribute("purchases", enriched);
         model.addAttribute("type", type);
         model.addAttribute("factories", factoryRepository.findAll());
+        // 指标卡（2026-12-17 列表页标准块）：积分流水 + 历史采购单据全量汇总
+        long paidCount = rawPurchases.stream().filter(x -> "PAID".equals(x.getPaymentStatus())).count();
+        long unpaidCount = rawPurchases.stream().filter(x -> !"PAID".equals(x.getPaymentStatus())).count();
+        java.math.BigDecimal purchaseAmount = rawPurchases.stream()
+                .map(x -> x.getTotalAmount() == null ? java.math.BigDecimal.ZERO : x.getTotalAmount())
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("累计充值积分", totalCredits, "accent"),
+                ListStats.stat("入账记录", creditTopups.size()),
+                ListStats.stat("历史采购单", rawPurchases.size()),
+                ListStats.stat("已支付", paidCount, "ok"),
+                ListStats.stat("待支付", unpaidCount, unpaidCount > 0 ? "warn" : ""),
+                ListStats.stat("采购金额", "¥" + purchaseAmount.setScale(2, java.math.RoundingMode.HALF_UP))
+        ));
         model.addAttribute("pageTitle", "额度采购记录");
         return "admin/quota-purchases";
     }
@@ -525,6 +571,14 @@ public class SaasQuotaController {
         model.addAttribute("tryonBalance", tryonBalance);
         model.addAttribute("tryonCheck", tryonTopupSum - tryonPaySum == tryonBalance ? "OK" : "不符");
 
+        // 指标卡口径：该门店全量账本（充值凭证数 + 余额 + 消耗流水数）
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("充值凭证", topupLogs.size(), "accent"),
+                ListStats.stat("AI试戴余额", tryonBalance + " 次", "ok"),
+                ListStats.stat("模型余额", modelBalance + " T", "ok"),
+                ListStats.stat("消耗流水", tryonLogs.size() + modelLogs.size())
+        ));
+
         model.addAttribute("storeId", storeId);
         model.addAttribute("pageTitle", "门店额度双账本");
         return "admin/quota-consumption";
@@ -570,6 +624,20 @@ public class SaasQuotaController {
         model.addAttribute("totalModel", totalModel);
         model.addAttribute("selectedFactoryId", factoryId);
         model.addAttribute("selectedType", quotaType);
+
+        // 指标卡口径：全平台额度消耗流水全量汇总，不受上方商家/类型筛选影响
+        List<QuotaConsumption> allRecords = consumptionRepo.findAll();
+        // tryonCount 是基本类型 int，不能和 null 比较
+        long allTryon = allRecords.stream().filter(r -> "TRYON".equals(r.getQuotaType()))
+                .mapToLong(r -> (long) r.getTryonCount()).sum();
+        long allModel = allRecords.stream().filter(r -> "MODEL".equals(r.getQuotaType()))
+                .mapToLong(r -> r.getModelTokens() == null ? 0L : r.getModelTokens()).sum();
+        model.addAttribute("stats", ListStats.of(
+                ListStats.stat("消耗流水", allRecords.size(), "accent"),
+                ListStats.stat("AI试戴消耗", allTryon + " 次"),
+                ListStats.stat("模型Token消耗", allModel + " T", "ok")
+        ));
+
         model.addAttribute("pageTitle", "额度消耗报表");
         return "admin/quota-report";
     }
