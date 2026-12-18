@@ -1,0 +1,183 @@
+<!--pages/store-admin/order/index.wxml  工作台 -->
+<view class="sa-page cht">
+
+  <!-- 九宫格：店主要用的功能入口（原「我的」页快捷操作） -->
+  <view class="qgrid">
+    <view class="qi" tt:for="{{quick}}" tt:key="k" data-k="{{item.k}}" bindtap="onQuick">
+      <view class="qi-ic">
+        <image class="qi-img" src="/images/appicons/{{item.icon}}.png" mode="aspectFit" />
+        <view class="qi-b" tt:if="{{item.badge !== undefined}}">{{item.badge}}</view>
+      </view>
+      <text class="qi-n">{{item.n}}</text>
+    </view>
+  </view>
+
+  <view class="qsep"><text class="qsep-l">AI 开单</text><text class="qsep-s">说一句就出信息卡</text></view>
+
+  <!-- 对话流 -->
+  <view class="msgs">
+    <block tt:for="{{msgs}}" tt:key="id">
+      <view tt:if="{{item.role === 'ai'}}" class="m ai">
+        <view class="ava">AI</view>
+        <view class="bub">{{item.text}}</view>
+      </view>
+      <view tt:else class="m me">
+        <view class="bub myself">{{item.text}}</view>
+      </view>
+    </block>
+    <view tt:if="{{sending}}" class="m ai">
+      <view class="ava">AI</view>
+      <view class="bub dim">正在识别…</view>
+    </view>
+  </view>
+
+  <!-- 草稿卡：开单信息（请确认） -->
+  <view tt:if="{{draft}}" class="draft">
+    <view class="dh">
+      <text class="dt">📋 开单信息（请确认）</text>
+      <text class="dno">{{draft.no}}</text>
+    </view>
+
+    <view class="kv"><text class="k">姓名</text><text class="v {{draft.name === '未提供' ? 'miss' : ''}}">{{draft.name}}</text></view>
+    <view class="kv"><text class="k">手机</text><text class="v {{draft.phone === '未提供' ? 'miss' : ''}}">{{draft.phone}}</text></view>
+
+    <view class="rx">
+      <view class="rxh">验光单</view>
+      <view class="rxrow">
+        <view class="rxd">
+          <text class="lbl">OD 右</text>
+          <text class="num {{draft.od === '未提供' ? 'miss' : ''}}">{{draft.od}}</text>
+        </view>
+        <view class="rxd">
+          <text class="lbl">OS 左</text>
+          <text class="num {{draft.os === '未提供' ? 'miss' : ''}}">{{draft.os}}</text>
+        </view>
+      </view>
+      <view class="kv small"><text class="k">瞳距 PD</text><text class="v {{draft.pd === '未提供' ? 'miss' : ''}}">{{draft.pd}}</text></view>
+      <view class="kv small"><text class="k">近用 ADD</text><text class="v miss">{{draft.add}}</text></view>
+    </view>
+
+    <view class="kv"><text class="k">镜架</text><text class="v {{draft.frame === '未指定' ? 'miss' : ''}}">{{draft.frame}}</text></view>
+    <view class="kv"><text class="k">镜片</text><text class="v {{draft.lens === '未指定' ? 'miss' : ''}}">{{draft.lens}}</text></view>
+    <view class="kv"><text class="k">加工费</text><text class="v">{{draft.procFee}}</text></view>
+    <view class="kv big"><text class="k">实收金额</text><text class="v {{draft.payAmt === '未确认' ? 'miss' : ''}}">{{draft.payAmt}}</text></view>
+
+    <view class="warn {{draft.miss.length ? 'bad' : 'ok'}}">{{draft.warn}}</view>
+
+    <view class="dbtn {{draft.miss.length ? 'off' : ''}}" bindtap="confirmDraft">
+      {{confirming ? '核对中…' : (draft.miss.length ? '还缺项，先补' : '确认开单')}}
+    </view>
+  </view>
+
+  <view class="pad"></view>
+
+  <!-- 输入条 -->
+  <view class="ibar">
+    <view class="ib-btn" bindtap="pickImage">📷</view>
+    <input class="ib-inp" value="{{input}}" bindinput="onInput" bindconfirm="send"
+           confirm-type="send" placeholder="说要配什么，或直接说验光数据" />
+    <view class="ib-send {{input ? 'on' : ''}}" bindtap="send">发送</view>
+  </view>
+
+  <!-- 整单确认层 -->
+  <view tt:if="{{sheet}}" class="mask" catch:tap="closeSheet">
+    <view class="sheet" catch:tap="noop">
+      <view class="sh">
+        <text class="sht">核对并开单</text>
+        <text class="shx" bindtap="closeSheet">✕</text>
+      </view>
+
+      <scroll-view scroll-y="true" class="shb">
+        <view class="smoney">
+          <view class="mrow"><text>原价合计</text><text>{{sheet.goodsTotal}}</text></view>
+          <view class="mrow strong"><text>实收金额</text><text>{{sheet.declared}}</text></view>
+          <view tt:if="{{couponDeduct > 0}}" class="mrow"><text>券抵扣</text><text>-¥{{couponDeduct}}</text></view>
+          <view tt:if="{{balUse > 0}}" class="mrow"><text>余额抵扣</text><text>-¥{{balUse}}</text></view>
+          <view class="mrow pay"><text>待收</text><text>{{payText}}</text></view>
+        </view>
+
+        <block tt:if="{{sheet.pkgHit}}">
+          <view class="ptip">命中套餐「{{sheet.pkgs[0].name}}」，套餐价 {{sheet.pkgs[0].price}}（省 {{sheet.pkgs[0].saving}}）</view>
+        </block>
+        <block tt:elif="{{sheet.pkgs.length > 1}}">
+          <view class="ptip warn">检测到 {{sheet.pkgs.length}} 个可用套餐，选一个：</view>
+          <view class="opt {{pkgId === item.id ? 'on' : ''}}" tt:for="{{sheet.pkgs}}" tt:key="id"
+                data-id="{{item.id}}" bindtap="pickPkg">
+            <text class="ol">{{item.name}} {{item.price}}（省 {{item.saving}}）</text>
+            <text class="oc">{{pkgId === item.id ? '✓' : ''}}</text>
+          </view>
+        </block>
+
+        <block tt:if="{{sheet.coupons.length}}">
+          <view class="sec">优惠券</view>
+          <view class="opt {{!couponId ? 'on' : ''}}" data-id="" bindtap="pickCoupon">
+            <text class="ol">不使用</text>
+            <text class="oc">{{!couponId ? '✓' : ''}}</text>
+          </view>
+          <view tt:for="{{sheet.coupons}}" tt:key="id"
+                class="opt {{couponId === item.id ? 'on' : ''}} {{item.usable ? '' : 'dis'}}"
+                data-id="{{item.id}}" data-usable="{{item.usable}}" bindtap="pickCoupon">
+            <text class="ol">{{item.title}}{{item.threshold ? '（' + item.threshold + '）' : ''}}</text>
+            <text class="oc {{item.usable ? 'red' : 'grey'}}">{{item.deductText}}</text>
+          </view>
+        </block>
+
+        <block tt:if="{{sheet.bal}}">
+          <view class="sec">会员余额</view>
+          <view class="opt {{useBal ? 'on' : ''}}" bindtap="toggleBal">
+            <text class="ol">使用余额抵扣（可用 ¥{{sheet.bal.available}}，现金 {{sheet.bal.cash}} + 赠送 {{sheet.bal.bonus}}）</text>
+            <text class="oc">{{useBal ? '✓' : ''}}</text>
+          </view>
+          <input tt:if="{{useBal}}" class="balinp" type="digit" value="{{balAmt}}"
+                 bindinput="onBalAmt" placeholder="抵扣金额（留空按可用额）" />
+        </block>
+
+        <view class="sec">取镜方式</view>
+        <view class="opt {{pickup === item.k ? 'on' : ''}}" tt:for="{{pickupList}}" tt:key="k"
+              data-k="{{item.k}}" bindtap="pickPickup">
+          <text class="ol">{{item.t}}</text>
+          <text class="oc">{{pickup === item.k ? '✓' : ''}}</text>
+        </view>
+        <textarea tt:if="{{pickup !== 'STORE_PICKUP'}}" class="addr" value="{{addr}}" bindinput="onAddr"
+                  placeholder="收货地址（代发货 / 快递必填）" auto-height />
+
+        <view tt:if="{{sheet.missing.length}}" class="warn bad">后端还缺：{{sheet.missing}}</view>
+      </scroll-view>
+
+      <view class="sfoot">
+        <view class="b" bindtap="closeSheet">再想想</view>
+        <view class="b pri {{sheet.missing.length || confirming ? 'dis' : ''}}" bindtap="finalConfirm">
+          {{confirming ? '提交中…' : '确认开单'}}
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 库存速查 -->
+  <view tt:if="{{invOpen}}" class="qmask" catch:tap="closeInv">
+    <view class="qinv" catch:tap="noop">
+      <view class="qinv-h">
+        <text class="qinv-t">库存速查</text>
+        <text class="qinv-x" bindtap="closeInv">✕</text>
+      </view>
+      <input class="qinv-inp" value="{{invKw}}" bindinput="onInvInput" bindconfirm="doInvSearch"
+             confirm-type="search" placeholder="搜型号 / 品名，如 1807" />
+      <scroll-view scroll-y="true" class="qinv-b">
+        <view tt:if="{{invLoading}}" class="qinv-empty">查找中…</view>
+        <block tt:else>
+          <view tt:if="{{!invList.length}}" class="qinv-empty">没找到，换个型号试试</view>
+          <view class="qinv-r" tt:for="{{invList}}" tt:key="id">
+            <view class="qinv-l">
+              <text class="qinv-n">{{item.name}}</text>
+              <text class="qinv-no" tt:if="{{item.no}}">{{item.no}}</text>
+            </view>
+            <view class="qinv-rt">
+              <text class="qinv-s {{item.stockWarn ? 'bad' : ''}}">库存 {{item.stock}}</text>
+              <text class="qinv-p" tt:if="{{item.price}}">{{item.price}}</text>
+            </view>
+          </view>
+        </block>
+      </scroll-view>
+    </view>
+  </view>
+</view>

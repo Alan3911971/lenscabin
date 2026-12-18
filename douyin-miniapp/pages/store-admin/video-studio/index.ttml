@@ -1,0 +1,81 @@
+<view class="wrap">
+
+  <!-- 报价 -->
+  <view class="quote" tt:if="{{quote}}">
+    <view class="q-top">
+      <view>
+        <text class="q-num">{{quote.credits}}</text>
+        <text class="q-den">积分/条</text>
+      </view>
+      <view class="q-price">约 ¥{{quote.priceYuan}}</view>
+    </view>
+    <view class="q-sub">{{quote.duration}} 秒竖版 · {{quote.resolution}} · 一条视频发六个平台</view>
+    <view class="q-bal {{quote.enough ? '' : 'short'}}">
+      我的积分 {{quote.balance}} 分{{quote.enough ? '' : ' · 不够本次出片'}}
+    </view>
+  </view>
+
+  <!-- 内容 -->
+  <view class="card">
+    <view class="label">产品</view>
+    <input class="ipt" value="{{title}}" placeholder="如 1807 C7-1" bindinput="onTitle" />
+
+    <view class="label mt">文案（可留空，系统按产品名生成）</view>
+    <textarea class="tarea" value="{{content}}" placeholder="朋友圈/小红书那段话，一段就行" bindinput="onContent" maxlength="800" auto-height />
+    <view class="brand-tip">发布时自动附带：LensCabin高端全钛眼镜，高端的体验，工厂直销批发的价格</view>
+
+    <view class="label mt">分镜（可留空）</view>
+    <textarea class="tarea" value="{{script}}" placeholder="0-3s 推近镜框 / 3-5s 上手佩戴…" bindinput="onScript" maxlength="1200" auto-height />
+  </view>
+
+  <!-- 出片 -->
+  <view tt:if="{{!job}}" class="btn {{quote && quote.enough ? '' : 'off'}}" bindtap="onGenerate">
+    {{submitting ? '提交中…' : '生成短视频'}}
+  </view>
+  <view tt:if="{{!job && quote && !quote.enough}}" class="hint" bindtap="goCredit">
+    积分不足 {{quote.credits}} 分，点这里去充值 ›
+  </view>
+
+  <!-- 生成中 -->
+  <view class="card run" tt:if="{{job && (job.videoStatus === 'GENERATING' || job.videoStatus === 'QUEUED')}}">
+    <view class="run-t">正在出片…</view>
+    <view class="run-s">已等待 {{waiting}} 秒，一般 2~4 分钟。关掉页面也不影响，任务在后台跑。</view>
+    <view class="run-bar"><view class="run-fill"></view></view>
+  </view>
+
+  <!-- 成功 -->
+  <view class="card ok" tt:if="{{job && job.videoStatus === 'SUCCESS'}}">
+    <view class="ok-t">出片完成</view>
+    <video class="vid" src="{{job.playUrl}}" show-center-play-btn enable-play-gesture object-fit="cover"></video>
+    <view class="row">
+      <view class="btn-sm {{publishing ? 'off' : ''}}" bindtap="onPublish">{{publishing ? '入队中…' : (publishResult ? '查看队列' : '发布到六平台')}}</view>
+      <view class="btn-sm ghost" bindtap="onRetry">再出一条</view>
+    </view>
+    <view class="pmsg" tt:if="{{publishResult}}">{{publishResult.message}}<text tt:if="{{publishResult.skipped > 0}}">，{{publishResult.skipped}} 个平台没绑账号</text></view>
+  </view>
+
+  <!-- 失败 / 超时 -->
+  <view class="card bad" tt:if="{{job && (job.videoStatus === 'FAILED' || job.videoStatus === 'TIMEOUT')}}">
+    <view class="bad-t">{{job.videoStatus === 'TIMEOUT' ? '还没出片' : '出片失败'}}</view>
+    <view class="bad-s">{{job.error || '任务还在跑，稍后到下方记录里看结果'}}</view>
+    <view class="btn-sm" bindtap="onRetry">重试</view>
+  </view>
+
+  <!-- 入口 -->
+  <view class="links">
+    <view class="link" bindtap="goQueue">发布队列 ›</view>
+    <view class="link" bindtap="goBind">发布账号 ›</view>
+  </view>
+
+  <!-- 历史 -->
+  <view class="sec" tt:if="{{history.length > 0}}">最近的片子</view>
+  <view class="hitem" tt:for="{{history}}" tt:key="taskId" data-url="{{item.playUrl}}" bindtap="onReplay">
+    <view class="h-main">
+      <view class="h-title">{{item.title || '未命名'}}</view>
+      <view class="h-meta">{{item.createdAt}} · {{item.videoStatus}}{{item.credits ? ' · 扣 ' + item.credits + ' 分' : ''}}</view>
+    </view>
+    <view class="h-play" tt:if="{{item.videoStatus === 'SUCCESS'}}">播放</view>
+    <view class="h-play off" tt:else>无</view>
+  </view>
+
+</view>

@@ -1,0 +1,105 @@
+<!--pages/store-admin/know/index.wxml  认货卡（照 storeapp/know.html）-->
+<view class="sa-page kn">
+
+  <!-- ===================== 清单 ===================== -->
+  <block tt:if="{{view === 'list'}}">
+    <view class="hero">
+      <view class="h1">店里 <text class="em">{{total}}</text> 款，认全了才卖得出去</view>
+      <view class="steps">
+        <view class="step"><text class="i">第一步</text><text class="b">认出它是什么</text></view>
+        <view class="step"><text class="i">第二步</text><text class="b">它解决什么问题</text></view>
+        <view class="step"><text class="i">第三步</text><text class="b">跟朋友怎么说</text></view>
+      </view>
+    </view>
+
+    <view class="srch">
+      <text class="ic">🔍</text>
+      <input class="inp" value="{{kw}}" placeholder="搜型号，比如 1807、CP-201、钛"
+             bindinput="onSearch" confirm-type="search" />
+    </view>
+
+    <scroll-view scroll-x="true" class="chips" enable-flex="true">
+      <view class="chip {{curKey === item.key ? 'on' : ''}}" tt:for="{{chips}}" tt:key="key"
+            data-k="{{item.key}}" bindtap="onChip">{{item.title}} {{item.count}}</view>
+    </scroll-view>
+
+    <view tt:if="{{loading}}" class="empty">正在把店里的货摊开…</view>
+    <view tt:elif="{{err}}" class="empty">{{err}}</view>
+    <view tt:elif="{{allEmpty}}" class="empty">
+      店里还没有录商品
+      <text class="s">先回首页点「拍照建档」，把货拍进来</text>
+      <text class="s">这里就会一款一款教你：是什么、解决什么、怎么跟朋友说</text>
+    </view>
+    <view tt:elif="{{!groups.length}}" class="empty">没搜到这款
+换个型号或者点上面分组看看</view>
+
+    <block tt:for="{{groups}}" tt:key="title" tt:for-item="g">
+      <view class="gt">{{g.title}}<text class="gn">{{g.n}}</text></view>
+      <view class="gd">{{g.tip}}</view>
+      <view class="pit" tt:for="{{g.items}}" tt:key="id" data-id="{{item.id}}" bindtap="openDetail">
+        <view class="thumb">
+          <image tt:if="{{item.image}}" class="tim" src="{{item.image}}" mode="aspectFill" />
+          <text tt:else class="ph">👓</text>
+        </view>
+        <view class="bd">
+          <view class="no">
+            <text>{{item.no}}</text>
+            <text class="cat">{{item.cat}}</text>
+            <text tt:if="{{item.pitched}}" class="ok">有话术</text>
+          </view>
+          <text class="tg">{{item.tagline}}</text>
+        </view>
+        <view class="pr">
+          <text class="p">{{item.price}}</text>
+          <text class="st">库存 {{item.stock}}</text>
+        </view>
+      </view>
+    </block>
+  </block>
+
+  <!-- ===================== 详情 ===================== -->
+  <block tt:else>
+    <view class="backbar" bindtap="back"><text class="ar">‹</text><text>返回认货</text></view>
+
+    <view tt:if="{{dLoading}}" class="empty">翻开这一款…</view>
+    <view tt:elif="{{dErr}}" class="empty">{{dErr}}</view>
+
+    <block tt:else>
+      <view class="dh">
+        <text class="cat">{{dh.cat}}</text>
+        <text class="no">{{dh.no}}</text>
+        <text tt:if="{{dh.name}}" class="nm">{{dh.name}}</text>
+        <view class="pr">
+          <text class="p">{{dh.price}}<text class="yuan">元</text></text>
+          <text class="st">库存 {{dh.stock}} 副</text>
+        </view>
+        <view class="oneline"><text class="lb">先记这一句</text>{{dh.oneLine}}</view>
+      </view>
+
+      <view class="blk" tt:for="{{blocks}}" tt:key="i">
+        <view class="bt"><text class="ix">{{item.i}}</text>{{item.t}}</view>
+        <text tt:if="{{item.tx}}" class="tx">{{item.tx}}</text>
+        <view tt:if="{{item.list.length}}" class="ul">
+          <view class="li {{item.quote ? 'q' : ''}}" tt:for="{{item.list}}" tt:for-item="x" tt:key="*this">{{x}}</view>
+        </view>
+        <view tt:if="{{item.hint}}" class="hint">{{item.hint}}</view>
+      </view>
+
+      <view tt:if="{{pitched}}" class="pbox">
+        <view class="pout">
+          <text class="pt" user-select="{{true}}">{{pitch}}</text>
+          <view class="pa">
+            <view class="pb2" bindtap="copyPitch">复制这段话</view>
+            <view class="pb2 gray" data-act="redo" bindtap="genPitch">{{genning ? '正在写…' : '重新生成（' + creditPrice + ' 积分）'}}</view>
+          </view>
+        </view>
+        <view class="pd">这段话会一直存在这款上，下次打开直接看得到。</view>
+      </view>
+      <view tt:else class="pbox">
+        <view class="pb" data-act="gen" bindtap="genPitch">{{genning ? '正在写…' : '生成「跟朋友怎么说」（' + creditPrice + ' 积分）'}}</view>
+        <view class="pd">前两步免费；这一段是 AI 现写的，同一款只扣一次。
+不写价格、不写疗效、不编产地。</view>
+      </view>
+    </block>
+  </block>
+</view>
